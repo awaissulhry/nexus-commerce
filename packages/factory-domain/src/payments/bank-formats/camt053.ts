@@ -121,5 +121,8 @@ export function readCamt053(source: string, today: BusinessDate): ParsedStatemen
     }
   }
   if (lines.length === 0) throw new StatementReadError('NO_LINES')
-  return { format: 'CAMT053', iban, currency, periodStart: starts[0] ?? null, periodEnd: ends[ends.length - 1] ?? null, lines }
+  const said = (...path: string[]): string | null => oneLine(textAt(statements[0], 'Acct', ...path), 140)
+  const bank = ['Svcr', 'FinInstnId']
+  const bic = (said(...bank, 'BICFI') ?? said(...bank, 'BIC'))?.toUpperCase() ?? null
+  return { format: 'CAMT053', iban, currency, holder: said('Ownr', 'Nm'), bankName: said(...bank, 'Nm'), bic: bic && /^[A-Z0-9]{8}([A-Z0-9]{3})?$/.test(bic) ? bic : null, periodStart: starts[0] ?? null, periodEnd: ends[ends.length - 1] ?? null, lines }
 }

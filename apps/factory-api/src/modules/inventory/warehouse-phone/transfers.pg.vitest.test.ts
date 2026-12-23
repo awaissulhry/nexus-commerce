@@ -297,12 +297,12 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
   it('the office takes its own "It left" back, nobody else\'s', async () => {
     const paper = await withPaper(['lining'])
     const gone = (await ok(call('manager', 'POST', inOffice(paper.id, '/leave'), { version: paper.version }))).transfer as Json
-    expect(gone.leftUndoUntil).not.toBeNull()
+    expect(gone.leftUndoSeconds).toBeGreaterThan(290)
     const back = (await ok(call('manager', 'POST', inOffice(paper.id, '/leave/back'), { version: gone.version }))).transfer as Json
-    expect([back.status, back.prepared, back.ddt.number, back.leftUndoUntil]).toEqual(['DRAFT', true, paper.ddt.number, null])
+    expect([back.status, back.prepared, back.ddt.number, back.leftUndoSeconds]).toEqual(['DRAFT', true, paper.ddt.number, null])
     await left(paper.id)
     const now = (await ok(call('manager', 'GET', inOffice(paper.id)))).transfer as Json
-    expect(now.leftUndoUntil).toBeNull()
+    expect(now.leftUndoSeconds).toBeNull()
     expect(refusal(await refused(call('manager', 'POST', inOffice(paper.id, '/leave/back'), { version: now.version }), 409))).toBe('UNDO_OVER')
     // The diary names the worker and the phone.
     expect((await f.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.transfers.leave' ORDER BY at DESC LIMIT 1`, [paper.id]))[0]!.after).toMatchObject({ from: 'FLOOR', by: extra.ana, deviceId: extra.phoneA })

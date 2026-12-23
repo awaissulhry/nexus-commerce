@@ -23,7 +23,7 @@ import { SUPERVISOR_MARKS, SUPERVISOR_SOURCES } from '@nexus/factory-domain/prod
 import { BRAND_URGENCIES } from '@nexus/factory-domain/production-brand/urgency'
 // F-PR-18: the Customer urgency column's state and filter.
 import { CUSTOMER_URGENCY_STATES } from '@nexus/factory-domain/production-brand/urgency-state'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-SA-074
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-SA-074
 
 /**
  * The office's work orders (B-W1-38; MES-001, MES-002, MES-003, MES-005, MES-007, MES-305; A2 SCR-069, SCR-070): the

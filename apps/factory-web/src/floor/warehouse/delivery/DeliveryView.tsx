@@ -25,6 +25,8 @@ export interface DeliveryViewModel {
   readonly page: DeliveryPage | null
   readonly came: Came
   readonly online: boolean
+  /** Nobody answered the press yet: the numbers are held, and it goes again by itself. */
+  readonly waits?: boolean
   readonly busy: 'take' | 'undo' | null
   readonly problem: string | null
   readonly done: TakenIn | null
@@ -103,8 +105,8 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
     </div>
   ) : model.state === 'ready' && page && state && page.lines.length > 0 ? (
     <div className="fw-wh-foot">
-      {state.kind === 'held' || !model.online ? <p className="fw-wh-sub">{t(!model.online ? 'delivery.needsNetwork' : `delivery.held.${state.kind === 'held' ? state.why : 'nothing'}`)}</p> : null}
-      <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={!model.online ? t('delivery.needsNetwork') : state.kind === 'held' ? t(`delivery.held.${state.why}`) : model.busy ? t('busy') : null} onClick={() => onAction({ type: 'take' })}>
+      {!model.waits && (state.kind === 'held' || !model.online) ? <p className="fw-wh-sub">{t(!model.online ? 'delivery.needsNetwork' : `delivery.held.${state.kind === 'held' ? state.why : 'nothing'}`)}</p> : null}
+      <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={model.waits ? t('goesItself') : !model.online ? t('delivery.needsNetwork') : state.kind === 'held' ? t(`delivery.held.${state.why}`) : model.busy ? t('busy') : null} onClick={() => onAction({ type: 'take' })}>
         {fw(model.busy === 'take' ? 'busy' : state.kind === 'different' ? 'delivery.this' : 'delivery.all')}
       </FloorButton>
     </div>
@@ -112,6 +114,14 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={foot}>
       <div className="fw-bk-stack fw-home fw-wh">
+        {!done && model.waits ? (
+          <p role="status" className="fw-floor-notice" data-tone="warning">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <CloudOff />
+            </span>
+            {t('goesItself')}
+          </p>
+        ) : null}
         {model.problem ? (
           <p role="alert" className="fw-floor-notice" data-tone="danger">
             <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -180,12 +190,12 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
             ) : null}
             {page.lines.length > 0 ? (
               <>
-                <ul className="fw-wh-lines" aria-label={t('delivery.lines')}>
+                <ul className="fw-wh-lines" aria-label={t('delivery.lines')} inert={model.waits === true}>
                   {page.lines.map((entry) => (
                     <CameRow key={entry.id} line={entry} agreed={page.customer === true} came={model.came} locale={locale} onAction={onAction} />
                   ))}
                 </ul>
-                <div className="fw-wh-two">
+                <div className="fw-wh-two" inert={model.waits === true}>
                   <FloorButton size="lg" variant="secondary" icon={<Camera />} heldReason={!model.online ? t('delivery.needsNetwork') : null} onClick={() => onAction({ type: 'photo' })}>
                     {model.photos > 0 ? fw('delivery.photos', { count: model.photos }) : fw('delivery.photo')}
                   </FloorButton>
@@ -204,10 +214,10 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
           </>
         ) : null}
       </div>
-      {line ? <PadWindow line={line} count={model.came[line.id]?.count ?? null} locale={locale} onAction={onAction} onClose={() => onAction({ type: 'pad', lineId: '' })} /> : null}
-      {badLine ? <BadPadWindow line={badLine} came={model.came} locale={locale} onAction={onAction} /> : null}
-      {areaLine ? <AreaWindow line={areaLine} area={model.came[areaLine.id]?.area ?? null} locale={locale} onAction={onAction} /> : null}
-      {model.bad && page ? <BadWindow lines={maybe} lineId={model.bad.lineId} came={model.came} onAction={onAction} /> : null}
+      {!model.waits && line ? <PadWindow line={line} count={model.came[line.id]?.count ?? null} locale={locale} onAction={onAction} onClose={() => onAction({ type: 'pad', lineId: '' })} /> : null}
+      {!model.waits && badLine ? <BadPadWindow line={badLine} came={model.came} locale={locale} onAction={onAction} /> : null}
+      {!model.waits && areaLine ? <AreaWindow line={areaLine} area={model.came[areaLine.id]?.area ?? null} locale={locale} onAction={onAction} /> : null}
+      {!model.waits && model.bad && page ? <BadWindow lines={maybe} lineId={model.bad.lineId} came={model.came} onAction={onAction} /> : null}
     </FloorFrameView>
   )
 }

@@ -26,6 +26,15 @@ describe('what stands where the last press was', () => {
     expect(heldFor(DONE, { ...wide, acts: true }, 1_200, null, { x: 250, y: 700 })).toBeGreaterThan(0)
   })
 
+  it('the second tap some pixels beside the first: held up to a finger’s margin, unless that button stood there already', () => {
+    const tile = undo({ name: 'Quality', left: 116, top: 600, right: 220, bottom: 700, acts: false })
+    expect(heldFor(DONE, tile, 1_200, null, { x: 118, y: 699 })).toBeGreaterThan(0)
+    expect(heldFor(DONE, { ...tile, stood: true }, 1_200, null, { x: 118, y: 699 })).toBe(0)
+    expect(heldFor(DONE, { ...tile, bottom: DONE.y - SAME_PLACE.reachPx - 1 }, 1_200, null, { x: 118, y: 690 })).toBe(0)
+    // Pressed far from the last tap it is meant, also where acts are done.
+    expect(heldFor(DONE, { ...tile, right: 390, acts: true }, 1_200, null, { x: 300, y: 650 })).toBe(0)
+  })
+
   it('the same act again, and an act at another place, are never held', () => {
     expect(heldFor({ ...DONE, name: 'Next' }, undo({ name: 'Next' }), 1_050)).toBe(0)
     expect(heldFor(DONE, undo({ left: 209, right: 346 }), 1_050)).toBe(0)

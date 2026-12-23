@@ -9,7 +9,7 @@ import { MATCH_CONFIDENCE_WORDS, MATCH_REASON_WORDS, type MatchConfidence, type 
 import { WRITE_OFF_REFUSAL_WORDS } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { officeContextOf, type Reader } from '../store'
+import { officeContextOf, partyRef, type PartyRef, type Reader } from '../store'
 
 /**
  * The bank's reads (B-W2b-393; factory-db bank.prisma BankAccount, BankStatement, BankLine, BankMatch): who may see a
@@ -83,7 +83,7 @@ const CONFIDENCE_ORDER: Readonly<Record<MatchConfidence, number>> = { HIGH: 0, M
 
 /** What the views need beside the rows: names, numbers, what is open now, the tolerance. */
 export interface MatchContext {
-  readonly parties: ReadonlyMap<string, { readonly code: string; readonly legalName: string }>
+  readonly parties: ReadonlyMap<string, PartyRef>
   readonly invoices: ReadonlyMap<string, { readonly number: string | null; readonly docType: string }>
   readonly requests: ReadonlyMap<string, { readonly orderNumber: string | null }>
   readonly payments: ReadonlyMap<string, { readonly externalRef: string; readonly receivedOn: Date; readonly status: string }>
@@ -100,13 +100,13 @@ export async function matchContext(db: Reader, matches: readonly MatchRow[], ope
   const requestIds = [...new Set(matches.flatMap((row) => row.depositRequestIds))]
   const paymentIds = [...new Set(matches.flatMap((row) => (row.paymentId ? [row.paymentId] : [])))]
   const supplierIds = [...new Set(matches.flatMap((row) => (row.supplierInvoiceId ? [row.supplierInvoiceId] : [])))]
-  const parties = partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true } })
+  const parties = partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })
   const invoices = invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, docType: true } })
   const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, order: { select: { number: true } } } })
   const payments = paymentIds.length === 0 ? [] : await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, externalRef: true, receivedOn: true, status: true } })
   const suppliers = supplierIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: supplierIds } }, select: { id: true, number: true, status: true } })
   return {
-    parties: new Map(parties.map((row) => [row.id, { code: row.code, legalName: row.legalName }])),
+    parties: new Map(parties.map((row) => [row.id, partyRef(row)])),
     invoices: new Map(invoices.map((row) => [row.id, { number: row.number, docType: row.docType }])),
     requests: new Map(requests.map((row) => [row.id, { orderNumber: row.order?.number ?? null }])),
     payments: new Map(payments.map((row) => [row.id, { externalRef: row.externalRef, receivedOn: row.receivedOn, status: row.status }])),
@@ -140,7 +140,7 @@ export function matchView(row: MatchRow, line: Pick<LineRow, 'amount' | 'currenc
     id: row.id,
     version: row.version,
     partyId: row.partyId,
-    party: context.parties.get(row.partyId) ?? { code: '', legalName: '' },
+    party: context.parties.get(row.partyId) ?? partyRef(null),
     confidence: row.confidence,
     confidenceWords: MATCH_CONFIDENCE_WORDS[row.confidence],
     reasons: row.reasons.map(reasonView),

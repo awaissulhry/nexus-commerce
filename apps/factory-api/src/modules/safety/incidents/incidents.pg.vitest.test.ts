@@ -93,6 +93,7 @@ async function no(session: string, method: Method, url: string, payload: unknown
   return (response.json().error.issues ?? []).map((issue: Json) => String(issue.path))
 }
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+const versionOf = async (id: string): Promise<number> => (await ok('officer', 'GET', `/safety/incidents/${id}`)).incident.version
 
 beforeAll(async () => {
   h = await startHarness('w2b125_incidents')
@@ -469,9 +470,151 @@ describe('the worst severity starts the 24 hours by itself', () => {
     const two = await injury([{ involvement: 'INJURED', employeeId: E1 }, { involvement: 'INJURED', employeeId: E2 }])
     await setTo(two.id, 'FATAL')
     expect(await reports(two.id)).toEqual([])
+    // Nobody wrote whose it is, so there is no filing: the accident itself keeps the bells, until the report stands.
+    const own = async (id: string) => (await admin(`SELECT "timerKey" FROM "DueTimer" WHERE "recordType" = 'Incident' AND "recordId" = $1 AND status = 'PENDING' ORDER BY "timerKey"`, [id])).map((timer) => timer.timerKey)
+    expect(await own(two.id)).toEqual(['INAIL_FATAL_OPEN', 'INAIL_FATAL_OPEN:-24h', 'INAIL_FATAL_OPEN:-4h'])
+    // It rings for who keeps the reports: the number and the time, never who is hurt.
+    const [timer] = await admin(`SELECT id FROM "DueTimer" WHERE "recordId" = $1 AND "timerKey" = 'INAIL_FATAL_OPEN:-4h'`, [two.id])
+    const rings = async () => {
+      const rule = INCIDENT_RULES.find((entry) => entry.name === 'safety.fatalOpen')!
+      return callerFor(database, systemContext(T.tenant, newId())).withClient((client) => client.$transaction((tx) => rule.drafts(ruleContext(tx, T.tenant, new Date()), { timerId: timer!.id, timerKey: 'INAIL_FATAL_OPEN:-4h', ruleId: null, recordType: 'Incident', recordId: two.id })))
+    }
+    expect(await rings()).toEqual([])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "DueTimer" SET status = 'FIRED', "firedAt" = now() WHERE id = '${timer!.id}'; END $$`)
+    const drafts = await rings()
+    expect(drafts.length).toBeGreaterThan(0)
+    for (const draft of drafts) expect(draft).toMatchObject({ category: 'ALERT', messageKey: 'notifications.safety.fatalOpen', record: { type: 'Incident', id: two.id }, params: { hoursBefore: 4 } })
+    expect(JSON.stringify(drafts)).not.toMatch(new RegExp(`${E1}|${E2}`))
+    expect(await no('officer', 'POST', `/safety/incidents/${two.id}/close`, { version: await versionOf(two.id) }, 409)).toContain('refusal/OWES_WHOSE')
+    const [first, second] = (await ok('hr', 'POST', `/safety/incidents/${two.id}/people/open`)).people as Json[]
+    await ok('hr', 'POST', `/safety/incidents/${two.id}/filings`, { incidentPersonId: first!.id, fatal: true }, 201)
+    expect(await own(two.id)).toEqual([])
+    // The report stands: a bell that fires late says nothing more.
+    expect(await rings()).toEqual([])
+    // Two reports; set back and said again: each that the severity ended runs again, none is made anew.
+    await ok('hr', 'POST', `/safety/incidents/${two.id}/filings`, { incidentPersonId: second!.id, fatal: true }, 201)
+    await setTo(two.id, 'FIRST_AID')
+    expect((await reports(two.id)).map((filing) => filing.status)).toEqual(['NOT_NEEDED', 'NOT_NEEDED'])
+    await setTo(two.id, 'FATAL')
+    expect((await reports(two.id)).map((filing) => filing.status)).toEqual(['DUE', 'DUE'])
     const near = (await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'NEAR_MISS', occurredAt: hoursAgo(2), what: 'Made-up near miss.', place: 'Made-up yard', people: [] }, 201)).incident as Json
     const { incident } = await ok('officer', 'GET', `/safety/incidents/${near.id}`)
     expect(await no('officer', 'PATCH', `/safety/incidents/${near.id}`, { version: incident.version, severity: 'FATAL' }, 409)).toContain('refusal/FATAL_IS_INJURY')
+  })
+})
+
+describe('one truthful answer for each hurt person', () => {
+  const lostDays = async (people: Json[], severity = 'LOST_DAYS') => {
+    const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(3), what: 'Made-up slip.', place: 'Made-up yard', people }, 201)
+    await ok('officer', 'PATCH', `/safety/incidents/${incident.id}`, { version: incident.version, severity })
+    return incident.id as string
+  }
+  const question = async (id: string) => (await ok('viewer', 'GET', `/safety/incidents/${id}`)).incident.inail.question
+  const close = async (id: string, status: number) => call('officer', 'POST', `/safety/incidents/${id}/close`, { version: await versionOf(id) }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
+  const peopleOf = async (id: string) => (await ok('hr', 'POST', `/safety/incidents/${id}/people/open`)).people as Json[]
+  const days = (id: string, person: Json, address = 'no-days-report') => `/safety/incidents/${id}/people/${person.id}/${address}`
+
+  it('one stays at home, the other has a scratch: each is asked, 0 days is an answer, and only then it closes', async () => {
+    const id = await lostDays([{ involvement: 'INJURED', employeeId: E1 }, { involvement: 'INJURED', employeeId: E2 }])
+    expect(await question(id)).toBe('DAYS')
+    expect(await close(id, 409)).toContain('OWES_DAYS')
+    const [home, scratch] = await peopleOf(id)
+    const { filings } = await ok('hr', 'POST', `/safety/incidents/${id}/filings`, { incidentPersonId: home!.id, expectedAbsenceDays: 2 }, 201)
+    expect(await question(id)).toBe('DAYS')
+    // Only who keeps the people answers; the answer names nobody and says no health in the history.
+    await no('viewer', 'POST', days(id, scratch!), { version: scratch!.version }, 403)
+    await ok('hr', 'POST', days(id, scratch!), { version: scratch!.version })
+    expect(await question(id)).toBeNull()
+    expect((await admin(`SELECT "after" FROM "AuditLog" WHERE "recordId" = $1 AND action = 'safety.noDaysReport'`, [scratch!.id]))[0]!.after).toEqual({ incidentId: id, answered: true })
+    // A person with a report by days marks that one "not needed" instead.
+    expect(await no('hr', 'POST', days(id, home!), { version: home!.version }, 409)).toContain('refusal/FILING_EXISTS')
+    expect(await close(id, 409)).toContain('FILING_WAITING')
+    await ok('hr', 'POST', `/safety/incidents/${id}/filings/${filings[0].id}/not-needed`, { version: filings[0].version })
+    // The way back: the days are asked again, and written days take the answer away.
+    const answered = (await peopleOf(id)).find((person) => person.id === scratch!.id)!
+    expect(answered.noDaysReport).toBe(true)
+    await ok('hr', 'POST', days(id, answered, 'days-report-open'), { version: answered.version })
+    expect(await question(id)).toBe('DAYS')
+    await ok('hr', 'POST', days(id, scratch!), { version: (await peopleOf(id)).find((person) => person.id === scratch!.id)!.version })
+    await close(id, 200)
+  })
+
+  it('a driver from outside and our worker: nothing starts by itself, and the worker\'s answer ends the question', async () => {
+    const id = await lostDays([{ involvement: 'INJURED', outsideName: 'Made-up Driver' }, { involvement: 'INJURED', employeeId: E1 }], 'FATAL')
+    expect(await admin(`SELECT id FROM "InailFiling" WHERE "incidentId" = $1`, [id])).toEqual([])
+    expect(await question(id)).toBe('WHOSE')
+    const worker = (await peopleOf(id)).find((person) => person.employee !== null)!
+    await ok('hr', 'POST', days(id, worker), { version: worker.version })
+    expect(await question(id)).toBeNull()
+    expect(await admin(`SELECT id FROM "DueTimer" WHERE "recordId" = $1 AND status = 'PENDING'`, [id])).toEqual([])
+    const driver = (await peopleOf(id)).find((person) => person.employee === null)!
+    expect(await no('hr', 'POST', days(id, driver), { version: driver.version }, 409)).toContain('refusal/FILING_NOT_EMPLOYEE')
+  })
+
+  it('a colleague nobody named yet is one of ours: asked too; the name starts the report of a fatal accident and keeps the answer', async () => {
+    const colleague = { involvement: 'INJURED', outsideName: 'A colleague', colleague: true }
+    const fatal = await lostDays([colleague], 'FATAL')
+    const filings = async (id: string) => (await admin(`SELECT type::text AS type, status::text AS status FROM "InailFiling" WHERE "incidentId" = $1`, [id])).map((row) => [row.type, row.status])
+    // A report names a staff record, so nothing starts and nothing breaks; the hours ring all the same.
+    expect(await filings(fatal)).toEqual([])
+    expect(await question(fatal)).toBe('WHOSE')
+    const name = async (id: string) => {
+      const [person] = await peopleOf(id)
+      await ok('hr', 'PATCH', `/safety/incidents/${id}/people/${person!.id}`, { version: person!.version, involvement: 'INJURED', employeeId: E1 })
+    }
+    await name(fatal)
+    expect(await filings(fatal)).toEqual([['FATAL', 'DUE']])
+    expect(await question(fatal)).toBeNull()
+
+    const scratch = await lostDays([colleague])
+    expect(await question(scratch)).toBe('DAYS')
+    const [person] = await peopleOf(scratch)
+    await ok('hr', 'POST', days(scratch, person!), { version: person!.version })
+    await name(scratch)
+    expect((await peopleOf(scratch))[0]).toMatchObject({ noDaysReport: true, colleague: false })
+    expect(await question(scratch)).toBeNull()
+  })
+
+  it('a sent report of a fatal accident does not end it: the normal one is asked', async () => {
+    const id = await lostDays([{ involvement: 'INJURED', employeeId: E2 }], 'FATAL')
+    const [report] = await admin(`SELECT id, version FROM "InailFiling" WHERE "incidentId" = $1`, [id])
+    await ok('hr', 'POST', `/safety/incidents/${id}/filings/${report!.id}/file`, { version: report!.version, filedAt: new Date().toISOString(), protocolNumber: 'MADE-UP-24' })
+    expect(await question(id)).toBe('NORMAL')
+    expect(await close(id, 409)).toContain('OWES_NORMAL')
+    const [person] = await peopleOf(id)
+    await ok('hr', 'POST', days(id, person!), { version: person!.version })
+    await close(id, 200)
+  })
+
+  const say = async (id: string, severity: string | null) => ok('officer', 'PATCH', `/safety/incidents/${id}`, { version: await versionOf(id), severity })
+  it('nobody said how serious it is: it does not close, with somebody hurt and with nobody written', async () => {
+    for (const people of [[{ involvement: 'INJURED', employeeId: E1, sentToHospital: true }], []] as Json[][]) {
+      const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(3), what: 'Made-up slip.', place: 'Made-up yard', people }, 201)
+      expect(await close(incident.id, 409)).toContain('NO_SEVERITY')
+      await say(incident.id, 'FIRST_AID')
+      // Hospital and "first aid" do not fit: only who may open the people reads that they must look, never what it is; it holds nothing.
+      const read = (await ok('hr', 'GET', `/safety/incidents/${incident.id}`)).incident
+      expect(read.people.doubt).toBe(people.length > 0)
+      expect(JSON.stringify(read)).not.toMatch(/ospital/)
+      expect((await ok('viewer', 'GET', `/safety/incidents/${incident.id}`)).incident.people.doubt).toBe(false)
+      await close(incident.id, 200)
+    }
+  })
+
+  it('cancelling is no way round: not while it is lost days or fatal, not what INAIL holds; a true double goes with another severity', async () => {
+    const cancel = async (id: string, status: number) => call('officer', 'POST', `/safety/incidents/${id}/cancel`, { version: await versionOf(id), reason: 'Made-up: written twice' }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
+    for (const severity of ['LOST_DAYS', 'FATAL']) {
+      const double = await lostDays([], severity)
+      expect(await cancel(double, 409)).toContain('CANCEL_SERIOUS')
+      await say(double, 'NONE')
+      await cancel(double, 200)
+    }
+    const sent = await lostDays([{ involvement: 'INJURED', employeeId: E2 }], 'FATAL')
+    const [report] = await admin(`SELECT id, version FROM "InailFiling" WHERE "incidentId" = $1`, [sent])
+    await ok('hr', 'POST', `/safety/incidents/${sent}/filings/${report!.id}/file`, { version: report!.version, filedAt: new Date().toISOString(), protocolNumber: 'MADE-UP-25' })
+    expect(await cancel(sent, 409)).toContain('CANCEL_INAIL_HAS_IT')
+    await say(sent, 'NONE')
+    expect(await cancel(sent, 409)).toContain('CANCEL_INAIL_HAS_IT')
   })
 })
 

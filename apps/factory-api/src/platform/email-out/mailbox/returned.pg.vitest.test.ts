@@ -52,9 +52,8 @@ const PRIVATE = [letter(`From: Ada Alba <ada@home.example>\nSubject: ${SECRET}\n
 
 /** A mail from the customer's thread, written by Sales and sent by the worker. */
 async function sent(to: string[], browser = sales, party = partyA, tenant = a): Promise<Json> {
-  // The conversation belongs to no single company, so the writer names the one it leaves from.
-  const { id: identityId } = await one(`SELECT id FROM "EmailIdentity" WHERE "tenantId" = $1 AND "isDefault" AND status = 'ACTIVE' ORDER BY "createdAt", id LIMIT 1`, [tenant.id])
-  const answer = await browser.post(`/threads/Party/${party}/emails`, { identityId, to, subject: 'Your quote', body: 'Hello from the thread.' })
+  // As the page does it: the customer belongs to no single company, and the page says which one the person works in.
+  const answer = await browser.post(`/threads/Party/${party}/emails`, { to, subject: 'Your quote', body: 'Hello from the thread.' }, { headers: { 'x-factory-company': tenant.companies[0]!.id } })
   expect(answer.status, JSON.stringify(answer.body)).toBe(201)
   const id = answer.body.email.id as string
   const [event] = await rows(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1`, [id])
@@ -328,6 +327,16 @@ describe('the reading door does not open', () => {
     }
     expect(await no()).toEqual([null, 1])
     expect(await no()).toEqual([null, 2])
+    // It lets us in and refuses its letters: one alone keeps its place and is no no; the next one refused too is one.
+    const made = (id: string) => letter(returnedLetter({ mailId: `<by-hand-${id}@seed-a.example>`, address: 'x@customer.example' }))
+    mailbox.reset([...mailbox.letters, made('8'), made('9')])
+    mailbox.noAt = 'ALL'
+    const before = await kept()
+    for (const [times, noes] of [[1, 0], [2, 0], [3, 1], [4, 2]] as const) {
+      await look()
+      const after = await kept()
+      expect([after.stuck?.times, after.noes, after.problem, after.uid, after.validity]).toEqual([times, noes, null, before.uid, before.validity])
+    }
     // It answers again: counted anew, also when nothing came.
     mailbox.reset([])
     await look()

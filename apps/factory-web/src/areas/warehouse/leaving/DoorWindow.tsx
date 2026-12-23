@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Check, DoorOpen, Printer } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip, Input } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import { Textarea } from '../../../lib/i18n/ds-parts'
@@ -22,7 +22,7 @@ import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
-import { asksLaw, asksWhy, BOX_LABEL_AGAIN, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayGo, nameOf, PAPERS_NOT_ON_FILE, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { asksLaw, asksWhy, BOX_LABEL_AGAIN, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayGo, nameOf, PAPERS_NOT_ON_FILE, printerSays, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { OpenPoints } from './view/OpenPoints'
 import '../pack-window/pack-window.css'
@@ -67,6 +67,11 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const [draft, setDraft] = useState<DoorDraft>(start)
   const [printing, setPrinting] = useState(false)
+  /** The labels of the boxes at the printer: on their way there, or not out in time. */
+  const [atPrinter, setAtPrinter] = useState<'no' | 'waits' | 'late'>('no')
+  // Each wait has a number: another way out (the PDF, another print, the window closed) ends the one before.
+  const waiting = useRef(0)
+  useEffect(() => () => void (waiting.current = -1), [])
   const lines = doorLines(items, draft)
   const going = mayGo(items, draft)
   const held = doorHeld(items, draft)
@@ -76,23 +81,44 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   const solve = (item: DoorItem, code: string, solved: boolean) =>
     setDraft((now) => ({ ...now, solved: solved ? [...new Set([...now.solved, solvedKey(item, code)])] : now.solved.filter((key) => key !== solvedKey(item, code)) }))
 
-  /** The boxes' labels that are due: on the site's label printer; without one, as a PDF in a tab that opens on the press. */
+  /**
+   * The boxes' labels that are due: on the site's label printer; without one, as a PDF in a tab that opens on the press. The line is green when the
+   * printer says they are printed, never because they were sent there.
+   */
   const print = async (line: DoorLine, asPdf: boolean) => {
     if (printing) return
+    const turn = ++waiting.current
     setPrinting(true)
+    setAtPrinter('no')
+    const sent: { readonly item: DoorItem; readonly boxes: readonly string[] }[] = []
     try {
       for (const { item, solved } of line.of) {
         if (solved) continue
         const due = async () => (await readBoxLabel(api, item.id)).due.map((box) => box.parcelId)
-        if (asPdf) await openPdfWhenMade(async () => labelsPdf(api, item.id, await due()), `${item.number}-box-labels.pdf`)
-        else await printLabels(api, item.id, await due())
-        solve(item, BOX_LABEL_AGAIN, true)
+        if (asPdf) {
+          await openPdfWhenMade(async () => labelsPdf(api, item.id, await due()), `${item.number}-box-labels.pdf`)
+          solve(item, BOX_LABEL_AGAIN, true)
+          continue
+        }
+        const boxes = await due()
+        await printLabels(api, item.id, boxes)
+        sent.push({ item, boxes })
       }
     } catch {
       toast(t(asPdf ? 'door.box.notOpened' : 'door.box.notPrinted'), 'danger')
     } finally {
       setPrinting(false)
     }
+    if (sent.length === 0) return
+    setAtPrinter('waits')
+    const said = await Promise.all(
+      sent.map(async ({ item, boxes }) => {
+        const answer = await printerSays(boxes, async () => (await readBoxLabel(api, item.id)).prints ?? [], { sleep: () => new Promise((resolve) => setTimeout(resolve, 1_500)), now: () => Date.now(), stopped: () => waiting.current !== turn })
+        if (answer === 'PRINTED') solve(item, BOX_LABEL_AGAIN, true)
+        return answer
+      }),
+    )
+    if (waiting.current === turn) setAtPrinter(said.includes('LATE') ? 'late' : 'no')
   }
   // Goods that are still to be made one shipment of several orders: every order is read, one printed order alone makes no green line.
   const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0 && read.toLook === 0)), () => undefined)
@@ -150,10 +176,15 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
         <StopAnswer key={code} done={line.done} words={line.done ? t('door.box.done') : wordsOf(line)}>
           {line.done ? null : (
             <>
-              <Button size="sm" variant="primary" disabled={printing} onClick={() => void print(line, false)}>
-                <Printer size={14} aria-hidden /> {t('door.box.print')}
+              {atPrinter === 'no' ? null : (
+                <p role="status">
+                  {atPrinter === 'waits' ? <Spinner size={14} /> : null} {t(atPrinter === 'waits' ? 'door.box.waits' : 'door.box.late')}
+                </p>
+              )}
+              <Button size="sm" variant={atPrinter === 'late' ? 'secondary' : 'primary'} disabled={printing || atPrinter === 'waits'} onClick={() => void print(line, false)}>
+                <Printer size={14} aria-hidden /> {t(atPrinter === 'late' ? 'door.box.again' : 'door.box.print')}
               </Button>
-              <Button size="sm" disabled={printing} onClick={() => void print(line, true)}>
+              <Button size="sm" variant={atPrinter === 'late' ? 'primary' : 'secondary'} disabled={printing} onClick={() => void print(line, true)}>
                 {t('door.box.pdf')}
               </Button>
             </>
@@ -190,7 +221,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   }
 
   const why = asksWhy(items, draft)
-  const ready = lines.filter((line) => !line.done && (line.code === GARMENT_LABELS_OWED || line.code === BOX_LABEL_AGAIN)).map((line) => t(line.code === GARMENT_LABELS_OWED ? 'door.ready.labels' : 'door.ready.box'))
+  const ready = lines.filter((line) => !line.done && (line.code === GARMENT_LABELS_OWED || line.code === BOX_LABEL_AGAIN)).flatMap((line) => (line.code === GARMENT_LABELS_OWED ? [t('door.ready.labels')] : [t('door.ready.boxOn'), t('door.ready.box')]))
   const count = going.length
   const onlyWho = open.length > 0 && open.every((line) => line.way === 'WHO')
   const words = act ?? (open.length === 0 ? t('act.left') : onlyWho ? t('took.go', { count }) : count > 0 && count < items.length ? t('door.some', { count }) : t('unpaid.go', { count: Math.max(count, 1) }))

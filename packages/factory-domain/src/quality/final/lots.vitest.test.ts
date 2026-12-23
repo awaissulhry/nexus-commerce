@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterPass, basketsOfLot, garmentsLookedAt, lookedAt, lotBasketsOf } from './lots'
+import { afterPass, basketsOfLot, garmentsLookedAt, inspectionOfReport, lookedAt, lotBasketsOf, reportOfInspection } from './lots'
 
 /** Made-up baskets that wait at the quality step. */
 const waiting = [{ bundleId: 'a', garments: 10 }, { bundleId: 'b', garments: 12 }, { bundleId: 'c', garments: 5 }]
@@ -78,5 +78,16 @@ describe('how many garments somebody looked at', () => {
     expect([garmentsLookedAt([{ bundleId: 'a', garments: 4 }], [look('a', 5)]), garmentsLookedAt([{ bundleId: 'a', garments: 6 }], [look('a', 5)])]).toEqual([4, 5])
     const parts = [{ bundleId: 'a', garments: 3 }, { bundleId: 'x', garments: 2, from: [{ bundleId: 'a', at: new Date('2026-12-10T10:00:00.000Z') }] }]
     expect([garmentsLookedAt(parts, [look('a', 5)]), garmentsLookedAt(parts, [look('a', 5), look('x', 2, '2026-12-11T09:00:00.000Z')])]).toEqual([5, 5])
+  })
+})
+
+describe('the Done that an inspection writes', () => {
+  const [inspection, basket] = ['01a2a0eb-8de6-7745-8cd4-64d6baa5efb6', '01a2a0eb-8de6-7744-9fbc-1d1050cdd50e']
+
+  it('says which inspection wrote it, for that very basket only', () => {
+    const name = reportOfInspection(inspection, basket)
+    expect(name.length).toBeLessThanOrEqual(64)
+    expect(inspectionOfReport(name, basket)).toBe(inspection)
+    expect([inspectionOfReport(name, inspection), inspectionOfReport('tablet-3.000112', basket), inspectionOfReport(`not-an-id.${basket.slice(-12)}`, basket)]).toEqual([null, null, null])
   })
 })

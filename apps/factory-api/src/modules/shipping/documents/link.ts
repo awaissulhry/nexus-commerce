@@ -10,7 +10,7 @@ import { localeOf } from '@nexus/factory-domain/email/rules'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { lastTakenBack } from '../notices/taken-back'
 import { linkTokenHash, matchesLinkHash, mintLinkToken, parseLinkToken } from '@nexus/factory-domain/links/token'
-import { documentTitle, linkDocuments, linkRecipients, LINK_EXPIRY_DAYS, LINK_MAX_USES, RENEW_COALESCE_MS, renewalRefusal, type ContactFacts } from '@nexus/factory-domain/shipping/documents/documents'
+import { documentTitle, hasRightOne, linkDocuments, linkRecipients, LINK_EXPIRY_DAYS, LINK_MAX_USES, RENEW_COALESCE_MS, renewalRefusal, type ContactFacts } from '@nexus/factory-domain/shipping/documents/documents'
 import { countsNoMore, documentsLinkMail } from '@nexus/factory-domain/shipping/documents/mail'
 import type { DOCUMENT_LINK_REASONS } from '@nexus/factory-domain/shipping/events'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -167,7 +167,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
   const listed = linkDocuments(read.facts.shared, read.documents.documents, facts.annulled, facts.replaced)
   const titles = listed.map((entry) => {
     const title = entry.kind === 'OTHER' ? entry.title : documentTitle({ kind: entry.kind, number: entry.number, style: entry.style ? { id: '', ...entry.style } : null, language: entry.language }, locale)
-    return countsNoMore(title, entry, locale)
+    return countsNoMore(title, entry, locale, hasRightOne(listed, entry))
   })
   const days = request.expiresInDays ?? LINK_EXPIRY_DAYS
   // Minted here, outside the command: only their hashes enter the transaction.

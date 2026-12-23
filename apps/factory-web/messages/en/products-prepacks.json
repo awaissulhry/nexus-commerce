@@ -111,8 +111,8 @@
   "protectors": {
     "title": "Protectors",
     "failed": "Couldn't load the protector placement",
-    "rule": "Each pocket takes one protector per size. The list is checked against the version's BOM and the certificates; what does not agree is said here, it never blocks.",
-    "inBom": "in the BOM",
+    "rule": "Each pocket takes one protector per size. The list is checked against the version's list of materials and the certificates; what does not agree is said here, it never blocks.",
+    "inBom": "in the list of materials",
     "level": "Level {level}",
     "offline": "Offline: {count} change(s) wait on this page and go when the connection is back.",
     "position": {
@@ -174,12 +174,12 @@
       "ITEM_BLOCKED": "{item} is blocked for use: placement {seq} ({pocket}) needs another protector.",
       "ITEM_STANDARD": "{item} is tested to {itemStandard}; placement {seq} ({pocket}) asks {standard}.",
       "ITEM_LEVEL": "{item} is a level {level} protector; the {pocket} pocket asks level {asked}.",
-      "NOT_IN_BOM": "{item} ({pocket}) is not in the BOM of this version.",
-      "NOT_IN_BOM_SIZES": "The BOM has no {item} for sizes {sizes}, where the {pocket} pocket places it.",
+      "NOT_IN_BOM": "{item} ({pocket}) is not in the list of materials of this version.",
+      "NOT_IN_BOM_SIZES": "There are no {item} for sizes {sizes}, where the {pocket} pocket places it.",
       "NO_ITEM_CERTIFICATE": "No valid certificate covers {item} (placement {seq}, {pocket}).",
       "ITEM_CERTIFICATE_LEVEL": "Certificate {certificate} covers {item} to {certificateStandard} level {level}; the {pocket} pocket asks level {asked}.",
-      "BOM_NOT_PLACED": "{item} is in the BOM for sizes {sizes}, but no pocket places it there.",
-      "BOM_NOT_PLACED_ALL": "{item} is in the BOM (line {seq}), but no pocket places it.",
+      "BOM_NOT_PLACED": "{item} is in the list of materials for sizes {sizes}, but no pocket places it there.",
+      "BOM_NOT_PLACED_ALL": "{item} is in the list of materials (line {seq}), but no pocket places it.",
       "STYLE_CERTIFICATE_LEVEL": "Certificate {certificate} was granted with a level {level} {pocket} protector; placement {seq} asks level {asked}.",
       "STYLE_CERTIFICATE_POCKET": "Certificate {certificate} was granted with a {pocket} protector (level {level}); no pocket places one."
     },
@@ -202,8 +202,8 @@
       "add": "Add placement",
       "save": "Save",
       "pick": "Pick a protector",
-      "inBom": "This protector is in the version's BOM.",
-      "notInBom": "This protector is not in the version's BOM yet: it will be pointed out.",
+      "inBom": "This protector is in the version's list of materials.",
+      "notInBom": "This protector is not in the version's list of materials yet: it will be pointed out.",
       "standardHint": "As the certified type asks it, with its edition. Filled from the protector when it says it.",
       "levelHint": "Level 2 protects more; a level 1 protector does not serve where 2 is asked.",
       "positionHint": "Where the pocket sits, as the sewing room and the user information read it."

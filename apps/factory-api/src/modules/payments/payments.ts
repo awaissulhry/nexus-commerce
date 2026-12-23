@@ -15,6 +15,7 @@ import { serverClock } from '../../core/time'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { markDepositPaid } from '../sales/deposits/deposits'
 import { lockAll, lockMoney, tenantOf } from './locks'
 import { answerNoticeWith } from './notices'
@@ -362,7 +363,7 @@ export async function listPayments(caller: CommandCaller, query: ListPaymentsQue
       where,
       orderBy: { id: 'desc' },
       take: query.limit + 1,
-      select: { id: true, companyId: true, partyId: true, method: true, amount: true, currency: true, receivedOn: true, externalRef: true, status: true, createdAt: true, party: { select: { legalName: true } }, allocations: { select: { amount: true, invoiceId: true, depositRequestId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+      select: { id: true, companyId: true, partyId: true, method: true, amount: true, currency: true, receivedOn: true, externalRef: true, status: true, createdAt: true, party: { select: { legalName: true, tradeName: true } }, allocations: { select: { amount: true, invoiceId: true, depositRequestId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
     }),
   )
   const page = rows.slice(0, query.limit)
@@ -379,7 +380,7 @@ export async function listPayments(caller: CommandCaller, query: ListPaymentsQue
         id: row.id,
         companyId: row.companyId,
         partyId: row.partyId,
-        partyName: row.party.legalName,
+        partyName: partyNameOf(row.party),
         method: row.method,
         amount: asMoney('price', row.amount),
         allocated: asMoney('price', allocated),

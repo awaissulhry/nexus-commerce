@@ -128,7 +128,7 @@ const takenIn = output({
   faultsWritten: z.boolean(),
   /** Labels sent to the site's label printer; null: it has none. */
   labels: z.number().int().nullable(),
-  undoUntil: instant(),
+  undoSeconds: z.number().int(),
 })
 
 export const takeInContract = defineContract({
@@ -172,7 +172,7 @@ export const takeCustomerGoodsInContract = defineContract({
 })
 
 const hideParams = input({ hideId: id() })
-export const holeContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable(), undoUntil: instant() }) } })
+export const holeContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable(), undoSeconds: z.number().int() }) } })
 export const holeBackContract = defineContract({ params: hideParams, response: { 200: output({ hideId: id(), code: z.string(), defects: z.string().nullable() }) } })
 
 // ---- a pallet between our plants ---------------------------------------------------------------------------------------------------------
@@ -191,7 +191,7 @@ export const transferContract = defineContract({
 })
 const versionBody = input({ version: z.number().int().min(1) })
 const said = output({ transferId: id(), number: z.string() })
-export const leftContract = defineContract({ params: transferParams, body: versionBody, response: { 200: output({ transferId: id(), number: z.string(), plant: z.string(), undoUntil: instant() }) } })
+export const leftContract = defineContract({ params: transferParams, body: versionBody, response: { 200: output({ transferId: id(), number: z.string(), plant: z.string(), undoSeconds: z.number().int() }) } })
 export const cameContract = defineContract({
   params: transferParams,
   body: input({ version: z.number().int().min(1), less: z.array(input({ id: id(), came: z.string().regex(/^\d{1,9}(\.\d{1,4})?$/) })).max(200) }),
@@ -204,7 +204,7 @@ export const cameContract = defineContract({
       placed: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
       missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
       labels: z.number().int().nullable(),
-      undoUntil: instant(),
+      undoSeconds: z.number().int(),
     }),
   },
 })

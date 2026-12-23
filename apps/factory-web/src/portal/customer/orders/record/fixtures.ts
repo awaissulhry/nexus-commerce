@@ -495,6 +495,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
 /** owb-po6: a made-up money read (minor units): a deposit due, the rest later, no invoice yet. */
 const PO6_MONEY = {
   currency: 'EUR',
+  transport: null,
   totals: { order: 108000, invoiced: 0, paid: 0, stillToPay: 108000 },
   addsUp: [
     { key: 'LINES' as const, amount: 88525 },

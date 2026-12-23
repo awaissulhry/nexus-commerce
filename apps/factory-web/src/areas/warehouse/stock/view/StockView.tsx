@@ -298,6 +298,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         <span className="fw-st-cell">
           <Qty value={data.available} uom={data.item.baseUom} />
           {below && <span className="fw-st-sub">{t('st.overReserved')}</span>}
+          {data.ofCustomer && <span className="fw-st-sub">{t('st.ofCustomer')}</span>}
         </span>
       )
     }

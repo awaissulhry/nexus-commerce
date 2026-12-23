@@ -260,7 +260,8 @@ async function applyScan(caller: CommandCaller, event: QueuedEvent, sentAt: stri
   const answer = (await sendBatch(caller, { ...(sentAt ? { sentAt } : {}), items: [item.value as BatchItem] })).items[0]!
   if (answer.status === 'refused') return refusedBy(moduleRefusal(answer.refusal!), { type: 'FloorScanRefusal', id: answer.refusal!.refusalId })
   // owb-fl2 (S5): a second Done answers a basket's FORWARD move (no scan, no request).
-  const result = answer.scan ? { type: 'OperationScan', id: answer.scan.id } : answer.movedGroupId ? { type: 'BasketMove', id: answer.movedGroupId } : { type: 'ScanCorrectionRequest', id: answer.request!.id }
+  // The final inspection wrote this Done: the tablet's row says so and leaves the queue.
+  const result = answer.inspectionId ? { type: 'Inspection', id: answer.inspectionId } : answer.scan ? { type: 'OperationScan', id: answer.scan.id } : answer.movedGroupId ? { type: 'BasketMove', id: answer.movedGroupId } : { type: 'ScanCorrectionRequest', id: answer.request!.id }
   return { status: answer.status, result }
 }
 

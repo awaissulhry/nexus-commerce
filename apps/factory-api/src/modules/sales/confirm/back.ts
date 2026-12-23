@@ -36,12 +36,14 @@ export async function confirmBackFactsOf(db: Reader, order: Pick<OrderRow, 'id' 
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId, orderId: null }] : [])] }, select: { id: true, status: true }, orderBy: { id: 'asc' } })
   const placed = requests.length > 0 ? await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } }) : []
   const paidOn = new Map(placed.map((row) => [row.depositRequestId, row._sum.amount ?? 0]))
-  const { print, stands } = await printStandsOf(db, order.id)
+  const { print, stands, workOrders } = await printStandsOf(db, order.id, 'ALL')
+  const printed = new Set(workOrders.map((row) => row.id))
   return {
     status: order.status,
     print,
     printStands: stands,
-    workOrders: print ? [] : facts.workOrders.filter((row) => row.releasedAt !== null && row.status !== 'CANCELLED').map((row) => ({ id: row.id, number: row.number })),
+    // A first piece is no part of a print: it is taken back, or cancelled, on its own.
+    workOrders: facts.workOrders.filter((row) => row.releasedAt !== null && row.status !== 'CANCELLED' && !printed.has(row.id)).map((row) => ({ id: row.id, number: row.number })),
     paid: requests.filter((row) => row.status === 'PAID' || (paidOn.get(row.id) ?? 0) !== 0).map((row) => ({ id: row.id, label: PAID_LABEL })),
     invoices: await standingInvoicesOf(db, facts.invoices),
     shipments: facts.shipments.filter((row) => row.status !== 'CANCELLED').map((row) => ({ id: row.id, number: row.number })),

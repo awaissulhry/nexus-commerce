@@ -1101,6 +1101,8 @@ export function FloorOperation() {
         return back()
       case 'home':
         return router.push('/floor')
+      case 'inspection':
+        return store.openWith(TASK_ROUTES.final, action.code)
       case 'leave': {
         const code = leave
         setLeave(null)
@@ -1357,6 +1359,7 @@ export function FloorOperation() {
         done: doneLine,
         pauseReasons,
         mayAdd,
+        mayInspect: Boolean(me?.permissions.includes('quality.inspections.view')),
         // F-SA-247
         orderChange: handCard ? { note: orderGate.notes[handCard.workOrder.id] ?? null, got: orderGate.gotIt.includes(orderGate.notes[handCard.workOrder.id]?.id ?? '') } : null,
         orderGate: orderGate.open,

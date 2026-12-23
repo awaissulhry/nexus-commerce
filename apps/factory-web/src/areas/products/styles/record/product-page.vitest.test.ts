@@ -178,12 +178,12 @@ describe('step 4.2 — the Product sheet', () => {
     expect(sheet.facts.map((fact) => fact.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection', 'sheet.revisionLabel'])
     expect(sheet.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ text: 'Cowhide' })
     // owr-s4-14b (look SP-4; design prod.js:142, pin moved): the Material row is ALWAYS there, as on the PDF — none known: "Not chosen
-    // yet" for a protective product (the demo jacket is PPE), "Fabric" for another.
+    // yet", never a guess.
     const none = productSheetOf({ style: demoStyle(), gallery: null, materials: null, company: null, locale: 'en' })
     expect(none.facts.map((fact) => fact.label)).toEqual(['sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.material', 'sheet.protection', 'sheet.revisionLabel'])
     expect(none.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ key: 'sheet.noMaterial' })
     const hoodie = productSheetOf({ style: demoStyle({ ppe: { ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } }), gallery: null, materials: null, company: null, locale: 'en' })
-    expect(hoodie.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual(demoStyle().productType === 'JACKET' ? { key: 'sheet.noMaterial' } : { key: 'sheet.fabric' })
+    expect(hoodie.facts.find((fact) => fact.label === 'sheet.material')?.value).toEqual({ key: 'sheet.noMaterial' })
     // owr-s4-15b (look round 3 SP-4, moved): the PDF's foot words, and both picture slots always (an empty one: the PDF's "No picture").
     expect(Object.keys(sheet).sort()).toEqual(['code', 'facts', 'foot', 'name', 'pictures'])
     expect(sheet.foot).toEqual({ key: 'sheet.foot', params: { company: 'Fabbrica Demo Uno' } })

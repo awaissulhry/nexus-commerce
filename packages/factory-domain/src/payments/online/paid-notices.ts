@@ -1,4 +1,5 @@
 import { customerNumberOf } from '../../sales/customer-numbers'
+import { bankWords } from '../../sales/deposits/deposits'
 
 /**
  * "I paid it": a customer ticks what it paid at its bank and tells the factory, one notice for each paper; nothing owed changes by it. While
@@ -31,14 +32,9 @@ type NamedOrder = { readonly customerSeq?: number | null; readonly customerRef?:
 
 /** An order as its customer writes it in a transfer: its PO, else its own number. Never a number of the factory's own series. */
 export function orderReference(order: NamedOrder, locale: 'it' | 'en'): string {
-  const own = order?.customerRef?.trim() || (customerNumberOf('ORDER', order?.customerSeq)?.seq.toString() ?? '')
+  const own = bankWords(order?.customerRef ?? '').slice(0, 35).trim() || (customerNumberOf('ORDER', order?.customerSeq)?.seq.toString() ?? '')
   return own === '' ? '' : locale === 'it' ? `Ordine ${own}` : `Order ${own}`
 }
 
-/** What to write in the transfer: an invoice's number; a deposit by its order ("Deposit, order 14"). */
-export function transferReference(paper: { readonly number: string | null } | { readonly order: NamedOrder }, locale: 'it' | 'en'): string {
-  if ('number' in paper) return paper.number ?? ''
-  const order = orderReference(paper.order, locale)
-  const deposit = locale === 'it' ? 'Acconto' : 'Deposit'
-  return order === '' ? deposit : `${deposit}, ${order.charAt(0).toLowerCase()}${order.slice(1)}`
-}
+/** What to write when a customer pays what is left of an order: the order in its own words, then the papers it pays (three at most; the bank cuts a long text). */
+export const orderTransferReference = (order: NamedOrder, papers: readonly string[], locale: 'it' | 'en'): string => [orderReference(order, locale), ...papers.slice(0, 3)].filter((part) => part !== '').join(' ')

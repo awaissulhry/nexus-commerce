@@ -54,8 +54,6 @@ export function sheetPartWords(part: SheetPart): SheetWords | { text: string } {
       return { key: 'sheet.noSizes' }
     case 'noMaterial':
       return { key: 'sheet.noMaterial' }
-    case 'fabric':
-      return { key: 'sheet.fabric' }
     case 'noClass':
       return { key: 'sheet.noProtection' }
     case 'noRevision':

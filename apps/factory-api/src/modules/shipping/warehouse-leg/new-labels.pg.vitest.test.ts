@@ -89,6 +89,18 @@ describe('a warehouse without a label printer', () => {
     expect((await sendOn(id)).status).toBe(200)
   })
 
+  it('a delivery note made for another address stops "Send on": the paper in the van and the label say the same place', async () => {
+    await goesTo(w.orders.alpha2, 'Alphaway 6')
+    const id = await w.boxInWarehouse()
+    const note = await post(`/shipping/shipments/${id}/ddt`)
+    expect(note.status, note.text).toBe(201)
+    await goesTo(w.orders.alpha2, 'Alphaway 7')
+    expect(refusals(await sendOn(id, { printsLabels: true }))).toEqual(['refusal/NOTE_ELSEWHERE'])
+    await goesTo(w.orders.alpha2, 'alphaway  6')
+    const gone = await sendOn(id, { printsLabels: true })
+    expect(gone.status, gone.text).toBe(200)
+  })
+
   it('the customer’s own label wins: none of ours is made, none is asked about', async () => {
     const id = await boxWithLabel()
     const file = newId()

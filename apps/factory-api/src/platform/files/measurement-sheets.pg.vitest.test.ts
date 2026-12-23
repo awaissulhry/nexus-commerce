@@ -87,6 +87,8 @@ const openings = async (fileId: string): Promise<Array<{ audience: string; how: 
 
 const ALPHA_SHEET = 'Brand Alpha rider measurements AX-100.pdf'
 const BETA_SHEET = 'Brand Beta rider measurements BX-200.pdf'
+/** How a customer reads a document of its order. */
+const NAME_OF_ORDER = /^(Documento \d+ del vostro ordine|Document \d+ of your order) \d+\.pdf$/
 let alphaSheet: Json
 let betaSheet: Json
 
@@ -198,7 +200,10 @@ describe('T26 / T25: brand B never reads brand A’s sheet', () => {
 
   it('each portal reads its own sheet (its opening recorded), never the other brand’s', async () => {
     const before = (await openings(alphaSheet.id)).length
-    expect((await call('alphaPortal', 'GET', `/files/${alphaSheet.id}`)).body.file).toMatchObject({ id: alphaSheet.id, originalName: ALPHA_SHEET })
+    // Its customer reads it by the name of its own order, never by the name it was uploaded with.
+    const own = (await call('alphaPortal', 'GET', `/files/${alphaSheet.id}`)).body.file
+    expect(own).toMatchObject({ id: alphaSheet.id, originalName: expect.stringMatching(NAME_OF_ORDER) })
+    expect(JSON.stringify(own)).not.toContain(ALPHA_SHEET)
     expect((await call('alphaPortal', 'GET', `/files/${alphaSheet.id}/download`)).status).toBe(200)
     expect((await openings(alphaSheet.id)).slice(before)).toEqual([{ audience: 'PARTNER', how: 'download' }])
     for (const url of [`/files/${betaSheet.id}`, `/files/${betaSheet.id}/download`]) {
@@ -211,7 +216,7 @@ describe('T26 / T25: brand B never reads brand A’s sheet', () => {
     const betaList = await call('betaPortal', 'GET', `/files?recordType=SalesOrder&recordId=${SO1}`)
     expect(JSON.stringify(betaList.body)).not.toContain(ALPHA_SHEET)
     expect(JSON.stringify(betaList.body)).not.toContain(BRAND_ALPHA.fileName)
-    expect((await call('betaPortal', 'GET', `/files/${betaSheet.id}`)).body.file).toMatchObject({ originalName: BETA_SHEET })
+    expect((await call('betaPortal', 'GET', `/files/${betaSheet.id}`)).body.file).toMatchObject({ id: betaSheet.id, originalName: expect.stringMatching(NAME_OF_ORDER) })
     expect(BRAND_BETA.fileName).not.toBe(BETA_SHEET)
   })
 })

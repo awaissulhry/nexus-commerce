@@ -285,17 +285,17 @@ const teamLookOf = (team: { readonly id: string; readonly name: string; readonly
 
 /**
  * Of these baskets, the ones whose check quality signed or still owes and whose garments it never let go: a signed check of the basket with no
- * release, or a check of the whole order with no release of its cell. A release taken back later was one.
+ * release, or a check of the whole order with no release of its cell. A release taken back later was one; one its own inspector undid at once never was.
  */
 async function neverReleasedOf(db: Reader, baskets: readonly { readonly id: string; readonly workOrderId: string; readonly workOrderSizeId: string }[]): Promise<Set<string>> {
   if (baskets.length === 0) return new Set()
   const ids = baskets.map((basket) => basket.id)
   const signed = await db.inspection.findMany({ where: { status: 'PASSED', OR: [{ bundleId: { in: ids } }, { bundleId: null, workOrderId: { in: [...new Set(baskets.map((basket) => basket.workOrderId))] } }] }, select: { id: true, bundleId: true, workOrderId: true } })
-  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: [...new Set(baskets.map((basket) => basket.workOrderSizeId))] } }, select: { inspectionId: true, workOrderSizeId: true } })
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: [...new Set(baskets.map((basket) => basket.workOrderSizeId))] } }, select: { inspectionId: true, workOrderSizeId: true, quantity: true, reversals: { where: { quiet: true }, select: { quantity: true } } } })
   return new Set(
     baskets.flatMap((basket) => {
       const checks = signed.filter((check) => check.bundleId === basket.id || (check.bundleId === null && check.workOrderId === basket.workOrderId))
-      const released = releases.some((release) => release.workOrderSizeId === basket.workOrderSizeId && checks.some((check) => check.id === release.inspectionId))
+      const released = releases.some((release) => release.quantity > release.reversals.reduce((sum, undone) => sum + undone.quantity, 0) && release.workOrderSizeId === basket.workOrderSizeId && checks.some((check) => check.id === release.inspectionId))
       return checks.length > 0 && !released ? [basket.id] : []
     }),
   )
@@ -310,6 +310,10 @@ export function asCustomerSees(basket: BasketFact, departments: readonly BoardDe
   if (place.ready === basket.ready && place.departmentId === (basket.department?.id ?? null)) return basket
   return { ...basket, ready: place.ready, department: place.departmentId === null ? null : (departments.find((row) => row.id === place.departmentId) ?? (basket.department?.id === place.departmentId ? basket.department : null)) }
 }
+
+/** How far a basket has come, 0 to 1: by its reported pieces; for its customer by its place on its route (`asCustomerSees`), which never walks back. */
+export const basketFar = (basket: BasketFact, reads: 'office' | 'customer'): number =>
+  reads === 'office' ? basket.progress.done / (basket.progress.total || 1) : basket.routeDepartmentIds.indexOf(basket.department?.id ?? '') / (basket.routeDepartmentIds.length || 1)
 
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
 export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}, finished = false): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {

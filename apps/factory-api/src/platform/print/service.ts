@@ -4,7 +4,8 @@ import { loadFactoryEnv } from '../../env'
 
 /**
  * The process's print relays (plan A1 §3.9): the adapter for each relay kind a printer can name, or none. With
- * FACTORY_ENV local or test the FAKE relay (it records, sends nothing); in staging and production no relay exists until
+ * FACTORY_ENV local or test the FAKE relay (it records, sends nothing; in local, the practice copy, it also says
+ * "printed"); in staging and production no relay exists until
  * the Owner picks one (A1 §9 question 5), so a job for a FAKE printer fails there with a plain reason, and no FAKE
  * printer can be added. Tests set their own with usePrintRelays(printRelays({ FAKE: fakePrintRelay(…) })).
  */

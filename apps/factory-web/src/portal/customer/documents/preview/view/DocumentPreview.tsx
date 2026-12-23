@@ -129,7 +129,15 @@ function PreviewDialog({ model, actions }: { model: DocumentPreviewModel; action
     >
       <div className="fw-pdp">
         {model.problem ? <Banner tone="warning" title={t(model.problem.key, model.problem.params)} /> : null}
-        {!row.current && row.replacedBy ? (
+        {row.notValidSince ? (
+          <Banner
+            tone="danger"
+            title={t('preview.notValid', { date: day(row.notValidSince) })}
+            action={row.replacedBy?.id ? <Button size="sm" onClick={() => actions?.onVersion?.(row.replacedBy!.id!)}>{t('row.rightOne')}</Button> : undefined}
+          >
+            {t(row.replacedBy ? 'preview.rightThere' : 'preview.rightComes')}
+          </Banner>
+        ) : !row.current && row.replacedBy ? (
           <Banner
             tone="info"
             title={t('preview.earlier', { version: row.version, newer: row.replacedBy.version })}

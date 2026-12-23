@@ -356,7 +356,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
   const jobs = ownLabelJobs(
     await db.printJob.findMany({
       where: { recordType: 'Parcel', recordId: { in: bench.parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON' },
-      select: { id: true, recordId: true, status: true, createdAt: true, scanId: true, labelKind: true, lastError: true, sentAt: true },
+      select: { id: true, recordId: true, printerId: true, status: true, createdAt: true, scanId: true, labelKind: true, lastError: true, sentAt: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     }),
     shipment.number,
@@ -397,6 +397,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
         marksPrintedBefore: parcel.marksPrintedAt !== null || goodJobs(parcel).length > 0 || pdfPrinted.has(parcel.id),
         marksJob: jobOf(parcel),
         oldLabelMayCome: parcel.marksPrintedAt === null ? goodJobs(parcel).slice(0, 1).some(mayComeOut) : twoMayCome.has(parcel.id),
+        oldLabelFirst: twoMayCome.get(parcel.id) === 'FIRST',
         labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null,
         packagingType: type ? { id: type.id, name: type.name, kind: type.kind } : null,
         grossWeightKg: gross,
@@ -436,20 +437,22 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
 const OLDER_LABEL_MS = 24 * 60 * 60 * 1000
 
 /**
- * The boxes whose good label is made while an older one is at the printer with no answer, and says something else (another weight): two come out,
- * the old one first.
+ * The boxes whose good label is made while an older one is at the printer with no answer, and says something else (another weight). `FIRST`: both
+ * are at ONE printer, so the old one comes out first and the last one is right. `APART`: the good one did not print, is a PDF or is at another
+ * printer. Then its turn says nothing: the old one is thrown away.
  */
-async function olderLabelsOf(db: CommandTx, parcels: readonly BenchParcel[], jobs: readonly { readonly id: string; readonly recordId: string; readonly status: string; readonly lastError: string | null; readonly sentAt: Date | null; readonly createdAt: Date }[], now: number): Promise<ReadonlySet<string>> {
+async function olderLabelsOf(db: CommandTx, parcels: readonly BenchParcel[], jobs: readonly { readonly id: string; readonly recordId: string; readonly printerId: string; readonly status: string; readonly lastError: string | null; readonly sentAt: Date | null; readonly createdAt: Date }[], now: number): Promise<ReadonlyMap<string, 'FIRST' | 'APART'>> {
   const pairs = parcels.flatMap((parcel) => {
     if (parcel.marksPrintedAt === null) return []
     const own = jobs.filter((job) => job.recordId === parcel.id)
     const older = own.filter((job) => job.createdAt < parcel.marksPrintedAt! && mayComeOut(job) && now - job.sentAt!.getTime() < OLDER_LABEL_MS)
-    return older.length === 0 ? [] : [{ parcelId: parcel.id, good: own.find((job) => job.createdAt >= parcel.marksPrintedAt!)?.id ?? null, older: older.map((job) => job.id) }]
+    return older.length === 0 ? [] : [{ parcelId: parcel.id, good: own.find((job) => job.createdAt >= parcel.marksPrintedAt!) ?? null, older }]
   })
-  if (pairs.length === 0) return new Set()
-  const ids = pairs.flatMap((pair) => [...pair.older, ...(pair.good ? [pair.good] : [])])
+  if (pairs.length === 0) return new Map()
+  const ids = pairs.flatMap((pair) => [...pair.older, ...(pair.good ? [pair.good] : [])].map((job) => job.id))
   const printed = new Map((await db.printJob.findMany({ where: { id: { in: ids } }, select: { id: true, zpl: true } })).map((job) => [job.id, job.zpl]))
-  return new Set(pairs.filter((pair) => pair.good === null || pair.older.some((id) => printed.get(id) !== printed.get(pair.good!))).map((pair) => pair.parcelId))
+  const first = ({ good, older }: (typeof pairs)[number]) => good !== null && good.status !== 'FAILED' && older.every((job) => job.printerId === good.printerId)
+  return new Map(pairs.filter(({ good, older }) => good === null || older.some((job) => printed.get(job.id) !== printed.get(good.id))).map((pair) => [pair.parcelId, first(pair) ? 'FIRST' : 'APART']))
 }
 
 export type BenchView = Awaited<ReturnType<typeof benchView>>

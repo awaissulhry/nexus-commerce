@@ -42,7 +42,8 @@ export interface WordingFacts {
   readonly action: ReminderAction
   /** The step's offset (negative: before the due date); null for a reminder by hand. */
   readonly offsetDays: number | null
-  readonly lines: readonly Pick<ReminderLine, 'number' | 'issueDate' | 'dueDate' | 'claimed' | 'daysLate'>[]
+  /** `dueDateKnown` false: the invoice names no day to pay, so the reminder names none either and calls nothing late. */
+  readonly lines: readonly (Pick<ReminderLine, 'number' | 'issueDate' | 'dueDate' | 'claimed' | 'daysLate'> & Partial<Pick<ReminderLine, 'dueDateKnown'>>)[]
   readonly amountDue: MinorUnits
   readonly interestAmount: MinorUnits | null
   readonly interestMode: LateInterestMode
@@ -66,6 +67,9 @@ export const OPENINGS: Readonly<Record<ReminderTemplate, Readonly<Record<Documen
   LATE_30: { en: 'despite our earlier reminder, the following invoices are still not paid:', it: 'nonostante il nostro precedente sollecito, risultano ancora non pagate le seguenti fatture:' },
 })
 
+/** The opening when none of the invoices names a day to pay. */
+const UNDATED: Readonly<Record<DocumentLanguage, string>> = Object.freeze({ en: 'according to our records the following invoices are not paid yet:', it: 'dai nostri registri risultano non ancora pagate le seguenti fatture:' })
+
 /** The text a step of the ladder is written from: its own key when known, else the generic one of its side of the due date. */
 export const templateOfStep = (template: string | null, offsetDays: number): ReminderTemplate => (isReminderTemplate(template) ? template : offsetDays > 0 ? 'LATE_7' : 'BEFORE_DUE')
 
@@ -83,9 +87,14 @@ export function reminderText(template: string | null, facts: WordingFacts): Remi
   const money = (amount: MinorUnits) => formatMoney(amount, facts.currency, facts.language)
   const day = (date: string) => formatDate(date, facts.language)
   const one = facts.lines.length === 1 ? facts.lines[0]! : null
-  const overdue = key !== 'BEFORE_DUE'
+  const named = facts.lines.filter((line) => line.dueDateKnown !== false)
+  const overdue = key !== 'BEFORE_DUE' && named.length > 0
 
-  const subject = it
+  // No day stands on the invoices: only that they are still to pay.
+  const undated = one ? (it ? `fattura ${one.number} ancora da pagare` : `invoice ${one.number} is still to pay`) : it ? `${facts.lines.length} fatture ancora da pagare` : `${facts.lines.length} invoices are still to pay`
+  const subject = named.length === 0
+    ? `${key === 'LATE_30' ? (it ? 'Secondo sollecito' : 'Second reminder') : key === 'LATE_7' ? (it ? 'Sollecito di pagamento' : 'Payment reminder') : it ? 'Promemoria' : 'Reminder'}: ${undated}`
+    : it
     ? key === 'BEFORE_DUE'
       ? one ? `Promemoria: fattura ${one.number} in scadenza il ${day(one.dueDate)}` : `Promemoria: ${facts.lines.length} fatture in scadenza`
       : key === 'LATE_7'
@@ -97,12 +106,14 @@ export function reminderText(template: string | null, facts: WordingFacts): Remi
         ? one ? `Payment reminder: invoice ${one.number} was due on ${day(one.dueDate)}` : `Payment reminder: ${facts.lines.length} overdue invoices`
         : one ? `Second reminder: invoice ${one.number} was due on ${day(one.dueDate)}` : `Second reminder: ${facts.lines.length} overdue invoices`
 
-  const lineText = (line: WordingFacts['lines'][number]) =>
-    it
-      ? `- Fattura ${line.number} del ${day(line.issueDate)}, scadenza ${day(line.dueDate)}: ${money(line.claimed)}${line.daysLate > 0 ? ` (scaduta da ${line.daysLate} ${line.daysLate === 1 ? 'giorno' : 'giorni'})` : ''}`
-      : `- Invoice ${line.number} of ${day(line.issueDate)}, due ${day(line.dueDate)}: ${money(line.claimed)}${line.daysLate > 0 ? ` (${line.daysLate} ${line.daysLate === 1 ? 'day' : 'days'} late)` : ''}`
+  const lineText = (line: WordingFacts['lines'][number]) => {
+    const dated = line.dueDateKnown !== false
+    const due = dated ? (it ? `, scadenza ${day(line.dueDate)}` : `, due ${day(line.dueDate)}`) : ''
+    const late = dated && line.daysLate > 0 ? (it ? ` (scaduta da ${line.daysLate} ${line.daysLate === 1 ? 'giorno' : 'giorni'})` : ` (${line.daysLate} ${line.daysLate === 1 ? 'day' : 'days'} late)`) : ''
+    return `- ${it ? 'Fattura' : 'Invoice'} ${line.number} ${it ? 'del' : 'of'} ${day(line.issueDate)}${due}: ${money(line.claimed)}${late}`
+  }
 
-  const opening = facts.ownText?.[facts.language] ?? OPENINGS[key][facts.language]
+  const opening = facts.ownText?.[facts.language] ?? (named.length === 0 && key !== 'LATE_30' ? UNDATED[facts.language] : OPENINGS[key][facts.language])
 
   const extras: string[] = []
   if (overdue && facts.interestAmount !== null && facts.interestAmount > 0) {

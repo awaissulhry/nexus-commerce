@@ -199,7 +199,7 @@ const INNER = '3.HEADER.FIELDS (MESSAGE-ID X-GOOGLE-ORIGINAL-MESSAGE-ID)'
 const CHECKED = 'HEADER.FIELDS (FROM AUTHENTICATION-RESULTS)'
 const kindOf = (mime: string): string => fieldOf(mime, 'content-type').toLowerCase().split(';')[0]!.trim()
 
-/** So many looks in which the mail service refuses the same letter. */
+/** After so many looks in which the mail service refuses the same letter, the next letter is asked too. */
 const MAX_TIMES_REFUSED = 3
 /** A no in the middle of a letter: "too much, later", or this one never. */
 class NotNow extends Error {}
@@ -255,28 +255,37 @@ export async function lookForReturned(visit: ImapVisit): Promise<ReturnedLetters
       .sort((a, b) => a - b)
       .slice(0, LETTERS_A_LOOK)
     const out = { reports: [] as ReturnedLetter[], strangers: 0, others: 0, skipped: 0 }
+    /** So many letters lie behind us. */
     let done = 0
-    let stuck: ReturnedLetters['stuck'] = null
-    for (const uid of uids) {
+    /** The letter that was refused now. */
+    let refused: ReturnedLetters['stuck'] = null
+    let mailboxRefuses = false
+    for (const [index, uid] of uids.entries()) {
       const one = await letter(talk, uid, ask, visit.own).catch((error: unknown) => {
         if (error instanceof NotNow) return null
         throw error
       })
       if (one === null) {
-        // This look ends before it, and the next one begins with it; refused three times, it is stepped over and counted, or it would hide the ones after it.
-        const times = ask.stuck?.uid === uid && ask.after?.validity === validity ? ask.stuck.times + 1 : 1
-        if (times < MAX_TIMES_REFUSED) {
-          stuck = { uid, times }
+        // Two of them: it is the mailbox, not the letter. The place stays before the first one.
+        if (refused) {
+          mailboxRefuses = true
           break
         }
-        out.skipped++
-      } else if (one === 'STRANGER') out.strangers++
+        const times = ask.stuck?.uid === uid && ask.after?.validity === validity ? ask.stuck.times + 1 : 1
+        refused = { uid, times }
+        if (times < MAX_TIMES_REFUSED) break
+        // For the third time: does the mailbox answer for the next letter? Only then it is this one, and it must not hide the others for ever.
+        continue
+      }
+      if (refused) out.skipped++
+      refused = null
+      if (one === 'STRANGER') out.strangers++
       else if (one === 'NO_REPORT') out.others++
       else out.reports.push(one)
-      done++
+      done = index + 1
     }
     await talk.say('LOGOUT').catch(() => null)
-    return { ...out, letters: done, stuck, at: { validity, uid: uids[done - 1] ?? from - 1 } }
+    return { ...out, letters: done, stuck: refused, mailboxRefuses, at: { validity, uid: uids[done - 1] ?? from - 1 } }
   } catch (error) {
     if (error instanceof ImapError) throw error
     throw new ImapError(step, `${step}: ${(error as NodeJS.ErrnoException).code ?? 'failed'}`, (error as NodeJS.ErrnoException).code ?? 'OTHER')

@@ -164,6 +164,8 @@ export interface IncidentRecordActions {
   onFilingDraft?: (draft: FilingDraft) => void
   onFilingSave?: () => void
   onFilingNeeded?: (filing: InailFiling, needed: boolean) => void
+  /** "0 days" of a hurt person taken back. */
+  onDaysAgain?: (person: IncidentPerson) => void
   onOpenReceipt?: (filing: InailFiling) => void
   onPhoto?: (photo: CapturedPhoto) => void
   onPhotoOpen?: (fileId: string) => void

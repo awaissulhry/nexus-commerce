@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowLeft, Camera, Check, CircleAlert, CircleCheckBig, ClipboardPen, Clock, CloudOff, Coffee, Flame, Hand, House, Layers, MessageSquareWarning, Minus, Pause, Play, Plus, ScanLine, Send, ShieldAlert, ShieldOff, TriangleAlert, UserRoundCheck, Workflow, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, CircleAlert, CircleCheckBig, ClipboardPen, Clock, CloudOff, Coffee, Flame, Hand, House, Layers, MessageSquareWarning, Minus, Pause, Play, Plus, ScanLine, Send, ShieldAlert, ShieldCheck, ShieldOff, TriangleAlert, UserRoundCheck, Workflow, Wrench, X } from 'lucide-react'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, ScanInput, type CameraScanner, type FloorAction, type FloorActions } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -208,6 +208,8 @@ export interface OperationViewModel {
   timeZone?: string
   /** B-W2b-82: this person may add an unplanned operation (production.extraops.add). */
   mayAdd?: boolean
+  /** This person opens the page of the final inspection. */
+  mayInspect?: boolean
   /**
    * F-SA-247: the newest order change of the bundle's work order (null: none) and whether this tablet tapped "Got it" on it; its line
    * shows on a bundle not started here (never over a running one) and on the refusal of a held work order (STOP).
@@ -236,6 +238,7 @@ export type OperationAction =
   | { type: 'send' }
   | { type: 'retry' }
   | { type: 'home' }
+  | { type: 'inspection'; code: string }
   | { type: 'leave'; leave: boolean }
   // B-W2b-69
   | { type: 'start' }
@@ -491,7 +494,8 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
         seq: next?.seq ?? '',
         operation: next ? `${next.code} · ${next.name}` : '',
       }
-      actions = [home, scanAnother]
+      // The final inspection sends the basket on: its page is one press away.
+      actions = step.code === 'WAITS_INSPECTION' && card && model.mayInspect ? [scanAnother, { label: t('refusal.WAITS_INSPECTION.open'), icon: <ShieldCheck />, onPress: () => send({ type: 'inspection', code: card.bundle.code }) }] : [home, scanAnother]
       body = (
         <>
           <ProblemState problem={{ kind: 'refused', code: step.code, message: step.message || t('refusal.fallback'), fix: step.fix }} code={step.scanned} words={refusalWords(params)} />

@@ -64,7 +64,8 @@
     "draft": "Open the draft",
     "party": "Open the customer",
     "bank": "Type the bank account",
-    "companyPage": "Open our company"
+    "companyPage": "Open our company",
+    "look": "Give it your look"
   },
   "front": {
     "again": "Send it again…",
@@ -300,12 +301,14 @@
     "yes": "It is here, and booked"
   },
   "side": {
+    "plain": "Your papers have no look yet: this is the plain paper the customer gets.",
     "noTerms": "The invoice names no day to pay by: “When must they pay?” is not set.",
     "back": "Back to the list",
     "credit": "Credit note for {customer}",
     "depositFirst": "First the deposit’s own invoice {number} gets its number ({amount}). This invoice takes it off.",
     "depositFirstPlain": "First the deposit’s own invoice {number} gets its number. This invoice takes it off.",
     "depositKept": "{amount} of their deposit stays for the next invoice. The mail says so.",
+    "depositNotHere": "{amount} of their deposit is not on this invoice. The mail says so.",
     "depositOver": "They paid {amount} more than the order asks. The mail asks them: send it back, or keep it for the next order?",
     "draft": "Open as a draft",
     "first": "This first, then it can go",
@@ -333,6 +336,7 @@
   },
   "tax": {
     "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
+    "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
     "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",
     "file": "the e-invoice file",
     "name": "Tax office",

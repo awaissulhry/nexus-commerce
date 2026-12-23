@@ -1,3 +1,4 @@
+import { countedPrices, type CountedOrder } from '../sales/order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -36,7 +37,7 @@ import { PORTAL_PRICE_WORDS } from '../sales/brand-prices/portal'
 import { mayOn } from '../sales/orders/access' // owr-s4-20d: the office orders sheet's production wall (orders.view OR workorders.view)
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
 import { orderDepartmentsIn, orderDepartmentsOf, type OrderDepartment } from '../sales/portal-orders/departments' // owr-s4-20d: S2's ONE rule
-import { asCustomerSees, basketFacts } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
+import { asCustomerSees, basketFacts, basketFar } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
 import { lineMockupsOf } from '../sales/portal-orders/line-mockups' // owr-s4-f2b
 import { linePicturesFor } from '../sales/portal-orders/line-pictures'
 import { orderSubjects, shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it); owr-s4-f11: S2's ONE subject rule
@@ -316,6 +317,8 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
   }
 
   // ---- the orders: the confirmed price (it never moves) and the customer's row of each line ----------------------------------
+  // The customer never reads a new price that our own second person has not said yes to: the one they know stands there until then.
+  const counted: ReadonlyMap<string, CountedOrder> = scope.door === 'portal' ? await countedPrices(db, orders.map((order) => order.id)) : new Map()
   for (const order of orders) {
     const editable = scope.door === 'portal' && !CLOSED.has(order.status) && can(scope.actor, PORTAL_SALES_ORDERS_ASK, { companyId: order.companyId, partyId: order.partyId })
     const why = editable ? null : scope.door === 'office' ? PRICES_WORDS.officeOwn.en : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
@@ -340,6 +343,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
           const row = ownOfLine.get(line.id) ?? null
           const own = row === null ? null : row.unitPrice !== null ? text(row.unitPrice) : row.netAmount !== null && line.quantity > 0 ? priceText(new Dec(row.netAmount).dividedBy(new Dec(10).pow(places)).dividedBy(line.quantity)) : null
           const leather = leathers.get(line.id) ?? null
+          const known = counted.get(order.id)?.lines.get(line.id)
           return lineOf({
             lineId: line.id,
             seq: line.seq,
@@ -350,8 +354,8 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
             ownVersion: row?.version ?? null,
             editable,
             why,
-            factory: line.priceToFollow ? null : text(line.unitPrice), // to follow: no price yet, never a 0
-            source: line.priceSource ?? 'LIST',
+            factory: (known ?? line).priceToFollow ? null : text((known ?? line).unitPrice), // to follow: no price yet, never a 0
+            source: known?.other ? 'HAND' : (line.priceSource ?? 'LIST'),
             agreed: text(line.agreedUnitPrice),
             step: null,
             factoryVersion: line.version,
@@ -522,11 +526,10 @@ async function lineWhereIn(client: Reader, orders: readonly Pick<BuiltOrder, 'id
   if (orders.length === 0) return out
   const found = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
   const facts = reads === 'office' ? found.facts : found.facts.map((fact) => asCustomerSees(fact, found.departments))
-  const far = (fact: (typeof facts)[number]) => (reads === 'office' ? fact.progress.done / (fact.progress.total || 1) : fact.routeDepartmentIds.indexOf(fact.department?.id ?? '') / (fact.routeDepartmentIds.length || 1))
   const byLine = new Map<string, (typeof facts)[number][]>()
   for (const fact of facts) if (fact.salesOrderLineId && !fact.ready) byLine.set(fact.salesOrderLineId, [...(byLine.get(fact.salesOrderLineId) ?? []), fact])
   for (const [lineId, baskets] of byLine) {
-    const slowest = baskets.reduce((a, b) => (far(b) < far(a) ? b : a))
+    const slowest = baskets.reduce((a, b) => (basketFar(b, reads) < basketFar(a, reads) ? b : a))
     out.set(lineId, { department: slowest.department?.number ?? null, problem: baskets.some((fact) => fact.problem !== null) })
   }
   return out

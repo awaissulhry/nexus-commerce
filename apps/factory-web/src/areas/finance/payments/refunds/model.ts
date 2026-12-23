@@ -1,4 +1,4 @@
-import { money, parseAmount, type Phrase, type Tone } from '../../_shared/model'
+import { knownName, money, parseAmount, type Phrase, type Tone } from '../../_shared/model'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { OpenRefunds, Refund, RefundStatus, ToRefund } from './api'
 import { REFUND_FILTERS, REFUND_VALUES, type RefundFacts } from '@nexus/factory-domain/views/filters/lists/finance' // N33
@@ -82,7 +82,7 @@ export type RefundTarget =
   | { kind: 'creditNote'; creditNoteId: string; label: string; partyName: string; currency: string; cap: number | null }
   | { kind: 'payment'; paymentId: string; label: string; partyName: string; currency: string; cap: number | null }
 
-export const targetOfNote = (note: ToRefund): RefundTarget => ({ kind: 'creditNote', creditNoteId: note.creditNoteId, label: note.number ?? '—', partyName: note.party.legalName, currency: note.currency, cap: note.refundableAmount ?? null })
+export const targetOfNote = (note: ToRefund): RefundTarget => ({ kind: 'creditNote', creditNoteId: note.creditNoteId, label: note.number ?? '—', partyName: knownName(note.party), currency: note.currency, cap: note.refundableAmount ?? null })
 
 export interface RefundDraft {
   /** The amount as typed (empty: all that is refundable). */
@@ -192,7 +192,7 @@ export function refundsCsv(rows: readonly RefundRow[], price: boolean, words: { 
   for (const row of rows) {
     const refund = row.kind === 'refund' ? row.refund : null
     const amount = row.kind === 'refund' ? money(row.refund.amount, row.refund.currency, locale) : money(row.note.refundableAmount, row.note.currency, locale)
-    lines.push([row.kind === 'refund' ? row.refund.party.legalName : row.note.party.legalName, words.settles(row), words.state(row), refund?.dueDate ?? '', refund?.paidOn ?? '', refund?.externalRef ?? '', ...(price ? [amount] : [])].map(cell).join(','))
+    lines.push([row.kind === 'refund' ? knownName(row.refund.party) : knownName(row.note.party), words.settles(row), words.state(row), refund?.dueDate ?? '', refund?.paidOn ?? '', refund?.externalRef ?? '', ...(price ? [amount] : [])].map(cell).join(','))
   }
   return `${lines.join('\n')}\n`
 }

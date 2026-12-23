@@ -9,6 +9,7 @@ import { composerModes, filesStay, keyMode, ownFilesOnly, switchMode, trayModeOf
 import { Composer } from './composer/view/Composer'
 import { LeaveConfirm } from './popups/view/Confirms'
 import { DraftLine } from './helpers/view/SavedReplies'
+import type { MailOf } from '../mail-now/view/MailNowLine'
 import type { LocalDraft } from './helpers/model'
 import { Feed, type FeedActions, type FeedModel } from './feed/view/Feed'
 import { recipientsHeld, type CheckState, type Contact, type Recipient } from './send-check/model'
@@ -38,6 +39,8 @@ export interface ThreadComposerModel {
   context: ComposerContext
   draft: ComposerDraft
   notes: readonly SwitchNote[]
+  /** By e-mail: is the customer one that all companies share, and where the mail goes on from that this one answers. */
+  mail?: MailOf | undefined
   sending: boolean
   files: readonly DraftFile[]
   recordFiles: readonly RecordFile[]
@@ -263,6 +266,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             draft={composer.draft}
             notes={composer.notes}
             sending={composer.sending}
+            mail={composer.mail}
             hasFiles={composer.files.some((file) => file.phase === 'done')}
             extraHeld={extraHeld}
             now={model.feed.now}

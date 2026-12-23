@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { JOB_TYPES, PRIORITIES, type JobType, type Priority } from '@nexus/factory-domain/plant/rules'
+import { INAIL_QUESTIONS } from '@nexus/factory-domain/safety/incidents/owed'
 import {
   ACTION_LINKS,
   ACTION_STATUSES,
@@ -173,10 +174,11 @@ export const incidentSchema = z.object({
   seen: by.nullable(),
   closed: by.nullable(),
   cancelled: by.extend({ reason: z.string().nullable() }).nullable(),
-  /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. */
-  people: z.object({ count: z.number().int(), injured: z.number().int(), unnamed: z.number().int().default(0), canOpen: z.boolean() }),
+  /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. `doubt`: what is written of a person does not fit the severity. */
+  people: z.object({ count: z.number().int(), injured: z.number().int(), unnamed: z.number().int().default(0), canOpen: z.boolean(), doubt: z.boolean().default(false) }),
   actions: z.array(actionSchema),
-  inail: z.object({ deadlines: z.array(deadlineSchema), canOpen: z.boolean(), law: z.string(), rule: ruleSchema }),
+  /** `question`: what is still owed to INAIL; it holds the close. */
+  inail: z.object({ question: z.enum(INAIL_QUESTIONS).nullable(), deadlines: z.array(deadlineSchema), canOpen: z.boolean(), law: z.string(), rule: ruleSchema }),
   photos: z.array(photoSchema),
   version: z.number().int(),
   canManage: z.boolean(),
@@ -205,6 +207,8 @@ export const personSchema = z.object({
   nature: z.enum(INJURY_NATURES).nullable(),
   firstAidGiven: z.boolean(),
   sentToHospital: z.boolean(),
+  /** Somebody answered that INAIL needs no report by days for them (no day was lost). */
+  noDaysReport: z.boolean(),
   filings: z.number().int(),
   version: z.number().int(),
 })
@@ -368,6 +372,10 @@ export const editFiling = async (
 /** POST …/filings/:filingId/file: filed on the INAIL portal at, with INAIL's protocol number. */
 export const fileFiling = async (api: ApiClient, incidentId: string, filingId: string, body: { version: number; filedAt: string; protocolNumber: string }, idempotencyKey: string) =>
   (await api.post(`${filingPath(incidentId, filingId)}/file`, { body, schema: z.object({ filing: filingStateOut, replayed: z.boolean() }), idempotencyKey })).filing
+
+/** POST …/people/:personId/no-days-report | days-report-open: 0 days is an answer for one person, and its way back. */
+export const answerDays = async (api: ApiClient, incidentId: string, person: { readonly id: string; readonly version: number }, none: boolean, idempotencyKey: string): Promise<{ readonly id: string; readonly version: number }> =>
+  (await api.post(`/safety/incidents/${seg(incidentId)}/people/${seg(person.id)}/${none ? 'no-days-report' : 'days-report-open'}`, { body: { version: person.version }, schema: z.object({ person: z.object({ id: z.string(), version: z.number().int() }), replayed: z.boolean() }), idempotencyKey })).person
 
 /** POST …/filings/:filingId/not-needed | needed. */
 export const setFilingNeeded = async (api: ApiClient, incidentId: string, filingId: string, needed: boolean, version: number, idempotencyKey: string) =>

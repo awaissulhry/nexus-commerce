@@ -18,7 +18,8 @@ const SAID: Readonly<Record<string, string>> = Object.freeze({
 const TALL = new Set(['height', 'stature', 'altezza', 'statura'])
 /** Words that say how it is measured: around. Only the places above are always measured around; a hand or a foot also has a length. */
 const AROUND = new Set(['girth', 'circumference', 'circ', 'around', 'giro', 'circonferenza'])
-const FILLER = new Set(['body', 'of', 'the', 'del', 'della', 'corpo'])
+/** Words that name no place: also the unit some people write into the name ("Chest (cm)"). */
+const FILLER = new Set(['body', 'of', 'the', 'del', 'della', 'corpo', 'cm', 'mm', 'in', 'inch', 'inches'])
 
 const plain = (name: string): string => name.normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '')
 

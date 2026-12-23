@@ -13,6 +13,7 @@ import { activeTenants, systemContext } from '../../platform/outbox/system'
 import { applyTimerPlan, TIMER_COLUMNS, type TimerRow } from '../../platform/timers/service'
 import {
   knownReminderOf,
+  reminderMailsOf,
   lockCustomer,
   openInvoices,
   receivablesClock,
@@ -43,7 +44,7 @@ import {
  * When it runs:
  *   - a ladder timer fired (`timer.fired`, worker handler receivables.ladderTimer): prepare = true
  *   - the customer's money changed (invoice issued, payment allocated, reversed or voided, a reminder sent, skipped or
- *     cancelled, the settings changed: worker handler receivables.ladderRecheck) and every day at 06:00 (cron
+ *     cancelled, its mail left, failed or came back, the settings changed: worker handler receivables.ladderRecheck) and every day at 06:00 (cron
  *     receivables.ladder): prepare = false, so the due reminders are prepared by their timers
  * A pass first plans read-only and writes only when there is work (an idle pass leaves no audit row). NOTHING IS SENT
  * HERE: a reminder reaches a customer only after a person approves and sends it (./reminders.ts), and only while the
@@ -57,6 +58,7 @@ interface CustomerFacts {
   readonly interest: InterestRule
   readonly invoices: readonly OpenInvoiceRow[]
   readonly reminders: readonly ReminderRow[]
+  readonly mails: Awaited<ReturnType<typeof reminderMailsOf>>
   readonly pending: readonly TimerRow[]
   readonly fired: readonly TimerRow[]
 }
@@ -69,9 +71,10 @@ async function customerFacts(db: Reader, scope: CustomerScope, day: BusinessDate
   const invoices = await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf: day })
   const ids = invoices.map((invoice) => invoice.id)
   const reminders = await remindersOf(db, scope, ids)
+  const mails = await reminderMailsOf(db, reminders)
   const pending = await db.dueTimer.findMany({ where: { ...TIMER_WHERE(scope), status: 'PENDING' }, select: TIMER_COLUMNS })
   const fired = ids.length === 0 ? [] : await db.dueTimer.findMany({ where: { ...TIMER_WHERE(scope), status: 'FIRED', recordId: { in: ids } }, select: TIMER_COLUMNS })
-  return { settings, interest, invoices, reminders, pending, fired }
+  return { settings, interest, invoices, reminders, mails, pending, fired }
 }
 
 const asTimer = (row: TimerRow): WantedTimer => ({ recordType: row.recordType, recordId: row.recordId, timerKey: row.timerKey, dueAt: row.dueAt, fireAt: row.fireAt })
@@ -96,7 +99,7 @@ function customerPlan(facts: CustomerFacts, day: BusinessDate, prepare: boolean)
       ladder: facts.settings.ladder,
       today: day,
       invoices: facts.invoices,
-      reminders: facts.reminders.map(knownReminderOf),
+      reminders: facts.reminders.map((row) => knownReminderOf(row, facts.mails.get(row.id))),
       minimumAmount: facts.settings.minimumAmount,
       interest: facts.interest,
       prepare: now,
@@ -353,8 +356,9 @@ async function scopesOf(db: Reader, type: string, payload: Payload): Promise<{ r
     const payment = id ? await db.payment.findUnique({ where: { id }, select: { companyId: true, partyId: true } }) : null
     return { customers: payment ? [payment] : [] }
   }
-  if (type.startsWith('payment_reminder.')) {
-    const id = str(payload, 'reminderId')
+  if (type.startsWith('payment_reminder.') || type === 'email.status_changed') {
+    // The mail of a reminder left, failed or came back: the ladder goes on, or asks for that step again.
+    const id = type === 'email.status_changed' ? (payload.recordType === 'PaymentReminder' ? str(payload, 'recordId') : null) : str(payload, 'reminderId')
     const reminder = id ? await db.paymentReminder.findUnique({ where: { id }, select: { companyId: true, partyId: true } }) : null
     return { customers: reminder ? [reminder] : [] }
   }
@@ -370,6 +374,7 @@ export const RECHECK_EVENTS = [
   'payment_reminder.sent',
   'payment_reminder.skipped',
   'payment_reminder.cancelled',
+  'email.status_changed',
   'receivables_settings.changed',
 ] as const
 

@@ -61,7 +61,7 @@ import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
 import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
-import { opensPriceListVersion } from '../../modules/sales/pricelists/store'
+import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
 import { fileRecordScope, reachesFileRecord } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
@@ -322,8 +322,8 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
   // The sheet of an import says what the import says: it opens to who sees that import.
   if (record.recordType === 'ImportJob' && (await opensSheetOf(caller, record.recordId)) === false) return false
-  // The PDF of a price list: for who sees that list.
-  if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId))) return false
+  // The PDF of a price list: for who sees that list, as it prices now.
+  if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
   // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
   // the factory reads files too).
   if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false
@@ -1057,7 +1057,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const asTenant = context.audience === 'office' ? caller : context.audience === 'partner' ? tenantSystemOf(caller, context.tenantId) : null
   const shared = listed.filter((row) => row.visibility.includes('PARTNER')).map((row) => row.id)
   const waits = asTenant && shared.length > 0 ? await asTenant.withClient((client) => unsentPortalFiles(client, shared)) : new Set<string>()
-  const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
+  const shut = context.audience === 'office' && record.recordType === PRICE_LIST_PDF_RECORD ? await shutListPdfs(caller, record.recordId, listed.map((row) => row.id)) : new Set<string>()
+  const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !shut.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
   const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).

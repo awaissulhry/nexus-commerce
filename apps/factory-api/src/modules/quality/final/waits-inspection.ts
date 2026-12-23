@@ -41,7 +41,7 @@ export interface WaitingBasket {
   readonly garments: number
   /** It had passed the quality step before and came back: those garments are counted as finished already. */
   readonly cameBack: boolean
-  /** Until when no look at it counts: it was sent back to be mended, or its Done was taken back. Null: never. */
+  /** Until when no look at it counts: it was sent back to be mended, or its Done was taken back; also before it was split off its parent. Null: never. */
   readonly since: Date | null
   /** The baskets it was split off, the nearest first: a look at one of those before the split was a look at these garments. */
   readonly from: readonly { readonly bundleId: string; readonly at: Date }[]
@@ -76,18 +76,25 @@ export async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
   const ids = bundles.map((bundle) => bundle.id)
   const operations = await readOperationsOf(db, [...workOrderIds])
   const edits = await readEdits(db, ids)
-  const moves = await readMoves(db, ids)
-  const scans = (await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: COUNTS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]
-  const standing = standingScans(scans)
-  const flows = await bundleFlowsOf(db, bundles, operations, standing)
   const splits = new Map((await db.bundle.findMany({ where: { workOrderId: { in: [...workOrderIds] }, parentBundleId: { not: null } }, select: { id: true, parentBundleId: true, createdAt: true } })).map((row) => [row.id, { bundleId: row.parentBundleId!, at: row.createdAt }]))
   const fromOf = (bundleId: string): { readonly bundleId: string; readonly at: Date }[] => {
     const out: { bundleId: string; at: Date }[] = []
     for (let split = splits.get(bundleId); split && out.length < 8; split = splits.get(split.bundleId)) out.push(split)
     return out
   }
+  const read = [...new Set([...ids, ...ids.flatMap((id) => fromOf(id).map((before) => before.bundleId))])]
+  const moves = await readMoves(db, read)
+  const scans = (await db.operationScan.findMany({ where: { bundleId: { in: read }, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: COUNTS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]
+  const standing = standingScans(scans)
+  const flows = await bundleFlowsOf(db, bundles, operations, standing)
   const undoneOf = new Map<string, ScanFact[]>()
   for (const scan of scans) if (scan.kind === 'UNDO') undoneOf.set(scan.bundleId, [...(undoneOf.get(scan.bundleId) ?? []), scan])
+  /** When a basket was last sent back to be mended, or its Done taken back, until a moment (the split of a part, which takes it along): 0, never. */
+  const overOf = (bundleId: string, route: readonly ScanOperation[], step: ScanOperation | null, until: number): number => {
+    const checked = checkedBasketOf(bundleId, route, (moves.get(bundleId) ?? []).filter((move) => move.serverTime.getTime() <= until), step)
+    const undone = (undoneOf.get(bundleId) ?? []).flatMap((scan) => (scan.serverTime.getTime() <= until && checked.upTo.includes(scan.workOrderOperationId) ? [scan.serverTime.getTime()] : []))
+    return Math.max(0, ...undone, checked.since?.getTime() ?? 0)
+  }
   return bundles.map((bundle) => {
     const route = basketRoute(operations.get(bundle.workOrderId) ?? [], edits.get(bundle.id) ?? [])
     const own = moves.get(bundle.id) ?? []
@@ -95,12 +102,14 @@ export async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
     const step = checkedOperationOf(route)
     const checked = checkedBasketOf(bundle.id, route, own, step)
     const waitsAt = passStepOf(route)
-    const { operationId: place, how } = basketPlace(route, standing, bundle.id, own)
+    // A part that was split off goes on from what its parent had reported (production/bundles/flow.ts).
+    const reports = flows.get(bundle.id)!.standing
+    const { operationId: place, how } = basketPlace(route, reports, bundle.id, own)
     const placeSeq = place === null ? Number.POSITIVE_INFINITY : (route.find((operation) => operation.id === place)?.seq ?? 0)
     // Good at the latest of the steps from the checked one: what was lost after it is off. A routing nobody scans counts as made.
-    const after = stepsFromChecked(route).flatMap((operation) => standing.get(standingKey(bundle.id, operation.id)) ?? [])
-    const undone = (undoneOf.get(bundle.id) ?? []).flatMap((scan) => (checked.upTo.includes(scan.workOrderOperationId) ? [scan.serverTime.getTime()] : []))
-    const over = Math.max(...undone, checked.since?.getTime() ?? 0)
+    const after = stepsFromChecked(route).flatMap((operation) => reports.get(standingKey(bundle.id, operation.id)) ?? [])
+    const from = fromOf(bundle.id)
+    const over = Math.max(overOf(bundle.id, route, step, Number.POSITIVE_INFINITY), ...from.map((before) => overOf(before.bundleId, route, step, before.at.getTime())))
     const garments = step ? garmentsAt(bundle, route, step.id, flows.get(bundle.id)!) : bundle.quantity
     const good = step ? (after.at(-1)?.goodQuantity ?? 0) : bundle.quantity
     const here = waitsAt !== null && place === waitsAt.id
@@ -108,11 +117,11 @@ export async function basketsOf(db: Reader, workOrderIds: readonly string[]) {
     const beyond = step === null || placeSeq > step.seq || (how === 'SCANS' && after.length > 0)
     return {
       bundle,
-      from: fromOf(bundle.id),
+      from,
       passStepId: waitsAt?.id ?? null,
       single: { ...checked, passStepId: waitsAt?.id ?? null },
       since: over > 0 ? new Date(over) : null,
-      reported: step ? (standing.get(standingKey(bundle.id, step.id)) ?? null) : null,
+      reported: step ? (reports.get(standingKey(bundle.id, step.id)) ?? null) : null,
       here,
       beyond,
       garments,
@@ -242,7 +251,8 @@ export async function inspectionStateOf(db: Reader, basket: { readonly workOrder
   }
   const passStep = passStepOf(basket.route)
   const step = basket.route.find((operation) => operation.id === basket.operationId)
-  if (!passStep || !step || step.seq <= passStep.seq) return null
+  // An extra operation stands outside the route (its number says nothing): a fix is made and reported before the inspection as well.
+  if (!passStep || !step || step.unplanned || step.seq <= passStep.seq) return null
   const bundle = await db.bundle.findUnique({ where: { id: basket.bundleId }, select: { part: true } })
   if (!bundle || bundle.part || (await checkWayOf(db, basket.workOrder, basket.bundleId)).way !== 'PAGE') return null
   const scans = (await db.operationScan.findMany({ where: { bundleId: basket.bundleId, workOrderOperationId: passStep.id, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: COUNTS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]

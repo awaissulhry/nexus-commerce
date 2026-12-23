@@ -6,6 +6,7 @@ import { CircleOff, Hash, Lock } from 'lucide-react'
 import { Banner, Card, Disclosure, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { DOCUMENT_KINDS, isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -712,10 +713,9 @@ function CloseSeriesModal({ model, actions }: { model: DocumentsViewModel; actio
   const t = useT('admin-documents')
   const words = useWords('admin-documents')
   const ta = useT('admin')
-  const [reason, setReason] = useState('')
   const dialog = model.dialog?.kind === 'close' ? model.dialog : null
+  const [reason, setReason] = useStateOf([dialog?.seriesId], '')
   const series = dialog ? (model.series.items ?? []).find((row) => row.id === dialog.seriesId) : undefined
-  useEffect(() => setReason(''), [dialog?.seriesId])
   if (!dialog || !series) return null
   const alone = !hasOtherActive(series, model.series.items ?? [])
   const name = `${t(kindKey(series.kind))} ${periodOf(series) ?? ''} · ${series.code}`.trim()
@@ -762,10 +762,8 @@ function CloseManyModal({ model, actions }: { model: DocumentsViewModel; actions
   const t = useT('admin-documents')
   const words = useWords('admin-documents')
   const ta = useT('admin')
-  const [reason, setReason] = useState('')
   const ids = model.closeMany ?? null
-  const key = ids?.join('|') ?? ''
-  useEffect(() => setReason(''), [key])
+  const [reason, setReason] = useStateOf([ids?.join('|') ?? ''], '')
   if (!ids) return null
   const all = model.series.items ?? []
   const chosen = ids.flatMap((id) => all.filter((row) => row.id === id))

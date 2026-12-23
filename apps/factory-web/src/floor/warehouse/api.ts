@@ -59,6 +59,9 @@ const placeSchema = z.object({ atWarehouse: z.boolean(), lastTime: z.boolean().o
 export const readAtWarehouse = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof placeSchema>>> => floorRead(api, '/floor/session/warehouse', { schema: placeSchema })
 export const goToWarehouse = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof placeSchema>>> => floorWrite(api, 'POST', '/floor/session/warehouse', { body: {}, schema: placeSchema })
 
+/** The server counts the seconds of an Undo; this phone's clock, right or wrong, only measures them from now. */
+export const undoFromNow = <T extends { readonly undoSeconds: number }>({ undoSeconds, ...answer }: T): Omit<T, 'undoSeconds'> & { readonly undoUntil: string } => ({ ...answer, undoUntil: new Date(Date.now() + undoSeconds * 1_000).toISOString() })
+
 /** The way back of what this person did a moment ago (give, move, count): the whole act, by any of its moves. */
 export const takeBack = (api: ApiClient, moveId: string, key: string = newIdempotencyKey()) => floorWrite(api, 'POST', `/inventory/now/acts/${seg(moveId)}/back`, { body: {}, schema: z.object({ actId: z.string() }), idempotencyKey: key })
 

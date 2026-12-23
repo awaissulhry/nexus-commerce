@@ -44,6 +44,7 @@ const cartonSchema = z.object({
   marksJob: z.object({ id: z.string(), status: z.enum(['QUEUED', 'SENT', 'PRINTED', 'FAILED']), ageMs: z.number() }).nullable(),
   /** Its old label is at the printer already: it may still come out. */
   oldLabelMayCome: z.boolean(),
+  oldLabelFirst: z.boolean(),
   labelled: z.boolean(),
   packagingType: z.object({ id: z.string(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
   grossWeightKg: z.string().nullable(),

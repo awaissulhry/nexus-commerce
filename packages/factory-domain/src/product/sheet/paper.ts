@@ -11,8 +11,8 @@ import type { PpeCategory, ProductType } from '../styles/rules'
  *              JPEG/PNG: an empty tile "No picture")
  *   rows       TYPE (its product type's name, else the kind's word) · FAMILY (office "Our range" / "Made for <customer>"; portal "The
  *              factory’s range" / "Your design") · SIZES ("Made to measure", else the range "50 · 52 · 54", else "Not chosen yet") ·
- *              MATERIAL (the leathers "Kangaroo · Cowhide", else the main line's material, else "Not chosen yet" for a protective
- *              kind and "Fabric" for another) · PROTECTION (protective kinds only: "CE class AA · EN 17092", else "Not chosen
+ *              MATERIAL (the leathers "Kangaroo · Cowhide", else the main line's material, else "Not chosen yet",
+ *              never a guess) · PROTECTION (protective kinds only: "CE class AA · EN 17092", else "Not chosen
  *              yet") · REVISION (office only: "Rev 2 released · Rev 3 draft")
  *   foot       "<company> · no price on this page"
  *   fileName   "<Name>-product-sheet.pdf" (letters and digits, the rest one "-")
@@ -48,7 +48,6 @@ export const SHEET_WORDS = Object.freeze({
   madeToMeasure: 'Made to measure',
   oneSize: 'One size',
   notChosen: 'Not chosen yet',
-  fabric: 'Fabric',
   noRevision: 'No revision yet',
   noPrice: 'no price on this page',
 })
@@ -138,7 +137,7 @@ export type SheetPart =
   | { readonly word: 'madeFor'; readonly customer: string }
   | { readonly word: 'ceClass'; readonly ppeClass: string }
   | { readonly word: 'released' | 'draft'; readonly revision: number }
-  | { readonly word: 'ourRange' | 'factoryRange' | 'yourDesign' | 'madeToMeasure' | 'oneSize' | 'noSizes' | 'noMaterial' | 'fabric' | 'noClass' | 'noRevision' }
+  | { readonly word: 'ourRange' | 'factoryRange' | 'yourDesign' | 'madeToMeasure' | 'oneSize' | 'noSizes' | 'noMaterial' | 'noClass' | 'noRevision' }
 
 export const SHEET_LABELS = ['type', 'family', 'sizes', 'material', 'protection', 'revision'] as const
 export type SheetLabel = (typeof SHEET_LABELS)[number]
@@ -167,7 +166,7 @@ export function sheetFactsOf(facts: SheetFacts, door: SheetDoor): SheetFact[] {
       : facts.sizes.length > 0
         ? { text: facts.sizes.join(' · ') }
         : { word: 'noSizes' }
-  const material: SheetPart = facts.materials.length > 0 ? { text: facts.materials.join(' · ') } : protective ? { word: 'noMaterial' } : { word: 'fabric' }
+  const material: SheetPart = facts.materials.length > 0 ? { text: facts.materials.join(' · ') } : { word: 'noMaterial' }
   const ppeClass = facts.ppeClass?.trim() ?? ''
   const standard = standardWord(facts.ppeStandard)
   const protection: SheetPart[] = ppeClass === '' ? [{ word: 'noClass' }] : [{ word: 'ceClass', ppeClass }, ...(standard === null ? [] : [{ text: standard }])]
@@ -219,8 +218,6 @@ export function englishPart(part: SheetPart): string {
       return SHEET_WORDS.madeToMeasure
     case 'oneSize':
       return SHEET_WORDS.oneSize
-    case 'fabric':
-      return SHEET_WORDS.fabric
     case 'noRevision':
       return SHEET_WORDS.noRevision
     case 'noSizes':
@@ -266,7 +263,7 @@ export const NO_LEATHER_MESSAGE = 'No leather is chosen yet: the product cannot 
 /**
  * The leather check (design prod.js:35 prodGaps "No material is chosen" for a PROTECTIVE kind; mat.js:49 "No leather is chosen yet: the
  * product cannot be released."): a protective product (isProtective: suit, jacket, gloves, or a style made as PPE — the same test that
- * makes the sheet say "Not chosen yet" instead of "Fabric") whose main material (`mainMaterialNamesOf`) is not chosen. The release gate
+ * makes the sheet say "Not chosen yet") whose main material (`mainMaterialNamesOf`) is not chosen. The release gate
  * holds a draft with it (one "thing before release" on the list, the band and the Overview); Materials says it on a draft.
  */
 export const lacksLeather = (facts: Pick<SheetFacts, 'productType' | 'ppeCategory'>, names: readonly string[]): boolean => isProtective(facts) && names.length === 0

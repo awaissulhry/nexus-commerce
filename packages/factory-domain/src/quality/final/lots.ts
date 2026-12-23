@@ -90,6 +90,15 @@ export function afterPass(baskets: readonly AtQuality[], sums: { readonly releas
   )
 }
 
+/** The name an inspection gives the Done that it writes for one of its baskets: its own id, and the basket's last letters. */
+export const reportOfInspection = (inspectionId: string, bundleId: string): string => `${inspectionId}.${bundleId.slice(-12)}`
+
+/** The inspection that wrote this report of the basket, by its name; null: a person did. */
+export function inspectionOfReport(clientScanId: string, bundleId: string): string | null {
+  const id = clientScanId.slice(0, -13)
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) && clientScanId === reportOfInspection(id, bundleId) ? id : null
+}
+
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: false })
 
 /** Done at the quality step of a product with a final inspection, before that inspection passed. */

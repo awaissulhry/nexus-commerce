@@ -3,8 +3,12 @@
     "intro": "Un solo elenco colori per pelle, tessuto e filo, con il riferimento Pantone o RAL di ogni colore e cosa lo usa; e per ogni cliente private label i loghi, le grafiche delle etichette, le regole di imballo e i colori del marchio.",
     "new": "Nuovo colore"
   },
-  "keys": { "new": "Nuovo colore" },
-  "swatch": { "noHex": "senza esadecimale" },
+  "keys": {
+    "new": "Nuovo colore"
+  },
+  "swatch": {
+    "noHex": "senza esadecimale"
+  },
   "tile": {
     "unused": "Colori non usati",
     "unusedHint": "Nessuna variante colore, colore materiale o kit di marca li usa",
@@ -47,11 +51,30 @@
     "setsArchived_one": "{count} kit di marca archiviato.",
     "setsArchived_other": "{count} kit di marca archiviati."
   },
-  "view": { "active": "Attivi", "unused": "Non usati", "all": "Tutti i colori" },
-  "status": { "ACTIVE": "Attivo", "ARCHIVED": "Archiviato" },
-  "setStatus": { "ACTIVE": "In uso", "ARCHIVED": "Archiviato" },
-  "system": { "PANTONE": "Pantone", "RAL": "RAL", "NCS": "NCS", "OWN": "Nostro" },
-  "per": { "GARMENT": "per capo", "PACK": "per confezione", "CARTON": "per cartone" },
+  "view": {
+    "active": "Attivi",
+    "unused": "Non usati",
+    "all": "Tutti i colori"
+  },
+  "status": {
+    "ACTIVE": "Attivo",
+    "ARCHIVED": "Archiviato"
+  },
+  "setStatus": {
+    "ACTIVE": "In uso",
+    "ARCHIVED": "Archiviato"
+  },
+  "system": {
+    "PANTONE": "Pantone",
+    "RAL": "RAL",
+    "NCS": "NCS",
+    "OWN": "Nostro"
+  },
+  "per": {
+    "GARMENT": "per capo",
+    "PACK": "per confezione",
+    "CARTON": "per cartone"
+  },
   "use": {
     "notInRole": "Non nel tuo ruolo: i colori dei materiali richiedono il permesso sui materiali",
     "unused": "Non usato",
@@ -169,7 +192,10 @@
     "problem": {
       "code": "Da 1 a 40 lettere maiuscole o cifre, con . _ - / all'interno.",
       "name": "Dai un nome al colore: da 1 a 120 caratteri su una riga.",
-      "names": { "it": "Da 1 a 120 caratteri su una riga.", "en": "Da 1 a 120 caratteri su una riga." },
+      "names": {
+        "it": "Da 1 a 120 caratteri su una riga.",
+        "en": "Da 1 a 120 caratteri su una riga."
+      },
       "reference": "I colori Pantone, RAL e NCS richiedono il riferimento; un riferimento richiede il suo sistema; da 1 a 40 caratteri.",
       "family": "Da 1 a 40 caratteri su una riga.",
       "hex": "Un colore esadecimale come #1A1A1A.",
@@ -255,7 +281,7 @@
     "last": "È già l'ultimo",
     "removeFile": "Togli {name} dal kit",
     "rules": "Regole di imballo",
-    "rulesHint": "Come si imballano ed etichettano i capi del marchio. Una regola con un materiale aggiunge quella riga a una distinta in bozza (righe etichetta).",
+    "rulesHint": "Come si imballano ed etichettano i capi del marchio. Una regola con un materiale aggiunge quella riga a una lista dei materiali in bozza (righe etichetta).",
     "noRules": "Nessuna regola di imballo.",
     "rule": "Regola {n}",
     "ruleKey": "Chiave",

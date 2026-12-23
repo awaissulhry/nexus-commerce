@@ -3,7 +3,7 @@
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ReviewChangesModal } from '../../../../lib/i18n/ds-parts'
-import { dayInstant, money } from '../../_shared/model'
+import { dayInstant, knownName, money } from '../../_shared/model'
 import type { BankLine, BankMatch } from '../api'
 import { recordsPayment, type Phrase } from '../model'
 
@@ -31,7 +31,7 @@ export function AcceptAllReview({ model, price, actions }: { model: ReviewModel;
     where: `${formatDate(dayInstant(line.bookedOn), { locale })} · ${line.counterpartyName ?? line.referenceText ?? '—'}${price && line.amount !== undefined ? ` · ${money(line.amount, line.currency, locale)}` : ''}`,
     what: t('review.what'),
     now: t('review.now'),
-    next: `${match.party.legalName} · ${match.items.map((item) => item.number ?? '—').join(', ') || (match.supplierInvoice?.number ?? match.payment?.externalRef ?? '—')}`,
+    next: `${knownName(match.party)} · ${match.items.map((item) => item.number ?? '—').join(', ') || (match.supplierInvoice?.number ?? match.payment?.externalRef ?? '—')}`,
     note: `${t(`confidence.${match.confidence}`)}: ${match.reasons.map((reason) => t(`reason.${reason.code}`)).join(' · ')}${recordsPayment(line, match) ? ` · ${t('review.records')}` : ''}`,
   }))
   const results =

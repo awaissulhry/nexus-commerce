@@ -1,12 +1,14 @@
+import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
 import { events as approvalEvents } from '@nexus/factory-domain/approvals/events'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
-import { approvalTaskWords } from '@nexus/factory-domain/insights/words'
+import { approvalTaskWords, yesChangedWords } from '@nexus/factory-domain/insights/words'
 import { kindOf } from '../../../platform/approvals/kinds'
-import { approverRolesOf, askersOfTask, decidersOf, waitingFor, type Reader } from '../../../platform/approvals/store'
+import { recheckSubject } from '../../../platform/approvals/engine'
+import { approverRolesOf, askedBy, askersOfTask, decidersOf, peopleNames, waitingFor, type Reader } from '../../../platform/approvals/store'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { capped, CHECK_LIMIT, SOURCE_LIMIT, type Source } from './common'
 
@@ -23,33 +25,74 @@ import { capped, CHECK_LIMIT, SOURCE_LIMIT, type Source } from './common'
  * approval.decided → the person who asked (APPROVAL, with the yes or the no), never the decider.
  */
 
+const ROW = { id: true, fingerprint: true, preview: true, kind: true, recordType: true, recordId: true, companyId: true, siteId: true, summary: true, requestedAt: true, dueAt: true, requestedById: true, createdById: true, requestedByWorkerId: true } as const satisfies Prisma.ApprovalTaskSelect
+
 export const approvalTask: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     const roles = await approverRolesOf(db, viewer.personId, viewer.now)
-    const found = await db.approvalTask.findMany({
-      where: waitingFor(viewer.actor, viewer.personId, roles),
-      orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
-      take: SOURCE_LIMIT + 1,
-      select: { id: true, kind: true, recordType: true, recordId: true, companyId: true, siteId: true, summary: true, requestedAt: true, dueAt: true, requestedById: true, createdById: true, requestedByWorkerId: true },
-    })
+    const found = await db.approvalTask.findMany({ where: waitingFor(viewer.actor, viewer.personId, roles), orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: ROW })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     const candidates: AttentionCandidate[] = []
     for (const [index, row] of rows.entries()) {
+      const { label, changed } = index < CHECK_LIMIT ? await subjectNow(db, row) : { label: row.recordType, changed: false }
       candidates.push({
         kind: 'APPROVAL_TASK',
         // The engine's kind of request (PURCHASE_ORDER, PRICE_CHANGE …): the inbox groups and bulk-approves by it.
         state: row.kind,
-        severity: row.dueAt !== null && row.dueAt < viewer.now ? 'HIGH' : 'MEDIUM',
-        record: { type: 'ApprovalTask', id: row.id, label: index < CHECK_LIMIT ? await subjectLabel(db, row) : row.recordType },
+        // It changed since: nobody can say yes or no to it, so it is not urgent for who decides; who asked has a row of their own (yesAgain).
+        severity: changed ? 'LOW' : row.dueAt !== null && row.dueAt < viewer.now ? 'HIGH' : 'MEDIUM',
+        record: { type: 'ApprovalTask', id: row.id, label },
         scope: { companyId: row.companyId, siteId: row.siteId, partyId: null },
-        ...approvalTaskWords({ kind: row.kind, summary: row.summary }),
-        due: row.dueAt === null ? null : businessDate(row.dueAt),
+        ...(changed ? yesChangedWords({ summary: row.summary, asker: await askerName(db, row.requestedById) }) : approvalTaskWords({ kind: row.kind, summary: row.summary })),
+        due: row.dueAt === null || changed ? null : businessDate(row.dueAt),
         since: row.requestedAt,
         notBy: await askersOfTask(db, row),
+        ...(changed ? { condition: ['CHANGED'] } : {}),
       })
     }
     return { kind: 'APPROVAL_TASK', candidates, complete }
   })
+
+/** The reader's own requests whose record changed since they asked: only they can ask again, and nobody else is told. */
+export const yesAgain: Source = async ({ caller, viewer }) =>
+  caller.withClient(async (db) => {
+    const found = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING' }, askedBy(viewer.personId)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT + 1, select: ROW })
+    const { rows, complete } = capped(found, CHECK_LIMIT)
+    const candidates: AttentionCandidate[] = []
+    for (const row of rows) {
+      const { label, changed } = await subjectNow(db, row)
+      if (!changed) continue
+      // The thing itself: its page asks for the yes. (A change of an order opens on its order.)
+      const parent = (await kindOf(row.kind)?.parent?.(db, row.recordId)) ?? null
+      candidates.push({
+        kind: 'YES_AGAIN',
+        state: row.kind,
+        severity: 'HIGH',
+        record: { type: parent?.type ?? row.recordType, id: parent?.id ?? row.recordId, label },
+        scope: { companyId: row.companyId, siteId: row.siteId, partyId: null },
+        ...yesChangedWords({ summary: row.summary, asker: null }),
+        due: null,
+        since: row.requestedAt,
+        subKey: row.id,
+      })
+    }
+    return { kind: 'YES_AGAIN', candidates, complete }
+  })
+
+const askerName = async (db: Reader, id: string | null): Promise<string> => (id ? (await peopleNames(db, [id])).get(id) : undefined) ?? 'Who asked'
+
+/** The request's subject read once: its words, and if it is still what was asked (a subject that is gone changed too). */
+async function subjectNow(db: Reader, task: Prisma.ApprovalTaskGetPayload<{ select: typeof ROW }>): Promise<{ readonly label: string; readonly changed: boolean }> {
+  const kind = kindOf(task.kind)
+  if (!kind || kind.recordType !== task.recordType) return { label: task.recordType, changed: false }
+  try {
+    const subject = await kind.read(db, task.recordId)
+    const { state } = recheckSubject(task, kind, subject)
+    return { label: subject?.label ?? task.recordType, changed: state === 'CHANGED' || state === 'GONE' }
+  } catch {
+    return { label: task.recordType, changed: false }
+  }
+}
 
 /** The request's subject in words ("SEED-PO-0002 · Conceria Seed"), read by its kind; its model name when the kind cannot. */
 async function subjectLabel(db: Reader, task: { readonly kind: string; readonly recordType: string; readonly recordId: string }): Promise<string> {

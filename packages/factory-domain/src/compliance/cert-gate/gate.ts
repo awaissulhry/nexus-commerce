@@ -1,3 +1,4 @@
+import type { Decimal } from 'decimal.js'
 import { isToMeasureOnly } from '../../product/styles/to-measure'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { CertificateStatus } from '../certificates/rules'
@@ -68,6 +69,12 @@ export interface MeasureRange {
   readonly max: string
   readonly unit: string
 }
+/** A range with one end only: the other is not written. */
+export interface OpenRange {
+  readonly min: string | null
+  readonly max: string | null
+  readonly unit: string
+}
 /** A size's body measures by measurement point code (Size.bodyMeasures). */
 export type BodyMeasures = Readonly<Record<string, MeasureRange>>
 /** A rider's measurements by measurement point code (MeasurementProfile.measurements). */
@@ -100,8 +107,8 @@ export interface MadeToMeasureGateRequest extends GateBase {
     readonly notLookedAt?: readonly string[]
     /** Only what was measured is compared: a measure nobody took says nothing (a garment that is made already; its record is judged where it is taken). */
     readonly onlyMeasured?: true
-    /** The places a size names with one end only ("from 98"): nothing can be compared with them. */
-    readonly openRanges?: readonly string[]
+    /** The places a size names with one end only ("from 102"), by size code: a body its one end does not leave out is neither inside nor outside. */
+    readonly openRanges?: Readonly<Record<string, Readonly<Record<string, OpenRange>>>>
   } | null
 }
 
@@ -178,39 +185,56 @@ export type GateResult =
 const DECIMAL = /^\d{1,6}(?:\.\d{1,4})?$/
 const isMadeToMeasure = (request: GateRequest): request is MadeToMeasureGateRequest => 'madeToMeasure' in request && request.madeToMeasure !== undefined
 
-type SizeRange = { readonly size: string; readonly range: MeasureRange }
-/** The ranges per point, over the covered sizes that give body measures; a point is one place on the body, whatever it is called (./points). */
-function rangesOf(coveredSizes: readonly string[], sizeMeasures: Readonly<Record<string, BodyMeasures | null>>): Map<string, SizeRange[]> {
+type SizeRange = { readonly size: string; readonly range: OpenRange }
+type SizesOf = Pick<NonNullable<MadeToMeasureGateRequest['madeToMeasure']>, 'sizeMeasures' | 'openRanges'>
+/** The ranges per point, over the covered sizes, with both ends or with one; a point is one place on the body, whatever it is called (./points). */
+function rangesOf(coveredSizes: readonly string[], { sizeMeasures, openRanges }: SizesOf): Map<string, SizeRange[]> {
   const ranges = new Map<string, SizeRange[]>()
   for (const size of coveredSizes) {
-    for (const [name, range] of Object.entries(sizeMeasures[size] ?? {})) ranges.set(pointCodeOf(name), [...(ranges.get(pointCodeOf(name)) ?? []), { size, range }])
+    for (const [name, range] of [...Object.entries(sizeMeasures[size] ?? {}), ...Object.entries(openRanges?.[size] ?? {})]) ranges.set(pointCodeOf(name), [...(ranges.get(pointCodeOf(name)) ?? []), { size, range }])
   }
   return ranges
 }
-const rangeUsable = (range: MeasureRange, unit: string): boolean => DECIMAL.test(range.min) && DECIMAL.test(range.max) && comparable(range.unit, unit)
-const usableAt = (ranges: readonly SizeRange[], value: string, unit: string): boolean => DECIMAL.test(value) && ranges.some(({ range }) => rangeUsable(range, unit))
+type WholeRange = SizeRange & { readonly range: MeasureRange }
+const isWhole = (entry: SizeRange, unit: string): entry is WholeRange => entry.range.min !== null && entry.range.max !== null && DECIMAL.test(entry.range.min) && DECIMAL.test(entry.range.max) && comparable(entry.range.unit, unit)
+const rangeText = ({ min, max }: OpenRange): string => (min !== null && max !== null ? `${min}–${max}` : min !== null ? `from ${min}` : `to ${max}`)
+/** An end of it that can be read leaves this value out. */
+const leavesOut = ({ range }: SizeRange, value: Decimal, unit: string): boolean =>
+  comparable(range.unit, unit) && ((range.min !== null && DECIMAL.test(range.min) && value.lt(measureOf(range.min, range.unit))) || (range.max !== null && DECIMAL.test(range.max) && value.gt(measureOf(range.max, range.unit))))
+/**
+ * One measure at one place: INSIDE a covered size; UNKNOWN when it cannot be read, or when it is inside none and a covered size may hold it (an
+ * end is not written, or its unit is another one); OUTSIDE when every covered size that names the place leaves it out.
+ */
+function placeOf(ranges: readonly SizeRange[], written: string, unit: string): 'INSIDE' | 'UNKNOWN' | 'OUTSIDE' {
+  if (!DECIMAL.test(written)) return 'UNKNOWN'
+  const value = measureOf(written, unit)
+  if (ranges.some((entry) => isWhole(entry, unit) && !leavesOut(entry, value, unit))) return 'INSIDE'
+  return ranges.every((entry) => leavesOut(entry, value, unit)) ? 'OUTSIDE' : 'UNKNOWN'
+}
 const coveredSizesOf = (cover: GateCover, style: GateStyle): readonly string[] => (cover.sizes.length > 0 ? cover.sizes : style.sizes)
 
 /** What was compared for a garment that a coverage covers; null: it names no record, or its product has no sizes to compare it with. */
 function comparedOf(cover: GateCover, request: GateRequest): Compared | null {
   if (!isMadeToMeasure(request) || !request.madeToMeasure?.onlyMeasured || isToMeasureOnly(request.style)) return null
-  const { measurements, sizeMeasures, openRanges = [] } = request.madeToMeasure
-  const ranges = rangesOf(coveredSizesOf(cover, request.style), sizeMeasures)
-  const compared = [...ranges.keys()].filter((point) => Object.entries(measurements).some(([name, { value, unit }]) => pointCodeOf(name) === point && usableAt(ranges.get(point)!, value, unit)))
-  const named = new Set([...ranges.keys(), ...openRanges.map(pointCodeOf)])
-  return { not: [...named].filter((point) => !compared.includes(point)).sort(), main: compared.some((point) => MAIN_POINTS.has(point)) }
+  const { measurements } = request.madeToMeasure
+  const ranges = rangesOf(coveredSizesOf(cover, request.style), request.madeToMeasure)
+  const compared = [...ranges.keys()].filter((point) => {
+    const taken = Object.entries(measurements).filter(([name]) => pointCodeOf(name) === point)
+    return taken.length > 0 && taken.every(([, { value, unit }]) => placeOf(ranges.get(point)!, value, unit) === 'INSIDE')
+  })
+  return { not: [...ranges.keys()].filter((point) => !compared.includes(point)).sort(), main: compared.some((point) => MAIN_POINTS.has(point)) }
 }
 
 /** The made-to-measure reasons of one coverage: the rider's measures against the covered sizes' body measures. */
 function measureReasons(cover: GateCover, coveredSizes: readonly string[], request: MadeToMeasureGateRequest): GateReason[] {
   const certificateId = cover.certificate.id
   if (request.madeToMeasure === null) return []
-  const { measurements, sizeMeasures, notLookedAt, onlyMeasured } = request.madeToMeasure
+  const { measurements, notLookedAt, onlyMeasured } = request.madeToMeasure
   const waiting = coveredSizes.filter((size) => (notLookedAt ?? []).includes(size))
   if (waiting.length > 0) {
     return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Product set-up, under Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
   }
-  const ranges = rangesOf(coveredSizes, sizeMeasures)
+  const ranges = rangesOf(coveredSizes, request.madeToMeasure)
   if (ranges.size === 0) {
     if (onlyMeasured) return []
     return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${coveredSizes.join(', ') || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
@@ -226,23 +250,21 @@ function measureReasons(cover: GateCover, coveredSizes: readonly string[], reque
       continue
     }
     for (const [, { value: written, unit }] of measured) {
-      // Nobody can measure the person again at the print: what cannot be compared is said there (comparedOf), and stops nothing.
-      if (onlyMeasured && !usableAt(ranges.get(point)!, written, unit)) continue
-      const usable = ranges.get(point)!.filter(({ range }) => rangeUsable(range, unit))
-      if (!DECIMAL.test(written) || usable.length === 0) {
+      const here = ranges.get(point)!
+      const place = placeOf(here, written, unit)
+      if (place === 'INSIDE') continue
+      if (place === 'UNKNOWN') {
+        // Nobody can measure the person again at the print: what cannot be compared is said there (comparedOf), and stops nothing.
+        if (onlyMeasured) continue
         reasons.push({ code: 'measurement_invalid', certificateId, point, message: `The rider's ${point} (${written} ${unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).` })
         continue
       }
-      const value = measureOf(written, unit)
-      if (usable.some(({ range }) => value.gte(measureOf(range.min, range.unit)) && value.lte(measureOf(range.max, range.unit)))) continue
-      const [lowest] = [...usable].sort((a, b) => measureOf(a.range.min, a.range.unit).comparedTo(measureOf(b.range.min, b.range.unit)))
-      const [highest] = [...usable].sort((a, b) => measureOf(b.range.max, b.range.unit).comparedTo(measureOf(a.range.max, a.range.unit)))
       reasons.push({
         code: 'measurement_outside',
         certificateId,
         point,
         // A garment on the floor: the words go to its screen and into a history that is never deleted, so a body has no number in them.
-        message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${usable.map(({ size, range }) => `${size}: ${range.min}–${range.max}`).join(', ')}; ${lowest!.range.min}–${highest!.range.max} ${highest!.range.unit} overall).`,
+        message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${here.map(({ size, range }) => `${size}: ${rangeText(range)} ${range.unit}`).join(', ')}).`,
       })
     }
   }

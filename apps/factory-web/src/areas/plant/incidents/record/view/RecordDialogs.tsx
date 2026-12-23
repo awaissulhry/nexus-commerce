@@ -86,8 +86,10 @@ function MoveDialog({ dialog, incident, actions }: { dialog: Extract<RecordDialo
           <ul className="fw-inc-list">
             <li>{t('close.actions', { count: actionsOpen(incident) })}</li>
             <li>{t('close.filings', { count: filingsWaiting(incident) })}</li>
+            {held?.startsWith('refusal.') ? <li>{t(held)}</li> : null}
           </ul>
         )}
+        {dialog.kind === 'close' && !held && incident.people.doubt && <Banner tone="warning" title={t('close.doubt', { severity: t(`severity.${incident.severity ?? 'UNKNOWN'}`) })} />}
       </div>
     </Modal>
   )
@@ -358,12 +360,13 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
   const when = useWhen()
   const filings = model.filings.state === 'open' ? model.filings.value.filings : []
   const people = model.people.state === 'open' ? filingPeople(model.people.value) : []
+  const outside = model.people.state === 'open' && model.people.value.some((person) => person.involvement === 'INJURED' && person.employee === null && !person.colleague)
   const unnamed = model.people.state === 'open' ? firstWithoutRecord(model.people.value) : null
   const draft = dialog.draft
   const filing = draft.filingId === 'new' ? null : (filings.find((entry) => entry.id === draft.filingId) ?? null)
   const set = (change: Partial<typeof draft>) => actions?.onFilingDraft?.({ ...draft, ...change })
   const now = new Date()
-  const held = filingDraftHeld(draft, filing, { occurredAt: incident.occurredAt, now }) ?? (planEmpty(filingPlan(draft, filing)) ? 'held.noChange' : null)
+  const held = filingDraftHeld(draft, filing, { occurredAt: incident.occurredAt, now, people }) ?? (planEmpty(filingPlan(draft, filing)) ? 'held.noChange' : null)
   const type = filing ? filing.type : draft.fatal ? 'FATAL' : filingTypeFor(draft.expectedAbsenceDays)
   const certificateAt = draft.certificateReceivedAt ? new Date(draft.certificateReceivedAt) : null
   const dueBy = certificateAt ? new Date(certificateAt.getTime() + incident.inail.rule.hoursAfterCertificate * 3_600_000).toISOString() : null
@@ -409,7 +412,12 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
         {draft.filingId === 'new' && (
           <Checkbox label={t('filingDialog.fatal')} checked={draft.fatal} onChange={(event) => set({ fatal: event.target.checked, ...(event.target.checked ? { expectedAbsenceDays: '', certificateReceivedAt: '', certificateReference: '' } : {}) })} />
         )}
-        {draft.fatal && <Banner tone="warning" title={t('filingDialog.fatalTitle')}>{t('filingDialog.fatalHint', { at: when.at(fatalDueBy) })}</Banner>}
+        {draft.fatal && (
+          <Banner tone="warning" title={t('filingDialog.fatalTitle')}>
+            {t('filingDialog.fatalHint', { at: when.at(fatalDueBy) })}
+            {outside && draft.filingId === 'new' ? ` ${t('filingDialog.fatalOutside')}` : ''}
+          </Banner>
+        )}
         {draft.filingId === 'new' ? (
           <div className="fw-inc-form-row">
             <Field label={t('filingDialog.person')} required error={at('incidentPersonId')} hint={people.length === 0 ? t('filingDialog.noPerson') : undefined}>
@@ -430,7 +438,7 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
               </span>
             ) : null}
             {!draft.fatal && (
-              <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() ? t('refusal.NO_FILING_NEEDED') : t('filingDialog.daysHint')}>
+              <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() === '0' ? t('filingDialog.zero') : draft.expectedAbsenceDays.trim() ? t('held.filing.absence') : t('filingDialog.daysHint')}>
                 <Input inputMode="numeric" value={draft.expectedAbsenceDays} onChange={(event) => set({ expectedAbsenceDays: event.target.value })} />
               </Field>
             )}

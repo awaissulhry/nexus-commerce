@@ -77,6 +77,7 @@ const EXPLAIN: Why = {
   addsUp: false,
   gap: '20.3000',
   onHandNow: '252.0000',
+  ofCustomers: '0.0000',
   moves: 8,
   last: [],
   allMoves: link(),

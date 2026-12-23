@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { OPEN_WORK_ORDER_STATUSES } from '@nexus/factory-domain/planning/explode'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -399,9 +399,9 @@ export async function listAsked(caller: CommandCaller, query: ListInput) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   return caller.withClient(async (db) => {
-    // Everybody's where one reads purchasing (an empty scope is every row: Prisma drops an empty object from an OR).
-    const reach = scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.PurchaseRequestWhereInput
-    const visible: Prisma.PurchaseRequestWhereInput = query.mine ? { requestedById: context.actorId } : Object.keys(reach).length === 0 ? {} : { OR: [{ requestedById: context.actorId }, reach] }
+    // Everybody's where one reads purchasing.
+    const mine = { requestedById: context.actorId }
+    const visible: Prisma.PurchaseRequestWhereInput = query.mine ? mine : (anyOf([mine, scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' })]) as Prisma.PurchaseRequestWhereInput)
     const status: Prisma.PurchaseRequestWhereInput = query.status === 'ALL' ? {} : query.status === 'LIVE' ? { status: { in: [...LIVE_REQUEST_STATUSES] } } : { status: query.status }
     // B-PR-10: a request for another customer's work order is not listed (one of no work order names no customer).
     const wall: Prisma.PurchaseRequestWhereInput = { OR: [{ workOrderId: null }, { workOrder: { is: workOrderWhere(actor, PURCHASING_VIEW) } }] }

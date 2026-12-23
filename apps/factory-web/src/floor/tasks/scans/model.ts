@@ -380,6 +380,9 @@ export type CorrectionReason = (typeof CORRECTION_REASONS)[number]
 
 /** The refusal codes the screen has its own words for (the others show the API's). */
 export const KNOWN_REFUSALS = [
+  // a product with a final inspection on a page of its own
+  'WAITS_INSPECTION',
+  'NOT_CHECKED',
   'REPLACED',
   'VOIDED',
   'WORK_ORDER_NOT_OPEN',

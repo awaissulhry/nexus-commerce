@@ -74,7 +74,7 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
           ? t('import.held.file')
           : !model.format
             ? t('import.held.format')
-            : sheet && !model.accountId
+            : sheet && !model.accountId && (model.accounts ?? []).some((entry) => entry.active)
               ? t('import.held.account')
               : model.step === 'mapping' && missing.length > 0
                 ? phrase(missing[0]!)
@@ -99,7 +99,7 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
           {t('common.cancel')}
         </Button>
         <Button size="sm" variant="primary" heldReason={importWords ? phrase(importWords) : null} onClick={() => actions?.onImport?.()}>
-          {model.step === 'importing' ? t('common.working') : t('import.go', { count: plan?.counts.new ?? 0 })}
+          {model.step === 'importing' ? t('common.working') : t(plan?.asks ? 'import.goOurs' : 'import.go', { count: plan?.counts.new ?? 0 })}
         </Button>
       </>
     ) : (
@@ -146,7 +146,7 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
                     ))}
                   </Select>
                 </Field>
-                <Field label={t('import.account')} hint={sheet ? t('import.accountSheet') : t('import.accountFile')}>
+                <Field label={t('import.account')} hint={model.accounts && !model.accounts.some((entry) => entry.active) ? t('import.accountFirst') : sheet ? t('import.accountSheet') : t('import.accountFile')}>
                   {model.accountsProblem ? (
                     <span className="fw-bank-muted">{t(model.accountsProblem)}</span>
                   ) : !model.accounts ? (
@@ -215,6 +215,11 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
 
         {(model.step === 'review' || model.step === 'importing') && plan && (
           <>
+            {plan.asks && (
+              <Banner tone="info" title={t(plan.fileIban ? 'import.ours.file' : 'import.ours.settings', { iban: plan.asks.iban.replace(/(.{4})(?=.)/g, '$1 '), bank: plan.asks.bankName ?? plan.asks.holder })}>
+                <p className="fw-bank-muted">{t('import.ours.body')}</p>
+              </Banner>
+            )}
             <KeyValue
               dense
               labelCase="sentence"

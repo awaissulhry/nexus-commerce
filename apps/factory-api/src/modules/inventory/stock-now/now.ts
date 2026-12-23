@@ -10,6 +10,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { uncountedItems } from '../../planning/counted'
 import { stockNeedsOf } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
 import { SITE_COLUMNS, type SiteRow } from '../../planning/store'
@@ -127,6 +128,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
   const parties = new Map((await client.party.findMany({ where: { id: { in: unique(lying.flatMap((part) => [part.lot?.supplierId, part.lot?.ownerPartyId])) } }, select: PARTY_SELECT })).map((row) => [row.id, row]))
   const madeFor = await madeForOf(client, site.id, unique(lying.filter((part) => items.get(part.balance.itemId)?.kind === 'FINISHED').map((part) => part.balance.itemId)))
 
+  const uncounted = await uncountedItems(client, site.id, [...items.keys()])
   const groups = new Map<string, Lying[]>()
   for (const part of lying) {
     const key = [materialKey(part.balance), part.hold?.why ?? '', part.lot?.ownerPartyId ?? ''].join('|')
@@ -167,7 +169,7 @@ async function rowsOfSite(client: FactoryClient, site: SiteRow): Promise<{ rows:
       hides: item.tracking === 'HIDE' ? hides : null,
       lots: lots.length,
       lot: lots.length === 1 ? { id: lots[0]!, code: here.find((part) => part.lot)!.lot!.code } : null,
-      forOrders: own && item.kind !== 'FINISHED' ? (need?.forOrders ?? quantityText(ZERO)) : null,
+      forOrders: own && item.kind !== 'FINISHED' && !uncounted.has(itemId) ? (need?.forOrders ?? quantityText(ZERO)) : null,
       missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
       free: own && item.kind !== 'FINISHED' ? freeHere(need?.free ?? null, there, reserved.get(`${itemId}|${colourId}`) ?? ZERO) : null,
       firstShort: need?.firstShort ? { orderId: need.firstShort.orderId, orderNumber: need.firstShort.orderNumber, day: need.firstShort.day } : null,

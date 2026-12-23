@@ -33,6 +33,8 @@ const document = output({
     type: z.string(),
     id: id(),
     label: z.string().nullable(),
+    /** The label in both languages, when it holds a word of its own (a shipment: its delivery note). */
+    words: words.optional(),
     // fix-portal-numbers-1 (B-TH-303, plan §0.5): the order as the customer reads it — its PO and ITS OWN number ("Your order 12"),
     // never the office's series (SO-…), which counts every customer's orders; the label names it the same way ("#12").
     order: ownOrder.nullable(),
@@ -49,6 +51,8 @@ const document = output({
   /** False for an earlier version: `replacedBy` names the current one. */
   current: z.boolean(),
   replacedBy: replacement.nullable(),
+  /** It was wrong and was taken back on that day: `replacedBy` names the right one, once it is there. */
+  notValidSince: businessDate().nullable(),
   /** Arrived after the person's previous visit and not opened yet. */
   new: z.boolean(),
   /** A certificate's or declaration's last valid day, when the office set one. */

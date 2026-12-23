@@ -26,7 +26,7 @@ describe('owr-s4-20d — the ONE department rule on the Prices reads', () => {
     }
     // Pin moved (owr-s4-f6, #2641): a piece's "Where it is" reads its slowest basket through S5's own facts function — called from its
     // file, never copied (prices.ts holds the call only, nowhere else in pricing).
-    expect(prices).toContain("import { basketFacts } from '../production/baskets/board-store'")
+    expect(prices).toMatch(/import \{[^}]*\bbasketFacts\b[^}]*\} from '\.\.\/production\/baskets\/board-store'/)
     for (const name of readdirSync(folder).filter((file) => file.endsWith('.ts') && !file.includes('.test.') && file !== 'prices.ts')) {
       expect(code(readFileSync(new URL(name, folder), 'utf8')), name).not.toMatch(/basketFacts\(/)
     }
