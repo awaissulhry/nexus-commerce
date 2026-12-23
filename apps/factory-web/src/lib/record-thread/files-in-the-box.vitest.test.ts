@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import type { DraftFile } from './attachments/model'
+import { trayHeld, type DraftFile } from './attachments/model'
 import { AttachmentTray } from './attachments/view/AttachmentTray'
 import { PartnerComposer } from './partner/view/PartnerComposer'
 import { trayModeOf } from './composer/model'
@@ -15,7 +15,7 @@ import { render, textOf } from './parts/testing'
  */
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const file = (over: Partial<DraftFile> & { key: string }): DraftFile => ({ name: `${over.key}.jpg`, sizeBytes: 2_000, contentType: 'image/jpeg', source: 'device', phase: 'done', audience: 'OFFICE', ...over })
-const tray = (files: readonly DraftFile[], mode?: 'note' | 'reply' | 'portal', locale: 'en' | 'it' = 'en') => render(createElement(AttachmentTray, { files, partyName: 'Seed Racing', ...(mode ? { mode } : {}), onRemove: () => undefined, onRetry: () => undefined }), locale)
+const tray = (files: readonly DraftFile[], mode?: 'note' | 'reply' | 'portal' | 'mail', locale: 'en' | 'it' = 'en') => render(createElement(AttachmentTray, { files, partyName: 'Seed Racing', ...(mode ? { mode } : {}), onRemove: () => undefined, onRetry: () => undefined }), locale)
 
 describe('the pictures and files that wait for Send', () => {
   it('a picture by its look, each with ×; another file by name and size; no line says who sees them (the box is its reader)', () => {
@@ -35,12 +35,13 @@ describe('the pictures and files that wait for Send', () => {
     expect(failed).toContain('aria-label="Retry · a.jpg"')
     expect(textOf(tray([file({ key: 'photo-from-a-phone' })]))).toContain('photo-from-a-phone.jpg')
   })
-  it('refused and measurement files keep their words; an e-mail’s files say who may see them (they are shared before it goes)', () => {
+  it('refused and measurement files keep their words; an e-mail’s files stand as those of a message do (the send shows them to the customer)', () => {
     expect(textOf(tray([file({ key: 'x', phase: 'refused', problem: { key: 'refused.empty' } })]))).toContain('Not added')
     expect(tray([file({ key: 'x', sheet: true })])).not.toContain('fw-rt-look"')
-    expect(textOf(tray([file({ key: 'x' })], 'reply'))).toContain('Office only')
+    expect(textOf(tray([file({ key: 'x' })], 'mail'))).not.toContain('Office only')
     expect(trayModeOf('portal')).toBe('note')
-    expect(trayModeOf('reply')).toBe('reply')
+    expect(trayModeOf('reply')).toBe('mail')
+    expect([trayHeld([file({ key: 'x' })], 'mail'), trayHeld([file({ key: 'x', sizeBytes: 11 * 1024 * 1024 })], 'mail')]).toEqual([null, { key: 'held.mailLimit' }])
     expect(trayModeOf('note')).toBe('note')
   })
   it('the customer’s box: the same, in the customer’s own words; Send goes with files alone; no camera beside them', () => {
@@ -57,7 +58,7 @@ describe('the pictures and files that wait for Send', () => {
 
 /** Who may write to a customer but not show a file to them reads it before Send, never as a refusal after it; the office and the floor take the files as ever. */
 describe('a person whose files stay the office’s', () => {
-  const thread = (over: { files?: readonly DraftFile[]; mode?: 'note' | 'portal'; showsFiles?: boolean | 'OWN' }) => {
+  const thread = (over: { files?: readonly DraftFile[]; mode?: 'note' | 'portal' | 'reply'; showsFiles?: boolean | 'OWN' }) => {
     const base = dockedThread().thread
     const context = { ...base.composer.context, portal: true, ...(over.showsFiles === false || over.showsFiles === 'OWN' ? { showsFiles: over.showsFiles } : {}) }
     const model = { ...base, composer: { ...base.composer, context, draft: { mode: over.mode ?? 'portal', body: '', forFloor: false } as const, files: over.files ?? [] } }
@@ -80,6 +81,12 @@ describe('a person whose files stay the office’s', () => {
       expect(textOf(html)).not.toContain('needs the right to share files')
       expect(html).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
     }
+  })
+  it('by e-mail the same: who may not show files reads it before Send; their own new photo is no “office only” file', () => {
+    expect(textOf(thread({ showsFiles: false, mode: 'reply', files: [file({ key: 'one' })] }))).toContain('needs the right to share files')
+    const own = textOf(thread({ showsFiles: 'OWN', mode: 'reply', files: [file({ key: 'one' })] }))
+    expect(own).not.toMatch(/needs the right to (share|manage) files|is office only/)
+    expect(textOf(thread({ showsFiles: 'OWN', mode: 'reply', files: [file({ key: 'one', name: 'Seed plan.pdf', source: 'record' })] }))).toContain('“Seed plan.pdf” is a file of this record.')
   })
   it('who may send only what they put in themselves: their photo and their voice go; another file of the record or a measurement sheet waits and says why', () => {
     const own = thread({ showsFiles: 'OWN' })

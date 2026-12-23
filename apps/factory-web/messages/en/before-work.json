@@ -36,7 +36,7 @@
     "CHANGE_words": "“{words}”",
     "YES": "Design: {customer} said yes",
     "YES_sub": "Version {version} · {when}",
-    "BEFORE": "Design: the yes was for the picture before",
+    "BEFORE": "Design: the question was for the picture before",
     "BEFORE_sub": "{customer} said yes {when} · the order has another picture now",
     "again": "Ask again…",
     "give": "Give it to {name}",

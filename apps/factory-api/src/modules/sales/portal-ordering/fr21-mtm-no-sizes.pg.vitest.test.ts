@@ -638,7 +638,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         await ok('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 201)
         await sheetOn('SalesOrderLine', again.lineId, 'Lou')
         const held = await refused('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 409)
-        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 fogli di misure')]])
+        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 schede misure')]])
       }))
 
     it('THE NET: a sheet laid on a line by hand: with several pieces, or beside another sheet, the print stops, whatever is ticked', () =>

@@ -178,7 +178,7 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     select: { ...OWN_FILE, id: true, companyId: true, partyId: true, visibility: true, sha256: true, contentType: true, supersededAt: true },
   })
   const walled = await contentWalledFor(tx, thread.partyId, fileIds)
-  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
+  const carried = new Set((await tx.message.findMany({ where: { held: false /* a mail that was taken back never went */, attachmentFileIds: { hasSome: [...fileIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
   const { partyId } = thread
   const known = await knownContentOf(tx, rows, { partyId, writerId: context.actorId })
   const own = designerStepOf(actor, thread.recordType, wall) === 'WRITE'
@@ -219,6 +219,13 @@ export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fil
     return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt, sameFileOk)
   })
   if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
+}
+
+/** What holds these files of the record back from its customer (none: they may go), for who writes now: the box's look, an e-mail (../email-out/files-shown.ts). */
+export async function showProblemsOf(client: Parameters<typeof openedRecord>[0], context: OfficeContext, record: RecordRef, fileIds: readonly string[], sameFileOk: boolean): Promise<Issue[]> {
+  const { thread, scope } = await openedRecord(client, context, record)
+  const at = thread ?? { recordType: record.type, recordId: record.id, companyId: scope.companyId ?? null, siteId: scope.siteId ?? null, partyId: scope.partyId ?? null }
+  return filesToShowProblems(client as unknown as CommandTx, context, at, scope, fileIds, serverClock.now(), sameFileOk)
 }
 
 /** What the box says about these files before the press: each one's word (GOES, or why not), the same as at the press. */

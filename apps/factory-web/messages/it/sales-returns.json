@@ -179,7 +179,7 @@
       "ppeRestock": "Un DPI usato non torna mai a magazzino come nuovo.",
       "restock": "Solo un capo nuovo o come nuovo torna a magazzino come nuovo.",
       "safety": "Un DPI con un difetto: solo riparazione, quarantena o rottamazione.",
-      "which": "Dire prima quale capo è."
+      "which": "Di’ prima quale capo è."
     },
     "hint": "Decidi questa riga:",
     "outcome": "Dove va la merce",
@@ -190,11 +190,12 @@
       "creditNumber": "Riga {seq}: l’accredito non è un importo.",
       "creditOver": "Riga {seq}: l’accredito supera il valore di quanto è tornato.",
       "line": "La riga {seq} non si può decidere così: controllala.",
-      "why": "Riga {seq}: è stato indicato un difetto. Dire perché torna comunque a magazzino.",
-      "which": "Riga {seq}: dire prima quale capo è. Poi può andare a magazzino o essere accreditata.",
-      "place": "Riga {seq}: dire in quale posto va la merce.",
-      "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crearlo in Magazzino › Ubicazioni, o decidere in un altro modo.",
-      "look": "Riga {seq}: un capo di protezione. Valutarlo «Nessun difetto», o dire perché torna a magazzino."
+      "why": "Riga {seq}: è stato indicato un difetto. Di’ perché torna comunque a magazzino.",
+      "which": "Riga {seq}: di’ prima quale capo è. Poi può andare a magazzino o essere accreditata.",
+      "place": "Riga {seq}: di’ in quale posto va la merce.",
+      "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crealo in Magazzino › Ubicazioni, o decidi in un altro modo.",
+      "look": "Riga {seq}: un capo di protezione. Valutalo «Nessun difetto», o di’ perché torna a magazzino.",
+      "cause": "Riga {seq}: un capo di protezione. Di’ prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
     "why": "Perché torna comunque a magazzino?",
@@ -202,15 +203,15 @@
     "whyKept": "Tornato comunque a magazzino: {why}",
     "place": "Quale posto",
     "placeHint": "Mai il posto dei capi buoni: solo il posto li distingue. Si chiede una volta; la prossima volta vale questo.",
-    "pickPlace": "Scegliere il posto…",
-    "toPlaces": "Crearlo in Magazzino › Ubicazioni",
+    "pickPlace": "Scegli il posto…",
+    "toPlaces": "Crealo in Magazzino › Ubicazioni",
     "noPlace": {
       "RESTOCK": "Questa sede non ha ancora un posto per i prodotti finiti.",
       "QUARANTINE": "Questa sede non ha ancora un posto per la merce in attesa della qualità.",
       "SECOND_QUALITY": "Questa sede non ha ancora un posto per la seconda scelta."
     },
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
-    "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambiare la valutazione in «Nessun difetto», o dire qui perché: le parole restano."
+    "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambia la valutazione in «Nessun difetto», o di’ qui perché: le parole restano."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -313,7 +314,8 @@
     "nothingNew": "Ancora niente di nuovo",
     "oneForAll": "{count} pezzi, una valutazione per tutti.",
     "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
-    "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra."
+    "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra.",
+    "causeAsked": "Un capo di protezione: di’ che cosa è stato trovato, anche «Nessun difetto». Senza, non torna sul mercato."
   },
   "held": {
     "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
@@ -418,7 +420,8 @@
     "safety": "Un DPI con un difetto: torna sul mercato solo dopo un controllo di sicurezza (riparazione, quarantena o rottamazione).",
     "stockMoved": "{quantity} in {place}",
     "suggested": "Esito suggerito",
-    "change": "Cambia la valutazione…"
+    "change": "Cambia la valutazione…",
+    "safetyOut": "Non ha niente che non va? Cambia la valutazione: causa «Nessun difetto»."
   },
   "intake": {
     "addPhotos": "Aggiungi foto",
@@ -1049,7 +1052,7 @@
     "sub": "Scegli altro di ciò che il cliente rende dalle sue righe fatturate e spedite: mai più di quanto resta.",
     "submit_one": "Aggiungi {count} riga",
     "submit_other": "Aggiungi {count} righe",
-    "taken": "La riga {seq} di questo reso ne ha già una parte: aggiungerne qui un'altra se ha un difetto diverso.",
+    "taken": "La riga {seq} di questo reso ne ha già una parte: aggiungine qui un'altra se ha un difetto diverso.",
     "done_one": "{count} riga aggiunta.",
     "done_other": "{count} righe aggiunte."
   },
@@ -1067,7 +1070,7 @@
   },
   "authorise": {
     "title": "Autorizza il reso {number}",
-    "body": "Il cliente lo sa subito, nel suo portale e via mail: che cosa rispedire, dove ed entro quando. Non ha il portale? Allora scrivigli tu.",
+    "body": "Il cliente lo sa subito, nel suo portale e per e-mail: che cosa rispedire, dove ed entro quando. Non ha il portale? Allora scrivigli tu.",
     "submit": "Autorizza"
   },
   "reject": {
@@ -1090,25 +1093,25 @@
     "why": "Il cliente ha scritto: «{words}». Finché nessuno lo dice, vale come capo di protezione.",
     "garment": "Che cosa ha ricevuto questo cliente",
     "reading": "Lettura di che cosa ha ricevuto il cliente…",
-    "pick": "Scegliere il capo…",
-    "pickFirst": "Scegliere prima il capo.",
+    "pick": "Scegli il capo…",
+    "pickFirst": "Prima scegli il capo.",
     "this": "È questo",
     "order": "ordine {number}",
     "none": "Nulla di quanto ricevuto da questo cliente ha ancora abbastanza pezzi che possono tornare.",
     "failed": "Non è stato possibile leggere che cosa ha ricevuto il cliente.",
-    "again": "Riprovare",
+    "again": "Riprova",
     "notThere": "Non è nell’elenco? È un capo di protezione?",
     "yes": "Sì, di protezione",
     "no": "No",
     "saidYes": "La riga {seq} è un capo di protezione.",
     "saidNo": "La riga {seq} non è un capo di protezione.",
-    "change": "Cambiare",
-    "changeOf": "Cambiare la risposta della riga {seq}",
-    "held": "Questo ruolo non può aprire o modificare i resi (vendite).",
+    "change": "Cambia",
+    "changeOf": "Cambia la risposta della riga {seq}",
+    "held": "Il tuo ruolo non può aprire o modificare i resi (vendite).",
     "done": {
       "linked": "La riga {seq} è {garment}.",
       "yes": "La riga {seq} è un capo di protezione.",
-      "yesRegister": "La riga {seq} è un capo di protezione con un difetto: scriverla a mano nel registro DPI (Conformità).",
+      "yesRegister": "La riga {seq} è un capo di protezione con un difetto: scrivila a mano nel registro DPI (Conformità).",
       "no": "La riga {seq} non è un capo di protezione.",
       "back": "Riga {seq}: la risposta è stata tolta."
     },
@@ -1117,7 +1120,7 @@
     "protective": "È un capo di protezione?",
     "whyNone": "Perché non è un capo di protezione?",
     "whyNoneHint": "Resta nella cronologia.",
-    "whyNoneNeeded": "Dire prima perché.",
+    "whyNoneNeeded": "Prima di’ perché.",
     "saveNone": "Non lo è"
   },
   "said": {

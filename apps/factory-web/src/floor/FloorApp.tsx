@@ -48,6 +48,7 @@ import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { keepSiteNumber, siteNumberOf } from './frame/site-number'
+import { NUMBER, SPEAKS } from './problem/here'
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
 import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
@@ -620,6 +621,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   useEffect(() => {
     const html = document.documentElement
     html.lang = spoken
+    html.dataset[SPEAKS] = spoken
     // owb-fl7: Urdu reads right to left — the floor's root only (this app; the office never sets it). Pop-ups portalled to <body>
     // follow, as they follow the density. The Urdu font is applied by `:lang(ur)` (floor.css).
     html.dir = dirOf(spoken)
@@ -762,6 +764,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const siteNumber = numberHere(me?.device.id ?? device?.device.id ?? null, signInNumber)
   const deviceKey = me?.device.id ?? device?.device.id ?? null
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
+  useEffect(() => void (document.documentElement.dataset[NUMBER] = siteNumber), [siteNumber])
   // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
   const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
   useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })

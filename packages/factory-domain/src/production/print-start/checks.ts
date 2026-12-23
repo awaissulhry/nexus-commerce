@@ -50,7 +50,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * WORK_ORDER_SERIES, SAME_SIZE_TWICE) — and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it,
  * the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'FIRST_YES_WAITS', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'SEVERAL_TO_MEASURE', 'SEVERAL_SHEETS', 'CERTIFICATE_LATER', 'SHEET_KEPT_BACK', 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */, 'WAY_NO_PLACE', 'WAY_TWICE', 'WAY_LAST_STAYS', 'WAY_AT_CUTTING', 'REST_WITHOUT_YES', 'CERTIFICATE_CHECK', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'NO_MEASURE_COMPARED', 'PRICE_YES_WAITS', 'PRICE_YES_NO', 'CUSTOMER_ASKS', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'DESIGN_NO'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 /** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
@@ -118,6 +118,8 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   DESIGN_WAITS: 'WARN',
   DESIGN_BEFORE: 'WARN',
   LEATHER_NOT_FOLLOWED: 'WARN',
+  DESIGN_NO: 'WARN', // the customer said no to the design, or yes with a change, and nobody asked again
+  DRAWING_NOT_PRINTED: 'WARN', // the approved drawing of the whole order is on no paper (its lines have no page)
   MADE_FOR: 'WARN',
 })
 
@@ -257,12 +259,12 @@ export const severalToMeasureWords = (seq: number, pieces: number, sheet: boolea
 /** More than one sheet on the line of one person: only the newest is printed and cut. */
 export const severalSheetsWords = (seq: number, sheets: number): Words => ({
   en: `Line ${seq} has ${sheets} sheets of measures, and only the newest is printed and cut. Check whose they are: leave the one of this person on the line, in one file.`,
-  it: `La riga ${seq} ha ${sheets} fogli di misure, e si stampa e si taglia solo il più nuovo. Controllate di chi sono: lasciate sulla riga quello di questa persona, in un solo file.`,
+  it: `La riga ${seq} ha ${sheets} schede misure, e si stampa e si taglia solo la più nuova. Controlla di chi sono: lascia sulla riga quella di questa persona, in un solo file.`,
 })
 /** Sheets that nobody could put on a line: no garment is cut to them. */
 export const sheetsOnOrderWords = (count: number): Words => ({
   en: count === 1 ? 'A sheet of measures lies on the order and on no line: no garment is cut to it. Put it on the line of its person.' : `${count} sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.`,
-  it: count === 1 ? 'Un foglio di misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quello. Mettetelo sulla riga della sua persona.' : `${count} fogli di misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelli. Mettete ognuno sulla riga della sua persona.`,
+  it: count === 1 ? 'Una scheda misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quella. Mettila sulla riga della sua persona.' : `${count} schede misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelle. Metti ognuna sulla riga della sua persona.`,
 })
 
 /** A line that does not start yet hides nothing: what its product lacks by law takes days, so it is said now. */
@@ -274,7 +276,7 @@ export const certificateLaterWords = (product: string): Words => ({
 /** The line's sheet of measures does not print with this press: who presses may not read it. Never its file or whose it is; who may print it, by name. */
 export const sheetKeptBackWords = (seq: number, who: readonly string[]): Words => ({
   en: `Line ${seq} has a sheet of measures. You may not print it. Ask ${who.length > 0 ? who.join(' or ') : 'a person who reads measures'}.`,
-  it: `La riga ${seq} ha un foglio di misure. Non puoi stamparlo tu. Chiedi a ${who.length > 0 ? who.join(' o ') : 'chi può leggere le misure'}.`,
+  it: `La riga ${seq} ha una scheda misure. Non puoi stamparla tu. Chiedi a ${who.length > 0 ? who.join(' o ') : 'chi può leggere le misure'}.`,
 })
 
 /** PRICE_YES_WAITS, PRICE_YES_NO: said without a sum, for who prints may not see one. */

@@ -558,7 +558,7 @@
       "why.MAIL_TO_SORT.email_triage": "Smisti la posta ricevuta da questa azienda.",
       "why.NCR_DECISION.quality_ncr_approve": "Approvi le decisioni delle NC di questo stabilimento, e l'ha decisa qualcun altro.",
       "why.PORTAL_ORDER_REQUEST.orders_manage": "Prendi gli ordini di questo cliente.",
-      "why.RETURN_REQUEST.sales_returns_manage": "Rispondi ai resi di questo cliente.",
+      "why.RETURN_REQUEST.sales_returns_manage": "Rispondi tu ai resi di questo cliente.",
       "why.ORDER_CHANGE_REQUEST.orders_manage": "Gestisci gli ordini di questo cliente.",
       "why.ORDER_CHANGE_REQUEST.production_brand_manage": "Rispondi alle richieste di produzione di questo cliente.",
       "why.ORDER_CHANGE_REQUEST.sales_samples_manage": "Segui i campioni di questo cliente.",
@@ -813,8 +813,8 @@
       "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica.",
       "RETURN_TO_INSPECT.HERE_one": "{customer}, reso {number}: {count} capo è arrivato e aspetta di essere guardato.",
       "RETURN_TO_INSPECT.HERE_other": "{customer}, reso {number}: {count} capi sono arrivati e aspettano di essere guardati.",
-      "RETURN_TO_INSPECT.blocks": "Il cliente non riceve risposta finché nessuno li ha guardati.",
-      "why.RETURN_TO_INSPECT.sales_returns_inspect": "Guardi la merce resa di questo stabilimento, per questo cliente.",
+      "RETURN_TO_INSPECT.blocks": "Il cliente non riceve risposta finché qualcuno non guarda la merce.",
+      "why.RETURN_TO_INSPECT.sales_returns_inspect": "Guardi tu la merce resa di questo stabilimento, per questo cliente.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} capo aspetta il controllo finale ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} capi aspettano il controllo finale ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",
@@ -824,7 +824,7 @@
       "REPAIR_TO_CHECK.AGAIN": "{number} è stato riparato di nuovo dopo il controllo di sicurezza: controllalo ancora ({garment}, {customer}).",
       "REPAIR_TO_CHECK.blocks": "Il capo non torna al cliente prima che questo controllo sia firmato.",
       "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente.",
-      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi il controllo di sicurezza dei capi riparati."
+      "why.REPAIR_TO_CHECK.sales_repairs_check": "Firmi tu il controllo di sicurezza dei capi riparati."
     },
     "actions": {
       "menu": "Azioni su {record}",

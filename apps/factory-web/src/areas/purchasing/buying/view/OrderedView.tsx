@@ -138,7 +138,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
                     </tr>
                   ) : null}
                 </tbody>
-                {lately ? <CameLately rows={list.came} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
+                {lately ? <CameLately rows={list.came} more={list.cameMore} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
               </table>
             )}
             {list.more ? <p className="fw-bn-note">{t('ordered.moreRows')}</p> : null}
@@ -157,7 +157,7 @@ function thingsSaid(row: Pick<OrderedRow, 'things' | 'first'>, t: ReturnType<typ
 }
 
 /** What came whole in the last two weeks, and what it still waits for: its test, the supplier's invoice. A quiet part, folded. */
-function CameLately({ rows, prefix, open, onOpen }: { readonly rows: readonly CameRow[]; readonly prefix: string; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
+function CameLately({ rows, more, prefix, open, onOpen }: { readonly rows: readonly CameRow[]; /** Older ones came too, and are not here. */ readonly more: boolean; readonly prefix: string; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
   const t = useBuyingWords()
   const locale = useLocale()
   return (
@@ -166,8 +166,9 @@ function CameLately({ rows, prefix, open, onOpen }: { readonly rows: readonly Ca
         <th scope="rowgroup" colSpan={4}>
           {t('ordered.lately.title')}{' '}
           <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => onOpen(!open)}>
-            {open ? t('ordered.lately.hide') : t('ordered.lately.show', { count: rows.length })}
+            {open ? t('ordered.lately.hide') : t(more ? 'ordered.lately.newest' : 'ordered.lately.show', { count: rows.length })}
           </Button>
+          {open && more ? <span className="fw-bn-hint">{t('ordered.lately.only', { count: rows.length })}</span> : null}
         </th>
       </tr>
       {open

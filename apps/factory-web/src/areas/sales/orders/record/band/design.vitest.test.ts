@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
+import { bandTagsOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -75,6 +75,9 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designStateOf([{ kind: 'ARTWORK', status: 'WITHDRAWN', createdAt: '2026-11-01T00:00:00Z' }])).toBeNull()
     // Approved, and the order has another picture since: said, with "Ask again".
     expect(designStateOf([{ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', pictureBefore: true }])).toBe('BEFORE')
+    // The question is still open: the customer can not say yes to it any more, the office asks again, and the new one takes its place.
+    const open = { kind: 'ARTWORK', status: 'OPEN', createdAt: '2026-11-02T00:00:00Z' }
+    expect([designStateOf([{ ...open, pictureBefore: true }]), designAskOpen([{ ...open, pictureBefore: true }]), designAskOpen([open]), designAskOpen([{ ...open, status: 'APPROVED' }]), designAskOpen([])]).toEqual(['BEFORE', true, true, false, false])
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'BEFORE' })[0]).toMatchObject({ tone: 'warning', key: 'tag.DESIGN_BEFORE' })
     expect(read('../view/overview/FlowParts.tsx')).toContain("design.state === 'BEFORE' && !design.toOffice ? 'design.again'")
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'WAITS' })[0]).toMatchObject({ kind: 'DESIGN', key: 'tag.DESIGN_WAITS' })

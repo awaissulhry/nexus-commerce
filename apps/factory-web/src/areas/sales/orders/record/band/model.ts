@@ -307,11 +307,17 @@ export function designApprovedOf(requests: readonly { readonly kind: string; rea
   return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
 }
 
+/** Whether a question about the design is open: a new one takes its place, also when it was about the picture before. */
+export const designAskOpen = (requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[]): boolean =>
+  [...requests].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.status === 'OPEN'
+
 export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly pictureBefore?: boolean | undefined }[] | null | undefined): DesignState | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   if (!latest) return null
+  // Asked about a picture that the order has not any more: the customer can not say yes to it, and a yes was for the one before.
+  if (latest.pictureBefore && (latest.status === 'OPEN' || latest.status === 'APPROVED')) return 'BEFORE'
   if (latest.status === 'OPEN') return 'WAITS'
-  if (latest.status === 'APPROVED') return latest.pictureBefore ? 'BEFORE' : 'APPROVED'
+  if (latest.status === 'APPROVED') return 'APPROVED'
   if (latest.status === 'APPROVED_WITH_CHANGES' || latest.status === 'REFUSED') return 'CHANGE'
   return null
 }

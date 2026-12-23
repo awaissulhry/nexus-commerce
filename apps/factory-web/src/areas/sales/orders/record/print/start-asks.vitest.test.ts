@@ -44,6 +44,28 @@ describe('the print window names what is missing', () => {
     expect(textOf(body('ready', 'en', { materials: named }))).toContain('Not counted for orders: Sewing thread, Reflective tape.')
     expect(textOf(body('ready', 'en', { materials: { ...named, notCounted: [] } }))).not.toContain('Not counted for orders')
   })
+  it('the approved drawing of the whole order prints on no page: said in the window, one press prints it, or a tick starts without; once printed nothing asks', () => {
+    const preview = modelOf('ready').preview!
+    const problem = { code: 'DRAWING_NOT_PRINTED', class: 'WARN' as const, workOrderNumber: null, words: 'The approved drawing is of the whole order: it does not print by itself.' }
+    const drawing = { files: [{ fileId: 'f-1', name: 'seed-drawing-2.pdf', contentType: 'application/pdf' }], printedAt: null }
+    const asked = { ...preview, drawing, problems: [...preview.problems, problem], overrideCodes: ['DRAWING_NOT_PRINTED'] }
+    const drawn = (over: Partial<PrintStartViewModel>, locale: Locale = 'en') => render(createElement(PrintStartReady, { preview: over.preview!, model: { ...modelOf('ready'), ...over }, actions: { onClose: () => undefined, onDrawing: () => undefined } }), locale)
+    expect(startAsksOf(asked).map((ask) => ask.key)).toEqual(['DRAWING'])
+    expect(startHeldOf({ may: true, preview: asked, answers: { ticks: {}, words: '' }, busy: false })).toMatchObject({ key: 'held.tick' })
+    expect(startHeldOf({ may: true, preview: asked, answers: { ticks: { DRAWING: true }, words: '' }, busy: false })).toBeNull()
+    expect(startBodyOf(asked, { ticks: { DRAWING: true }, words: '' }).override).toMatchObject({ codes: ['DRAWING_NOT_PRINTED'], ticked: ['DRAWING_NOT_PRINTED'] })
+    const text = textOf(drawn({ preview: asked }))
+    for (const words of ['The approved drawing does not print by itself', 'seed-drawing-2.pdf', 'Print the drawing', 'Start anyway']) expect(text, words).toContain(words)
+    expect(textOf(drawn({ preview: asked }, 'it'))).toContain('Stampa il disegno')
+    // Who may not open the order's files gets no button that fails; the tick stays.
+    const shut = textOf(drawn({ preview: { ...asked, drawing: { ...drawing, files: [{ ...drawing.files[0]!, name: null }] } } }))
+    expect(shut).not.toContain('Print the drawing')
+    expect(shut).toContain('Start anyway')
+    const after = textOf(drawn({ preview: { ...preview, drawing: { ...drawing, printedAt: '2027-03-01T08:00:00.000Z' } } }))
+    expect(after).toContain('The approved drawing was printed')
+    expect(after).toContain('Print it again')
+    expect(after).not.toContain('Start anyway')
+  })
   it('ordered in a leather its list does not follow: said before the print, with what is cut and the way to repair it', () => {
     const materials = { orderId: 'so-1', planned: true, missing: [], notCounted: [], leathers: [{ styleId: 'st-1', name: 'Cowhide', nameI18n: { it: 'Pelle bovina' }, cut: ['Kangaroo 1.0 mm'], lines: [1, 3] }] }
     const html = body('ready', 'en', { materials })

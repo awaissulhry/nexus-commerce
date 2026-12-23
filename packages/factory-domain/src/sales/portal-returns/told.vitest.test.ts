@@ -35,6 +35,12 @@ describe('what a customer hears of their return', () => {
     expect(order('en')).toBe('Your order 18 is confirmed')
   })
 
+  it('our last word about sending is no longer true', () => {
+    expect(said('portal.return.now_send', { dueAt: '2026-10-30T11:00:00.000Z' })).toBe('A change for your return 4: now please send the goods back (by 30 Oct)')
+    expect(said('portal.return.now_send', { dueAt: null }, 'it')).toBe('Una modifica per il vostro reso 4: ora rispedite la merce')
+    expect(said('portal.return.now_nothing')).toBe('A change for your return 4: you need to send nothing back any more')
+  })
+
   it('it is here', () => {
     expect(said('portal.return.here')).toBe('Your return 4 is here: we look at it now')
     expect(said('portal.return.here', {}, 'it')).toBe('Il vostro reso 4 è arrivato: ora lo controlliamo')

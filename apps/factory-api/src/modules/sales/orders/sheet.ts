@@ -22,7 +22,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { hasSmallPreview } from '../../../platform/files/thumbs/small'
-import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { askedAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { unreadCounts } from '../../../platform/threads/reads'
 import { holdsInForce } from '../../parties/holds/holds'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
@@ -605,17 +605,17 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  const yeses = new Map<string, (typeof approvals)[number]>()
+  const asked = new Map<string, (typeof approvals)[number]>()
   for (const approval of approvals) {
     const orderId = designRecords.orderOf(approval)
     if (!orderId || design.has(orderId)) continue
     const state = approval.status === 'OPEN' ? 'WAITS' : approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES' ? 'APPROVED' : approval.status === 'REFUSED' ? 'CHANGE' : null
     if (state) design.set(orderId, state)
-    if (state === 'APPROVED') yeses.set(orderId, approval)
+    if (state === 'APPROVED' || state === 'WAITS') asked.set(orderId, approval)
   }
-  // A yes for the picture before is no yes for what the order shows now, as on its own page.
-  const before = await yesesForBefore(client, [...yeses.values()])
-  for (const [orderId, approval] of yeses) if (before.has(approval.id)) design.set(orderId, 'BEFORE')
+  // Asked about the picture before, with a yes or without one: it is no yes for what the order shows now, as on its own page.
+  const before = await askedAboutBefore(client, [...asked.values()])
+  for (const [orderId, approval] of asked) if (before.has(approval.id)) design.set(orderId, 'BEFORE')
   // Remake of: the order is the replacement an RMA made for another order of the customer — named only when the reader sees it.
   const remakes = await client.returnAuthorisation.findMany({ where: { replacementOrderId: { in: ids }, salesOrderId: { not: null } }, select: { replacementOrderId: true, salesOrderId: true } })
   const originals = unique(remakes.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])))

@@ -283,11 +283,11 @@ export function composerModes(context: Pick<ComposerContext, 'can' | 'party' | '
   return modes
 }
 
-/** Files go up as the office's own; those of a message to the customer are shown to the customer when it goes (an e-mail carries them itself: shared first). */
-export const trayModeOf = (mode: ComposerMode): ComposerMode => (mode === 'portal' ? 'note' : mode)
+/** Files go up as the office's own; those of a message to the customer, in the chat or by e-mail, are shown to the customer when it goes. */
+export const trayModeOf = (mode: ComposerMode): 'note' | 'mail' => (mode === 'reply' ? 'mail' : 'note')
 
 /** What is written now goes to the customer, and this person's own files cannot go with it. */
-export const filesStay = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === false && draft.mode === 'portal' && !draft.forFloor
+export const filesStay = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === false && toCustomer(draft.mode) && !draft.forFloor
 
 /** What the server says about the files in the box before the press: one the factory has already is asked about once, or does not go as a new one. */
 export interface SameFile {
@@ -296,7 +296,7 @@ export interface SameFile {
   readonly key: string
 }
 /** Whether the box asks it now: the customer reads this message, and its files are the ones that were looked at. */
-export const sameFileAsked = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'sameFile'>): SameFile | null => (draft.mode === 'portal' && !draft.forFloor ? (context.sameFile ?? null) : null)
+export const sameFileAsked = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'sameFile'>): SameFile | null => (toCustomer(draft.mode) && !draft.forFloor ? (context.sameFile ?? null) : null)
 export const sameFileSaid = (draft: Pick<ComposerDraft, 'mode' | 'forFloor' | 'sameFileOk'>, context: Pick<ComposerContext, 'sameFile'>): boolean => {
   const asked = sameFileAsked(draft, context)
   return asked?.word === 'ASK' && draft.sameFileOk === asked.key
@@ -311,7 +311,7 @@ export function hintName(name: string): string {
 const HINT_NAME = 20
 
 /** What is written now goes to the customer, and of the record's files only this person's own new ones go with it. */
-export const ownFilesOnly = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === 'OWN' && draft.mode === 'portal' && !draft.forFloor
+export const ownFilesOnly = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>, context: Pick<ComposerContext, 'showsFiles'>): boolean => context.showsFiles === 'OWN' && toCustomer(draft.mode) && !draft.forFloor
 
 /** B-TH-237: the modes that reach the customer (a reply by e-mail, a message in the portal). */
 export const toCustomer = (mode: ComposerMode): boolean => mode === 'reply' || mode === 'portal'

@@ -106,6 +106,7 @@ import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // 
 import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
 import { hiddenFilesOf } from './shown-files' // s2-request-files
 import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
 
 /**
@@ -484,7 +485,13 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
   // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
   const readsApprovals = writer.door === 'portal' && can(writer.actor, PORTAL_APPROVALS_VIEW, { companyId: row.companyId, partyId: row.partyId })
-  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
+  const waitingDesign = readsApprovals
+    ? await writer.inTenant(async (db) => {
+        const asked = await db.approvalRequest.findMany({ where: { partyId: row.partyId, status: 'OPEN', answerHolds: { none: { state: 'WAITING' } }, kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true, kind: true, status: true, createdAt: true, recordType: true, recordId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+        const changed = await openAboutBefore(db, asked)
+        return asked.find((ask) => !changed.has(ask.id)) ?? null
+      })
+    : null
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
   const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).

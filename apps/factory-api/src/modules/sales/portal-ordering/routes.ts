@@ -46,6 +46,7 @@ import {
   copyLineContract, // owb- po1.3
   bulkDeleteContract, // owb- po2.1
   bulkSendContract,
+  askToSendContract,
   againContract,
   bringBackContract,
   holdDiscardContract,
@@ -81,6 +82,7 @@ import { copyLine, putBackLine, removeLine } from './requests' // owb- po1.3
 import { officeCopyLine, officePutBackLine } from './office-drafts' // owb- po1.3
 import { bulkDeleteDrafts, bulkSendDrafts } from './bulk' // owb- po2.1
 import { draftAgain } from './again'
+import { askToSend } from './ask-to-send'
 import { bringBack, holdDiscards } from './discard-held'
 import { ordersReader } from '../orders/access' // owb- po2.4
 import { addCustomLine, addPeople, changeCustomLine, changePerson, removePerson } from './requests' // B-CP-075
@@ -147,6 +149,7 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
     removePerson(portalWriter(app, request), request.params.requestId, request.params.lineId, request.params.personId, request.query.version, idempotencyKeyFrom(request)),
   )
   app.post('/portal/order-requests/:requestId/send', { schema: sendContract }, async (request) => sendRequest(app, request, request.params.requestId, request.body.version, idempotencyKeyFrom(request)))
+  app.post('/portal/order-requests/:requestId/ask-to-send', { schema: askToSendContract }, async (request) => askToSend(app, request, request.params.requestId, idempotencyKeyFrom(request)))
   app.post('/portal/order-requests/:requestId/withdraw', { schema: withdrawContract }, async (request) => withdrawRequest(app, request, request.params.requestId, request.body.version, idempotencyKeyFrom(request)))
   // owb- po1.2 (order workflow): Take it back — a SENT request back to its DRAFT before the factory answered or started work on it.
   app.post('/portal/order-requests/:requestId/take-back', { schema: takeBackContract }, async (request) => takeBackRequest(app, request, request.params.requestId, request.body.version, idempotencyKeyFrom(request)))

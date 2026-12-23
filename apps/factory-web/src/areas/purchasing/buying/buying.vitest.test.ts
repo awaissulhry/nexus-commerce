@@ -276,7 +276,7 @@ describe('the page "To buy"', () => {
 })
 
 describe('the page "Ordered"', () => {
-  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, ...over })
+  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], cameMore: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, ...over })
   it('gives each person the button they may press: the buyer asks the supplier, the warehouse tells the buyer and takes the goods in', () => {
     const buyer = render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))
     for (const text of ['Ask them…', 'They said yes…', 'Send…', '2 days late', 'order SEED-SO-0112 waits']) expect(buyer).toContain(text)
@@ -295,6 +295,11 @@ describe('the page "Ordered"', () => {
     expect(cameAsks({ waitsTest: false, invoice: null })).toEqual([])
     expect(render(createElement(OrderedView, { model: model(WAREHOUSE, { showCame: true }, [{ ...came, invoice: null }]), onAction: nothing }))).not.toContain('invoice')
     expect(render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))).not.toContain('Came lately')
+    // Only the newest stand there when more came: said before and after it is unfolded.
+    const full = (showCame: boolean) => render(createElement(OrderedView, { model: { ...model(BUYER, { showCame }, [came]), list: { ...model(BUYER, {}, [came]).list!, cameMore: true } }, onAction: nothing }))
+    expect(full(false)).toContain('Show the newest 1 order')
+    expect(full(true)).toContain('These are the newest 1. Older ones stand in the long list of orders.')
+    expect(folded).not.toContain('newest')
   })
 })
 

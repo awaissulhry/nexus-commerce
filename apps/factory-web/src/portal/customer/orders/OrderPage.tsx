@@ -58,9 +58,10 @@ import type { ActId, ActTarget } from './acts/model'
 import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
 import { actMenuItems } from './acts/view/RowActs'
 import { askDoorsOf, type DoorId } from './ask-doors'
-import { asksOf, colleagueAsksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
+import { asksOf, changedAsksOf, colleagueAsksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
 import { NS as HOME_NS } from '../home/model'
 import { useAnswers } from '../answers/use-answers'
+import { ChangedAsks } from '../answers/ChangedAsks'
 import { ColleagueAsks } from '../answers/ColleagueAsks'
 import { useAnswerWords } from '../answers/words'
 import { useWork } from './use-work'
@@ -1331,6 +1332,7 @@ function OrderContainer({ id }: { id: string }) {
   })
   const yesAsks = useMemo(() => asksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
   const colleagueAsks = useMemo(() => colleagueAsksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
+  const changedAsks = useMemo(() => changedAsksOf(work.approvals, locale).filter((ask) => ask.order?.id === id), [work.approvals, locale, id])
   const yesTo = (approvalId: string | null | undefined): (() => void) | null => {
     const ask = yesAsks.find((one) => one.id === approvalId)
     return ask ? () => answers.open([ask]) : null
@@ -1359,7 +1361,7 @@ function OrderContainer({ id }: { id: string }) {
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals,
       yes: yesTo,
-      design: { id: record?.order.designApproval?.requestId ?? null, open: design.open },
+      design: { id: record?.order.designApproval?.requestId ?? null, open: yesTo(record?.order.designApproval?.requestId) ?? design.open },
       accept: acceptId ? { id: acceptId, open: () => void openReconfirm() } : null,
       tasks: orderTasks,
       pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),
@@ -1369,7 +1371,7 @@ function OrderContainer({ id }: { id: string }) {
     }),
     chat: can('threads.read') ? openChat : null,
     together,
-    colleagues: colleagueAsks.length > 0 ? <ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /> : null,
+    colleagues: colleagueAsks.length + changedAsks.length > 0 ? <><ColleagueAsks asks={colleagueAsks} api={api} held={preview ? t('held.preview') : offline ? t('held.offline') : null} /><ChangedAsks asks={changedAsks} /></> : null,
     onAllChanges: () => setChangesOpen(true),
   })
   const mt = useMessageWords()

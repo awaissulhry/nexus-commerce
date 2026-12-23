@@ -1,4 +1,4 @@
-import { nobodyTyped } from '../../../platform/portal/product-name'
+import { lineWordsMoved } from '../../../platform/portal/product-name'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors' // owr-s4-ov6a
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov6a
@@ -284,8 +284,8 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     const before = { unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }
     const price = resolvePrice(body, before, 'body')
     if (isIssueList(price)) throw invalid(price)
-    const another = target.colourway.id !== line.colourwayId && (await nobodyTyped(tx, line))
-    const description = body.description === undefined && !another ? line.description : (blankToNull(body.description) ?? `${defaultLineDescription(target.style, target.colourway)}, made to measure`)
+    const moved = target.colourway.id !== line.colourwayId ? ((await lineWordsMoved(tx, line, { styleId: line.styleId, colourwayId: target.colourway.id }, version.language))?.words ?? null) : line.description
+    const description = body.description === undefined ? moved : (blankToNull(body.description) ?? `${defaultLineDescription(target.style, target.colourway)}, made to measure`)
     const note = body.note === undefined ? line.note : blankToNull(body.note)
     const recost = target.colourway.id !== line.colourwayId || target.revisionId !== line.styleRevisionId || facts.baseSize !== line.baseSize
     await tx.quoteLine.update({

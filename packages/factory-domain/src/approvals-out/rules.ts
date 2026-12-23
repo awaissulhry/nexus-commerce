@@ -125,6 +125,15 @@ export function answerHeld(request: RequestFacts, locale: ApprovalLocale = 'en')
   return null
 }
 
+/**
+ * Why a question about a design takes no answer while it is open: what it shows is not what the order shows any more. A yes to it would be for nothing;
+ * the office asks again, with the new one.
+ */
+export const DESIGN_CHANGED_WORDS: Readonly<Record<ApprovalLocale, string>> = Object.freeze({
+  it: 'Questa grafica è cambiata nel frattempo. Arriva una nuova domanda.',
+  en: 'This design was changed since. A new question comes.',
+})
+
 /** owr-ov-a7 (BLOCKS A50): an answer given after the due day (the request's evidence says so: audit `late`, the office's `late`). */
 export const answeredLate = (request: Pick<RequestFacts, 'dueAt' | 'answeredAt'>): boolean => request.answeredAt !== null && request.answeredAt.getTime() > request.dueAt.getTime()
 

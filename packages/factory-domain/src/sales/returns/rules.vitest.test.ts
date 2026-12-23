@@ -27,6 +27,7 @@ import {
   RETURN_GRADES,
   heldForSafety,
   namesFault,
+  noFaultOpens,
   restockAsksWhy,
   restockHeldWords,
   returnActions,
@@ -137,7 +138,7 @@ describe('grading and the suggested outcome (QHS-117)', () => {
     // The words of a motorcycle garment, in English and Italian.
     for (const words of ['I had a fall', 'After a crash', 'burnt by the exhaust', 'a cut at the elbow', 'The zip does not close', 'the zip won’t close', 'cracked leather', 'damaged', 'protector missing', 'dopo una caduta', 'bruciata dallo scarico', 'un taglio, anzi due tagli', 'la zip non si chiude', 'pelle crepata', 'è danneggiata', 'manca la protezione', 'ha un difetto'])
       expect(saysFault(words), words).toBe(true)
-    for (const words of ['No damage, no tears', 'nessun danno', 'senza strappi o buchi', 'It fits, but the colour is another one', 'La taglia è sbagliata', 'without any signs of damage', '', null]) expect(saysFault(words), String(words)).toBe(false)
+    for (const words of ['No open seams, no holes', 'No damage, no tears', 'nessun danno', 'senza strappi o buchi', 'It fits, but the colour is another one', 'La taglia è sbagliata', 'without any signs of damage', '', null]) expect(saysFault(words), String(words)).toBe(false)
     // Words that only look like one, and an inspector who found nothing.
     for (const line of [says({}), says({ reasonNote: 'Too tight at the shoulders, nothing else' }), says({ reasonNote: 'A tearoff label, a seamless vest' }), says({ reasonCode: 'DEFECT', cause: 'NO_FAULT' })]) {
       expect(suggestedOutcome(line), JSON.stringify(line)).toBe('RESTOCK')
@@ -165,16 +166,20 @@ describe('grading and the suggested outcome (QHS-117)', () => {
             const refused = (goodsOutcome: GoodsOutcome, outcomeReason?: string) => decisionProblems({ disposition: goodsOutcome === 'BACK_TO_CUSTOMER' ? 'RETURN_UNCHANGED' : goodsOutcome === 'REPAIR' ? 'REPAIR' : goodsOutcome === 'SCRAP' ? 'SCRAP' : 'REPLACE', goodsOutcome, outcomeReason }, { received: 1, value: 100, ...line }).map((problem) => problem.path)
             // What is suggested is never refused, and never the stock when a fault is known.
             const suggested = suggestedOutcome(line)
-            if (suggested !== 'RESTOCK') expect(refused(suggested), at).toEqual([])
+            if (suggested !== 'RESTOCK') expect(refused(suggested), at).toEqual(suggested === 'SECOND_QUALITY' && cause === null ? ['cause'] : [])
             if (heldForSafety(line)) {
               held += 1
               expect(['QUARANTINE', 'REPAIR', 'SCRAP'], at).toContain(suggested)
               for (const outcome of ['RESTOCK', 'SECOND_QUALITY', 'BACK_TO_CUSTOMER'] as const) expect(refused(outcome, 'It looks fine to me.'), `${at} ${outcome}`).toEqual(['goodsOutcome'])
               for (const outcome of ['QUARANTINE', 'REPAIR', 'SCRAP'] as const) expect(refused(outcome), `${at} ${outcome}`).toEqual([])
             } else {
+              // Second quality and the way back are the market too: what was found is said first.
+              for (const outcome of ['SECOND_QUALITY', 'BACK_TO_CUSTOMER'] as const) expect(refused(outcome), `${at} ${outcome}`).toEqual(cause === null ? ['cause'] : [])
               // Without a word it goes back into stock only when the inspector found no fault.
               const back = refused('RESTOCK')
-              expect(back.length === 0, at).toBe(cause === 'NO_FAULT' && (grade === 'NEW'))
+              expect(back.length === 0, at).toBe(cause === 'NO_FAULT' && grade === 'NEW' && conditionNote !== 'a seam is open')
+              // Beside "No fault found" the inspector's own words ask, they never refuse.
+              if (cause === 'NO_FAULT' && grade === 'NEW') expect(refused('RESTOCK', 'A loose thread, cut off.'), at).toEqual([])
             }
             expect(outcomes.length).toBe(5)
           }
@@ -185,6 +190,13 @@ describe('grading and the suggested outcome (QHS-117)', () => {
     expect(heldForSafety({ ...jacketPpe, reasonNote: 'after a crash', cause: 'NO_FAULT' })).toBe(false) // the inspector looked
     expect(heldForSafety({ ...jacketPpe, ppe: false, reasonCode: 'DEFECT' })).toBe(false)
     expect(heldForSafety({ ...jacketPpe, grade: null })).toBe(false)
+    // The way out is said where it is one: not for a garment returned for a defect, nor for one graded damaged.
+    expect(noFaultOpens({ ...jacketPpe, reasonCode: 'DAMAGED_IN_TRANSIT' })).toBe(true)
+    for (const line of [{ ...jacketPpe, reasonCode: 'DEFECT' }, { ...jacketPpe, grade: 'DAMAGED' as const }, { ...jacketPpe, cause: 'NO_FAULT' as const }]) expect(noFaultOpens(line)).toBe(false)
+    // "No fault found" and "No open seams, no holes": nothing to ask.
+    expect(decisionProblems({ disposition: 'REPLACE', goodsOutcome: 'RESTOCK' }, { received: 1, value: 100, ...jacketPpe, cause: 'NO_FAULT', conditionNote: 'No open seams, no holes' })).toEqual([])
+    // Used, no cause, a note in a language no list knows: second quality is not open without a question.
+    expect(decisionProblems({ disposition: 'REPLACE', goodsOutcome: 'SECOND_QUALITY' }, { received: 1, value: 100, ...jacketPpe, grade: 'GOOD', conditionNote: 'بازو کے نیچے سے کھل گئی ہے' }).map((problem) => problem.path)).toEqual(['cause'])
     // Not looked at: asked, in words that say what opens it.
     expect(decisionProblems({ disposition: 'REPLACE', goodsOutcome: 'RESTOCK' }, { received: 1, value: 100, ...jacketPpe })[0]?.message).toMatch(/No fault found/)
     expect(decisionProblems({ disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'Still in its bag, sealed.' }, { received: 1, value: 100, ...jacketPpe })).toEqual([])

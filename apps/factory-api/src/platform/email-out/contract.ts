@@ -71,7 +71,7 @@ export const sendEmailContract = defineContract({
     /** Left out: "Re: " and the subject of the thread's latest mail. */
     subject: z.string().max(MAX_SUBJECT_LENGTH).optional(),
     body: z.string().max(MAX_BODY_LENGTH),
-    /** Files of this record shared with its party, together at most 10 MB; the mail carries their bytes. */
+    /** Files of this record (its party's, or the office's own that the writer may show it), together at most 10 MB; the mail carries their bytes. */
     attachments: z.array(id()).max(MAX_ATTACHMENTS).optional(),
     /** A sending identity of the record's company; default its CONVERSATION default. */
     identityId: id().optional(),
@@ -86,6 +86,8 @@ export const sendEmailContract = defineContract({
     // ---- end B-TH-050
     /** B-SA-061: the part of its order the mail is about (a sales order's mail only; never a work order: office only). */
     about: aboutInput.optional(),
+    /** "It is right for this customer": a file the factory has already, said once before the press. */
+    sameFileOk: z.boolean().optional(),
   }),
   response: { 201: output({ thread: threadView, messageId: id(), email: emailView }) },
 })

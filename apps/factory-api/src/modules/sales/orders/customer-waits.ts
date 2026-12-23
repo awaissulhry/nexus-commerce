@@ -19,6 +19,7 @@ import { ownOrdersOf } from './on-the-order'
 import { whereOf } from './orders'
 import type { Reader } from './store'
 import { waitingForTheYes } from './waits' // next round 2026-12-18 (B4): ACCEPT = the ONE rule of "waits for the new yes"
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /**
@@ -124,9 +125,10 @@ export async function waitsOf(db: Reader, partyId: string, orders: readonly { re
   const designRecords = await orderDesignRecords(db, orderIds)
   const designs = await db.approvalRequest.findMany({
     where: { partyId, status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: designRecords.where },
-    select: { recordType: true, recordId: true },
+    select: { id: true, kind: true, status: true, createdAt: true, recordType: true, recordId: true },
   })
-  const designed = new Set(designs.map((row) => designRecords.orderOf(row)))
+  const changed = await openAboutBefore(db, designs)
+  const designed = new Set(designs.filter((row) => !changed.has(row.id)).map((row) => designRecords.orderOf(row)))
   const accept = await waitingForTheYes(db, orders)
   for (const order of orders) {
     if (designed.has(order.id)) add(order.id, 'DESIGN', CUSTOMER_WAIT_WORDS.DESIGN)

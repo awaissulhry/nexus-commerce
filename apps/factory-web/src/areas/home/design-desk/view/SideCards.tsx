@@ -66,11 +66,15 @@ export function WayCard({ rows, words, busy, onTakeBack }: { rows: readonly Desk
 /** "Yes, this week", then the scan codes still to place of the other confirmed orders. */
 export function YesCard({ done, codes, words, mayPlace, prints, onPlace, onPrint }: { done: NonNullable<DeskRead['done']>; codes: NonNullable<DeskRead['codes']>; words: SideWords; mayPlace: boolean; prints: boolean; onPlace: (orderId: string) => void; onPrint: (orderId: string) => void }) {
   const t = useT(NS)
-  const placeOf = (orderId: string, code: { readonly placed: number; readonly pages: number } | null) => {
+  const placeOf = (orderId: string, code: { readonly placed: number; readonly pages: number } | null, notOnPaper = false) => {
     const ready = !code || code.placed >= code.pages
     return (
       <>
-        {ready ? (
+        {ready && notOnPaper ? (
+          <OfficeFlag tone="orange" icon={Printer}>
+            {t('yes.notOnPaper')}
+          </OfficeFlag>
+        ) : ready ? (
           <OfficeFlag tone="emerald" icon={Check}>
             {t('yes.ready')}
           </OfficeFlag>
@@ -97,8 +101,8 @@ export function YesCard({ done, codes, words, mayPlace, prints, onPlace, onPrint
           {done.length > 0 ? (
             <ul className="fw-desk-lines">
               {done.map((row) => (
-                <SideRow key={row.approvalId} picture={words.picture(row.orderId, row.number, row.record === 'ORDER' ? 'order' : 'portalOrder')} name={nameOf(row, t('asked.newOrder'))} href={words.hrefOf({ kind: row.record, id: row.orderId })} sub={[t('yes.on', { when: words.onDay(row.at) }), row.code ? left(row.code) : null].filter(Boolean).join(' · ')}>
-                  {placeOf(row.orderId, row.code)}
+                <SideRow key={row.approvalId} picture={words.picture(row.orderId, row.number, row.record === 'ORDER' ? 'order' : 'portalOrder')} name={nameOf(row, t('asked.newOrder'))} href={words.hrefOf({ kind: row.record, id: row.orderId })} sub={[t('yes.on', { when: words.onDay(row.at) }), row.code ? left(row.code) : null, row.notOnPaper ? t('yes.whichPage') : null].filter(Boolean).join(' · ')}>
+                  {placeOf(row.orderId, row.code, row.notOnPaper === true)}
                 </SideRow>
               ))}
             </ul>

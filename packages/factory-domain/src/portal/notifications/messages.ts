@@ -31,6 +31,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // The yes of an order the customer was told is confirmed was taken back: it waits for our yes again. "confirmed" follows the new yes.
   // A cancel the customer had asked for and was told of, and a no they were told of: taken back, it goes on.
   'portal.order.goes_on': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} goes on: it is not cancelled', it: '{Yours} va avanti: non è annullato' },
+  // A colleague who fills orders but may not send them asks the ones who may.
+  'portal.order_request.ask_to_send': { topic: 'ORDERS', category: 'ASSIGNMENT', en: '{who} asks you: read the order {label} and send it to the factory', it: '{who} vi chiede: leggete l’ordine {label} e inviatelo alla fabbrica' },
   'portal.order_request.open_again': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We are looking at your order {label} again', it: 'Stiamo guardando di nuovo il vostro ordine {label}' },
   'portal.order.waiting_again': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is waiting for our yes again: please pay nothing yet', it: '{Yours} è di nuovo in attesa della nostra conferma: per ora non pagate nulla' },
   'portal.order.dates_changed': { topic: 'DATES', category: 'FOLLOWING', en: 'The delivery date of {yours} changed{due}', it: 'Nuova data di consegna per {yours}{due}' },
@@ -112,6 +114,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.return.authorised': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'We approved {yours}: please send the goods back{due}', it: 'Abbiamo approvato {yours}: rispedite la merce{due}' },
   'portal.return.nothing_back': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We approved {yours}. You need to send nothing back: we tell you what comes next', it: 'Abbiamo approvato {yours}. Non dovete rispedire nulla: vi diciamo noi il prossimo passo' },
   'portal.return.new_day': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'A new day for {yours}: please send the goods back{due}', it: 'Nuova data per {yours}: rispedite la merce{due}' },
+  'portal.return.now_send': { topic: 'CLAIMS', category: 'ASSIGNMENT', en: 'A change for {yours}: now please send the goods back{due}', it: 'Una modifica per {yours}: ora rispedite la merce{due}' },
+  'portal.return.now_nothing': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'A change for {yours}: you need to send nothing back any more', it: 'Una modifica per {yours}: non dovete più rispedire nulla' },
   'portal.return.refused': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We did not accept {yours}{reason}', it: 'Non abbiamo accettato {yours}{reason}' },
   'portal.return.cancelled': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'We cancelled {yours}: please do not send the goods', it: 'Abbiamo annullato {yours}: non rispedite la merce' },
   'portal.return.keep_it': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'You need to send nothing back for {yours}: you get a credit note', it: 'Per {yours} non dovete rispedire nulla: ricevete una nota di credito' },
@@ -205,6 +209,12 @@ export function topicOfNotice(notice: PartnerNotice, kindTopic: (kind: string) =
 
 /** What a return says (`portal.return.*`), and the reminder of its goods. That it is here asks nothing of them: it may wait for a summary. */
 const isOfReturn = (notice: PartnerNotice): boolean => (notice.messageKey.startsWith('portal.return.') && notice.messageKey !== 'portal.return.here') || (notice.messageKey === 'portal.task.reminded' && paramsOf(notice.params).kind === 'SEND_GOODS_BACK')
+
+/**
+ * News that no other mail of ours says: it is mailed also when a mail about the same record reached the person a moment ago (a message on the
+ * return's conversation is not our yes to it; an order's own mail does say what its notice says).
+ */
+export const saidByNoOtherMail = (notice: PartnerNotice): boolean => notice.messageKey.startsWith('portal.accounting.') || notice.messageKey.startsWith('portal.return.') || isOfReturn(notice)
 
 /**
  * How often this notice is mailed to a person: its topic's frequency (frequencyOf). What we say of a return goes at once also to who chose a

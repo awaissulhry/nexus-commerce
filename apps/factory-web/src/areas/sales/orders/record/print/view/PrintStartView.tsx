@@ -4,7 +4,7 @@ import { Fragment, type ReactElement, type ReactNode } from 'react'
 import { AlertTriangle, Printer, ScanLine, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Note } from '../../../../../../lib/note/Note'
-import { formatDate } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDayTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Department } from '../../../../../../lib/department/model'
 import { PartReading } from '../../../../../../lib/record-sections/Kit'
@@ -16,7 +16,7 @@ import { SampleCode } from '../card/SampleCode'
 import { A4_UPRIGHT, codeWordsOf, printSumOf, teamsSaid, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
-import { StartAsks } from './StartAsks'
+import { opensDrawing, StartAsks } from './StartAsks'
 import '../print.css'
 
 /**
@@ -67,6 +67,8 @@ export interface PrintStartViewModel {
   readonly sampleSteps: readonly Department[]
   /** owb-ss-lm2a: a tap on a design page opens Place the scan code (production.print.start). */
   readonly mayPlace: boolean
+  /** The approved drawing is on its way to the printer. */
+  readonly drawingBusy?: boolean
   /** The person said no to the one team the order goes to (the preview's `onlyTeam`). */
   readonly leaveNoTeam?: boolean
 }
@@ -76,6 +78,8 @@ export interface PrintStartViewActions {
   readonly onTick?: (key: AskKey, on: boolean) => void
   readonly onWords?: (words: string) => void
   readonly onStart?: () => void
+  /** Prints the approved drawing of the whole order. */
+  readonly onDrawing?: () => void
   /** Give the order to the site's only team at the press, or leave it without one. */
   readonly onLeaveNoTeam?: (leave: boolean) => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
@@ -85,7 +89,7 @@ export interface PrintStartViewActions {
   readonly labelAct?: (styleId: string) => ReactNode
 }
 
-const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined })
+const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined, onDrawing: () => undefined })
 
 /** A sentence with bold parts: the translation is asked with markers in the places of the parts, then cut at them. */
 const MARK = '\u0001'
@@ -172,7 +176,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           {model.firstPiece.step !== 'YES' ? <span className="fw-print-why">{model.firstPiece.note ? `“${model.firstPiece.note}”` : t('start.first.why')}</span> : null}
         </Note>
       ) : null}
-      <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null }} actions={actions} />
+      <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null, drawingBusy: model.drawingBusy === true }} actions={actions} />
+      {preview.drawing?.printedAt ? (
+        <Note tone="ok" icon={<Printer aria-hidden />} lead={t('start.drawing.printed', { when: formatDayTime(preview.drawing.printedAt, { locale }) })} {...(actions.onDrawing && opensDrawing(preview.drawing) ? { door: { label: t('start.drawing.again'), onClick: actions.onDrawing } } : {})}>
+          {null}
+        </Note>
+      ) : null}
       <p className="fw-print-sum">{nothingPrints(preview) ? t(sum.cards === null ? 'start.sum.nothingYet' : 'start.sum.nothing') : withParts(sentence, parts)}</p>
       {/* An order without a team goes to its site's only team at the press: said before it, and one press leaves it without. */}
       {preview.onlyTeam ? (
@@ -188,7 +197,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         <p className="fw-print-mu">{teamsSaid(preview.teams, t)}</p>
       ) : null}
       {preview.dividedFrom?.length ? <p className="fw-print-mu">{t('start.divided', { numbers: preview.dividedFrom.join(', ') })}</p> : null}
-      {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
+      {sum.pages === 0 && !preview.drawing ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (
       <details className="fw-pwin-look">
         <summary>{t('start.look')}</summary>

@@ -1,4 +1,5 @@
 import { PRINT_BACK_ACTION } from '../../production/print-start/take-back'
+import { PRINT_DRAWING_ACTION } from '../../production/print-start/untold'
 import { PRICE_BACK_ACTION, PRICE_GIVEN_ACTION } from '../order-price/rules'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_BACK_ACTION } from '../orders/confirm-back'
 /**
@@ -262,6 +263,7 @@ export const ORDER_LOG_ACTIONS = [
   'PRICE_GIVEN',
   'PRICE_TAKEN_BACK',
   'PRINT_STARTED',
+  'DRAWING_PRINTED',
   'PRINT_TAKEN_BACK',
   'DESIGNER_CONTACT',
   'DESIGNER_PASS',
@@ -364,6 +366,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   PRICE_GIVEN: 'tag',
   PRICE_TAKEN_BACK: 'rotate-ccw',
   PRINT_STARTED: 'circle-check',
+  DRAWING_PRINTED: 'image',
   PRINT_TAKEN_BACK: 'rotate-ccw',
   DESIGNER_CONTACT: 'lock',
   DESIGNER_PASS: 'send',
@@ -485,6 +488,7 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.designer.ask': 'GRAPHICS_ASKED',
   'orders.design.ready': 'DESIGN_READY',
   'production.printAndStart': 'PRINT_STARTED',
+  [PRINT_DRAWING_ACTION]: 'DRAWING_PRINTED',
   [PRINT_BACK_ACTION]: 'PRINT_TAKEN_BACK',
   'orders.designer.contact': 'DESIGNER_CONTACT',
   'orders.designer.pass': 'DESIGNER_PASS',

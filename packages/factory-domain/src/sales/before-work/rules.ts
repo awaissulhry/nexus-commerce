@@ -11,7 +11,7 @@
  *   CUSTOMER    the customer was asked and has not answered
  *   CHANGE      the customer wants something else: the office passes it on, or answers
  *   YES         the customer said yes
- *   BEFORE      the customer said yes, and the order got another picture since: the yes was for the picture before, so the office asks again
+ *   BEFORE      the customer was asked, with a yes or without one, and the order got another picture since: the office asks again
  */
 export const DESIGN_STEPS = ['NOT_NEEDED', 'NOBODY', 'DESIGNER', 'OFFICE', 'CUSTOMER', 'CHANGE', 'YES', 'BEFORE'] as const
 export type DesignStep = (typeof DESIGN_STEPS)[number]
@@ -36,8 +36,9 @@ export interface DesignFacts {
 export function designStepOf({ needed, ask, handedOver, withDesigner }: DesignFacts): DesignStep {
   // A design handed over after the last question is newer than its answer: the office looks first.
   if (handedOver && (!ask || handedOver > ask.at)) return 'OFFICE'
+  if (ask?.pictureBefore && (ask.status === 'OPEN' || ask.status === 'APPROVED')) return 'BEFORE'
   if (ask?.status === 'OPEN') return 'CUSTOMER'
-  if (ask?.status === 'APPROVED') return ask.pictureBefore ? 'BEFORE' : 'YES'
+  if (ask?.status === 'APPROVED') return 'YES'
   if (ask?.status === 'APPROVED_WITH_CHANGES' || ask?.status === 'REFUSED') return ask.passedAt ? 'DESIGNER' : 'CHANGE'
   if (withDesigner) return 'DESIGNER'
   return needed ? 'NOBODY' : 'NOT_NEEDED'

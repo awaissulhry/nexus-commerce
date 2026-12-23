@@ -1,4 +1,4 @@
-import { heldForSafety, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
+import { heldForSafety, notLooked, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
 import type { DockLine, DockReturn, ParcelCondition, ReceiptBody, ReturnGrade } from './api'
 
 /**
@@ -123,7 +123,7 @@ export function restockHeldOf(line: Judged, grade: ReturnGrade): RestockHeld {
   const graded = judged(line, grade)
   if (heldForSafety(graded)) return 'safety'
   if (restockHeldWords(graded) !== null) return line.ppe ? 'usedPpe' : 'notNew'
-  return restockAsksWhy(graded) ? (line.ppe ? 'look' : 'fault') : null
+  return restockAsksWhy(graded) ? (notLooked(graded) ? 'look' : 'fault') : null
 }
 
 /** Where the return policy suggests the garment goes after this grade (the office decides: the floor only shows it); null: not before somebody says which garment it is. */

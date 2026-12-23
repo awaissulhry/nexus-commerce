@@ -4,7 +4,7 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { z } from 'zod'
 import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
-import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
+import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence, saidByNoOtherMail } from '@nexus/factory-domain/portal/notifications/messages'
 import { type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { isPartnerTaskKind, KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { command, type CommandCaller } from '../../../core/command'
@@ -21,6 +21,7 @@ import { yoursOf } from '@nexus/factory-domain/portal/notifications/messages'
 import { companyValues, fillMail, MAIL_EVENT_DEFINITIONS, type MailWords } from '@nexus/factory-domain/templates/mail'
 import { mailTemplateOf } from '../../templates/active'
 import { sendBackMailWords } from '../../../modules/sales/portal-returns/send-facts'
+import { settleNotifications } from '../../notifications/store'
 import { PARTNER_RULES } from './rules'
 import { hereNoticeWaitMs } from './rules/returns'
 import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events' // B-MS-008
@@ -138,6 +139,8 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
           }
         }
       }
+      // What this event ends for good waits for nobody any more, in the bell and in the next summary.
+      for (const rule of rules) if (rule.settles) await settleNotifications(tx, await rule.settles({ tx, tenantId, now, event: envelope }, envelope.payload), now)
       // The audit row names the event and how many were made per party: never the people or the words.
       tools.audit({ action: 'portalNotifications.fanOut', recordType: 'OutboxEvent', recordId: event.eventId, companyId: envelope.companyId ?? null, after: { eventType: event.type, rules: rules.map((rule) => rule.name), made: made.length, parties: Object.fromEntries(parties) } })
       for (const [partyId, count] of parties) {
@@ -196,7 +199,7 @@ export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'u
   })
 }
 
-const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.new_day']
+const SEND_BACK_KEYS: readonly string[] = ['portal.return.authorised', 'portal.return.now_send', 'portal.return.new_day']
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
 async function mailInstant(caller: CommandCaller, made: readonly Made[], options: PartnerFanOutOptions): Promise<void> {
@@ -207,11 +210,11 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
   for (const row of instant) {
     // EmailOutbound rows carry their command's time (the server's, the record's own send included).
     const since = new Date(Date.now() - ALREADY_MAILED_MS)
-    const already = await caller.withClient(async (client) => {
-      // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (one that failed is not).
+    const already = !saidByNoOtherMail({ messageKey: row.messageKey, recordLabel: row.record.label, params: row.params }) && (await caller.withClient(async (client) => {
+      // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (see the status below).
       const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
-      return client.emailOutbound.findFirst({ where: { OR: [{ recordId: row.record.id }, { recordId: { in: links.map((link) => link.id) }, status: { not: 'FAILED' } }], to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
-    })
+      return client.emailOutbound.findFirst({ where: { recordId: { in: [row.record.id, ...links.map((link) => link.id)] }, status: { notIn: ['FAILED', 'WITHDRAWN'] } /* one that failed, or was taken back, told them nothing */, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
+    }))
     let outcome: { outcome: 'SENT' | 'SKIPPED' | 'FAILED'; outboundId: string | null; detail: string | null }
     // fix-pg-2 (th-backend-g step 2): the sender's own reason first — their receipt mail is also "the record's own mail" a moment
     // ago, and the delivery log says which skip it was.

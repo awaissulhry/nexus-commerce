@@ -29,7 +29,7 @@ import { approverVerdict } from './approver'
 import { colleaguesWhoMay } from './ask-colleague'
 import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
 import { refuseWhileHeld, waitingHoldOf } from './hold'
-import { partnerPage } from './page'
+import { partnerPage, recordHeldOf } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
 import { namesOfApprovals } from './shown'
@@ -121,8 +121,7 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
   const kind = row.kind as ApprovalKind
   const { system } = ground
   const now = ground.clock.now()
-  const adapter = adapterOf(kind, row.recordType)
-  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
+  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (await system.withClient((client) => recordHeldOf(client, row, who.locale))).words
   if (held) throw new InvalidStateError(held)
   // B-PR-29: a production approval of a customer with a named approver is that person's (the top of production also its
   // Quality people's); a link answers for nobody. Read as the system (the settings are office-only); the words name only the
@@ -262,9 +261,8 @@ export interface Answerable {
 }
 async function answerableBy(request: FastifyRequest, row: PartnerRow, who: Answerer & { readonly preview: boolean }, now: Date): Promise<Answerable> {
   const system = systemCallerOf(request)(who.tenantId)
-  const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
   const sees = seesPricesOf(request, who)
-  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
+  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (await system.withClient((client) => recordHeldOf(client, row, who.locale))).words
   const named = await system.withClient((client) => approverVerdict(client, row, who, who.locale, now))
   const priced = KIND_RULES[row.kind as ApprovalKind].price || (await answererHeldOf(system, row, who, false, who.locale)) !== null
   const needsPrice = priced && !sees
@@ -466,7 +464,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
     const mine = mayApprove && page.may.answer && (named === null || named.may) && !waitingForBuyer && !holds.has(row.id)
-    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: await orderOfApproval(request, system, row, now) })
+    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: await orderOfApproval(request, system, row, now) })
   }
   // A shared file whose content is another customer's (an old copy) is never listed.
   const walled = await walledForOutside(request, items.flatMap((item) => item.files.map((file) => file.id)))

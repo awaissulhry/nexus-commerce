@@ -20,7 +20,8 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
-import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
+import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { applyPlan, planImport } from '../../../platform/imports/worker'
 import { systemContext } from '../../../platform/outbox/system'
@@ -279,6 +280,36 @@ describe('the order confirmation (SAL-208)', () => {
     await ok('sales', 'PUT', `/sales/orders/${orderA.id}/season`, { version: row.version, seasonId: S.ss28 })
     expect((await ok('reader', 'GET', `/sales/orders/${orderA.id}/confirmation`)).confirmation.upToDate).toBe(false)
     expect(await outbox('sales_order.confirmation_made', orderA.id)).toEqual([expect.objectContaining({ version: 1, fileId: first.fileId })])
+  })
+
+  it('a line in another colour: the confirmation names it, and what a person typed at the end of our words stays, with a word to look', async () => {
+    const words = await one<{ code: string; it: string; black: string; red: string }>(
+      `SELECT s.code, COALESCE(s."nameI18n"->>'it', s.name) AS it, b.name AS black, r.name AS red FROM "Style" s, "Colourway" b, "Colourway" r WHERE s.id = $1 AND b.id = $2 AND r.id = $3`,
+      [blk.styleId, blk.colourwayId, red.colourwayId],
+    )
+    const ours = (colour: string) => `${words.code} ${words.it} - ${colour}`
+    const cases = [
+      { typed: undefined, after: ours(words.red), looks: false },
+      { typed: `${ours(words.black)}, made to measure`, after: `${ours(words.red)}, made to measure`, looks: false },
+      { typed: `${ours(words.black)} - size 60 out of the chart, made to measure`, after: `${ours(words.red)} - size 60 out of the chart, made to measure`, looks: false },
+      { typed: `${ours(words.black)}, red zip`, after: `${ours(words.red)}, red zip`, looks: true },
+      { typed: `${words.code} for Anna - ${words.black}`, after: `${words.code} for Anna - ${words.black}`, looks: true },
+    ]
+    for (const [index, { typed: description, after, looks }] of cases.entries()) {
+      const sizes = red.sizes.slice(0, 1).map((size) => ({ size, quantity: 2 }))
+      const made = (await ok('owner', 'POST', '/sales/orders/manual', typed(`PO-COLOUR-${index}`, { language: 'it', lines: [{ styleId: blk.styleId, colourwayId: blk.colourwayId, unitPrice: '100', sizes, description }] }), 201)).order
+      const [line] = await admin<{ id: string; description: string }>('SELECT id, description FROM "SalesOrderLine" WHERE "orderId" = $1', [made.id])
+      expect(line!.description).toBe(description ?? ours(words.black))
+      const change = async () => ({ version: (await orderRow(made.id)).version, reason: 'Made-up: red.', lines: [{ id: line!.id, colourwayId: red.colourwayId, sizes }] })
+      const warned = await no('owner', 'POST', `/sales/orders/${made.id}/amendments`, await change(), 409)
+      expect(warned.issues[0].words.it.includes(`restano: "${after}"`), after).toBe(looks)
+      await ok('owner', 'POST', `/sales/orders/${made.id}/amendments`, { ...(await change()), override: { reason: 'Made-up: the customer wants red.', codes: ['LINE_OTHER_COLOURWAY'] } }, 201)
+      const { fileId } = await ok('owner', 'POST', `/sales/orders/${made.id}/confirmation`, {}, 201)
+      const file = await one<{ storeAccountId: string; storageKey: string; sizeBytes: number }>('SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1', [fileId])
+      const paper = pdfFlatText((await processFiles().storage.read(system(), file.storeAccountId, file.storageKey, Number(file.sizeBytes)))!)
+      expect(paper).toContain(after)
+      if (!looks) expect(paper).not.toContain(` - ${words.black}`)
+    }
   })
 
   it('sends a new version on the order thread (the FAKE mail account), then sentAt and the version together', async () => {
