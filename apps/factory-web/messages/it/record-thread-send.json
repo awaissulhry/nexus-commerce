@@ -101,7 +101,7 @@
       "NOT_SENT": "Non ripresa: la mail non è partita, non c'è niente da annullare.",
       "NOT_YOURS": "Non ripresa: solo chi ha inviato questa mail può annullarla."
     },
-    "notThisCompany": "Non inviata: il tuo ruolo non può mandare email per questa società. Apri il cliente sotto una società dove puoi, o chiedi a un collega.",
+    "notThisCompany": "Non inviata: il tuo ruolo non può mandare email a nome di quella società. Il riquadro giallo dice chi può.",
     "otherCompanyPaper": "Non inviata: un file è un documento di un’altra nostra società e non parte mai a nome di questa. Toglilo, o apri il cliente sotto quella società."
   },
   "namesPrice": {

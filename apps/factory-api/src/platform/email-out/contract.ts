@@ -115,7 +115,16 @@ export const takeBackEmailContract = defineContract({
 export const listEmailsContract = defineContract({
   params: recordParams,
   querystring: input({ cursor: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
-  response: { 200: output({ emails: z.array(emailView), nextCursor: z.string().nullable() }) },
+  response: {
+    200: output({
+      emails: z.array(emailView),
+      nextCursor: z.string().nullable(),
+      /** A customer that all companies share (else empty; in-whose-name.ts): in whose name an answer to each message goes on… */
+      goesOn: z.array(output({ messageId: id(), companyId: id() })),
+      /** …and the companies a mail can go from, this page's first; may the reader write for it, and if not, up to three people who may. */
+      companies: z.array(output({ id: id(), name: z.string(), from: z.string().nullable(), mayWrite: z.boolean(), who: z.array(z.string()) })),
+    }),
+  },
 })
 
 export const identityView = output({

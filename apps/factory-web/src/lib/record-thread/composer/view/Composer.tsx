@@ -66,8 +66,8 @@ export interface ComposerProps {
   /** The draft carries files (a message of files alone may go). */
   hasFiles?: boolean
   sending?: boolean
-  /** Reply mode: is the customer one that all companies share, and where a mail goes on from that this one answers. */
-  mail?: MailOf | undefined
+  /** Reply mode, a customer that all companies share: in whose name this mail goes. */
+  mail?: MailOf | null | undefined
   /** Reply mode: To, Cc and Subject (B-TH-207). */
   recipients?: ReactNode
   /** The files of the message (B-TH-206). */
