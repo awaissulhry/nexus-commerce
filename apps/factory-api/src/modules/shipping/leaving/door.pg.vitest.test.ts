@@ -321,6 +321,31 @@ describe('"It left"', () => {
     expect((await finish((await packed()).id, { leaves: true })).body.left).toBe(true)
   })
 
+  it('a label that was lost before the press is asked about, also when the press changes the box and makes it due', async () => {
+    const [printerId] = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`)).map((row) => row.id)
+    const heavier = async (id: string, more: Json = {}) => {
+      const [box] = await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])
+      return finish(id, { leaves: true, printerId, boxes: [{ parcelId: box!.id, grossWeightKg: '3.6' }], ...more })
+    }
+    // The old address is on the box; the label with the new one was sent to a printer that says nothing.
+    const { id: moved } = await packed()
+    await printOn(moved)
+    await lastPrint(moved, 'PRINTED')
+    await movedTo(moved, 'Seed Road 14')
+    await printOn(moved)
+    await lastPrint(moved, 'SENT')
+    expect(asks(await heavier(moved))).toEqual(['override/BOX_LABEL_OLD_ON'])
+    // Nothing of the press stayed: the lost one can still be printed, or said to be on the box. Then it leaves, and the label with the new weight prints.
+    const gone = await heavier(moved, { override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NEW_ON'] } })
+    expect(gone.status, gone.text).toBe(200)
+    expect(gone.body).toMatchObject({ left: true, labels: { due: true, printed: true } })
+    // The only label of a box, lost.
+    const { id: only } = await packed()
+    await printOn(only)
+    await lastPrint(only, 'FAILED')
+    expect(asks(await heavier(only))).toEqual(['override/BOX_LABEL_NOT_OUT'])
+  })
+
   it('what the press itself changes on the box is no question: it leaves, and its new label goes to the printer', async () => {
     const printerId = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
     const boxesOf = async (id: string) => (await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1 ORDER BY seq`, [id])).map((box) => box.id)

@@ -30,13 +30,16 @@ export interface Door {
   /** Only these lines leave, with how many garments of each and, of garments with a number of their own, which. */
   readonly pieces?: readonly { readonly shipmentLineId: string; readonly quantity: number; readonly serials: readonly string[] }[]
   /**
-   * What is asked about the boxes' labels. PRINTS: this press prints those that are due by itself. It asks about labels that were sent before and never
-   * called printed (it prints nothing for them), and about those of `oldBefore`: with a silent printer such a box would leave with its old label. What
-   * the press itself makes due it only prints: nobody could have printed that before. NONE: the boxes stay, single pieces go with a paper of their own.
+   * What is asked about the boxes' labels. ASK: every label that may not be true. PRINTS: this press prints those that are due by itself, and asks only
+   * about labels that were sent before and never called printed: it prints nothing for them. NONE: the boxes stay, single pieces go with a paper of
+   * their own.
    */
   readonly boxLabels: 'ASK' | 'PRINTS' | 'NONE'
-  /** With PRINTS: the boxes whose label was not true any more before the press began. Out of our own warehouse none: each has an old one, and the list says which new one did not come. */
-  readonly oldBefore?: readonly string[]
+  /**
+   * What was to be asked about the boxes' labels before this press changed anything (labelsToAskNow): exactly these are asked, and nothing about what
+   * the press itself makes due, for nobody could have printed that before. Without it, what is so at the door.
+   */
+  readonly labelsBefore?: readonly AskedBox[]
   /** Where the goods go now, when that is not the shipment's own address. */
   readonly to?: unknown
   readonly override?: OverrideInput | null | undefined
@@ -60,6 +63,9 @@ export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces
   return { owed: sum(each.map((line) => line.owed)), toLook: sum(each.map((line) => line.toLook)) }
 }
 
+/** A box the door asks about, and which one it is. */
+export type AskedBox = DoorBox & { readonly id: string }
+
 type LabelBox = { readonly id: string; readonly seq: number; readonly cartonNumber: number | null; readonly marksPrintedAt: Date | null }
 const numberOn = (box: LabelBox): number => box.cartonNumber ?? box.seq
 
@@ -68,13 +74,13 @@ const numberOn = (box: LabelBox): number => box.cartonNumber ?? box.seq
  * sent while the old one is on them, and those whose only label never came out. Out of our own warehouse the label says that warehouse: every box
  * needs a new one (../warehouse-leg/new-labels).
  */
-async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, way: { readonly onward: boolean; readonly askDue: 'ALL' | readonly string[] }, now: Date): Promise<DoorBox[]> {
-  const asked = async (due: readonly LabelBox[], sent: readonly LabelBox[], silent: readonly LabelBox[]): Promise<DoorBox[]> => {
+async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, way: { readonly onward: boolean; readonly askDue: boolean }, now: Date): Promise<AskedBox[]> {
+  const asked = async (due: readonly LabelBox[], sent: readonly LabelBox[], silent: readonly LabelBox[]): Promise<AskedBox[]> => {
     const old = await boxesWithOldLabel(tx, shipment, sent.map((box) => box.id))
     return [
-      ...(await printedBefore(tx, shipment, due.filter((box) => way.askDue === 'ALL' || way.askDue.includes(box.id)))),
-      ...sent.filter((box) => old.has(box.id)).map((box) => ({ seq: numberOn(box), printedBefore: true, newSent: true })),
-      ...silent.filter((box) => !old.has(box.id)).map((box) => ({ seq: numberOn(box), printedBefore: true, neverCame: true })),
+      ...(way.askDue ? await printedBefore(tx, shipment, due) : []),
+      ...sent.filter((box) => old.has(box.id)).map((box) => ({ id: box.id, seq: numberOn(box), printedBefore: true, newSent: true })),
+      ...silent.filter((box) => !old.has(box.id)).map((box) => ({ id: box.id, seq: numberOn(box), printedBefore: true, neverCame: true })),
     ]
   }
   if (way.onward) {
@@ -87,14 +93,24 @@ async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, '
   return asked(due, sent, await boxesWithoutPaper(tx, shipment.number, sent, now))
 }
 
+/** Inside a command that may change the boxes before the goods leave with it: what is to be asked of their labels now, for the door later (`labelsBefore`). */
+export const labelsToAskNow = (tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, now: Date): Promise<AskedBox[]> => boxesToPrintAgain(tx, shipment, { onward: false, askDue: true }, now)
+
+/** Of these boxes those that still are there, by the number they have now. */
+async function stillThere(tx: CommandTx, shipmentId: string, before: readonly AskedBox[]): Promise<AskedBox[]> {
+  if (before.length === 0) return []
+  const { parcels } = await readBench(tx, shipmentId)
+  return before.flatMap((box) => parcels.filter((parcel) => parcel.id === box.id).map((parcel) => ({ ...box, seq: numberOn(parcel) })))
+}
+
 /** Which of these boxes had a label once: on a printer, or as a PDF. */
-async function printedBefore(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, due: readonly LabelBox[]): Promise<DoorBox[]> {
+async function printedBefore(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, due: readonly LabelBox[]): Promise<AskedBox[]> {
   if (due.length === 0) return []
   const jobs = await tx.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: due.map((box) => box.id) }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true, scanId: true, labelKind: true } })
   const pdfs = await tx.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: 'shipping.marksPdf' }, select: { after: true } })
   // A courier's label is a print of the box too, and no label of ours.
   const printed = new Set([...jobs.filter((job) => labelJobKind(job, shipment.number) === 'MARKS').map((job) => job.recordId), ...pdfs.flatMap((row) => ((row.after as { cartons?: readonly { parcelId: string }[] } | null)?.cartons ?? []).map((carton) => carton.parcelId))])
-  return due.map((box) => ({ seq: numberOn(box), printedBefore: box.marksPrintedAt !== null || printed.has(box.id) }))
+  return due.map((box) => ({ id: box.id, seq: numberOn(box), printedBefore: box.marksPrintedAt !== null || printed.has(box.id) }))
 }
 
 /** Whether the last answer about the garments' labels of this shipment was that the customer puts them on. */
@@ -118,7 +134,7 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   const byCustomer = (door.to !== undefined || door.pieces !== undefined) && (await customerPutsLabels(tx, shipment.id))
   const { owed, toLook } = byCustomer ? { owed: 0, toLook: 0 } : await labelsOwedAtDoor(tx, shipment.id, door.pieces)
   const labels = labelsOwedCheck(owed, toLook)
-  const boxes = door.boxLabels === 'NONE' ? [] : await boxesToPrintAgain(tx, shipment, { onward: door.to !== undefined, askDue: door.boxLabels === 'PRINTS' ? (door.oldBefore ?? []) : 'ALL' }, tools.now)
+  const boxes = door.boxLabels === 'NONE' ? [] : door.labelsBefore ? await stillThere(tx, shipment.id, door.labelsBefore) : await boxesToPrintAgain(tx, shipment, { onward: door.to !== undefined, askDue: door.boxLabels === 'ASK' }, tools.now)
   // A reason about something else passes no old label: that has answers of its own.
   const override = withBoxAnswer(door.override)
   const stops = inDoorOrder([
