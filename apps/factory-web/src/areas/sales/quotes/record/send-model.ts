@@ -23,6 +23,9 @@ const FIX_TAB: Readonly<Record<string, QuoteTab>> = {
   NO_CONTACT_EMAIL: 'terms',
   NO_PROMISE_DATE: 'terms',
   TERMS_VERSION: 'terms',
+  // Another bank account than the company's, in the terms or in the words of a line.
+  TERMS_ACCOUNT: 'terms',
+  LINES_ACCOUNT: 'lines',
   FIRM_OFFER_STANDS: 'versions',
   NOT_PRICED: 'lines',
   NO_LINES: 'lines',

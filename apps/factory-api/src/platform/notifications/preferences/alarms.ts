@@ -12,7 +12,7 @@ import { ALWAYS_TEMPLATE_KEY } from './mail'
 /**
  * The mail of the news nobody can switch off (the factory's own bank account) is tried again until it went. The factory's mailbox may be paused,
  * silent or not connected at that moment; every other notice then stands in the bell alone, this one must arrive. Every five minutes: the
- * ones of the last three days whose mail did not go, each at its own time (factory-domain triesAgainNow: soon at first, then every hour); as soon as
+ * ones of the last two weeks whose mail did not go, each at its own time (factory-domain triesAgainNow: soon at first, then every six hours); as soon as
  * a mailbox that was stopped goes on.
  */
 export async function runAlarmsAgain(options: { readonly database: FactoryDatabase; readonly log: Pick<Log, 'error'>; readonly clock?: Clock }): Promise<{ tried: number; mailed: number }> {

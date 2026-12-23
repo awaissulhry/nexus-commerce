@@ -1,5 +1,5 @@
 import { checkPaymentTerms, PAYMENT_METHOD_CODES, termsSummary } from '@nexus/factory-domain/sales/terms/terms'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, namesAnotherAccount } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Phrase } from '../../_shared/model'
 import type { InstalmentEvent, PaymentTerms, TermsFields } from './api'
@@ -200,6 +200,7 @@ export function termsWriteProblem(error: unknown, changedRules: boolean): TermsW
     if (changedRules) return { key: 'terms.problem.inUse', inUse: true, reload: false }
     return { key: 'terms.problem.state', inUse: false, reload: true }
   }
+  if (namesAnotherAccount(error)) return { key: 'terms.problem.account', inUse: false, reload: false }
   if (error.kind === 'invalid') return { key: 'terms.problem.invalid', inUse: false, reload: false }
   if (error.kind === 'forbidden') return { key: 'terms.problem.forbidden', inUse: false, reload: false }
   if (error.kind === 'step_up') return { key: 'terms.problem.stepUp', inUse: false, reload: false }

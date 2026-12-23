@@ -153,13 +153,14 @@ describe('the news nobody can switch off', () => {
     expect(['changed', 'byYouAlone', 'added', 'addedByYou', 'onPapers', 'onPapersByYouAlone'].map((key) => alwaysToldPage(`notifications.bank.${key}`, 'c1'))).toEqual(['/finance/settings?topic=bank', '/finance/settings?topic=bank', '/finance/bank', '/finance/bank', '/admin/documents?company=c1', '/admin/documents?company=c1'])
   })
 
-  it('its mail is tried again soon, then every hour, for three days', () => {
+  it('its mail is tried again soon, then every six hours, for two weeks; at once when a mailbox that was stopped for days goes on', () => {
     const madeAt = new Date('2027-01-10T20:00:00Z')
     const after = (minutes: number): Date => new Date(madeAt.getTime() + minutes * 60_000)
     expect(triesAgainNow({ madeAt, triedAt: madeAt }, after(3))).toBe(false)
     expect(triesAgainNow({ madeAt, triedAt: madeAt }, after(5))).toBe(true)
-    expect(triesAgainNow({ madeAt, triedAt: after(600) }, after(630))).toBe(false)
-    expect(triesAgainNow({ madeAt, triedAt: after(600) }, after(660))).toBe(true)
-    expect(triesAgainNow({ madeAt, triedAt: null }, after(3 * 24 * 60 + 1))).toBe(false)
+    expect(triesAgainNow({ madeAt, triedAt: after(3000) }, after(3300))).toBe(false)
+    expect(triesAgainNow({ madeAt, triedAt: after(3000) }, after(3360))).toBe(true)
+    expect(triesAgainNow({ madeAt, triedAt: after(5) }, after(9 * 24 * 60))).toBe(true)
+    expect(triesAgainNow({ madeAt, triedAt: null }, after(14 * 24 * 60 + 1))).toBe(false)
   })
 })

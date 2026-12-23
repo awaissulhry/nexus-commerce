@@ -175,7 +175,7 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId || (await caller.withClient((client) => ownMailGoesTo(client, invoiceId))) !== null) return 0
   const skipped = { channel: 'EMAIL', outcome: 'SKIPPED', detail: OWN_PAPER } as const
-  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST' }] } } }
+  const where: Prisma.NotificationWhereInput = { recordType: 'Invoice', recordId: invoiceId, messageKey: { in: [...PAPER_KEYS] }, partyId: { not: null }, readAt: null, doneAt: null, deliveries: { some: skipped, none: { OR: [{ channel: 'EMAIL', outcome: { not: 'SKIPPED' } }, { channel: 'EMAIL_DIGEST', outcome: 'SENT' }] } } }
   const made = await noticesToMail(caller, tenantId, where, options)
   await mailInstant(caller, made, options, true)
   return made.length

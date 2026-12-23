@@ -7,10 +7,12 @@ import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type In
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import { viesProves, viesStanding, type ViesStanding } from '@nexus/factory-domain/parties/vies'
+import { wordsOfColumns, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
 import { partyWarnings, type PartyWarning } from '@nexus/factory-domain/parties/warnings'
 import { saleAbroad } from '@nexus/factory-domain/tax/abroad'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A17)
+import { wordsOfTerms } from '../sales/terms/terms'
 import { poNumberProblemFor } from '../parties/company-terms/in-force'
 import { ADDRESS_COLUMNS, CONTACT_COLUMNS, dateText, TAX_COLUMNS, taxFieldsOf, VIES_COLUMNS, viesFactsOf } from '../parties/store'
 import { issueReferences, shippedAndMoneyProblems } from './from-shipment/checks'
@@ -24,6 +26,9 @@ import { depthIssueProblems } from './self-invoices/hooks'
 // B-W2b-396 (FIN-063): the euro equivalent in the file's Causale.
 import { checkedCausaleOf } from './language-currency/store'
 import { BANK_MISSING, goodsStartProblems, homeRateProblems, sellerAbroadOf, type SellerAbroad } from './abroad'
+import { strangeAccountIn } from '../../platform/documents/accounts'
+import { designOf } from '../../platform/documents/looks/in-use'
+import { paperWordsOf } from './paper-facts'
 import { ownAccount, storedSourceOf, STRANGE_ACCOUNT } from './terms'
 /**
  * What the invoice core reads besides the invoice (B-W1-28; B-W1-07's party rules): the seller from the company's row,
@@ -243,8 +248,8 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   ...(await taxRuleProblems(db, invoice, lines, date)),
   // B-W2b-401: the debit note's invoice and switch; the self-invoice's record and switch (GATE-ACCOUNTANT).
   ...(await depthIssueProblems(db, invoice)),
-  // The account typed on it, when it is not the company's (any more): the library's terms take the company's again at the issue.
-  ...(await accountProblems(db, invoice)),
+  // An account typed on it or named in its words, when it is not the company's (any more): the library's terms take the company's again at the issue.
+  ...(await accountProblems(db, invoice, lines)),
   ...(await goodsStartProblems(db, invoice, lines, abroad)),
   ...(buyer.noNumber ? await noNumberProblems(db, invoice) : []),
   ...(abroad ? [...(await homeRateProblems(db, invoice, lines)), ...(await bankProblems(db, invoice))] : []),
@@ -316,10 +321,42 @@ export function purchaseOrdersOf(refs: unknown): { number: string; date: string 
     .map((ref) => ({ number: ref.number, date: typeof ref.date === 'string' ? ref.date : null }))
 }
 
-/** An account typed on the draft that is not the company's, or not any more: its customers would pay to somebody else (./terms.ts sourceTyped). */
-async function accountProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
+/**
+ * Where an invoice asks to pay to an account that is not the company's: typed as its payment (./terms.ts sourceTyped), or named in any words its
+ * paper prints. The one gate for them all, whoever wrote them and whenever: its customers would pay to somebody else. What the papers in use name
+ * already was told to every Owner when they came into use (platform/documents/looks). Nobody pays on a credit note.
+ */
+async function accountProblems(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
   const source = storedSourceOf(invoice.paymentTerms)
-  return source?.kind === 'MANUAL' && source.iban && !(await ownAccount(db, invoice.companyId, source.iban)) ? [{ code: 'PAYMENT_ACCOUNT', path: 'payment/iban', message: STRANGE_ACCOUNT }] : []
+  const typed: IssueProblem[] = source?.kind === 'MANUAL' && source.iban && !(await ownAccount(db, invoice.companyId, source.iban)) ? [{ code: 'PAYMENT_ACCOUNT', path: 'payment/iban', message: STRANGE_ACCOUNT }] : []
+  if (invoice.docType === 'TD04') return typed
+  const places: [path: string, where: string, words: readonly (string | null | undefined)[]][] = [
+    ['causale/account', "the invoice's note", [invoice.causale]],
+    ['lines/account', 'the words of its lines', [lines.map((line) => line.description).join('\n')]],
+  ]
+  // Fixed since the issue, and looked at then.
+  if (invoice.status === 'DRAFT') {
+    const row = await db.invoice.findUnique({ where: { id: invoice.id }, select: { paperWords: true, documentLook: { select: { scope: true, design: true } } } })
+    const terms = source?.kind === 'TERMS' ? await db.paymentTerms.findUnique({ where: { id: source.termsId }, select: { name: true, nameI18n: true } }) : null
+    const design = row?.documentLook?.scope === 'PAPER' ? designOf(row.documentLook.design) : null
+    places.push(
+      ['words/account', 'the words typed on its paper', wordsOfColumns(paperWordsOf(row?.paperWords ?? null))],
+      ['terms/account', 'the name of its payment terms', terms ? wordsOfTerms(terms) : []],
+      ['look/account', 'the look made for it', design ? wordsOfDesign(design) : []],
+    )
+  }
+  let known: string[] | null = null
+  const problems = typed
+  for (const [path, where, words] of places) {
+    if (!(await strangeAccountIn(db, invoice.companyId, words))) continue
+    known ??= (await db.documentLook.findMany({ where: { companyId: invoice.companyId, scope: { not: 'PAPER' }, usedAt: { not: null }, stoppedAt: null, OR: [{ partyId: null }, { partyId: invoice.buyerPartyId }] }, select: { design: true } })).flatMap((look) => {
+      const used = designOf(look.design)
+      return used ? wordsOfDesign(used) : []
+    })
+    const strange = await strangeAccountIn(db, invoice.companyId, words, known)
+    if (strange) problems.push({ code: 'WORDS_ACCOUNT', path, message: `Another bank account (${strange}) stands in ${where}: an invoice asks to pay to the company's own.` })
+  }
+  return problems
 }
 
 /** From a company outside Italy: an invoice to be paid that names no account to pay to. */

@@ -25,6 +25,7 @@ import { billToSnapshot, reviseProblem, revisedValidUntil, sendChecks, shipToSna
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { strangeAccountIn } from '../../../platform/documents/accounts'
 import { companyLegalOf, documentFileName } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { companyMailReady } from '../../../platform/email-out/outbound'
@@ -183,6 +184,10 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
     termsVersion: version.termsVersion,
     depositAsked: version.depositAmount !== null && version.depositAmount > 0,
     bankDetailsKnown: bank !== null,
+    strangeAccount: {
+      terms: await strangeAccountIn(db, quote.companyId, [version.termsText, version.paymentTerms]),
+      lines: await strangeAccountIn(db, quote.companyId, [facts.lines.map((line) => line.description).join('\n')]),
+    },
   })
   const proofChecks = await proofSendChecks(db, version.id, anyway ? { ...anyway.sender, partyId: quote.partyId, override: anyway.override } : undefined)
   if (proofChecks.length > 0) checks = { ready: checks.ready && proofChecks.every((check) => check.severity !== 'BLOCKS'), checks: [...checks.checks, ...proofChecks] }

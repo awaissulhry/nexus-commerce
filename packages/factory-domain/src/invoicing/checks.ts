@@ -19,6 +19,7 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  *   NO_VIES_PROOF                    a zero-rated line to an EU business without a current VIES proof
  *   VAT_CHANGED                      a line without VAT as for an EU business, to a customer that is none (any more)
  *   NO_LINES / TOTALS                no line, or totals that are not what the lines add up to
+ *   PAYMENT_ACCOUNT / WORDS_ACCOUNT  an account that is not the company's: typed as the payment, or named in words the paper prints
  *   SELLER / BUYER                   the company's or the customer's data FatturaPA needs
  *   FATTURAPA                        what the FatturaPA builder refuses (SDI's own rules, offline)
  *   COLLECTIVE_LATE                  a collective invoice after the 15th of the next month: it is made an ordinary one

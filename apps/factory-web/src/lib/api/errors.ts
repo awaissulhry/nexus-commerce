@@ -116,3 +116,6 @@ export function networkError(cause: unknown): ApiError {
   ;(error as { cause?: unknown }).cause = cause
   return error
 }
+
+/** A refusal of words that name a bank account which is not the company's own (its issue's path ends with `account`). */
+export const namesAnotherAccount = (error: unknown): boolean => isApiError(error) && error.kind === 'invalid' && error.issues.some((issue) => /[./]account$/.test(issuePath(issue)))
