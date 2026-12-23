@@ -256,6 +256,7 @@
       "payments_other": "{count} pagamenti",
       "nothingYet": "Ancora niente",
       "dueNow": "{amount} da pagare ora",
+      "dueBy": "{amount} da pagare il {date}",
       "notDue": "Non ancora dovuto",
       "nothing": "Niente"
     },
@@ -281,6 +282,7 @@
       "LATE": "Scaduto il {date}",
       "LATER_DAY": "Da pagare il {date}",
       "LATER_INVOICE": "Da pagare alla fattura",
+      "invoiced": "{amount} già in fattura",
       "LATER": "Non ancora dovuto",
       "partly": "{paid} ricevuti, {open} aperti"
     },

@@ -258,7 +258,7 @@ describe('Waiting for you', () => {
     const waits = homeWaitsOf({ orders: read, tasks, asks, about: [UUID(214), UUID(214), UUID(214)], prices: { count: 3, year: 2027 }, deposits: [{ depositRequestId: 'd1', orderId: UUID(213), dueDate: '2026-12-28', daysLate: 0 }], prefix: PREFIX, locale: 'en' })
     expect(waits.looks.map((entry) => entry.kind)).toEqual(['ARTWORK', 'PROOF'])
     expect(waits.rows.map((entry) => entry.kind)).toEqual(['question', 'prices', 'deposit'])
-    expect(waits.rows.flatMap((entry) => ('href' in entry ? [entry.href] : []))).toEqual([`${PREFIX}/agreed-prices?year=2027`, `${PREFIX}/orders/${UUID(213)}?tab=money`])
+    expect(waits.rows.flatMap((entry) => ('href' in entry ? [entry.href] : []))).toEqual([`${PREFIX}/agreed-prices?year=2027`, `${PREFIX}/documents?deposit=d1`])
     expect(waits.count).toBe(2 + 1 + 3 + 1)
     // One that waits with an answer already is said by nobody: its order does not count it again.
     expect(homeWaitsOf({ orders: readOf([row(14, { waitCounts: { forYou: 1, onOther: 0 } })]), tasks: [], asks: [], about: [UUID(214)], prefix: PREFIX, locale: 'en' })).toEqual({ looks: [], rows: [], count: 0 })
