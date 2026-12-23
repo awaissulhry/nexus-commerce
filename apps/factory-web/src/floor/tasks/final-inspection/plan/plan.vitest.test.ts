@@ -124,6 +124,8 @@ describe('the serial check, the photo set, the signature', () => {
     expect(identityLine({ ...sheet().identity, matched: 3 })).toMatchObject({ key: 'serial.serial.open', params: { matched: 3, target: 8 } })
     expect(identityLine({ ...sheet().identity, ok: false, unknown: ['X'], noNumber: 1 }).tone).toBe('danger')
     expect(identityLine({ ...sheet().identity, mode: 'BATCH', done: true, ok: true, batchNumber: 'B-1' }).key).toBe('serial.batch.done')
+    // No garment has a label yet: one sentence, for numbers and for batches.
+    for (const mode of ['SERIAL', 'BATCH'] as const) expect(identityLine({ ...sheet().identity, mode, target: 0, done: true, later: true })).toEqual({ key: 'serial.later', params: {}, tone: 'info' })
   })
 
   it('lists the slots, then the results that wait for their photo', () => {

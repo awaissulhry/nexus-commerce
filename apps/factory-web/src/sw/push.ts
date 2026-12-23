@@ -19,7 +19,7 @@
 /** The parts of a service worker's global scope this worker uses (the DOM lib has no worker types here). */
 export interface PushWorkerScope {
   addEventListener(type: string, listener: (event: PushWorkerEvent) => void): void
-  readonly registration: { readonly scope?: string; showNotification(title: string, options: PushOptions): Promise<void> }
+  readonly registration: { readonly scope?: string; showNotification(title: string, options: PushOptions): Promise<void>; getNotifications?(filter: { readonly tag: string }): Promise<readonly { close(): void }[]> }
   readonly clients: {
     matchAll(options: { readonly type: 'window'; readonly includeUncontrolled: boolean }): Promise<readonly PushPage[]>
     openWindow(url: string): Promise<unknown>
@@ -61,6 +61,8 @@ export interface PushShown {
   readonly again: boolean
   readonly stay: boolean
   readonly quiet: boolean
+  /** The line that goes away: this one says what became of it. */
+  readonly instead: string | null
   readonly shown: string | null
 }
 
@@ -109,6 +111,7 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
       again: message?.again === true,
       stay: message?.stay === true,
       quiet: message?.quiet === true,
+      instead: message && typeof message.instead === 'string' && message.instead !== '' ? message.instead.slice(0, 64) : null,
       shown: message && typeof message.shown === 'string' && message.shown.length <= 300 ? message.shown : null,
     }
   }
@@ -146,6 +149,8 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
     const shown = readMessage(event.data ? event.data.text() : null, scope.location.origin)
     event.waitUntil?.(
       scope.registration.showNotification(shown.title, optionsOf(shown)).then(async () => {
+        // Two calls that are about one person hurt: the line of the one that gave way must not send anybody to the old place.
+        if (shown.instead && shown.instead !== shown.tag && scope.registration.getNotifications) for (const old of await scope.registration.getNotifications({ tag: shown.instead }).catch(() => [])) old.close()
         if (shown.tag) for (const page of await pages().catch(() => [])) page.postMessage?.({ type: 'push-shown', tag: shown.tag })
         if (shown.shown) await answer(shown.shown)
       }),

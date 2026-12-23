@@ -15,6 +15,7 @@ import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { draftStillOpen, sheetLinesOf, shipToInUseOf } from '../portal-ordering/people'
 import { readDraftFiles, readLines, readPeople, readRequest } from '../portal-ordering/store'
 import { assertSeesPage, mayOn, officeContextOf } from './access' // owr-s2-1 O16: the page's "not on this order"
+import { personHidden, typedFor } from '../../brand-privacy/mask'
 import { REQUEST_RECORD } from './on-the-order' // owr-s2-1 O14: the request's follow rows
 import { designerFollowed } from './designer-helps' // owr-s2-fl2 (full list row 7): "With the designer", the sheet's ONE rule
 import { holdsInForce } from '../../parties/holds/holds' // owr-s2-f1 (finish row 1): the band's "Customer on hold", the sheet's rule
@@ -89,18 +90,19 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
     const followerIds = [...new Set(follows.map((follow) => follow.userId))]
     const users = followerIds.length > 0 ? await client.user.findMany({ where: { id: { in: followerIds }, status: 'ACTIVE' }, select: { id: true, displayName: true, audience: true, partyId: true } }) : []
     const userOf = new Map(users.map((user) => [user.id, user]))
+    const nameless = personHidden(actor, scope, request.id)
     const faces = followerIds.flatMap((userId) => {
       const user = userOf.get(userId)
       if (!user) return []
       if (user.audience === 'OFFICE') return [{ id: user.id, name: user.displayName, customer: false }]
-      if (user.audience === 'PARTNER' && user.partyId === request.partyId) return [{ id: user.id, name: user.displayName, customer: true }]
+      if (user.audience === 'PARTNER' && user.partyId === request.partyId) return [{ id: user.id, name: nameless ? (own ? partyNameOf(own.party) : '') : user.displayName, customer: true }]
       return []
     })
     return {
       id: request.id,
       version: request.version,
       number: request.number,
-      subject: request.subject,
+      subject: typedFor(actor, scope, request.subject),
       party: { id: request.partyId, code: own?.party.code ?? '', name: own ? partyNameOf(own.party) : '' }, // the short name, as every office page says it
       life: orderLifeOf({ request: { status: request.status as RequestStatus } }).life,
       picture,

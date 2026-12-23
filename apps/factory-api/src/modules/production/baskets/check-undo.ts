@@ -7,6 +7,7 @@ import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE } from '@nexus/factory-domain/quality/final/permissions'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { QUIET_UNDO_WORDS, quietUndoRefusal, quietUndoStops } from '@nexus/factory-domain/quality/release/basket'
+import { standingWithBasket } from '../bundles/flow'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { finalWorkOrder, inspectorOf, type FinalHeader, type Inspector } from '../../quality/final/access'
 import { readInspection, readRelease, readReversals, releasedPerCell, shippedOfCell, type ReleaseRow } from '../../quality/final/store'
@@ -63,7 +64,7 @@ async function putBack(tools: CommandTools, context: Inspector, work: { readonly
     return 'REPORT_UNDONE'
   }
   const moves = (await readMoves(tx, [bundle.id])).get(bundle.id) ?? []
-  const place = basketPlace(route, scans, bundle.id, moves)
+  const place = basketPlace(route, await standingWithBasket(tx, [bundle], new Map([[header.id, operations]]), scans), bundle.id, moves)
   if (!passStep || place.operationId === passStep.id) return 'THERE_ALREADY'
   // The press moved a basket on that had come back before (its step was reported already): that move is undone.
   const movedOn: MoveRow | undefined = effectiveMoves(moves).find((move) => move.kind === 'FORWARD' && move.fromOperationId === passStep.id && move.serverTime.getTime() === at)

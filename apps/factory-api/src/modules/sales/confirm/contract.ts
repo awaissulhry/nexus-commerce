@@ -92,6 +92,8 @@ const act = output({
   to: z.string().nullable(),
   /** The customer was told of it. */
   told: z.boolean(),
+  /** PRINT: which print goes back, and what it started when that is not the whole order ("Race suit · Red"); null: another act. */
+  print: output({ id: id(), of: z.array(z.string()) }).nullable(),
   door: takeBackDoorOut(),
 })
 export const takeBacksContract = defineContract({

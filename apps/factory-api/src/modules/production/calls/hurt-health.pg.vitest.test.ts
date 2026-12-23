@@ -19,6 +19,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
 import { hurtCallClosed } from '../../safety/incidents/hurt-calls'
+import { runCallEscalation } from './escalation'
 
 /**
  * Who reads the health in a call for a person who is hurt, on the real app and a throwaway database (safety/incidents/call-health, THE rule):
@@ -197,7 +198,7 @@ describe('the health in a call for a person who is hurt', () => {
     // The list of what waits for a report has them too, for the draft; the one of the office by name.
     const { calls } = await ok('safety', 'GET', '/safety/incidents/calls')
     const row = (calls as Json[]).find((entry) => entry.id === id)!
-    expect(row).toMatchObject({ closedByNobody: false })
+    expect(row).toMatchObject({ stillOpen: false })
     expect((row.came as Json[]).map((one) => [one.office, one.name === null, one.withdrew])).toEqual([[false, expect.any(Boolean), false], [true, false, true]])
     expect(JSON.stringify(row)).not.toMatch(/bleeding|bandaged/)
   })
@@ -219,7 +220,7 @@ describe('the health in a call for a person who is hurt', () => {
     await ok('tablet', 'POST', `/production/calls/station/${own}/cancel`, {})
     expect(await hurtCallClosed(systemCaller, { callId: own })).toBe(false)
     const { calls } = await ok('safety', 'GET', '/safety/incidents/calls')
-    expect((calls as Json[]).find((entry) => entry.id === second)).toMatchObject({ calledOff: true, closedByNobody: false })
+    expect((calls as Json[]).find((entry) => entry.id === second)).toMatchObject({ calledOff: true, stillOpen: false })
     expect((calls as Json[]).some((entry) => entry.id === own)).toBe(false)
     await ok('safety', 'POST', `/safety/incidents/calls/${second}/no-report`, { reason: 'BY_MISTAKE' })
   })
@@ -248,7 +249,7 @@ describe('the health in a call for a person who is hurt', () => {
     const press = async (): Promise<string> => (await hurt('phone')).call.id as string
     const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
     const before = (callId: string, time: string) => past(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '${time}', "createdAt" = "createdAt" - interval '${time}', "rungAt" = NULL, "pressedAgainAt" = NULL WHERE id = '${callId}'`)
-    /** They called, nobody closed it, and hours later they call anew: the system closes the first. */
+    /** They called, nobody closed it, and hours later they call anew: both are open. */
     const oldAndNew = async (time = '3 hours'): Promise<[string, string]> => {
       const old = await press()
       await before(old, time)
@@ -256,63 +257,80 @@ describe('the health in a call for a person who is hurt', () => {
       expect(anew).not.toBe(old)
       return [old, anew]
     }
-    /** They called ten minutes ago and went on: the call from there takes the place of the first (who-hears.pg walks the presses). */
-    const movedOn = async (first: string): Promise<string> => {
+    /** They called ten minutes ago, called again, and said that it is the same person, who is in another place now. */
+    const samePerson = async (first: string): Promise<string> => {
       await before(first, '10 minutes')
-      await past(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now(), "lapsedAt" = now() WHERE id = '${first}'`)
-      const next = await press()
+      const next = (await hurt('phone', { another: true })).call.id as string
       expect(next).not.toBe(first)
-      await past(`UPDATE "HelpCall" SET "outcomeRecordType" = 'HelpCall', "outcomeRecordId" = '${next}' WHERE id = '${first}'`)
+      await ok('phone', 'POST', `/production/calls/station/${next}/same`, { earlierId: first, answer: 'HERE_NOW' })
       return next
     }
     const takeBack = (callId: string) => ok('phone', 'POST', `/production/calls/station/${callId}/cancel`, {})
     const solve = (callId: string) => ok('phone', 'POST', `/production/calls/station/${callId}/solve`, {})
     const noReport = (callId: string) => ok('safety', 'POST', `/safety/incidents/calls/${callId}/no-report`, { reason: 'BY_MISTAKE' })
 
-    it('an old call that nobody closed asks for a report of its own, also when the new one is taken back as a mistake', async () => {
+    const cron = () => runCallEscalation({ database: h.database, log: { info: () => undefined, error: (fault: unknown) => { throw fault } } as never })
+
+    it('an old call that nobody closed stays open beside the new one; after a shift it stands on the list with its bells, and one press closes it: then it asks for a report of its own', async () => {
       const [old, anew] = await oldAndNew()
-      expect(await asks(old)).toBe(true)
-      expect(await waiting(old)).toMatchObject({ closedByNobody: true, calledAt: await sentAtOf(old) })
-      // The new one is open: it asks nothing yet.
-      expect(await waiting(anew)).toBeUndefined()
+      expect([await waiting(old), await waiting(anew), await asks(old)]).toEqual([undefined, undefined, false])
+      await before(old, '6 hours')
+      expect(await waiting(old)).toMatchObject({ stillOpen: true, calledAt: await sentAtOf(old) })
+      await cron()
+      const rung = await bells(old)
+      expect(rung).toBeGreaterThan(0)
+      await cron()
+      expect(await bells(old)).toBe(rung)
+      // First it is closed; one that still rings is never closed from a desk.
+      expect((await call('safety', 'POST', `/safety/incidents/calls/${old}/no-report`, { reason: 'BY_MISTAKE' })).statusCode).toBe(409)
+      expect((await call('safety', 'POST', `/safety/incidents/calls/${anew}/close`)).statusCode).toBe(409)
+      expect((await call('office', 'POST', `/safety/incidents/calls/${old}/close`)).statusCode).toBeGreaterThanOrEqual(403)
+      await ok('safety', 'POST', `/safety/incidents/calls/${old}/close`)
+      await asks(old)
+      expect(await bells(old)).toBe(rung)
+      expect(await waiting(old)).toMatchObject({ stillOpen: false, calledAt: await sentAtOf(old) })
       await takeBack(anew)
-      expect(await asks(anew)).toBe(false)
-      expect([Boolean(await waiting(old)), await waiting(anew)]).toEqual([true, undefined])
+      expect([await asks(anew), await waiting(anew)]).toEqual([false, undefined])
       await noReport(old)
     })
 
     it('an old call and a real new one are two accidents: two reports, each with its own time', async () => {
       const [old, anew] = await oldAndNew('75 hours')
       await solve(anew)
-      expect([await asks(old), await asks(anew)]).toEqual([true, true])
-      expect(await waiting(old)).toMatchObject({ calledAt: await sentAtOf(old) })
-      expect(await waiting(anew)).toMatchObject({ calledAt: await sentAtOf(anew), closedByNobody: false })
+      expect(await asks(anew)).toBe(true)
+      expect(await waiting(old)).toMatchObject({ stillOpen: true, calledAt: await sentAtOf(old) })
+      expect(await waiting(anew)).toMatchObject({ stillOpen: false, calledAt: await sentAtOf(anew) })
+      await ok('safety', 'POST', `/safety/incidents/calls/${old}/close`)
       await noReport(old)
       await noReport(anew)
     })
 
-    it('called again from another place: one accident, one report, also when the last call is taken back as a mistake', async () => {
+    it('who called says that both calls are about one person: one accident, one report, also when the last call is taken back as a mistake', async () => {
       const first = await press()
-      const last = await movedOn(first)
+      const last = await samePerson(first)
       expect([await asks(first), await waiting(first), await waiting(last)]).toEqual([false, undefined, undefined])
       await takeBack(last)
       expect([await asks(first), await asks(last)]).toEqual([false, true])
       expect(await waiting(first)).toBeUndefined()
-      expect(await waiting(last)).toMatchObject({ calledAt: await sentAtOf(first), closedByNobody: false, calledOff: false, takenBack: false })
+      expect(await waiting(last)).toMatchObject({ calledAt: await sentAtOf(first), stillOpen: false, calledTwice: true, calledOff: false, takenBack: false })
       expect(await bells(last)).toBeGreaterThan(0)
       await noReport(last)
     })
 
-    it('three in a chain: the old one for itself, the two of today together', async () => {
+    it('a call of hours ago and the ones of today: one person when who called says so, whatever its age', async () => {
       const [old, first] = await oldAndNew()
-      const last = await movedOn(first)
+      const last = await samePerson(first)
       await solve(last)
-      expect([await asks(old), await asks(first), await asks(last)]).toEqual([true, false, true])
-      expect(await waiting(old)).toMatchObject({ calledAt: await sentAtOf(old) })
-      expect(await waiting(first)).toBeUndefined()
-      expect(await waiting(last)).toMatchObject({ calledAt: await sentAtOf(first) })
-      await noReport(old)
+      expect([await asks(first), await asks(last)]).toEqual([false, true])
+      expect(await waiting(last)).toMatchObject({ calledAt: await sentAtOf(first), calledTwice: false })
       await noReport(last)
+      // They fainted and called again hours later: they say that it is the same person.
+      const again = (await hurt('phone', { another: true })).call.id as string
+      await ok('phone', 'POST', `/production/calls/station/${again}/same`, { earlierId: old, answer: 'STILL_THERE' })
+      await solve(old)
+      expect(await asks(old)).toBe(true)
+      expect(await waiting(old)).toMatchObject({ calledAt: await sentAtOf(old) })
+      await noReport(old)
     })
   })
 

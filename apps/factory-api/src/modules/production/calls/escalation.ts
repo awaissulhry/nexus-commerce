@@ -11,6 +11,7 @@ import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
+import { ringForgotten } from '../../safety/incidents/hurt-calls'
 import { ringHurtCalls } from './ring'
 
 /**
@@ -110,6 +111,8 @@ export async function runCallEscalation(options: CallEscalationOptions): Promise
     const hurt = await ringHurtCalls(caller, settings, (error, callId) => options.log.error({ err: error, tenantId, callId }, 'a call for a person hurt could not be rung again'))
     rung += hurt.rung
     failed += hurt.failed
+    // And one that nobody closed in a whole shift: it rings no more, so the safety people read it on their list.
+    await ringForgotten(caller, settings, (error, callId) => options.log.error({ err: error, tenantId, callId }, 'an open call for a person hurt could not be told to the safety people'))
     const rows = await caller.withClient((client) => candidates(client as CommandTx, now))
     for (const row of rows) {
       if (!escalationDue(row, row.type.escalateAfterMinutes, now)) continue

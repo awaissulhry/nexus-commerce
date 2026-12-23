@@ -70,9 +70,12 @@ describe('a person is known: the pad has the screen', () => {
     expect(bar({ unsent: 'saved' })).toContain('NOT SENT YET')
     expect(bar({ failed: true })).toContain('NOT SENT YET')
     expect(bar({ state: { calls: [{ id: 'c', heard: true, comers: [] }], closed: null, emergency: '112' } as never })).toContain('Help is called.')
-    // Nobody has it on a screen: the bar does not comfort.
+    // Somebody else closed it: never silence, the person may still be hurt. The place is not said yet: that is asked.
+    expect(bar({ state: { calls: [], closed: { id: 'c', by: 'OFFICE' }, emergency: '112' } as never })).toMatch(/data-tone="danger">[^]*?The call was closed/)
+    expect(bar({ state: { calls: [{ id: 'c', heard: true, comers: [], asksPlace: true }], closed: null, emergency: '112' } as never })).toContain('Help is called. Where?')
+    // Nobody has it on a screen: the bar does not comfort. The words are a button: the number stands in the window.
     const alone = bar({ state: { calls: [{ id: 'c', heard: false, comers: [] }], closed: null, emergency: '112' } as never })
-    expect(alone).toMatch(/data-tone="danger">Nobody has it yet/)
+    expect(alone).toMatch(/data-tone="danger"><button[^]*?Nobody has it yet/)
     expect(alone).not.toContain('Help is called')
   })
 

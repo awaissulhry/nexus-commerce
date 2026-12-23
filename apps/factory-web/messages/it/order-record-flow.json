@@ -1052,7 +1052,8 @@
       "PRINT": "Stampa e avvio",
       "CONFIRM": "Ordine confermato",
       "CANCEL": "Ordine annullato",
-      "CLOSE": "Ordine chiuso"
+      "CLOSE": "Ordine chiuso",
+      "PRINT_PART": "Stampa e avvio: solo {of}"
     },
     "title": {
       "PROMISE": "Annulla la data promessa",

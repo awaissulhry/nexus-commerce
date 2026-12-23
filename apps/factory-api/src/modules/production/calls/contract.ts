@@ -12,8 +12,7 @@ import {
   MAX_REQUESTED_QUANTITY,
   OUTCOME_TYPES,
   RESOLUTION_CODE,
-  STATION_CALL_STATES,
-} from '@nexus/factory-domain/production/calls/rules'
+  STATION_CALL_STATES, SAME_PERSON_ANSWERS } from '@nexus/factory-domain/production/calls/rules'
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
 import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
@@ -92,6 +91,8 @@ export const callOut = output({
   station: place,
   /** null: sent from `station`. Else its sender stood at no station: the place they named since, or null: not said yet. */
   saidPlace: output({ name: z.string().nullable() }).nullable(),
+  /** The place of the call alone (its station, or what was said); null: not said yet. */
+  where: z.string().nullable(),
   /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
   calledBy: z.string().nullable(),
   /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */
@@ -200,6 +201,8 @@ const sendFields = input({
   askTo: z.enum(ASK_TO_KINDS).optional(),
   /** When it was tapped on the tablet (a queued call sent later); kept when believable. */
   occurredAt: instant().optional(),
+  /** A person is hurt, and it is another one than the open calls are about: a call of its own, also at the same place. */
+  another: z.boolean().optional(),
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })
@@ -266,6 +269,13 @@ export const detailsContract = defineContract({
 const stationClose = input({ version: version().optional(), occurredAt: instant().optional() })
 export const stationSolveContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
 export const stationCancelContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
+/** Two open calls for a person hurt of one caller (./same.ts): the same person, and where they are; and the way back. */
+export const samePersonContract = defineContract({
+  params: callParams,
+  body: input({ earlierId: id(), answer: z.enum(SAME_PERSON_ANSWERS) }),
+  response: { 200: output({ call: callRecordOut, closedId: id(), replayed: z.boolean() }) },
+})
+export const callAgainForContract = defineContract({ params: callParams, body: input({ clientEventId: sendFields.shape.clientEventId }), response: { 200: callAnswer } })
 
 // ---- the calls for me (./heard.ts) -----------------------------------------------------------------------------------------
 
@@ -305,6 +315,10 @@ export const forMeContract = defineContract({
           emergency: z.string().nullable(),
         }),
       ),
+      /** The reader's own open calls for a person hurt, with who has them and who comes (./own-hurt.ts). */
+      own: z.array(output({ id: id(), status: z.enum(CALL_STATUSES), sentAt: z.string(), place: z.string().nullable(), heard: heardOut.nullable(), seenBy: z.string().nullable(), comers: z.array(output({ by: person.nullable(), at: z.string(), here: z.string().nullable() })) })),
+      /** Their last one, that somebody else closed a moment ago: who, as a role. Null: none, or another one is open. */
+      ownClosed: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),
   },
 })

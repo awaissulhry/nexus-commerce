@@ -58,6 +58,7 @@ const TOLD = {
   status: true,
   standsElsewhere: true,
   place: true,
+  callerPlace: true,
   station: { select: { companyId: true, code: true, site: { select: { timezone: true } } } },
   line: { select: { code: true } },
   type: { select: { code: true, kind: true, responderTeamId: true } },
@@ -88,14 +89,15 @@ async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ s
   const words = await tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
   const localeOf = await placeLocalesOf(tx, [call.station.companyId])
   const placeOf = await placeForUsers(tx, call.place, call.station.companyId, localeOf(call.station.companyId), userIds)
-  const tell = (place: string | null, locale: ReaderLocale) => toldPlaceOf({ standsElsewhere: call.standsElsewhere, place, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null }, locale)
+  const callerOf = await placeForUsers(tx, call.callerPlace, call.station.companyId, localeOf(call.station.companyId), userIds)
+  const tell = (place: string | null, locale: ReaderLocale, callerPlace: string | null = null) => toldPlaceOf({ standsElsewhere: call.standsElsewhere, place, callerPlace, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null }, locale)
   const { told } = tell(call.place, localeOf(call.station.companyId))
   const line = told === 'STATION' ? call.line?.code : undefined
   // A person hurt: a notice stays for good, so it keeps no name; the list adds it while the call is open (platform/notifications/open-calls.ts).
   const caller = !isPerPersonCode(call.type.code) && (told === 'NEAR' || told === 'UNKNOWN') ? (call.worker?.displayName ?? call.device?.name) : undefined
   const labelFor = (userId: string) => {
     const { place, locale } = placeOf(userId)
-    return tell(place, locale).label
+    return tell(place, locale, callerOf(userId).place).label
   }
   return { told, labelFor, about: [words?.labelEn ?? call.type.code, line, caller].filter((part): part is string => Boolean(part)) }
 }
@@ -282,12 +284,13 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       if (!call || !call.standsElsewhere || call.place === null || call.status === 'SOLVED' || call.status === 'CANCELLED') return []
       const scope = { companyId: call.station.companyId, siteId: call.siteId }
       const before = await context.tx.notification.findMany({ where: { recordType: 'HelpCall', recordId: payload.callId, messageKey: { in: [...PLACE_SAID, PLACE_TOLD] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { userId: true, recordLabel: true } })
-      const { labelFor, about } = await toldOf(context.tx, call, before.map((row) => row.userId))
+      // Where the hurt person is; where who called went since is no news of that.
+      const { labelFor, about } = await toldOf(context.tx, { ...call, callerPlace: null }, before.map((row) => row.userId))
       const last = new Map(before.map((row) => [row.userId, row.recordLabel]))
       const hears = await officeEarsOf(context, scope, isPerPersonCode(call.type.code))
       const drafts: Draft[] = []
       for (const [userId, label] of last) {
-        const reader = label === labelFor(userId) ? null : await context.reader(userId)
+        const reader = label === labelFor(userId) || label?.startsWith(`${labelFor(userId)} · `) ? null : await context.reader(userId)
         if (!reader || !(isPerPersonCode(call.type.code) ? hears(reader, userId, [userId]) : holds(reader.actor, HOME_VIEW) && can(reader.actor, PRODUCTION_CALLS_ANSWER, scope))) continue
         if (call.workOrder && !isPerPersonCode(call.type.code) && !reachesWorkOrder(reader.actor, PRODUCTION_CALLS_ANSWER, { ...scope, partyId: call.workOrder.partyId })) continue
         drafts.push({

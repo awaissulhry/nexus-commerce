@@ -120,7 +120,7 @@ export const workRecords: PersonSource = {
       // The times of work that ended before the person came back on the same record.
       db.employeePastStay.findMany({ where: byEmployee, select: { id: true, startDate: true, endDate: true, returnedOn: true, takenBackAt: true }, orderBy: { startDate: 'asc' }, take }),
       db.workerNoticeAck.findMany({ where: { workerId: { in: workerIds } }, select: { id: true, noticeVersion: true, locale: true, serverTime: true }, orderBy: { serverTime: 'asc' }, take }),
-      db.helpCall.findMany({ where: own, select: { id: true, sentAt: true, status: true, solvedAt: true, cancelledAt: true, place: true, note: true, resolutionNote: true, perPerson: true, type: { select: { code: true } }, station: { select: { code: true, name: true } } }, orderBy: { sentAt: 'asc' }, take }),
+      db.helpCall.findMany({ where: own, select: { id: true, sentAt: true, status: true, solvedAt: true, cancelledAt: true, place: true, callerPlace: true, note: true, resolutionNote: true, perPerson: true, type: { select: { code: true } }, station: { select: { code: true, name: true } } }, orderBy: { sentAt: 'asc' }, take }),
       db.incidentPerson.findMany({ where: byEmployee, select: { id: true, involvement: true, incident: { select: { number: true, kind: true, occurredAt: true, status: true } } }, orderBy: { createdAt: 'asc' }, take }),
       db.floorSuggestion.findMany({ where: own, select: { id: true, kind: true, words: true, voiceFileId: true, createdAt: true }, orderBy: { createdAt: 'asc' }, take }),
     ])

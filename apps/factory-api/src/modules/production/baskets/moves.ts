@@ -15,6 +15,7 @@ import { DONE_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/ru
 import { countWaitsRefusal, officeUndoRefusal, standingScans, undoDelay } from '@nexus/factory-domain/production/scans/rules'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { releasedBasketRefusal } from '@nexus/factory-domain/quality/release/basket'
+import { standingWithBasket } from '../bundles/flow'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -139,12 +140,13 @@ export async function moverOf(tools: CommandTools, context: FloorContext | Offic
 }
 
 /** A basket's route, place and standing reports inside the command (after its locks). */
-async function basketNow(tools: CommandTools, bundleId: string, operations: readonly OperationRow[]) {
-  const standing = standingScans(await readBundleScans(tools.tx, bundleId))
+async function basketNow(tools: CommandTools, bundleId: string, workOrderId: string, operations: readonly OperationRow[]) {
+  const own = standingScans(await readBundleScans(tools.tx, bundleId))
+  const standing = await standingWithBasket(tools.tx, [{ id: bundleId }], new Map([[workOrderId, operations]]), own)
   const moves = (await readMoves(tools.tx, [bundleId])).get(bundleId) ?? []
   const edits = (await readEdits(tools.tx, [bundleId])).get(bundleId) ?? []
   const route = basketRoute(operations, edits)
-  return { standing, moves, route, place: basketPlace(route, standing, bundleId, moves) }
+  return { own, standing, moves, route, place: basketPlace(route, standing, bundleId, moves) }
 }
 
 /** Whether the basket would go to its quality step or before it while its release stands; asked behind the basket's scan lock (a release takes it too). */
@@ -222,7 +224,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         continue
       }
       const operations = operationsOf.get(row.workOrderId)!
-      const now = await basketNow(tools, row.id, operations)
+      const now = await basketNow(tools, row.id, row.workOrderId, operations)
       // owr-s5-ov-c4 (C41): the inspector sends back only from a quality step; anywhere else the move back stays the team leader's.
       if (byQuality && !isQualitySendBack(input, now.route.find((step) => step.id === now.place.operationId) ?? null)) throw new ForbiddenError(backWords)
       const facts = { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }
@@ -235,7 +237,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       const kind: MoveKind = aim.forward && input.kind === 'BACK' ? 'FORWARD' : input.kind
       if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.')
       const reason = kind === 'BACK' || input.kind !== 'BACK' ? (input.reason ?? null) : null
-      const waiting = await newCountWaits(tools.tx, now.standing)
+      const waiting = await newCountWaits(tools.tx, now.own)
       if (waiting && waiting.workOrderOperationId === now.place.operationId) {
         if (!leads) {
           stays.push(stayWords('COUNT_WAITS', row.code))

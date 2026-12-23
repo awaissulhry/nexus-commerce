@@ -28,6 +28,10 @@ export default defineStage({
       const { payment } = await answerOf(page, 'POST', /^\/payments$/, () => press(form.getByRole('button', { name: M('in.go'), exact: true })))
       expect(payment).toMatchObject({ amount: flow.state.deposit.amount, placedOn: [{}] })
       await expect(page.getByText(M('in.done.deposit')).first()).toBeVisible()
+      // The page behind the window reads itself again: the deposit is paid there, and nothing asks for the same money once more.
+      const row = page.locator(`[id="about-DepositRequest-${flow.state.deposit.depositId}"]`)
+      await expect(row.getByText(words('orders')('moneyTab.plan.pill.PAID'), { exact: true }).first()).toBeVisible()
+      await expect(row.getByRole('button', { name: words('order-record-flow')('owr.money.recordPay'), exact: true })).toHaveCount(0)
       await flow.shot(page, 'deposit-recorded')
       // Ten minutes to take a mistake back: until then no invoice has a number.
       expect((await invoicesOfCustomer()).filter((invoice) => invoice.docType === 'TD02'), 'no invoice of the deposit yet').toEqual([])

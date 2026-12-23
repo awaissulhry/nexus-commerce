@@ -23,7 +23,7 @@ import { kitCheckOf, makeManualOrderInCommand, planManualOrder, shapeOfPlan, typ
 import { whatItWaitsFor } from '../orders-depth/approval'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
-import { lineAddressFor } from '../../brand-privacy/mask' // N22
+import { lineAddressFor, personHidden, typedFor } from '../../brand-privacy/mask' // N22
 import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
@@ -163,10 +163,18 @@ async function seenRequestsWhere(caller: CommandCaller, context: OfficeContext):
 /** od-fx9 (walk W-25): the customer's name as office record bands show it — its trade name, else its legal name. */
 const nameOfParty = (party: { readonly legalName: string; readonly tradeName: string | null } | null | undefined): string => party?.tradeName ?? party?.legalName ?? ''
 
-async function namesOf(caller: CommandCaller, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
+type NameOn = (row: Pick<RequestRow, 'id' | 'companyId' | 'partyId'>, userId: string | null) => string | null
+
+/** Who did it, by name. To a designer who may not write to the customer, a person of the customer is the customer (brand-privacy/mask.ts personHidden). */
+async function namesOf(caller: CommandCaller, actor: Actor, userIds: readonly (string | null)[]): Promise<NameOn> {
   const ids = [...new Set(userIds.filter((id): id is string => id !== null))]
-  if (ids.length === 0) return new Map()
-  return caller.withClient(async (client) => new Map((await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName])))
+  const rows = ids.length === 0 ? [] : await caller.withClient((client) => client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, party: { select: { legalName: true, tradeName: true } } } }))
+  const people = new Map(rows.map((person) => [person.id, person]))
+  return (row, userId) => {
+    const person = userId === null ? undefined : people.get(userId)
+    if (!person) return null
+    return person.party && personHidden(actor, row, row.id) ? nameOfParty(person.party) : person.displayName
+  }
 }
 
 export async function listOfficeRequests(caller: CommandCaller, query: { readonly status: RequestStatus | 'OPEN' | 'ALL'; readonly partyId?: string | undefined; readonly q?: string | undefined }) {
@@ -186,7 +194,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
   const lines = await caller.withClient((client) => readLines(client, rows.map((row) => row.id)))
   const people = await caller.withClient((client) => readPeople(client, rows.map((row) => row.id))) // B-CP-075: a by-person line's pieces
   const parties = await caller.withClient(async (client) => new Map((await client.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row])))
-  const names = await namesOf(caller, rows.map((row) => row.sentById))
+  const names = await namesOf(caller, actorOf(context), rows.map((row) => row.sentById))
   return {
     requests: rows.map((row) => {
       const own = lines.filter((line) => line.requestId === row.id)
@@ -200,7 +208,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
         customerRef: row.customerRef,
         requestedDate: dayText(row.requestedDate),
         sentAt: iso(row.sentAt),
-        sentBy: row.sentById ? (names.get(row.sentById) ?? null) : null,
+        sentBy: names(row, row.sentById),
         decidedAt: iso(row.decidedAt),
         lines: totals.lines,
         pieces: totals.pieces,
@@ -293,7 +301,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
   const ids = rows.map((row) => row.id)
   // B-CP-075: who saved it last is the draft's own column (lastEditedById); a draft saved before the column, its newest portal audit row.
   const editors = await lastEditors(caller, rows.filter((row) => row.lastEditedById === null).map((row) => row.id))
-  const names = await namesOf(caller, [...rows.map((row) => row.createdById), ...rows.map((row) => row.lastEditedById), ...[...editors.values()].map((entry) => entry.actorId)])
+  const names = await namesOf(caller, actor, [...rows.map((row) => row.createdById), ...rows.map((row) => row.lastEditedById), ...[...editors.values()].map((entry) => entry.actorId)])
   const catalogues = new Map<string, CustomerCatalogue>()
   const mtms = new Map<string, MadeToMeasure>() // B-CP-075
   for (const companyId of new Set(rows.map((row) => row.companyId))) {
@@ -348,11 +356,11 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
     // B-CP-075: who saved it last — the draft's own column, else (a draft saved before it) its newest portal audit row, else who started it.
     const editorId = row.lastEditedById ?? edited?.actorId ?? row.createdById
     out.set(row.id, {
-      startedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
+      startedBy: names(row, row.createdById),
       startedAt: iso(row.createdAt)!,
-      lastEditedBy: editorId ? (names.get(editorId) ?? null) : null,
+      lastEditedBy: names(row, editorId),
       lastEditedAt: iso(row.lastEditedAt ?? row.updatedAt)!,
-      title: row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords), // B-CP-005: else the line's own words; od-s s.3: the subject first
+      title: typedFor(actor, scope, row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords)), // B-CP-005: else the line's own words; od-s s.3: the subject first
       people: roster.length, // B-CP-075
       later, // B-CP-075
       thread: mayOnThread(actor, THREADS_READ, 'PortalOrderRequest', scope) ? { messages: thread?._count.messages ?? 0, lastAt: iso(thread?.lastMessageAt ?? null), designerAsked: false } : null,
@@ -447,7 +455,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const shipTo = row.shipToAddressId && sees.address ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: row.shipToAddressId! }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, status: true, approvalStatus: true } })) : null
   // The addresses a yes to it is the yes to (Accept shows and names them): only where this reader may see where it goes.
   const newAddresses = sees.address && (row.status === 'SENT' || row.status === 'DRAFT') ? await caller.withClient(async (client) => waitingAddresses(client, row.partyId, await addressIdsOfRequest(client, row))) : []
-  const names = await namesOf(caller, [row.sentById, row.decidedById, row.createdById])
+  const names = await namesOf(caller, actorOf(context), [row.sentById, row.decidedById, row.createdById])
   const salesOrder = row.salesOrderId ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true } })) : null
   const quote = row.quoteId ? await caller.withClient((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
   const actor = actorOf(context)
@@ -536,9 +544,9 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       ...(sees.address ? {} : { shipToHidden: true }), // N22
       newAddresses,
       sentAt: iso(row.sentAt),
-      sentBy: row.sentById ? (names.get(row.sentById) ?? null) : null,
+      sentBy: names(row, row.sentById),
       decidedAt: iso(row.decidedAt),
-      decidedBy: row.decidedById ? (names.get(row.decidedById) ?? null) : null,
+      decidedBy: names(row, row.decidedById),
       refuseReason: row.refuseReason,
       withdrawnAt: iso(row.withdrawnAt),
       salesOrder,

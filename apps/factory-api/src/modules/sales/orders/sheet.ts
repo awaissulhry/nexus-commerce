@@ -36,6 +36,7 @@ import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr
 import { styleLeatherNamesOf } from '../portal-ordering/choice-leather' // owr-s5-f1011 (row 38): the leathers a style offers, by name
 import { materialsOf } from '../portal-ordering/materials' // owr-s5-f1011 (row 38): the leathers a "New: <kind>" line may pick
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
+import { typedFor } from '../../brand-privacy/mask'
 import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
@@ -354,8 +355,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         id: row.id,
         version: row.version,
         number: row.number,
-        subject: row.portalOrderRequests[0]?.subject ?? null,
-        snippet: snippetOf(row.portalOrderRequests[0]?.note), // N32
+        subject: typedFor(actor, scope, row.portalOrderRequests[0]?.subject ?? null),
+        snippet: snippetOf(typedFor(actor, scope, row.portalOrderRequests[0]?.note ?? null)), // N32
         party,
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
@@ -405,8 +406,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       id: row.id,
       version: row.version,
       number: row.number,
-      subject: row.subject,
-      snippet: snippetOf(row.note), // N32
+      subject: typedFor(actor, scope, row.subject),
+      snippet: snippetOf(typedFor(actor, scope, row.note)), // N32
       party,
       life,
       byHand: null, // N16: a Draft or Sent order has no step by hand

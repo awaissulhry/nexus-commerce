@@ -148,7 +148,7 @@ export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeate
 
 // ---- what the lock screen says ------------------------------------------------------------------------------------------------------------
 
-/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back. A call that gave way says nothing: the new one speaks. */
+/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back. A call that gave way to another one of the same person says nothing: that one speaks. */
 export type RingSays = 'RING' | Exclude<Quiet, 'REPLACED'>
 
 interface Words {
@@ -247,16 +247,15 @@ export const testWordsOf = (locale: ReaderLocale): LockWords => WORDS[locale].te
 
 /**
  * The place a lock screen may say. The place of a call can be words that somebody typed, and a basket's name leads to a customer: so only a
- * place the factory itself has (`known`: its departments, lines and stations in every language) is said, never anything else. A person hurt at a
- * station who called again from a phone may be near another place since (`maybe`): both are said, the second one on a line of its own.
+ * place the factory itself has (`known`: its departments, lines and stations in every language) is said, never anything else. Who called for a
+ * person hurt may be in another place since (`maybe`): both are said, the second one on a line of its own; it alone while the place is not known.
  */
 export function lockPlaceOf(told: ToldPlace, name: string | null, known: readonly string[], maybe: { readonly place: string | null; readonly locale: ReaderLocale } | null = null): string | null {
-  if (name === null || (told !== 'STATION' && told !== 'NEAR')) return null
   const plain = (text: string) => text.trim().toLocaleLowerCase('en')
   const ours = (place: string | null | undefined): string | null => (place != null && known.some((one) => plain(one) === plain(place)) ? place : null)
-  if (told === 'NEAR') return ours(name)
+  const first = told === 'STATION' ? name : told === 'NEAR' ? ours(name) : null
   const second = maybe ? maybeShown(ours(maybe.place), maybe.locale) : null
-  return second === null ? name : `${name}\n${second}`
+  return first !== null && second !== null ? `${first}\n${second}` : (first ?? second)
 }
 
 // ---- when the office is left alone --------------------------------------------------------------------------------------------------------
