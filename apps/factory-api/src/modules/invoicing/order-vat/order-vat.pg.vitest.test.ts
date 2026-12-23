@@ -185,6 +185,18 @@ describe('everybody else: as ever', () => {
     expect(await depositInvoices(request)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: 2000, vatTotal: 0, nature: 'N3.1' })])
   })
 
+  it('a draft with VAT 0 for a business of the EU stops when the customer is none any more', async () => {
+    await checked(await identity('DE', 'EU_B2B', 'DE136695976'), 'VALID')
+    const draft = (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: `${TODAY().slice(0, 4)}-12-31` }, lines: [{ description: 'Made-up jacket', quantity: '1', unitPrice: '100', vatNature: 'N3.2', vatLegalRef: 'Non imponibile art. 41 DL 331/1993', vatRatePct: '0' }] }, 201)).invoice
+    const codes = async () => (await as('GET', `/invoicing/invoices/${draft.id}/checks`)).problems.map((problem: Json) => problem.code)
+    expect(await codes()).not.toContain('VAT_CHANGED')
+    await identity('US', 'EXTRA_EU', 'US123456789')
+    expect(await codes()).toContain('VAT_CHANGED')
+    await stepUp(h, finance, secret)
+    const refused = await as('POST', `/invoicing/invoices/${draft.id}/issue`, { override: { reason: 'Only a test', codes: ['VAT_CHANGED'] } }, 409)
+    expect(JSON.stringify(refused)).toContain('is none by its tax details of today')
+  })
+
   it('an order with Italian VAT is asked nothing', async () => {
     await identity('DE', 'EU_B2B', 'DE136695976')
     await says(null)
