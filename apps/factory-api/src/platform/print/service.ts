@@ -1,5 +1,5 @@
 import { fakePrintRelay } from '../../adapters/print-relay/fake'
-import type { PrintRelayAdapter, PrintRelayKind } from '../../adapters/print-relay/port'
+import { PRINT_RELAY_KINDS, type PrintRelayAdapter, type PrintRelayKind } from '../../adapters/print-relay/port'
 import { loadFactoryEnv } from '../../env'
 
 /**
@@ -21,6 +21,9 @@ export function printRelays(adapters: Partial<Record<PrintRelayKind, PrintRelayA
 
 let configured: PrintRelays | undefined
 let fromEnv: PrintRelays | undefined
+
+/** Can a printer be added here at all, or does everything print as a PDF from the browser? */
+export const printersCanBeAdded = (): boolean => PRINT_RELAY_KINDS.some((kind) => processPrintRelays().relayFor(kind) !== null)
 
 export function usePrintRelays(relays: PrintRelays | undefined): void {
   configured = relays

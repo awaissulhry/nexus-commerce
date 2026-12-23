@@ -176,6 +176,7 @@
       "done_other": "{count} collegati"
     },
     "printer": {
+      "asPdf": "Le etichette si stampano in PDF: niente da aggiungere",
       "none": "Senza una stampante ogni capo chiede un motivo",
       "done_one": "1 stampante",
       "done_other": "{count} stampanti"

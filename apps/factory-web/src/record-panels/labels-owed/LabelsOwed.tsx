@@ -9,6 +9,7 @@ import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
+import { printGarmentLabels } from '../../lib/garment-labels-pdf'
 import { printLabelsOwed, printNotGood, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
 import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
@@ -94,12 +95,15 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       let printed = 0
       let lost = false
       const open: OwedWait[] = []
+      const pdf: string[] = []
       for (const id of workOrders) {
         const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}), ...(shipmentId ? { shipmentId } : {}) }, `${key}.${id}`)
         printed += answer.printed
         lost ||= answer.problem
         open.push(...answer.waits)
+        pdf.push(...(answer.pdf ?? []))
       }
+      await printGarmentLabels(api, pdf)
       setWaits(open)
       if (printed > 0) toast(t('said.printed', { count: printed }), 'success')
       if (lost) setProblem('printer')
@@ -125,6 +129,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
   const again = (line: OwedLine, body: { readonly quantity: number; readonly reason: string; readonly serialIds?: readonly string[] }) =>
     act(`${line.workOrderSizeId}.again`, async (key) => {
       const answer = await printNotGood(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), ...body }, key)
+      await printGarmentLabels(api, answer.pdf)
       setDraft(null)
       setWaits(answer.waits)
       if (answer.printed > 0) toast(t('said.again', { count: answer.printed }), 'success')

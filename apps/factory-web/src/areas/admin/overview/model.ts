@@ -79,6 +79,8 @@ export interface OverviewFacts {
   identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string; /** The factory's own mailbox, and its address. */ ownMailbox?: boolean; fromAddress?: string }>>
   devices: Read<ReadonlyArray<{ status: string }>>
   printers: Read<ReadonlyArray<{ status: string }>>
+  /** False: no printer can be added on this server, labels are PDFs. */
+  printing: Read<boolean>
   privacy: Read<ReadonlyArray<{ company: { id: string; name: string }; duties: ReadonlyArray<{ key: string; done: boolean }> }>>
   accounts: Read<ReadonlyArray<{ provider: string; companyId: string | null; mode: string; status: string }>>
   workers: Read<ReadonlyArray<{ status: string }>>
@@ -93,6 +95,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   identities: 'email.send',
   devices: 'devices.view',
   printers: 'print.view',
+  printing: 'print.view',
   privacy: 'privacy.view',
   accounts: 'integrations.view',
   workers: 'workers.view',
@@ -530,9 +533,11 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   const printer = (): Point => {
     const { printers } = facts
     if (printers.state !== 'ok') return point('printer', pending(printers))
+    if (facts.printing.state === 'checking') return point('printer', pending(facts.printing))
     const door = admin('/devices?mode=printers')
     const count = printers.value.filter((entry) => entry.status === 'ACTIVE').length
     if (count > 0) return point('printer', said('done', 'detail.printer.done', { count }), door)
+    if (facts.printing.state === 'ok' && !facts.printing.value) return point('printer', said('done', 'detail.printer.asPdf'), door)
     return point('printer', { ...said('open', 'detail.printer.none'), ...act('add', admin('/devices?mode=printers&new=printer')) }, door)
   }
 
