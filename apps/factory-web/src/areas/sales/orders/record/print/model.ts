@@ -102,6 +102,7 @@ export const PROBLEM_WORD_CODES = [
   'MINUTES_NOT_POSITIVE',
   'NO_LEATHER',
   'NO_CE_CLASS',
+  'PROTECTION_NOT_SAID',
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
   // Said by the server in both languages (`said`); these stand in when it does not.

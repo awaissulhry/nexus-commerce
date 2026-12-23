@@ -304,7 +304,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     const style = newId()
     const revision = newId()
     await admin(`INSERT INTO "SizeScale" (id, "tenantId", code, name) VALUES ($1, $2, 'EU', 'EU 46-58')`, [scale, tenantA])
-    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory") VALUES ($1, $2, 'ST-1', 'Jacket', 'JACKET', $3, 'CATEGORY_II')`, [style, tenantA, scale])
+    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory", "protectionSaid") VALUES ($1, $2, 'ST-1', 'Jacket', 'JACKET', $3, 'CATEGORY_II', true)`, [style, tenantA, scale])
     await admin(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision) VALUES ($1, $2, $3, 1)`, [revision, tenantA, style])
     await admin(
       `INSERT INTO "BomLine" (id, "tenantId", "styleId", "revisionId", seq, "itemId", qty, uom) VALUES ($1, $3, $4, $5, 1, $6, 180, 'DM2'), ($2, $3, $4, $5, 2, $6, 0.5, 'HIDE')`,

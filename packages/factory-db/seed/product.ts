@@ -314,6 +314,7 @@ export async function seed(context: SeedContext): Promise<ProductSeed> {
     sizes: range,
     baseSize: '52',
     ppeCategory: PpeCategory.CATEGORY_II,
+    protectionSaid: true,
     ppeStandard: 'EN 17092-3:2020',
     ppeClass: 'AA',
     mtmAllowed: true,
@@ -456,6 +457,7 @@ export async function seed(context: SeedContext): Promise<ProductSeed> {
     sizes: ['ONE'],
     baseSize: 'ONE',
     ppeCategory: PpeCategory.NOT_PPE,
+    protectionSaid: true,
     status: StyleStatus.DRAFT,
     ...stamp,
   }

@@ -42,6 +42,7 @@ const STYLE_SELECT = {
   productType: true,
   productTypeProfileId: true,
   ppeCategory: true,
+  protectionSaid: true,
   sizes: true,
   brandPartyId: true,
   soldUnderOurName: true,
@@ -52,6 +53,8 @@ export type GateStyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT 
 export interface GateStyle {
   readonly row: GateStyleRow
   readonly subject: RequirementSubject & { readonly code: string }
+  /** Work that begins on a product about which nobody said yet if it protects its rider: that is asked, before anything else. */
+  readonly asksProtection?: boolean | undefined
 }
 
 /** The style the gate asks about, with its type profile and that profile's ancestors (nearest first, at most 20). */
@@ -233,6 +236,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
   }
 
   const coverageOf = (target: GateTarget): CheckResult => {
+    if (style.asksProtection) return { state: 'MISSING', message: `Nobody said yet if style ${style.row.code} protects its rider.`, fix: "say it on the product's page first.", facts: { code: 'protection.notSaid' }, evidence: null }
     // FR-EC: a style with no size of its own answers a cell (colourway × size) with its certificate; with no cell asked, as before.
     if (!certificate || (sizes.length === 0 && !(target.colourwayId && target.size))) {
       return style.subject.ppeCategory === 'CATEGORY_II' || style.subject.ppeCategory === 'CATEGORY_III'

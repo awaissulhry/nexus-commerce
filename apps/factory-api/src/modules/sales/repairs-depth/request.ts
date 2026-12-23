@@ -102,7 +102,7 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
   }
   const size = blank(body.size) ?? (garment ? garment.size : null)
   if (serial && !found) warnings.push(`No garment of ours carries serial ${serial}: the style, colour and size are as the customer picked them.`)
-  const style = styleId ? await db.style.findUnique({ where: { id: styleId }, select: { ppeCategory: true } }) : null
+  const style = styleId ? await db.style.findUnique({ where: { id: styleId }, select: { ppeCategory: true, protectionSaid: true } }) : null
   // The site: the claim link's shipment's, else the company's only active plant.
   if (scope.shipmentId) siteId = (await db.shipment.findUnique({ where: { id: scope.shipmentId }, select: { siteId: true } }))?.siteId ?? null
   if (!siteId) {

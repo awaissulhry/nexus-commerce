@@ -305,6 +305,8 @@ const summary = {
   sizes: z.array(z.string()),
   baseSize: z.string().nullable(),
   ppeCategory: z.enum(PPE_CATEGORIES),
+  /** False: nobody said yet if it protects its rider (kept as Category II meanwhile). */
+  protectionSaid: z.boolean(),
   ppeStandard: z.string().nullable(),
   ppeClass: z.string().nullable(),
   mtmAllowed: z.boolean(),

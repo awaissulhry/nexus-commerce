@@ -5,6 +5,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
 import type { CapaStatus } from '@nexus/factory-domain/quality/capa/rules'
 import type { ConcessionStatus } from '@nexus/factory-domain/quality/ncr/concession'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { stockActionWords, type DefectClass, type DispositionFollowUp, type DispositionMove, type DispositionOutcome } from '@nexus/factory-domain/quality/defects/rules'
 import {
   ageDays,
@@ -189,7 +190,7 @@ export async function summaryFactsOf(db: Reader, rows: readonly NcrRow[], contex
   const ncrIds = rows.map((row) => row.id)
   // One query after another: never Promise.all on one transaction client.
   const defects = await db.defectCode.findMany({ where: { id: { in: ids((row) => row.defectCodeId) } }, select: { id: true, code: true, labelIt: true, labelEn: true, icon: true, colour: true } })
-  const styles = await db.style.findMany({ where: { id: { in: ids((row) => row.styleId) } }, select: { id: true, code: true, name: true, ppeCategory: true } })
+  const styles = await db.style.findMany({ where: { id: { in: ids((row) => row.styleId) } }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true } })
   const colourways = await db.colourway.findMany({ where: { id: { in: ids((row) => row.colourwayId) } }, select: { id: true, code: true, name: true } })
   const workOrders = await db.workOrder.findMany({ where: { id: { in: ids((row) => row.workOrderId) } }, select: { id: true, number: true } })
   const items = await db.item.findMany({ where: { id: { in: ids((row) => row.itemId) } }, select: { id: true, code: true, name: true } })
@@ -253,7 +254,7 @@ export function ncrSummary(row: NcrRow, facts: SummaryFacts, now: Date) {
     quantitySuspect: row.quantitySuspect?.toString() ?? null,
     uom: row.uom,
     decided: { decided: bar.decided.toString(), left: bar.left.toString(), words: bar.words },
-    style: style ? { id: style.id, code: style.code, name: style.name, ppe: style.ppeCategory !== 'NOT_PPE' } : null,
+    style: style ? { id: style.id, code: style.code, name: style.name, ppe: protects(style) } : null,
     colourway: colourway ? { id: colourway.id, code: colourway.code, name: colourway.name } : null,
     size: row.size,
     serial: row.serial,

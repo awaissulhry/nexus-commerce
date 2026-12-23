@@ -140,6 +140,8 @@ export interface RuleStyle {
   readonly name: string
   readonly productType: ProductType
   readonly ppeCategory: PpeCategory
+  /** False: nobody said yet if it protects its rider. */
+  readonly protectionSaid?: boolean | undefined
   readonly ppeStandard: string | null
   readonly ppeClass: string | null
   readonly brandPartyId: string | null

@@ -88,7 +88,7 @@ function StyleCard({ style, model, actions }: { style: ConformityStyleRow; model
       <span className="fw-pdoc-title">{t('conformity.style', { code: style.code, name: style.name })}</span>
       <span className="fw-pdoc-sub">
         {[
-          style.ppe ? (style.ppeClass ? t('conformity.ppeClass', { class: style.ppeClass }) : t('conformity.ppe')) : t('conformity.notPpe'),
+          style.ppe === null ? null : style.ppe ? (style.ppeClass ? t('conformity.ppeClass', { class: style.ppeClass }) : t('conformity.ppe')) : t('conformity.notPpe'),
           style.standard,
           t('conformity.shipments', { count: style.received.length }),
         ]
@@ -114,12 +114,12 @@ function StyleCard({ style, model, actions }: { style: ConformityStyleRow; model
               <div className="fw-pdoc-shiphead">
                 <span className="fw-pdoc-title">{t('conformity.shippedOn', { date: day(row.shippedOn) })}</span>
                 <ShippedLine row={row} />
-                <Pill tone={receivedTone(row.state)}>{t(`received.${row.state}`)}</Pill>
+                {row.state === 'NOTHING' ? null : <Pill tone={receivedTone(row.state)}>{t(`received.${row.state}`)}</Pill>}
               </div>
               <CertificateLine style={style} row={row} />
               <ul className="fw-pdoc-files-list">
-                <DocLine label={t('conformity.declaration')} doc={row.declaration} missing={style.ppe} ids={ids} model={model} actions={actions} />
-                <DocLine label={t('conformity.userInformation')} doc={row.userInformation} missing={style.ppe} ids={ids} model={model} actions={actions} />
+                <DocLine label={t('conformity.declaration')} doc={row.declaration} missing={style.ppe === true} ids={ids} model={model} actions={actions} />
+                <DocLine label={t('conformity.userInformation')} doc={row.userInformation} missing={style.ppe === true} ids={ids} model={model} actions={actions} />
                 {row.reports.map((doc) => (
                   <DocLine key={doc.id} label={t(kindKey(doc.kind))} doc={doc} missing={false} ids={ids} model={model} actions={actions} />
                 ))}

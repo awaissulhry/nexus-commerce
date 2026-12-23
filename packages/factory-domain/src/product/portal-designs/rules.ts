@@ -50,6 +50,13 @@ export function designFactsOfType(type: { readonly productType: (typeof PRODUCT_
   }
 }
 
+/**
+ * What was really said about its protection: by the factory's own product type, or by our fixed list for a thing that protects nobody (a
+ * T-shirt, a hoodie, other goods). A kind that usually protects (a jacket, gloves) is a guess: nobody said it yet (undefined).
+ */
+export const saidProtection = (fixed: Pick<NewDesignFacts, 'ppeCategory'> | null | undefined, type: { readonly defaultPpeCategory: NewDesignFacts['ppeCategory'] | null } | null | undefined): NewDesignFacts['ppeCategory'] | undefined =>
+  type?.defaultPpeCategory ?? (fixed?.ppeCategory === 'NOT_PPE' ? 'NOT_PPE' : undefined)
+
 /** The words of a new design's picture that could not be used (the design is made; the picture is said in words). */
 export const NEW_DESIGN_PICTURE_WORDS = Object.freeze({
   NOT_A_DRAFT_PICTURE: { it: 'Scegliete un’immagine (JPEG, PNG o WebP) di una delle vostre bozze.', en: 'Pick a picture (JPEG, PNG or WebP) of one of your drafts.' },

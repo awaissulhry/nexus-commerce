@@ -1,4 +1,5 @@
 import { onlyGoodsIn } from '@nexus/factory-domain/inventory/stock-now/on-hold'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
 
@@ -8,9 +9,9 @@ export async function protectiveGarments(db: Pick<CommandTx, 'item'>, itemIds: I
   if (ids.length === 0) return new Set()
   const rows = await db.item.findMany({
     where: { id: { in: ids }, kind: 'FINISHED', variantId: { not: null } },
-    select: { id: true, variant: { select: { colourway: { select: { style: { select: { ppeCategory: true } } } } } } },
+    select: { id: true, variant: { select: { colourway: { select: { style: { select: { ppeCategory: true, protectionSaid: true } } } } } } },
   })
-  return new Set(rows.flatMap((row) => (row.variant?.colourway?.style?.ppeCategory === 'NOT_PPE' ? [] : [row.id])))
+  return new Set(rows.flatMap((row) => (row.variant?.colourway?.style && !protects(row.variant.colourway.style) ? [] : [row.id])))
 }
 
 const MAX_MOVES = 2000

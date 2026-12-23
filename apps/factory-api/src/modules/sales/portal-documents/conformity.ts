@@ -96,6 +96,8 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
     .sort((a, b) => a.code.localeCompare(b.code))
     .map((style) => {
       const classification = classificationOf(styleFactsOf(style))
+      const ppe = classification.said ? classification.isPpe : null
+      const certificateRequired = classification.said && classification.certificateRequired
       const rows = [...received.values()]
         .filter((row) => row.styleId === style.id)
         .flatMap((row) => {
@@ -110,9 +112,9 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
           const declaration = ofStyle('DECLARATION_OF_CONFORMITY')
           const userInformation = ofStyle('USER_INFORMATION')
           const cited = declaration?.compliance?.certificateId ? (citedOf.get(declaration.compliance.certificateId) ?? null) : null
-          const certificate = classification.certificateRequired ? certificateFor(cited, (tenant.covering.get(style.id) ?? []).map(certificateFacts), shippedOn) : null
+          const certificate = certificateRequired ? certificateFor(cited, (tenant.covering.get(style.id) ?? []).map(certificateFacts), shippedOn) : null
           const certificateValid = certificate !== null && certificateValidOn(certificate, shippedOn)
-          const state = receivedStateOf({ ppe: classification.isPpe, certificateRequired: classification.certificateRequired, declaration: declaration !== null, userInformation: userInformation !== null, certificateValid })
+          const state = receivedStateOf({ ppe, certificateRequired, declaration: declaration !== null, userInformation: userInformation !== null, certificateValid })
           const order = orderOf.get(row.orderId ?? shipment.salesOrderId) // B-OP-044: the garments' own order
           return {
             // owb-po2c (the brand wall, plan §0.5): the shipment by its id only, never the office's series (SH-…); the sort above may use it.
@@ -146,12 +148,12 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
         })
       return {
         style: { code: style.code, name: style.name },
-        ppe: classification.isPpe,
-        certificateRequired: classification.certificateRequired,
+        ppe,
+        certificateRequired,
         standard: classification.standard,
         ppeClass: classification.ppeClass,
         // B-W2b-166: the style's public DoC address (its current declaration and the earlier ones), for PPE.
-        publicDocAddress: classification.isPpe ? publicDocAddress(webOrigin, publicDocCodeOf(style.id)) : null,
+        publicDocAddress: ppe ? publicDocAddress(webOrigin, publicDocCodeOf(style.id)) : null,
         received: rows,
       }
     })

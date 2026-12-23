@@ -84,6 +84,8 @@ export const GATE_CODES = [
   'NO_LEATHER',
   // owr-s4-f10 (finish walk W3; design prod.js:35 prodGaps "No CE class is chosen"): a product made as PPE with no CE class.
   'NO_CE_CLASS',
+  // Nobody said yet if it protects its rider: said before a version of it is released, by nobody passed.
+  'PROTECTION_NOT_SAID',
   'LABEL_MISSING',
   'LABEL_NOT_ACTIVE',
   'CELL_NOT_COVERED',
@@ -222,7 +224,7 @@ export interface GateFacts {
    * owr-s4-15b (look SP-7 / W80, ONE rule): the product's kind and its main material by name (product/sheet/paper mainMaterialNamesOf:
    * its leathers, else the main line's material, else the leather lines) — the leather check of a draft (a frozen one is not checked).
    */
-  readonly mainMaterial: { readonly productType: ProductType; readonly ppeCategory: PpeCategory | null; readonly names: readonly string[]; readonly ppeClass?: string | null }
+  readonly mainMaterial: { readonly productType: ProductType; readonly ppeCategory: PpeCategory | null; readonly names: readonly string[]; readonly ppeClass?: string | null; readonly protectionSaid?: boolean }
   /** A frozen revision's score as stored at its release. */
   readonly storedCompletenessPct: string | null
 }
@@ -454,6 +456,7 @@ export const inReleaseScope = (cell: { readonly size: string | null; readonly co
 export const releasableAnyway = (blockers: readonly { readonly code: string }[]): boolean => blockers.length > 0 && blockers.every((entry) => RELEASE_OVERRIDABLE.has(entry.code))
 
 /** owr-s4-f10 (W3): the gate's words for a product made as PPE without its CE class (the screens: "No CE class is chosen"). */
+export const PROTECTION_NOT_SAID_MESSAGE = 'Nobody said yet if this product protects its rider: say it before a version is released.'
 export const NO_CE_CLASS_MESSAGE = 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.'
 
 /**
@@ -465,6 +468,10 @@ export const lacksCeClass = (facts: Pick<GateFacts['mainMaterial'], 'ppeCategory
   facts.ppeCategory !== null && facts.ppeCategory !== 'NOT_PPE' && facts.ppeClass !== undefined && !facts.ppeClass?.trim()
 
 function withCeClass(attributes: GateItem, material: GateFacts['mainMaterial']): GateItem {
+  if (material.protectionSaid === false) {
+    const open = finding('PROTECTION_NOT_SAID', 'BLOCKER', PROTECTION_NOT_SAID_MESSAGE, { field: 'ppeCategory', column: 'style' })
+    return { ...item('ATTRIBUTES', 'BLOCKED', PROTECTION_NOT_SAID_MESSAGE, [open, ...attributes.findings]), fix: 'compliance' }
+  }
   if (!lacksCeClass(material)) return attributes
   const blocker = finding('NO_CE_CLASS', 'BLOCKER', NO_CE_CLASS_MESSAGE, { field: 'ppeClass', column: 'style' })
   // Its Fix is the Compliance tab, where the CE class is chosen ("No CE class yet. Choose one before release.").

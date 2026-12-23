@@ -148,6 +148,14 @@ describe('the label template (PRD-331)', () => {
     expect(block(renderLabel(withNb, { ...VALUES, style: catIII, certificate: null }), 'ceMark')).toMatchObject({ value: 'CE 9999', graphic: { kind: 'CE', notifiedBodyNumber: '9999' } })
   })
 
+  it('nobody said yet if it protects its rider: no label becomes active, and none is drawn with a mark', () => {
+    const unsaid: LabelStyle = { ...STYLE, ppeStandard: null, ppeClass: null, protectionSaid: false }
+    expect(paths(styleProblems(TEMPLATE, unsaid))).toEqual(['style/protectionSaid'])
+    const marks = (style: LabelStyle) => renderLabel(TEMPLATE, { ...VALUES, style, certificate: null }).blocks.map((entry) => entry.field)
+    expect(marks(STYLE)).toContain('ceMark')
+    for (const field of ['ceMark', 'pictogram', 'warnings']) expect(marks(unsaid), field).not.toContain(field)
+  })
+
   it('a PPE style must name its standard, and EN 17092 / EN 13594 their class', () => {
     expect(paths(styleProblems(TEMPLATE, { ...STYLE, ppeStandard: null, ppeClass: null }))).toEqual(['style/ppeStandard'])
     const gloves: LabelStyle = { ...STYLE, productType: 'GLOVES', ppeStandard: 'EN 13594:2015', ppeClass: null }
