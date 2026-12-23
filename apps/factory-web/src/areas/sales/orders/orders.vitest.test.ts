@@ -1692,6 +1692,7 @@ describe('F-OP-102: the band primary by state, in place, and the ⋯ re-cut (set
     expect(of('PARTLY_SHIPPED', '2027-03-01T08:00:00.000Z', lines)).toBe(1)
     expect(of('IN_PRODUCTION', null, lines)).toBe(0)
     expect(of('CANCELLED', '2027-03-01T08:00:00.000Z', lines)).toBe(0)
+    expect(of('READY', '2027-03-01T08:00:00.000Z', lines), 'the server starts nothing of an order that is ready').toBe(0)
   })
 
   it('the ⋯: Make work orders… while in production with lines not in work orders yet; never before or after', async () => {
