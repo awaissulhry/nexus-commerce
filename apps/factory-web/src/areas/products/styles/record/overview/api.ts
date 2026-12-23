@@ -80,6 +80,10 @@ const privateLabelAnswer = z.object({ privateLabel: privateLabelView })
 export const readPrivateLabel = (api: ApiClient, styleId: string): Promise<PrivateLabelView> =>
   api.get(`${stylePath(styleId)}/private-label`, { schema: privateLabelAnswer }).then((answer) => answer.privateLabel)
 
+/** The tick "For every customer". */
+export const setEveryCustomer = (api: ApiClient, styleId: string, body: { version: number; on: boolean }): Promise<PrivateLabelView> =>
+  api.request('PUT', `${stylePath(styleId)}/for-every-customer`, { body, schema: privateLabelAnswer, ...key() }).then((answer) => answer.privateLabel)
+
 export const setPrivateLabel = (api: ApiClient, styleId: string, body: { version: number; brandPartyId: string | null; soldUnderOurName: boolean; reason?: string }): Promise<PrivateLabelView> =>
   api.request('PUT', `${stylePath(styleId)}/private-label`, { body, schema: privateLabelAnswer, ...key() }).then((answer) => answer.privateLabel)
 

@@ -1,6 +1,6 @@
 import { sellerAbroadOf } from '../invoicing/abroad'
 import { DomainError } from '@nexus/factory-domain/core/errors'
-import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyGoes, ownInvoicesDue, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
+import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyParts, ownInvoicesDue, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
@@ -13,7 +13,7 @@ import { filesAfterIssue } from '../invoicing/issue'
 import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 import { mayOn } from '../invoicing/store'
 import { carryInCommand, carryRefused } from './deposit-carry'
-import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
+import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, notOntoOf, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
 import { lockAll, lockMoney } from './locks'
 import { assertMay, officeContextOf } from './store'
@@ -65,7 +65,7 @@ import { assertMay, officeContextOf } from './store'
  * its) and the payment voided after it: the same — its TD02 stays ISSUED, no credit note by itself, a retry makes none.
  */
 
-/** `moved`: the goods were invoiced without this money, so it went onto their invoice instead. */
+/** `moved`: the goods were invoiced without this money, so it went onto their invoice instead (and what that one did not take waits for the next). */
 export type DepositInvoiceOutcome = 'issued' | 'held' | 'not_required' | 'exists' | 'moved'
 
 /** How the deposit was paid: the intent (online), the accepted bank match, or (B-W2b-F55) an allocation placed by another command (`placedBy`). */
@@ -115,9 +115,11 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const { paid: paidOnRequest, invoiced } = await depositNotInvoiced(db, request.id)
   const amount = Math.min(placed - made, paidOnRequest - invoiced)
   if (amount <= 0) return { outcome: 'exists', companyId: request.companyId }
-  // An invoice of the goods that did not take this money off stands: it goes onto that one, never on a second invoice.
-  const goes = depositMoneyGoes({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request, serverClock.now())), whole: amount === placed, goods: await goodsInvoicedOf(db, request) })
-  return goes === 'OWN_INVOICE' ? { outcome: 'owed', amount, companyId: request.companyId } : { outcome: goes === 'GOODS_INVOICE' ? 'onto' : 'not_required', companyId: request.companyId }
+  // An invoice of the goods that did not take this money off stands: it goes onto that one first, never on a second invoice for the same money.
+  const parts = depositMoneyParts({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request, serverClock.now())), goods: await goodsInvoicedOf(db, request, await notOntoOf(db, request.id)) })
+  if (parts.some((part) => part.goes === 'GOODS_INVOICE')) return { outcome: 'onto', companyId: request.companyId }
+  const own = parts.find((part) => part.goes === 'OWN_INVOICE')
+  return own ? { outcome: 'owed', amount: own.amount, companyId: request.companyId } : { outcome: 'not_required', companyId: request.companyId }
 }
 
 /** The money of a deposit that belongs on the issued invoice of its goods, put there; what could not go is in the deposit's history. */
@@ -133,10 +135,17 @@ export async function depositOntoGoodsInvoice(caller: CommandCaller, depositRequ
 
 /** The TD02 of a deposit paid online or through an accepted bank line (see the file's comment). */
 export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: DepositPaid, causationId: string): Promise<DepositInvoiceOutcome | null> {
-  const plan = await caller.withClient((db) => owedFor(db, paid))
+  let plan = await caller.withClient((db) => owedFor(db, paid))
+  let moved = false
+  if (plan?.outcome === 'onto') {
+    if ((await depositOntoGoodsInvoice(caller, paid.depositRequestId, causationId)) === 'held') return 'held'
+    // What that invoice did not take may have an invoice of its own to come.
+    moved = true
+    plan = await caller.withClient((db) => owedFor(db, paid))
+  }
   if (!plan) return null
-  if (plan.outcome === 'onto') return depositOntoGoodsInvoice(caller, paid.depositRequestId, causationId)
-  if (plan.outcome !== 'owed') return plan.outcome
+  if (plan.outcome !== 'owed') return moved || plan.outcome === 'onto' ? 'moved' : plan.outcome
+  const { companyId } = plan
   const names = namesOf(paid.through, paid.depositRequestId)
   try {
     const { result } = await command(caller, { name: names.issued, idempotencyKey: names.key, input: names.input, causationId }, async (tools) => {
@@ -153,7 +162,7 @@ export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: De
     if (!(error instanceof DomainError)) throw error
     const reason = `${error.message}${error.issues && error.issues.length > 1 ? ` ${error.issues.map((issue) => issue.message).join(' ')}` : ''}`.slice(0, 500)
     await command(caller, { name: names.held, idempotencyKey: names.heldKey, input: names.source, causationId }, async (tools) => {
-      tools.audit({ action: names.held, recordType: 'DepositRequest', recordId: paid.depositRequestId, companyId: plan.companyId, after: { ...names.source, paymentId: paid.paymentId, reason } })
+      tools.audit({ action: names.held, recordType: 'DepositRequest', recordId: paid.depositRequestId, companyId, after: { ...names.source, paymentId: paid.paymentId, reason } })
       return { held: true }
     })
     return 'held'

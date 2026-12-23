@@ -56,6 +56,8 @@ const settingsSchema = z.object({
   notTaken: z.object({ mails: z.array(z.string()), since: z.string(), saidAt: z.string().nullable() }).nullable().default(null),
   /** It closed the line in the middle of a mail: too many at once. Nothing that can wait is tried before this. */
   slowUntil: z.string().nullable().default(null),
+  /** Does the app look for mails that came back (returned.ts)? The last letter it looked at, and why the reading door does not open. Null: no. */
+  returned: z.object({ on: z.boolean(), validity: z.number().nullable(), uid: z.number(), /** How often it said no, one after the other. */ noes: z.number().default(0), /** The letter it refused at the last look. */ stuck: z.object({ uid: z.number(), times: z.number() }).nullable().default(null), problem: z.enum(MAILBOX_PROBLEMS).nullable(), problemAt: z.string().nullable() }).nullable().default(null),
   /** Nobody answers there: since when, the last try, what it was, and when it was said (it lasted: NO_ANSWER_SAID_MS). */
   silence: z.object({ since: z.string(), triedAt: z.string(), problem: z.enum(MAILBOX_PROBLEMS), saidAt: z.string().nullable() }).nullable().default(null),
 })

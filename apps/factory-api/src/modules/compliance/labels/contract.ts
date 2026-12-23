@@ -154,7 +154,7 @@ const valuesView = output({
     brandPartyId: id().nullable(),
   }),
   colourway: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
-  size: output({ code: z.string(), label: z.string().nullable(), scaleId: id(), scaleCode: z.string(), bodyMeasures: z.record(z.string(), measureView).nullable() }).nullable(),
+  size: output({ code: z.string(), label: z.string().nullable(), scaleId: id(), scaleCode: z.string(), bodyMeasures: z.record(z.string(), measureView).nullable(), /** No size: made to one person's measures. */ toMeasure: z.boolean().optional() }).nullable(),
   certificate: output({
     outcome: z.enum(['covered', 'not_required', 'refused']),
     certificate: output({ id: id(), number: z.string(), standard: z.string(), ppeClass: z.string().nullable(), validTo: businessDate() }).nullable(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryNote, carryRequestProblem, depositCarryPlan, type CarryRequest } from './deposit-carry'
+import { inCarryOrder, carryNote, carryRequestProblem, depositCarryPlan, type CarryRequest } from './deposit-carry'
 import { creditReasonOfCausale, defaultRefundReason, REFUND_REASON_WORDS, REFUND_REASONS } from './refunds'
 
 /** B-W2b-21: a deposit paid without a deposit invoice carried onto the order's invoice (Z8:01); why a refund pays back (Z8:02). Made-up figures. */
@@ -25,26 +25,41 @@ describe('where each allocation goes', () => {
     { id: 'a1', paymentId: 'p1', amount: 30_000 },
     { id: 'a2', paymentId: 'p2', amount: 6_000 },
   ]
-  it('an invoice named takes every allocation it is open for, whole; one that does not fit stays for a person', () => {
-    const plan = depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 120_000 }], 'i1')
-    expect(plan).toMatchObject({ problem: null, amount: 36_000 })
-    expect(plan.steps).toEqual([
-      { allocationId: 'a1', paymentId: 'p1', amount: 30_000, invoiceId: 'i1' },
-      { allocationId: 'a2', paymentId: 'p2', amount: 6_000, invoiceId: 'i1' },
-    ])
-    expect(plan.stays).toBe(0)
-    expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 35_000 }], 'i1')).toMatchObject({ problem: null, amount: 30_000, stays: 6_000, steps: [{ allocationId: 'a1' }] })
-    expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 5_000 }], 'i1').problem).toContain('is open for 50.00 EUR; the deposit holds 360.00 EUR')
-    expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 120_000 }], 'i9').problem).toContain('not an issued invoice')
+  const invoice = (id: string, open: number) => ({ id, number: `FT-2026-000${id}`, currency: 'EUR', open })
+  const went = (plan: ReturnType<typeof depositCarryPlan>) => plan.steps.map((step) => [step.allocationId, step.invoiceId, step.amount])
+  it('an invoice named takes the money as far as it is open; the rest stays', () => {
+    expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 120_000)], 'i1')).toEqual({
+      problem: null,
+      amount: 36_000,
+      stays: 0,
+      steps: [
+        { allocationId: 'a1', paymentId: 'p1', amount: 30_000, invoiceId: 'i1' },
+        { allocationId: 'a2', paymentId: 'p2', amount: 6_000, invoiceId: 'i1' },
+      ],
+    })
+    const part = depositCarryPlan(paidNone, allocations, [invoice('i1', 35_000), invoice('i2', 90_000)], 'i1')
+    expect([part.problem, part.amount, part.stays, went(part)]).toEqual([null, 35_000, 1_000, [['a1', 'i1', 30_000], ['a2', 'i1', 5_000]]])
+    expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 0)], 'i1').problem).toContain('Nothing is open on invoice')
+    expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 120_000)], 'i9').problem).toContain('not an issued invoice')
   })
-  it('none named: each allocation onto the oldest invoice that still takes it whole', () => {
-    const invoices = [
-      { id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 31_000 },
-      { id: 'i2', number: 'FT-2026-00015', currency: 'EUR', open: 50_000 },
-    ]
-    expect(depositCarryPlan(paidNone, allocations, invoices).steps.map((step) => step.invoiceId)).toEqual(['i1', 'i2'])
-    expect(depositCarryPlan(paidNone, [{ id: 'a1', paymentId: 'p1', amount: 90_000 }], invoices).problem).toContain('carried whole per payment')
+  it('none named: a deposit of 300, a first part delivery of 200, then one of 500', () => {
+    const paid = [{ id: 'a1', paymentId: 'p1', amount: 30_000 }]
+    const first = depositCarryPlan(paidNone, paid, [invoice('i1', 20_000)])
+    expect([went(first), first.stays]).toEqual([[['a1', 'i1', 20_000]], 10_000])
+    const second = depositCarryPlan(paidNone, [{ id: 'a2', paymentId: 'p1', amount: 10_000 }], [invoice('i1', 0), invoice('i2', 50_000)])
+    expect([went(second), second.stays]).toEqual([[['a2', 'i2', 10_000]], 0])
+    // Both are issued before anything moved: the oldest first, one payment on two invoices.
+    expect(went(depositCarryPlan(paidNone, paid, [invoice('i1', 20_000), invoice('i2', 50_000)]))).toEqual([['a1', 'i1', 20_000], ['a1', 'i2', 10_000]])
+    expect(went(depositCarryPlan(paidNone, allocations, [invoice('i1', 31_000), invoice('i2', 50_000)]))).toEqual([['a1', 'i1', 30_000], ['a2', 'i1', 1_000], ['a2', 'i2', 5_000]])
+    expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 0)]).problem).toContain('stay for its next invoice')
     expect(depositCarryPlan(paidNone, allocations, []).problem).toContain('has no issued invoice')
+  })
+  it('one step back: never by itself onto the invoice it was taken off, only when a person names it', () => {
+    const not = new Set(['i1'])
+    const invoices = [invoice('i1', 20_000), invoice('i2', 50_000)]
+    expect(went(depositCarryPlan(paidNone, allocations, invoices, null, not))).toEqual([['a1', 'i2', 30_000], ['a2', 'i2', 6_000]])
+    expect(depositCarryPlan(paidNone, allocations, [invoice('i1', 20_000)], null, not).problem).toContain('taken off the invoices of order SO-2026-0007 again')
+    expect(went(depositCarryPlan(paidNone, allocations, invoices, 'i1', not))).toEqual([['a1', 'i1', 20_000]])
   })
   it('nothing left: carried already', () => {
     expect(depositCarryPlan(paidNone, [], [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 120_000 }]).problem).toContain('carried onto the invoice already')
@@ -72,5 +87,12 @@ describe('why a refund pays money back', () => {
     expect(defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: 'DEPOSIT_REFUND' })).toBe('DEPOSIT_BACK')
     expect(defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: 'OTHER', creditsDeposit: true })).toBe('DEPOSIT_BACK')
     expect(defaultRefundReason({ source: 'CREDIT_NOTE', creditReason: null })).toBe('OTHER')
+  })
+})
+
+describe('several orders on one invoice', () => {
+  it('go onto it order by order, the order of the oldest deposit first', () => {
+    const rows = [['a1', 'A'], ['b1', 'B'], ['a2', 'A']].map(([id, orderId]) => ({ id, orderId: orderId! }))
+    expect(inCarryOrder(rows).map((row) => row.id)).toEqual(['a1', 'a2', 'b1'])
   })
 })

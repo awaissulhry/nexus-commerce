@@ -11,7 +11,6 @@ import { callerFor } from '../../../core/command'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { createFilesRuntime, useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
-import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
@@ -284,10 +283,10 @@ describe('what the Shipping page reads of a packed shipment', () => {
       expect(gone.status, gone.text).toBe(200)
       const [kept] = (await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.ship' ORDER BY at DESC LIMIT 1`, [shipment.id])) as [Json]
       expect(kept.after.passedWarnings).toEqual(asks)
-      // A second person said no: that is said, not that they wait.
+      // A second person said no, and no rule asks for their yes any more: nothing of it is left to say (with a rule: sales/order-price).
       await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OTHER', "rejectReason" = 'Too low' WHERE id = $1`, [task, newId()])
       const next = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
-      expect((await get('warehouse', path(next.id, 'finish'))).body.leavingAsks).toEqual(['PRICE_YES_NO', 'PRICE_TO_FOLLOW'])
+      expect((await get('warehouse', path(next.id, 'finish'))).body.leavingAsks).toEqual(['PRICE_TO_FOLLOW'])
     } finally {
       await w.force(`DELETE FROM "ApprovalTask" WHERE id = $1`, [task])
       await w.force(`UPDATE "SalesOrderLine" SET "priceToFollow" = false, "unitPrice" = $2, "netAmount" = $3, "vatAmount" = $4 WHERE id = $1`, [line, before.unitPrice, before.netAmount, before.vatAmount])
@@ -325,7 +324,7 @@ describe('a paper that can not be printed now', () => {
 
     useFiles(files)
     const caller = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions: [...templateOf('warehouse')!.permissions], companies: 'all', sites: 'all', parties: 'all' }] })
-    const { pdf } = await papersPdf(files, { caller, system: (tenantId) => callerFor(w.h.database, systemContext(tenantId, 'papers-test')) }, [shipment.id])
+    const { pdf } = await papersPdf(files, { caller, system: () => w.system } as never, [shipment.id])
     const [note] = await w.admin<Json>(`SELECT count(*)::int AS n FROM "GeneratedDocument" g JOIN "Ddt" d ON d.id = g."recordId" WHERE d."shipmentId" = $1`, [shipment.id])
     // The label and the note.
     expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length, JSON.stringify(note)).toBeGreaterThanOrEqual(2)

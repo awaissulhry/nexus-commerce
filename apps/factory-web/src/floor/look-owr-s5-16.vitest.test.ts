@@ -143,7 +143,7 @@ describe('W-4: the department window, the skip link, the no-network words', () =
   it('a worker reads the worker\'s words (P/floor.js:128 deptNote + deptTest); a team leader the leader\'s sentence', () => {
     // Pin moved (owr-s5-40 step 2d): the line is the floor's two-line word (fw: Urdu above its small English word; one word in it / en).
     expect(src('./basket/home/view/DepartmentPick.tsx')).toContain("fw(model.leader ? 'dept.note' : 'dept.noteWorker')")
-    expect(words('en', 'floor-basket', 'dept.noteWorker')).toBe('The office sets the department of this device. Here you can tap, to test each department.')
+    expect(words('en', 'floor-basket', 'dept.noteWorker')).toBe('Tap the department where you work now.') // what to do, for who really changes the department (it is no test)
     expect(words('en', 'floor-basket', 'dept.note')).toBe('This device stands in one department. Tap to change it.') // pin moved (fix round 21 Dec, FR-4 R3 #11): true on a tablet and on a phone
     for (const locale of ['it', 'ur'] as const) expect(words(locale, 'floor-basket', 'dept.noteWorker'), locale).toBeTruthy()
     // Both hosts of the window say who reads it.

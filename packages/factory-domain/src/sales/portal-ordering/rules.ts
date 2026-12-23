@@ -184,10 +184,20 @@ export function lineProblems(line: { readonly id: string; readonly sizes: readon
       ),
     )
   }
+  // The price they saw is not there any more: it comes later, said before they send.
+  if (seesPrices && facts.colourwayActive && facts.priceNow === null && line.unitPriceShown !== null)
+    out.push(problem('PRICE_CHANGED', { it: `Il prezzo arriva dopo (era ${priceShown(line.unitPriceShown)}).`, en: `The price comes later (it was ${priceShown(line.unitPriceShown)}).` }, line.id))
   return out
 }
 
 export const samePrice = (a: string, b: string): boolean => new Dec(a).eq(new Dec(b))
+
+/**
+ * Whether the customer read THIS price before: it was shown to it on its line, or it is the one it named itself. A line that shows another
+ * price, or none, was not read: the confirmation tells it. The one answer of the Confirm window and of the news.
+ */
+export const readThisPrice = (price: string, line: { readonly unitPriceShown: string | null; readonly brandUnitPrice: string | null }): boolean =>
+  [line.unitPriceShown, line.brandUnitPrice].some((known) => known !== null && samePrice(known, price))
 
 export interface DraftHeaderFacts {
   readonly requestedDate: BusinessDate | null

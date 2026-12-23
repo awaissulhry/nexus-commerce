@@ -50,19 +50,20 @@ const office = (permissions: Permission[]): SessionContext => ({ audience: 'offi
 const SESSIONS: Record<string, SessionContext> = {
   finance: office(['payments.view', 'payments.record', 'payments.refund', 'payments.void', 'invoices.view', 'money.price']),
   viewer: office(['payments.view', 'invoices.view']),
+  owner: office(['receivables.view', 'receivables.collections.switch']),
 }
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
 let keys = 0
-const call = (session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown) =>
+const call = (session: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': `w2b21-pay-${++keys}-${newId()}` }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
-async function ok(session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
+async function ok(session: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
   return response.json()
 }
-async function refused(session: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload: unknown, status: number): Promise<Json> {
+async function refused(session: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload: unknown, status: number): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
   return response.json().error
@@ -198,19 +199,18 @@ describe('a deposit paid without a deposit invoice, carried onto its order’s i
     const system = () => callerFor(h.database, systemContext(A.tenant, newId()))
     const event = { eventId: newId(), type: 'invoice.issued', version: 1, tenantId: A.tenant, companyId: A.company, payload: { invoiceId: issued } } as never
     const onInvoice = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "PaymentAllocation" WHERE "paymentId" = $1 AND "invoiceId" IS NOT NULL`, [payment.id]))[0]!.n
-    // Off (the default): nothing moves.
+    // A person switched it off: nothing moves.
+    await ok('owner', 'PUT', '/receivables/collections/settings', { companyId: A.company, depositAutoCarryOn: false })
     await autoCarryHandler().handle(event, { caller: system(), attempt: 1 } as never)
     expect(await onInvoice()).toBe(0)
-    // On: carried onto the oldest invoice of the order that takes it whole, as a person's carry.
-    const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1 AND ("companyId" = $2 OR "companyId" IS NULL) RETURNING id`, [A.tenant, A.company])
-    if (switched.length === 0) await admin(`INSERT INTO "ReceivablesSettings" (id, "tenantId", "companyId", "depositAutoCarryOn") VALUES ($1, $2, $1, true)`, [A.company, A.tenant])
+    // On, as it is for a company that says nothing else: carried onto the oldest invoices of the order as a person's carry.
+    await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1`, [A.tenant])
     await autoCarryHandler().handle(event, { caller: system(), attempt: 1 } as never)
     expect(await onInvoice()).toBe(1)
     expect(await admin(`SELECT action FROM "AuditLog" WHERE action = 'payments.carryDeposit' AND after->>'depositRequestId' = $1`, [second])).toHaveLength(1)
     // A repeat finds nothing left to carry.
     await autoCarryHandler().handle(event, { caller: system(), attempt: 1 } as never)
     expect(await onInvoice()).toBe(1)
-    await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = false WHERE "tenantId" = $1`, [A.tenant])
   })
   // ---- end B-W2b-GB02
 })

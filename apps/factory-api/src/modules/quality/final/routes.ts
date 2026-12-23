@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { passedLotReports } from '../../production/baskets/passed-lot'
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
@@ -88,7 +89,7 @@ export default defineRoutes('quality.final', manifest, async (app) => {
   app.put('/quality/inspections/:inspectionId/defects', { schema: putDefectsContract }, async (request) => putDefects(request, request.params.inspectionId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/quality/inspections/:inspectionId/decide', { schema: decideInspectionContract }, async (request) =>
-    decideInspection(request, request.params.inspectionId, request.body, { sign: sign(request), idempotencyKey: idempotencyKeyFrom(request) }),
+    decideInspection(request, request.params.inspectionId, request.body, { sign: sign(request), idempotencyKey: idempotencyKeyFrom(request), passed: (context, header, lot) => passedLotReports(request, context, header, lot) }),
   )
 
   app.post('/quality/inspections/:inspectionId/cancel', { schema: cancelInspectionContract }, async (request) => cancelInspection(request, request.params.inspectionId, request.body, idempotencyKeyFrom(request)))

@@ -168,6 +168,9 @@ export async function setBrandStage(caller: CommandCaller, orderId: string, body
         stageSetNote: note,
         stageSetAt: tools.now,
         stageSetById: context.actorId,
+        // The customer reads the stage a person sets, forward or back: nothing farther is kept beside it.
+        farthestStage: null,
+        farthestAt: null,
         updatedAt: tools.now,
         version: { increment: 1 },
       },

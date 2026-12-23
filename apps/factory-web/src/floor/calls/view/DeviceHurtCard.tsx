@@ -22,7 +22,7 @@ import '../calls.css'
  * an open call never hides the button for another person. `below`: the notice of somebody else's call stands above it, whose
  * "I am coming" is the one big button; this one is small, under a line of its own, so that no thumb takes it for it.
  */
-export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, below = false }: { readonly hurt: DeviceHurt; readonly number: string; readonly locale?: string; readonly online?: boolean; readonly below?: boolean }) {
+export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, below = false }: { readonly hurt: DeviceHurt; readonly number: string | null; readonly locale?: string; readonly online?: boolean; readonly below?: boolean }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const th = useT('floor-help')

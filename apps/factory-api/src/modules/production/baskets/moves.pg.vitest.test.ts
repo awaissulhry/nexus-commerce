@@ -68,6 +68,10 @@ const SESSIONS: Record<string, SessionContext> = {
   lead: floorAt(A.leadPhone, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.baskets.move', 'production.baskets.route']),
   // owr-s5-ov-c4 (C41): the floor inspector's rights that matter here (templates.ts floor_inspector + baskets/permissions.ts FLOOR_ADDS).
   inspector: floorAt(A.phone, A.operator, ['floor.work', 'production.scan', 'production.baskets.move', 'quality.inspections.view', 'quality.inspections.record']),
+  // The office corrects counts too: this person says yes.
+  approves: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['workorders.view', 'production.scan', 'production.scan.correct'], companies: 'all', sites: 'all', parties: 'all' }] },
+  /** Another one: who approved a count decides nothing of the next one on it (four eyes). */
+  answers: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['workorders.view', 'production.scan', 'production.scan.correct'], companies: 'all', sites: 'all', parties: 'all' }] },
   otherSite: floorAt(A.otherSiteTablet, A.operator, ['floor.work', 'production.scan', 'production.baskets.move'], A.siteB1, A.companyB),
 }
 
@@ -211,6 +215,59 @@ describe('the second Done (POST /production/scans after a move back)', () => {
     expect(await counts()).toEqual(before)
   })
 
+  it('a garment found bad in a basket that came back is never thrown away: the Done asks to correct the count that stands, the basket waits; after the yes it goes on by itself with one less', async () => {
+    const code = (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [A.bundle2]))[0]!.code
+    // The basket stands at 20 sew by the hand move, its report is older (the case above took its Done back).
+    expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.sew, how: 'MOVE' })
+    const read = () => ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
+    // The seed asks a correction of the first round's count: it holds no good Done (the case above), and it is answered before the count is asked again.
+    for (const old of await admin<{ id: string }>(`SELECT id FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND status = 'PENDING'`, [A.bundle2, A.sew])) expect((await call('approves', 'POST', `/production/scans/corrections/${old.id}/refuse`, { note: 'Made-up: the first count was right' })).statusCode).toBeLessThan(300)
+    expect((await read()).countWaits).toBeNull()
+    const before = await counts()
+    const moves = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "BasketMove" WHERE "bundleId" = $1', [A.bundle2]))[0]!.n
+    const at = await moves()
+    const atStep = async () => (await read()).basket.atStep as number
+    const here = await atStep()
+    const reason = ((await ok('worker', 'GET', '/production/scans/reasons')).reasons as { code: string; kind: string }[]).find((entry) => entry.kind === 'SCRAP')!.code
+    const torn = { code, good: here - 1, scrap: [{ reason, quantity: 1 }], clientScanId: clientId() }
+    const send = (payload: { readonly clientScanId: string }, session = 'worker') => app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': session, 'idempotency-key': payload.clientScanId }, payload })
+    const asked = await send(torn)
+    expect(asked.statusCode, asked.body).toBe(201)
+    expect(asked.json()).toMatchObject({ scan: null, moved: false, countAsked: true })
+    // The team leader is called to it by the same send: one call for the basket, with the numbers in it.
+    const callsOf = () => admin(`SELECT t.code, h.status::text AS status, h.note, h."workerId"::text AS worker FROM "HelpCall" h JOIN "HelpCallType" t ON t.id = h."typeId" WHERE h."bundleId" = $1 AND h.note LIKE '✓%' ORDER BY h."sentAt"`, [A.bundle2])
+    expect(await callsOf()).toEqual([{ code: 'DAMAGED', status: 'SENT', note: expect.stringMatching(new RegExp(`^✓ ${here - 1} · ✗ 1 `)), worker: A.operator }])
+    // The same send twice asks once.
+    expect((await send(torn)).json()).toMatchObject({ replayed: true, countAsked: true })
+    expect(await callsOf()).toHaveLength(1)
+    const requests = await admin<{ id: string; good: number; scrap: number; status: string; worker: string }>(`SELECT id, "goodQuantity" AS good, "scrapQuantity" AS scrap, status::text AS status, "askedById"::text AS worker FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND status = 'PENDING'`, [A.bundle2, A.sew])
+    expect(requests).toEqual([{ id: expect.any(String), good: here - 1, scrap: 1, status: 'PENDING', worker: A.operator }])
+    expect((await read()).countWaits).toEqual({ requestId: requests[0]!.id, version: 1, good: here - 1, scrap: 1, rework: 0, lines: [{ kind: 'SCRAP', reason, quantity: 1 }], mine: true })
+    // The team leader's phone reads the same, and may answer: it is not theirs.
+    expect((await ok('lead', 'GET', `/production/baskets/${A.bundle2}`)).countWaits).toMatchObject({ requestId: requests[0]!.id, mine: false })
+    // Nothing moved, no second count; and until the answer no Done carries it past.
+    expect([await counts(), await moves(), (await placeOf(A.bundle2)).operationId]).toEqual([before, at, A.sew])
+    const early = await send({ code, good: here, clientScanId: clientId() } as never)
+    expect([early.statusCode, early.json().error.issues[0].path]).toEqual([409, 'refusal/ASKED_ALREADY'])
+    // Another person says yes: the corrected count is newer than the move back, so the basket goes on by itself, and the next step has one less.
+    const approved = await call('approves', 'POST', `/production/scans/corrections/${requests[0]!.id}/approve`, {})
+    expect(approved.statusCode, approved.body).toBeLessThan(300)
+    expect(await placeOf(A.bundle2)).toMatchObject({ operationId: A.qc, how: 'MOVE' })
+    expect(await atStep()).toBe(here - 1)
+    // Back at 20 sew for the cases below: as many as went on, not as many as were cut.
+    await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle2], toOperationId: A.sew, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)
+    expect(await atStep()).toBe(here - 1)
+    // Kept on a phone with no network and sent later with the rest: the count is asked and the leader called all the same.
+    await replica(`UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = now(), "solvedById" = $2 WHERE "bundleId" = $1 AND status = 'SENT'`, [A.bundle2, A.lead])
+    const late = await ok('worker', 'POST', '/production/scans/batch', { items: [{ action: 'REPORT', clientScanId: clientId(), code, workOrderOperationId: A.sew, good: 0, scrap: [{ reason, quantity: here - 1 }] }] })
+    expect(late.items[0]).toMatchObject({ status: 'accepted', scan: null, moved: false, request: { goodQuantity: 0, scrapQuantity: here } })
+    expect((await callsOf()).map((row) => row.status)).toEqual(['SOLVED', 'SENT'])
+    expect((await call('approves', 'POST', `/production/scans/corrections/${late.items[0].request.id}/refuse`, { note: 'Made-up: not mine to answer' })).statusCode).toBe(409)
+    expect((await call('answers', 'POST', `/production/scans/corrections/${late.items[0].request.id}/refuse`, { note: 'Made-up: it was cleaned' })).statusCode).toBeLessThan(300)
+    // The answer was no: the worker reads it, and the basket waits for nothing more.
+    expect(await read()).toMatchObject({ countWaits: null, countRefused: true })
+  })
+
   it('a hold still refuses the REPORT after a move (pick B: the scan rule untouched)', async () => {
     await ok('worker', 'POST', '/production/baskets/move', { bundleIds: [A.bundle1], toOperationId: A.sew, kind: 'TAKEN_HERE', clientEventId: clientId() }, 201)
     await replica(`UPDATE "WorkOrder" SET "heldFromStatus" = status, status = 'ON_HOLD', "holdReason" = 'Made-up: leather check', "heldAt" = now() WHERE id = $1`, [A.wo1])
@@ -270,6 +327,14 @@ describe('owr-s5-ov-c4 — the quality inspector sends back (C41)', () => {
     expect(logged!.after.overridden).toBeUndefined()
     const told = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'production.basket_sent_back' AND payload ->> 'groupId' = $1`, [sent.groupId])
     expect(told.map((row) => row.payload)).toEqual([expect.objectContaining({ workOrderId: A.wo1, groupId: sent.groupId, bundleIds: [A.bundle2] })])
+    // Every list of baskets says "sent back" of this one and of no other: the team leader's board and the baskets of a scanned page.
+    const [{ number }] = (await admin<{ number: string }>('SELECT number FROM "WorkOrder" WHERE id = $1', [A.wo1])) as [{ number: string }]
+    const board = await ok('lead', 'GET', '/production/baskets/board?scope=floor')
+    const page = await ok('worker', 'GET', `/production/baskets/of-page?number=${number}`)
+    for (const [list, rows] of [['board', board.columns.flatMap((column: Json) => column.baskets)], ['of-page', page.baskets]] as [string, Json[]][]) {
+      expect(rows.filter((row) => row.sentBack).map((row) => row.bundleId), list).toEqual([A.bundle2])
+      expect(rows.length, list).toBeGreaterThan(1)
+    }
   })
 
   it('KEEP: anything else moving back stays the team leader\'s (403, nothing written): another reason, a step that is not quality, a worker', async () => {

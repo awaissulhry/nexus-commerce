@@ -30,6 +30,8 @@ const partSchema = z.object({
   package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   takenBackAt: z.string().nullable(),
   back: held,
+  /** Its box label was not printed yet (false too when another label says where it goes). */
+  labelMissing: z.boolean().optional(),
   /** Its own customs papers, over a customs border. */
   customs: z
     .object({ invoice: z.object({ documentId: z.string() }).nullable(), postalForm: z.object({ documentId: z.string() }).nullable(), postal: z.boolean(), asked: z.object({ name: z.string().nullable(), at: z.string() }).nullable() })
@@ -55,6 +57,8 @@ export const piecesSchema = z.object({
   leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   addresses: z.array(addressSchema),
   boxGrams: z.number().nullable(),
+  /** How many boxes it lies in. */
+  boxes: z.number().optional(),
   labelFiles: z.array(z.object({ id: z.string(), name: z.string() })),
   customs: z.object({ from: z.string(), by: z.enum(CUSTOMS_PAPERS_BY), mine: z.boolean().optional(), sees: z.boolean().optional() }),
   parts: z.array(partSchema),

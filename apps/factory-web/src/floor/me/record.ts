@@ -1,4 +1,6 @@
 import type { Department } from '../../lib/department/model'
+import { CALL_SEND_KIND } from '@nexus/factory-domain/floor-sync/kinds'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { askTo, isAskCode, isProblemCode, type AskCode, type ProblemCode } from '../basket/help/model'
 import type { QueueItem } from '../queue/model'
 
@@ -120,7 +122,7 @@ export interface RecordRow {
   /** The office's refusal, by its code (owr-s5-24 step 9 (b): Me says it in the floor's own words, basket/refusal.ts); null: none. */
   readonly refusal: string | null
   /** owr-s5-24 step 7: a sent Problem's kind (the call type's code: its words "Damaged piece" stand where "Told" would); null: none known. */
-  readonly problemKind: ProblemCode | null
+  readonly problemKind: ProblemCode | typeof SAFETY_CODE | null
   /** owr-s5-26 step 2: a sent Done's / move's departments, from → to (they stand where `from` / `to` would); null: none known. */
   readonly fromDept: RecordDept | null
   readonly toDept: RecordDept | null
@@ -172,8 +174,10 @@ export function recordWhatOf(kind: string, payload: Readonly<Record<string, unkn
   }
 }
 
-/** The basket's code an action names (today's scans, ticks and timing carry `code`); null: none. */
-const codeOf = (payload: Readonly<Record<string, unknown>>): string | null => (typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : null)
+/** The basket's code an action names (today's scans, ticks and timing carry `code`; the code of a call for help is its kind, no basket); null: none. */
+const codeOf = (kind: string, payload: Readonly<Record<string, unknown>>): string | null => (kind !== CALL_SEND_KIND && typeof payload.code === 'string' && payload.code.trim() !== '' ? payload.code : null)
+/** The call for a person hurt goes by its code. */
+const isHurtCall = (kind: string, code: unknown): boolean => kind === CALL_SEND_KIND && code === SAFETY_CODE
 
 /** owr-s5-20 step 14: an action this phone sent at once, as the device keeps it (me/sent-log.ts SentEntry). */
 export interface SentAction {
@@ -220,7 +224,7 @@ const keptStepsOf = (value: unknown): RecordDept[] | null => {
 }
 
 /** owr-s5-24 step 7: the Problem's kind of a sent help call (a problem's type code only; an ask, or a code of no known kind: none). */
-const problemKindOf = (entry: SentAction): ProblemCode | null => (entry.kind === 'andon.call.send' && entry.typeCode !== undefined && isProblemCode(entry.typeCode) ? entry.typeCode : null)
+const problemKindOf = (entry: SentAction): RecordRow['problemKind'] => (isHurtCall(entry.kind, entry.typeCode) ? SAFETY_CODE : entry.kind === 'andon.call.send' && entry.typeCode !== undefined && isProblemCode(entry.typeCode) ? entry.typeCode : null)
 
 /** owr-s5-26 step 2: the kinds whose sent row says its departments (P's 'Basket' line: a Done and a move). */
 const STEP_KINDS: ReadonlySet<string> = new Set(['production.scan.report', 'production.baskets.move'])
@@ -267,11 +271,11 @@ export function myRecordOf(items: readonly Pick<QueueItem, 'clientEventId' | 'ki
     ...queued.map((item) => ({
       id: item.clientEventId,
       ...recordWhatOf(item.kind, item.payload),
-      code: codeOf(item.payload),
+      code: codeOf(item.kind, item.payload),
       at: item.occurredAt,
       ticks: item.state === 'recorded' ? ('office' as const) : ('phone' as const),
       refusal: item.state === 'refused' ? (item.refusal?.code ?? null) : null,
-      problemKind: null,
+      problemKind: isHurtCall(item.kind, item.payload.code) ? SAFETY_CODE : null,
       fromDept: null,
       toDept: null,
       atDept: null,

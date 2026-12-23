@@ -393,9 +393,10 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const ready = live.find((identity) => identity.ready)
     // Connections, in plain words: the mailbox is connected there. Only a web address whose records are missing is the technician's.
     const door = admin('/connections#mail')
-    if (ready) return point('mail', said('done', 'detail.mail.done', { domain: (ready.ownMailbox && ready.fromAddress) || ready.domain }), door)
+    // The own mailbox leads for every company: while no mail leaves from it, a web address that is ready does not make it done.
     const box = live.find((identity) => identity.ownMailbox)
-    if (box) return point('mail', { ...said('waiting', 'detail.mail.mailbox', { address: box.fromAddress ?? box.domain }), ...act('open', door) }, door)
+    if (box && !box.ready) return point('mail', { ...said('waiting', 'detail.mail.mailbox', { address: box.fromAddress ?? box.domain }), ...act('open', door) }, door)
+    if (ready) return point('mail', said('done', 'detail.mail.done', { domain: box?.fromAddress ?? ready.domain }), door)
     const records = admin(TECHNICIAN_MAIL.slice('/admin'.length))
     if (live.length > 0) return point('mail', { ...said('waiting', 'detail.mail.waiting', { domain: live[0]!.domain }), ...act('open', records) }, records)
     return point('mail', { ...said('open', 'detail.mail.none'), ...act('open', door) }, door)

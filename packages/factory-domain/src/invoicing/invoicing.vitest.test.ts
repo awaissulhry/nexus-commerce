@@ -6,8 +6,8 @@ import { validateXML } from 'xmllint-wasm'
 import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
-import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositMoneyPlaces, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
-import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
+import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositMoneyPlaces, stillToInvoiceOf, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
+import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, partsStillAsked, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
 
@@ -118,6 +118,17 @@ describe('the totals of a draft (one computation: computeVat, then minor units)'
   })
 })
 
+describe('the parts of an invoice still asked', () => {
+  it('what is paid comes off the first part first; a part it covers is not asked', () => {
+    const parts = [{ amount: 42_000, dueDate: '2027-01-31' }, { amount: 42_000, dueDate: '2027-02-28' }]
+    expect(partsStillAsked(parts, 0)).toEqual([{ dueDate: '2027-01-31', amountMinor: 42_000 }, { dueDate: '2027-02-28', amountMinor: 42_000 }])
+    expect(partsStillAsked(parts, 42_000)).toEqual([{ dueDate: '2027-02-28', amountMinor: 42_000 }])
+    expect(partsStillAsked(parts, 10_000)[0]).toEqual({ dueDate: '2027-01-31', amountMinor: 32_000 })
+    expect(partsStillAsked(parts, 84_000)).toEqual([])
+    expect(partsStillAsked([{ amount: 5 }], 0)).toEqual([])
+  })
+})
+
 describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
   const base = { fiscalDocument: 'TD02' as const, fiscalRule: 'DEPOSIT_INVOICE_IT', paidAmount: 183000, paidOn: '2026-11-02' }
   it('is due for a payment before the goods ship, for the amount paid', () => {
@@ -152,18 +163,35 @@ describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
       expect(waitingDepositMoney({ ...facts, payments: [payment('back', 0, '08:00')] })).toEqual([])
       expect(waitingDepositMoney({ ...facts, fiscalDocument: 'NONE', payments: [payment('p1', 30000, '08:00')] })).toEqual([])
     })
-    it('goods invoiced without it: onto their invoice, never a second one; its own invoice only for goods still to come', () => {
-      const goes = (goods: { open: number[]; stillToInvoice: number }, more: object = {}) => depositMoneyPlaces({ ...facts, payments: [payment('p1', 30000, '08:00'), payment('p2', 30000, '09:00')], goods, ...more }).map((place) => place.goes)
-      expect(goes({ open: [102480], stillToInvoice: 0 })).toEqual(['GOODS_INVOICE', 'GOODS_INVOICE'])
-      // The invoice takes one of them; nothing else is to be invoiced: the other is more than they owe.
-      expect(goes({ open: [40000], stillToInvoice: 0 })).toEqual(['GOODS_INVOICE', 'BY_HAND'])
-      expect(goes({ open: [40000], stillToInvoice: 50000 })).toEqual(['GOODS_INVOICE', 'OWN_INVOICE'])
-      expect(goes({ open: [], stillToInvoice: 50000 })).toEqual(['OWN_INVOICE', 'BY_HAND'])
-      expect(goes({ open: [0], stillToInvoice: 90000 }, { goodsLeftAt: { at: at('07:00'), on: '2026-11-02' } })).toEqual(['LATER_GOODS_INVOICE', 'LATER_GOODS_INVOICE'])
-      // Half of a payment is on an invoice of the deposit: the rest cannot move as a whole.
-      expect(goes({ open: [102480], stillToInvoice: 0 }, { invoicedOnce: 10000 })).toEqual(['BY_HAND', 'GOODS_INVOICE'])
-      const decision = (goods: { open: number[]; stillToInvoice: number } | null) => depositInvoiceDecision({ fiscalDocument: 'TD02', fiscalRule: 'X', paidAmount: 30000, paidOn: '2026-11-02', goodsLeftOn: null, goods }).required
-      expect([decision(null), decision({ open: [102480], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 30000 })]).toEqual([true, false, false, true])
+    it('goods invoiced without it: onto their invoice as far as it is open; its own invoice only for goods still to come', () => {
+      const goes = (goods: { open: number[]; stillToInvoice: number }, more: object = {}) => depositMoneyPlaces({ ...facts, payments: [payment('p1', 30000, '08:00'), payment('p2', 30000, '09:00')], goods, ...more }).map((place) => [place.paymentId, place.goes, place.amount])
+      expect(goes({ open: [102480], stillToInvoice: 0 })).toEqual([['p1', 'GOODS_INVOICE', 30000], ['p2', 'GOODS_INVOICE', 30000]])
+      // The invoice takes a part of the second; nothing else is to be invoiced: the rest is more than they owe.
+      expect(goes({ open: [40000], stillToInvoice: 0 })).toEqual([['p1', 'GOODS_INVOICE', 30000], ['p2', 'GOODS_INVOICE', 10000], ['p2', 'BY_HAND', 20000]])
+      expect(goes({ open: [40000], stillToInvoice: 50000 })).toEqual([['p1', 'GOODS_INVOICE', 30000], ['p2', 'GOODS_INVOICE', 10000], ['p2', 'OWN_INVOICE', 20000]])
+      expect(goes({ open: [], stillToInvoice: 50000 })).toEqual([['p1', 'OWN_INVOICE', 30000], ['p2', 'OWN_INVOICE', 20000], ['p2', 'BY_HAND', 10000]])
+      expect(goes({ open: [0], stillToInvoice: 90000 }, { goodsLeftAt: { at: at('07:00'), on: '2026-11-02' } })).toEqual([['p1', 'LATER_GOODS_INVOICE', 30000], ['p2', 'LATER_GOODS_INVOICE', 30000]])
+      // A part of a payment is on an invoice of the deposit: only the rest of it moves.
+      expect(goes({ open: [102480], stillToInvoice: 0 }, { invoicedOnce: 10000 })).toEqual([['p1', 'GOODS_INVOICE', 20000], ['p2', 'GOODS_INVOICE', 30000]])
+      const decision = (goods: { open: number[]; stillToInvoice: number } | null) => {
+        const { required, amount } = depositInvoiceDecision({ fiscalDocument: 'TD02', fiscalRule: 'X', paidAmount: 30000, paidOn: '2026-11-02', goodsLeftOn: null, goods })
+        return [required, amount]
+      }
+      expect([decision(null), decision({ open: [102480], stillToInvoice: 0 }), decision({ open: [0], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 90000 })]).toEqual([[true, 30000], [false, 0], [false, 0], [true, 29900]])
+    })
+    it('what is still to invoice: by the pieces of each line, fees too, without what will never be made', () => {
+      const order = { netAmount: 120000, grossAmount: 146400 }
+      const line = (more: object) => ({ quantity: 10, closedShort: 0, feeCredited: false, netAmount: 100000, billed: 0, ...more })
+      const fee = (more: object = {}) => line({ quantity: 1, netAmount: 20000, ...more })
+      expect(stillToInvoiceOf(order, [line({}), fee()])).toBe(146400)
+      expect(stillToInvoiceOf(order, [line({ billed: 4 }), fee()])).toBe(97600)
+      // All of it, the fee too; three pieces never made; a fee given back.
+      expect(stillToInvoiceOf(order, [line({ billed: 10 }), fee({ billed: 1 })])).toBe(0)
+      expect(stillToInvoiceOf(order, [line({ billed: 7, closedShort: 3 }), fee({ feeCredited: true })])).toBe(0)
+      // More pieces of one line do not pay for another; goods typed by hand count by their money.
+      expect(stillToInvoiceOf(order, [line({ billed: 12 }), fee()])).toBe(24400)
+      expect(stillToInvoiceOf(order, [line({ billed: 10 }), fee()], 20000)).toBe(0)
+      expect(stillToInvoiceOf({ netAmount: 0, grossAmount: 0 }, [line({ netAmount: 0 })])).toBe(0)
     })
     it('the words say how long, in both languages', () => {
       expect(depositFirstWords('DEPOSIT_INVOICE_WAITS', { minutes: 6 }).en).toContain('in about 6 minutes')
@@ -337,6 +365,13 @@ describe('the checks before issue, in plain words', () => {
     expect(issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } })).map((problem) => problem.code)).toEqual(['PARTY_BLOCKED'])
     expect(issueProblems(facts({ vies: { state: 'EXPIRED', message: 'The last valid check is older than 30 days.' } }))[0]).toMatchObject({ code: 'NO_VIES_PROOF', path: 'party/vies' })
     expect(issueProblems(facts({ stored: { ...totals, grossTotal: 1, netTotal: 1 } })).map((problem) => problem.code)).toEqual(['TOTALS'])
+  })
+  it('VAT 0 for a business of the EU stops once the customer is none by its details of today; a credit note repeats its invoice', () => {
+    const now = (taxMode: 'IT_B2B' | 'EXTRA_EU') => facts({ taxMode, vies: { state: 'NOT_APPLICABLE', message: '' } })
+    expect((['IT_B2B', 'EXTRA_EU'] as const).map((mode) => issueProblems(now(mode)).map((problem) => problem.code))).toEqual([['VAT_CHANGED'], ['VAT_CHANGED']])
+    expect(issueStops(issueProblems(now('IT_B2B'))).stops).toHaveLength(1)
+    expect(issueProblems({ ...now('IT_B2B'), docType: 'TD04' }).map((problem) => problem.code)).not.toContain('VAT_CHANGED')
+    expect(issueProblems({ ...now('EXTRA_EU'), lineNatures: ['N3.1'] })).toEqual([])
   })
   it('owr-ov-d1 (BLOCKS D54): a blocked customer is a warning passed with a reason, never a stop; an archived one still stops', () => {
     const blocked = issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } }))

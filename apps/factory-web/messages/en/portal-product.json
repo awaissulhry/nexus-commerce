@@ -167,7 +167,8 @@
     "waitsPrice": "Waits for its price",
     "last_one": "Last: {order} · {day} · {count} piece",
     "last_other": "Last: {order} · {day} · {count} pieces",
-    "anOrder": "your order"
+    "anOrder": "your order",
+    "oneSize": "one size"
   },
   "newDesign": {
     "title": "A new design",

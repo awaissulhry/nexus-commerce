@@ -250,6 +250,7 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
               }
             />
           )}
+          {value.takenBackAt && <Banner tone="info" title={t('record.takenBackBanner', { name: value.people.takenBackBy ?? t('record.someone'), date: formatDate(value.takenBackAt, place) })} />}
           {value.status === 'CANCELLED' && (
             <Banner tone="info" title={t('record.cancelledBanner', { date: value.cancelledAt ? formatDate(value.cancelledAt, place) : '—' })}>
               {value.cancelReason ?? undefined}

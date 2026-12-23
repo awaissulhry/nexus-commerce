@@ -95,7 +95,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
     }
   }
   // Goods that are still to be made one shipment of several orders: every order is read, one printed order alone makes no green line.
-  const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0)), () => undefined)
+  const labelsRead = (item: DoorItem) => void Promise.all(labelledBy(item).map((on) => readLabelsOwed(api, on))).then((reads) => solve(item, GARMENT_LABELS_OWED, reads.every((read) => read.total === 0 && read.toLook === 0)), () => undefined)
 
   const wordsOf = (line: DoorLine): ReactNode => {
     const said = line.of.filter(({ solved }) => !solved || line.done).map(({ item, stop }) => (items.length > 1 ? `${item.number}: ${warningWordsIn(stop, locale)}` : warningWordsIn(stop, locale)))

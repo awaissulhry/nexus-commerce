@@ -17,9 +17,13 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from 
 import { systemContext } from '../../platform/outbox/system'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../shipping/documents/testing/compliance'
 import { processFiles } from '../../platform/files/service'
+import { paidBeforeOf } from '../invoicing/deposit-paid'
+import { moneyOfMail } from '../invoicing/presses/mail'
 import { runMoneySweep } from '../invoicing/presses/sweep'
+import { readInvoice } from '../invoicing/store'
 import { autoCarryHandler } from './auto-carry'
 import { allocatedDepositInvoiceHandler } from './deposit-invoice'
+import { orderInvoicesOpen } from './deposit-waiting'
 import { paidBeforeOn } from './paid-before'
 // The seeds as written, and the clock in their week (it runs on from there).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -65,6 +69,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   warehouse: () => office(['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.ddt.issue', 'shipping.ddt.cancel', 'files.read']),
   quality: () => office(TRAVEL_DOCUMENT_PERMISSIONS),
   drafter: () => office(['invoices.view', 'invoices.manage', 'money.price']),
+  owner: () => office(['receivables.view', 'receivables.collections.switch']),
 }
 async function wall(session: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await walls.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -265,6 +270,7 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
   }
   const state = async (id: string) => (await admin('SELECT status::text AS status, (SELECT coalesce(sum(amount), 0)::int FROM "PaymentAllocation" WHERE "depositRequestId" = $1) AS held FROM "DepositRequest" WHERE id = $1', [id]))[0]
   const openItem = async (id: string) => (await as('GET', `/payments/open-items?companyId=${A.companyA}&partyId=${A.brand}`)).items.find((item: Json) => item.id === id)
+  const openOn = async (order: string): Promise<number> => (await callerFor(h.database, systemContext(A.tenant, newId())).withClient((db) => orderInvoicesOpen(db, { companyId: A.companyA, partyId: A.brand, orderId: order }))).reduce((sum, invoice) => sum + invoice.open, 0)
   const later = async (minutes: number, work: () => Promise<unknown>) => {
     const now = Date.now()
     vi.setSystemTime(new Date(now + minutes * 60_000))
@@ -343,13 +349,21 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     expect((await openItem(request)).openAmount).toBe(3000)
   })
 
-  it('a deposit bigger than what is open there, for goods still to come: an invoice of its own, as ever', async () => {
+  it('a deposit bigger than what is open there, for goods still to come: onto that invoice as far as it is open, the rest an invoice of its own', async () => {
     const [order] = await admin('SELECT "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1', [orderId()])
     expect(order!.gross).toBeGreaterThan(48800 + 20000)
+    const open = await openOn(orderId())
+    expect(open).toBeGreaterThan(0)
+    expect(open).toBeLessThan(20000)
     const request = await deposit(20000)
     const payment = await pay(request, 20000, 'TRN-FIRST-0012', YESTERDAY())
     await worker(payment)
-    expect(await state(request)).toEqual({ status: 'PAID', held: 20000 })
+    expect(await state(request)).toEqual({ status: 'PAID', held: 20000 - open })
+    expect((await depositInvoices(request)).map((row) => row.grossTotal)).toEqual([20000 - open])
+    expect(await openOn(orderId())).toBe(0)
+    // The worker again: nothing goes twice.
+    await worker(payment)
+    expect((await depositInvoices(request)).length).toBe(1)
   })
 
   const goodsInvoice = async (): Promise<string> =>
@@ -388,41 +402,250 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     expect(await openItem(none)).toBeUndefined()
   })
 
-  it('all the goods of an order are invoiced: more money than is open gets no invoice of its own and waits for a person', async () => {
-    const request = newId()
-    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 80000, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT')`, [request, A.tenant, A.companyA, A.brand, money.shipping.quality.serialSalesOrderId])
-    const payment = await pay(request, 80000, 'TRN-FIRST-0013', YESTERDAY())
-    await worker(payment)
-    expect(await depositInvoices(request)).toEqual([])
-    expect(await state(request)).toEqual({ status: 'PAID', held: 80000 })
-  })
-
-  it('goods that came back are not goods to invoice again: money read after their credit note gets no second invoice, it waits', async () => {
+  it('two parts of a deposit and room for one and a bit: that much goes onto the invoice, the rest waits; the same money is said on one invoice only', async () => {
     const { serialSalesOrderId } = money.shipping.quality
     const invoice = await goodsInvoice()
+    // A credit note for goods that came back, and money of today: 50.00 is left open.
     await stepUp(h, finance, secret)
     const note = (await as('POST', `/invoicing/invoices/${invoice}/credit-note`, { reason: 'RETURN', amount: 30000, amountBasis: 'GROSS', vatRatePct: '22' }, 201)).invoice
     await as('POST', `/invoicing/invoices/${note.id}/issue`, {})
     const open = (await openItem(invoice)).openAmount
     await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: open - 5000, currency: 'EUR', receivedOn: YESTERDAY(), externalRef: 'TRN-FIRST-0020', notTheSame: true, allocations: [{ invoiceId: invoice, amount: open - 5000 }] }, 201)
-    const request = await advance(serialSalesOrderId, 20000)
+    const request = await advance(serialSalesOrderId, 9000)
+    const [fits, waits] = [await pay(request, 4000, 'TRN-FIRST-0022', YESTERDAY()), await pay(request, 5000, 'TRN-FIRST-0023', YESTERDAY())]
+    const said = (id: string, grossTotal: number) => callerFor(h.database, systemContext(A.tenant, newId())).withClient(async (db) => (await paidBeforeOn(db, { id, companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', currency: 'EUR', grossTotal }, [serialSalesOrderId])).filter((row) => row.depositRequestId === request).map((row) => [row.paymentId, row.amount, row.takenOff]))
+    expect(await said(invoice, 102480)).toEqual([[fits, 4000, true], [waits, 1000, true], [waits, 4000, false]])
+    // A newer invoice of the same order: only what the older one does not take.
+    expect(await said(newId(), 200000)).toEqual([[waits, 4000, true]])
+    await worker(waits)
+    // More than is owed: no invoice of its own, it waits for a person.
+    expect(await depositInvoices(request)).toEqual([])
+    expect(await state(request)).toEqual({ status: 'PAID', held: 4000 })
+    expect(await openOn(serialSalesOrderId)).toBe(0)
+  })
+
+  it('goods that came back are not goods to invoice again: money read after their credit note gets no second invoice, it waits', async () => {
+    const request = await advance(money.shipping.quality.serialSalesOrderId, 20000)
     await worker(await pay(request, 20000, 'TRN-FIRST-0021', YESTERDAY()))
     expect(await depositInvoices(request)).toEqual([])
     expect(await state(request)).toEqual({ status: 'PAID', held: 20000 })
-    expect((await openItem(invoice)).openAmount).toBe(5000)
   })
 
-  it('two parts of a deposit and room for one: that one goes onto the invoice, the other waits; the same money is said on one invoice only', async () => {
-    const { serialSalesOrderId } = money.shipping.quality
-    const invoice = await goodsInvoice()
-    const request = await advance(serialSalesOrderId, 9000)
-    const [fits, waits] = [await pay(request, 4000, 'TRN-FIRST-0022', YESTERDAY()), await pay(request, 5000, 'TRN-FIRST-0023', YESTERDAY())]
-    const said = (id: string, grossTotal: number) => callerFor(h.database, systemContext(A.tenant, newId())).withClient(async (db) => (await paidBeforeOn(db, { id, companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', currency: 'EUR', grossTotal }, [serialSalesOrderId])).filter((row) => row.depositRequestId === request))
-    expect(await said(invoice, 102480)).toEqual([expect.objectContaining({ paymentId: fits, amount: 4000, takenOff: true }), expect.objectContaining({ paymentId: waits, amount: 5000, takenOff: false })])
-    // A newer invoice of the same order: only what the older one does not take.
-    expect(await said(newId(), 200000)).toEqual([expect.objectContaining({ paymentId: waits, amount: 5000, takenOff: true })])
-    await worker(waits)
-    expect(await state(request)).toEqual({ status: 'PAID', held: 5000 })
-    expect((await openItem(invoice)).openAmount).toBe(1000)
+  describe('the first part delivery is paid from the deposit as far as its invoice goes, the rest stays for the next one', () => {
+    const system = () => callerFor(h.database, systemContext(A.tenant, newId()))
+    let seq = 0
+    /** An issued invoice of the order for that sum (its goods are not looked at here). */
+    const invoiceOf = async (gross: number): Promise<string> => {
+      const made = (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: '2026-12-31' }, lines: [{ description: 'Made-up part delivery', quantity: '1', unitPrice: '100', vatRatePct: '22' }] }, 201)).invoice
+      const client = h.db.admin
+      await client.query(`SET session_replication_role = 'replica'`)
+      await client.query(`UPDATE "Invoice" SET status = 'ISSUED', number = $2, "issueDate" = '2026-11-13'::date + ($5 * interval '1 day'), "issuedAt" = now(), "partyId" = "buyerPartyId", "grossTotal" = $3, "salesOrderId" = $4 WHERE id = $1`, [made.id, `T-PART-${++seq}`, gross, orderId(), seq])
+      await client.query(`SET session_replication_role = 'origin'`)
+      return made.id as string
+    }
+    const issued = (invoiceId: string) => autoCarryHandler().handle({ eventId: newId(), type: 'invoice.issued', payload: { invoiceId } } as never, { caller: system(), attempt: 1 } as never)
+    const mail = (invoiceId: string) => system().withClient(async (db) => moneyOfMail(db, (await readInvoice(db, invoiceId))!))
+    const openOf = async (invoiceId: string) => (await openItem(invoiceId))?.openAmount ?? 0
+    const parts = (paymentId: string) => admin(`SELECT amount::int AS amount, ("invoiceId" IS NOT NULL) AS on_invoice FROM "PaymentAllocation" a WHERE "paymentId" = $1 AND "reversalOfId" IS NULL AND NOT EXISTS (SELECT 1 FROM "PaymentAllocation" r WHERE r."reversalOfId" = a.id) ORDER BY amount DESC`, [paymentId])
+
+    it('a deposit of 300.00, a first part of 200.00, a second of 500.00: nothing to pay on the first, 400.00 on the second', async () => {
+      const first = await invoiceOf(20000)
+      // What the order's other deposits still keep (their own invoices are not taken off yet).
+      const other = (await mail(first)).kept
+      const request = await advance(orderId(), 30000, 'NONE')
+      const payment = await pay(request, 30000, 'TRN-FIRST-0030', YESTERDAY())
+      // Before anything moved the mail says the same.
+      expect(await mail(first)).toEqual({ open: 20000, paid: 0, before: 20000, kept: other + 10000, keptIsOver: false, credited: 0 })
+      // The Italian paper says it too: its deposit stands on no invoice of its own.
+      expect((await system().withClient(async (db) => paidBeforeOf(db, (await readInvoice(db, first))!, []))).map((row) => [row.amountMinor, row.takenOff])).toEqual([[20000, true], [10000, false]])
+      // Two workers at once: it goes one time.
+      await Promise.allSettled([issued(first), issued(first)])
+      expect(await parts(payment)).toEqual([{ amount: 20000, on_invoice: true }, { amount: 10000, on_invoice: false }])
+      expect([await openOf(first), await state(request)]).toEqual([0, { status: 'PAID', held: 10000 }])
+      expect(await mail(first)).toEqual({ open: 0, paid: 20000, before: 0, kept: other + 10000, keptIsOver: false, credited: 0 })
+      const second = await invoiceOf(50000)
+      expect(await mail(second)).toEqual({ open: 50000, paid: 0, before: 10000, kept: other, keptIsOver: false, credited: 0 })
+      await issued(second)
+      expect([await openOf(second), await state(request)]).toEqual([40000, { status: 'PAID', held: 0 }])
+      expect(await mail(second)).toEqual({ open: 40000, paid: 10000, before: 0, kept: other, keptIsOver: false, credited: 0 })
+
+      // One step back, off the FIRST invoice: that money lies on the deposit again, and never goes onto that invoice by itself any more.
+      const [onFirst] = await admin(`SELECT id FROM "PaymentAllocation" WHERE "invoiceId" = $1 AND amount > 0`, [first])
+      await as('POST', `/payments/${payment}/allocations/${onFirst!.id}/reverse`, { note: 'Made-up: the wrong invoice' })
+      expect([await openOf(first), await openOf(second), await state(request), await openItem(request)]).toEqual([20000, 40000, { status: 'PAID', held: 20000 }, undefined])
+      expect(await mail(first)).toMatchObject({ before: 0, kept: other })
+      expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.backOnDeposit' AND after->>'depositRequestId' = $1`, [request]))[0]!.n).toBe(1)
+      await issued(first)
+      // Its order's next open invoice takes it.
+      expect([await openOf(first), await openOf(second), await state(request)]).toEqual([20000, 20000, { status: 'PAID', held: 0 }])
+      // A person who names the first one may.
+      const [onSecond] = await admin(`SELECT id FROM "PaymentAllocation" a WHERE "invoiceId" = $1 AND amount = 20000 AND NOT EXISTS (SELECT 1 FROM "PaymentAllocation" r WHERE r."reversalOfId" = a.id)`, [second])
+      await as('POST', `/payments/${payment}/allocations/${onSecond!.id}/reverse`, { note: 'Made-up: the first one was right' })
+      await as('POST', `/payments/deposit-requests/${request}/carry`, { invoiceId: first })
+      expect([await openOf(first), await openOf(second), await state(request)]).toEqual([0, 40000, { status: 'PAID', held: 0 }])
+      // The whole payment back: nothing of it stays anywhere.
+      await as('POST', `/payments/${payment}/take-back`, { reason: 'Made-up: typed for another customer' })
+      expect([await openOf(first), await openOf(second), await state(request), (await openItem(request)).openAmount]).toEqual([20000, 50000, { status: 'OPEN', held: 0 }, 30000])
+      expect(await parts(payment)).toEqual([])
+      expect((await admin(`SELECT status::text AS status FROM "Payment" WHERE id = $1`, [payment]))[0]!.status).toBe('VOIDED')
+    })
+
+    it('taken back while a part of it is on the invoice and the rest on the deposit', async () => {
+      const request = await advance(orderId(), 80000, 'NONE')
+      const before = await openOn(orderId())
+      expect(before).toBeLessThan(80000)
+      const payment = await pay(request, 80000, 'TRN-FIRST-0031', YESTERDAY())
+      await autoCarryHandler().handle({ eventId: newId(), type: 'payment.deposit_paid', payload: { depositRequestId: request, orderId: orderId() } } as never, { caller: system(), attempt: 1 } as never)
+      expect([await openOn(orderId()), await state(request)]).toEqual([0, { status: 'PAID', held: 80000 - before }])
+      await as('POST', `/payments/${payment}/take-back`, { reason: 'Made-up: typed for another customer' })
+      expect([await openOn(orderId()), await state(request)]).toEqual([before, { status: 'OPEN', held: 0 }])
+    })
+
+    it('undone on the order: all of the deposit\'s money comes back, also what moved onto the invoice; money of another payment stays', async () => {
+      const request = await advance(orderId(), 80000, 'NONE')
+      const before = await openOn(orderId())
+      const [wrong, right] = [await pay(request, 60000, 'TRN-FIRST-0035', YESTERDAY()), await pay(request, 20000, 'TRN-FIRST-0036', YESTERDAY())]
+      await autoCarryHandler().handle({ eventId: newId(), type: 'payment.deposit_paid', payload: { depositRequestId: request, orderId: orderId() } } as never, { caller: system(), attempt: 1 } as never)
+      expect([await openOn(orderId()), await state(request)]).toEqual([0, { status: 'PAID', held: 80000 - before }])
+      // The plan names each payment once, with all of it.
+      const listed = async () => ((await as('GET', `/sales/orders/${orderId()}/schedule`)).requests as Json[]).find((row) => row.id === request)!.payments.map((row: Json) => [row.paymentId, row.amount, row.undo.may])
+      expect(await listed()).toEqual([[wrong, 60000, true], [right, 20000, true]])
+      const undone = (await as('POST', `/payments/${wrong}/undo`, { depositRequestId: request, reason: 'Made-up: money of another customer' })).undone
+      expect(undone.voided).toBe(true)
+      expect(await parts(wrong)).toEqual([])
+      const rest = (await parts(right)).reduce((sum: number, row: Json) => sum + row.amount, 0)
+      expect([rest, (await state(request))!.status, await listed()]).toEqual([20000, 'OPEN', [[right, 20000, true]]])
+      expect((await openItem(request)).openAmount).toBe(60000)
+      await as('POST', `/payments/${right}/undo`, { depositRequestId: request, reason: 'Made-up: that one too' })
+      expect([await openOn(orderId()), await state(request)]).toEqual([before, { status: 'OPEN', held: 0 }])
+    })
+
+    it('a half that comes after the invoice goes onto it too, and the deposit asks for its other half', async () => {
+      const request = await advance(orderId(), 30000, 'NONE')
+      const before = await openOn(orderId())
+      const payment = await pay(request, 12000, 'TRN-FIRST-0032', YESTERDAY())
+      const [event] = await admin(`SELECT id, payload FROM "OutboxEvent" WHERE type = 'payment.allocated' AND payload->>'paymentId' = $1`, [payment])
+      await autoCarryHandler().handle({ eventId: event!.id, type: 'payment.allocated', payload: event!.payload } as never, { caller: system(), attempt: 1 } as never)
+      expect([await openOn(orderId()), await state(request), (await openItem(request)).openAmount]).toEqual([before - 12000, { status: 'OPEN', held: 0 }, 18000])
+    })
+  })
+
+  describe('when all goods of an order are invoiced', () => {
+    const system = () => callerFor(h.database, systemContext(A.tenant, newId()))
+    const event = (type: string, payload: Json) => autoCarryHandler().handle({ eventId: newId(), type, payload } as never, { caller: system(), attempt: 1 } as never)
+    const force = async (sql: string, values: unknown[]) => {
+      await h.db.admin.query(`SET session_replication_role = 'replica'`)
+      try {
+        await h.db.admin.query(sql, values)
+      } finally {
+        await h.db.admin.query(`SET session_replication_role = 'origin'`)
+      }
+    }
+    /** A copy of a row with other values. */
+    const copy = (table: string, from: string, over: Json) => force(`INSERT INTO "${table}" SELECT (jsonb_populate_record(NULL::"${table}", to_jsonb(t) || $2::jsonb)).* FROM "${table}" t WHERE id = $1`, [from, JSON.stringify(over)])
+    interface Line { id: string; quantity: number; net: number; kind?: 'FEE'; closedShort?: number }
+    let seq = 0
+    const orderOf = async (lines: Line[]): Promise<string> => {
+      const { serialSalesOrderId, serialSalesOrderLineId } = money.shipping.quality
+      const id = newId()
+      const net = lines.reduce((sum, line) => sum + line.net, 0)
+      await copy('SalesOrder', serialSalesOrderId, { id, number: `SO-ALL-${++seq}`, customerSeq: 9000 + seq, netAmount: net, vatAmount: net * 0.22, grossAmount: net * 1.22 })
+      for (const [index, line] of lines.entries()) await copy('SalesOrderLine', serialSalesOrderLineId, { id: line.id, orderId: id, seq: index + 1, ...(line.kind ? { kind: line.kind, feeKind: 'DEVELOPMENT' } : { kind: 'SIZE_GRID' }), quantity: line.quantity, closedShortQuantity: line.closedShort ?? null, netAmount: line.net, vatAmount: line.net * 0.22 })
+      return id
+    }
+    /** An issued invoice of these pieces. */
+    const billed = async (order: string, lines: { of: string; quantity: number; net: number; kind?: 'SERVICE' }[]): Promise<string> => {
+      const made = (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: '2026-12-31' }, lines: lines.map((line, index) => ({ description: `Made-up line ${index + 1}`, quantity: String(line.quantity), unitPrice: (line.net / line.quantity / 100).toFixed(2), vatRatePct: '22' })) }, 201)).invoice
+      for (const [index, line] of lines.entries()) await force(`UPDATE "InvoiceLine" SET "salesOrderLineId" = $3, kind = $4::"InvoiceLineKind" WHERE "invoiceId" = $1 AND seq = $2`, [made.id, index + 1, line.of, line.kind ?? 'GOODS'])
+      await force(`UPDATE "Invoice" SET status = 'ISSUED', number = $2, "issueDate" = '2026-11-13', "issuedAt" = now(), "partyId" = "buyerPartyId", "salesOrderId" = $3 WHERE id = $1`, [made.id, `T-ALL-${++seq}`, order])
+      return made.id as string
+    }
+    const askedFor = async (order: string) => (await as('GET', `/payments/open-items?companyId=${A.companyA}&partyId=${A.brand}`)).items.filter((item: Json) => item.orderId === order).map((item: Json) => [item.target, item.openAmount])
+
+    it('a fee on the same invoice is a part of the order: the deposit stops asking', async () => {
+      const [jackets, fee] = [newId(), newId()]
+      const order = await orderOf([{ id: jackets, quantity: 10, net: 100_000 }, { id: fee, quantity: 1, net: 20_000, kind: 'FEE' }])
+      const request = await advance(order, 30000)
+      const goods = await billed(order, [{ of: jackets, quantity: 10, net: 100_000 }])
+      await event('invoice.issued', { invoiceId: goods })
+      // The fee is still to come: the deposit is asked for.
+      expect((await state(request))!.status).toBe('OPEN')
+      const last = await billed(order, [{ of: fee, quantity: 1, net: 20_000, kind: 'SERVICE' }])
+      await event('invoice.issued', { invoiceId: last })
+      expect(await state(request)).toEqual({ status: 'WAIVED', held: 0 })
+      expect(await askedFor(order)).toEqual([['INVOICE', 122_000], ['INVOICE', 24_400]])
+    })
+
+    it('pieces that will never be made are not waited for: no invoice of a deposit for them', async () => {
+      const line = newId()
+      const order = await orderOf([{ id: line, quantity: 10, net: 100_000, closedShort: 3 }])
+      const [asked, late] = [await advance(order, 30000), await advance(order, 20000)]
+      const invoice = await billed(order, [{ of: line, quantity: 7, net: 70_000 }])
+      // The invoice is paid whole, and money for a deposit is read after it.
+      await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 85_400, currency: 'EUR', receivedOn: YESTERDAY(), externalRef: 'TRN-FIRST-0040', notTheSame: true, allocations: [{ invoiceId: invoice, amount: 85_400 }] }, 201)
+      await worker(await pay(late, 20000, 'TRN-FIRST-0041', YESTERDAY()))
+      expect(await depositInvoices(late)).toEqual([])
+      expect(await state(late)).toEqual({ status: 'PAID', held: 20000 })
+      await event('invoice.issued', { invoiceId: invoice })
+      expect(await state(asked)).toEqual({ status: 'WAIVED', held: 0 })
+      expect(await askedFor(order)).toEqual([])
+    })
+
+    it('half a deposit without an invoice of its own goes onto the last invoice whatever the switch says', async () => {
+      const line = newId()
+      const order = await orderOf([{ id: line, quantity: 10, net: 100_000 }])
+      const request = await advance(order, 30000, 'NONE')
+      await pay(request, 10000, 'TRN-FIRST-0042', YESTERDAY())
+      // An "off" that nobody chose (a row from before the deposits went by themselves) counts for nothing; a person's word does.
+      const settings = async () => wall('owner', 'GET', `/receivables/collections/settings?companyId=${A.companyA}`)
+      await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = false WHERE "tenantId" = $1`, [A.tenant])
+      expect((await settings()).depositAutoCarryOn).toBe(true)
+      await wall('owner', 'PUT', '/receivables/collections/settings', { companyId: A.companyA, depositAutoCarryOn: false })
+      expect((await settings()).depositAutoCarryOn).toBe(false)
+      try {
+        const first = await billed(order, [{ of: line, quantity: 4, net: 40_000 }])
+        await event('invoice.issued', { invoiceId: first })
+        expect(await state(request)).toEqual({ status: 'OPEN', held: 10000 })
+        const last = await billed(order, [{ of: line, quantity: 6, net: 60_000 }])
+        await event('invoice.issued', { invoiceId: last })
+        expect(await state(request)).toEqual({ status: 'WAIVED', held: 0 })
+        // 1,220.00 in all, 100.00 paid: nothing is asked twice.
+        expect((await askedFor(order)).reduce((sum: number, [, open]: [string, number]) => sum + open, 0)).toBe(112_000)
+      } finally {
+        await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1`, [A.tenant])
+      }
+    })
+
+    it('"pay before shipping" holds until the goods are gone, or until the invoice is paid', async () => {
+      const step = async (order: string): Promise<string> => {
+        const [milestone] = await admin(`INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "partyId", "orderId", seq, kind, amount, status) VALUES ($1, $2, $3, $4, $5, 1, 'BEFORE_SHIPPING', 122000, 'OPEN') RETURNING id`, [newId(), A.tenant, A.companyA, A.brand, order])
+        return milestone!.id as string
+      }
+      const statusOf = async (id: string) => (await admin(`SELECT status::text AS status FROM "SalesOrderMilestone" WHERE id = $1`, [id]))[0]!.status
+      const [sent, paid] = [newId(), newId()]
+      const [toSend, toPay] = [await orderOf([{ id: sent, quantity: 10, net: 100_000 }]), await orderOf([{ id: paid, quantity: 10, net: 100_000 }])]
+      const [held, open] = [await step(toSend), await step(toPay)]
+      const [first, second] = [await billed(toSend, [{ of: sent, quantity: 10, net: 100_000 }]), await billed(toPay, [{ of: paid, quantity: 10, net: 100_000 }])]
+      for (const invoiceId of [first, second]) await event('invoice.issued', { invoiceId })
+      expect([await statusOf(held), await statusOf(open)]).toEqual(['OPEN', 'OPEN'])
+      // One the tax office refused is not paid: it holds as well.
+      const refused = newId()
+      const toRepair = await orderOf([{ id: refused, quantity: 10, net: 100_000 }])
+      const still = await step(toRepair)
+      const third = await billed(toRepair, [{ of: refused, quantity: 10, net: 100_000 }])
+      await force(`UPDATE "Invoice" SET status = 'REJECTED' WHERE id = $1`, [third])
+      await event('invoice.issued', { invoiceId: third })
+      expect(await statusOf(still)).toBe('OPEN')
+      // One is paid; the other one's goods leave.
+      const { payment } = await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 122_000, currency: 'EUR', receivedOn: YESTERDAY(), externalRef: 'TRN-FIRST-0043', notTheSame: true, allocations: [{ invoiceId: second, amount: 122_000 }] }, 201)
+      await event('payment.allocated', { paymentId: payment.id, target: 'INVOICE', targetId: second })
+      expect([await statusOf(held), await statusOf(open)]).toEqual(['OPEN', 'WAIVED'])
+      const [left] = await admin(`SELECT s.id, l.id AS line FROM "Shipment" s JOIN "ShipmentLine" l ON l."shipmentId" = s.id WHERE s."tenantId" = $1 AND s.status = 'SHIPPED' LIMIT 1`, [A.tenant])
+      const shipment = newId()
+      await copy('Shipment', left!.id, { id: shipment, number: `SH-ALL-${++seq}`, salesOrderId: toSend })
+      await copy('ShipmentLine', left!.line, { id: newId(), shipmentId: shipment, salesOrderLineId: sent, quantity: 10 })
+      await event('shipment.status_changed', { shipmentId: shipment, to: 'SHIPPED' })
+      expect(await statusOf(held)).toBe('WAIVED')
+    })
   })
 })

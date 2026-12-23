@@ -70,7 +70,9 @@
     "inside_other": "pezzi all'interno",
     "whole": "Apri tutta la spedizione",
     "alsoIn": "Anche un'altra azienda ha un collo con questo codice:",
-    "byScan": "L'ha segnato la scansione."
+    "byScan": "Segnato ora.",
+    "picture": "Immagine dell'ordine",
+    "last": "È l'ultimo collo della spedizione."
   },
   "notFound": {
     "title": "Non trovato",

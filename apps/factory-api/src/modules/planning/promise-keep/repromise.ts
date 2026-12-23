@@ -31,7 +31,7 @@ import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { followInCommand } from '../../../platform/threads/followers'
 import { changePromiseInCommand } from '../../sales/orders/moves'
 import { lockOrder } from '../../sales/orders/store'
-import { certificatesOn } from '../promise/certificates'
+import { certificatesOn, unitOfLine } from '../promise/certificates'
 import { orderLinePromise } from '../promise/order-lines'
 import { whereOf } from '../promise/read'
 import { mayPromiseAt, promiseSite, readPromiseRows } from '../promise/store'
@@ -42,6 +42,7 @@ import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { askCustomerInCommand, customerAnswersOf, withdrawOlderInCommand, type CustomerAnswerView } from './brand-answer'
 // B-PR-27b: the re-promise an accepted customer ask proposes.
 import { repromiseAsksOf, REPROMISE_SKIP_WORDS } from '@nexus/factory-domain/production-brand/accept'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import {
   customerOf,
   keepLineFor,
@@ -105,7 +106,7 @@ async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, as
   const { where } = await whereOf(db, site, now, countryOf(line.order.shipTo))
   const shipped = await shippedOfLines(db, [line.id])
   const sizes = sizesOfLine(line)
-  const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? ''
+  const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
   const refused: { path: string; message: string }[] = []
   for (const day of [...new Set(asks.map((ask) => ask.date))].sort()) {
     const onDay = asks.flatMap((ask, index) =>
@@ -115,7 +116,7 @@ async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, as
           ? sizes.filter((entry) => entry.size !== null && max0(entry.ordered - shipped(line.id, entry.size)) > 0).map((entry) => ({ index, size: entry.size! }))
           : [{ index, size: sizeOf(ask.size) }],
     )
-    const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((entry) => ({ key: entry.size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: entry.size })), market: where.market, destination: where.destination, day, now })
+    const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((entry) => ({ key: entry.size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: entry.size, ...unitOfLine(line) })), market: where.market, destination: where.destination, day, now })
     for (const entry of onDay) {
       const answer = answers.get(entry.size)
       if (answer?.state === 'MISSING') refused.push({ path: path(entry.index), message: answer.words })

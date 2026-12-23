@@ -37,7 +37,7 @@ export const MAX_BASKETS_PER_ACT = 50
 export const MOVE_NOTE_MAX = 500
 
 /** Why a basket stays where it is, as a code (the API says it in words: STAY_WORDS). */
-export const STAY_CODES = ['NOT_ON_ROUTE', 'ALREADY_THERE', 'NOT_LATER', 'NOT_EARLIER', 'PACK_FIRST', 'NOT_A_BASKET', 'HELD', 'RELEASED'] as const
+export const STAY_CODES = ['NOT_ON_ROUTE', 'ALREADY_THERE', 'NOT_LATER', 'NOT_EARLIER', 'PACK_FIRST', 'NOT_A_BASKET', 'HELD', 'RELEASED', 'COUNT_WAITS'] as const
 export type StayCode = (typeof STAY_CODES)[number]
 
 /** The words a phone shows for a basket that stays (the codes; `{code}` is the basket's, `{step}` the step's name). */
@@ -50,6 +50,7 @@ export const STAY_WORDS: Readonly<Record<StayCode, string>> = Object.freeze({
   NOT_A_BASKET: 'Not a basket of this site.',
   HELD: '{code} is on hold: ask your team leader.',
   RELEASED: '{code} is released: its garments passed their final check. Take the release back first, then move it back.',
+  COUNT_WAITS: '{code} stays: a new count waits for the team leader.',
 })
 
 export const stayWords = (code: StayCode, basketCode: string): string => STAY_WORDS[code].replace('{code}', basketCode)
@@ -68,6 +69,13 @@ export function packFirstCheck(basketCodes: readonly string[]): CheckResult {
   const words = basketCodes.map((code) => stayWords('PACK_FIRST', code)).join(' ')
   return { code: PACK_FIRST_CODE, words, said: { en: words, it: basketCodes.map((code) => `${code}: prima va imballato. Imballato al reparto Imballaggio, è pronto da spedire.`).join(' ') }, overridable: true }
 }
+
+/**
+ * A basket that came back with something bad in it waits where it is until its new count is answered (scans/rules CAME_BACK_REASON): moved on by hand it
+ * would arrive with the old count. The team leader answers the count; or moves it all the same, with a reason.
+ */
+export const COUNT_WAITS_CODE = 'COUNT_WAITS'
+export const countWaitsCheck = (basketCodes: readonly string[]): CheckResult => ({ code: COUNT_WAITS_CODE, words: basketCodes.map((code) => stayWords('COUNT_WAITS', code)).join(' '), overridable: true })
 
 /**
  * C41 — the quality inspector's "Not good: send back to ‹step›" (P floor.js:69 the quality card at the quality department, P fplus.js:126,

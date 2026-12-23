@@ -67,7 +67,7 @@ export function askDefaultOf(preview: { readonly amountChanges?: boolean; readon
  * address on file); not asked, or the ask could not be sent (its own banner says so): the save alone. Never an amendment number,
  * never an amount.
  */
-export function savedNotice(followed: Followed, asked: 'email' | 'portal' | 'link' | null, customer = ''): Phrase {
+export function savedNotice(followed: Followed, asked: 'email' | 'portal' | 'link' | 'afterYes' | null, customer = ''): Phrase {
   const numbers = (entries: readonly { readonly number: string | null }[]) => entries.map((entry) => entry.number ?? 'WO-…').join(', ')
   const changed = numbers(followed.applied)
   const waits = numbers(followed.waiting)
@@ -75,7 +75,7 @@ export function savedNotice(followed: Followed, asked: 'email' | 'portal' | 'lin
   const params = { ...(changed ? { changed } : {}), ...(waits ? { waits } : {}) }
   if (asked === null) return phrase(`save.done.${which}`, params)
   // gh-s1-ask-links: `link` (no e-mail went) is asked in the portal — the notice shows the link once beside these words.
-  return phrase(`changesTab.saved.${which}${asked === 'email' ? 'Email' : 'Portal'}`, { ...params, customer })
+  return phrase(`changesTab.saved.${which}${asked === 'email' ? 'Email' : asked === 'afterYes' ? 'AfterYes' : 'Portal'}`, { ...params, customer })
 }
 
 /** A change fee as typed (price readers, a priced change): empty, or 0 and more with at most 2 decimals (0 allowed: B-OL-016). */

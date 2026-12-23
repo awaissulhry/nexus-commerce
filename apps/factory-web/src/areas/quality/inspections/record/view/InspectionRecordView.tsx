@@ -1,5 +1,6 @@
 'use client'
 
+import { basketNameOf } from '../../../../../lib/production/basket-name'
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { ExternalLink, FileText, PenLine, Undo2 } from 'lucide-react'
@@ -366,6 +367,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
       />
       <PlanModal
         open={dialog?.kind === 'plan'}
+        byBasket={(inspection.baskets?.length ?? 0) > 0}
         draft={model.planDraft ?? { lotSize: '', sampleSize: '', inspectionLevel: '', aqlMajor: '', aqlMinor: '', acceptMajor: '', acceptMinor: '' }}
         busy={model.busy}
         problem={dialog?.kind === 'plan' ? model.dialogProblem : null}
@@ -427,6 +429,7 @@ function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model:
               ...(inspection.planVersion ? [{ label: td('plan.label'), value: td('plan.version', { code: inspection.planVersion.code, number: inspection.planVersion.number }) }] : []),
               ...(inspection.codeLetter ? [{ label: td('plan.letter'), value: inspection.codeLetter }] : []),
               { label: t('plan.lot'), value: inspection.plan.lotSize },
+              ...(inspection.baskets?.length ? [{ label: t('plan.baskets'), value: inspection.baskets.map((basket) => `${basket.code ? basketNameOf(basket.code) : '–'} (${basket.garments})`).join(', ') }] : []),
               { label: t('plan.sample'), value: inspection.plan.hundredPercent ? t('plan.hundred', { count: inspection.plan.sampleSize }) : inspection.plan.sampleSize },
               { label: t('plan.level'), value: inspection.plan.inspectionLevel },
               { label: t('plan.aqlMajor'), value: t('plan.aqlAccept', { aql: inspection.plan.aqlMajor, accept: inspection.plan.acceptMajor }) },

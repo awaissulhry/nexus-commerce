@@ -1,5 +1,5 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import { movedIntoAt } from '@nexus/factory-domain/production/baskets/place'
+import { movedIntoAt, standingForStart } from '@nexus/factory-domain/production/baskets/place'
 import { guardFindings, type GuardFinding } from '@nexus/factory-domain/production/guards/rules'
 import type { Counts, ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { basketInCommand } from '../baskets/second-done'
@@ -51,13 +51,16 @@ export async function correctionGuards(
   const basket = await basketInCommand(db, input.bundle.id, input.operations, input.standing)
   const operation = basket.route.find((entry) => entry.id === input.target.workOrderOperationId) ?? input.operations.find((entry) => entry.id === input.target.workOrderOperationId)
   if (!operation) return { checks: [], flagged: [], cap: input.bundle.quantity }
+  // Steps after this one that the basket goes through again took what the old count passed: they count anew, so they hold nothing.
+  const again = standingForStart(basket.route, input.standing, input.bundle.id, basket.moves)
+  const standing = new Map([...input.standing].filter(([key, scan]) => again.has(key) || (basket.route.find((entry) => entry.id === scan.workOrderOperationId)?.seq ?? 0) <= operation.seq))
   const result = guardFindings({
     operations: basket.route,
     operation,
     bundleId: input.bundle.id,
     bundle: { code: input.bundle.code, quantity: input.bundle.quantity },
     workOrder: input.workOrder,
-    standing: input.standing,
+    standing,
     counts: input.counts,
     settings: await guardSettingsFor(db, input.siteId),
     lines: NO_LINES,

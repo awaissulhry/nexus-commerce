@@ -1,4 +1,5 @@
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
+import type { PersonMeasures } from '@nexus/factory-domain/compliance/labels/person'
 import type { Identification, RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { hundredthsOf, mmText } from '@nexus/factory-domain/compliance/labels/rules'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -26,13 +27,16 @@ import { serverClock } from '../../../core/time'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { readPrinter } from '../../../platform/print/printers'
-import { certificateGateFor } from '../../compliance/certificates/gate'
+import type { GateAnswer } from '../../compliance/certificates/gate'
+import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
+import { personsOnLabels } from '../../compliance/labels/cell'
 import { garmentLabelFor } from '../../compliance/labels/preview'
 import { classLabelHoldFor } from '../../compliance/type-changes/reviews'
 import { scanProgressOf } from '../scans/progress'
 import { readOperations, readWorkOrderBundles, readWorkOrderScans } from '../scans/store'
 import { labelledPerCell, readLabelLog, type LabelLogEntry } from './label-log'
 import { reachesWorkOrder, type WorkOrderReach } from '../work-orders/scope' // B-PR-05
+import { byBasket, GONE, partsOf } from './parts'
 import { buyerLanguages, liveSerialsPerCell, readCells, readHeader, readLabelPrinters, readStyle, readTemplateSize, type CellRow, type LabelHeader, type LabelPrinterRow, type Reader, type SerialRow, type StyleFacts } from './store'
 
 /**
@@ -134,6 +138,8 @@ export interface CellFacts extends LabelCell {
   readonly colourwayName: string
   /** B-W2b-275: null for a SAMPLE cell without an order line. */
   readonly partyId: string | null
+  readonly madeToMeasure: boolean
+  readonly measurementProfileId: string | null
   /** Labels printed again (reprints), from the label log. */
   readonly reprinted: number
   /** The labels printed here (a SERIAL style: its live serials), as the log says; `labelled`: the garments that have one, also from elsewhere. */
@@ -183,6 +189,8 @@ export async function labelFacts(db: Reader, header: LabelHeader): Promise<Label
       size: row.size,
       quantity: row.quantity,
       partyId: row.partyId,
+      madeToMeasure: row.madeToMeasure,
+      measurementProfileId: row.measurementProfileId,
       finished,
       labelled,
       reprinted: printed.get(row.id)?.reprinted ?? 0,
@@ -239,16 +247,17 @@ export const probeIdentification = (header: Pick<LabelHeader, 'number'>, tenantI
 export const noLabelWords = (number: string): string => `Work order ${number} was started without a garment label: its labels print once its product has one.`
 
 /** The real garment label of a cell on the day, the certificate gate included (B-W1-19's garmentLabelFor; no permission checked there). */
-export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'partyId'>, identification: Identification, date: BusinessDate, languages: ReadonlyMap<string, string>): Promise<RenderedLabel> {
+export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'partyId' | 'madeToMeasure' | 'measurementProfileId'>, identification: Identification, date: BusinessDate, forWhom: ForWhom): Promise<RenderedLabel> {
   // owr-ov-b2 (BLOCKS B10): a work order released without a label template (passed with a reason) prints no garment label, in words.
   if (!header.labelTemplateId) throw new InvalidStateError(noLabelWords(header.number))
-  const language = cell.partyId === null ? undefined : languages.get(cell.partyId)
+  const language = cell.partyId === null ? undefined : forWhom.languages.get(cell.partyId)
   return garmentLabelFor(db, {
     labelTemplateId: header.labelTemplateId,
     styleId: header.styleId,
     styleRevisionId: header.styleRevisionId,
     colourwayId: cell.colourwayId,
     size: cell.size,
+    ...(cell.madeToMeasure ? { person: cell.measurementProfileId === null ? [] : (forWhom.persons.get(cell.measurementProfileId) ?? []), covered: forWhom.certificates.get(garmentKey(cell)) } : {}),
     identification,
     manufactured: header.releasedAt ? { date: businessDate(header.releasedAt), recordType: 'WorkOrder', recordId: header.id, reference: header.number } : null,
     date,
@@ -256,22 +265,42 @@ export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<Cel
   })
 }
 
-/** The cells' buyers' languages (partyId → language): the office reads them, the floor through the tenant's system context. */
-export async function languagesOf(caller: CommandCaller, cells: readonly Pick<CellRow, 'partyId'>[]): Promise<Map<string, string>> {
+/** A garment made to measure, as the certificate is asked about it. */
+const garmentKey = (cell: Pick<CellRow, 'colourwayId' | 'size' | 'measurementProfileId'>): string => [cell.colourwayId, cell.size, cell.measurementProfileId ?? ''].join('|')
+
+/** Who the garments are for, as their labels need it. */
+export interface ForWhom {
+  /** The buyers' languages (partyId → language). */
+  readonly languages: ReadonlyMap<string, string>
+  /** The measures of the garments made to one person (measurementProfileId → its revisions); of a garment in a size: none. */
+  readonly persons: ReadonlyMap<string, readonly PersonMeasures[]>
+  /** What the certificate says today of the garments that name a record of measures (by garmentKey): it compares them, and the floor's own role may not read them. */
+  readonly certificates: ReadonlyMap<string, GateAnswer>
+  /** Of the baskets of these sizes: how many of their garments left already (no label goes on them any more). */
+  readonly gone: ReadonlyMap<string, number>
+}
+
+/** For whom these cells are made: the office reads it, the floor through the tenant's system context. */
+export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader, 'styleId'>, cells: readonly Pick<CellRow, 'id' | 'partyId' | 'colourwayId' | 'size' | 'madeToMeasure' | 'measurementProfileId'>[]): Promise<ForWhom> {
   const context = workerOf(caller)
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
-  return reader.withClient((client) => buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))))
+  return reader.withClient(async (client) => ({
+    languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
+    persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
+    certificates: await certificatesOfCells(client, new Map(cells.flatMap((cell) => (cell.measurementProfileId === null ? [] : [[garmentKey(cell), { ...cell, styleId: header.styleId }] as const]))), printDay(serverClock.now())),
+    gone: byBasket([...(await partsOf(client, cells.map((cell) => cell.id), GONE)).values()].flat()),
+  }))
 }
 
 /**
  * Why the label of this cell could not print now, rendered exactly as the print renders it: a size without body measures, a language of the
  * buyer, words that do not fit. Asked BEFORE anybody signs, so that no press ends in a refusal the screen never spoke of. null: it prints.
  */
-export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, languages?: ReadonlyMap<string, string>): Promise<LabelRefusal | null> {
+export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, forWhom?: ForWhom): Promise<LabelRefusal | null> {
   const cell = (await caller.withClient((client) => readCells(client, header.id))).find((row) => row.id === cellId)
   if (!cell) return null
-  if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell))
-  const needed = languages ?? (await languagesOf(caller, [cell]))
+  const needed = forWhom ?? (await forWhomOf(caller, header, [cell]))
+  if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell, needed))
   const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, tenantOf(caller))
   const label = await caller.withClient((client) => renderCell(client, header, cell, identification, printDay(serverClock.now()), needed))
   return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, label)
@@ -282,8 +311,8 @@ const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
  * An order without a label asks the certificate itself: a change to the approved type that waits for its answer holds the garment, with or
  * without a label (the label's own gate says the same, compliance/labels/preview). A certificate that covers nothing is the release's to say.
  */
-async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow): Promise<LabelRefusal | null> {
-  const answer = await certificateGateFor(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size }, printDay(serverClock.now()))
+async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow, forWhom: ForWhom): Promise<LabelRefusal | null> {
+  const answer = forWhom.certificates.get(garmentKey(cell)) ?? (await certificateOfCell(db, { ...cell, styleId: header.styleId }, printDay(serverClock.now())))
   const words = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(db, header.styleRevisionId, answer.certificate.id) : null
   return words ? { code: 'CERTIFICATE', message: words, fix: 'Tell quality: the change to the approved type waits for its answer.', cellId: cell.id } : null
 }

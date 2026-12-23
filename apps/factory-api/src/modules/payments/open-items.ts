@@ -10,7 +10,7 @@ import type { CommandCaller } from '../../core/command'
 import { paymentTermsOf } from '../invoicing/facts'
 import { balancesOf, unplacedPayments } from './credit-balance'
 import { serverClock } from '../../core/time'
-import { depositsToCarry } from './deposit-carry'
+import { depositsToCarry } from './deposit-money'
 import { noDepositInvoiceNow, orderVatOf } from '../invoicing/order-vat/facts'
 import { goodsLeftAt, orderInvoicesOpen } from './deposit-waiting'
 import { refundedOf } from './refunds'
@@ -76,8 +76,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
     const noneNow = requests.some((request) => request.fiscalDocument === 'TD02') && (await noDepositInvoiceNow(client, query, now))
     for (const request of requests) {
       if (request.fiscalDocument !== 'TD02' || !request.orderId || goods.has(request.id)) continue
-      const open = openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0)
-      const onto = (await orderInvoicesOpen(client, { companyId: query.companyId, partyId: query.partyId, orderId: request.orderId })).find((invoice) => invoice.currency === request.currency && invoice.open >= open)
+      const onto = (await orderInvoicesOpen(client, { companyId: query.companyId, partyId: query.partyId, orderId: request.orderId })).find((invoice) => invoice.currency === request.currency && invoice.open > 0)
       goods.set(request.id, { goodsLeftOn: (await goodsLeftAt(client, request.orderId))?.on ?? null, goodsInvoice: onto?.number ?? null, ownInvoice: noneNow ? 'NOT_NEEDED' : (await orderVatOf(client, request.orderId, now))?.words ? 'VAT_FIRST' : 'BY_ITSELF' })
     }
     const carriedRows = invoiceIds.length === 0 ? [] : await client.paymentAllocation.findMany({ where: { invoiceId: { in: invoiceIds }, carriedFromId: { not: null } }, select: { id: true, invoiceId: true, amount: true } })

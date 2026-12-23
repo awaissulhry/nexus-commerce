@@ -39,6 +39,7 @@ import type { EmailRuntime } from '../service'
 import { endSenders, leadSenders, mailboxOf, makeSenders, markSenders, senderStateOf, statusOf, writeSettings, type Mailbox, type MailboxSettings } from './account'
 import type { MailboxView } from './contract'
 import { endWaiting, letWaitingGo, queueView, recordStop } from './queue'
+import { canLook, returnedOn, returnedView, turnReturned } from './returned'
 import { saidOf } from './said'
 
 /**
@@ -52,6 +53,7 @@ import { saidOf } from './said'
  *   disconnect   the key is deleted for good, mails stop, and what still waited did not go.
  *   day's limit  how many people the mailbox writes to in 24 hours at most: careful at first, raised by a person up to what the mail
  *                service itself lets go.
+ *   came back    "look for mails that came back" (returned.ts): chosen at connect, turned on (a fresh code) and off here.
  *
  * Who may: integrations.manage over every active company, since the mailbox sends for all of them (the same people who pause any
  * other connection of the whole factory); connect and disconnect with a fresh code (the routes). The key is in no answer, log,
@@ -102,6 +104,7 @@ async function viewIn(client: Db, runtime: Pick<EmailRuntime, 'mailboxMode'>, ac
   const base = { status, canManage, mode: runtime.mailboxMode, otherSender: other > 0 }
   if (!mailbox || status === 'NOT_CONNECTED') return { ...base, mailbox: null, queue: null }
   const { settings } = mailbox
+  const returned = await returnedView(client, mailbox, now)
   const [queue, last] = await Promise.all([queueView(client, mailbox, now), client.emailOutbound.findFirst({ where: { identity: { accountId: mailbox.id }, sentAt: { not: null } }, orderBy: { sentAt: 'desc' }, select: { sentAt: true } })])
   return {
     ...base,
@@ -117,6 +120,7 @@ async function viewIn(client: Db, runtime: Pick<EmailRuntime, 'mailboxMode'>, ac
       testedAt: settings.testedAt,
       lastSentAt: last?.sentAt ? toUtcIso(last.sentAt) : null,
       problem: isSignInProblem(settings.problem) ? { code: settings.problem!, since: settings.problemAt ?? settings.connectedAt! } : settings.silence ? { code: settings.silence.problem, since: settings.silence.since } : settings.notTaken?.saidAt ? { code: 'MAIL_REFUSED', since: settings.notTaken.since } : null,
+      returned,
     },
     queue: {
       used: queue.used,
@@ -137,6 +141,8 @@ export interface ConnectBody {
   readonly was?: string | null | undefined
   readonly host?: string | undefined
   readonly port?: number | undefined
+  /** "Look for mails that came back" (absent: as it was for this mailbox; another one: no). */
+  readonly returned?: boolean | undefined
 }
 
 export interface TriedMailbox {
@@ -200,7 +206,7 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'linksSaidAt' | 'silence' | 'slowUntil' | 'notTaken'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null, silence: null, slowUntil: null, notTaken: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'linksSaidAt' | 'silence' | 'slowUntil' | 'notTaken' | 'returned'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, linksSaidAt: null, silence: null, slowUntil: null, notTaken: null, returned: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -245,6 +251,9 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
     if (!current || current.id !== accountId || current.status !== 'ACTIVE' || !seen(current)) throw mailRefused('CHANGED')
     const stored = await storeSecret(tools, secrets, { purpose: SECRET_PURPOSES.credentials, plaintext: JSON.stringify({ password }) })
     const settings: MailboxSettings = { ...fresh, dailyLimit, ...EMPTY, connectedAt: toUtcIso(now), testedAt: toUtcIso(now), limitHitAt: current.settings.address === address ? current.settings.limitHitAt : null }
+    // The person's own word; the same mailbox with a new key keeps its place, and its reading door is tried again.
+    const looked = current.settings.address === address ? current.settings.returned : null
+    settings.returned = (body.returned ?? looked?.on === true) && canLook({ mode: runtime.mailboxMode, settings }) ? returnedOn(looked) : null
     await tx.integrationAccount.update({ where: { id: accountId }, data: { mode: runtime.mailboxMode, label: address, settings, credentialsSecretId: stored.id, lastErrorAt: null, lastError: null }, select: { id: true } })
     if (current.credentialsSecretId) await tx.secretValue.delete({ where: { id: current.credentialsSecretId }, select: { id: true } })
     const connected: Mailbox = { ...current, settings, credentialsSecretId: stored.id }
@@ -258,9 +267,9 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
       recordType: 'IntegrationAccount',
       recordId: accountId,
       before: { address: current.settings.connectedAt ? current.settings.address : null, key: current.credentialsSecretId ? 'sealed' : null },
-      after: { service: body.service, address, host: server.host, port, mode: runtime.mailboxMode, key: current.credentialsSecretId ? 'replaced' : 'sealed', senders, gone },
+      after: { service: body.service, address, host: server.host, port, mode: runtime.mailboxMode, key: current.credentialsSecretId ? 'replaced' : 'sealed', senders, gone, looksForReturned: settings.returned !== null },
     })
-    tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null, ...byOf(tools) } }))
+    tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null, ...(settings.returned ? { looks: true } : {}), ...byOf(tools) } }))
     return { at: toUtcIso(now), gone }
   })
   return { test: { to: mail.to[0]!, at: result.at }, problem: null, gone: result.gone, state: await readMailbox(runtime, caller) }
@@ -358,6 +367,20 @@ export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { dailyLimit: current.settings.dailyLimit }, after: { dailyLimit: body.dailyLimit, gone } })
     if (body.dailyLimit !== current.settings.dailyLimit) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: 'LIMIT_SET', problem: null, dailyLimit: body.dailyLimit, ...byOf(tools) } }))
+    return null
+  })
+  return { state: await readMailbox(runtime, caller) }
+}
+
+/** PUT /integrations/mailbox/returned: look for mails that came back, or not. */
+export async function setReturned(runtime: EmailRuntime, caller: CommandCaller, body: { readonly version: number; readonly on: boolean }, idempotencyKey?: string): Promise<{ readonly state: MailboxView }> {
+  const { mailbox: found } = await manager(caller)
+  const mailbox = connected(found)
+  await command(caller, { name: 'email.setMailboxReturned', idempotencyKey, input: { accountId: mailbox.id, ...body }, record: { type: 'IntegrationAccount', id: mailbox.id, expectedVersion: body.version } }, async (tools) => {
+    const current = connected(await mailboxOf(tools.tx))
+    await turnReturned(tools, current, body.on)
+    tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { looksForReturned: current.settings.returned?.on === true, problem: current.settings.returned?.problem ?? null }, after: { looksForReturned: body.on } })
+    if (body.on !== (current.settings.returned?.on === true) || current.settings.returned?.problem) tools.emit(eventFor(changed, { subject: current.id, companyId: null, payload: { accountId: current.id, change: body.on ? 'RETURNS_ON' : 'RETURNS_OFF', problem: null, ...byOf(tools) } }))
     return null
   })
   return { state: await readMailbox(runtime, caller) }

@@ -219,6 +219,12 @@ export const leftToGive = (status: SubstitutionStatus, asked: DecimalInput, give
 /** What a substitute counts for on its line: all that was asked while it stands; once it ended, what was given, never more than was asked. */
 export const countsFor = (status: SubstitutionStatus, asked: DecimalInput, given: DecimalInput): Decimal => (status === 'ISSUED' ? Dec.min(new Dec(asked), new Dec(given)) : new Dec(asked))
 
+/**
+ * How much of the line's need a substitute still stands for, in the line's own material: another material for all it counts for; another lot of
+ * the line's OWN material in its own colour only for what is left to give, because what was given of it is given of the line already.
+ */
+export const standsFor = (view: { readonly replaces: DecimalInput | null; readonly left: DecimalInput; readonly ownInLineColour: boolean }): Decimal => (view.ownInLineColour ? new Dec(view.left) : new Dec(view.replaces ?? 0))
+
 /** Why an issue of the substitute is refused now (its status), or null. */
 export function issueRefusal(status: SubstitutionStatus): SubstitutionRefusal | null {
   switch (status) {

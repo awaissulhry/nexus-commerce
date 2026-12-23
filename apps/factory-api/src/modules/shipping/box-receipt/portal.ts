@@ -78,6 +78,10 @@ async function act(
 export const portalReceive = (app: FastifyInstance, request: FastifyRequest, shipmentId: string, parcelId: string | null, idempotencyKey?: string): Promise<BoxesView> =>
   act(app, request, shipmentId, 'shipping.boxReceived', { parcelId }, idempotencyKey, (tools, current, person) => receiveInCommand(tools, current, parcelId, person))
 
+/** POST /portal/shipments/:shipmentId/boxes/:parcelId/scanned: the box in front of the person marks itself; the last one waits for their press. */
+export const portalScanned = (app: FastifyInstance, request: FastifyRequest, shipmentId: string, parcelId: string, idempotencyKey?: string): Promise<BoxesView> =>
+  act(app, request, shipmentId, 'shipping.boxScanned', { parcelId }, idempotencyKey, (tools, current, person) => receiveInCommand(tools, current, parcelId, person, { byScan: true }))
+
 /** POST /portal/shipments/:shipmentId/boxes/:parcelId/received/undo. */
 export const portalUndo = (app: FastifyInstance, request: FastifyRequest, shipmentId: string, parcelId: string, idempotencyKey?: string): Promise<BoxesView> =>
   act(app, request, shipmentId, 'shipping.boxReceivedUndone', { parcelId }, idempotencyKey, (tools, current, person) => undoInCommand(tools, current, parcelId, person))

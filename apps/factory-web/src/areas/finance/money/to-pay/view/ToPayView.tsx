@@ -198,9 +198,16 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
           {row.creditNotes.map((credit) => (
             <span key={credit.id}>
               {' · '}
-              {credit.amount === undefined || row.amount === undefined
-                ? t(credit.hasYes ? 'row.creditPlain' : 'row.creditWaits', { number: credit.number })
-                : t(credit.hasYes ? 'row.credit' : 'row.creditWaitsOf', { number: credit.number, amount: money(credit.amount, row.currency, locale), whole: money(row.amount, row.currency, locale) })}
+              {credit.named === false || (credit.currency && credit.currency !== row.currency) ? (
+                // It comes off nothing: its own page says which invoice it is for.
+                <Link className="fw-fin-link" href={`${model.prefix}/finance/payables/${credit.id}`}>
+                  {credit.named === false ? t('row.creditNameless', { number: credit.number }) : t('row.creditOther', { number: credit.number, currency: credit.currency! })}
+                </Link>
+              ) : credit.amount === undefined || row.amount === undefined ? (
+                t(credit.hasYes ? 'row.creditPlain' : 'row.creditWaits', { number: credit.number })
+              ) : (
+                t(credit.hasYes ? 'row.credit' : 'row.creditWaitsOf', { number: credit.number, amount: money(credit.amount, row.currency, locale), whole: money(row.amount, row.currency, locale) })
+              )}
             </span>
           ))}
         </span>

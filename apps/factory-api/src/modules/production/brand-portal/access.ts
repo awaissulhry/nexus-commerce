@@ -64,6 +64,8 @@ export const PARTNER_PRODUCTION_SELECT = {
   partyId: true,
   stage: true,
   stageAt: true,
+  farthestStage: true,
+  farthestAt: true,
   health: true,
   healthSet: true,
   healthReasonCode: true,

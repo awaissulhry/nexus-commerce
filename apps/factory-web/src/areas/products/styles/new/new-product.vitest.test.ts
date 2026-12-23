@@ -24,6 +24,8 @@ const kinds = [{ id: RACE.kindId!, name: 'Race suit', productType: 'SUIT' as con
 const model = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds, lists: [{ id: 'l1', name: 'EU', codes: ['48', '50', '52', '54'] }], heldAt: 'NAME', customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
 const drawn = (over: Partial<NewProductModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(NewProductWindow, { model: model(over), actions }), locale))
 const NONE = { kinds: 1, scales: 1 }
+/** The window's button shows that it works: it takes no press now, and says so. */
+const BUSY = /<button[^>]*aria-busy="true"/
 
 describe('like one we make', () => {
   it('opens on it, everything ticked but the pictures; a picked product brings its customer and its kind', () => {
@@ -139,6 +141,14 @@ describe('empty', () => {
     expect(sizingOf(form, [])).toBeNull()
     expect(drawn({ form })).toContain('48 to 54')
     expect(coloursOf('Black, rosso corsa,, black ; Rosso-corsa')).toEqual([{ code: 'BLACK', name: 'Black' }, { code: 'ROSSOCORSA', name: 'rosso corsa' }, { code: 'ROSSOCORSA2', name: 'Rosso-corsa' }])
+  })
+
+  it('while its lists come the button shows that it works, so no press is lost; the other ways need no list', () => {
+    const form = { ...withWay(newForm(), 'EMPTY', OFFER), name: 'New hood', kindId: 'k' }
+    const act = (over: Partial<NewProductModel>) => render(createElement(NewProductWindow, { model: model(over), actions }), 'en')
+    expect(act({ form, lists: null, reading: true })).toMatch(BUSY)
+    expect(act({ form, reading: false })).not.toMatch(BUSY)
+    expect(act({})).not.toMatch(BUSY)
   })
 
   it('says what is missing at its own field', () => {

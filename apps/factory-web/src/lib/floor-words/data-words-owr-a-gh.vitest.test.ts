@@ -67,6 +67,16 @@ describe('owr-a-gh-floor-data-labels — on the floor in Urdu', () => {
     const tree: ReactElement = createElement(I18nProvider, { locale: baseLocaleOf(spoken), messages: messagesFor(spoken, FLOOR_NAMESPACES) }, createElement(FloorWordsProvider, { locale: spoken }, createElement(view, { model })))
     return renderToString(tree)
   }
+  it('a call\'s card: a standard type in Urdu, a renamed type ("Machine", not the standard "Machine problem") in its own English', () => {
+    // The page Help itself shows six pictures with the floor's own words; a call that is out is called by its type's name.
+    const card = (id: string, spoken: FloorLocale) => onFloor(spoken, helpScreen.view as ComponentType<{ model: unknown }>, helpScreen.cases.find((entry) => entry.id === id)!.model)
+    expect(card('call-seen', 'ur')).toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MATERIAL'])
+    expect(card('call-machine', 'ur')).toContain('Machine')
+    expect(card('call-machine', 'ur')).not.toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MACHINE'])
+    expect(card('call-seen', 'en')).toContain('Material')
+    expect(card('call-seen', 'en')).not.toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MATERIAL'])
+  })
+
   // Six pictures stand first and say the app's own words; the site's other calls have a row each under "More": there the data's words are read.
   it('the help page, under "More": a standard type in Urdu, a renamed type ("Another team", not the standard\'s words) in its own English', () => {
     const tiles = helpScreen.cases.find((entry) => entry.id === 'tiles')!.model

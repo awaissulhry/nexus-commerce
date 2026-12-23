@@ -84,7 +84,7 @@ export function auditGiven(tools: CommandTools, record: PriceRecord, givenId: st
     recordType: recordTypeOf(record),
     recordId: record.id,
     companyId: record.companyId,
-    after: { givenId, approvalRequestId, ...(askAfterYes ? { askAfterYes: true } : {}), ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}) })) },
+    after: { givenId, approvalRequestId, ...(askAfterYes ? { askAfterYes: true } : {}), ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}), ...(line.own ? { own: true } : {}) })) },
   })
 }
 
@@ -163,13 +163,14 @@ export async function giveLinePrice(caller: CommandCaller, orderId: string, line
   await givePrices(caller, 'ORDER', orderId, { lines: [typed], ask: 'BY_ITSELF', ...(freeReason === undefined ? {} : { freeReason }) }, idempotencyKey, agreed, source)
 }
 
-/** Every price is the one the customer typed itself: that is its yes. */
-async function allTheirOwn(caller: CommandCaller, record: PriceRecord, given: readonly GivenLine[]): Promise<boolean> {
+/** The lines whose price is the one the customer typed itself: that is its yes to them. */
+async function theirOwn(caller: CommandCaller, record: PriceRecord, given: readonly GivenLine[]): Promise<ReadonlySet<string>> {
+  if (record.kind !== 'ORDER') return new Set()
   return caller.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: record.id }, select: { currency: true, taxMode: true, lines: { where: { id: { in: given.map((line) => line.lineId) } }, select: { id: true, quantity: true, sizes: { select: { unitPrice: true } } } } } })
-    if (!order || order.lines.length !== given.length) return false
+    if (!order) return new Set<string>()
     const price = new Map(given.map((line) => [line.lineId, line.price]))
-    return (await theirOwnPrices(client, order, order.lines.map((line) => ({ ...line, unitPrice: price.get(line.id)! })))).size === given.length
+    return new Set(await theirOwnPrices(client, order, order.lines.map((line) => ({ ...line, unitPrice: price.get(line.id)! }))))
   })
 }
 
@@ -179,12 +180,14 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   const { facts, heard } = await caller.withClient(async (client) => ({ facts: await priceFactsOf(client, record, now), heard: await heardInPortal(client, context.tenantId, record, now) }))
   if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(record.kind === 'REQUEST' ? PRICES_WRITE_WORDS.notOpen.en : PRICES_WRITE_WORDS.frozenLine.en)
   const typed = pricedLines(facts, body)
-  const given = allLines(facts, typed)
+  const typedNow = allLines(facts, typed)
+  const own = await theirOwn(caller, record, typedNow)
+  const given = typedNow.map((line): GivenLine => (own.has(line.lineId) ? { ...line, own: true } : line))
   const whole = given.length === facts.lines.length
   if (body.ask === true && !whole) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
   // Back at the agreed price a line asks nothing: the customer is asked only while the price of another line still waits for them.
   const asksSomething = source !== 'AGREED' || facts.lines.some((line) => facts.holds.has(line.lineId) && !typed.some((entry) => entry.line.lineId === line.lineId))
-  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && asksSomething && !(await allTheirOwn(caller, record, given))) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
+  const prepared = body.ask === true || (body.ask === 'BY_ITSELF' && whole && asksSomething && own.size < given.length) ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
   const heardAtAll = heard || (prepared !== null && prepared.to !== null)
   const ask = body.ask === true || heardAtAll ? prepared : null
   if (ask && !heardAtAll) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])

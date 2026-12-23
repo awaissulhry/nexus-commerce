@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Redis } from 'ioredis'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { LABEL_POINTS } from '@nexus/factory-domain/quality/final/tiles'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { callerFor } from '../../../core/command'
 import { localFileStore } from '../../../adapters/local-files/local'
@@ -90,6 +91,33 @@ describe('"It left"', () => {
       expect(await lastOf(id, 'shipping.ship')).toMatchObject({ status: 'SHIPPED', passedWarnings: ['PAYMENT_DUE_AT_SHIP'], overridden: { codes: ['GARMENT_LABELS_OWED'], reason } })
     } finally {
       await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+    }
+  })
+
+  it('a label that came after the check and that nobody looked at stands in the same line; one press on its card, and they leave without a word', async () => {
+    const { id, cellId } = await packed()
+    await without(cellId)
+    const label = newId()
+    const [check] = await w.admin<Json>(`SELECT i.id::text AS id, i.checklist FROM "Inspection" i JOIN "QualityRelease" r ON r."inspectionId" = i.id WHERE r."workOrderSizeId" = $1 LIMIT 1`, [cellId])
+    try {
+      // The check was signed while no label was there (its bag and its papers were); every released garment has its label since.
+      await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify([...LABEL_POINTS.map((code) => ({ code, ok: null, note: null })), ...['HANGTAGS', 'USER_INFORMATION', 'PACKAGING'].map((code) => ({ code, ok: true, note: null }))])])
+      await w.force(
+        `INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, c.id, 'PRINT', 'BATCH', (SELECT sum(r.quantity)::int FROM "QualityRelease" r WHERE r."workOrderSizeId" = c.id), w."batchNumber" FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
+        [label, cellId],
+      )
+      const asked = await post(`/shipping/shipments/${id}/ship`)
+      expect(asks(asked)).toEqual(['override/GARMENT_LABELS_OWED'])
+      expect(asked.body.error.issues[0]).toMatchObject({ message: 'Nobody has looked at the labels of 2 garments yet.', words: { it: 'Nessuno ha ancora guardato le etichette di 2 capi.' } })
+      // Who packs has them in the hands, and says it on the card of that window.
+      const card = await w.office('warehouse', 'GET', `/production/serials/owed?shipmentId=${id}`)
+      expect(card.body).toMatchObject({ total: 0, toLook: 2, lines: [{ workOrderSizeId: cellId, may: { look: true } }] })
+      expect((await post('/production/serials/owed/looked', { workOrderSizeId: cellId, shipmentId: id, quantity: 2 })).status).toBe(200)
+      const gone = await post(`/shipping/shipments/${id}/ship`)
+      expect(gone.status, gone.text).toBe(200)
+    } finally {
+      await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify(check!.checklist)])
+      await w.force(`DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND (id = $2 OR kind = 'LOOKED')`, [cellId, label])
     }
   })
 

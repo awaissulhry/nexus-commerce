@@ -47,6 +47,7 @@ const operator = idOf('worker:A1:operator')
 const lead = idOf('worker:A1:lead')
 const device = idOf('device:A1:cutting')
 const actor = idOf('actor')
+const phone = newId()
 const officeQuality = newId()
 
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: [companyA], sites: [siteA1], parties: 'all' })
@@ -56,6 +57,8 @@ const WORK: Permission[] = ['floor.work', 'production.scan']
 const SESSIONS: Record<string, SessionContext> = {
   /** The worker: works the basket, passes nothing. */
   worker: floor(operator, WORK),
+  /** The same worker on their own phone, signed in this morning. */
+  ownPhone: { ...floor(operator, WORK), deviceId: phone } as SessionContext,
   /** The team leader with the floor's three pass rights (team_leader's template) — never release, hold or lift. */
   lead: floor(lead, [...WORK, 'floor.lead', 'quality.holds.pass', 'production.holds.pass', 'quality.firstpiece.override']),
   /** A floor inspector: a quality hold and a first piece, never a production hold. */
@@ -97,9 +100,9 @@ const bundle1 = () => seed.bundleIds[0]
 const bundle2 = () => seed.bundleIds[1]
 const passOf = (session: string, bundleId: string, body: Json = {}) => call(session, 'POST', `/production/baskets/${bundleId}/pass`, body)
 /** The terminal's acts are keyed by their clientScanId (the Idempotency-Key equals it). */
-const timed = (act: 'start' | 'hand-back', bundleId: string, operationId: string) => {
+const timed = (act: 'start' | 'hand-back', bundleId: string, operationId: string, session = 'worker') => {
   const clientScanId = key()
-  return call('worker', 'POST', `/production/terminal/${act}`, { clientScanId, bundleId, workOrderOperationId: operationId }, clientScanId)
+  return call(session, 'POST', `/production/terminal/${act}`, { clientScanId, bundleId, workOrderOperationId: operationId }, clientScanId)
 }
 const start = (bundleId: string, operationId = seed.operationIds.cut) => timed('start', bundleId, operationId)
 const handBack = (bundleId: string, operationId = seed.operationIds.cut) => timed('hand-back', bundleId, operationId)
@@ -238,6 +241,28 @@ describe('C13: a production hold of the work order, passed for ONE basket; a cus
       expect(started.statusCode, started.body).toBe(201)
       expect((await handBack(bundle1())).statusCode).toBe(201)
       await refusedAs(start(bundle2()), 'refusal/ON_HOLD')
+    } finally {
+      await liftProductionHold(hold)
+      await unholdWorkOrder()
+    }
+  })
+
+  it('who passed the hold signed for it: the worker on their own phone goes on under the pass and is asked no PIN', async () => {
+    const sessionId = newId()
+    await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", "staySignedIn", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, true, 'Made-up own phone', 'HANDHELD', 'ACTIVE', now())`, [phone, T, companyA, siteA1, operator])
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "pinVerifiedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, now() - interval '3 hours', now(), now() + interval '1 hour', now() + interval '5 hours', now() - interval '3 hours')`,
+      [sessionId, T, siteA1, phone, operator, randomBytes(32).toString('hex')],
+    )
+    await admin('UPDATE "Device" SET "currentSessionId" = $2 WHERE id = $1', [phone, sessionId])
+    const hold = await productionHold('PRODUCTION')
+    await holdWorkOrder('WorkOrderHold', hold, 'Material late')
+    try {
+      expect((await passOf('lead', bundle1(), { override: { reason: REASON, codes: ['WORK_ORDER_ON_HOLD'] } })).statusCode).toBe(201)
+      const started = await timed('start', bundle1(), seed.operationIds.cut, 'ownPhone')
+      expect(started.statusCode, started.body).toBe(201)
+      expect((await timed('hand-back', bundle1(), seed.operationIds.cut, 'ownPhone')).statusCode).toBe(201)
     } finally {
       await liftProductionHold(hold)
       await unholdWorkOrder()

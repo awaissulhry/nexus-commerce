@@ -16,6 +16,9 @@ import { thingWordsOf, waitsCountOf, waitsHrefOf } from '../waits' // owr-s2-19 
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-16 moved it; owr-s2-10c (C-O9): the design's flag tones
 import { heldWords, usePortalT } from './parts'
 
+/** What the office reads when a customer has no price list and no price agreed. */
+const OFFER_WORDS = { OWN: 'design.portal.noList', EVERYONE: 'design.portal.onlyEvery', NOTHING: 'design.portal.nothingOffered' } as const
+
 /**
  * owr-s2-10b step 2 (O9; prototype rec.js:246-252, the customer's Portal settings; `LF2/look/S2.md` row C-O9) — the design's four cards,
  * in its two-up flow (Portal and What they see on the left, Production and Asks that wait for the customer on the right):
@@ -68,10 +71,10 @@ function PortalCard({ model, actions }: { model: PortalAccessModel; actions?: Po
       ]}
       answer={!access.settings.portalOn ? t('design.portal.off', { name }) : people.length === 0 ? t('design.portal.none') : undefined}
     >
-      {model.waits?.offer === 'OWN' || model.waits?.offer === 'NOTHING' ? (
+      {model.waits?.offer && model.waits.offer !== 'LISTED' ? (
         <Banner
-          tone={model.waits.offer === 'OWN' ? 'info' : 'warning'}
-          title={t(model.waits.offer === 'OWN' ? 'design.portal.noList' : 'design.portal.nothingOffered')}
+          tone={model.waits.offer === 'NOTHING' ? 'warning' : 'info'}
+          title={t(OFFER_WORDS[model.waits.offer])}
           {...(model.waits.priceListsHref
             ? {
                 action: (

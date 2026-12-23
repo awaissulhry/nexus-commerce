@@ -253,7 +253,7 @@ export const rulesContract = defineContract({
       /** The cancel reasons (the CANCEL reason list), and whether one asks for their words. */
       reasons: z.array(output({ code: z.string(), words, needsNote: z.boolean() })),
       /** Their delivery addresses in use (for "Ship-to"). */
-      addresses: z.array(address),
+      addresses: z.array(output({ id: id(), label: z.string() })),
       /** SAL-304: a made-to-measure order for a consumer: no right of withdrawal applies (said in the cancel pop-up). */
       noWithdrawal: words.nullable(),
       /** The request that waits (one per order). */

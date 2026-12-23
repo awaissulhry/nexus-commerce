@@ -1,5 +1,7 @@
 import type { BasketCheck, BasketHome, BasketRead, BasketRow, QualityStep, ReleaseWaitRead, StandingCheck } from '../api'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { asksNoLabelPoints } from '@nexus/factory-domain/production/serials/owed'
+import { LABEL_POINTS } from '@nexus/factory-domain/quality/final/tiles'
 import type { Translate } from '../../../lib/i18n/messages'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { PinProblem } from '../../tasks/shared/view/TaskParts'
@@ -79,6 +81,15 @@ export function withoutLabel(waits: readonly Pick<ReleaseWaitRead, 'pass' | 'min
   const codes = [...new Set(waits.flatMap((wait) => (mayGoWithout(wait) ? [wait.pass!] : [])))]
   return labelReason && codes.length > 0 ? { reason: labelReason, codes } : null
 }
+
+/**
+ * The tiles while the garment has no label: the label's own tile asks nothing ("its label is still to come"), and holds nothing. Said to be on
+ * the garment already, it is looked at like every other one.
+ */
+export const withoutItsLabel = (steps: readonly QualityStep[], check: BasketRead['check'], labelReason: string | null | undefined): readonly QualityStep[] =>
+  asksNoLabelPoints(passesHere(check) && check?.rights?.labelToCome, labelReason)
+    ? steps.map((step) => (pointsOf(step).length > 0 && pointsOf(step).every(({ code }) => (LABEL_POINTS as readonly string[]).includes(code)) ? { ...step, done: true, toCome: true, points: pointsOf(step).map(({ code }) => ({ code, answer: 'NOT_ON_IT' as const })) } : step))
+    : steps
 
 /** The press of this reader releases too: nothing is missing (or its reason is given), and no rule asks another person for it. */
 export const releasesToo = (check: BasketRead['check'], labelReason?: string | null): boolean => passesHere(check) && stillWaits(waitsAheadOf(check), labelReason).length === 0 && check?.rights?.secondName !== true

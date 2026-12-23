@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { brandBoardOf, placeForCustomer, type BoardLane } from '@nexus/factory-domain/production-brand/board'
+import { brandBoardOf, type BoardLane } from '@nexus/factory-domain/production-brand/board'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { STAGE_WORDS } from '@nexus/factory-domain/production-brand/words'
 import { hasLeft, readShipments, shippedPieces } from '../../sales/portal-orders/store'
 import { customerPieces } from '../../shipping/packages/pieces'
 import { packagesOn } from '../../shipping/packages/rule'
-import { basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
+import { asCustomerSees, basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
 import { wordsOf } from './departments'
 import { goodsOf, levelOf, listRows, LIVE, readProduction, type ListQuery, type ProductionRead } from './read'
 
@@ -16,6 +16,8 @@ import { goodsOf, levelOf, listRows, LIVE, readProduction, type ListQuery, type 
  * production as a board. The answer is the list's own (./read.ts listRows: the same chips, search, order and rows) and the lanes
  * (factory-domain production-brand/board): from + Progress on the factory's six fixed departments (Pattern … Packing, a lane each, empty
  * ones too), any other department that holds pieces of these orders now, then Ready to ship; at Status the five plain stages.
+ *
+ * A piece that goes back to be mended stays where it was (../baskets/board-store asCustomerSees): the picture never walks back.
  *
  * The wall: the orders come from the partner's own read; the baskets are read in the tenant's scope for exactly those ids and only of
  * work made for this customer alone (`workOrder.partyId`), checked again row by row. Of a basket the answer takes its pieces, of a
@@ -42,7 +44,7 @@ export async function productionBoard(app: FastifyInstance, request: FastifyRequ
     level: read.settings.level,
     always: always.map((department) => department.id),
     orders: items.map((row) => ({ id: row.id, stage: row.stage?.code ?? null, pieces: row.pieces, shipped: shipped.get(row.id) ?? 0 })),
-    baskets: baskets.facts.map((basket) => ({ orderId: basket.salesOrderId!, ...placeForCustomer({ ...basket, departmentId: basket.department?.id ?? null, route: basket.routeDepartmentIds }), route: basket.routeDepartmentIds, pieces: basket.quantity })),
+    baskets: baskets.facts.filter((basket) => basket.garments > 0).map((basket) => ({ orderId: basket.salesOrderId!, ready: basket.ready, departmentId: basket.department?.id ?? null, route: basket.routeDepartmentIds, pieces: basket.garments })),
   })
   return { asOf: toUtcIso(now), ...levelOf(read), chip: query.chip, chips, count: items.length, items, lanes: board.lanes.map((lane) => laneOf(lane, departments)), unplaced: [...board.unplaced], sendable: await sendableOf(read, ids), more: baskets.more, live: LIVE }
 }
@@ -84,7 +86,7 @@ async function ownBaskets(read: ProductionRead, orderIds: readonly string[], now
   const of = async (client: FactoryClient, ids: readonly string[]): Promise<OwnBaskets> => {
     if (ids.length === 0) return { facts: [], departments: [], more: false }
     const found = await basketFacts(client, { workOrder: { partyId: read.partyId }, workOrderSize: { salesOrderLine: { orderId: { in: [...ids] }, takenOut: false } } }, now, {}, true)
-    if (!found.more || ids.length === 1) return { ...found, facts: found.facts.filter((basket) => basket.partyId === read.partyId && basket.salesOrderId !== null && ids.includes(basket.salesOrderId)) }
+    if (!found.more || ids.length === 1) return { ...found, facts: found.facts.filter((basket) => basket.partyId === read.partyId && basket.salesOrderId !== null && ids.includes(basket.salesOrderId)).map((basket) => asCustomerSees(basket, found.departments)) }
     const half = Math.ceil(ids.length / 2)
     const first = await of(client, ids.slice(0, half))
     const rest = await of(client, ids.slice(half))

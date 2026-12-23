@@ -110,9 +110,13 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.links': { en: 'Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again', it: 'Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo' },
   'notifications.mailbox.refuses': { en: 'The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why', it: 'Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché' },
   'notifications.mailbox.limitSet': { en: '{actor} set the limit of {title} to {count} mails in 24 hours', it: '{actor} ha messo il limite di {title} a {count} email in 24 ore' },
+  'notifications.mailbox.returnsOn': { en: '{actor} switched on: the app looks in {title} for letters that say “this mail did not arrive”', it: '{actor} ha acceso: l’app cerca in {title} le lettere che dicono «questa email non è arrivata»' },
+  'notifications.mailbox.returnsOff': { en: '{actor} switched off: the app no longer looks in {title} for mails that came back', it: '{actor} ha spento: l’app non cerca più in {title} le email tornate indietro' },
+  'notifications.mailbox.returnsStopped': { en: 'The app cannot look in {title} for mails that came back: open Connections. Mails still leave', it: 'L’app non può cercare in {title} le email tornate indietro: apri Connessioni. Le email partono lo stesso' },
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
+  'notifications.mailbox.connectedLooks': { en: '{actor} connected the mailbox {title}: mails leave from it now, and the app looks there for letters that say “this mail did not arrive”', it: '{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»' },
   'notifications.mailbox.disconnected': { en: '{actor} disconnected the mailbox {title}: no mail leaves from it any more', it: '{actor} ha scollegato la casella {title}: da lì non parte più nessuna email' },
   'notifications.mailbox.paused': { en: '{actor} paused the mailbox {title}: mails wait', it: '{actor} ha messo in pausa la casella {title}: le email aspettano' },
   // B-W2b-35 (modules/production/calls): a station called for help, told to the type's responder team ({record}: the station; {title}: the type and the line).
@@ -161,6 +165,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.counts.second': { en: '{actor} asks you for the second yes: count {record} of {title}', it: '{actor} ti chiede il secondo sì: conteggio {record} di {title}' },
   'notifications.counts.apply': { en: '{actor} counted {title}. Look at count {record} and write it into the stock', it: '{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza' },
   'notifications.counts.approved': { en: '{actor} said yes to count {record} of {title}: write it into the stock', it: '{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza' },
+  'notifications.counts.takenBack': { en: '{actor} took back count {record} of {title}: the stock is as it was before', it: '{actor} ha annullato il conteggio {record} di {title}: la giacenza è come prima' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.
@@ -183,6 +188,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.partners.loginNowPossible': { en: 'The portal rules are published: give {title} of {record} a login', it: 'Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}' },
   // An office login (platform/auth/office/notices.ts), to the person who sent the link ({title}: whose login).
   'notifications.logins.codeTries': { en: 'Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail', it: 'Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail' },
+  'notifications.logins.passwordByLinkMine': { en: 'Your password was changed by a link. If it was not you, tell your office at once', it: 'La tua password è stata cambiata con un link. Se non l’hai fatto tu, avvisa subito il tuo ufficio' },
+  'notifications.logins.passwordByLink': { en: 'The password of {title} was changed by a link. Ask them if it was them', it: 'La password di {title} è stata cambiata con un link. Chiedi se è stata questa persona' },
   'notifications.links.renewAsked': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo' },
   'notifications.links.renewAskedNote': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one ("{title}")', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo ("{title}")' },
   // B-W2b-226 (modules/product/changes/notices.ts): a new change request to who triages it and the style's owner ({title}: the

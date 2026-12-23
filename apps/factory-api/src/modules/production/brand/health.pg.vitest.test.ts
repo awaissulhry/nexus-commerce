@@ -310,6 +310,7 @@ describe('the keeper drops what the raise wrote (B-PR-17 planKeep, pure)', () =>
     stage: 'PREPARING',
     stageSet: null, // B-MS-004: no stage set by hand
     handFloor: null, // B-SC-003
+    farthestStage: 'PREPARING',
     health: 'ON_TRACK',
     healthSet: 'AT_RISK',
     healthReasonCode: 'CAPACITY',
@@ -320,7 +321,7 @@ describe('the keeper drops what the raise wrote (B-PR-17 planKeep, pure)', () =>
   })
   const keep = (at: string, computed: 'ON_TRACK' | 'NO_DATE') => {
     const kept = row(raiseUntil(today))
-    return planKeep({ row: kept, target: { stage: 'PREPARING', reached: 'PREPARING' /* B-MS-004 */, computed, waiting: { on: 'US', since: kept.waitingSince } }, now: new Date(), today: at })!
+    return planKeep({ row: kept, target: { stage: 'PREPARING', reached: 'PREPARING' /* B-MS-004 */, farthest: 'PREPARING', computed, waiting: { on: 'US', since: kept.waitingSince } }, now: new Date(), today: at })!
   }
 
   it('it stands up to the sixth day, drops on the seventh (the customer is told by the drop), and drops at once when the computed health changes', () => {

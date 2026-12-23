@@ -6,7 +6,7 @@ import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/per
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { composeLabel, type LabelInput, type LabelKind } from '@nexus/factory-domain/labels/model'
-import { labelZpl, MAX_LABEL_COPIES } from '@nexus/factory-domain/labels/zpl'
+import { labelZpl, MAX_LABEL_COPIES, withoutBodyData } from '@nexus/factory-domain/labels/zpl'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { RelayError, type PrintRelayKind, type RelayJob } from '../../adapters/print-relay/port'
 import { command, type CommandCaller } from '../../core/command'
@@ -95,7 +95,8 @@ export function jobView(row: JobRow): PrintJobView {
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
-    ...('zpl' in row ? { zpl: row.zpl ?? null } : {}),
+    // The printer gets the label as it is; a page never a person's body measures.
+    ...('zpl' in row ? { zpl: row.zpl ? withoutBodyData(row.zpl) : null } : {}),
   }
 }
 
@@ -119,6 +120,8 @@ function requesterOf(context: RequestContext): { requestedById: string | null; d
 }
 
 interface NewJob {
+  /** The job's own id, where its module finds it again by what it printed; else a new one. */
+  readonly id?: string
   readonly printer: PrinterRow
   readonly recordType: string
   readonly recordId: string
@@ -135,7 +138,7 @@ async function queue(caller: CommandCaller, job: NewJob, input: unknown, idempot
     // The printer may have been paused since it was read.
     const printer = await tx.printer.findUnique({ where: { id: job.printer.id }, select: { status: true } })
     if (printer?.status !== 'ACTIVE') throw new InvalidStateError('This printer takes no jobs now.')
-    const id = newId()
+    const id = job.id ?? newId()
     const row = await tx.printJob.create({
       data: {
         id,
@@ -205,6 +208,8 @@ export async function queueLabel(caller: CommandCaller, input: QueueLabel, idemp
  * the printer, the copies and print.labels are checked here as for any label.
  */
 export interface QueueModuleLabel {
+  /** The job's own id, where the module finds it again by what it printed (one job for each id); else a new one. */
+  readonly jobId?: string
   readonly printerId: string
   readonly recordType: string
   readonly recordId: string
@@ -226,7 +231,7 @@ export async function queueModuleLabel(caller: CommandCaller, input: QueueModule
   if (context.audience === 'platform') throw new ForbiddenError()
   const zpl = input.zplFor({ dpi: printer.dpi, widthMm: printer.labelWidthMm, heightMm: printer.labelHeightMm })
   const { zplFor: _zplFor, ...asked } = input
-  return queue(caller, { printer, recordType: input.recordType, recordId: input.recordId, payloadKind: 'ZPL', copies: input.copies, labelKind: input.labelKind, scanId: input.scanId, zpl }, asked, idempotencyKey)
+  return queue(caller, { ...(input.jobId ? { id: input.jobId } : {}), printer, recordType: input.recordType, recordId: input.recordId, payloadKind: 'ZPL', copies: input.copies, labelKind: input.labelKind, scanId: input.scanId, zpl }, asked, idempotencyKey)
 }
 
 /** print.queue of a document: a PDF file of the printer's company that the caller may see, for an A4 printer. */

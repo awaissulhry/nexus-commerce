@@ -16,8 +16,8 @@ import { lockShipmentDocuments } from './read'
  */
 const NOT_SHIPPED = ['DRAFT', 'PACKED'] as const
 const SHIPPED = ['SHIPPED', 'DELIVERED', 'RETURNED'] as const
-/** Not shipped, or on its way to our own warehouse, or standing there. */
-const HERE = { OR: [{ status: { in: [...NOT_SHIPPED] } }, { status: 'SHIPPED' as const, warehouseLeg: { forwardedAt: null } }] }
+/** Not shipped, or on its way to our own warehouse, or standing there whole: once a piece of it went on by itself, the paper travelled with it. */
+const HERE = { OR: [{ status: { in: [...NOT_SHIPPED] } }, { status: 'SHIPPED' as const, warehouseLeg: { forwardedAt: null }, warehouseParts: { none: { takenBackAt: null } } }] }
 
 export interface WentOut {
   /** The shipments this reader sees. */
@@ -41,17 +41,22 @@ export interface PaperOf {
 
 /** The goods on each of these shipments, by the paper they take. */
 async function goodsOn(tools: Tools, ids: readonly string[]) {
-  const lines = ids.length === 0 ? [] : await tools.tx.shipmentLine.findMany({ where: { shipmentId: { in: [...ids] } }, select: { shipmentId: true, workOrderId: true, quantity: true } })
+  const lines = ids.length === 0 ? [] : await tools.tx.shipmentLine.findMany({ where: { shipmentId: { in: [...ids] } }, select: { id: true, shipmentId: true, workOrderId: true, quantity: true } })
   const orders = lines.length === 0 ? [] : await tools.tx.workOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.workOrderId))] } }, select: { id: true, styleId: true, styleRevisionId: true } })
   const revisionIds = [...new Set(orders.flatMap((order) => (order.styleRevisionId ? [order.styleRevisionId] : [])))]
   const revisions = new Map((revisionIds.length === 0 ? [] : await tools.tx.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision]))
+  // Goods that stand in our own warehouse while some of them went on: only those that went took the paper with them.
+  const stands = new Set((ids.length === 0 ? [] : await tools.tx.shipment.findMany({ where: { id: { in: [...ids] }, status: 'SHIPPED', warehouseLeg: { arrivedAt: { not: null }, forwardedAt: null } }, select: { id: true } })).map((row) => row.id))
+  const went = stands.size === 0 ? [] : await tools.tx.shipmentWarehousePartLine.findMany({ where: { shipmentId: { in: [...stands] }, part: { takenBackAt: null } }, select: { shipmentLineId: true, quantity: true } })
+  const out = (line: (typeof lines)[number]): number => (stands.has(line.shipmentId) ? went.filter((entry) => entry.shipmentLineId === line.id).reduce((sum, entry) => sum + entry.quantity, 0) : line.quantity)
   const orderOf = new Map(orders.map((order) => [order.id, { styleId: order.styleId, revision: order.styleRevisionId ? (revisions.get(order.styleRevisionId) ?? null) : null }]))
   const takes = (workOrderId: string, paper: PaperOf): boolean => {
     const order = orderOf.get(workOrderId)
     return order !== undefined && order.styleId === paper.styleId && (order.revision === null || order.revision === paper.revision)
   }
   return {
-    pieces: (shipmentId: string, paper: PaperOf): number => lines.filter((line) => line.shipmentId === shipmentId && takes(line.workOrderId, paper)).reduce((sum, line) => sum + line.quantity, 0),
+    /** The pieces that went out with the paper. */
+    pieces: (shipmentId: string, paper: PaperOf): number => lines.filter((line) => line.shipmentId === shipmentId && takes(line.workOrderId, paper)).reduce((sum, line) => sum + out(line), 0),
     any: (shipmentId: string, papers: readonly PaperOf[]): boolean => lines.some((line) => line.shipmentId === shipmentId && papers.some((paper) => takes(line.workOrderId, paper))),
   }
 }

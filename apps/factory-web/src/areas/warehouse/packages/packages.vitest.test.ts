@@ -111,6 +111,9 @@ describe('"New package…"', () => {
     expect(countOf(draft, PIECES)).toBe(35)
     expect(newPackageOf(place, draft, PIECES)).toBeNull()
     expect(newPackageOf(place, NEW_DRAFT, PIECES)).toBeNull()
+    // The page gives the customer it picked, with their name: only what the server takes is sent (it refuses a word it does not know).
+    const picked = { ...place, name: 'Seed Customer' }
+    expect(Object.keys(newPackageOf(picked, { ...draft, courier: { kind: 'COLLECTS', name: null } }, PIECES)!).sort()).toEqual(['boxPieces', 'boxes', 'companyId', 'courier', 'lines', 'partyId', 'to', 'wantedOn', 'whenNotReady', 'word'])
     const collects = newPackageOf(place, { ...draft, courier: { kind: 'COLLECTS', name: null } }, PIECES)
     // Never more than there are.
     expect(collects).toMatchObject({ lines: [{ quantity: 2, size: 'L' }], boxes: ['box-1'], whenNotReady: 'ASK' })

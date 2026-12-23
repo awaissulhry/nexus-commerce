@@ -768,7 +768,7 @@
     "size": "{colourway} · size {size}",
     "cellGarments_one": "{count} garment, {shipped} shipped",
     "cellGarments_other": "{count} garments, {shipped} shipped",
-    "ddt": "DDT {number}",
+    "ddt": "Delivery note {number}",
     "partyHidden": "name not shown",
     "received": "received",
     "left": "left the site",

@@ -5,7 +5,7 @@ import { mayOffer, offeredSizes, type LineFacts } from '@nexus/factory-domain/sa
 import type { CatalogueEntry } from '@nexus/factory-domain/sales/portal-ordering/upload'
 import type { ReorderFacts } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import type { CommandTx } from '../../../core/command'
-import { everHadList, ownWithoutList } from './no-list'
+import { everHadList, forEveryCustomer, ownWithoutList } from './no-list'
 import { ownDesignsOf } from './own-designs'
 import type { PriceChain } from '../pricelists/store'
 // owr-s4-1 (step 1.3, S2's yes 2026-11-30): the customer's chain and its own agreed prices come from the one price function's module.
@@ -132,7 +132,8 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   const chain = await portalChainOf(db, { companyId: input.companyId, partyId: input.partyId, currency, day: input.day, styleIds: input.styleIds })
   const agreed = await ownAgreedOf(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: input.styleIds })
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
-  const toFollow = chain.levels.every((level) => level.versionId === null) ? await ownWithoutList(db, input) : new Set<string>()
+  // Offered with the price to follow: its own before there was a list, and what the factory ticked for every customer.
+  const toFollow = new Set([...(chain.levels.every((level) => level.versionId === null) ? await ownWithoutList(db, input) : []), ...(await forEveryCustomer(db, input))])
   const sold = (styleId: string): boolean => priced.has(styleId) || agreed.has(styleId) || toFollow.has(styleId)
   const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys(), ...toFollow])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
@@ -187,21 +188,32 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
 
 /**
  * The products a customer may NAME at its own door (ask a price for, take a leather of): what it is offered today, and its own label's, also
- * while they are drawn. A product without a label that it is not offered may be another customer's: neither read nor asked.
+ * while they are drawn, and what it has already: a product with a price agreed with it, of any year, or on an order of its own that was not
+ * cancelled. Any other product without a label may be another customer's: neither read nor asked.
  */
 export async function namedByCustomer(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate }): Promise<ReadonlySet<string>> {
   const { styles } = await readCatalogue(db, input)
   const own = await db.style.findMany({ where: { brandPartyId: input.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: input.companyId }] }, select: { id: true } })
-  return new Set([...styles.keys(), ...own.map((style) => style.id)])
+  const agreed = await db.agreedPrice.findMany({ where: { companyId: input.companyId, partyId: input.partyId }, select: { styleId: true }, distinct: ['styleId'] })
+  const ordered = await db.salesOrderLine.findMany({ where: { partyId: input.partyId, takenOut: false, order: { companyId: input.companyId, status: { not: 'CANCELLED' } } }, select: { styleId: true }, distinct: ['styleId'] })
+  return new Set([...styles.keys(), ...own.map((style) => style.id), ...[...agreed, ...ordered].flatMap((row) => (row.styleId ? [row.styleId] : []))])
 }
 
-/** What a customer finds on its product page: LISTED (a price list or a price agreed with it), OWN (there was never a list: its own products alone), NOTHING. */
-export type CustomerOffer = 'LISTED' | 'OWN' | 'NOTHING'
+/**
+ * What a customer finds on its product page: LISTED (a price list or a price agreed with it), OWN (there was never a list: its own products
+ * alone), NOTHING; EVERYONE: no list and no agreed price, but the factory ticked products for every customer.
+ */
+export const CUSTOMER_OFFERS = ['LISTED', 'OWN', 'EVERYONE', 'NOTHING'] as const
+export type CustomerOffer = (typeof CUSTOMER_OFFERS)[number]
 export async function customerOfferOf(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate }): Promise<CustomerOffer> {
-  if (!(await everHadList(db, input.companyId, input.day))) return 'OWN'
-  const company = await db.company.findUnique({ where: { id: input.companyId }, select: { currency: true } })
-  const chain = await portalChainOf(db, { ...input, currency: company?.currency ?? 'EUR', styleIds: undefined })
-  return chain.levels.some((level) => level.versionId !== null) || (await ownAgreedOf(db, input)).size > 0 ? 'LISTED' : 'NOTHING'
+  const ever = await everHadList(db, input.companyId, input.day)
+  if (ever) {
+    const company = await db.company.findUnique({ where: { id: input.companyId }, select: { currency: true } })
+    const chain = await portalChainOf(db, { ...input, currency: company?.currency ?? 'EUR', styleIds: undefined })
+    if (chain.levels.some((level) => level.versionId !== null) || (await ownAgreedOf(db, input)).size > 0) return 'LISTED'
+  }
+  if ((await forEveryCustomer(db, input)).size > 0) return 'EVERYONE'
+  return ever ? 'NOTHING' : 'OWN'
 }
 
 /**
