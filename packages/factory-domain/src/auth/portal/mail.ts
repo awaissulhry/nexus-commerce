@@ -1,3 +1,4 @@
+import { mailLink, mailPage as page, mailText as paragraph } from '../../email/page'
 import { formatExpiry } from '../../email/compose'
 import { escapeHtml, footerOf, safeUrl, type CompanyLegal } from '../../email/footer'
 import type { Locale } from '../../email/rules'
@@ -93,13 +94,8 @@ const WORDS = {
   },
 } as const
 
-const paragraph = (text: string): string => `<p style="margin:0 0 12px">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`
 const codeBlock = (code: string): string =>
   `<p style="margin:12px 0;font-size:28px;font-weight:bold;letter-spacing:6px;font-family:Consolas,Menlo,monospace">${escapeHtml(code)}</p>`
-const button = (url: string, label: string): string =>
-  `<p style="margin:16px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 16px;background:#1f4e79;color:#ffffff;text-decoration:none;border-radius:4px">${escapeHtml(label)}</a></p>`
-const page = (inner: string): string =>
-  `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222">${inner}</body></html>`
 
 /** The subject, text and HTML of one portal mail. Throws on a code that is not six digits or a link that is not http(s). */
 export function composePortalMail(input: PortalMailInput, context: PortalMailContext): PortalMail {
@@ -120,7 +116,7 @@ export function composePortalMail(input: PortalMailInput, context: PortalMailCon
     const expires = words.signInExpires(when)
     const text = [hello, lead, input.code, `${words.orLink}\n${link}`, expires, words.signInIgnore, footer.text].join('\n\n')
     const html = page(
-      paragraph(hello) + paragraph(lead) + codeBlock(input.code) + paragraph(words.orLink) + button(link, words.button) + paragraph(link) + paragraph(expires) + paragraph(words.signInIgnore) + footer.html,
+      paragraph(hello) + paragraph(lead) + codeBlock(input.code) + paragraph(words.orLink) + mailLink(link, words.button) + paragraph(expires) + paragraph(words.signInIgnore) + footer.html,
     )
     return { subject: words.signInSubject(input.portalName), text, html }
   }

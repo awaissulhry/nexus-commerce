@@ -40,6 +40,12 @@
     "home": "Go to Home"
   },
   "waiting": {
+    "look": {
+      "title": "Waiting for a colleague's yes",
+      "hint": "Sample rounds, colours, leathers and artworks your company is asked to decide. You can look at them.",
+      "group": "Samples to look at",
+      "open": "Look"
+    },
     "title": "Waiting for your decision",
     "hint": "Sample rounds, colours, leathers and artworks we asked you to decide. The oldest due first.",
     "group": "Samples to decide",

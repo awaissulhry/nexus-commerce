@@ -1,3 +1,4 @@
+import { APPROVAL_MAIL_TEMPLATES, REQUEST_BUTTON } from '@nexus/factory-domain/approvals-out/mail'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { compose } from '@nexus/factory-domain/email/compose'
@@ -92,6 +93,6 @@ export async function deliverLinkMail(
 async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, body: string, senderName: string | null, clock: Clock): Promise<string> {
   const company = await companyLegalOf(caller, row.companyId)
   const locale = row.locale === 'en' ? 'en' : 'it'
-  const mail = compose({ template: 'thread.message', body: cleanBody(body), senderName, companyName: row.identity.displayName, attachmentNames: [] }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
+  const mail = compose({ template: 'thread.message', body: cleanBody(body), senderName, companyName: row.identity.displayName, attachmentNames: [], ...(row.templateKey === APPROVAL_MAIL_TEMPLATES.request ? { linkLabel: REQUEST_BUTTON[locale] } : {}) }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
   return buildMime({ id: row.id, from: { name: row.fromName, address: row.fromAddress }, to: row.to, cc: row.cc, replyTo: null, subject: row.subject, messageId: row.emailMessageId, inReplyTo: null, references: [], date: clock.now(), text: mail.text, html: mail.html, automatic: senderName === null })
 }

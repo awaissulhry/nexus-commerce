@@ -119,7 +119,7 @@ describe('the office invites; the first sign-in gives the role (SAL-060, PLT-006
     // The invitation's own link, in the mail and (this first time) in the answer to the office: the same one.
     expect(invited.body.link).toMatch(/\/p\/welcome#token=pi1\./)
     expect(text).toContain(invited.body.link)
-    expect(text).toContain('con il ruolo Buyer')
+    expect(text).toContain('con il ruolo Acquisti')
     expect(await events('partner_user.invited')).toEqual([expect.objectContaining({ userId: invited.body.invitation.userId, partyId: world.partyId, kind: 'CUSTOMER', roleKey: 'customer-buyer', byPartner: false })])
 
     const bea = await signedIn(email)

@@ -1,3 +1,4 @@
+import { mailLink, mailPage, mailText } from '../../email/page'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { escapeHtml, safeUrl, type Footer } from '../../email/footer'
 import type { PortalLocale } from '../tasks/kinds'
@@ -97,11 +98,8 @@ export function composeNotificationMail(input: { readonly recipientName: string;
   const quote = input.item.quote ? [`“${input.item.quote}”`, ''] : []
   const text = [words.hello(input.recipientName), '', input.item.sentence, '', ...quote, `${words.open}: ${link}`, ...end.text].join('\n')
   const html =
-    `<p>${escapeHtml(words.hello(input.recipientName))}</p><p>${escapeHtml(input.item.sentence)}</p>` +
-    (input.item.quote ? `<blockquote>${escapeHtml(input.item.quote)}</blockquote>` : '') +
-    `<p><a href="${escapeHtml(link)}">${escapeHtml(words.open)}</a></p>` +
-    end.html
-  return { subject: input.item.sentence.slice(0, 200), text, html }
+    mailText(words.hello(input.recipientName)) + mailText(input.item.sentence) + (input.item.quote ? mailText(`“${input.item.quote}”`) : '') + mailLink(link, words.open) + end.html
+  return { subject: input.item.sentence.slice(0, 200), text, html: mailPage(html) }
 }
 
 // ---- th-backend-g step 2 (B-TH-279: the new mail templates are read) -----------------------------------------------------------
@@ -112,7 +110,7 @@ export function composeNotificationMail(input: { readonly recipientName: string;
  */
 export function composeTemplatedNotificationMail(input: { readonly words: MailWords; readonly links: MailLinks; readonly footer: Footer; readonly locale: PortalLocale }): ComposedMail {
   const end = closing(input.links, input.footer, input.locale)
-  return composeWordsMail(input.words, { text: end.text, html: end.html })
+  return composeWordsMail(input.words, { text: end.text, html: end.html, link: { site: input.links.manage, label: WORDS[input.locale].open } })
 }
 // ---- end th-backend-g step 2
 
@@ -135,12 +133,12 @@ export function composeDigestMail(input: {
   const lines = input.items.map((item) => `• ${item.sentence}${item.quote ? `\n  “${item.quote}”` : ''}\n  ${linkOrThrow(item.link)}`)
   const text = [words.hello(input.recipientName), words.digestIntro(input.company), '', ...lines, ...(input.more > 0 ? ['', words.more(input.more)] : []), ...end.text].join('\n')
   const html =
-    `<p>${escapeHtml(words.hello(input.recipientName))}</p><p>${escapeHtml(words.digestIntro(input.company))}</p><ul>` +
+    `${mailText(words.hello(input.recipientName))}${mailText(words.digestIntro(input.company))}<ul style="margin:0 0 12px;padding-left:20px">` +
     input.items.map((item) => `<li><a href="${escapeHtml(linkOrThrow(item.link))}">${escapeHtml(item.sentence)}</a>${item.quote ? `<br><em>“${escapeHtml(item.quote)}”</em>` : ''}</li>`).join('') +
     '</ul>' +
-    (input.more > 0 ? `<p>${escapeHtml(words.more(input.more))}</p>` : '') +
+    (input.more > 0 ? mailText(words.more(input.more)) : '') +
     end.html
-  return { subject, text, html }
+  return { subject, text, html: mailPage(html) }
 }
 
 // --- the unsubscribe link -----------------------------------------------------------------------------------------------------
