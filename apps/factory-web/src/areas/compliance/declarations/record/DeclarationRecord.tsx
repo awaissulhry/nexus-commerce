@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { useLive } from '../../../quality/_shared/hooks'
 import { checkTranslation, draftPdf, editDraft, moveTranslation, readCoverage, readDeclaration, readLeaflet, refreshDraft, signedPdfAddress, startTranslations, withdrawDraft } from '../api'
 import {
@@ -69,10 +70,12 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
   const [draft, setDraft] = useState<ContentDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
-  const [reason, setReason] = useState('')
-  const [typed, setTyped] = useState('')
-  const [translateLanguages, setTranslateLanguages] = useState<readonly string[]>([])
-  const [translatePacks, setTranslatePacks] = useState<readonly string[]>([])
+  // A dialog opens clean: what is typed in it belongs to it, on this document.
+  const inDialog = [documentId, address.dialog]
+  const [reason, setReason] = useStateOf(inDialog, '')
+  const [typed, setTyped] = useStateOf(inDialog, '')
+  const [translateLanguages, setTranslateLanguages] = useStateOf<readonly string[]>(inDialog, [])
+  const [translatePacks, setTranslatePacks] = useStateOf<readonly string[]>(inDialog, [])
   const [marketLanguages, setMarketLanguages] = useState<readonly string[]>([])
   const [online, setOnline] = useState(true)
 
@@ -142,14 +145,7 @@ export function DeclarationRecord({ documentId }: { documentId: string }) {
     if (!address.edit && draft) setDraft(null)
   }, [address.edit, record, draft])
 
-  // A dialog opens clean.
-  useEffect(() => {
-    setProblem(null)
-    setReason('')
-    setTyped('')
-    setTranslateLanguages([])
-    setTranslatePacks([])
-  }, [address.dialog])
+  useEffect(() => setProblem(null), [address.dialog])
 
   // Live: this document's family changed elsewhere.
   const stateRef = useRef({ record, draft, busy })

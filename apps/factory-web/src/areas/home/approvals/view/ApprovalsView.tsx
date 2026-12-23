@@ -11,6 +11,7 @@ import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys } from '../../../../list-frame/model'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
 import { APPROVAL_TONE, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
@@ -243,13 +244,10 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
   const t = useT('approvals')
   const sales = useT('sales')
   const locale = useLocale()
-  const [note, setNote] = useState('')
-  const [reason, setReason] = useState('')
   const openId = model.open?.id ?? null
-  useEffect(() => {
-    setNote('')
-    setReason('')
-  }, [openId])
+  // They belong to the quote that is open.
+  const [note, setNote] = useStateOf([openId], '')
+  const [reason, setReason] = useStateOf([openId], '')
   const items = model.rows.items ?? []
   const row = openId ? (items.find((item) => item.id === openId) ?? null) : null
   const loaded = model.open?.quote

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { listLocations } from '../../../_shared/stock/api'
 import { phrase, readProblem, writeProblem, type Phrase } from '../../../_shared/stock/model'
@@ -125,12 +126,9 @@ function PickingContainer() {
   const [places, setPlaces] = useState<{ siteId: string; items: ReturnType<typeof stagingChoices> | null; problem: string | null } | null>(null)
   const [kitBusy, setKitBusy] = useState(false)
   const [kitError, setKitError] = useState<Phrase | null>(null)
-  const [reopen, setReopen] = useState<{ reason: string } | null>(null)
+  const [reopen, setReopen] = useStateOf<{ reason: string } | null>([openId], null)
   const sheetSite = sheet?.sheet?.workOrder.siteId ?? null
-  useEffect(() => {
-    setKitError(null)
-    setReopen(null)
-  }, [openId])
+  useEffect(() => setKitError(null), [openId])
   useEffect(() => {
     if (!can.places || !sheetSite || places?.siteId === sheetSite) return
     setPlaces({ siteId: sheetSite, items: null, problem: null })

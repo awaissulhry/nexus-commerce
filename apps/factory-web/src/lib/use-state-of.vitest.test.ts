@@ -21,7 +21,14 @@ describe('a tick or a reason belongs to the thing it was given for', () => {
   it('no window empties its text after it is drawn: the next one would show it for a moment', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'))
-    const late = files.filter((file) => /useEffect\(\(\) => set\w+\(''\), \[/.test(readFileSync(join(root, file), 'utf8')))
+    // An effect that does nothing but empty what somebody typed, when the window opens or its thing changes.
+    const empties = (body: string): boolean => {
+      const lines = body.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('//'))
+      return lines.some((line) => /^(if \(open\) )?set\w+\(''\)/.test(line)) && lines.every((line) => /^((if \(open\) )?set\w+\(.*\)( \/\/.*)?|if \(!open\) return)$/.test(line))
+    }
+    const late = files.filter((file) => [...readFileSync(join(root, file), 'utf8').matchAll(/useEffect\(\(\) => (?:\{([^{}]*)\}|(set\w+\(''\))), \[/g)].some((found) => empties(found[1] ?? found[2] ?? '')))
     expect(late).toEqual([])
+    expect(empties("\n    if (!open) return\n    setStep(null)\n    setReason('')\n  ")).toBe(true)
+    expect(empties("\n    if (!wrongCode) return\n    setCode('')\n  ")).toBe(false)
   })
 })
