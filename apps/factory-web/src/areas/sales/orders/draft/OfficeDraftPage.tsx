@@ -325,7 +325,8 @@ function OfficeDraftContainer() {
         startFrom(next)
         setLoad('ready')
         readOffice(next.request.id)
-        router.replace(officeDraftHref(prefix, next.request.id), { scroll: false })
+        // It stays where the first word was typed: on the lines.
+        router.replace(`${officeDraftHref(prefix, next.request.id)}&tab=lines`, { scroll: false })
         return next
       })()
       making.current = made
