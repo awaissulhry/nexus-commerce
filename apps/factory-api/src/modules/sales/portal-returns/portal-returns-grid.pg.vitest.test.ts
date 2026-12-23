@@ -246,6 +246,36 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     expect(rowIn(priced, grid.soldReturnId, grid.soldLineId)?.money).toMatchObject({ brandAmount: 24_000, currency: grid.soldCurrency })
   })
 
+  it('a credit note that is out says the sum for its row, to who sees prices; a draft says nothing yet', async () => {
+    const cellOf = async (browser: Browser) => rowIn(await readGrid(browser), grid.soldReturnId, grid.soldLineId)!
+    expect((await cellOf(browsers.buyer)).money).toMatchObject({ factoryAmount: null })
+    expect(((await cellOf(browsers.buyer)).money as Json).credited ?? null).toBeNull()
+    // A made-up credit note of the row, copied from the invoice it was sold with (test data past the guards).
+    const [note, line, other, otherLine] = [newId(), newId(), newId(), newId()]
+    const copy = async (table: string, from: string, changes: Json) =>
+      admin(`INSERT INTO "${table}" SELECT (jsonb_populate_record(NULL::"${table}", to_jsonb(t) || $2::jsonb)).* FROM "${table}" t WHERE t.id = $1`, [from, JSON.stringify(changes)])
+    const [sold] = await admin<{ line: string; invoice: string }>(`SELECT i.id AS line, i."invoiceId" AS invoice FROM "ReturnLine" r JOIN "InvoiceLine" i ON i.id = r."invoiceLineId" WHERE r.id = $1`, [grid.soldLineId])
+    await admin('SET session_replication_role = replica')
+    try {
+      await copy('Invoice', sold!.invoice, { id: note, docType: 'TD04', status: 'DRAFT', number: null })
+      await copy('InvoiceLine', sold!.line, { id: line, invoiceId: note, returnLineId: grid.soldLineId, netAmount: 18_000 })
+      expect(((await cellOf(browsers.buyer)).money as Json).credited ?? null).toBeNull()
+      await admin(`UPDATE "Invoice" SET status = 'ISSUED', number = 'FT-MADE-UP-7' WHERE id = $1`, [note])
+      expect((await cellOf(browsers.buyer)).money).toMatchObject({ factoryAmount: null, credited: 18_000, creditNote: 'FT-MADE-UP-7' })
+      // A second note of the same row: both sums, both numbers.
+      await copy('Invoice', note, { id: other, number: 'FT-MADE-UP-8' })
+      await copy('InvoiceLine', line, { id: otherLine, invoiceId: other, netAmount: 1_000 })
+      expect((await cellOf(browsers.buyer)).money).toMatchObject({ credited: 19_000, creditNote: 'FT-MADE-UP-7, FT-MADE-UP-8' })
+      const blind = await browsers.quality.get('/portal/returns/grid')
+      expect(JSON.stringify(blind.body)).not.toMatch(/credited|FT-MADE-UP|18000|19000/)
+      expect(JSON.stringify(await readGrid(browsers.other))).not.toMatch(/FT-MADE-UP|18000|19000/)
+    } finally {
+      await admin('DELETE FROM "InvoiceLine" WHERE id = ANY($1::uuid[])', [[line, otherLine]])
+      await admin('DELETE FROM "Invoice" WHERE id = ANY($1::uuid[])', [[note, other]])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
+
   it('Equal / ≠ / Agreed / — on read; Take the factory amount → Agreed; a new factory amount reopens it; take back; above the value warns, never refuses', async () => {
     const soldRow = `/portal/returns/${grid.soldReturnId}/lines/${grid.soldLineId}`
     const officeRow = `/sales/returns/${grid.soldReturnId}/lines/${grid.soldLineId}`

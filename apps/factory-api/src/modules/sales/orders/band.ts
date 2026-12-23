@@ -18,6 +18,7 @@ import { assertSeesPage, mayOn, officeContextOf } from './access' // owr-s2-1 O1
 import { personHidden, typedFor } from '../../brand-privacy/mask'
 import { REQUEST_RECORD } from './on-the-order' // owr-s2-1 O14: the request's follow rows
 import { designerFollowed } from './designer-helps' // owr-s2-fl2 (full list row 7): "With the designer", the sheet's ONE rule
+import { currentPictures } from './floor-picture'
 import { holdsInForce } from '../../parties/holds/holds' // owr-s2-f1 (finish row 1): the band's "Customer on hold", the sheet's rule
 import { officeStartedIds } from '../portal-ordering/requests'
 
@@ -122,7 +123,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       // owr-s1-r5-3 (no-stops row 5; P core.js:749 designAsk): what "Send the design for approval" sends from this page — the request's own
       // chosen picture (a file of the request: the mockup the customer approves; never the first line's design picture, which is the
       // style's) and its customer's language, as the design desk's card; null: no picture chosen yet (the door says so).
-      send: own?.pictureFileId ? { pictureFileId: own.pictureFileId, language: own.party.language === 'en' ? ('en' as const) : ('it' as const) } : null,
+      send: own?.pictureFileId ? { pictureFileId: (await currentPictures(client, [own.pictureFileId])).get(own.pictureFileId) ?? own.pictureFileId, language: own.party.language === 'en' ? ('en' as const) : ('it' as const) } : null,
     }
   })
 }

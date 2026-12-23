@@ -1,3 +1,4 @@
+import { contradictsItself } from '@nexus/factory-domain/sales/returns/rules'
 import { allTaken, firstPicked, lotOfPicks, pickTapped, type LotPick } from '../../../lib/lot-picks/model'
 import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup, type ComputedResult, type InspectionResult } from '@nexus/factory-domain/quality/final/rules'
 import { numbersAtStart, stillReady } from '@nexus/factory-domain/quality/release/numbers'
@@ -537,9 +538,12 @@ export function kindHeld(kind: NewKind, can: Pick<QualityCan, 'inspectionsRecord
 /** The Return kind's grades per line (design qi-new "Return"; B-W2a-43's grading: grade, cause, the condition). */
 export interface ReturnDraft {
   readonly returnId: string | null
-  readonly lines: Readonly<Record<string, { readonly grade: string; readonly cause: string; readonly note: string }>>
+  readonly lines: Readonly<Record<string, { readonly grade: string; readonly cause: string; readonly note: string; /** "No fault found" stands beside the words. */ readonly sure?: boolean }>>
 }
 export const RETURN_DRAFT: ReturnDraft = Object.freeze({ returnId: null, lines: {} })
+
+/** "No fault found" and a fault in the words of one line, until somebody says which is right. */
+export const lineUnsure = (line: ReturnDraft['lines'][string] | undefined): boolean => !!line && !line.sure && contradictsItself({ cause: line.cause, conditionNote: line.note })
 
 /** The grading's problems (message keys): every received line graded. */
 export function returnProblems(draft: ReturnDraft, record: Pick<ReturnRecord, 'lines'> | null): string[] {
@@ -548,6 +552,7 @@ export function returnProblems(draft: ReturnDraft, record: Pick<ReturnRecord, 'l
   const received = record.lines.filter((line) => line.receivedQuantity > 0)
   if (received.length === 0) return ['new.return.problem.nothingReceived']
   if (received.some((line) => !draft.lines[line.id]?.grade)) return ['new.return.problem.grade']
+  if (received.some((line) => lineUnsure(draft.lines[line.id]))) return ['new.return.problem.which']
   if (received.some((line) => (draft.lines[line.id]?.note.length ?? 0) > 1000)) return ['new.return.problem.note']
   return []
 }
@@ -562,6 +567,7 @@ export const returnBody = (draft: ReturnDraft, record: Pick<ReturnRecord, 'lines
       grade: draft.lines[line.id]!.grade as ReturnRecord['lines'][number]['grade'] & string,
       cause: (draft.lines[line.id]!.cause || null) as ReturnRecord['lines'][number]['cause'],
       conditionNote: draft.lines[line.id]!.note.trim() || null,
+      ...(draft.lines[line.id]!.sure ? { noFaultStands: true } : {}),
     })),
 })
 

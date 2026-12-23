@@ -44,7 +44,6 @@ export async function lyingAt(client: Reader, siteId: string, narrow: Prisma.Sto
   const places = new Map((await client.location.findMany({ where: { id: { in: unique(balances.map((row) => row.locationId)) } }, select: PLACE })).map((row) => [row.id, row]))
   const lots = new Map((await client.lot.findMany({ where: { id: { in: unique(balances.map((row) => row.lotId)) } }, select: LOT })).map((row) => [row.id, row]))
   const hides = new Map((await client.hide.findMany({ where: { id: { in: unique(balances.map((row) => row.hideId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
-  const finished = new Set((await client.item.findMany({ where: { id: { in: unique(placesWithoutLotItems(balances)) }, kind: 'FINISHED' }, select: { id: true } })).map((row) => row.id))
   const quality = await heldByQualityHolds(client, { lotIds: balances.map((row) => row.lotId), hideIds: balances.map((row) => row.hideId), placeIds: placesWithoutLot(balances) })
   const holds = [...(await activeHoldsOf(client, 'Lot', [...quality.lots])), ...(await activeHoldsOf(client, 'Hide', [...quality.hides]))]
   const reasons = holds.length > 0 ? await reasonWords(client as Prisma.TransactionClient, 'HOLD') : new Map<string, { labelIt: string; labelEn: string }>()
@@ -54,7 +53,7 @@ export async function lyingAt(client: Reader, siteId: string, narrow: Prisma.Sto
     if (!place) return []
     const lot = balance.lotId ? lots.get(balance.lotId) : undefined
     const byHold = balance.lotId !== null && quality.holds(balance)
-    const why = holdWhyOf(lot ? { qualityStatus: lot.qualityStatus, requiresCrViTest: lot.requiresCrViTest, crViStatus: lot.crViStatus, noted: lot.qualityNote !== null } : null, { byHold, atHoldPlace: balance.lotId === null && !finished.has(balance.itemId) && quality.holds(balance) })
+    const why = holdWhyOf(lot ? { qualityStatus: lot.qualityStatus, requiresCrViTest: lot.requiresCrViTest, crViStatus: lot.crViStatus, noted: lot.qualityNote !== null } : null, { byHold, atHoldPlace: balance.lotId === null && quality.holds(balance) })
     const hold = byHold ? holds.find((entry) => entry.subjectIds.includes(balance.lotId ?? '') || entry.subjectIds.includes(balance.hideId ?? '')) : undefined
     const reason = hold ? reasons.get(hold.reasonCode) : undefined
     return [
@@ -68,8 +67,6 @@ export async function lyingAt(client: Reader, siteId: string, narrow: Prisma.Sto
     ]
   })
 }
-
-const placesWithoutLotItems = (balances: readonly Balance[]): string[] => balances.flatMap((balance) => (balance.lotId === null ? [balance.itemId] : []))
 
 /** The oldest first: what came in first leaves first; what has no day last, then by code. */
 export const oldestFirst = (a: Lying, b: Lying): number => (a.lot?.receivedAt ?? '9999').localeCompare(b.lot?.receivedAt ?? '9999') || (a.lot?.code ?? '').localeCompare(b.lot?.code ?? '') || a.place.code.localeCompare(b.place.code)

@@ -60,6 +60,9 @@ function RecordDesign({ model }: { model: RecordCase }) {
 const state = (status: SupplierInvoiceModel['invoice']): Partial<SupplierInvoiceModel> => ({ invoice: status })
 const DE77_LINE = DETAIL_DE77.lines[0]!
 
+/** The workshop's credit note, with its yes (made up). */
+const CREDIT_NOTE: SupplierInvoice = { ...DETAIL_LAB14, id: '0190f0e2-9d9d-7000-8000-000000000033', number: 'NC-DEMO-33', kind: 'CREDIT_NOTE', creditOf: null, credits: [], transfer: null, settled: null, grossTotal: 28_280, netTotal: 23_180, vatTotal: 5_100, matches: [], matchStatus: 'NO_PO', payment: { ...DETAIL_LAB14.payment, dueDate: null } }
+
 export const designScreen = defineDesignScreen<RecordCase>({
   screen: 'SCR-153-record',
   title: 'Supplier invoice record: lines, match, approval & payment',
@@ -112,6 +115,11 @@ export const designScreen = defineDesignScreen<RecordCase>({
       model: base('finance', DETAIL_0398, 'approval', { dialog: { kind: 'approve', note: '' }, dialogProblem: [{ key: 'refusal.DIFFERENCES' }] }),
     },
     { id: 'approval-approved', label: 'Approval & payment · approved by a colleague (Withdraw approval), due 1 Nov: Mark paid; IBAN masked', model: base('finance', DETAIL_LAB14, 'approval') },
+    { id: 'credit-names-none', label: 'A credit note with its yes: never "Mark paid"; the one job is to say which invoice it comes off', model: base('finance', CREDIT_NOTE, 'approval') },
+    { id: 'credit-named', label: 'A credit note that comes off its invoice', model: base('finance', { ...CREDIT_NOTE, creditOf: { id: DETAIL_LAB14.id, number: DETAIL_LAB14.number, issueDate: DETAIL_LAB14.issueDate } }, 'approval') },
+    { id: 'credit-alone', label: 'A credit note that somebody marked settled by itself: the way back', model: base('finance', { ...CREDIT_NOTE, status: 'PAID', settled: 'ALONE', payment: { ...CREDIT_NOTE.payment, paidOn: TODAY, paymentRef: 'CRO-DEMO-9' } }, 'approval') },
+    { id: 'credit-money-back', label: 'The supplier sent its money back: the day it came in', model: base('finance', CREDIT_NOTE, 'approval', { dialog: { kind: 'moneyBack', paidOn: TODAY, paymentRef: '' } }) },
+    { id: 'payment-less', label: 'An invoice less its credit note: what goes to the bank', model: base('finance', { ...DETAIL_LAB14, transfer: (DETAIL_LAB14.grossTotal ?? 0) - 28_280, credits: [{ id: CREDIT_NOTE.id, number: CREDIT_NOTE.number, issueDate: CREDIT_NOTE.issueDate, status: 'APPROVED', amount: 28_280, wentWith: false }] }, 'approval') },
     {
       id: 'payment-dialog',
       label: 'Approval & payment · Mark paid (the dialog, the reference still missing)',

@@ -3,6 +3,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { isApiError, type ApiError } from '../../../lib/api/errors'
 import { fetchOfficeMe, type OfficeMe } from '../../../lib/api/office'
 import { pickLocale, type Locale } from '../../../lib/i18n/locales'
+import { AUTHENTICATOR_SETUP_HREF } from '../../../lib/session/authenticator-door'
 import { companyPrefix } from '../../../lib/session/session'
 import { landingCompany } from '../../../lib/session/scope-memory'
 import { invitationReadProblem, newPasswordProblem, signInProblem, type AuthProblem, tooMany } from './auth-model'
@@ -30,7 +31,7 @@ export interface OpenSession {
   tenantSlug: string
   /** The office's entry (`/w/<company>`): the first page the person may open (shell/office/office-entry.ts). */
   entry: string
-  /** The authenticator set-up on the person's profile (`/w/<company>/me#authenticator`). */
+  /** The authenticator set-up on the person's profile (lib/session/authenticator-door). */
   authenticator: string
   /** Where it opens: the set-up while the person's role needs two-factor they have not set up, else the entry. */
   to: string
@@ -58,7 +59,7 @@ export function sessionPlaces(me: MeWithCompanies, scopeCookie: string | null | 
   const company = landingCompany(scopeCookie, { tenantId: me.tenant.id, userId: me.user.id }, own, codes)
   if (!company) return refused('noCompany')
   const entry = companyPrefix(company)
-  const authenticator = `${companyPrefix(company)}/me#authenticator`
+  const authenticator = `${companyPrefix(company)}${AUTHENTICATOR_SETUP_HREF}`
   const setupFirst = me.mfa.required && !me.mfa.enabled
   return { kind: 'open', tenantSlug: me.tenant.slug, entry, authenticator, to: setupFirst ? authenticator : entry, mfaRequired: me.mfa.required, locale: pickLocale({ person: me.user.locale }) }
 }

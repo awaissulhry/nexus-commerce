@@ -183,7 +183,7 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   await notWaiting(request, row, body.version)
   // The record moved on (a newer revision, decided meanwhile): said in words before anything is asked or written.
   const held = await request.withClient((client) => officeHeldOf(client, row))
-  if (held) refuse({ code: 'HELD', message: held })
+  if (held) refuse(held)
   // owr-ov-a39a48 (BLOCKS A48): the customer's own word (a revised order, a design proof) — the warning before anything is asked or
   // written; passed with a reason, the override goes with the act (and with a second person's task, to be passed again in its yes).
   const checks = decideForChecks(kind)

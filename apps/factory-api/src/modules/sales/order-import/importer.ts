@@ -96,7 +96,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     if (customerRef !== null) {
       const twin = await client.salesOrder.findFirst({ where: { companyId, partyId: party.id, customerRef: { equals: customerRef, mode: 'insensitive' }, status: { not: 'CANCELLED' } }, select: { number: true } })
       // owr-b-67 (A7): a WARNING ("Import anyway…" with a reason passes it), the same words as the refusal it was
-      if (twin) all({ column: 'customerPo', code: ORDER_PO_USED, overridable: true, message: `${party.code}'s order ${customerRef} is ${twin.number} already: the sheet was imported before, or the PO number is another order's.` })
+      if (twin) all({ column: 'customerPo', code: ORDER_PO_USED, overridable: true, message: `${party.code}'s order ${customerRef} is ${twin.number} already: the sheet was imported before, or the customer's order number is another order's.` })
     }
     if (refusedAt(answers, at)) continue
     // Each line: the style by code, the colourway by code or name (as the office picks them). The customer's own and its team's are the order's to

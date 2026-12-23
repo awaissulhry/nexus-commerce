@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { CONFIGURATOR_LIMITS } from '@nexus/factory-domain/sales/configurator/rules'
 import type { CommandTx } from '../../../core/command'
+import { currentPictures } from '../orders/floor-picture'
 
 /** The drawings of an order's lines, read only (./artwork.ts puts them there): a file with no other part of the app behind it, so that any read can ask. */
 
@@ -12,14 +13,16 @@ export const LIVE = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED'] as const
 
 /** One drawing of a line, as ./artwork.ts `artworkOf` gives it. */
 type Artwork = Awaited<ReturnType<typeof import('./artwork').artworkOf>>[number]
+/** `current`: no newer version of it is there. */
+type LineDrawing = Artwork & { readonly current: boolean }
 
 /**
  * gh-s1-reads (glitch hunt 12-07, F13): `artworkOf` for every line of an order at once — the same files in the same order, in three
  * queries (the quote lines they were made from, those lines on every version of their quote, the files) instead of up to three per
  * line on every order read (a 30-line order cost ≈ 90 queries on each page load, write answer and 30 s poll).
  */
-export async function orderLinesArtwork(db: Reader, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<Map<string, Artwork[]>> {
-  const out = new Map<string, Artwork[]>()
+export async function orderLinesArtwork(db: Reader, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<Map<string, LineDrawing[]>> {
+  const out = new Map<string, LineDrawing[]>()
   if (lines.length === 0) return out
   const quoteLineIds = [...new Set(lines.flatMap((line) => (line.quoteLineId ? [line.quoteLineId] : [])))]
   const quoteLines = quoteLineIds.length > 0 ? await db.quoteLine.findMany({ where: { id: { in: quoteLineIds } }, select: { id: true, seq: true, styleId: true, quoteVersion: { select: { quoteId: true } } } }) : []
@@ -41,9 +44,11 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
       status: { in: [...LIVE] },
       OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, ...(allUpstream.length > 0 ? [{ recordType: 'QuoteLine', recordId: { in: allUpstream } }] : [])],
     },
-    select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true, visibility: true },
+    select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true, visibility: true, supersededAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
   })
+  // Where the newer version was deleted, the one before is the current one again.
+  const newest = await currentPictures(db, files.flatMap((file) => (file.supersededAt === null ? [] : [file.id])))
   for (const line of lines) {
     const upstream = new Set(upstreamOf(line))
     const mine = files.filter((file) => (file.recordType === 'SalesOrderLine' && file.recordId === line.id) || (file.recordType === 'QuoteLine' && upstream.has(file.recordId))).slice(0, CONFIGURATOR_LIMITS.artwork * 3)
@@ -58,6 +63,7 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
         createdAt: toUtcIso(file.createdAt),
         from: file.recordType === 'SalesOrderLine' && file.recordId === line.id ? ('LINE' as const) : ('QUOTE_LINE' as const),
         portal: file.visibility.includes('PARTNER'),
+        current: file.supersededAt === null || newest.get(file.id) === file.id,
       })),
     )
   }

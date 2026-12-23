@@ -73,7 +73,7 @@ export const printStartPreviewContract = defineContract({
       /** The approved drawing of the whole order, when a product has no page of its own: one press prints it (./drawing.ts). */
       drawing: drawing.nullable(),
       designWaits: z.boolean(),
-      /** The customer said yes to the picture before this one. */
+      /** The customer was asked about the picture before this one, with a yes or without one. */
       designBefore: z.boolean(),
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
@@ -95,7 +95,9 @@ export const materialsAtPrintContract = defineContract({
       orderId: id(),
       planned: z.boolean(),
       missing: z.array(
-        output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()) }),
+        output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string(), needed: z.string(), there: z.string(), missing: z.string(), toOrder: z.string(), comesOn: businessDate().nullable(), counted: z.boolean(), lines: z.array(z.number().int()),
+          /** Of what is missing: it lies here for this order and waits for its check, in these lots (their ids, the first that came first). */
+          waits: z.string(), waitsIn: z.array(id()) }),
       ),
       /** On its list and not counted for orders (planning/counted). */
       notCounted: z.array(output({ id: id(), name: z.string() })),

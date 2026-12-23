@@ -157,7 +157,7 @@
       "main": "Principali",
       "overview": "Panoramica",
       "floor": "Reparto ora",
-      "workOrders": "Ordini di produzione",
+      "workOrders": "Ordini di lavoro",
       "dispatch": "Assegnazione lavoro",
       "history": "Chi aveva cosa",
       "settings": "Impostazioni",
@@ -728,7 +728,7 @@
         "sub": "reparti, percorsi, regole"
       },
       "workOrders": {
-        "label": "Ordini di produzione",
+        "label": "Ordini di lavoro",
         "sub": "materiale, costo, documenti"
       },
       "machinesSafety": {

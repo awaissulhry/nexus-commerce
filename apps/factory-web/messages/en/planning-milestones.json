@@ -8,7 +8,7 @@
     "notRead": "Not read yet",
     "updates_one": "{count} change · Show",
     "updates_other": "{count} changes · Show",
-    "search": "Order or customer reference",
+    "search": "Order or customer's order number",
     "add": "Add gate",
     "more": "More",
     "keys": "Keyboard shortcuts",
@@ -196,7 +196,7 @@
       "body": "This milestone is not among the open orders any more (the gate was removed, or the order shipped or closed)."
     },
     "order": "Order",
-    "customerRef": "Customer reference {ref}",
+    "customerRef": "Customer's order number {ref}",
     "target": "Target",
     "actual": "Actual",
     "owner": "Planner",

@@ -224,7 +224,7 @@
     "download": "Scarica {name}",
     "downloadShort": "Scarica",
     "ruleTitle": "La regola in vigore",
-    "failFinal": "Un esito negativo è definitivo: nessuna deroga (per legge). Un esito negativo successivo su un lotto rilasciato lo blocca ed elenca gli ordini di produzione in cui è andato."
+    "failFinal": "Un esito negativo è definitivo: nessuna deroga (per legge). Un esito negativo successivo su un lotto rilasciato lo blocca ed elenca gli ordini di lavoro in cui è andato."
   },
   "result": {
     "title": "Risultato del cromo VI per il lotto {code}",
@@ -359,7 +359,7 @@
       "BLOCKED": "Bloccato."
     },
     "final": {
-      "RELEASED": "Il lotto è rilasciato: si può prelevare per gli ordini di produzione. Una nuova scoperta lo blocca.",
+      "RELEASED": "Il lotto è rilasciato: si può prelevare per gli ordini di lavoro. Una nuova scoperta lo blocca.",
       "REJECTED": "Il lotto è scartato: torna al fornitore o va smaltito. Qui non si decide altro.",
       "QUARANTINE": "In quarantena.",
       "BLOCKED": "Bloccato."
@@ -407,7 +407,7 @@
       "confirm": "Blocca il lotto {code}",
       "reason": "Cosa è stato trovato",
       "what": "Il blocco ferma il lotto: non si preleva finché non viene rilasciato di nuovo o scartato.",
-      "next": "Dopo il blocco si vedono gli ordini di produzione in cui è già andato."
+      "next": "Dopo il blocco si vedono gli ordini di lavoro in cui è già andato."
     },
     "clearHold": {
       "title": "Togli il blocco di chi ha ricevuto il lotto {code}",
@@ -437,15 +437,15 @@
   },
   "answer": {
     "laterFail": "Il lotto {code} non ha superato la nuova prova ed è bloccato",
-    "workOrders_one": "È andato in {count} ordine di produzione:",
-    "workOrders_other": "È andato in {count} ordini di produzione:",
+    "workOrders_one": "È andato in {count} ordine di lavoro:",
+    "workOrders_other": "È andato in {count} ordini di lavoro:",
     "workOrder": "{number} (partita {batch}): {issued} prelevati",
     "registerOpened": "Aperta la voce {reference} del registro DPI per i capi fatti con questo lotto",
     "registerNone": "Nessuna voce del registro DPI è stata aperta:",
-    "blocked_one": "Bloccato. Era andato in {count} ordine di produzione:",
-    "blocked_other": "Bloccato. Era andato in {count} ordini di produzione:",
-    "blockedOthers": "Bloccato. Era andato in ordini di produzione di altri clienti: non mostrati.",
-    "otherCustomers": "È andato anche in ordini di produzione di altri clienti: non mostrati."
+    "blocked_one": "Bloccato. Era andato in {count} ordine di lavoro:",
+    "blocked_other": "Bloccato. Era andato in {count} ordini di lavoro:",
+    "blockedOthers": "Bloccato. Era andato in ordini di lavoro di altri clienti: non mostrati.",
+    "otherCustomers": "È andato anche in ordini di lavoro di altri clienti: non mostrati."
   },
   "done": {
     "resultPass": "Risultato salvato: il lotto {code} supera la prova del cromo VI.",

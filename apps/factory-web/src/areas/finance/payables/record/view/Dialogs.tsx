@@ -49,7 +49,7 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
       <Modal open onClose={close} title={t('dialog.approve.title', { number: invoice.number })} size="sm" footer={footer(t('dialog.approve.confirm'), mustKnow && !dialog.knows ? t('refusal.KNOW_SUPPLIER') : null)}>
         <div className="fw-fpy-stack">
           {problem}
-          <p className="fw-fpy-muted">{t('dialog.approve.body', { supplier: invoice.supplier.name })}</p>
+          <p className="fw-fpy-muted">{t(invoice.kind === 'CREDIT_NOTE' ? 'dialog.approve.bodyCredit' : 'dialog.approve.body', { supplier: invoice.supplier.name })}</p>
           {mustKnow && <Checkbox checked={dialog.knows === true} onChange={(event) => set({ ...dialog, knows: event.target.checked })} label={t('dialog.approve.knows', { supplier: invoice.supplier.name })} />}
           <Field label={t('dialog.note')}>
             <Textarea value={dialog.note} maxLength={1000} rows={2} onChange={(event) => set({ ...dialog, note: event.target.value })} />
@@ -84,7 +84,7 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
       </Modal>
     )
   }
-  if (dialog.kind === 'dispute' || dialog.kind === 'withdraw' || dialog.kind === 'void' || dialog.kind === 'reopen') {
+  if (dialog.kind === 'dispute' || dialog.kind === 'withdraw' || dialog.kind === 'void' || dialog.kind === 'reopen' || dialog.kind === 'unpay') {
     const needed = dialog.kind !== 'reopen'
     return (
       <Modal
@@ -96,7 +96,7 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
       >
         <div className="fw-fpy-stack">
           {problem}
-          <p className="fw-fpy-muted">{t(`dialog.${dialog.kind}.body`)}</p>
+          <p className="fw-fpy-muted">{t(dialog.kind === 'unpay' && invoice.kind === 'CREDIT_NOTE' ? 'dialog.unpay.bodyCredit' : `dialog.${dialog.kind}.body`)}</p>
           {needed ? (
             reasonField(dialog.reason, (reason) => set({ ...dialog, reason }), t('dialog.reason'))
           ) : (
@@ -108,20 +108,22 @@ export function RecordDialogs({ invoice, model, actions }: { invoice: SupplierIn
       </Modal>
     )
   }
-  if (dialog.kind === 'pay') {
+  if (dialog.kind === 'pay' || dialog.kind === 'moneyBack') {
+    const words = `dialog.${dialog.kind}` as const
     const wrong = payProblem(dialog, invoice, model.today)
     return (
-      <Modal open onClose={close} title={t('dialog.pay.title', { number: invoice.number })} size="sm" footer={footer(t('dialog.pay.confirm'), wrong ? t(wrong) : null)}>
+      <Modal open onClose={close} title={t(`${words}.title`, { number: invoice.number })} size="sm" footer={footer(t(`${words}.confirm`), wrong ? t(wrong) : null)}>
         <div className="fw-fpy-stack">
           {problem}
-          <p className="fw-fpy-muted">{t('dialog.pay.body')}</p>
-          <Field label={t('dialog.pay.paidOn')} required error={wrong && wrong !== 'pay.problem.ref' ? t(wrong) : undefined}>
+          <p className="fw-fpy-muted">{t(`${words}.body`)}</p>
+          {dialog.kind === 'pay' && typeof invoice.transfer === 'number' && invoice.transfer !== invoice.grossTotal && <p>{t('dialog.pay.goes', { amount: money(invoice.transfer, invoice.currency, locale), whole: money(invoice.grossTotal ?? null, invoice.currency, locale), numbers: invoice.credits.filter((row) => row.status === 'APPROVED').map((row) => row.number).join(', ') })}</p>}
+          <Field label={t(`${words}.paidOn`)} required error={wrong && wrong !== 'pay.problem.ref' ? t(wrong) : undefined}>
             <DateField
               value={dialog.paidOn}
               max={model.today}
               min={invoice.issueDate}
               locale={locale === 'it' ? 'it-IT' : 'en-GB'}
-              ariaLabel={t('dialog.pay.paidOn')}
+              ariaLabel={t(`${words}.paidOn`)}
               placeholder={t('foreign.datePlaceholder')}
               clearLabel={t('foreign.dateClear')}
               onChange={(paidOn) => set({ ...dialog, paidOn })}

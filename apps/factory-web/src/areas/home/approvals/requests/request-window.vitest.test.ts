@@ -114,7 +114,7 @@ describe('the window of one request', () => {
   it('"Urgent – asked" has two accepts (R-64), with Suggest something else and Refuse; what each accept does is said', () => {
     const en = windowOf(draw('f-pr-08-rush'))
     expect(en).toContain('Urgent – asked · SO-DEMO-0101')
-    expect(en).toContain('Brand Alpha · PO PO-ALPHA-1')
+    expect(en).toContain('Brand Alpha · Their number PO-ALPHA-1')
     for (const word of ['Accept as urgent', 'Accept and rush the floor', 'Suggest something else', 'Refuse']) expect(en).toContain(word)
     expect(en).toContain('it moves only among that customer’s own orders')
     expect(en).toContain('its work orders go first on every tablet')

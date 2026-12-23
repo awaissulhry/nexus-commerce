@@ -14,7 +14,7 @@ import { ORDERS_MANAGE } from './permissions'
  *                                                                   command (its required documents stay a stop)
  *   ACCOUNT_ON_HOLD     A16  a hold in force with the company       parties.hold: the hold stays on the band
  *   PO_NUMBER_REQUIRED  A17  its terms want a PO number, none given orders.manage: the order is made without one; the invoice asks
- *                                                                   again (a warning: "Order N: the customer's PO number is still to follow")
+ *                                                                   again (a warning: "Order N: the customer's order number is still to follow")
  *   ADDRESS_LATER       A18  no delivery address (none chosen, no    orders.manage: the order's delivery address follows (its shipTo is
  *                       A11  default one)                          JSON null; the bill-to stays the customer's); the shipment asks for one
  *   INVOICE_ADDRESS_LATER    no invoice address (none chosen, no      orders.manage: the order keeps the customer's name; the invoice
@@ -62,7 +62,7 @@ export const ORDER_STOP_WORDS = Object.freeze({
   /** The shipment of an order whose delivery address is still to follow, none chosen. */
   shipToFollows: "The order's delivery address is still to follow: choose one of the customer's addresses.",
   /** A17 at the invoice: the order was made without the PO number its customer's terms want. */
-  poToFollow: (number: string): string => `Order ${number}: the customer's PO number is still to follow.`,
+  poToFollow: (number: string): string => `Order ${number}: the customer's order number is still to follow.`,
 })
 
 /** A stop as the kit's check: passable only by who holds its right. */

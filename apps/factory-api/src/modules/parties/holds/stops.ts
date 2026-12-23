@@ -73,5 +73,5 @@ export async function orderWaitFor(db: Reader, at: PartyAt, customerRef: string 
 /** The words of a wait (the quote's read). */
 export async function orderWaitWords(db: Reader, at: PartyAt, wait: OrderWait, customerRef: string | null | undefined): Promise<string> {
   if (wait === 'ACCOUNT_ON_HOLD') return (await holdWordsAt(db, at, 'ORDER')) ?? 'The customer is on hold: the order waits until the hold is released.'
-  return (await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)) ?? 'The customer\'s PO number is needed.'
+  return (await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)) ?? 'The customer\'s order number is needed.'
 }

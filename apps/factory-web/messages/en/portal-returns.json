@@ -103,6 +103,9 @@
   },
   "next": {
     "forYou": "Next step for you",
+    "undoing": "Taking it back…",
+    "undo": "Undo",
+    "sent": "Marked as sent.",
     "ours": "What we do next"
   },
   "held": {
@@ -215,6 +218,9 @@
     "result": "Outcome",
     "resultClosed": "Closed without a credit note or a replacement.",
     "resultNone": "Nothing yet.",
+    "repairSent": "Sent back to you on {date}",
+    "repairHere": "Repair: with us",
+    "repairOpen": "Open the repair",
     "creditNotes": "Credit notes",
     "creditNote": "Credit note {number}",
     "issued": "Issued {date}",

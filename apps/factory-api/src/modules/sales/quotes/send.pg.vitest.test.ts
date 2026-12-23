@@ -726,7 +726,7 @@ describe("the company's bank account (Q12; a step-up to change it)", () => {
     const audit = await one(`SELECT before, after FROM "AuditLog" WHERE action = 'companies.bank.save' AND "recordId" = $1`, [companyA])
     expect(audit).toEqual({ before: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_IT, bic: null, bankName: 'Seed example bank' }, after: { accountHolder: 'Seed Company A', iban: EXAMPLE_IBAN_DE, bic: 'EXMPDEFFXXX', bankName: 'Banca Esempio' } })
     const event = await one(`SELECT payload FROM "OutboxEvent" WHERE type = 'company.bank_details_changed'`)
-    expect(event!.payload).toEqual({ companyId: companyA, fields: ['iban', 'bic', 'bankName'], ibanBefore: 'IT60…3456', ibanAfter: 'DE89…3000' })
+    expect(event!.payload).toEqual({ companyId: companyA, fields: ['iban', 'bic', 'bankName'], ibanBefore: 'IT60…3456', ibanAfter: 'DE89…3000', endsBefore: '3456', endsAfter: '3000', byId: expect.any(String) })
   })
 
   it('the floor role cannot read the columns; the database refuses a bad IBAN for every login', async () => {

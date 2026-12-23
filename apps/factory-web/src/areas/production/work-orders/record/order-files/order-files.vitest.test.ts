@@ -55,8 +55,8 @@ describe('F-PR-25 — the window: groups, parts, newest first', () => {
   it('several orders of the one customer: one group each, their PO first', () => {
     const two = twoOrdersOf(WO)
     const text = body(filesReady(twoGroupsOf(two)), threadChoices(two.orders, { state: 'ready', read: twoGroupsOf(two) }))
-    expect(text).toContain(`PO PO-ESEMPIO-7 · ${two.orders[0]!.number}`)
-    expect(text).toContain(`PO PO-ESEMPIO-9 · ${two.orders[1]!.number}`)
+    expect(text).toContain(`Their number PO-ESEMPIO-7 · ${two.orders[0]!.number}`)
+    expect(text).toContain(`Their number PO-ESEMPIO-9 · ${two.orders[1]!.number}`)
     expect(text.indexOf(two.orders[0]!.number)).toBeLessThan(text.indexOf(two.orders[1]!.number))
     expect(orderNameOf({ number: 'SO-1', customerRef: '  ' })).toEqual({ po: null, number: 'SO-1' })
   })
@@ -117,8 +117,8 @@ describe('F-PR-25 — "Order thread" in the band', () => {
     const it_ = createTranslator('it', messagesFor('it', ['production']).production!)
     expect(orderThreadLines(en, [], () => undefined)).toEqual([])
     expect(orderThreadLines(en, choices.slice(0, 1), () => undefined).map((line) => line.label)).toEqual(['Order thread'])
-    expect(orderThreadLines(en, choices, () => undefined).map((line) => line.label)).toEqual([`Order thread · PO PO-ESEMPIO-7 · ${two.orders[0]!.number}`, `Order thread · PO PO-ESEMPIO-9 · ${two.orders[1]!.number}`])
-    expect(orderThreadLines(it_, choices, () => undefined)[0]!.label).toBe(`Conversazione dell'ordine · Ordine cliente PO-ESEMPIO-7 · ${two.orders[0]!.number}`)
+    expect(orderThreadLines(en, choices, () => undefined).map((line) => line.label)).toEqual([`Order thread · Their number PO-ESEMPIO-7 · ${two.orders[0]!.number}`, `Order thread · Their number PO-ESEMPIO-9 · ${two.orders[1]!.number}`])
+    expect(orderThreadLines(it_, choices, () => undefined)[0]!.label).toBe(`Conversazione dell'ordine · Loro numero PO-ESEMPIO-7 · ${two.orders[0]!.number}`)
     const picked: string[] = []
     orderThreadLines(en, choices, (orderId) => picked.push(orderId))[1]!.onSelect?.()
     expect(picked).toEqual([two.orders[1]!.id])

@@ -145,7 +145,7 @@ describe('gh-b-9 B25 — the sign-in returns to the office page that sent the pe
   it('takes an office address of this site: a company\'s page (with its query) or a tech pack', () => {
     expect(officeNext('/w/DEMO')).toBe('/w/DEMO')
     expect(officeNext('/w/DEMO/sales/orders/SO-1?tab=lines')).toBe('/w/DEMO/sales/orders/SO-1?tab=lines')
-    expect(officeNext('/w/DEMO/me#authenticator')).toBe('/w/DEMO/me#authenticator')
+    expect(officeNext('/w/DEMO/me?setup=1#authenticator')).toBe('/w/DEMO/me?setup=1#authenticator')
     expect(officeNext('/tech-pack/ST-0001')).toBe('/tech-pack/ST-0001')
     // the box a label's QR names
     expect(officeNext('/box/SH-48213-2')).toBe('/box/SH-48213-2')
@@ -195,6 +195,6 @@ describe('gh-b-9 B25 — the sign-in returns to the office page that sent the pe
     expect(signedInDestination(opened, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/sales/orders/SO-1')
     expect(signedInDestination(opened, null)).toBe('/w/DEMO')
     expect(signedInDestination(opened, 'https://evil.example/w/DEMO')).toBe('/w/DEMO')
-    expect(signedInDestination({ entry: '/w/DEMO', to: '/w/DEMO/me#authenticator' }, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/me#authenticator')
+    expect(signedInDestination({ entry: '/w/DEMO', to: '/w/DEMO/me?setup=1#authenticator' }, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/me?setup=1#authenticator')
   })
 })

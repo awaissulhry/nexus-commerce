@@ -106,7 +106,7 @@
       "heldTitle": "{workshop} non accetta questo lavoro",
       "warnTitle": "Da sapere prima di assegnare (non blocca lo spostamento)",
       "held": {
-        "readOnly": "Sola lettura: solo i pianificatori assegnano gli ordini di produzione.",
+        "readOnly": "Sola lettura: solo i pianificatori assegnano gli ordini di lavoro.",
         "offline": "Offline: non si può assegnare nulla finché la connessione non torna.",
         "busy": "Salvataggio in corso: attendi la risposta.",
         "reading": "Attendi la tempistica del kit.",
@@ -157,7 +157,7 @@
       "laterOk": "al più tardi {date}",
       "laterLate": "al più tardi {date}: troppo tardi",
       "finishesLate": "Finisce in ritardo",
-      "lateOrder": "Con questa data di rientro l'ordine di produzione finirebbe dopo la sua scadenza.",
+      "lateOrder": "Con questa data di rientro l'ordine di lavoro finirebbe dopo la sua scadenza.",
       "howOrdered": "Assegna prenota il laboratorio sulla bacheca. L'ordine di lavorazione esterna si crea con Crea ordini di lavorazione esterna (o dal buyer); nulla arriva al reparto finché il piano non è pubblicato.",
       "noWorkTitle": "Nessun lavoro da mandare fuori",
       "noWork": "Di {order} non resta nulla da fare fuori (cucito, assemblaggio o finitura): resta sulle nostre linee."
@@ -166,7 +166,7 @@
       "title": "Operazioni: interne o esterne",
       "reading": "Lettura delle operazioni…",
       "errorTitle": "Impossibile caricare le operazioni",
-      "none": "Questo ordine di produzione non ha operazioni.",
+      "none": "Questo ordine di lavoro non ha operazioni.",
       "col": {
         "operation": "Operazione",
         "where": "Dove",
@@ -197,7 +197,7 @@
       "piecesHint_other": "Da 1 a {pieces}.",
       "less": "Uno in meno",
       "more": "Uno in più",
-      "orderWill": "Quando l'ordine di produzione è rilasciato viene creato un ordine di lavorazione esterna in bozza.",
+      "orderWill": "Quando l'ordine di lavoro è rilasciato viene creato un ordine di lavorazione esterna in bozza.",
       "orderBuyer": "Non sei tu a creare l'ordine di lavorazione esterna: lo crea il buyer da Acquisti › Lavorazioni esterne.",
       "inHouseLead": "L'operazione torna alle nostre linee; non è su alcun ordine di lavorazione esterna.",
       "inHouseLeadOrder": "Il suo ordine di lavorazione esterna in bozza viene annullato (o l'operazione tolta), mai dopo che il kit o i pezzi sono partiti.",
@@ -222,7 +222,7 @@
       "orderMade": "Ordine di lavorazione esterna in bozza {order}: il kit parte {date}, rientro {back}.",
       "noOrder": {
         "PERMISSION": "Nessun ordine di lavorazione esterna: lo crea il buyer da Acquisti › Lavorazioni esterne.",
-        "NOT_RELEASED": "Nessun ordine di lavorazione esterna: si crea quando l'ordine di produzione è rilasciato.",
+        "NOT_RELEASED": "Nessun ordine di lavorazione esterna: si crea quando l'ordine di lavoro è rilasciato.",
         "OTHER": "Nessun ordine di lavorazione esterna per ora."
       },
       "backInHouse": "Op {seq} {operation} torna a essere fatta all'interno.",
@@ -236,18 +236,18 @@
         "ALREADY_OUTSIDE": "È già esterna: riportala all'interno prima di mandarla altrove.",
         "ALREADY_IN_HOUSE": "È già fatta all'interno.",
         "NO_WORK_LEFT": "Questa operazione non ha più lavoro.",
-        "NOT_SWITCHABLE": "L'ordine di produzione non è modificabile: le sue operazioni restano dove sono.",
+        "NOT_SWITCHABLE": "L'ordine di lavoro non è modificabile: le sue operazioni restano dove sono.",
         "KIT_OUT": "Il kit o i pezzi sono presso il laboratorio: riprendili prima sull'ordine di lavorazione esterna.",
         "ISSUED_WITH_OTHERS": "Il suo ordine di lavorazione esterna è emesso anche con altre operazioni: riaprilo per togliere questa.",
         "NEEDS_SUBCONTRACT": "Questo modifica il suo ordine di lavorazione esterna: serve il permesso delle lavorazioni esterne (del buyer).",
         "FORBIDDEN": "Non puoi mandare lavoro all'esterno in questo sito.",
-        "PIECES": "Indica capi interi, al massimo quelli dell'ordine di produzione.",
+        "PIECES": "Indica capi interi, al massimo quelli dell'ordine di lavoro.",
         "ON_ORDERS_one": "Può uscire solo {more} altro capo di questa operazione: gli altri sono già su altri ordini di lavorazione esterna.",
         "ON_ORDERS_other": "Possono uscire solo {more} altri capi di questa operazione: gli altri sono già su altri ordini di lavorazione esterna.",
         "ON_ORDERS_NONE": "Tutti i capi di questa operazione sono già su un altro ordine di lavorazione esterna: annulla o riduci prima quell'ordine in Acquisti.",
         "LOCATION": "Per l'ordine il laboratorio deve avere una sola ubicazione di magazzino attiva in questo stabilimento: archiviata, mancante o più di una.",
         "REASON": "Indica perché torna all'interno (almeno 3 caratteri).",
-        "NOT_FOUND": "L'operazione non è più su questo ordine di produzione: è stato riletto.",
+        "NOT_FOUND": "L'operazione non è più su questo ordine di lavoro: è stato riletto.",
         "OFFLINE": "Nessuna connessione al server: non è stato cambiato nulla.",
         "FAILED": "Il server non l'ha cambiato. Riprova."
       }
@@ -385,14 +385,14 @@
       "days": "{from} – {to}",
       "band": "Carico: {pct} — {band}.",
       "kindOnly": "Questa riga conta solo {kind}.",
-      "noPerson": "Solo per ordine di produzione e laboratorio: nessuna persona, nessun importo."
+      "noPerson": "Solo per ordine di lavoro e laboratorio: nessuna persona, nessun importo."
     },
     "jobs": {
       "label": "Il lavoro prenotato qui",
       "none": "Nessun lavoro prenotato o proposto in questi giorni.",
       "col": {
         "what": "Cosa",
-        "workOrder": "Ordine di produzione",
+        "workOrder": "Ordine di lavoro",
         "days": "Giorni",
         "garments": "Capi",
         "share": {
@@ -413,9 +413,9 @@
         "AT_WORKSHOP": "Presso il laboratorio",
         "PARTLY_RECEIVED": "Rientrato in parte",
         "RECEIVED": "Rientrato",
-        "RELEASED": "Ordine di produzione rilasciato",
-        "IN_PROGRESS": "Ordine di produzione in corso",
-        "ON_HOLD": "Ordine di produzione sospeso",
+        "RELEASED": "Ordine di lavoro rilasciato",
+        "IN_PROGRESS": "Ordine di lavoro in corso",
+        "ON_HOLD": "Ordine di lavoro sospeso",
         "PLANNED": "Pianificato",
         "OTHER": "Aperto"
       }
