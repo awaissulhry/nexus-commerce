@@ -291,6 +291,7 @@
         "links": "Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo",
         "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
         "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
+        "connectedLooks": "{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»",
         "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
         "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano",
         "refuses": "Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché",

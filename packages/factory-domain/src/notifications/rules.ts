@@ -116,6 +116,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.silent': { en: 'No mail leaves from {title} now: the mail service does not answer. The app tries again by itself', it: 'Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola' },
   // Somebody changed how the factory's mails leave: to the others who manage the connections (never to who did it).
   'notifications.mailbox.connected': { en: '{actor} connected the mailbox {title}: mails leave from it now', it: '{actor} ha collegato la casella {title}: ora le email partono da lì' },
+  'notifications.mailbox.connectedLooks': { en: '{actor} connected the mailbox {title}: mails leave from it now, and the app looks there for letters that say “this mail did not arrive”', it: '{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»' },
   'notifications.mailbox.disconnected': { en: '{actor} disconnected the mailbox {title}: no mail leaves from it any more', it: '{actor} ha scollegato la casella {title}: da lì non parte più nessuna email' },
   'notifications.mailbox.paused': { en: '{actor} paused the mailbox {title}: mails wait', it: '{actor} ha messo in pausa la casella {title}: le email aspettano' },
   // B-W2b-35 (modules/production/calls): a station called for help, told to the type's responder team ({record}: the station; {title}: the type and the line).

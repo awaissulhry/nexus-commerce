@@ -106,6 +106,13 @@ afterAll(async () => {
 }, 60_000)
 
 describe('nobody looks', () => {
+  it('before a person said yes; and who also keeps the connections hears it in the same line', async () => {
+    const other = await addUser(h, a, { email: 'otto.other@back-a.example.com', role: 'owner' })
+    await fanOut(system(), envelope(await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'CONNECTED' AND "tenantId" = $1`, [a.id])))
+    expect(await rows(`SELECT "messageKey" AS key, "userId" AS who FROM "Notification" WHERE "messageKey" LIKE 'notifications.mailbox.connected%'`)).toEqual([{ key: 'notifications.mailbox.connectedLooks', who: other.id }])
+    await rows(`UPDATE "User" SET status = 'DEACTIVATED' WHERE id = $1`, [other.id])
+  })
+
   it('while no mail of ours went: there is nothing that could come back', async () => {
     mailbox.reset(PRIVATE)
     expect(await look()).toEqual({ looked: 0, failed: 0 })
@@ -132,10 +139,10 @@ describe('a mail that came back', () => {
     expect((await state()).returned).toMatchObject({ on: true, lookedAt: expect.any(String), found: 1 })
 
     // Counts only, in the log and in the ledger; and nowhere a word, a subject, a name of a private letter.
-    expect(logged).toEqual([JSON.stringify([{ tenantId: a.id, letters: 4, ours: 1, strangers: 1, others: 2, wrong: 1, blocked: 1, full: 0, refused: 0, later: 0, notOurs: 0 }, 'looked for mails that came back'])])
+    expect(logged).toEqual([JSON.stringify([{ tenantId: a.id, letters: 4, ours: 1, strangers: 1, others: 2, skipped: 0, wrong: 1, blocked: 1, full: 0, refused: 0, later: 0, notOurs: 0 }, 'looked for mails that came back'])])
     const [call] = await rows(`SELECT status, "requestSummary" AS asked, "responseSummary" AS got, error FROM "IntegrationCall" WHERE operation = 'mail.returned'`)
     expect(call).toMatchObject({ status: 'SUCCEEDED', error: null })
-    expect(JSON.stringify(call!.got)).toBe(JSON.stringify({ ours: 1, others: 2, letters: 4, strangers: 1 }))
+    expect(JSON.stringify(call!.got)).toBe(JSON.stringify({ ours: 1, others: 2, letters: 4, skipped: 0, strangers: 1 }))
     for (const table of ['IntegrationAccount', 'IntegrationCall', 'AuditLog', 'OutboxEvent', 'IdempotencyReceipt', 'EmailOutbound', 'Suppression', 'Task', 'Message', 'Notification']) {
       const text = (await rows<{ row: string }>(`SELECT to_jsonb(t)::text AS row FROM "${table}" t`)).map((entry) => entry.row).join('\n')
       for (const word of [SECRET, 'ada@home.example', 'joker@home.example', 'seedtown', 'friend@home.example', 'by-hand-1', KEY]) expect(text.includes(word), `${table}: ${word}`).toBe(false)
@@ -310,10 +317,33 @@ describe('when', () => {
 })
 
 describe('the reading door does not open', () => {
+  it('"not now" stops nothing by itself; the third time, one after the other, it does', async () => {
+    const kept = async () => (await one(`SELECT settings->'returned' AS r FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [a.id])).r as Json
+    await sent(['emil@customer.example'])
+    const no = async (answer = 'NO [UNAVAILABLE] made up: a moment') => {
+      mailbox.password = 'another'
+      mailbox.signInRefusal = answer
+      expect((await look()).looked).toBe(1)
+      return [(await state()).returned.problem, (await kept()).noes]
+    }
+    expect(await no()).toEqual([null, 1])
+    expect(await no()).toEqual([null, 2])
+    // It answers again: counted anew, also when nothing came.
+    mailbox.reset([])
+    await look()
+    expect((await kept()).noes).toBe(0)
+    expect([await no(), await no(), await no()]).toEqual([[null, 1], [null, 2], ['NOT_NOW', 0]])
+    expect((await look()).looked).toBe(0)
+    expect((await rows(`SELECT 1 FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'RETURNS_STOPPED'`)).length).toBe(1)
+    mailbox.reset([])
+    await stepUp(h, owner, ownerCode)
+    expect((await owner.put('/integrations/mailbox/returned', { version: (await state()).version, on: true })).body.state.mailbox.returned).toMatchObject({ on: true, problem: null })
+  })
+
   it('is said once and not tried again; mails still go, and a person’s press tries it anew', async () => {
     const mail = await sent(['fina@customer.example'])
     mailbox.password = 'another'
-    mailbox.signInRefusal = `NO [ALERT] ${SECRET}`
+    mailbox.signInRefusal = `NO [AUTHENTICATIONFAILED] ${SECRET}`
     logged.length = 0
     expect((await look()).looked).toBe(1)
     expect((await state()).returned).toMatchObject({ on: true, problem: 'WRONG_PASSWORD' })
@@ -322,7 +352,7 @@ describe('the reading door does not open', () => {
     expect((await look()).looked).toBe(0)
     expect(mailbox.told).toEqual([])
 
-    const event = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'RETURNS_STOPPED'`)
+    const event = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'RETURNS_STOPPED' ORDER BY "occurredAt" DESC, id DESC LIMIT 1`)
     await fanOut(system(), envelope(event))
     const bell = () => rows(`SELECT u.email, n."messageKey" AS key, n."doneAt" IS NOT NULL AS done FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."messageKey" = 'notifications.mailbox.returnsStopped'`)
     expect(await bell()).toEqual([{ email: 'olga.owner@back-a.example.com', key: 'notifications.mailbox.returnsStopped', done: false }])

@@ -122,7 +122,7 @@ describe('the lines', () => {
 })
 
 describe('the window', () => {
-  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
+  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0, asksReturned: false }
   const window = (change: Partial<MailboxWindowModel>, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }), locale)
 
   it('asks two things for Gmail and two more for another service', () => {
@@ -200,6 +200,9 @@ describe('mails that came back', () => {
   it('off, and a password that does not open the reading door: nobody is left to believe that somebody looks', () => {
     for (const words of ['Nobody sees mails that come back', 'Let the app look…']) expect(card({ on: false }), words).toContain(words)
     for (const words of ['The app cannot look for mails that came back', 'Mails still leave.', 'Try again…']) expect(card({ problem: 'WRONG_PASSWORD' }), words).toContain(words)
+    // The mail service said no, and nothing about the password.
+    expect(card({ problem: 'NOT_NOW' })).toContain('The mail service said no three times. Mails still leave.')
+    expect(card({ problem: 'NOT_NOW' })).not.toContain('with this password')
     const outlook = card({ possible: false, on: false })
     expect(outlook).toContain('We cannot see mails that come back; look into this mailbox.')
     expect(outlook).not.toContain('Let the app look')
@@ -211,13 +214,27 @@ describe('mails that came back', () => {
     expect(window('it')).toContain('Non legge nessun’altra lettera.')
   })
 
-  it('is asked at "Connect your mailbox" where the app can look, ticked, and never beside another mail service or with a new password', () => {
-    const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
+  it('is asked at "Connect your mailbox" where the app can look, never ticked by us, and never beside another mail service or with a new password', () => {
+    const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0, asksReturned: false }
     const window = (change: Partial<MailboxWindowModel>) => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }))
-    expect(window({})).toMatch(/type="checkbox"[^>]*checked/)
+    expect(window({})).toContain('Look for mails that came back')
+    expect(window({})).not.toMatch(/type="checkbox"[^>]*checked/)
     expect(window({})).toContain('It reads no other letter. One press switches it off.')
+    // Ticked by the person: everything it reads, and that the key could open more.
+    const ticked = window({ draft: { ...model.draft, returned: true } })
+    for (const words of ['It takes from them: which of our mails', 'It never deletes, moves or answers one', 'An address is blocked only when Google itself says that it is wrong.', 'the app password could open the whole mailbox']) expect(ticked, words).toContain(words)
     for (const change of [{ draft: { ...model.draft, service: 'OUTLOOK' as const } }, { draft: { ...model.draft, service: 'OTHER' as const } }, { only: 'KEY' as const }]) expect(window(change)).not.toContain('Look for mails that came back')
     expect(window({ mode: 'FAKE', draft: { ...model.draft, service: 'OTHER' } })).toContain('Look for mails that came back')
+  })
+
+  it('is asked once more when the mailbox works, with one press; and then the window says that the app looks', () => {
+    const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example' }, again: false, only: null, connected: null, works: true, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0, asksReturned: true }
+    const done = (on: boolean, asksReturned = true, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, asksReturned, done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 0, state: { ...BOX, mailbox: { ...BOX.mailbox!, returned: { ...BOX.mailbox!.returned, on } } } } } }), locale)
+    for (const words of ['Do you want to hear when a mail did not arrive?', 'the app password could open the whole mailbox', 'Yes, look for these letters only']) expect(done(false), words).toContain(words)
+    expect(done(false, true, 'it')).toContain('Sì, cerca solo queste lettere')
+    expect(done(true)).toContain('The app looks for mails that came back.')
+    expect(done(true)).not.toContain('Yes, look for these letters only')
+    expect(done(false, false)).not.toContain('Do you want to hear')
   })
 })
 
