@@ -171,7 +171,7 @@ function ClaimContainer({ id }: { readonly id: string }) {
           held,
           others: claim && !claim.canAnswer && !mayApprove(frame) && admins.length > 0 ? t('answer.askAdmin', { names: admins.join(', ') }) : null,
           pictureOf: (file) => pictures.of(asPicture(file)),
-          dialog: window
+          dialog: window && waits
             ? {
                 draft: window.draft,
                 picked: window.picked,
