@@ -222,6 +222,7 @@ const ATTENTION: Attention = {
     { kind: 'tabletUnseen', subject: 'Taglio 2', state: null, since: '2026-10-26T15:40:00.000Z', count: null, days: 3, href: '/admin/devices/0190f0e2-6161-7000-8000-000000000002', severity: 'warning' },
     { kind: 'drill', subject: null, state: 'due_soon', since: '2026-08-09', count: null, days: 8, href: '/admin/security#backups', severity: 'warning' },
     { kind: 'twoFactorMissing', subject: null, state: null, since: null, count: 2, days: null, href: '/admin/security#sign-in', severity: 'warning' },
+    { kind: 'moneyFurther', subject: 'Marco Prova', state: null, since: null, count: null, days: null, href: '/admin/users/0190f0e2-6262-7000-8000-000000000003?tab=roles', severity: 'critical' },
   ],
   unread: [],
 }

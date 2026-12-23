@@ -1,9 +1,10 @@
 import type { FastifyRequest } from 'fastify'
-import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { holds, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
 import { actorOf, requireContext } from '../../../core/context'
 import { liveAssignment } from '../../auth/roles/access'
+import { peopleWithMoneyFurther } from '../../auth/roles/money-reach'
 import type { OfficeAuth } from '../../auth/sessions/office-auth'
 import { ATTENTION_KINDS } from './contract'
 import { drillsOf } from './drills'
@@ -19,6 +20,8 @@ import { drillsOf } from './drills'
  *   drill               security.view      no restore drill yet (to do, nothing failed), the last one failed, or one is due within 14 days
  *   jobsFailed          security.view      background events that failed for good (the outbox's DEAD)
  *   twoFactorMissing    roles.view         people whose role asks for two-factor and who have not set it up
+ *   moneyFurther        roles.view         a person whose two roles together show money further than it was given (auth/roles/money-reach.ts);
+ *                                          named, so only to who reaches every customer, as a person's roles are
  */
 
 type Kind = (typeof ATTENTION_KINDS)[number]
@@ -31,6 +34,7 @@ const RIGHT: Readonly<Record<Kind, string>> = {
   drill: 'security.view',
   jobsFailed: 'security.view',
   twoFactorMissing: 'roles.view',
+  moneyFurther: 'roles.view',
 }
 
 export const TABLET_UNSEEN_DAYS = 3
@@ -50,7 +54,7 @@ const item = (kind: Kind, href: string, facts: Partial<Omit<Item, 'kind' | 'href
 export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
   const actor: Actor = actorOf(requireContext(request))
   const now = auth.clock.now()
-  const may = (kind: Kind) => holds(actor, RIGHT[kind] as never)
+  const may = (kind: Kind) => holds(actor, RIGHT[kind] as never) && (kind !== 'moneyFurther' || reachesEveryParty(actor, RIGHT[kind] as never))
   return request.withClient(async (client) => {
     const items: Item[] = []
     if (may('integrationFailing')) {
@@ -112,6 +116,9 @@ export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
         distinct: ['userId'],
       })
       if (people.length > 0) items.push(item('twoFactorMissing', '/admin/security#sign-in', { count: people.length }))
+    }
+    if (may('moneyFurther')) {
+      for (const person of (await peopleWithMoneyFurther(client, now)).slice(0, 20)) items.push(item('moneyFurther', `/admin/users/${person.userId}?tab=roles`, { subject: person.name, severity: 'critical' }))
     }
     const order = (entry: Item) => (entry.severity === 'critical' ? 0 : 1)
     items.sort((a, b) => order(a) - order(b))
