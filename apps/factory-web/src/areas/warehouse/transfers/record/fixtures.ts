@@ -23,7 +23,7 @@ interface DesignModel {
 function page(transfer: TransferView, over: Partial<TransferRecordModel> = {}, role: RoleCase = 'owner'): DesignModel {
   return {
     role,
-    model: { prefix: PREFIX, can: canFor(role), tab: 'lines', today: TODAY, loaded: { status: 'ready', transfer }, live: 'live', notice: null, lines: [], busy: false, stale: null, cells: {}, dialog: null, toPlaces: [PLACES.b1Store, PLACES.b1Cut], ...over },
+    model: { prefix: PREFIX, can: canFor(role), tab: 'lines', today: TODAY, loaded: { status: 'ready', transfer }, live: 'live', notice: null, lines: [], busy: false, leftUndo: false, stale: null, cells: {}, dialog: null, toPlaces: [PLACES.b1Store, PLACES.b1Cut], ...over },
   }
 }
 const tab = (transfer: TransferView, which: RecordTab, over: Partial<TransferRecordModel> = {}, role: RoleCase = 'owner') => page(transfer, { tab: which, ...over }, role)
@@ -41,7 +41,6 @@ const RECEIVE_SHORT: RecordDialog = {
   scan: '',
   scanNote: { key: 'receive.scanned', params: { tag: 'HD-DEMO-0101', seq: 20 } },
   busy: false,
-  leftUndo: false,
   notice: null,
   lines: [],
 }
