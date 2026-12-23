@@ -116,7 +116,7 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
   const asked = askedForByCustomer(rma)
   const askedWords = asked ? requestedStep(can, model.offline) : null
   const askedHeld = askedWords ? say(t, askedWords) : null
-  const next = nextReturnAct(rma)
+  const next = nextReturnAct(rma, can)
   const moreItems: MenuItemDef[] = [
     ...(asked ? [menuItem('reject', t('action.reject'), askedHeld, () => actions?.onDialog?.({ kind: 'reject', reason: '' }))] : []),
     menuItem('close', t('action.close'), held('close'), () => actions?.onCloseOpen?.()),

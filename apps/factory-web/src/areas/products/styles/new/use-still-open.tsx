@@ -11,9 +11,10 @@ import { takeBackTask } from '../../../production/now/api'
 import { askAbout, readStillOpen, type OpenRow } from './api'
 import { NEW_NS } from './model'
 import { useNewProduct } from './use-new-product'
+import { LabelWindow } from './LabelWindow'
 import { StillOpenCard, type OpenRead } from './view/StillOpenCard'
 
-/** Where each open thing is filled in. RELEASE and COLOURWAY are the page's own windows; null: it has no place of its own. */
+/** Where each open thing is filled in. RELEASE, COLOURWAY and LABEL are the page's own windows; null: it has no place of its own. */
 export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: string): string | null {
   const page = `${prefix}/products/styles/${encodeURIComponent(styleId)}`
   switch (row.code) {
@@ -21,7 +22,6 @@ export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: str
       return `${page}?tab=sizes`
     case 'CLASS':
     case 'CERTIFICATE':
-    case 'LABEL':
       return `${page}?tab=compliance`
     case 'LEATHER':
     case 'COLOUR':
@@ -43,7 +43,7 @@ export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: str
 }
 
 /** The card "What is still open" of one product's page: read when `version` moves (the product, its draft or its papers changed). */
-export function useStillOpen(host: { readonly styleId: string; readonly name: string; readonly version: string | null; readonly prefix: string; readonly companyId: string | null; readonly mayFill: boolean; readonly brands: boolean; readonly onRelease: () => void; readonly onColour: () => void; readonly onChanged: () => void }): ReactNode {
+export function useStillOpen(host: { readonly styleId: string; readonly name: string; readonly version: string | null; readonly prefix: string; readonly companyId: string | null; readonly mayFill: boolean; /** It has a version of any kind. */ readonly hasVersion: boolean; readonly brands: boolean; readonly onRelease: () => void; readonly onColour: () => void; readonly onChanged: () => void }): ReactNode {
   const api = useOfficeApi()
   const t = useT(NEW_NS)
   const { toast } = useToast()
@@ -51,6 +51,7 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
   const [read, setRead] = useState<OpenRead>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const [asking, setAsking] = useState<OpenRow['code'] | null>(null)
+  const [labelling, setLabelling] = useState(false)
   const again = useCallback(() => setRound((current) => current + 1), [])
   const { styleId, version } = host
 
@@ -72,6 +73,9 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
       again()
     },
   })
+
+  // A product of an order without any version has nothing to put into use: it is filled first, and the fill puts it into use.
+  const release = () => (!host.hasVersion && host.mayFill && read.status === 'ready' && read.value.waits ? fill.open({ designId: styleId }) : host.onRelease())
 
   const ask = async (row: OpenRow) => {
     if (!row.ask || asking) return
@@ -96,9 +100,20 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
         asking={asking}
         hrefOf={(row) => placeOf(row, host.prefix, styleId)}
         styleHref={(id) => `${host.prefix}/products/styles/${encodeURIComponent(id)}`}
-        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: host.onRelease, onColour: host.onColour }}
+        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: release, onColour: host.onColour, onLabel: () => setLabelling(true) }}
       />
       {fill.window}
+      {labelling ? (
+        <LabelWindow
+          styleId={styleId}
+          onClose={() => setLabelling(false)}
+          onMade={() => {
+            setLabelling(false)
+            host.onChanged()
+            again()
+          }}
+        />
+      ) : null}
     </>
   )
 }

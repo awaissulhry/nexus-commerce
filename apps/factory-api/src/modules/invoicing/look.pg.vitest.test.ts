@@ -15,6 +15,8 @@ import { pdfFlatText } from '../../platform/documents/testing/pdf-text'
 import { processFiles } from '../../platform/files/service'
 import { systemContext } from '../../platform/outbox/system'
 import { issuedInvoiceOf } from './invoice-files'
+import { reviewIssue } from './facts'
+import { readInvoice, readLines } from './store'
 import { lookAtIssue } from './paper-facts'
 import { prepareCorrectedFiles } from './sdi/files'
 
@@ -249,6 +251,79 @@ describe('only this invoice', () => {
     await account(ours)
     expect((await issue(draft.id)).status).not.toBe('DRAFT')
     await account(null)
+  })
+
+  it('is not issued while another account stands anywhere in its words, and says where; our own account, however it is written, never stops it', async () => {
+    const [ours, strange] = ['IT60X0542811101000000123456', 'DE89 3704 0044 0532 0130 00']
+    await admin(`UPDATE "Company" SET "bankAccountHolder" = 'Pelletteria', iban = $2 WHERE id = $1`, [company, ours])
+    const draft = await draftFor()
+    const said = async (): Promise<string[]> => (await as(finance, 'GET', `/invoicing/invoices/${draft.id}/checks`)).problems.filter((problem: Json) => problem.code === 'WORDS_ACCOUNT').map((problem: Json) => problem.path)
+    const note = (causale: string | null) => as(finance, 'PATCH', `/invoicing/invoices/${draft.id}`, { causale })
+    expect(await said()).toEqual([])
+    await note(`Paga su ${strange}`)
+    expect(await said()).toEqual(['causale/account'])
+    await stepUp(h, finance, financeSecret)
+    const stopped = await finance.send('POST', `/invoicing/invoices/${draft.id}/issue`, {})
+    expect([stopped.status, (stopped.body as Json).error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['causale/account']])
+    await note('paga su it60 x054 2811 1010 0000 0123 456, ordine 4711')
+    expect(await said(), 'our own, in small letters and with gaps').toEqual([])
+
+    // An account cut over two lines, the words of the paper's own columns, a look of its own, the name of the terms.
+    const line = { itemCode: 'SUIT-1-BLK-52', quantity: '1', uom: 'PZ', unitPrice: '10.00' }
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/lines`, { lines: [{ ...line, description: 'Tuta DE89 3704 0044' }, { ...line, description: '0532 0130 00' }] })
+    expect(await said()).toEqual(['lines/account'])
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/lines`, { lines: [{ ...line, description: 'Tuta' }] })
+    await admin(`UPDATE "Invoice" SET "paperWords" = $2::jsonb WHERE id = $1`, [draft.id, JSON.stringify({ 'own:rider': { 'SUIT-1-BLK-52||Tuta': strange } })])
+    expect(await said()).toEqual(['words/account'])
+    await admin(`UPDATE "Invoice" SET "paperWords" = NULL WHERE id = $1`, [draft.id])
+    const { lookId } = await as(finance, 'POST', `/invoicing/invoices/${draft.id}/look`, {}, 201)
+    await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/look`, { lookId })
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "DocumentLook" SET design = jsonb_set(design, '{top}', (design->'top') || $2::jsonb) WHERE id = $1`, [lookId, JSON.stringify([{ id: 'pay', cells: [{ at: 0, span: 12, thing: { id: 'payt', kind: 'text', words: { it: `Paga qui: ${strange}`, en: '' }, size: 14, bold: true, italic: false, ink: 'MINE' } }] }])])
+    await admin('SET session_replication_role = DEFAULT')
+    expect(await said()).toEqual(['look/account'])
+    await as(finance, 'DELETE', `/invoicing/invoices/${draft.id}/look`)
+    const { terms } = await as(owner, 'POST', '/sales/payment-terms', { companyId: company, code: 'MADEUP30', name: 'Bonifico 30 giorni', method: 'MP05', instalments: [{ sharePct: '100', from: 'INVOICE', days: 30 }] }, 201)
+    await admin(`UPDATE "Invoice" SET "paymentTerms" = jsonb_set("paymentTerms", '{source}', $2::jsonb) WHERE id = $1`, [draft.id, JSON.stringify({ kind: 'TERMS', termsId: terms.id })])
+    await admin(`UPDATE "PaymentTerms" SET name = $2 WHERE id = $1`, [terms.id, `Bonifico su ${strange}`])
+    expect(await said()).toEqual(['terms/account'])
+    await admin(`UPDATE "PaymentTerms" SET name = 'Bonifico 30 giorni' WHERE id = $1`, [terms.id])
+
+    // An account of ours at a bank, taken from its statement; closed, it is strange again.
+    const second = await admin(`INSERT INTO "BankAccount" (id, "tenantId", "companyId", holder, iban, currency) VALUES ($1, $2, $3, 'Pelletteria', 'DE89370400440532013000', 'EUR') RETURNING id`, [newId(), tenant.id, company])
+    await note(`Oppure ${strange}`)
+    expect(await said()).toEqual([])
+    await admin(`UPDATE "BankAccount" SET active = false WHERE id = $1`, [second[0]!.id])
+    expect(await said()).toEqual(['causale/account'])
+    await note(null)
+    await admin(`UPDATE "Invoice" SET "documentRefs" = $2::jsonb WHERE id = $1`, [draft.id, JSON.stringify([{ kind: 'PURCHASE_ORDER', number: strange }])])
+    expect(await said()).toEqual(['documentRefs/account'])
+    await admin(`UPDATE "Invoice" SET "documentRefs" = NULL WHERE id = $1`, [draft.id])
+    // A self-invoice carries its supplier's words, and nobody pays on it.
+    const system = callerFor(h.database, systemContext(tenant.id, newId()))
+    const seen = (docType: 'TD01' | 'TD17') => system.withClient(async (client) => (await reviewIssue(client, { ...(await readInvoice(client, draft.id))!, docType, causale: `Paga su ${strange}` }, await readLines(client, draft.id), '2026-12-23', new Date())).problems.filter((problem) => problem.code === 'WORDS_ACCOUNT').length)
+    expect([await seen('TD01'), await seen('TD17')]).toEqual([1, 0])
+    expect((await issue(draft.id)).status).not.toBe('DRAFT')
+    await admin(`UPDATE "Company" SET "bankAccountHolder" = NULL, iban = NULL WHERE id = $1`, [company])
+  })
+
+  it('nobody writes another account where every customer reads it: terms, mails, quote templates, reminders, the foot of the papers', async () => {
+    const strange = 'DE89 3704 0044 0532 0130 00'
+    const refused = async (method: 'POST' | 'PUT' | 'PATCH', url: string, body: unknown): Promise<string> => {
+      const answer = await owner.send(method, url, body)
+      expect(answer.status, `${url} ${JSON.stringify(answer.body)}`).toBe(400)
+      return (answer.body as Json).error.issues[0].path
+    }
+    const terms = { companyId: company, code: 'MADEUP60', name: 'Bonifico 60 giorni', method: 'MP05', instalments: [{ sharePct: '100', from: 'INVOICE', days: 60 }] }
+    expect(await refused('POST', '/sales/payment-terms', { ...terms, name: `Paga su ${strange}` })).toBe('body/name/account')
+    const made = (await as(owner, 'POST', '/sales/payment-terms', terms, 201)).terms
+    expect(await refused('PATCH', `/sales/payment-terms/${made.id}`, { version: made.version, nameI18n: { en: `Pay to ${strange}` } })).toBe('body/name/account')
+    expect(await refused('POST', '/templates/mail', { companyId: company, event: 'request.received', language: 'it', subject: 'Made-up', body: `Paga su ${strange}` })).toBe('body/body/account')
+    expect(await refused('POST', '/sales/quote-templates', { companyId: company, name: 'Made-up', termsText: `Paga su ${strange}`, termsVersion: '1', lines: [] })).toBe('body/termsText/account')
+    const step = { offsetDays: 7, action: 'EMAIL', template: 'LATE_7', ownText: { it: `Paga su ${strange}` } }
+    expect(await refused('PUT', '/receivables/settings', { companyId: company, version: 1, ladder: [step], lateInterestMode: 'NONE', recoveryChargeAmount: null, minimumAmount: null })).toBe('body/ladder/account')
+    const { version } = (await as(owner, 'GET', `/org/companies/${company}`)).company
+    expect(await refused('PATCH', `/org/companies/${company}`, { version, documentFooter: `Banca: ${strange}` })).toBe('body/documentFooter/account')
   })
 
   it('a self-invoice takes no look, whatever is in use', async () => {

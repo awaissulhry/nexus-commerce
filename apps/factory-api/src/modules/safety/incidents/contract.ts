@@ -242,6 +242,7 @@ export const hurtCallsContract = defineContract({
           calledOff: z.boolean(),
           /** The caller took it back when somebody stood there already. */
           takenBack: z.boolean(),
+          mistake: z.boolean(),
           /** The reader may open who called, the words and the files (safety.incidents.people; each opening recorded). */
           canOpen: z.boolean(),
           /** Everybody who came, with their times; a floor worker by name only where the site names who does what. */

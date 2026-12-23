@@ -17,18 +17,19 @@ import type { RepairStage, SafetyState } from './rules'
  *   MAKE_ORDER  the work is agreed (said on a return, asked by a fitting, approved; or more work was found after the repair): no work order yet
  *   RELEASE     the work order is a draft: nobody on the floor sees it
  *   START       the work order is on the floor, and the repair does not say so
+ *   COMPLETE    the floor finished every piece: the work order is completed (and moves the repair)
  *   FINISH      the work order is done, and the repair does not say so
  *   CHECK       repaired: its safety check is not signed since
  *   FAILED      it failed the check: back into repair, or scrap
  *   SEND        ready to go back to its customer
  */
-export const REPAIR_TURNS = ['RECEIVE', 'ESTIMATE', 'DECLINED', 'MAKE_ORDER', 'RELEASE', 'START', 'FINISH', 'CHECK', 'FAILED', 'SEND'] as const
+export const REPAIR_TURNS = ['RECEIVE', 'ESTIMATE', 'DECLINED', 'MAKE_ORDER', 'RELEASE', 'START', 'COMPLETE', 'FINISH', 'CHECK', 'FAILED', 'SEND'] as const
 export type RepairTurn = (typeof REPAIR_TURNS)[number]
 
 export interface RepairTurnFacts {
   readonly stage: RepairStage
   /** Its work order that is not cancelled. */
-  readonly workOrder: { readonly status: string } | null
+  readonly workOrder: { readonly status: string; /** The floor finished every piece of it. */ readonly finished?: boolean | undefined } | null
   readonly safety: SafetyState
   /** "We repair it" was said on its return, or a fitting asked for it: nobody waits for an estimate unless one was begun. */
   readonly agreed: boolean
@@ -63,7 +64,7 @@ export function repairTurnOf(facts: RepairTurnFacts): RepairTurn | null {
     case 'IN_REPAIR':
       if (!facts.workOrder) return 'MAKE_ORDER'
       if (facts.workOrder.status === 'DRAFT') return 'RELEASE'
-      if (!DONE.includes(facts.workOrder.status)) return null
+      if (!DONE.includes(facts.workOrder.status)) return facts.workOrder.finished && facts.workOrder.status === 'IN_PROGRESS' ? 'COMPLETE' : null
       return facts.rework ? 'MAKE_ORDER' : 'FINISH'
     case 'REPAIRED':
       return facts.safety === 'FAILED' ? 'FAILED' : facts.safety === 'NOT_CHECKED' || facts.safety === 'OUTDATED' ? 'CHECK' : 'SEND'
@@ -95,6 +96,7 @@ export const REPAIR_TURN_RIGHTS: Readonly<Record<RepairTurn, readonly Permission
   DECLINED: [SALES_REPAIRS_MANAGE, ORDERS_MANAGE],
   MAKE_ORDER: [WORKORDERS_MANAGE],
   RELEASE: [WORKORDERS_RELEASE],
+  COMPLETE: [WORKORDERS_MANAGE],
   START: [WORKORDERS_MANAGE, SALES_REPAIRS_MANAGE],
   FINISH: [WORKORDERS_MANAGE, SALES_REPAIRS_MANAGE],
   CHECK: [SALES_REPAIRS_CHECK],

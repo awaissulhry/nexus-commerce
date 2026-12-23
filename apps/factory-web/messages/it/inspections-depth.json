@@ -548,7 +548,7 @@
       "QUANTITY": "In questa cella non resta nulla da rilasciare.",
       "SERIALS": "I seriali dei capi non sono tutti pronti.",
       "LABELS": "Le etichette non sono stampate per ogni capo.",
-      "CERTIFICATE": "Nessun certificato valido copre questo modello, colore e taglia.",
+      "CERTIFICATE": "Il certificato non copre questo prodotto, colore e taglia, o una modifica aspetta la sua risposta.",
       "DOCUMENTS": "Manca la Dichiarazione di conformità o la nota informativa.",
       "LOTS": "Un lotto di materiale usato non è rilasciato (prove o documenti in attesa).",
       "MAKER": "Hai fatto alcuni di questi capi: li rilascia un ispettore che non ne ha fatto nessuno.",

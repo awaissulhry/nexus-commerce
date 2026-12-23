@@ -1,6 +1,6 @@
 import { placeholderSyntaxOk, placeholdersIn } from '@nexus/factory-domain/templates/placeholders'
 import { TEMPLATE_REFUSALS } from '@nexus/factory-domain/templates/refusals'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, namesAnotherAccount } from '../../../../lib/api/errors'
 import { problemKey } from '../../shared/model'
 import type { EmailTemplate } from '../mail-templates/api'
 import type { TemplateStatus } from '../mail-templates/shared'
@@ -49,7 +49,7 @@ export function refusalOf(error: unknown): Said {
     if (code && (TEMPLATE_REFUSALS as readonly string[]).includes(code)) return { key: `tpl.refusal.${code}` }
     if (error.kind === 'conflict') return { key: 'tpl.problem.stale' }
     if (error.kind === 'forbidden') return { key: 'tpl.problem.noRight' }
-    if (error.kind === 'invalid') return { key: 'tpl.problem.invalid' }
+    if (error.kind === 'invalid' && !namesAnotherAccount(error)) return { key: 'tpl.problem.invalid' }
   }
   return { key: problemKey(error) }
 }

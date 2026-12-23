@@ -7,7 +7,6 @@ import { floorGrantsOf, isLiveSession } from '../../../platform/auth/floor/store
 import { identityOf, makerCheck } from '../../quality/final/facts'
 import { makersOf } from '../../quality/final/store'
 import type { givesToday } from '../dispatch/gives'
-import { WAITING_STATUSES } from '../order-teams/no-team'
 import { workerNames, type Reader } from '../scans/store'
 
 /**
@@ -36,8 +35,11 @@ export interface NamedCheckBasket {
   readonly uncut?: true
 }
 
-/** A restricted order in work that no team has: any leader of the site may name who checks it. */
-export const RESTRICTED_WITHOUT_TEAM = { floorRestricted: true, status: { in: [...WAITING_STATUSES] }, orderTeams: { none: { endedAt: null } } } satisfies Prisma.SalesOrderWhereInput
+/**
+ * A restricted order that no team has: any leader of the site may name who checks it. Its status says nothing here: one that is partly shipped has work left,
+ * and one that was delivered can have a garment back that is mended (a work order of its own). Who reads this asks for work orders in work.
+ */
+export const RESTRICTED_WITHOUT_TEAM = { floorRestricted: true, status: { not: 'CANCELLED' }, orderTeams: { none: { endedAt: null } } } satisfies Prisma.SalesOrderWhereInput
 
 interface Checks {
   /** Checks and releases garments. */

@@ -133,7 +133,7 @@ function OnItsWay({ press, busy, onUndo }: { readonly press: Press; readonly bus
   const f = useT('finance')
   if (press.status === 'REFUSED') {
     const why = press.problems[0] ? pressProblemOf(press.problems[0]) : null
-    return <Banner tone="danger" title={t('front.notGone')}>{why ? (why.from === 'finance' ? f(why.key) : t(why.key)) : null}</Banner>
+    return <Banner tone="danger" title={t('front.notGone')}>{why ? (why.from === 'finance' ? f(why.key, why.params) : t(why.key)) : null}</Banner>
   }
   return (
     <Banner
@@ -176,7 +176,7 @@ function BeforeCard({ model, actions, precheck }: { readonly model: FrontModel; 
                     </a>
                   ) : (row.fix === 'lines' || row.fix === 'text') && can.manageInvoices ? (
                     <Button size="sm" onClick={row.fix === 'lines' ? actions?.onEdit : actions?.onWords}>
-                      {t(row.fix === 'lines' ? 'front.lines' : 'front.words')}
+                      {t(row.fix === 'lines' ? 'front.lines' : 'front.wordsFix')}
                     </Button>
                   ) : row.fix === 'late' && can.manageInvoices && actions?.onNormalNow ? (
                     <Button size="sm" variant="primary" disabled={model.busy !== null} onClick={actions.onNormalNow}>

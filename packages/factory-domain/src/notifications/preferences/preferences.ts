@@ -221,12 +221,12 @@ export const alwaysToldKind = (messageKey: string): AlwaysToldKind => (/\.(added
 /** The page (below the company) where it is put right. */
 export const alwaysToldPage = (messageKey: string, companyId: string): string => ({ ACCOUNT: '/finance/settings?topic=bank', ADDED: '/finance/bank', PAPERS: `/admin/documents?company=${encodeURIComponent(companyId)}` })[alwaysToldKind(messageKey)]
 
-/** Its mail is tried again until it went: for three days, soon at first and then every hour. */
-export const ALWAYS_TOLD_TRIES_MS = 3 * 24 * 3_600_000
+/** Its mail is tried again until it went: for two weeks (a mailbox may be stopped for days), soon at first and then every six hours. */
+export const ALWAYS_TOLD_TRIES_MS = 14 * 24 * 3_600_000
 export function triesAgainNow(news: { readonly madeAt: Date; readonly triedAt: Date | null }, now: Date): boolean {
   const age = now.getTime() - news.madeAt.getTime()
   if (age > ALWAYS_TOLD_TRIES_MS) return false
-  const rest = Math.min(3_600_000, Math.max(240_000, age / 4))
+  const rest = Math.min(6 * 3_600_000, Math.max(240_000, age / 4))
   return news.triedAt === null || now.getTime() - news.triedAt.getTime() >= rest
 }
 

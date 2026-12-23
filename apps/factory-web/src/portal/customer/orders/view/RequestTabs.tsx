@@ -127,8 +127,10 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
   const { t, day } = useOrderWords()
   const page = usePageWords()
   const draft = frame.status === 'DRAFT'
+  const offer = frame.offer // the factory answered with an offer: the page says how it stands, and whose turn it is
+  const until = offer?.validUntil ? day(offer.validUntil) : null
   const closed = frame.closed // refused or withdrawn: no step, no date, no price and no parcel comes any more
-  const waits = waitsOf(own) // N14: the header's own list
+  const waits = offer ? null : waitsOf(own) // N14: the header's own list; an offer is the page's own row (the header's list knows none)
   const open = openWaitsOf(waits) ?? look.waiting.you.length + look.waiting.factory.length
   const book = look.book ?? null
   const customerHref = (customerId: string) => `${prefix}/customers/${encodeURIComponent(customerId)}`
@@ -136,11 +138,11 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
     // WhereLook draws the life through `steps`, `head` and `next` (a draft has no step now: P/ui.js lifeLine `draft: -1`).
     life: closed ? 'gone' : 'sent',
     tone: closed === 'refused' ? 'red' : draft || closed ? 'slate' : 'blue',
-    head: closed ? page(`request.closed.${closed}.head`) : draft ? page('request.look.draft') : t('look.place.sent'),
+    head: closed ? page(`request.closed.${closed}.head`) : draft ? page('request.look.draft') : offer ? page(`request.offer.${offer.state}.head`) : t('look.place.sent'),
     line: null,
     cancelled: closed ? page('request.closed.stop') : null,
     steps: look.steps,
-    next: closed ? page(`request.closed.${closed}.next`) : draft ? page('request.look.nextDraft') : t('look.next.sent'),
+    next: closed ? page(`request.closed.${closed}.next`) : draft ? page('request.look.nextDraft') : offer ? page(offer.state === 'SENT' && until ? 'request.offer.SENT.nextUntil' : `request.offer.${offer.state}.next`, { day: until ?? '' }) : t('look.next.sent'),
     facts: { pieces: frame.pieces, promised: '—', open },
     lines: look.lines,
     // P/rec.js pieceWhere: before the factory confirms, every line is "Not started". owr-s1-p4 (owr-portal-fb's ask): at the share level
@@ -177,7 +179,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
         <div className="fw-plk-col">
           <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} waits={waits} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
           {closed ? null : <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />}
-          {closed ? null : <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
+          {closed ? null : <PayLook sentence={null} said={offerMoneyOf(offer?.state) ? page(`money.offer.${offerMoneyOf(offer?.state)}.price`) : null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
         </div>
         <div className="fw-plk-col">
           <FactsLook
@@ -238,17 +240,22 @@ function ClosedLine({ frame, newOrderHref, onWrite }: { frame: RequestFrame; new
   )
 }
 
+/** What Money says of the price while an offer answers the order and no order came of it yet; null: nothing is asked of the offer (none, or it is still made). */
+const offerMoneyOf = (state: NonNullable<RequestFrame['offer']>['state'] | null | undefined): 'waits' | 'yes' | 'over' | null =>
+  state === 'SENT' ? 'waits' : state === 'ACCEPTED' ? 'yes' : state === 'DECLINED' || state === 'EXPIRED' || state === 'TAKEN_BACK' ? 'over' : null
+
 /** Money (L31; P/rec.js:652 `moneyTab` before the factory sets its price): the answer line and the four sections, price holders only. */
-export function RequestMoney({ pricesHref }: { pricesHref: string | null }): ReactNode {
+export function RequestMoney({ pricesHref, offer: state = null }: { pricesHref: string | null; /** How the factory's offer stands: its price is there. */ offer?: NonNullable<RequestFrame['offer']>['state'] | null }): ReactNode {
+  const offer = offerMoneyOf(state)
   const page = usePageWords()
   const { t } = useOrderWords()
   return (
     <div className="fw-pord-tab is-lm">
       <AnswerLine icon={<Banknote aria-hidden />} tone="slate">
-        <b>{page('money.head.noPrice')}</b> {page('money.head.noPriceRest')}
+        <b>{page(offer ? `money.offer.${offer}.price` : 'money.head.noPrice')}</b> {page(offer ? `money.offer.${offer}.plan` : 'money.head.noPriceRest')}
       </AnswerLine>
-      <Section id="totals" title={page('money.totals')} icon={<BarChart3 aria-hidden />} tone="slate" answer={rich(page('money.totalsAnswer.noPrice'))} info={page('money.totalsInfo')} />
-      <Section id="payments" title={page('money.plan')} icon={<Banknote aria-hidden />} tone="slate" answer={rich(page('money.planLine.none'))} info={page('money.paymentsInfo')} />
+      <Section id="totals" title={page('money.totals')} icon={<BarChart3 aria-hidden />} tone="slate" answer={rich(page(offer ? `money.offer.${offer}.price` : 'money.totalsAnswer.noPrice'))} info={page('money.totalsInfo')} />
+      <Section id="payments" title={page('money.plan')} icon={<Banknote aria-hidden />} tone="slate" answer={rich(page(offer ? `money.offer.${offer}.plan` : 'money.planLine.none'))} info={page('money.paymentsInfo')} />
       <Flow>
         <Section id="invoices" title={page('money.invoices')} icon={<FileText aria-hidden />} tone="slate" answer={page('money.noInvoices')} info={page('money.invoicesInfo')} wide={false} />
         <Section

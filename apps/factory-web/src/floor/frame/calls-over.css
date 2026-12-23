@@ -119,6 +119,47 @@
   gap: var(--nds-space-4);
   font-weight: var(--nds-font-weight-bold);
 }
+/* On a phone's page the small card of a call is ONE row, what and where, and one more only when somebody comes: three rows of it stood over the number that
+   somebody was typing. The whole text is one press away. A person who is hurt keeps the whole card, and so does a window, where the card stands above the
+   work and never over it. */
+@media (max-width: 479.98px) {
+  .fw-calls-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-calls-page .fw-call-line-text:has(.fw-call-line-what) {
+    grid-template-columns: minmax(0, max-content) minmax(8rem, 1fr);
+    column-gap: var(--nds-space-4);
+  }
+  .fw-calls-page .fw-call-line-text:has(.fw-call-line-what) > b {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fw-calls-page .fw-call-line-text:has(.fw-call-line-what) > span {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fw-calls-page .fw-call-line-text > span.fw-call-line-what {
+    grid-column: 1;
+    color: var(--nds-text);
+    font-weight: var(--nds-font-weight-bold);
+  }
+  .fw-calls-page .fw-call-line-text > .fw-call-line-what + span {
+    grid-column: 2;
+  }
+  .fw-calls-page .fw-call-line-what + span::before {
+    content: '· ';
+  }
+  /* The arrow says that it opens; the place needs the room of the word. */
+  .fw-calls-page .fw-call-line:has(.fw-call-line-what) .fw-call-line-open {
+    font-size: 0;
+    gap: 0;
+  }
+}
 /* The dark ground took no press for a moment (window-ground.ts): the way out is here. */
 .nds-modal-x[data-look-here] {
   border-radius: var(--nds-density-radius);

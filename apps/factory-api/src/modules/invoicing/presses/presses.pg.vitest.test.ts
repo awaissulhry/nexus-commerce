@@ -26,6 +26,7 @@ import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { portalWorld } from '../../../platform/auth/portal/testing/portal'
+import { NOT_CARRIED } from '../../../platform/portal/notifications/digest'
 import { mailPaperNewsAfterAll, paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { onlinePaymentHandlers as paymentFollowUpHandlers } from '../../payments/online/follow-up'
@@ -1011,6 +1012,15 @@ describe('one paper, one piece of news for its customer', () => {
     expect(await mailed('sameAddress', number)).toEqual([own, `Invoice ${number} was issued: please pay it by 31 Dec`])
     expect(await after(one.id), 'once').toBe(0)
     expect(await mailed('pays', number)).toHaveLength(1)
+    // The news fails too: the next summary carries it.
+    const lost = await draft()
+    const third = await pressed(lost)
+    await fails(lost.id)
+    const waits = () => callerFor(h.database, systemContext(A.tenant, newId())).withClient((client) => client.notification.count({ where: { recordId: lost.id, userId: ids.sameAddress, ...NOT_CARRIED } }))
+    expect(await waits()).toBe(0)
+    h.ses.failNext = { httpStatus: 400, message: 'Made-up: refused' }
+    await after(lost.id)
+    expect(await waits(), third).toBe(1)
     const read = await draft()
     const second = await pressed(read)
     await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1`, [read.id])

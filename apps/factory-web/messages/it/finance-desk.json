@@ -59,6 +59,7 @@
     "which": "Cosa è stato trovato"
   },
   "fix": {
+    "paper": "Apri l’aspetto del documento",
     "terms": "Imposta quando pagano",
     "company": "Apri Impostazioni › Soldi",
     "draft": "Apri la bozza",
@@ -142,6 +143,7 @@
     "takeBack": "Togli…",
     "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
     "until": "entro il {day}",
+    "wordsFix": "Cambia le parole…",
     "words": "Aggiungi parole…",
     "wrong": "C’è qualcosa di sbagliato?",
     "writtenOff": "Abbuonato: nessuno lo chiede"

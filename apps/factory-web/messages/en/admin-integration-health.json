@@ -314,7 +314,7 @@
       "notifications": {
         "alarmsAgain": {
           "name": "Bank account news, again",
-          "what": "Sends again the mail that says the factory's own bank account changed, until it went (three days at most)."
+          "what": "Sends again the mail that says the factory's own bank account changed, until it went (two weeks at most)."
         },
         "digest": {
           "name": "Daily digests",

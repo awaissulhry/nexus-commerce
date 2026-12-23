@@ -53,6 +53,9 @@ describe('the five steps and the next step (design lifeLine, nextBox)', () => {
     expect(nextStepOf('confirmed', false, en)).toBe('The factory prints the pages and starts the work.')
     expect(nextStepOf('production', true, en)).toBe('The factory makes your pieces.')
     expect(nextStepOf('sent', false, en)).toBe('The factory reads it and confirms it.')
+    expect(nextStepOf('shipped', false, en)).toBe('The carrier brings it.')
+    expect(nextStepOf('shipped', false, en, true)).toBe('Part of it left. The factory sends the rest.')
+    expect(nextStepOf('delivered', false, en)).toBe('It is delivered.')
   })
 })
 

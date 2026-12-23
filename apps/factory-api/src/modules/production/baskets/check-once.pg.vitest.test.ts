@@ -85,6 +85,10 @@ const SESSIONS: Record<string, SessionContext> = {
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   // Who keeps the papers, with their own Today; the same for another customer only.
   keeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'])]), companyId: A.companyA } as SessionContext,
+  // Who reads orders and certificates.
+  certified: office([grant(['orders.view', 'compliance.certificates.view'])]),
+  // Who answers what a changed product asks of its certificate.
+  certifier: { ...office([grant(['compliance.certificates.view', 'compliance.certificates.manage', 'product.styles.view', 'home.view'])]), companyId: A.companyA } as SessionContext,
   otherKeeper: { ...office([grant([...TRAVEL_DOCUMENT_PERMISSIONS, 'home.view'], [newId()])]), companyId: A.companyA } as SessionContext,
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
@@ -252,7 +256,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked'
+type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked' | 'sizes' | 'mixed'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1469,9 +1473,9 @@ describe('an order that was started without a garment label: every release has a
     expect(theirs.inspectionId).toBe(await checkOf(first))
     expect(theirs.cells.map((cell: Json) => [cell.size, cell.releasable])).toEqual([['50', 1]])
     expect((await finalOf(await checkOf(second))).cells.map((cell: Json) => [cell.size, cell.releasable])).toEqual([['52', 1]])
-    // Asked for no check, the newest one is the answer; it releases garments of its own basket only.
+    // Asked for no check, the newest one is the answer; it releases garments of its own basket only, so the other size is read against its own check.
     const open = await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.bare.id}`)
-    expect([open.inspectionId, open.cells.map((cell: Json) => [cell.size, cell.releasable])]).toEqual([await checkOf(second), [['50', 0], ['52', 1]]])
+    expect([open.inspectionId, open.cells.map((cell: Json) => [cell.size, cell.releasable, cell.inspectionId === open.inspectionId])]).toEqual([await checkOf(second), [['50', 1, false], ['52', 1, true]]])
     await stepped(inspector2)
     const released = await inspector2.browser.post('/quality/releases', { inspectionId: await checkOf(first), workOrderSizeId: cellOf('bare'), quantity: 1, ...WITHOUT })
     expect(released.status, JSON.stringify(released.body)).toBe(201)
@@ -1653,6 +1657,61 @@ describe('a change to the approved type that waits for its answer: no reason pas
     expect([refused.status, checksOf(refused.body.error)]).toEqual([409, ['LABELS']])
     expect(refused.body.error.message).toContain('certificate')
     expect(await releasesOf(basket)).toEqual([])
+  })
+
+  it('everybody who looks reads the same reason, before anybody presses: the release, the product, Today of who answers, the order; answered, it is gone everywhere', async () => {
+    const certificateId = (await admin<{ c: string }>('SELECT "certificateId"::text AS c FROM "TypeChangeReview" WHERE id = $1', [reviewId]))[0]!.c
+    const inspectionId = (await inspectionsOf(basket))[0]!.id
+    // The release window: the label and the certificate both say what waits; never "Done", never "no certificate".
+    const checks = async () => {
+      const answer = await inspector2.browser.get(`/quality/final/work-orders/${WO.stuck.id}?inspectionId=${inspectionId}`)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      const cells = answer.body.cells as Json[]
+      return Object.fromEntries((cells.find((cell) => cell.workOrderSizeId === cellOf('stuck')) ?? cells[0]!).checks.map((check: Json) => [check.code, check]))
+    }
+    const open = await checks()
+    for (const code of ['LABELS', 'CERTIFICATE']) expect(open[code], code).toMatchObject({ state: 'OPEN', message: expect.stringMatching(/changes what certificate .* covers, and nobody checked it yet/), messageIt: expect.stringContaining('nessuno l’ha ancora controllata') })
+    await stepped(inspector2)
+    const refused = await inspector2.browser.post('/quality/releases', { inspectionId, workOrderSizeId: cellOf('stuck'), quantity: 1 })
+    expect(refused.body.error.message).toMatch(/^The garment label of .* is not printed yet: Version \d+ changes the type certificate/)
+    expect(JSON.stringify(refused.body.error)).not.toContain('No valid certificate')
+    // The product's own checks, and Today of who keeps the certificates: the certificate where it is answered, with the basket that lies still.
+    const blockers = async () => ((await ok('keeper', 'GET', `/product/styles/${A.style}/compliance`)).compliance.blockers as Json[]).map((check) => check.code)
+    const today = async (session = 'certifier') => ((await ok(session, 'GET', '/home/today')).items as Json[]).filter((item) => JSON.stringify(item.words).includes('CERTIFICATE_CHECK')).map((item) => [item.kind, item.record.type, item.record.id, item.words.blocks.params.baskets])
+    expect(await blockers()).toContain('CERTIFICATE_CHECK')
+    // One row, of who may answer and of nobody else: not a second one about the product.
+    expect(await today()).toEqual([['PAPER_MISSING', 'Certificate', certificateId, expect.stringContaining(basket.code)]])
+    expect(await today('keeper')).toEqual([])
+    // The order these pieces are for.
+    const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE c.id = $1', [cellOf('stuck')])
+    const waits = async (session = 'starter') => (await ok(session, 'GET', `/sales/orders/${order!.id}/production?parts=headline`)).headline.certificateWaits as Json[]
+    expect(await waits()).toEqual([{ words: { en: expect.stringMatching(/changes what its certificate covers, and nobody checked it yet/), it: expect.stringContaining('nessuno') }, certificateId: null, refused: false }])
+    // The number and the way there only for who may read certificates.
+    const [certificate] = await admin<{ number: string }>('SELECT number FROM "Certificate" WHERE id = $1', [certificateId])
+    expect(await waits('certified')).toEqual([{ words: { en: expect.stringContaining(certificate!.number), it: expect.any(String) }, certificateId, refused: false }])
+    // The version has a question at another certificate too (another colour, another customer), which covers nothing of this order: the order says nothing of it.
+    const other = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Certificate" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${other}', 'number', 'MADE-UP-OTHER'))).* FROM "Certificate" c WHERE id = '${certificateId}'; INSERT INTO "TypeChangeReview" (id, "tenantId", "styleId", "revisionId", "certificateId", changes, status) SELECT '${newId()}', "tenantId", "styleId", "revisionId", '${other}', changes, 'OPEN' FROM "TypeChangeReview" WHERE id = '${reviewId}'; COMMIT;`)
+    expect([(await waits('certified')).map((wait) => wait.certificateId), (await today()).map((row) => row[2])]).toEqual([[certificateId], [certificateId]])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "TypeChangeReview" WHERE "certificateId" = '${other}'; DELETE FROM "Certificate" WHERE id = '${other}'; COMMIT;`)
+    // The answer was no: nobody is asked any more. A certificate for this version is missing, and Today says that.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'REFUSED' WHERE id = '${reviewId}'; COMMIT;`)
+    expect(await today()).toEqual([])
+    const missing = ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE').map((item) => [item.record.type, item.record.id, item.words.blocks.params.baskets])
+    expect(missing).toEqual([['Style', A.style, expect.stringContaining(basket.code)]])
+    expect(await waits()).toEqual([{ words: { en: expect.stringContaining('its certificate does not cover version'), it: expect.any(String) }, certificateId: null, refused: true }])
+    expect((await checks()).CERTIFICATE).toMatchObject({ state: 'OPEN', fix: expect.stringContaining('adds a certificate') })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'NOT_NEEDED' WHERE id = '${reviewId}'; COMMIT;`)
+    expect([(await blockers()).includes('CERTIFICATE_CHECK'), await today(), await waits()]).toEqual([false, [], []])
+    expect((await checks()).CERTIFICATE).toMatchObject({ state: 'OK' })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "TypeChangeReview" SET status = 'OPEN' WHERE id = '${reviewId}'; COMMIT;`)
+    // It stands there from the day the order is in work, before one piece lies finished for it: said quietly, once for all orders of this version here.
+    const lying = (await admin<{ id: string }>(`SELECT id::text FROM "Inspection" i WHERE status = 'PASSED' AND "bundleId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "QualityRelease" r WHERE r."inspectionId" = i.id)`)).map((row) => `'${row.id}'`).join(', ')
+    const passed = (status: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Inspection" SET status = '${status}' WHERE id IN (${lying}); COMMIT;`)
+    await passed('OPEN')
+    const early = ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE_CHECK')
+    await passed('PASSED')
+    expect(early.map((item) => [item.record.id, item.severity, item.words.blocks.key])).toEqual([[certificateId, 'MEDIUM', 'PAPER_MISSING.CERTIFICATE_CHECK.blocks']])
   })
 
   it('the first press after the upgrade prints the label of its own garment, and none for the old ones', async () => {
@@ -2293,6 +2352,66 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
     await leaderMoves('lots', two, 30, 'BACK')
     expect(await stateOf(two)).toEqual(['QUALITY', 'WAITS'])
     expect(await toRelease(inspection)).toBe(0)
+    const quantity = ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
+    expect([quantity.message, quantity.messageIt]).toEqual([expect.stringContaining('was sent back after this inspection'), expect.stringContaining('rimandato indietro')])
+  })
+})
+
+// ---- two sizes, each in a basket of its own ----------------------------------------------------------------------------------------------
+
+describe('two sizes in two baskets, each with a check of its own: the page of the order reads each size against its own', () => {
+  const LOT = { sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }
+  const checks: Json[] = []
+  const read = async (more = '') => as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.sizes.id}${more}`)
+  const cellIn = (answer: Json, size: string) => (answer.cells as Json[]).find((cell) => cell.size === size)!
+
+  beforeAll(async () => {
+    await addLot('SIZES', ['H90'])
+    await sewnOrder('sizes', await salesOrderLine(14, 'SO-SIZES'), 1, 'H90', { size52: 1 })
+    for (const size of ['50', '52']) {
+      const basket = BASKETS.sizes.find((one) => one.size === size)!
+      await stepped(inspector1)
+      const { inspection } = await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.sizes.id, ...LOT, lotSize: 1, basketIds: [basket.id] }, 201)
+      await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+      checks.push(inspection)
+    }
+  })
+
+  it('after the second check the first size can still be released, and both say which check they are read against', async () => {
+    const answer = await read()
+    expect(answer.inspectionId).toBe(checks[1]!.id)
+    expect(cellIn(answer, '50')).toMatchObject({ inspectionId: checks[0]!.id, releasable: 1 })
+    expect(cellIn(answer, '52')).toMatchObject({ inspectionId: checks[1]!.id, releasable: 1 })
+    expect(JSON.stringify(cellIn(answer, '50').checks)).not.toContain('looked at 0')
+    // The office opens one check: it is answered for that one alone, as before.
+    const first = await read(`?inspectionId=${checks[0]!.id}`)
+    expect([cellIn(first, '50').releasable, cellIn(first, '52').releasable]).toEqual([1, 0])
+    expect(cellIn(first, '52').inspectionId).toBe(checks[0]!.id)
+  })
+
+  it('the newest looked at some baskets of a size: once those are released, the one that an older check looked at still can be', async () => {
+    await addLot('MIXED', ['H91'])
+    await sewnOrder('mixed', await salesOrderLine(14, 'SO-MIXED'), 2, 'H91', { size52: 1 })
+    const [a, b] = BASKETS.mixed.filter((one) => one.size === '50')
+    const c = BASKETS.mixed.find((one) => one.size === '52')!
+    const made: Json[] = []
+    for (const baskets of [[a!], [b!, c]]) {
+      await stepped(inspector1)
+      const { inspection } = await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.mixed.id, ...LOT, sampleSize: baskets.length, lotSize: baskets.length, basketIds: baskets.map((one) => one.id) }, 201)
+      await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+      made.push(inspection)
+    }
+    const of50 = async () => cellIn(await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.mixed.id}`), '50')
+    expect(await of50()).toMatchObject({ inspectionId: made[1]!.id, releasable: 1 })
+    const release = async (inspectionId: string) => {
+      await stepped(inspector2)
+      const answer = await inspector2.browser.post('/quality/releases', { inspectionId, workOrderSizeId: cellOf('mixed'), quantity: 1, override: { reason: 'The label is on the garment already (made up).', codes: ['GARMENT_LABELS_OUTSIDE'] } })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    }
+    await release(made[1]!.id)
+    expect(await of50()).toMatchObject({ inspectionId: made[0]!.id, releasable: 1 })
+    await release(made[0]!.id)
+    expect(await of50()).toMatchObject({ releasable: 0, released: 2 })
   })
 })
 

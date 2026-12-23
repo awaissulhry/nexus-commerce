@@ -72,7 +72,7 @@ export function FloorDoItAnyway({ open, onClose, warnings, act, title, problem }
   const held = act.busy ? t('override.busy') : reason ? null : needsNote ? t('override.reasonFirst') : t('override.pickFirst')
   return (
     <Modal open={open} onClose={onClose} title={title ?? t('override.title')} size="xl" className="fw-floor-dialog" icon={null}>
-      <div className="fw-floor-dialog-body">
+      <div className="fw-floor-dialog-body fw-anyway">
         <p className="fw-floor-subtitle">{t('override.lead')}</p>
         {warnings.map((warning) => (
           <TaskLine key={warning.code} tone="warning" icon={<AlertTriangle />}>

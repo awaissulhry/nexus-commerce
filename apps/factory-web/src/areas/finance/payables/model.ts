@@ -231,6 +231,7 @@ export const REFUSAL_CODES = [
   'SECOND_APPROVER',
   // A credit note is never said paid; what goes back with a payment; a bank line that says it.
   'CREDIT_NOTE_NOT_PAID',
+  'CREDIT_CHANGED',
   'WITH_ITS_INVOICE',
   'NOT_PAID',
   'BANK_LINE',

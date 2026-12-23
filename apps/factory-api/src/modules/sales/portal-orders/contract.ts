@@ -271,6 +271,8 @@ export const recordContract = defineContract({
          */
         /** ASKED: the customer asked for help with the graphics; the office has it and gives it to a designer. */
         design: z.enum(['WAITING_YOU', 'HELP', 'ASKED']).nullable().optional(),
+        /** The customer said yes to its design (also in the seconds of Undo): nobody works on it, and no help with it is offered. */
+        designApproved: z.boolean().optional(),
         /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
         remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
         /**

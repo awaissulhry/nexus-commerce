@@ -277,6 +277,13 @@ export const events = [
     live: claimLive,
   }),
   defineEvent({
+    type: 'supplier_claim.reopened',
+    context: 'purchasing',
+    description: 'A supplier claim is open again: the credit note that had closed it was for something else.',
+    payload: z.strictObject({ ...claim, discrepanciesOpened: z.number().int().min(0), ...claimParty }),
+    live: claimLive,
+  }),
+  defineEvent({
     type: 'supplier_claim.cancelled',
     context: 'purchasing',
     description: 'A draft supplier claim was cancelled.',

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Undo2, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import Link from 'next/link'
@@ -21,12 +21,15 @@ export interface ClaimsNoteModel {
 
 /**
  * Broken goods beside the paper that asks for them, or gives the money back. An invoice names the open claims of its order before anybody says
- * yes to it; a credit note asks which claim it is for, the one that fits picked already. Fetches nothing.
+ * yes to it; a credit note asks which claim it is for, the one that fits picked already, and says which one it is for, with the way back. Who may not
+ * say it reads who can. Fetches nothing.
  */
-export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteModel; readonly onSettle?: (claimId: string) => void }) {
+export function ClaimsNote({ model, onSettle, onNot }: { readonly model: ClaimsNoteModel; readonly onSettle?: (claimId: string) => void; readonly onNot?: (claim: { readonly id: string; readonly number: string }) => void }) {
   const t = useT('finance-payables')
   const locale = useLocale()
-  const { beside, mayBeFor, kept, may } = model.claims
+  const { beside, mayBeFor, kept, may, tied, ask } = model.claims
+  const held = model.busy ? t('held.busy') : null
+  const failed = model.problem && <p role="alert">{t(model.problem)}</p>
   const [picked, setPicked] = useState<string | null>(null)
   const sum = (claim: ClaimSum) => claimSum(claim, model.currency, locale, t)
   const link = (claim: { readonly id: string; readonly number: string }) => (
@@ -63,24 +66,59 @@ export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteMode
       </Banner>
     )
   }
+  if (tied)
+    return (
+      <Banner
+        tone="info"
+        title={t('claims.tied', { number: tied.number })}
+        action={
+          tied.may ? (
+            <Button size="sm" heldReason={held} aria-busy={model.busy || undefined} onClick={() => onNot?.(tied)}>
+              <Undo2 size={14} aria-hidden /> {t('claims.notThis')}
+            </Button>
+          ) : undefined
+        }
+      >
+        <div className="fw-fpy-stack">
+          <span>
+            {tied.byItself ? `${t('claims.byItself')} ` : ''}
+            {link(tied)}
+          </span>
+          {failed}
+        </div>
+      </Banner>
+    )
+  // Who can say it, by name; nobody of the office may do both: the owner gives the right.
+  const who = ask && ask.who.length > 0 ? t('claims.askWho', { names: ask.who.join(', ') }) : t('claims.askNobody')
   const first = mayBeFor.find((claim) => claim.id === picked) ?? mayBeFor[0]
-  if (!first) return null
+  if (!first)
+    return ask ? (
+      <Banner tone="info" title={t('claims.mayBe', { number: ask.claims.map((claim) => claim.number).join(', ') })}>
+        {who}
+      </Banner>
+    ) : null
+  const says = [first.kept ? keptWords(first.kept, model.currency, locale, t) : t(first.fits ? 'claims.fits' : 'claims.differs', { amount: sum(first) ?? '—' }), first.sameThing && !first.kept ? t('claims.sameOrder') : null, may ? t('claims.closes') : who]
   return (
     <Banner
-      tone={first.fits ? 'info' : 'neutral'}
-      title={t('claims.isIt', { number: first.number })}
+      tone={first.fits && !first.saidNo ? 'info' : 'neutral'}
+      title={t(first.saidNo ? 'claims.saidNo' : 'claims.isIt', { number: first.number })}
       action={
         may ? (
-          <Button size="sm" variant={first.fits ? 'primary' : 'secondary'} heldReason={model.busy ? t('held.busy') : null} aria-busy={model.busy || undefined} onClick={() => onSettle?.(first.id)}>
-            <Check size={14} aria-hidden /> {t('claims.yes', { number: first.number })}
-          </Button>
+          <span className="fw-fpy-inline">
+            <Button size="sm" variant={first.fits && !first.saidNo ? 'primary' : 'secondary'} heldReason={held} aria-busy={model.busy || undefined} onClick={() => onSettle?.(first.id)}>
+              <Check size={14} aria-hidden /> {t('claims.yes', { number: first.number })}
+            </Button>
+            {!first.saidNo && (
+              <Button size="sm" heldReason={held} onClick={() => onNot?.(first)}>
+                <X size={14} aria-hidden /> {t('claims.no')}
+              </Button>
+            )}
+          </span>
         ) : undefined
       }
     >
       <div className="fw-fpy-stack">
-        <span>
-          {[first.kept ? keptWords(first.kept, model.currency, locale, t) : t(first.fits ? 'claims.fits' : 'claims.differs', { amount: sum(first) ?? '—' }), first.sameThing && !first.kept ? t('claims.sameOrder') : null, may ? t('claims.closes') : t('claims.askWho')].filter(Boolean).join(' ')} {link(first)}
-        </span>
+        <span>{says.filter(Boolean).join(' ')}</span>
         {may && mayBeFor.length > 1 && (
           <Select size="sm" aria-label={t('claims.which')} value={first.id} onChange={(event) => setPicked(event.target.value)}>
             {mayBeFor.map((claim) => (
@@ -90,7 +128,7 @@ export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteMode
             ))}
           </Select>
         )}
-        {model.problem && <p role="alert">{t(model.problem)}</p>}
+        {failed}
       </div>
     </Banner>
   )

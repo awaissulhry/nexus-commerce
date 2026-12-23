@@ -39,6 +39,7 @@ const MARK: Readonly<Record<WhereStrip['kind'], ReactNode>> = {
   credit: <CircleAlert size={14} aria-hidden />,
   review: <Ruler size={14} aria-hidden />,
   quality: <ShieldAlert size={14} aria-hidden />,
+  certificate: <ShieldAlert size={14} aria-hidden />,
   production: <Pause size={14} aria-hidden />,
   pause: <Pause size={14} aria-hidden />,
   other: <CircleAlert size={14} aria-hidden />,
@@ -71,6 +72,8 @@ export function StripRow({ strip, doors, order, model, actions, now }: { strip: 
         return strip.who ? t('where.strip.credit.waits', { who: strip.who }) : strip.asked ? t('where.strip.credit.asked') : t('where.strip.credit.nobody')
       case 'review':
         return strip.more ? t('waits.moreMeasures') : strip.count ? t('where.strip.review', { count: strip.count }) : t('where.strip.reviewUnits')
+      case 'certificate':
+        return say(strip.words, locale)
       case 'quality':
       case 'production':
         return reasons ? t(`where.strip.${strip.kind}`, { reasons }) : t(`where.strip.${strip.kind}Plain`)
@@ -96,6 +99,7 @@ export function StripRow({ strip, doors, order, model, actions, now }: { strip: 
     const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
     if ((strip.kind === 'production' || strip.kind === 'pause') && doors.length === 0 && !readOnly && reached.some((entry) => !entry.shared)) lines.push(t('wo.heldHold'))
   }
+  if (strip.kind === 'certificate') lines.push(t(strip.refused ? 'where.strip.certificateNew' : 'where.strip.certificateWho'))
   if (strip.kind === 'review' && order.lines.filter((line) => line.kind === 'MADE_TO_MEASURE').length > 1) lines.push(t('where.strip.reviewDoor.several'))
   // ---- F-OO-106: the credit strip's own lines — what was found, the last answer to a yes, who checks it; never an amount ----
   if (strip.kind === 'credit')
@@ -158,6 +162,12 @@ function StripDoorView({ door, order, model, actions }: { door: StripDoor; order
       return (
         <Button size="sm" variant="quiet" asChild>
           <Link href={door.href}>{t('where.strip.openWo', { number: door.number })}</Link>
+        </Button>
+      )
+    case 'certificate':
+      return (
+        <Button size="sm" variant="quiet" asChild>
+          <Link href={door.href}>{t(door.refused ? 'where.strip.certificateOpen' : 'where.strip.certificateDoor')}</Link>
         </Button>
       )
     case 'quality':

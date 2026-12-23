@@ -25,6 +25,7 @@ import { defineEvent } from '../events/define'
  *   supplier_invoice.sdi_picked_up        a pickup ran: how many invoices were recorded and how many wait for a person
  *
  * B-W2b-21 (Z8:03, Z8:06, Z8:07):
+ *   supplier_invoice.claim_untied         a credit note was not for the claim it named: the tie is taken off, and the claim is open again
  *   supplier_invoice.claim_matched        a supplier's credit note was matched to a claim closed before it arrived (the
  *                                         claim stays closed; claim_settled closes an accepted one)
  *   payables_settings.changed             the payables settings of a company (or every company) changed
@@ -130,6 +131,13 @@ export const events = [
     context: 'payables',
     description: "A supplier's credit note settled a supplier claim: the claim is closed.",
     payload: z.strictObject({ ...invoice, status, matchStatus, supplierClaimId: z.uuid() }),
+    live: { permission: 'payables.view', fields: ['supplierInvoiceId', 'partyId', 'supplierClaimId'] },
+  }),
+  defineEvent({
+    type: 'supplier_invoice.claim_untied',
+    context: 'payables',
+    description: "A supplier's credit note was not for the claim it named: the tie is taken off, and a claim it had closed is open again.",
+    payload: z.strictObject({ ...invoice, status, matchStatus, supplierClaimId: z.uuid(), claimOpened: z.boolean() }),
     live: { permission: 'payables.view', fields: ['supplierInvoiceId', 'partyId', 'supplierClaimId'] },
   }),
   defineEvent({

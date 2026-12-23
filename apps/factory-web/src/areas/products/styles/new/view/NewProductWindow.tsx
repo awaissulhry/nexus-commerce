@@ -266,7 +266,7 @@ function DesignWay({ model, actions }: { readonly model: NewProductModel; readon
           <Picture of={product} />
           <span className="fw-np-part-t">
             <b>{product.name}</b>
-            <span className="fw-np-sub">{[t('fromIt'), offer.guess === product.id ? t('guess') : null].filter(Boolean).join(' · ')}</span>
+            <span className="fw-np-sub">{[t(product.parts.label ? 'fromIt' : 'fromItNoLabel'), offer.guess === product.id ? t('guess') : null].filter(Boolean).join(' · ')}</span>
           </span>
           <Button size="sm" variant="link" onClick={() => actions.onChoosing(true)}>{t('another')}</Button>
         </div>

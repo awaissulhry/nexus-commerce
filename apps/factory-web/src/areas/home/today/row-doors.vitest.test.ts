@@ -50,6 +50,13 @@ describe('a row of Today opens where its person can do it', () => {
     expect(hrefOf(rowOf('SCAN_REFUSAL', 'production.scan.correct'))).toBe('/production/labour?refused=r1')
   })
 
+  it('what a changed product asks of its certificate opens there, where one press answers it; a missing one still opens the window that adds it', () => {
+    const row = rowOf('PAPER_MISSING', 'compliance.certificates.manage', 'Certificate')
+    const asks = (key: string) => hrefOf({ ...row, words: { ...row.words, sentence: { ...row.words.sentence, key } } })
+    expect(asks('PAPER_MISSING.CERTIFICATE_CHECK')).toBe('/compliance/certificates/r1?tab=renewals')
+    expect(asks('PAPER_MISSING.CERTIFICATE')).toBe('/compliance/certificates?new=1')
+  })
+
   it('a question from outside: their own page is a chat beside Today, an order of ours to them is its page', () => {
     expect(hrefOf(rowOf('OUTSIDE_ASKS', 'accounting.export'))).toBe('/home/today?chat=Party%3Ar1')
     expect(hrefOf(rowOf('OUTSIDE_ASKS', 'purchasing.send', 'PurchaseOrder'))).toBe('/purchasing/orders/r1')
