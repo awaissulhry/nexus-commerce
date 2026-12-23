@@ -133,6 +133,28 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
     const first = groups.filter((group) => group.kind !== 'press').flatMap((group) => group.rows)[0]
     if (first && (address.pick === null || rowOf(groups, address.pick) === null)) go({ pick: first.key })
   }, [tab, groups, picked, address.q, address.pick, wide, go])
+  // What the keyboard stood on is gone (the pressed button, a row that went out): it goes on at the row that stands open now, else at the
+  // first of the list. A person with a mouse is never moved.
+  const placeLost = useRef(false)
+  const stoodOn = useRef<Element | null>(null)
+  useEffect(() => {
+    const stands = (event: FocusEvent) => (stoodOn.current = event.target instanceof Element && event.target.closest('.fw-ivd-list') ? event.target : null)
+    const mouse = () => (stoodOn.current = null)
+    document.addEventListener('focusin', stands)
+    document.addEventListener('pointerdown', mouse)
+    return () => {
+      document.removeEventListener('focusin', stands)
+      document.removeEventListener('pointerdown', mouse)
+    }
+  }, [])
+  useEffect(() => {
+    if (busy || !(placeLost.current || (stoodOn.current && !stoodOn.current.isConnected))) return
+    const list = document.querySelector('.fw-ivd-list')
+    const next = list?.querySelector<HTMLElement>('.is-current .nds-prow-action, .is-current.nds-prow-action') ?? list?.querySelector<HTMLElement>('button, a')
+    if (!next) return
+    placeLost.current = false
+    if (document.activeElement === document.body) next.focus()
+  }, [busy, groups, picked])
   // "Invoice shipped goods for N" of the orders list: those goods are ticked.
   const started = useRef(false)
   useEffect(() => {
@@ -270,6 +292,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       settled(asked, [seen.party.name])
       go({ pick: null })
       await read()
+      placeLost.current = true
     })
 
   /** One reminder, with the person's own words; what may be passed asks why, in the same window as an invoice's. */
