@@ -67,6 +67,7 @@ const PERSON_VALUES = {
   involvement: true,
   employeeId: true,
   outsideName: true,
+  colleague: true,
   bodyParts: true,
   bodySide: true,
   nature: true,
@@ -78,12 +79,13 @@ const PERSON_VALUES = {
   _count: { select: { inailFilings: true } },
 } as const
 
-function personOut(row: { id: string; involvement: string; employeeId: string | null; outsideName: string | null; bodyParts: string[]; bodySide: string | null; nature: string | null; firstAidGiven: boolean; noDaysReportAt: Date | null; sentToHospital: boolean; version: number; employee: { displayName: string } | null; _count: { inailFilings: number } }) {
+function personOut(row: { id: string; involvement: string; employeeId: string | null; outsideName: string | null; colleague: boolean; bodyParts: string[]; bodySide: string | null; nature: string | null; firstAidGiven: boolean; noDaysReportAt: Date | null; sentToHospital: boolean; version: number; employee: { displayName: string } | null; _count: { inailFilings: number } }) {
   return {
     id: row.id,
     involvement: row.involvement as Involvement,
     employee: row.employeeId ? { id: row.employeeId, name: row.employee?.displayName ?? '' } : null,
     outsideName: row.outsideName,
+    colleague: row.colleague,
     bodyParts: row.bodyParts as BodyPart[],
     bodySide: row.bodySide as BodySide | null,
     nature: row.nature as InjuryNature | null,

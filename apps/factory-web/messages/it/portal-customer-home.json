@@ -147,7 +147,7 @@
     "net": "Valore netto",
     "gross": "Totale IVA inclusa",
     "vat": "IVA",
-    "vatLater": "L’IVA sarà aggiunta in seguito",
+    "vatLater": "L’IVA arriva con la fattura",
     "netMoved": "Il valore dell'ordine è cambiato: la vostra accettazione precedente non lo copre più.",
     "noPrices": "I prezzi non fanno parte del vostro accesso.",
     "decision": "La vostra decisione",

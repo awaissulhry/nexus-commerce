@@ -201,7 +201,7 @@ function DocLine({ label, doc, missing, ids, model, actions }: { label: string; 
         status={
           <span className="fw-pdoc-filestatus">
             {doc.isNew ? <Pill tone="info">{t('row.new')}</Pill> : null}
-            <span>{[label, t('row.version', { version: doc.version, fingerprint: doc.fingerprint }), doc.language ? languageWords(t, doc.language) : null].filter(Boolean).join(' · ')}</span>
+            <span>{[label, doc.version > 1 ? t('row.versionNo', { version: doc.version }) : null, doc.language ? languageWords(t, doc.language) : null].filter(Boolean).join(' · ')}</span>
           </span>
         }
         actions={

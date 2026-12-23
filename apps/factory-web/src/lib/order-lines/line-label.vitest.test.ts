@@ -56,6 +56,11 @@ describe('owr-a-f15b: a line\'s label (P rec.js:61 lineLabel)', () => {
     ])
   })
 
+  it('a product of no kind of ours is called by its own name, once it is picked; before that it keeps "Other"', () => {
+    const line = (id: string, seq: number, name: string | null) => ({ id, seq, kind: 'SIZE_GRID', style: { productType: 'OTHER' as const, name } })
+    expect([...lineLabelsOf([line('a', 1, 'Team T-shirt'), line('b', 2, null)], en).values()]).toEqual(['Team T-shirt 1', 'Other 2'])
+  })
+
   it('every kind has its word in every language (the products catalogue; no word of its own here)', () => {
     for (const locale of LOCALES) for (const kind of PRODUCT_TYPES) expect(CATALOGUE[locale]['products']?.[`productType.${kind}`], `${locale} ${kind}`).toBeTruthy()
   })

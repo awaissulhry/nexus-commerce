@@ -5,7 +5,7 @@ import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { BODY_PARTS, FILING_STATES, INCIDENT_KINDS, INCIDENT_REFUSALS, INJURY_NATURES } from '@nexus/factory-domain/safety/incidents/rules'
+import { BODY_PARTS, FILING_STATES, INCIDENT_KINDS, INCIDENT_REFUSALS, INJURY_NATURES, UNNAMED_COLLEAGUE } from '@nexus/factory-domain/safety/incidents/rules'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -47,6 +47,7 @@ import {
   tilePress,
   TRAINING_HELD,
   withKind,
+  whoFirst,
 } from './model'
 import { designScreen as printScreen } from './print/fixtures'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -155,6 +156,12 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     expect(filingDraftHeld({ ...fresh, expectedAbsenceDays: '0' }, null, facts)).toBeNull()
     expect(filingPlan({ ...fresh, expectedAbsenceDays: '0' }, null)).toEqual({ none: { personId: PEOPLE[0]!.id }, add: null, edit: null, file: null, receipt: null })
     expect(filingDraftHeld({ ...fresh, expectedAbsenceDays: '0', certificateReceivedAt: '2026-11-03T10:00:00.000Z' }, null, facts)).toBe('refusal.NO_FILING_NEEDED')
+    // A colleague without a staff record: 0 days is an answer, a report needs the record first; nobody named: who it was comes before the window.
+    const byHand = { ...PEOPLE[0]!, id: 'p-9', employee: null, outsideName: 'Seed Colleague', colleague: true, filings: 0 }
+    const nobody = { ...byHand, outsideName: UNNAMED_COLLEAGUE }
+    const of = (days: string) => filingDraftHeld({ ...fresh, personId: 'p-9', expectedAbsenceDays: days }, null, { ...facts, people: [byHand] })
+    expect([of('0'), of('3')]).toEqual([null, 'held.filing.who'])
+    expect([whoFirst([byHand]), whoFirst([nobody])?.id, whoFirst([nobody, { ...PEOPLE[0]!, filings: 0 }]), whoFirst([nobody, { ...PEOPLE[0]!, filings: 1 }])?.id]).toEqual([null, 'p-9', null, 'p-9'])
     // Of two hurt people the one without an answer is chosen; of two without, nobody.
     const [one] = PEOPLE
     const other = { ...one!, id: 'p-2' }

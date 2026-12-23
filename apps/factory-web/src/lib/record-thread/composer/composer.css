@@ -53,8 +53,9 @@
   min-width: 0;
 }
 
+/* Who reads it is always a whole word ("Office only", "Floor"): it keeps a price from the customer. Only the customer's own name gets shorter. */
 .fw-rt-cx-tab {
-  flex: 0 1 auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -82,10 +83,33 @@
   flex: none;
 }
 
-.fw-rt-cx-tab-w {
+.fw-rt-cx-tab.is-name {
+  flex: 0 1 auto;
+}
+
+.fw-rt-cx-tab.is-name > .fw-rt-cx-tab-w {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.fw-rt-cx-tab-w > span {
+  flex: none;
+}
+
+.fw-rt-cx-tab-w > .fw-rt-cx-tab-name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A narrow phone: a little less air in the tabs, so more of the name stands. */
+@media (max-width: 400px) {
+  .fw-rt-cx-tab {
+    gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-8);
+  }
 }
 
 .fw-rt-cx-tab[aria-pressed='true'],

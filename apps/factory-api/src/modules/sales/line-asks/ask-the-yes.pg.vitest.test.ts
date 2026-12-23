@@ -193,10 +193,10 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     for (const [price, statuses] of [['150', ['OPEN']], ['175', ['WITHDRAWN', 'OPEN']]] as const) {
       const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [lineId])
       await ok(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, price, version })
-      expect(await waits(orderId)).toBe(true)
-      const asks = await asksOf(orderId)
+      // A price they still think about is a question of its own (sales/order-price): the order goes on, and no other question stands beside it.
+      expect([await waits(orderId), await asksOf(orderId)]).toEqual([false, []])
+      const asks = await admin<{ status: string; question: string }>(`SELECT status::text AS status, question FROM "ApprovalRequest" WHERE kind = 'ORDER_PRICE' AND "recordId" = $1 ORDER BY "createdAt", id`, [orderId])
       expect(asks.map((row) => row.status)).toEqual(statuses)
-      expect(asks.at(-1)!.revision).toBe(await newestOf(orderId))
       expect(asks.at(-1)!.question).not.toMatch(AMOUNT)
     }
   })

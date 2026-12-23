@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
-import { ORDER_PRICE_STATES, PRICE_HOLDS } from './rules'
+import { ORDER_PRICE_STATES, PRICE_FROM, PRICE_HOLDS } from './rules'
 
 /** The price of one order (./rules.ts), as the API answers it and the pages read it. `REQUEST`: before the Confirm; `ORDER`: after it. */
 export const orderPriceRecord = z.enum(['REQUEST', 'ORDER'])
@@ -13,10 +13,14 @@ export const orderPriceStateView = output({
   state: z.enum(ORDER_PRICE_STATES),
   /** How many lines have no price yet. */
   missing: z.number().int(),
+  /** Where its prices come from, in one word (MIXED: not all from the same place); null: no line. Never an amount. */
+  from: notMoney(z.enum([...PRICE_FROM, 'MIXED']).nullable()),
   /** Who sets it (names, two at most), while it is missing or too high. */
   who: z.array(z.string()),
   /** This person sets it. */
   mine: z.boolean(),
+  /** The second person of the factory a rule asks about this price: not answered yet, or a no; null: nobody, or their yes is there. The customer is asked after it. */
+  second: z.enum(['WAITS', 'NO']).nullable(),
   /** When the customer was asked, or answered. */
   at: instant().nullable(),
   /** Why the customer finds it too high. */
@@ -38,6 +42,8 @@ export const orderPriceLine = output({
   /** Our price list for it, when it has one: said beside the field, never filled in. */
   listed: money.price(z.string().nullable()),
   agreed: notMoney(z.boolean()),
+  /** Where its price comes from (./rules.ts PRICE_FROM). */
+  from: notMoney(z.enum(PRICE_FROM)),
   /** The agreed price of the year can be kept for it: its product and its material are known. */
   keepable: notMoney(z.boolean()),
   styleId: id().nullable(),

@@ -24,6 +24,8 @@ export const waitingApprovalSchema = z.object({
   waitingFor: z.string().nullable().catch(null),
   /** F-PR-14: a priced counter-offer the reader may not answer: their buyer does (an older answer without it: false). */
   waitingForBuyer: z.boolean().default(false),
+  /** The own colleagues who may answer it then (they see prices). */
+  colleagues: z.array(z.string()).default([]),
   /** N14 (owner round 2026-12-17, Session 3): the order it is about (or the Draft / Sent order); null or absent: another record. */
   order: z.object({ kind: z.enum(['order', 'request']), id: z.string() }).nullable().optional().catch(undefined),
   version: z.number().optional(),

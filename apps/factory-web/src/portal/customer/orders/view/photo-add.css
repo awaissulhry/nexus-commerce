@@ -1,0 +1,54 @@
+/* "Add photos" and the photos chosen (PhotoAdd.tsx). */
+.fw-pphotos {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-pphotos-list {
+  display: grid;
+  gap: var(--nds-space-4);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-pphotos-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-4) var(--nds-space-4) var(--nds-space-4) var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-pphotos-list > li > svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-pphotos-list > li > span:not(.nds-spinner) {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-pphotos-list small {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-pphotos-list > li.is-bad {
+  border-color: var(--nds-danger-border);
+}
+.fw-pphotos-list > li.is-bad small {
+  color: var(--nds-danger-text);
+}
+.fw-pphotos-closed {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+@media (max-width: 719px) {
+  .fw-pphotos .nds-btn {
+    min-height: 44px;
+  }
+}

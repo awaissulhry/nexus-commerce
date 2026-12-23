@@ -408,7 +408,7 @@
     "least": "Almeno un capo",
     "most": "Al massimo {count}: l'ultimo lotto prende il resto",
     "drop": "Togli {code}",
-    "unchecked": "Salvato su questo tablet: l'ufficio controlla il lotto quando arriva la segnalazione."
+    "unchecked": "Salvato su questo dispositivo: l'ufficio controlla il lotto quando arriva la segnalazione."
   },
   "steps": {
     "title": "Passi di questa operazione",
@@ -430,7 +430,7 @@
     "scan": "Scansiona il prossimo fascio",
     "hint": "Fino a {count} fasci, poi Fine una volta sola.",
     "empty": "Scansiona i fasci che hai finito.",
-    "offline": "Salvato su questo tablet: ogni fascio parte come una segnalazione a sé.",
+    "offline": "Salvato su questo dispositivo: ogni fascio parte come una segnalazione a sé.",
     "bySize": "Conta per taglia",
     "allSizes": "Tutte le taglie",
     "none": "Nessuno",
@@ -487,7 +487,7 @@
       "title": "Nessuna tessera in questo stabilimento",
       "body": "Chiedi al tuo capo squadra di aggiungerle in Regole del reparto."
     },
-    "queues": "Salvato su questo tablet, inviato quando torna la rete.",
+    "queues": "Salvato su questo dispositivo, inviato quando torna la rete.",
     "running": "Tempo senza fascio in corso",
     "scanReturns": "Scansionando un fascio si torna allo standard.",
     "done": "Fatto"
@@ -500,7 +500,7 @@
     "photo": "Scatta una foto",
     "words": "Con parole tue (facoltativo)",
     "post": "Pubblica sull'ordine di lavoro",
-    "offline": "Foto e video hanno bisogno della rete; il commento si salva su questo tablet.",
+    "offline": "Foto e video hanno bisogno della rete; il commento si salva su questo dispositivo.",
     "full": "Al massimo {count} file su una nota.",
     "uploading": "Invio dell'immagine…",
     "failed": "L'immagine non è partita. Rifalla.",

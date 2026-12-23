@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback, type FeedbackKind } from '@nexus/ui/floor'
 import type { ApiClient } from '../../lib/api/client'
+import { forgetInAddress } from '../../lib/links/forget-in-address'
 import { useLiveChanges } from '../../record-panels/live'
 import { readOpened, type OpenedCall } from '../alarm/api'
 import { answerCall, type HurtStep } from '../basket/help/api'
@@ -133,7 +134,7 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
   }, [api, tapped, person, online, read, waits])
   const closeOpened = useCallback(() => {
     setTapped(null)
-    window.history.replaceState(window.history.state, '', window.location.pathname)
+    forgetInAddress(['call'])
   }, [])
 
   const press = useCallback(

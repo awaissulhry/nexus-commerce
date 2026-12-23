@@ -12,8 +12,8 @@ describe('SHEET_LIFE_KEEPS', () => {
     expect([...SHEET_STATES]).toEqual(SHEET_LIVES.filter((life) => life !== 'all'))
   })
 
-  it('all keeps the Sent requests and every order but a withdrawn one; drafts and withdrawn only on ask', () => {
-    expect(SHEET_LIFE_KEEPS.all.requests).toEqual(['SENT'])
+  it('all keeps the drafts, the Sent requests and every order but a withdrawn one; withdrawn only on ask', () => {
+    expect(SHEET_LIFE_KEEPS.all.requests).toEqual(['DRAFT', 'SENT'])
     expect(SHEET_LIFE_KEEPS.all.orders).not.toContain('CANCELLED')
     expect(SHEET_LIFE_KEEPS.drafts).toEqual({ requests: ['DRAFT'], orders: [], split: null })
     expect(SHEET_LIFE_KEEPS.withdrawn).toEqual({ requests: ['WITHDRAWN', 'REFUSED'], orders: ['CANCELLED'], split: null })

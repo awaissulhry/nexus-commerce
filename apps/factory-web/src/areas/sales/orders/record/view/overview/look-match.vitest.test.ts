@@ -91,9 +91,10 @@ describe('owb-of-lm2: Where it is now (prototype ui.js lifeLine, rec.js nextBox,
     expect(where).toContain("f('lm.where.openProduction')")
     expect(where).toContain("{ label: f('lm.facts.open'), value: open === null ? '—' : String(open) }")
     // the stage set by hand stays only for who may set it (or while one stands)
-    expect(where).toContain("const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)")
+    expect(where).toContain("const showStages = Boolean(hand) || (!byBaskets && (Boolean(stepPicks) || (handDoor?.kind === 'set' && !handDoor.held)))")
+    expect(where).toContain("stage={!showStages && handDoor?.kind === 'set' ?") // its door is then in the card's More menu
     // no moves row while every move is held (sales)
-    expect(where).toContain('if (quietWhenHeld && moves.shown.every((move) => move.held)) return null')
+    expect(where).toContain('!(quietWhenHeld && moves.shown.every((move) => move.held)) ? moves : null')
   })
 })
 
@@ -126,5 +127,17 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
   it('every new word is in English and Italian', () => {
     const keys = ['lm.steps.list', 'lm.steps.done', 'lm.steps.now', 'lm.steps.todo', 'lm.where.notStarted', 'lm.where.waitsPrint', 'lm.where.lines', 'lm.where.picture', 'lm.where.piece', 'lm.where.where', 'lm.where.pieces_one', 'lm.where.pieces_other', 'lm.where.openProduction', 'lm.where.allLines', 'lm.facts.pieces', 'lm.facts.promised', 'lm.facts.open', 'lm.asks.yours_one', 'lm.asks.yours_other', 'lm.asks.nothing', 'lm.asks.all', 'lm.people.nobody', 'lm.dates.late', 'lm.dates.promised', 'lm.dates.none', 'lm.band.people_one', 'lm.band.people_other', ...ORDER_LIFE.map((life) => `next.${life}`)]
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('the Overview asks the room it has', () => {
+  it('two columns by the tab\'s own width (the chat beside the order takes some of the window\'s), and each card in a column reads its own', () => {
+    const css = read('./flow-parts.css')
+    expect(css).toMatch(/@container fw-so-ov \(min-width: 1120px\) \{\s*\.fw-flow-two \{ grid-template-columns/)
+    expect(css).toMatch(/\.fw-flow-col > :not\(\.fw-flow-one\),\s*\.fw-flow-one > \* \{ container: fw-so-ov-card \/ inline-size; \}/)
+    // Only what a person asked for by hand (less motion) reads the screen.
+    expect(css.match(/@media[^{]*/g)?.map((rule) => rule.trim())).toEqual(['@media (prefers-reduced-motion: reduce)'])
+    // One under the other: the steps and the next step stand before the picture.
+    expect(css).toMatch(/max-width: 659px\) \{\s*\.fw-flow-hero \{ grid-template-columns: minmax\(0, 1fr\); \}\s*\.fw-flow-hero:not\(\.has-said\) > \.fw-flow-hero-side \{ order: -1; \}/)
   })
 })

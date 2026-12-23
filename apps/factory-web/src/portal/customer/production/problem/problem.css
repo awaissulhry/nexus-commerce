@@ -60,3 +60,4 @@
   font-size: var(--nds-font-size-sm);
   overflow-wrap: anywhere;
 }
+.fw-pprob > .nds-btn.quiet { justify-self: start; align-self: flex-start; }

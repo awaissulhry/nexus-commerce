@@ -235,13 +235,120 @@ describe('mails through the mailbox', () => {
     expect(server.taken.map((mail) => [mail.from, mail.to])).toEqual([[ADDRESS, ['nina.new@example.com']]])
   })
 
+  it('of an invitation stay readable in this mailbox, so the link alone opens nothing: the office tells a code, and five wrong ones end it', async () => {
+    server.reset()
+    const press = () => owner.post('/auth/invitations', { email: 'cora.code@example.com', displayName: 'Cora Code' }, { headers: { 'idempotency-key': 'cora-code-1' } })
+    const invited = await press()
+    // The answer lost on its way: the same press says so, and shows no code a second time.
+    expect((await press()).body).toEqual({ invitation: invited.body.invitation, delivery: 'already_sent', codeGone: true })
+    expect(invited.body).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
+    const { code: told } = invited.body as { code: string }
+    const linkOf = () => /#token=([^\s"<&]+)/.exec(textOf(server.taken.at(-1)!.raw))![1]!
+    const first = decodeURIComponent(linkOf())
+    expect(textOf(server.taken.at(-1)!.raw)).not.toContain(told)
+    const guest = () => new Browser(h.app)
+    const accept = async (token: string, code?: string) => {
+      const browser = guest()
+      await browser.get('/auth/csrf')
+      return browser.post('/auth/invitations/accept', { token, password: 'quiet-harbour-lantern-58', ...(code ? { code } : {}) })
+    }
+    expect((await guest().post('/auth/invitations/preview', { token: first })).body).toMatchObject({ email: 'cora.code@example.com', asksCode: true })
+    const without = await accept(first)
+    expect([without.status, without.body.error.issues[0].path]).toEqual([400, 'code'])
+    const wrong = told === '000001' ? '000002' : '000001'
+    const ended = () => rows(`SELECT * FROM "OutboxEvent" WHERE type = 'user.code_tries_ended'`)
+    for (let turn = 0; turn < 5; turn++) {
+      expect(await ended(), `before try ${turn + 1}`).toEqual([])
+      expect((await accept(first, wrong)).status).toBe(400)
+    }
+    // The best sign that somebody else reads the mail: who invited hears it, once.
+    const [event, ...more] = await ended()
+    expect([event!.payload, more]).toEqual([{ userId: invited.body.invitation.userId, link: 'INVITATION', linkId: invited.body.invitation.id }, []])
+    await fanOut(system(), { eventId: event!.id, type: event!.type, version: event!.version, context: event!.context, tenantId: event!.tenantId, companyId: null, siteId: null, subject: event!.subject, correlationId: event!.correlationId, causationId: event!.causationId, source: event!.source, occurredAt: toUtcIso(event!.occurredAt), payload: event!.payload })
+    expect(await rows(`SELECT u.email, n."messageKey" AS key, n.params FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."eventId" = $1`, [event!.id])).toEqual([{ email: 'olga.owner@box-a.example.com', key: 'notifications.logins.codeTries', params: { title: 'Cora Code' } }])
+    // Over: the right code opens it no more, and the page says it is no link.
+    const over = await accept(first, told)
+    expect([over.status, over.body.error.message]).toEqual([404, 'This invitation is not valid or has expired. Ask for a new one.'])
+    expect(await ended()).toHaveLength(1)
+    expect((await guest().post('/auth/invitations/preview', { token: first })).status).toBe(404)
+    // Once more by mail: a new link and a new code.
+    const again = await owner.post(`/auth/invitations/${invited.body.invitation.id}/again`, {})
+    expect(again.body, JSON.stringify(again.body)).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
+    const joined = await accept(decodeURIComponent(linkOf()), again.body.code)
+    expect(joined.status, JSON.stringify(joined.body)).toBe(200)
+    // A mail the service did not take is never called sent, and no code is told for it.
+    server.reset({ afterMail: '550 5.7.1 Not this one.' })
+    const lost = await owner.post('/auth/invitations', { email: 'lena.lost@example.com', displayName: 'Lena Lost' })
+    expect([lost.body.delivery, 'code' in lost.body]).toEqual(['not_sent', false])
+    server.reset()
+    const lostMail = async () => ((await owner.get('/email/delivery?notGone=true')).body.mails as Json[]).filter((mail) => mail.kind === 'SIGN_IN').map((mail) => [mail.code, mail.again, mail.anew])
+    expect(await lostMail()).toEqual([['MAIL_REFUSED', 'NEW_LINK', false]])
+    // Invited again, it goes: no other link is asked for.
+    expect((await owner.post('/auth/invitations', { email: 'lena.lost@example.com', displayName: 'Lena Lost' })).body).toMatchObject({ delivery: 'sent', code: expect.any(String) })
+    expect(await lostMail()).toEqual([['MAIL_REFUSED', null, true]])
+    // The codes stand nowhere: no audit, receipt, event or row holds one.
+    for (const table of ['AuditLog', 'IdempotencyReceipt', 'OutboxEvent', 'Invitation', 'EmailOutbound'])
+      for (const code of [told, again.body.code as string]) expect((await one(`SELECT count(*)::int AS n FROM "${table}" t WHERE to_jsonb(t)::text LIKE '%"' || $1 || '"%'`, [code])).n, `${table} ${code}`).toBe(0)
+  })
+
+  it('never let somebody who reads this mailbox in with "Forgot password": without an authenticator no link goes, the office gives one with a code', async () => {
+    server.reset()
+    const plan = await addUser(h, a, { email: 'paula.plan@box-a.example.com', role: 'planner' })
+    const olga = await one(`SELECT id FROM "User" WHERE email = 'olga.owner@box-a.example.com'`)
+    /** Asks for a new password as anybody can; the mails that went for it. */
+    const forgot = async (email: string) => {
+      const [guest, before] = [new Browser(h.app), server.taken.length]
+      await guest.get('/auth/csrf')
+      expect((await guest.post('/auth/office/password/reset-request', { tenant: a.slug, email })).body).toEqual({ status: 'requested' })
+      await h.app.officeAuth!.settled()
+      return server.taken.slice(before).map((mail) => mail.to)
+    }
+    expect(await forgot(plan.email)).toEqual([])
+    // Who has an authenticator is asked for it at the sign-in: the link goes as ever.
+    expect(await forgot('sara.sales@box-a.example.com')).toEqual([['sara.sales@box-a.example.com']])
+
+    // The office helps: a link by mail, and a code beside it. The link alone sets no password.
+    const made = await owner.post(`/auth/users/${plan.id}/sign-in-link`, {})
+    expect(made.body, JSON.stringify(made.body)).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
+    const text = textOf(server.taken.at(-1)!.raw)
+    expect(text).not.toContain(made.body.code)
+    const token = decodeURIComponent(/#token=([^\s"<&]+)/.exec(text)![1]!)
+    const confirm = async (body: Json) => {
+      const guest = new Browser(h.app)
+      await guest.get('/auth/csrf')
+      return guest.post('/auth/office/password/reset', { token, password: 'quiet-harbour-lantern-58', ...body })
+    }
+    const alone = await confirm({})
+    expect([alone.status, alone.body.error.issues[0].path]).toEqual([400, 'code'])
+    expect((await confirm({ code: made.body.code })).body).toEqual({ status: 'password_set' })
+    const sara = await one(`SELECT id FROM "User" WHERE email = 'sara.sales@box-a.example.com'`)
+    expect('code' in (await owner.post(`/auth/users/${sara.id}/sign-in-link`, {})).body).toBe(false)
+
+    // The last Owner is never locked out: nobody could give them a link, so it goes by mail also without an authenticator.
+    const [kept] = await rows(`SELECT "totpSecretEnc" AS secret, "totpConfirmedAt" AS at FROM "User" WHERE id = $1`, [olga.id])
+    const phone = (id: string, on: boolean) => rows(`UPDATE "User" SET "totpSecretEnc" = $2, "totpConfirmedAt" = $3 WHERE id = $1`, [id, on ? kept!.secret : null, on ? kept!.at : null])
+    await phone(olga.id, false)
+    expect(await forgot('olga.owner@box-a.example.com')).toEqual([['olga.owner@box-a.example.com']])
+    // Another Owner who can help is there: then they do.
+    const second = await addUser(h, a, { email: 'omar.owner@box-a.example.com', role: 'owner' })
+    const again = async () => (await rows(`UPDATE "PasswordReset" SET "usedAt" = now() WHERE "userId" = $1 AND "usedAt" IS NULL`, [olga.id]), forgot('olga.owner@box-a.example.com'))
+    expect(await again()).toEqual([['olga.owner@box-a.example.com']]) // no: this Owner has no authenticator, so no fresh code
+    await phone(second.id, true)
+    expect(await again()).toEqual([])
+    await phone(olga.id, true)
+    expect(await again()).toEqual([['olga.owner@box-a.example.com']])
+    await rows(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = ANY($1::uuid[])`, [[second.id, plan.id]])
+    // The day's count of the tests below begins without these mails.
+    await rows(`UPDATE "EmailOutbound" SET "sentAt" = "sentAt" - interval '2 days' WHERE "templateKey" = 'auth.password_reset'`)
+  })
+
   it('that one address refuses do not go, and are sent again as they were', async () => {
     server.reset({ refuse: { 'bea@customer.example': '550 5.1.1 The account does not exist.' } })
     const id = await write('bea@customer.example', 'The same words.')
     await work(id)
     expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_REFUSED', textKept: true })
     const list = (await owner.get('/email/delivery?notGone=true')).body
-    expect(list.mails.map((mail: Json) => [mail.id, mail.code, mail.again])).toEqual([[id, 'ADDRESS_REFUSED', 'SEND']])
+    expect(list.mails.filter((mail: Json) => mail.kind === 'RECORD').map((mail: Json) => [mail.id, mail.code, mail.again])).toEqual([[id, 'ADDRESS_REFUSED', 'SEND']])
     expect(list.notGone).toBe(1)
     server.reset()
     expect((await owner.post(`/email/delivery/${id}/again`, {})).body).toEqual({ id, from: ADDRESS })
@@ -503,6 +610,28 @@ describe('a mail service that does not answer', () => {
     expect(await rows(`SELECT id FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'NO_ANSWER'`)).toHaveLength(1) // only the real silence before
     expect(await runMailboxQueue({ database: h.database, log, clock: at(73 * 60) })).toMatchObject({ ended: 1 })
     expect(await mailOf(grey)).toMatchObject({ status: 'FAILED', failureCode: 'WAITED_TOO_LONG', waitingSince: null })
+  })
+
+  it('that closes the line in the middle of a mail wants us slower: that mail rests alone, the others some minutes, and nobody is told', async () => {
+    const [fast, next] = [await write('ada@customer.example', 'Too fast.'), await write('bea@customer.example', 'Behind it.')]
+    server.reset({ password: NEW_KEY, afterMail: '421 4.7.0 Too many mails at once, closing the line.' })
+    await work(fast)
+    expect(await mailOf(fast)).toMatchObject({ status: 'QUEUED', waitingFor: 'NOT_NOW' })
+    server.reset({ password: NEW_KEY })
+    await work(next)
+    expect([(await mailOf(next)).waitingFor, server.tries]).toEqual(['NO_ANSWER', 0]) // not even tried
+    expect(await state()).toMatchObject({ status: 'WORKS', mailbox: { problem: null } })
+    // Who stands at a door is not held back.
+    expect(await code('dora@customer.example')).toEqual(['sent', null])
+    const soon = { now: () => new Date(Date.now() + 5 * 60_000) }
+    expect(await runMailboxQueue({ database: h.database, log, clock: soon })).toMatchObject({ gone: 1 })
+    await work(next, soon)
+    expect([(await mailOf(next)).status, (await mailOf(fast)).status]).toEqual(['SENT', 'QUEUED'])
+    const later = { now: () => new Date(Date.now() + 17 * 60_000) }
+    expect(await runMailboxQueue({ database: h.database, log, clock: later })).toMatchObject({ gone: 1 })
+    await work(fast, later)
+    expect((await mailOf(fast)).status).toBe('SENT')
+    await rows(`UPDATE "IntegrationAccount" SET settings = settings || '{"slowUntil": null}' WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [a.id]) // the tests' clock stands still: the short rest is over
   })
 
   it('says nothing about a mailbox connected again, when the answer was to the key of before', async () => {

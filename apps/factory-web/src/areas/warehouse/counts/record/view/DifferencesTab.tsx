@@ -12,7 +12,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
 import { Qty } from '../../../../_shared/stock/parts'
 import type { CountLine, CountReason, CountRecord } from '../../api'
-import { differenceSelectable } from '../../model'
+import { differenceSelectable, reasonsFor } from '../../model'
 import { KeysModal, Money, PartState, useWords } from '../../parts'
 import type { CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -96,7 +96,7 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
       return (
         <Select size="sm" aria-label={t('diff.reasonOf', { seq: data.seq })} value={data.reasonCode ?? ''} onChange={(event) => latest.current?.onReason?.(data, event.target.value || null)}>
           <option value="">{t('diff.pickReason')}</option>
-          {(reasons ?? []).map((reason) => (
+          {reasonsFor(reasons ?? [], [data.difference]).map((reason) => (
             <option key={reason.code} value={reason.code}>
               {locale === 'en' ? reason.labelEn : reason.labelIt}
             </option>

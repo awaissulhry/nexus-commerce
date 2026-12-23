@@ -294,7 +294,7 @@ describe('the record, anonymised, and the protected people (QHS-270)', () => {
     const record = (await ok('viewer', 'GET', `/safety/incidents/${named.id}`)).incident
     expect(record).toMatchObject({ number: named.number, kind: 'INJURY', people: { count: 1, injured: 1, canOpen: false }, canManage: false, canPeople: false, reporter: { kind: 'WORKER', name: null, hidden: true } })
     expect(JSON.stringify(record)).not.toContain(E1)
-    expect((await ok('viewer', 'GET', `/safety/incidents/${anonymous.id}`)).incident.reporter).toEqual({ kind: 'ANONYMOUS', name: null, hidden: false, device: null })
+    expect((await ok('viewer', 'GET', `/safety/incidents/${anonymous.id}`)).incident.reporter).toEqual({ kind: 'ANONYMOUS', name: null, hidden: false, ownPhone: false, device: null })
     expect(await no('viewer', 'POST', `/safety/incidents/${named.id}/people/open`, undefined, 403)).toEqual([])
     expect((await call('sales', 'GET', '/safety/incidents')).statusCode).toBe(403)
     expect((await ok('companyB', 'GET', '/safety/incidents')).incidents.every((row: Json) => row.companyId === T.companyB)).toBe(true)
@@ -549,6 +549,30 @@ describe('one truthful answer for each hurt person', () => {
     expect(await admin(`SELECT id FROM "DueTimer" WHERE "recordId" = $1 AND status = 'PENDING'`, [id])).toEqual([])
     const driver = (await peopleOf(id)).find((person) => person.employee === null)!
     expect(await no('hr', 'POST', days(id, driver), { version: driver.version }, 409)).toContain('refusal/FILING_NOT_EMPLOYEE')
+  })
+
+  it('a colleague nobody named yet is one of ours: asked too; the name starts the report of a fatal accident and keeps the answer', async () => {
+    const colleague = { involvement: 'INJURED', outsideName: 'A colleague', colleague: true }
+    const fatal = await lostDays([colleague], 'FATAL')
+    const filings = async (id: string) => (await admin(`SELECT type::text AS type, status::text AS status FROM "InailFiling" WHERE "incidentId" = $1`, [id])).map((row) => [row.type, row.status])
+    // A report names a staff record, so nothing starts and nothing breaks; the hours ring all the same.
+    expect(await filings(fatal)).toEqual([])
+    expect(await question(fatal)).toBe('WHOSE')
+    const name = async (id: string) => {
+      const [person] = await peopleOf(id)
+      await ok('hr', 'PATCH', `/safety/incidents/${id}/people/${person!.id}`, { version: person!.version, involvement: 'INJURED', employeeId: E1 })
+    }
+    await name(fatal)
+    expect(await filings(fatal)).toEqual([['FATAL', 'DUE']])
+    expect(await question(fatal)).toBeNull()
+
+    const scratch = await lostDays([colleague])
+    expect(await question(scratch)).toBe('DAYS')
+    const [person] = await peopleOf(scratch)
+    await ok('hr', 'POST', days(scratch, person!), { version: person!.version })
+    await name(scratch)
+    expect((await peopleOf(scratch))[0]).toMatchObject({ noDaysReport: true, colleague: false })
+    expect(await question(scratch)).toBeNull()
   })
 
   it('a sent report of a fatal accident does not end it: the normal one is asked; and a cancel stays as it was', async () => {

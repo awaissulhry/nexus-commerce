@@ -22,7 +22,7 @@ import { lockAll, lockMoney } from '../payments/locks'
 import { lockInvoicing } from './from-shipment/locks'
 import { ordersOfInvoices, settleOrders } from './from-shipment/settlement'
 import { creditedInvoiceOf } from './from-shipment/store'
-import { reviewIssue } from './facts'
+import { reviewIssue, type PartyFacts } from './facts'
 import { makeInvoiceFiles } from './invoice-files'
 import { invoiceDetail, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow, type Reader } from './store'
 import { storedSourceOf, termsJsonOf } from './terms'
@@ -77,8 +77,8 @@ export function refusal(problems: readonly IssueProblem[]): DomainError {
   return new DomainError('conflict', problems.length === 1 ? first.message : `This invoice cannot be issued yet: ${problems.length} things to fix. ${first.message}`, problems.map((problem) => ({ path: problem.path, message: problem.message })))
 }
 
-/** B-W2b-389: the missing rate of an invoice in another currency, as an issue problem (none in euro, none when a rate is kept). */
-const rateProblems = (rate: InvoiceRate | null): IssueProblem[] => (rate && !rate.ok ? [{ code: rate.code, path: rate.path, message: rate.message }] : [])
+/** B-W2b-389: the missing rate of an invoice in another currency, as an issue problem (none in euro, none when a rate is kept; a company outside Italy keeps one when there is one). */
+const rateProblems = (rate: InvoiceRate | null, review: { readonly party: PartyFacts | null }): IssueProblem[] => (rate && !rate.ok && !review.party?.abroad ? [{ code: rate.code, path: rate.path, message: rate.message }] : [])
 
 const yearOf = (date: BusinessDate): number => Number.parseInt(date.slice(0, 4), 10)
 const dateValue = (date: BusinessDate): Date => new Date(`${date}T00:00:00.000Z`)
@@ -103,6 +103,8 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   if (invoice.docType === 'TD04' && invoice.creditOfId) await lockMoney(tx, context, 'invoice', invoice.creditOfId)
   await lockAll(tx, context, 'invoice', lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])))
 
+  // The company stays where it is until this is done: a change of its country waits, and then counts this invoice.
+  await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${invoice.companyId}::uuid FOR SHARE`
   const date = businessDate(now)
   const review = await reviewIssue(tx, invoice, lines, date, now)
   const kind = await seriesKindFor(tx, invoice.companyId, invoice.docType)
@@ -111,7 +113,7 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   const locked = await hardLockOn(tx, context, [{ companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})`, path: 'issueDate' }])
   // B-W2b-389: an invoice in another currency keeps its rate, the rate's day and its total in euro, or waits for a rate.
   const rate = await invoiceRateOf(tx, invoice, date)
-  const problems = [...review.problems, ...feeProblems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(locked ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: locked.words }] : []), ...rateProblems(rate)]
+  const problems = [...review.problems, ...feeProblems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(locked ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: locked.words }] : []), ...rateProblems(rate, review)]
   // owr-ov-d1 (BLOCKS D54): a blocked customer is a warning (409 override/PARTY_BLOCKED until the person says why); every other
   // problem stops the issue as before, with the warnings listed too.
   const split = issueStops(problems)
@@ -218,7 +220,7 @@ export async function draftChecks(db: Reader, invoice: InvoiceRow): Promise<Draf
   const review = await reviewIssue(db, invoice, lines, date, now)
   const kind = await seriesKindFor(db, invoice.companyId, invoice.docType)
   const periodLock = await periodLockPreview(db, { companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})` })
-  const problems = [...review.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(periodLock?.level === 'HARD' ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: periodLock.words }] : []), ...rateProblems(await invoiceRateOf(db, invoice, date))]
+  const problems = [...review.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...(periodLock?.level === 'HARD' ? [{ code: 'PERIOD_LOCKED', path: 'issueDate', message: periodLock.words }] : []), ...rateProblems(await invoiceRateOf(db, invoice, date), review)]
   // owr-ov-d1 (BLOCKS D54): ready when only warnings are left (a blocked customer: the issue asks why, "Do it anyway…").
   return { ready: issueStops(problems).stops.length === 0, problems, numberPreview: kind ? await numberPreview(db, invoice.companyId, kind, date) : null, issueDate: date, periodLock }
 }
@@ -247,7 +249,7 @@ export async function filesAfterIssue(files: FilesRuntime, caller: CommandCaller
     return { filesPending: false, filesProblem: null }
   } catch (error) {
     const message = error instanceof DomainError ? error.message : 'The files could not be made now.'
-    return { filesPending: true, filesProblem: `The invoice is issued; its XML and PDF are not stored yet (${message}) The system makes them shortly, or use "Make the files".` }
+    return { filesPending: true, filesProblem: `The invoice is issued; its papers are not stored yet (${message}) The system makes them shortly, or use "Make the files".` }
   }
 }
 
@@ -264,7 +266,7 @@ export async function issueInvoice(files: FilesRuntime, caller: CommandCaller, i
       const lines = await readLines(client, invoice.id)
       const checked = await reviewIssue(client, invoice, lines, businessDate(now), now)
       const kind = await seriesKindFor(client, invoice.companyId, invoice.docType)
-      return [...checked.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...rateProblems(await invoiceRateOf(client, invoice, businessDate(now)))]
+      return [...checked.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...rateProblems(await invoiceRateOf(client, invoice, businessDate(now)), checked)]
     })
     // owr-ov-d1 (BLOCKS D54): the stops answer at once; a warning (a blocked customer) is the command's (passChecks).
     if (issueStops(review).stops.length > 0) throw refusal(review)

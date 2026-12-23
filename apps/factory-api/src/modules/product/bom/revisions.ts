@@ -16,7 +16,9 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
-import { usualDepartments } from '../types/types'
+import { takeNewVersion } from '../save-and-use/orders'
+import { skusAtFirstUse } from '../styles/skus'
+import { usualWay } from '../types/types'
 import { copyRoutes } from '../routes/store' // owb-pd2 2.3: the routes travel into the next draft
 import { openTypeChangeReviewsInCommand } from '../../compliance/type-changes/detect'
 import { assertMayOverrideEditRule, editRuleCheck, requireEditRule } from '../lifecycle/edit-rule'
@@ -248,7 +250,7 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
 }
 
 /**
- * A revision released WITHOUT a routing step takes its kind's USUAL WAY (Product set-up: the ready route of its type, ../types usualDepartments),
+ * A revision released WITHOUT a routing step takes its kind's USUAL WAY (Product set-up: the ready route of its type, ../types usualWay, with its minutes),
  * else the factory's NORMAL ROUTE: every open department with floor screens, in the factory's order (Pattern … Packing), each with its own default operation, scanned, 0 minutes (capacity and labour cost count 0 until somebody types
  * them). So its baskets pass the quality check and the packing like every other product's. Where no such department has its operation, ONE
  * scanned "Make" step as before (insertDefaultMakeStep), so the work order keeps a scan point.
@@ -256,20 +258,20 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
 async function insertNormalRoute(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string | null }): Promise<void> {
   const { tx } = tools
   const { productTypeProfileId } = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: { productTypeProfileId: true } })
-  const usual = productTypeProfileId ? await usualDepartments(tx, productTypeProfileId) : null
+  const usual = productTypeProfileId ? await usualWay(tx, productTypeProfileId) : null
   const normal = await tx.department.findMany({
     where: { status: 'ACTIVE', floorReady: true, OR: [{ companyId: null }, ...(target.companyId ? [{ companyId: target.companyId }] : [])] },
     select: { id: true },
     orderBy: [{ seq: 'asc' }, { number: 'asc' }],
   })
-  const departments = usual ? usual.map((id) => ({ id })) : normal
+  const departments: readonly { readonly id: string; readonly minutes?: string | null }[] = usual ? usual.map((step) => ({ id: step.departmentId, minutes: step.minutes })) : normal
   const operations = new Map((await tx.operation.findMany({ where: { departmentId: { in: departments.map((department) => department.id) }, departmentDefault: true, status: 'ACTIVE' }, select: { id: true, code: true, name: true, nameI18n: true, workCentreKind: true, departmentId: true } })).map((operation) => [operation.departmentId, operation]))
-  const steps = departments.flatMap((department) => (operations.has(department.id) ? [{ departmentId: department.id, operation: operations.get(department.id)! }] : []))
+  const steps = departments.flatMap((department) => (operations.has(department.id) ? [{ departmentId: department.id, minutes: department.minutes ?? '0', operation: operations.get(department.id)! }] : []))
   if (steps.length < 2) return insertDefaultMakeStep(tools, target)
   await insertSteps(
     tools,
     { styleId: target.styleId, revisionId: target.revisionId },
-    steps.map(({ departmentId, operation }, index) => ({ id: newId(), seq: SEQ_STEP * (index + 1), operationId: operation.id, code: operation.code, name: operation.name, nameI18n: (operation.nameI18n as Record<string, string> | null) ?? null, workCentreKind: operation.workCentreKind, standardMinutes: '0', scanRequired: true, instructions: null, departmentId })),
+    steps.map(({ departmentId, minutes, operation }, index) => ({ id: newId(), seq: SEQ_STEP * (index + 1), operationId: operation.id, code: operation.code, name: operation.name, nameI18n: (operation.nameI18n as Record<string, string> | null) ?? null, workCentreKind: operation.workCentreKind, standardMinutes: minutes, scanRequired: true, instructions: null, departmentId })),
   )
   tools.audit({ recordType: 'StyleRevision', recordId: target.revisionId, companyId: target.companyId, after: { normalRoute: steps.map((step) => step.operation.code) } })
 }
@@ -315,7 +317,12 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
   if (codes.some((code) => !CHANGE_ORDER_RELEASE_CODES.has(code))) assertMayWrite(context, PRODUCT_RELEASE_OVERRIDE, style.companyId)
   if (codes.some((code) => CHANGE_ORDER_RELEASE_CODES.has(code))) assertMayWrite(context, PRODUCT_CHANGES_OVERRIDE, style.companyId)
 
-  const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, (tools) => releaseRevisionInCommand(tools, styleId, revisionId, body))
+  const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
+    const view = await releaseRevisionInCommand(tools, styleId, revisionId, body)
+    // The orders that wait go along here too, by the one rule (../save-and-use/orders); the product's page names those that stay.
+    await takeNewVersion(tools, styleId, { id: revisionId, revision: view.revision.revision })
+    return view
+  })
   return result
 }
 
@@ -342,7 +349,7 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
     const lines = await readLines(tx, revisionId)
     await lockMaterials(tx, lines.map((line) => line.itemId))
     const { materials } = await readMaterials(tx, lines.map((line) => line.itemId))
-    const current = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, baseSize: true } })
+    const current = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
     // The routing as it is now (its steps change only under the style row this command holds).
     const steps = await readSteps(tx, revisionId)
     // The same check the BOM view shows (./store releaseCheck): the view never says releasable for a refused release.
@@ -390,6 +397,7 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
       assertTransition(styleMachine, 'DRAFT', 'ACTIVE', { releasedRevision: true })
       await tx.style.update({ where: { id: styleId }, data: { status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       styleStatus = 'ACTIVE'
+      await skusAtFirstUse(tools, { id: styleId, code: locked.code, companyId: locked.companyId }, revisionId)
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: locked.companyId, payload: { styleId, code: locked.code, status: 'ACTIVE' } })
     }
     tools.audit({

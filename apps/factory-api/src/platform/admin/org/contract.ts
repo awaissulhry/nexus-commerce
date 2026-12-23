@@ -25,11 +25,12 @@ export const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Expe
 const addressInput = input({
   line1: z.string().trim().min(1).max(200),
   line2: z.string().trim().max(200).nullish(),
-  postalCode: z.string().trim().min(1).max(20),
+  /** Some countries have none; an Italian address always has one. */
+  postalCode: z.string().trim().max(20),
   city: z.string().trim().min(1).max(100),
   province: z.string().trim().max(10).nullish(),
   country,
-})
+}).refine((address) => address.country !== 'IT' || address.postalCode !== '', { path: ['postalCode'], message: 'An Italian address has its postal code.' })
 const addressView = output({
   line1: z.string(),
   line2: z.string().nullable().optional(),
@@ -65,6 +66,8 @@ export const companyView = output({
   locale: z.string(),
   fiscalYearStartMonth: z.number().int(),
   documentFooter: z.string().nullable(),
+  /** A company outside Italy: the tax rate of a sale inside its country, in percent; null: not said yet. */
+  homeTaxRatePct: z.string().nullable(),
   status: z.enum(MASTER_STATUSES),
   invoicing: readinessView,
   version: z.number().int(),
@@ -157,7 +160,10 @@ export const editCompanyContract = defineContract({
     locale: z.enum(['it', 'en']).optional(),
     fiscalYearStartMonth: z.number().int().min(1).max(12).optional(),
     documentFooter: optionalText(1000),
+    homeTaxRatePct: z.string().trim().regex(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/, 'Expected a rate from 0 to 100 such as 18 or 17.5.').nullable().optional(),
     status: z.enum(MASTER_STATUSES).optional(),
+    /** "Yes, from now on another law makes its invoices": asked when its country crosses the border of Italy, with a fresh code. */
+    countryConfirmed: z.boolean().optional(),
     reason,
   }),
   response: { 200: output({ company: companyView }) },

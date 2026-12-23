@@ -71,7 +71,7 @@ function Deposit({ quote, timeZone, onCopy }: { quote: LinkQuote; timeZone?: str
               labelCase="sentence"
               items={[
                 copyable(t('deposit.holder'), bank.accountHolder),
-                copyable(t('deposit.iban'), bank.iban.replace(/\s+/g, ''), groupedIban(bank.iban)),
+                bank.iban ? copyable(t('deposit.iban'), bank.iban.replace(/\s+/g, ''), groupedIban(bank.iban)) : copyable(t('deposit.account'), bank.accountNumber ?? ''),
                 ...(bank.bic ? [copyable(t('deposit.bic'), bank.bic)] : []),
                 ...(bank.bankName ? [{ label: t('deposit.bank'), value: bank.bankName }] : []),
                 copyable(t('deposit.reference'), instructions.reference),

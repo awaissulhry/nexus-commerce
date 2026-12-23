@@ -24,6 +24,7 @@ import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { ToInvoiceCard, useToInvoice } from '../to-invoice/use-to-invoice'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
@@ -66,7 +67,7 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  */
 export function OrdersNow() {
   return (
-    <WithMessages namespaces={[TODAY_NS, 'home', 'orders-sheet', 'order-life', 'department']}>
+    <WithMessages namespaces={[TODAY_NS, 'home', 'home-to-invoice', 'orders-sheet', 'order-life', 'department']}>
       <Now />
     </WithMessages>
   )
@@ -170,7 +171,9 @@ function Now() {
   const mailStopped = mailCardOf(mail, acts)
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
   const asked = queued ? (queue.status === 'ready' ? queue.value : null) : mine.status === 'ready' ? mine.value : null
-  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
+  // Goods that left and have no invoice, for who may make it; the queue's own words for the same goods then stay away.
+  const toInvoice = useToInvoice()
+  const orderRows = onePerOrder(pointsOf({ invoices: toInvoice.rows, prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
   const { now: rowsNow, later } = inReadingOrder(orderRows, asked?.first)
   const [laterOpen, setLaterOpen] = useState(false)
   const laterId = useId()
@@ -183,6 +186,7 @@ function Now() {
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
+  const settled = ready && toInvoice.ready
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
@@ -258,6 +262,7 @@ function Now() {
   }
   // One point of "Needs you" as its card; `more`: "+ 3 more on this order", in the order's first card.
   const cardOf = (point: Point, more?: ReactNode): ReactNode => {
+    if (point.of === 'invoice') return <ToInvoiceCard key={point.key} row={point.invoice} prefix={prefix} more={more} />
     if (point.of === 'price') return <PriceCard key={point.key} row={point.price} onOpen={setPricing} more={more} />
     if (point.of === 'lack') {
       // One order waits for it: the row is that order's, so it has its picture.
@@ -321,8 +326,8 @@ function Now() {
       <div className={orders ? 'fw-onow-grid2' : 'fw-onow-one'}>
         {/* owr-s2-18 (S2-21; office.js:46-51): "Needs you" of who does the orders' next acts = these only (the prototype's), each with
             its right; everyone else keeps the rows that need the person (today's queue, owb-of-lm11), its only content. */}
-        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={ready ? waiting : null}>
-          {!ready ? (
+        <OfficeCard icon={Hand} tone="yellow" quiet={waiting === 0 && unread === 0} title={t('orders.needs')} count={settled ? waiting : null}>
+          {!settled ? (
             <p className="fw-onow-quiet">{t('orders.reading')}</p>
           ) : waiting === 0 && unread > 0 && !needsFailed ? (
             <RowCards>

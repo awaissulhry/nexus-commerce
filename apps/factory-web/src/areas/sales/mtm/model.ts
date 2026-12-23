@@ -493,6 +493,8 @@ export function readProblem(error: unknown): string {
   if (error.kind === 'rate_limited') return 'problem.rateLimited'
   if (error.kind === 'unavailable') return 'problem.unavailable'
   if (error.kind === 'contract') return 'problem.contract'
+  // The one thing a read here refuses with: the product, and its garment type, have no measurement template.
+  if (error.kind === 'conflict') return 'problem.noTemplate'
   return 'problem.internal'
 }
 

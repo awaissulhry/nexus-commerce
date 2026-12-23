@@ -5,7 +5,7 @@ import { fetchOfficeMe, type OfficeMe } from '../../../lib/api/office'
 import { pickLocale, type Locale } from '../../../lib/i18n/locales'
 import { companyPrefix } from '../../../lib/session/session'
 import { landingCompany } from '../../../lib/session/scope-memory'
-import { invitationReadProblem, newPasswordProblem, signInProblem, type AuthProblem } from './auth-model'
+import { invitationReadProblem, newPasswordProblem, signInProblem, type AuthProblem, tooMany } from './auth-model'
 
 /**
  * SCR-001's calls to the office sign-in API (apps/factory-api platform/auth/{office,invitations,sessions}), each turned
@@ -21,7 +21,7 @@ const signInAnswer = z.discriminatedUnion('status', [
 ])
 const done = z.object({ status: z.string() })
 type MeWithCompanies = Pick<OfficeMe, 'user' | 'tenant' | 'company' | 'mfa'> & { companies?: readonly { code: string }[] }
-const invitationPreview = z.object({ tenant: z.object({ name: z.string() }), email: z.string(), displayName: z.string(), expiresAt: z.string() })
+const invitationPreview = z.object({ tenant: z.object({ name: z.string() }), email: z.string(), displayName: z.string(), expiresAt: z.string(), /** The office tells a code beside the mail. */ asksCode: z.boolean().default(false) })
 export type InvitationPreview = z.infer<typeof invitationPreview>
 
 /** A session is open: where it goes, and the company's sign-in name to remember on this device. */
@@ -121,8 +121,8 @@ export async function requestReset(api: ApiClient, input: { company: string; ema
     await api.post('/auth/office/password/reset-request', { body: { tenant: input.company.trim(), email: input.email.trim() }, schema: done })
     return { kind: 'sent' }
   } catch (error) {
-    const kind = apiErrorOf(error).kind
-    return refused(kind === 'rate_limited' ? 'rateLimited' : kind === 'invalid' ? 'invalid' : 'unavailable')
+    const failed = apiErrorOf(error)
+    return refused(failed.kind === 'rate_limited' ? tooMany(failed) : failed.kind === 'invalid' ? 'invalid' : 'unavailable')
   }
 }
 
@@ -158,12 +158,12 @@ export async function previewInvitation(api: ApiClient, token: string): Promise<
  */
 export async function acceptInvitation(
   api: ApiClient,
-  input: { token: string; displayName: string; password: string; locale?: string | null },
+  input: { token: string; displayName: string; password: string; locale?: string | null; code?: string },
   scopeCookie?: string | null,
 ): Promise<OpenSession | { kind: 'link-invalid' } | { kind: 'joined' } | Refused> {
   try {
     await api.get('/auth/csrf')
-    await api.post('/auth/invitations/accept', { body: { token: input.token, password: input.password, displayName: input.displayName.trim(), ...(input.locale ? { locale: input.locale } : {}) }, schema: done })
+    await api.post('/auth/invitations/accept', { body: { token: input.token, password: input.password, displayName: input.displayName.trim(), ...(input.locale ? { locale: input.locale } : {}), ...(input.code ? { code: input.code } : {}) }, schema: done })
   } catch (error) {
     const problem = newPasswordProblem(apiErrorOf(error))
     return problem === 'link-invalid' ? { kind: 'link-invalid' } : refused(problem)

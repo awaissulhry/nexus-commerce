@@ -1,6 +1,7 @@
 'use client'
 
 import { Check, WifiOff } from 'lucide-react'
+import { createContext } from 'react'
 import { useFloorWords } from '../floor-words/FloorWords'
 import { formatNumber } from '../i18n/format'
 import { useLocale } from '../i18n/provider'
@@ -29,6 +30,9 @@ export function floorDeviceOf(device: { readonly mode?: string | null; readonly 
   if (device?.mode === 'PHONE' || device?.kind === 'HANDHELD') return 'phone'
   return device?.kind === 'TABLET' ? 'tablet' : 'device'
 }
+
+/** What the device is, for every word under the floor's frame that says where an action is saved: the same as in the line at the foot. */
+export const FloorDeviceContext = createContext<FloorDeviceWord>('device')
 
 export interface FloorOfflineLineProps {
   /** The network as the floor frame knows it: the line shows only while it is gone (the design's fNet draws nothing online). */

@@ -1,3 +1,4 @@
+import { yesOnNewSumInCommand } from '../order-price/after-yes'
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
 import { piecesKept } from '@nexus/factory-domain/sales/orders/orders'
@@ -21,7 +22,7 @@ import { storedVat, treatmentOfStored } from '../quotes/store'
 import { mayOn, officeContextOf } from './access' // owr-s2-9: + mayOn (G2's button state)
 import { askAcceptanceStateOf } from './acceptance-state' // owr-s2-9 G2 (the leaf: never the command)
 import { officeOrder, recordAfter } from './moves'
-import { newLineDraft, orderPriceChain, priceLines, scaledCost, snapshotLine, type LineDraft, type PricedLines } from './pricing' // B-OL-033: + orderPriceChain
+import { newLineDraft, stillToFollow, orderPriceChain, priceLines, scaledCost, snapshotLine, type LineDraft, type PricedLines } from './pricing' // B-OL-033: + orderPriceChain
 import { lockStepRequests, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOrNull, lockOrder, readOrder, readOrderFacts, type LineRecord, type OrderFacts, type OrderRow, type Reader } from './store'
 import type { OrderView } from './views'
@@ -208,6 +209,7 @@ const lineSnapshot = (line: LineRecord): SnapshotLine => ({
   note: line.note,
   quantity: line.quantity,
   unitPrice: priceText(line.unitPrice.toString()),
+  ...(line.priceToFollow ? { priceToFollow: true as const } : {}),
   netAmount: line.netAmount,
   vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
   vatAmount: line.vatAmount,
@@ -405,15 +407,20 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
           ],
         })
   const leatherOfFresh = new Map(fresh.map(({ index }, place) => [index, freshLeathers[place] ?? null]))
+  const replaced = inputs.flatMap((input) => (input.comesFrom === undefined ? [] : [input.comesFrom]))
+  const pricedFrom = new Map((replaced.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: replaced }, orderId: order.id }, select: { id: true, priceToFollow: true, priceSource: true, agreedUnitPrice: true } })).map((row) => [row.id, row]))
   for (const [index, input] of inputs.entries()) {
     const at = `body/lines/${index}`
     if (input.id === undefined) {
-      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note, ...(input.madeToMeasure === true ? { madeToMeasure: true } : {}) /* FR-2 (R2 #14) */ }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
+      // It takes the place of a line of this order: its price stays what it was, also "still to come".
+      const from = input.comesFrom === undefined ? undefined : pricedFrom.get(input.comesFrom)
+      const made = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: from?.priceToFollow ? '0' : input.unitPrice, description: input.description, note: input.note, ...(input.madeToMeasure === true ? { madeToMeasure: true } : {}) /* FR-2 (R2 #14) */ }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
       nextSeq += 10
-      if (isIssueList(draft)) {
-        issues.push(...draft)
+      if (isIssueList(made)) {
+        issues.push(...made)
         continue
       }
+      const draft: LineDraft = from === undefined ? made : { ...(from.priceToFollow ? stillToFollow(made) : { ...made, priceSource: from.priceSource, agreedUnitPrice: from.agreedUnitPrice === null ? null : from.agreedUnitPrice.toString() }), comesFrom: from.id }
       const entry = await planEntryOptions(db, optionsCtx, draft, input.options, `${at}/options`)
       if (isIssueList(entry)) issues.push(...entry)
       else {
@@ -450,10 +457,12 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
         continue
       }
       const sizesIn = input.sizes ?? line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
+      // A price still to come stays to come in the other colour, until somebody types one.
+      const later = line.priceToFollow && (input.unitPrice === undefined || input.unitPrice === null)
       const draft = await newLineDraft(
         db,
         { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, managesStyles: planOptions.managesStyles },
-        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: input.unitPrice, description: input.description === undefined ? line.description : input.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
+        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: later ? '0' : input.unitPrice, description: input.description === undefined ? line.description : input.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
         line.seq,
         at,
         { price: agreed.get(`kept:${line.id}`) ?? null, materialValueId: keptLeathers.get(line.id) ?? null },
@@ -469,7 +478,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
         issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has a route picked for its product: pick none first, or remove it and add a new line.` })
         continue
       }
-      drafts.push({ ...draft, id: line.id, seq: line.seq, changed: true })
+      drafts.push({ ...(later ? stillToFollow(draft) : draft), id: line.id, seq: line.seq, changed: true })
       restyled.push({ seq: line.seq, product: restyle.product })
       continue
     }
@@ -848,6 +857,10 @@ export async function amendInCommand(
   const placesOfNew = (body.lines ?? []).flatMap((line, index) => (line.id === undefined ? [index] : []))
   const newPlaces = new Map(plan.priced.lines.flatMap((line) => (line.id === null ? [line.seq] : [])).sort((a, b) => a - b).map((seq, index) => [seq, placesOfNew[index]!]))
   const optionsWritten: { lineId: string; options: EntryOptions }[] = []
+  /** Each new line that takes the place of another: the story of its price goes with it (order-price/facts). */
+  const lineFrom: { readonly from: string; readonly to: string }[] = []
+  // The database marks a new line "to follow" only with its reason; this one is the same pieces, and their price was to follow already.
+  if (plan.priced.lines.some((line) => line.comesFrom !== undefined && line.priceToFollow === true)) await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${PRICE_TO_FOLLOW}]::text[], ${'The same pieces in another colour: their price is still to come.'}) AS ok`
   for (const [index, line] of plan.priced.lines.entries()) {
     const sizesOf = (lineId: string) => line.sizes.map((size) => ({ id: newId(), lineId, partyId: order.partyId, size: size.size, quantity: size.quantity, unitPrice: size.unitPrice, createdAt: now, updatedAt: now, createdById: actorId }))
     if (line.id !== null) {
@@ -878,6 +891,7 @@ export async function amendInCommand(
     }
     const id = newId()
     finalIds[index] = id
+    if (line.comesFrom !== undefined) lineFrom.push({ from: line.comesFrom, to: id })
     if (plan.options?.has(line.seq)) optionsWritten.push({ lineId: id, options: plan.options.get(line.seq)! })
     await tx.salesOrderLine.create({
       data: {
@@ -1038,6 +1052,7 @@ export async function amendInCommand(
       reacceptanceNeeded,
       // Its own change, or its own price: the customer's yes was there before (order-price/facts reads it).
       ...(options.customerSaidYes === true ? { customerSaidYes: true } : {}),
+      ...(lineFrom.length > 0 ? { lineFrom } : {}),
       // B-OL-016: a priced change of nothing (no part, no fee) is "no charge".
       ...(extras.noCharge ? { noCharge: true } : {}),
       scheduleRemade: schedule.inserted.length > 0 || schedule.cancelled.length > 0,
@@ -1052,6 +1067,13 @@ export async function amendInCommand(
   // B-OP-014: the lines closed short, as a close of lines announces them (the floor's note, the settlement, the keeper).
   if (closedIds.length > 0) tools.emit({ type: 'sales_order.lines_closed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'CLOSED', lineIds: closedIds, partyId: order.partyId } })
   if (reopenedIds.length > 0) tools.emit({ type: 'sales_order.lines_closed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'REOPENED', lineIds: reopenedIds, partyId: order.partyId } })
+  // What the second person is asked, or said yes to, is another sum now: they are asked first, the customer after them. A split moves the same
+  // pieces at the same prices to another order: it asks nothing.
+  if (options.leftOutMoved !== true) {
+    const priceWas = new Map(plan.before.lines.map((line) => [line.id, line]))
+    const moved = plan.priced.lines.filter((line) => line.id !== null && !priceWas.get(line.id)?.priceToFollow && Number(line.unitPrice) !== Number(priceWas.get(line.id)?.unitPrice ?? line.unitPrice))
+    await yesOnNewSumInCommand(tools, order.id, { priceMoved: moved.length > 0, wentUp: moved.some((line) => Number(line.unitPrice) > Number(priceWas.get(line.id!)!.unitPrice)) })
+  }
   // B-W2b-309: sales_order.change_priced; the customer's materials of the changed lines follow their sizes.
   await afterAmendment(tools, fresh, { amendmentId, revision, changedLineIds, extras })
   // B-SA-042: the gap to the order's work orders, proposed in this command (Accept proposes once at its own end). B-OP-012: and

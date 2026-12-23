@@ -10,7 +10,7 @@ import { departmentToneClass } from '../../../../lib/department/model'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
-import type { Now, NowBasket, NowRow } from '../api'
+import type { Now, NowBasket, NowFirst, NowRow } from '../api'
 import { liftable, panesFor, tickedOf, wantsMaterial, wordsIn, type Pane } from '../model'
 import type { NowActions, NowModel } from './NowView'
 import { AskPane, GivePane, HoldPane, MovePane, RoutePane } from './panes'
@@ -201,7 +201,19 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
           ) : null}
         </section>
       ) : null}
-      {row.first && row.first.step !== 'MAKING' ? <FirstPiece key={row.first.id + row.first.step} model={model} row={row} first={row.first} say={say} actions={actions} /> : null}
+      {row.firsts.filter((first) => first.step !== 'MAKING' || first.lost).map((first, index) => (
+        <FirstPiece key={first.id + first.step} model={model} row={row} first={first} stops={index === 0} say={say} actions={actions} />
+      ))}
+      {row.firsts.length > 0 && row.others > 0 && rights.start && row.orderId && row.reason !== 'TO_START' ? (
+        <section className="fw-pn-answer">
+          <p className="fw-pn-muted">{t('first.others', { count: row.others })}</p>
+          <div className="fw-pn-buttons">
+            <Button onClick={actions.onStart}>
+              <Printer size={14} aria-hidden /> {t('act.START')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
       {row.reason === 'TO_START' ? (
         <section className="fw-pn-answer">
           <p className="fw-pn-muted">{t('start.line')}</p>
@@ -211,7 +223,7 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
                 <Printer size={14} aria-hidden /> {t('act.START')}
               </Button>
             ) : null}
-            {rights.start && row.orderId && (row.pieces ?? 0) > 1 ? (
+            {rights.start && row.orderId && (row.firsts.length === 0 ? (row.pieces ?? 0) : row.others) > 1 ? (
               <Button onClick={actions.onOneFirst}>
                 <Sparkles size={14} aria-hidden /> {t('start.oneFirst')}
               </Button>
@@ -229,18 +241,22 @@ function Answers({ model, row, say, actions }: { readonly model: NowModel; reado
 }
 
 /** The one piece that was made first: what the customer says to it, then the rest in one press. Who may not write the answer asks Sales. */
-function FirstPiece({ model, row, first, say, actions }: { readonly model: NowModel; readonly row: NowRow; readonly first: NonNullable<NowRow['first']>; readonly say: Say; readonly actions: NowActions }) {
+function FirstPiece({ model, row, first, stops, say, actions }: { readonly model: NowModel; readonly row: NowRow; readonly first: NowFirst; /** Why the rest did not start is said once. */ readonly stops: boolean; readonly say: Say; readonly actions: NowActions }) {
   const { t } = say
   const { rights, busy } = model
   const [words, setWords] = useState<string | null>(null)
   const said = words?.trim() ?? ''
+  // A piece nobody makes any more has no answer to wait for.
+  const answers = first.step !== 'YES' && !(first.lost && first.step === 'MAKING')
   return (
     <section className="fw-pn-answer">
-      <Banner tone={first.other || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
+      <Banner tone={first.other || first.lost || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.lost && first.step === 'MAKING' ? 'first.lost' : first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
+        {row.firsts.length > 1 ? <p>{[first.label, first.size].filter(Boolean).join(' · ')}</p> : null}
         {first.other ? <p>{first.other[say.locale === 'it' ? 'it' : 'en']}</p> : null}
         {first.note ? <p>{first.note}</p> : null}
+        {first.ask && !first.lost ? <p>{first.ask[say.locale === 'it' ? 'it' : 'en']}</p> : null}
       </Banner>
-      {model.restStops.length > 0 ? (
+      {stops && model.restStops.length > 0 ? (
         <Banner tone="danger" title={t('first.stopped')}>
           {model.restStops.map((stop) => (
             <p key={stop}>{stop}</p>
@@ -254,31 +270,51 @@ function FirstPiece({ model, row, first, say, actions }: { readonly model: NowMo
       ) : null}
       <div className="fw-pn-buttons">
         {first.step === 'YES' && rights.start ? (
-          <Button variant="primary" disabled={busy} onClick={actions.onMakeRest}>
+          <Button variant="primary" disabled={busy} onClick={() => actions.onMakeRest(false)}>
             <Printer size={14} aria-hidden /> {t('first.rest')}
           </Button>
         ) : null}
         {words !== null ? (
-          <Button variant="primary" disabled={busy} heldReason={said === '' ? t('first.write') : null} onClick={() => actions.onFirstAnswer('CHANGE', said)}>
+          <Button variant="primary" disabled={busy} heldReason={said === '' ? t('first.write') : null} onClick={() => actions.onFirstAnswer(first, 'CHANGE', said)}>
             <Check size={14} aria-hidden /> {t('first.save')}
           </Button>
         ) : null}
-        {rights.promise && first.step !== 'YES' && words === null ? (
-          <Button variant="primary" disabled={busy} onClick={() => actions.onFirstAnswer('SAID_YES', null)}>
+        {rights.promise && answers && words === null && first.ask ? (
+          <>
+            <Button variant="primary" disabled={busy} onClick={() => actions.onFirstAnswer(first, 'SAID_YES', null, true)}>
+              <Check size={14} aria-hidden /> {t('first.saysChanged')}
+            </Button>
+            <Button disabled={busy} onClick={() => actions.onFirstAnswer(first, 'SAID_YES', null, false)}>
+              <Check size={14} aria-hidden /> {t('first.saysAsItWas')}
+            </Button>
+          </>
+        ) : null}
+        {rights.promise && answers && words === null && !first.ask ? (
+          <Button variant="primary" disabled={busy} onClick={() => actions.onFirstAnswer(first, 'SAID_YES', null)}>
             <Check size={14} aria-hidden /> {t('first.says')}
           </Button>
         ) : null}
-        {rights.promise && first.step === 'WAITS' && words === null ? (
+        {rights.promise && first.step === 'WAITS' && !first.lost && words === null ? (
           <Button disabled={busy} onClick={() => setWords('')}>
             <MessageSquare size={14} aria-hidden /> {t('first.changes')}
           </Button>
         ) : null}
-        {rights.promise && first.step !== 'WAITS' ? (
-          <Button disabled={busy} onClick={() => actions.onFirstAnswer('MAKING', null)}>
+        {rights.promise && (first.step === 'YES' || first.step === 'CHANGE') && !(first.lost && first.step === 'CHANGE') ? (
+          <Button disabled={busy} onClick={() => actions.onFirstAnswer(first, 'MAKING', null)}>
             <ArrowLeft size={14} aria-hidden /> {t(first.step === 'CHANGE' ? 'first.again' : 'first.back')}
           </Button>
         ) : null}
-        {!rights.promise && rights.ask && first.step !== 'YES' ? <AskSalesButton row={row} say={say} actions={actions} /> : null}
+        {rights.start && (first.step === 'CHANGE' || first.lost || first.other) && words === null ? (
+          <Button variant={first.lost ? 'primary' : 'secondary'} disabled={busy} onClick={() => actions.onAnotherFirst(first)}>
+            <Sparkles size={14} aria-hidden /> {t('first.another')}
+          </Button>
+        ) : null}
+        {rights.start && (first.step === 'WAITS' || first.step === 'CHANGE') && !first.lost && words === null ? (
+          <Button variant="quiet" disabled={busy} onClick={() => actions.onMakeRest(true)}>
+            {t('first.restAnyway')}
+          </Button>
+        ) : null}
+        {!rights.promise && rights.ask && first.step !== 'YES' && !first.lost ? <AskSalesButton row={row} say={say} actions={actions} /> : null}
         {!rights.promise && !rights.ask && first.step !== 'YES' ? <span className="fw-pn-muted">{t('first.who')}</span> : null}
         {first.step === 'YES' && !rights.start ? <span className="fw-pn-muted">{t('first.whoRest')}</span> : null}
       </div>

@@ -123,7 +123,8 @@
       "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
       "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare",
       "FLOOR_ASK": "Domande della produzione a cui rispondere",
-      "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email"
+      "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
+      "FINAL_INSPECTION": "Capi che aspettano il controllo finale"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -751,7 +752,13 @@
       "MAIL_STOPPED.NO_ANSWER.blocks": "Le email aspettano. L’app riprova ogni pochi minuti e le manda da sola.",
       "MAIL_STOPPED.LIMIT": "Le email di oggi da {address} sono finite.",
       "MAIL_STOPPED.LIMIT.blocks": "Le nuove email aspettano e partono da sole. Puoi alzare il limite in Connessioni.",
-      "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica."
+      "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica.",
+      "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} capo aspetta il controllo finale ({style}).",
+      "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} capi aspettano il controllo finale ({style}).",
+      "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",
+      "FINAL_INSPECTION.OPEN_other": "{number}: il controllo finale è aperto per {count} capi ({style}).",
+      "FINAL_INSPECTION.blocks": "Niente parte prima della firma di questo controllo.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente."
     },
     "actions": {
       "menu": "Azioni su {record}",

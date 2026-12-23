@@ -108,6 +108,8 @@ export interface ImportAdapter {
   readonly importer: Importer
   readonly permission: Permission
   readonly viewPermission: Permission
+  /** Its records name no customer: a person kept to some customers may also see a plan a colleague made (./who.ts). Left out: they may not. */
+  readonly namesNoCustomer?: true
   /** Refusals beyond the engine's checks (see above); empty: allowed. */
   readonly authorize?: (actor: Actor, job: ImportScope, columns: readonly string[]) => readonly Issue[]
   /** Per-row problems that need the database (see above): one list per row, in order. */

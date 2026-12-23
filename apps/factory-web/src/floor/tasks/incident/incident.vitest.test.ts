@@ -122,6 +122,11 @@ describe('sending: three taps, held with the reason', () => {
       { who: 'WORKER', workerId: 'w-2', involvement: 'INVOLVED' },
       { who: 'OUTSIDE', outsideName: 'Autista Demo', involvement: 'INJURED' },
     ])
+    // A colleague by hand, and one not named yet: never as somebody from outside.
+    expect(reportBody(draft({ kind: 'INJURY', where: { kind: 'here' }, people: [person('COLLEAGUE', { name: ' Nina ' }), person('COLLEAGUE', { name: '' })] }), 'it').people).toEqual([
+      { who: 'COLLEAGUE', outsideName: 'Nina', involvement: 'INJURED' },
+      { who: 'COLLEAGUE', involvement: 'INJURED' },
+    ])
     expect(peopleAsked('INJURY')).toBe(true)
     expect(peopleAsked('HAZARD')).toBe(false)
     expect(reportBody(draft({ kind: 'HAZARD', where: { kind: 'here' }, people }), 'it')).not.toHaveProperty('people')
@@ -161,10 +166,12 @@ describe('without a name: a near miss or a hazard, naming nobody, never queued',
 
 describe('people and photos', () => {
   it('me once, another worker from the tablet’s list (never me, never twice), someone from outside by name, twenty at most', () => {
-    const facts = { meId: 'w-me', roster: 3 }
+    const facts = { meId: 'w-me' }
     expect(personHeld(draft(), 'ME', facts)).toBeNull()
     expect(personHeld(draft({ people: [person('ME', { workerId: 'w-me' })] }), 'ME', facts)).toBe('held.meAdded')
-    expect(personHeld(draft(), 'WORKER', { meId: 'w-me', roster: 0 })).toBe('held.noRoster')
+    // No list of names is no reason any more: a colleague is written by hand, or not named yet.
+    expect(personHeld(draft(), 'WORKER', { meId: 'w-me' })).toBeNull()
+    expect(personHeld(draft(), 'COLLEAGUE', { meId: 'w-me' })).toBeNull()
     expect(personHeld(draft({ people: Array.from({ length: INCIDENT_LIMITS.people }, (_, at) => person('OUTSIDE', { id: `o${at}` })) }), 'OUTSIDE', facts)).toBe('held.peopleFull')
     expect(workerHeld(draft(), 'w-me', 'w-me')).toBe('held.thatIsMe')
     expect(workerHeld(draft({ people: [person('WORKER', { workerId: 'w-2' })] }), 'w-2', 'w-me')).toBe('held.personAdded')
@@ -276,6 +283,17 @@ describe('the wiring', () => {
       expect(waits, ticks).not.toMatch(/Help (is )?called/)
     }
     expect(html({ kind: 'queued', label: 'Safety', ticks: 'recorded', refusal: null })).toMatch(/Help is called: Safety\.(?![^]*NOT SENT YET)/)
+  })
+
+  it('who is not in the list of names is a colleague all the same: the list has a way to write one by hand; the names go with the sign-out', async () => {
+    const { designScreen } = await import('./fixtures')
+    const { STARTS, forgetIncidentStart } = await import('./starts')
+    const pick = designScreen.cases.find((entry) => entry.id === 'details-pick-worker')!
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [...FLOOR_NAMESPACES]) }, createElement(designScreen.view as never, { model: pick.model })))
+    expect(html).toContain('Not in this list')
+    STARTS.keep('start', { colleagues: [{ id: 'w', name: 'Made-up' }] } as never)
+    forgetIncidentStart()
+    expect(STARTS.get('start')).toBeNull()
   })
 
   it('the tile’s page, its catalogue, the offline move, the machine report’s hook, the handoff taken once', () => {

@@ -442,15 +442,29 @@ export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | '
 export const orderNumberOf = (waits: OrderWaitCounts | null, card: Parameters<typeof changesBadgeOf>[0] | null): number | null =>
   waits ? oneNumberOf(waits) : card ? changesBadgeOf(card) : null // next round B1 (Q3 = A): the ONE helper of both doors
 
+/** The shipment that holds the ready pieces and has not left; null: none, or some ready piece stands on no shipment yet (then somebody still chooses how it ships). */
+export function openShipmentOf(order: { readonly progress: { readonly readyNow?: number | null | undefined }; readonly chain: { readonly shipments: readonly { readonly number: string; readonly status: string }[] } }): { readonly number: string; readonly packed: boolean } | null {
+  if ((order.progress.readyNow ?? 0) > 0) return null
+  const open = order.chain.shipments.find((shipment) => shipment.status === 'PACKED') ?? order.chain.shipments.find((shipment) => shipment.status === 'DRAFT') ?? null
+  return open ? { number: open.number, packed: open.status === 'PACKED' } : null
+}
+
+/** An order of which some pieces left: how many, how many are still here (what was closed short comes no more), and whether some of those can go now. Null: none is here. */
+export function partlyGoneOf(progress: { readonly ordered: number; readonly shipped: number; readonly released: number; readonly closedShort: number }): { readonly left: number; readonly still: number; readonly here: 'READY' | 'MAKING' } | null {
+  const still = progress.ordered - progress.closedShort - progress.shipped
+  return still > 0 ? { left: progress.shipped, still, here: progress.released > progress.shipped ? 'READY' : 'MAKING' } : null
+}
+
 /**
  * "Open points": what somebody asked (the number of Changes), the steps still to do, what is open beside them, and what the first print waits
- * for — each once: the print itself is not counted beside the points that stop it, nor a missing price twice.
+ * for — each once: the print itself is not counted beside the points that stop it, nor a missing price or the sizes that come later twice.
  */
 export function openPointsOf(asked: number | null, card: { readonly todo: readonly { readonly kind: string }[]; readonly still: readonly unknown[]; readonly also: readonly { readonly kind: string }[]; readonly onUs?: readonly { readonly kind: string }[] } | null, before: Pick<BeforePrint, 'rows' | 'stops'> | null | undefined): number | null {
   if (asked === null || card === null) return asked
   const steps = [...card.todo, ...card.also]
   const priceSaid = [...steps, ...(card.onUs ?? [])].some((row) => row.kind === 'NO_PRICE')
-  const print = (before?.rows ?? []).filter((row) => !(row.code === 'PRICE' && priceSaid)).length
+  const linesSaid = steps.some((row) => row.kind === 'LINES_WAIT')
+  const print = (before?.rows ?? []).filter((row) => !(row.code === 'PRICE' && priceSaid) && !(row.code === 'SIZES_TO_FOLLOW' && linesSaid)).length
   return asked + steps.filter((row) => !(row.kind === 'NOT_PRINTED' && print > 0)).length + card.still.length + print
 }
 

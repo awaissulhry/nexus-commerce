@@ -110,7 +110,7 @@ export function OfficeAuth({ start, company = '', next = null, reads = null }: {
       void previewInvitation(api, token).then((answer) => {
         if (answer.kind === 'invitation') {
           held.current.inviteEmail = answer.invitation.email
-          show({ kind: 'invite', tenant: answer.invitation.tenant.name, email: answer.invitation.email, displayName: answer.invitation.displayName, expiresAt: answer.invitation.expiresAt })
+          show({ kind: 'invite', tenant: answer.invitation.tenant.name, email: answer.invitation.email, displayName: answer.invitation.displayName, expiresAt: answer.invitation.expiresAt, ...(answer.invitation.asksCode ? { code: true } : {}) })
         } else if (answer.kind === 'link-invalid') show({ kind: 'link-invalid', link: 'invite' })
         else show({ kind: 'invite-checking' }, { problem: answer.problem })
       })
@@ -177,7 +177,7 @@ export function OfficeAuth({ start, company = '', next = null, reads = null }: {
       }
       case 'accept': {
         wait()
-        const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password, locale: reads }, scope)
+        const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password, locale: reads, ...(action.code ? { code: action.code } : {}) }, scope)
         if (answer.kind === 'link-invalid') return show({ kind: 'link-invalid', link: 'invite' })
         // B31: joined (the link is used now), only the read after it failed: the form does not come back.
         if (answer.kind === 'joined') {

@@ -230,6 +230,8 @@ describe('a newer spec for a work order (PRD-195) and drift (PRD-194)', () => {
       newPages: false,
       message: 'A newer spec exists: revision 2. This work order is made to revision 1. Keep to revision 1 until the office decides.',
     })
+    // No change order asks about it: the floor has nothing to wait for and reads nothing.
+    expect(newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: r(2), decision: null, asked: false })).toMatchObject({ state: 'NEWER_RELEASED', banner: false, newPages: false })
     expect(newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: r(2), decision: { disposition: 'FINISH_OLD', changeOrder: 'ECO-2026-0001' } })).toMatchObject({ newPages: false })
     const rework = newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: r(2), decision: { disposition: 'REWORK', changeOrder: 'ECO-2026-0001' } })
     expect(rework.newPages).toBe(true)

@@ -204,6 +204,7 @@
     "BELOW_SAFETY_STOCK": "{material}: the stock falls to {projected} on {date}, below its safety stock of {safety}.",
     "NEGATIVE_STOCK": "{material}: {quantity} more is reserved than the usable stock holds (a receipt not posted, or stock moved since).",
     "LANE_OVERLOADED": "{lane} is booked {pct}% from {from} to {to} ({booked} of {available} min).",
+    "LANE_NO_HOURS": "No working hours are set for {lane} from {from} to {to}, and {booked} min of work are booked on it.",
     "LANE_UNDERUSED": "{what} is underused.",
     "MOVE_LATER": "{what}: the supply can come later.",
     "WORKSHOP_OVERLOADED": {
@@ -240,6 +241,7 @@
     "firmLine": "The firm planned order: the line in What to buy & make",
     "moveFirm": "Move the firm planned order earlier: the line in What to buy & make",
     "order": "Open order {number}",
+    "hours": "Set the working hours of {lane}",
     "boardLane": "Open {lane} on the planning board",
     "capacity": "Capacity & load for that week",
     "line": "The line in What to buy & make",

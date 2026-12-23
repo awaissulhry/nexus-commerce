@@ -126,18 +126,18 @@
     "fact": {
       "workOrder": "Ordine di lavoro",
       "style": "Modello",
-      "revision": "Revisione scheda",
+      "revision": "Versione scheda",
       "colourway": "Variante colore",
       "size": "Taglia",
       "bundle": "Fascio",
       "label": "Etichetta",
       "ppe": "DPI"
     },
-    "revision": "Revisione {n}",
-    "noRevision": "Nessuna revisione scelta",
+    "revision": "Versione {n}",
+    "noRevision": "Nessuna versione scelta",
     "frozen": "Bloccata al rilascio, {date}",
     "pieces": "{count} pezzi",
-    "labelValue": "{code} · revisione {n}",
+    "labelValue": "{code} · versione {n}",
     "noLabel": "Nessuna etichetta impostata",
     "measuresTitle": "Misure della taglia {size}",
     "col": {
@@ -168,11 +168,11 @@
     "pdfNote": "Le pagine complete della scheda con le posizioni delle etichette sono della scheda tecnica: le stampa l'ufficio.",
     "banner": {
       "title": "Scheda cambiata",
-      "newer": "È uscita la revisione {newer} di questa scheda. Questo ordine di lavoro si fa sulla revisione {pinned}: segui la revisione {pinned} finché l'ufficio non decide.",
-      "withdrawn": "La revisione {pinned} di questa scheda è stata ritirata. Segui le pagine che hai e chiedi all'ufficio prima di andare avanti.",
+      "newer": "È uscita la versione {newer} di questa scheda. Questo ordine di lavoro si fa sulla versione {pinned}: segui la versione {pinned} finché l'ufficio non decide.",
+      "withdrawn": "La versione {pinned} di questa scheda è stata ritirata. Segui le pagine che hai e chiedi all'ufficio prima di andare avanti.",
       "decided": {
-        "FINISH_OLD": "Deciso ({changeOrder}): finisci questo ordine di lavoro sulla revisione {pinned}, come mostrano queste pagine.",
-        "REWORK": "Deciso ({changeOrder}): rilavora secondo la revisione {newer}. Valgono le pagine nuove.",
+        "FINISH_OLD": "Deciso ({changeOrder}): finisci questo ordine di lavoro sulla versione {pinned}, come mostrano queste pagine.",
+        "REWORK": "Deciso ({changeOrder}): rilavora secondo la versione {newer}. Valgono le pagine nuove.",
         "SCRAP": "Deciso ({changeOrder}): il lavoro in corso va a scarto. Fermati e chiedi al tuo capo squadra.",
         "HOLD": "Deciso ({changeOrder}): l'ordine di lavoro è bloccato. Fermati e chiedi al tuo capo squadra."
       },
@@ -191,11 +191,11 @@
     "faces": "Una foto solo della scheda o del pezzo: niente volti nella foto.",
     "photo": "Foto del problema",
     "photoOptional": "Aggiungi una foto (se aiuta)",
-    "photoOffline": "Una foto ha bisogno della rete: invia senza, la segnalazione resta su questo tablet",
+    "photoOffline": "Una foto ha bisogno della rete: invia senza, la segnalazione resta su questo dispositivo",
     "drop": "Togli {name}",
     "words": "Qualche parola (se aiuta)",
     "detail": "Di' in poche parole cosa non va.",
-    "offline": "Niente rete: la segnalazione resta su questo tablet e parte quando torna la rete.",
+    "offline": "Niente rete: la segnalazione resta su questo dispositivo e parte quando torna la rete.",
     "linked": "Arriva all'ufficio con questo ordine di lavoro, operazione e fascio. Il tuo nome non c'è.",
     "held": {
       "tile": "Prima tocca cosa non va",

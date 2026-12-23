@@ -56,7 +56,7 @@ export const listContract = defineContract({
       ),
       moreComing: z.boolean(),
       /** What customers give for their own orders and we do not have yet (only the customers the reader reaches). */
-      fromCustomers: z.array(output({ orderId: id(), number: z.string(), companyId: id(), customer: named, things: z.number().int(), first: z.array(thing), wantedBy: businessDate().nullable(), /** Nothing more comes, somebody said: when and who; null: it is still to come. */ saidAll: output({ at: instant(), by: z.string().nullable() }).nullable(), mayReceive: z.boolean() })),
+      fromCustomers: z.array(output({ orderId: id(), number: z.string(), companyId: id(), customer: named, things: z.number().int(), first: z.array(thing), wantedBy: businessDate().nullable(), /** "That is all", somebody said of (some of) it: when and who. */ saidAll: output({ at: instant(), by: z.string().nullable() }).nullable(), /** Something is still to come. */ waits: z.boolean(), mayReceive: z.boolean() })),
       /** Deliveries that came, the newest first: also the ones that wait for a yes, or for the buyer to name their order. */
       came: z.array(
         output({
@@ -233,7 +233,7 @@ export const customerWindowContract = defineContract({
       order: output({ id: id(), number: z.string(), companyId: id() }),
       customer: named,
       site: place,
-      lines: z.array(output({ item: output({ id: id(), code: z.string(), name: z.string(), tracking: z.enum(ITEM_TRACKINGS) }), colour: output({ id: id(), name: z.string() }).nullable(), uom, open: decimal, place: place.nullable() })),
+      lines: z.array(output({ item: output({ id: id(), code: z.string(), name: z.string(), tracking: z.enum(ITEM_TRACKINGS) }), colour: output({ id: id(), name: z.string() }).nullable(), uom, open: decimal, /** A part of it came before: "that is all" can end it. */ came: z.boolean(), place: place.nullable() })),
       places: z.array(place),
     }),
   },

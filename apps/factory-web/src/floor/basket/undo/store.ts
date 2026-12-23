@@ -65,7 +65,11 @@ export type UndoEntry =
       readonly assignment?: { readonly id: string; readonly version: number }
       readonly bundleId?: string
       /** S5 N25: a whole order given: its history group (ONE Undo takes every basket back) and how many baskets went. */
-      readonly group?: { readonly id: string; readonly count: number }
+      readonly group?: { readonly id: string; readonly count: number; /** The baskets' names, for an Undo that leaves one. */ readonly names?: Readonly<Record<string, string>> }
+      /** Baskets shared out to several people in one press: the bar says how many, no name. */
+      readonly shared?: boolean
+      /** A share-out kept on this phone (its client id): the sync names its group. `mayBeThere`: the office was asked before it was kept. */
+      readonly kept?: { readonly clientEventId: string; readonly mayBeThere: boolean }
       /** Who held it before, as the give answered (it goes back to them); null: nobody — it is taken back to nobody. */
       readonly backTo: string | null
       /** The "Do it anyway" the give was passed with: its Undo touches the same basket and person. */
@@ -120,6 +124,17 @@ export type UndoEntry =
     }
 
   | {
+      /** Something the team leader told: "Will be late" to the office, or the handover note to the next leader. Taken back until it is answered or read. */
+      readonly kind: 'told'
+      readonly what: 'late' | 'handover'
+      /** The warning or the note the office wrote; null: it waits on this phone (`kept`). */
+      readonly toldId: string | null
+      readonly kept?: { readonly clientEventId: string; readonly mayBeThere: boolean }
+      readonly code: string | null
+      readonly pic?: UndoPicture | null
+    }
+
+  | {
       /** A basket this person passed and released: their quick undo, until the next step is reported (the server keeps the rule). */
       readonly kind: 'release'
       readonly releaseId: string
@@ -135,6 +150,7 @@ export type DoneEntry = Extract<UndoEntry, { readonly kind: 'done' }>
 /** S5 N25: the hand acts' entries. */
 export type GiveEntry = Extract<UndoEntry, { readonly kind: 'give' }>
 export type TakeBackEntry = Extract<UndoEntry, { readonly kind: 'takeBack' }>
+export type ToldEntry = Extract<UndoEntry, { readonly kind: 'told' }>
 export type ReleaseEntry = Extract<UndoEntry, { readonly kind: 'release' }>
 export type StartForEntry = Extract<UndoEntry, { readonly kind: 'startFor' }>
 
@@ -153,7 +169,7 @@ export interface UndoState {
    * when the network is back); `waiting` the move itself still waits on this phone (Undo works once it has gone). owr-s5-10: `doneLate`
    * the Undo time of a Done is over; S5 N25: `lateFor` the Undo time of a Done for or a Start for is over. null: nothing to say.
    */
-  readonly said: UndoSaid | null
+  readonly said: UndoSaid | UndoPart | null
   /** Moves each time an Undo went through (screens read again). */
   readonly changes: number
   /**
@@ -163,13 +179,20 @@ export interface UndoState {
   readonly asks: readonly string[] | null
 }
 
-export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor' | 'releaseLate'
+export type UndoSaid = 'answered' | 'read' | 'stays' | 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor' | 'releaseLate'
 export type UndoResult = 'undone' | UndoSaid
+/** The Undo of many baskets took some of them back; the others stay (their work has begun, or somebody changed them), by name where it is known. */
+export interface UndoPart {
+  readonly kind: 'part'
+  readonly done: number
+  readonly stay: number
+  readonly names: readonly string[]
+}
 
 const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0, asks: null })
 
 /** What leaves nothing to undo: the bar goes and says it (owr-s5-10: a Done too late). */
-const GONE: readonly UndoResult[] = ['moved', 'kept', 'doneLate', 'lateFor', 'releaseLate']
+const GONE: readonly UndoResult[] = ['answered', 'read', 'stays', 'moved', 'kept', 'doneLate', 'lateFor', 'releaseLate']
 
 export class UndoStore {
   private state: UndoState = EMPTY
@@ -204,6 +227,20 @@ export class UndoStore {
     if (shown && shown.id === id && timed(shown)) this.set({ ...this.state, entry: { ...shown, expired: true } })
   }
 
+  /**
+   * The queue answered for an act of the leader that waited on this phone (a share-out, something told): written there (`writtenId`: the bar
+   * stops saying that it waits, and its Undo is the act's own), or refused (null: nothing happened, so the bar goes; the home says why).
+   */
+  readonly settle = (clientEventId: string, writtenId: string | null): void => {
+    const shown = this.state.entry
+    if ((shown?.kind !== 'give' && shown?.kind !== 'told') || shown.kept?.clientEventId !== clientEventId || this.state.busy) return
+    if (writtenId === null) return this.close()
+    const { kept: _kept, ...entry } = shown
+    void _kept
+    if (entry.kind === 'told') return this.set({ ...this.state, entry: { ...entry, toldId: writtenId }, said: null })
+    if (entry.group) this.set({ ...this.state, entry: { ...entry, group: { ...entry.group, id: writtenId } }, said: null })
+  }
+
   /** The cross: the bar goes; the change stays. */
   readonly close = (): void => this.set({ ...this.state, entry: null, said: null, busy: false, asks: null })
 
@@ -213,8 +250,8 @@ export class UndoStore {
    * The Undo's answer: went through (the bar goes, screens read again), somebody moved it after you, it failed; owb-fl-f1c: kept on the
    * phone (the bar goes: nothing changed yet to read again), or the move still waits on the phone (the bar stays for a later Undo).
    */
-  readonly finish = (result: UndoResult): void =>
-    this.set(result === 'undone' ? { entry: null, busy: false, said: null, changes: this.state.changes + 1, asks: null } : { ...this.state, entry: GONE.includes(result) ? null : this.state.entry, busy: false, said: result, asks: null })
+  readonly finish = (result: UndoResult | UndoPart): void =>
+    this.set(typeof result === 'object' ? { entry: null, busy: false, said: result, changes: this.state.changes + 1, asks: null } : result === 'undone' ? { entry: null, busy: false, said: null, changes: this.state.changes + 1, asks: null } : { ...this.state, entry: GONE.includes(result) ? null : this.state.entry, busy: false, said: result, asks: null })
 
   /**
    * PR-12 — the Undo's give back was held by warnings: the bar asks "Do it anyway" and keeps what is left of it (a take back: the gives

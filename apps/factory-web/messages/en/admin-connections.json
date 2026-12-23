@@ -75,7 +75,7 @@
       "WEB_PUSH": {
         "name": "Alarms on phones (Google, Apple)",
         "for": "Rings the phones of the people who must come when somebody asks for help, also while the phone sleeps.",
-        "how": "One for every company. Nothing to buy: Apple, Google and Mozilla pass the message on, locked, so they cannot read it. Nexus support sets its keys once."
+        "how": "One for every company. Nothing to buy: Apple, Google and Mozilla pass the message on, locked, so they cannot read it. The person who looks after the server sets its keys once."
       }
     },
     "mode": {

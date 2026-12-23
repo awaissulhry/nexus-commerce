@@ -13,7 +13,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ProductionTabs } from '../../_shared/view/ProductionTabs'
 import { PageBand } from '../../baskets/parts/PageBand'
-import type { Now, NowBasket, NowCall, NowLate, NowRow, NowTeam } from '../api'
+import type { Now, NowBasket, NowCall, NowFirst, NowLate, NowRow, NowTeam } from '../api'
 import type { FirstAnswer } from '@nexus/factory-domain/production/one-first/rules'
 import { actFor, countOf, cutOf, groupsOf, NOW_NS, SHOW_ALL, type Departments, type Group, type NowRights, type Pane, type PlaceChoice, type RouteDraft, type Show } from '../model'
 import { NowPanel } from './NowPanel'
@@ -90,9 +90,13 @@ export interface NowActions {
   readonly onStart: () => void
   /** "Make one first…" of an order that is not started. */
   readonly onOneFirst: () => void
+  /** Another first piece in place of the one that is there. */
+  readonly onAnotherFirst: (piece: NowFirst) => void
   /** What the customer says to the first piece; MAKING: the answer is taken back, or it is asked again. */
-  readonly onFirstAnswer: (answer: FirstAnswer, note: string | null) => void
-  readonly onMakeRest: () => void
+  /** `changed`: with a yes, this piece was changed to the version the order takes now (asked when the two are different). */
+  readonly onFirstAnswer: (piece: NowFirst, answer: FirstAnswer, note: string | null, changed?: boolean) => void
+  /** `withoutYes`: also what still waits for the customer's yes. */
+  readonly onMakeRest: (withoutYes: boolean) => void
   readonly onChat: () => void
   readonly onAskText: (text: string) => void
   readonly onAskSales: () => void

@@ -1,8 +1,9 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { AUTH_TEMPLATES, compose } from '@nexus/factory-domain/email/compose'
 import { privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
+import { isMailboxIdentity } from '@nexus/factory-domain/email/mailbox'
 import { buildMime } from '@nexus/factory-domain/email/mime'
 import { identityReady, localeOf, normalizeAddress } from '@nexus/factory-domain/email/rules'
 import { callerFor, COMMAND_SETTINGS, runCommand } from '../../core/command'
@@ -47,6 +48,11 @@ export class NoSenderError extends Error {
   override name = 'NoSenderError'
 }
 
+/** The mail service did not take it (or the mailbox may not send now): the row says why. Who asked for it never reads "sent". */
+export class MailNotGoneError extends Error {
+  override name = 'MailNotGoneError'
+}
+
 const IDENTITY = {
   id: true,
   companyId: true,
@@ -57,7 +63,11 @@ const IDENTITY = {
   status: true,
   verificationStatus: true,
   dkimStatus: true,
+  replyDomain: true,
 } as const
+
+/** Which sender a sign-in mail leaves from: the notices' own, else the conversations'. */
+const SENDER_ORDER = [{ kind: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] as const satisfies Prisma.EmailIdentityOrderByWithRelationInput[]
 
 export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
   const runtimeOf = options.runtime ?? processEmail
@@ -84,13 +94,19 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
         return !mailbox || mailbox.status === 'DISABLED' || !(await tooManyAsked(client, { id: null, templateKey: 'auth.portal_sign_in', to: [address], createdById: null }, clock.now()))
       })
     },
+    /** The factory's own mailbox keeps what it sent: whoever opens it can read the link. The same sender that deliver picks. */
+    async leavesCopy(tenantId: string): Promise<boolean> {
+      const identities = await callerFor(options.database, systemContext(tenantId, newId())).withClient((client) => client.emailIdentity.findMany({ where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } }, orderBy: SENDER_ORDER, select: IDENTITY }))
+      const sender = identities.find((entry) => identityReady(entry))
+      return sender !== undefined && isMailboxIdentity(sender)
+    },
     async deliver(message: AuthMessage): Promise<void> {
       const runtime = runtimeOf()
       const caller = callerFor(options.database, systemContext(message.tenantId, newId()))
       const facts = await caller.withClient(async (client) => {
         const identities = await client.emailIdentity.findMany({
           where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } },
-          orderBy: [{ kind: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+          orderBy: SENDER_ORDER,
           select: IDENTITY,
         })
         const identity = identities.find((entry) => identityReady(entry)) ?? null
@@ -149,7 +165,7 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
         return null
       }, settings)
 
-      await deliverOutbound(runtime, caller, outboundId, {
+      const outcome = await deliverOutbound(runtime, caller, outboundId, {
         retry: false,
         clock,
         build: async (row) =>
@@ -169,6 +185,7 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
             automatic: true,
           }),
       })
+      if (outcome === 'failed') throw new MailNotGoneError(`the sign-in mail ${outboundId} did not go`)
     },
   }
 }

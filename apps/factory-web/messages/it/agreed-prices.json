@@ -98,7 +98,10 @@
       }
     },
     "takeBack": "Riprendi",
-    "sayYes": "Di’ sì a {price}"
+    "sayYes": "Di’ sì a {price}",
+    "yesWaits": "il vostro sì",
+    "yesWaitsTip": "Il vostro sì arriva alla fabbrica tra qualche secondo. Fino ad allora potete annullarlo.",
+    "askBack": "Ritirate"
   },
   "add": {
     "product": "Prodotto",
@@ -168,7 +171,8 @@
     "askedMany": "{count} chiesti. La fabbrica risponde.",
     "nothingToAsk": "Niente da chiedere nella selezione.",
     "takenBack": "Ripreso. Vale il prezzo concordato prima.",
-    "undone": "Annullato. La richiesta aspetta di nuovo."
+    "undone": "Annullato. La richiesta aspetta di nuovo.",
+    "askBack": "Ritirato. La fabbrica non risponde più."
   },
   "refused": {
     "price": "Serve un numero, o una somma come =500+20.",
@@ -187,5 +191,17 @@
     "gone": "Questo prezzo non c'è più. I prezzi vengono letti di nuovo.",
     "offline": "Nessuna connessione. Si può riprovare tra poco.",
     "failed": "Non è riuscito. Si può riprovare."
+  },
+  "said": {
+    "yesOne": "Avete detto sì al nuovo prezzo. La fabbrica lo riceve tra 10 secondi.",
+    "yesMany": "Avete detto sì a {count} nuovi prezzi. La fabbrica li riceve tra 10 secondi.",
+    "asked": "Avete chiesto un prezzo alla fabbrica.",
+    "askedMany": "Avete chiesto {count} prezzi.",
+    "undone": "Ritirato."
+  },
+  "tabs": {
+    "label": "Prezzi",
+    "agreed": "Prezzi concordati",
+    "onOrders": "Sui miei ordini"
   }
 }

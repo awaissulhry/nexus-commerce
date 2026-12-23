@@ -9,7 +9,7 @@ import { serverClock } from '../../../core/time'
 import { legalGateFor, legalGateReader, requireLegalGate } from '../../../modules/people/privacy/gate'
 import { basketPlacesOf } from '../../../modules/production/baskets/board-store'
 import { orderFactsOf } from '../../../modules/production/baskets/store'
-import { givenToday } from '../../../modules/production/dispatch/gives'
+import { giveDays, givenToday } from '../../../modules/production/dispatch/gives'
 import { floorOf, systemView } from '../../../modules/production/scans/access'
 import type { Reader } from '../../../modules/production/scans/store'
 import { bridgeTitleOnFloor, type FloorChatKey } from './rules'
@@ -123,9 +123,10 @@ export async function givenTo(db: Pick<Reader, 'dispatchAssignment'>, workerId: 
  * naming it, or of the whole step it stands at)? A restricted order's basket and its chat open on the day of the give only.
  */
 export async function openToday(caller: CommandCaller, context: FloorContext, bundle: { readonly id: string; readonly workOrderId: string }): Promise<boolean> {
+  const days = await giveDays(caller, context.siteId, serverClock.now())
   return caller.withClient(async (db: Reader) => {
     const operationId = (await basketPlacesOf(db, [bundle.id])).get(bundle.id)?.operationId ?? null
-    return givenToday(db, { siteId: context.siteId, workerId: context.actorId, bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId, now: serverClock.now() })
+    return givenToday(db, { siteId: context.siteId, workerId: context.actorId, bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId, days })
   })
 }
 

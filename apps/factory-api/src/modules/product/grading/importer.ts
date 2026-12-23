@@ -86,6 +86,7 @@ export const gradeRulesImportAdapter = Object.freeze({
   importer: gradeRulesImporter,
   permission: PRODUCT_STYLES_MANAGE,
   viewPermission: PRODUCT_STYLES_VIEW,
+  namesNoCustomer: true,
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {

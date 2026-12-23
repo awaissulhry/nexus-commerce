@@ -12,7 +12,7 @@ import { orderRecord, orderWords, PREFIX } from './design-data'
 const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const FACTS: OrderBandFacts = { ask: { held: null } }
 const bandOf = (status: OrderRecord['order']['status'], over: Partial<OrderRecord['order']> = {}) =>
-  orderBandOf({ words: orderWords('en'), record: orderRecord({ status, ...over }), prefix: PREFIX, facts: FACTS })
+  orderBandOf({ words: orderWords('en'), record: orderRecord({ status, ...over }), prefix: PREFIX, facts: FACTS, onAsk: () => undefined })
 
 // ---- step 4: C-P3 — a SENT order has no "Ask for a change…" (P/rec.js:79 portal primary; :603 the All changes foot) -------------------
 describe('owr-s2-36 step 4 — C-P3: "Ask for a change…" only once the factory confirmed the order', () => {

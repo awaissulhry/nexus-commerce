@@ -311,6 +311,26 @@ describe('versions by batch (PRD-295) and the shipment compliance pack (PRD-300)
     await no('viewer', 'POST', '/compliance/declarations/batches', { documentId: signedDoc, batchNumber: 'LEGACY-2', companyId: companyA }, 403)
   })
 
+  it('a signed paper taken back is not counted as issued, its row says that the paper is missing, and no batch is recorded with it', async () => {
+    const [file] = await admin<{ id: string; styleId: string }>(`SELECT f.id, d."styleId" FROM "StoredFile" f JOIN "ComplianceDocument" d ON d.id = f."recordId" WHERE f."recordId" = $1 AND f.status = 'AVAILABLE'`, [signedDoc])
+    const list = async (terms: string) => ok('viewer', 'GET', `/compliance/declarations?styleId=${file!.styleId}${terms}`)
+    const rowOf = (answer: Json) => (answer.declarations as Json[]).find((row) => row.id === signedDoc)
+    const before = await list('')
+    expect(rowOf(before)).toMatchObject({ status: 'ISSUED', fileMissing: false })
+    const turn = (status: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET status = '${status}' WHERE id = '${file!.id}'; END $$`)
+    await turn('REMOVED')
+    try {
+      const after = await list('')
+      expect(after.tiles.issued).toBe(before.tiles.issued - 1)
+      expect(rowOf(after)).toMatchObject({ status: 'ISSUED', fileMissing: true })
+      expect(rowOf(await list('&status=ISSUED'))).toBeUndefined()
+      expect((await no('quality', 'POST', '/compliance/declarations/batches', { documentId: signedDoc, batchNumber: 'LEGACY-3', companyId: companyA }, 409)).issues[0].path).toBe('refusal/NO_FILE')
+    } finally {
+      await turn('AVAILABLE')
+    }
+    expect(rowOf(await list('&status=ISSUED'))).toBeDefined()
+  })
+
   it('builds the pack of the shipment as a PDF and a ZIP, the same contents once, shared with the customer on request', async () => {
     const view = (await ok('warehouse', 'GET', `/compliance/declarations/shipments/${sh1}/pack`)).pack
     expect(view.refusals).toEqual([])

@@ -165,8 +165,12 @@ describe('the package gets another address after its box was closed', () => {
     await w.force(`UPDATE "Package" SET "toLines" = '77 Seed Harbour Road' WHERE id = $1`, [pack.id])
     await settle()
     expect(await label()).toMatchObject({ closed: true, marksCurrent: false, marksPrintedBefore: true })
+    // The list says it too: a packed box that nobody opens would leave with the old address.
+    const due = async () => (await w.ok('pia', 'GET', '/floor/packing')).packed.find((entry: Json) => entry.shipmentId === shipmentId).labelsDue
+    expect(await due()).toEqual([1])
     const { jobs } = await w.ok('pia', 'POST', `/shipping/packing/${shipmentId}/cartons/marks/print`, {}, 201)
     expect((await w.admin<{ zpl: string }>('SELECT zpl FROM "PrintJob" WHERE id = $1', [jobs[0].jobId]))[0]!.zpl).toContain('77 Seed Harbour Road')
     expect(await label()).toMatchObject({ marksCurrent: true })
+    expect(await due()).toEqual([])
   })
 })

@@ -1,7 +1,7 @@
 import type { BusinessDate } from '../../core/time'
 import type { DateOnly } from '../../planning/promise/date-only'
 import { parseDecimal } from '../../tax/decimal'
-import { freezeVerdict, type FreezeRuleFacts, type OrderFreezeField, type OrderFreezeStage } from '../order-changes/freeze'
+import { freezeVerdict, type FreezeRuleFacts, type FreezeVerdict, type OrderFreezeField, type OrderFreezeStage } from '../order-changes/freeze'
 import { dayWords, type OrderRequestKind, type Words } from './rules'
 // B-SA-046b: which pieces a design change is for, kept in the impact (no column of its own).
 import { DEFAULT_DESIGN_APPLIES_TO, type DesignAppliesTo } from './rules'
@@ -12,8 +12,8 @@ import { DEFAULT_DESIGN_APPLIES_TO, type DesignAppliesTo } from './rules'
  * before Send (B-PR-25's read), and kept on the request at Send as it was shown (OrderChangeRequest.impact, never changed).
  *
  *   frozen    what the ask touches that the freeze rules hold now (the customer's own rules, else the company's:
- *             order-changes/freeze rulesForParty), per size cell, line or order: "Line 10, size 52: Cutting started — size
- *             frozen: a change is a priced change request the customer accepts". A field still open is not listed. BLOCKED
+ *             order-changes/freeze rulesForParty), per size cell, line or order, which part and why: "Line 10, size 52 can
+ *             change, but a price may apply: cutting started". A field still open is not listed. BLOCKED
  *             means that part cannot change any more (B-PR-25 holds it at Send: blockedProblems)
  *   priced    yes or no, never an amount (R-09): a change that touches a field frozen as a priced change request, a cancel with
  *             a fee. Everyone reads "A price may apply: we will tell you"; the amount is read live, only by a role with the
@@ -143,10 +143,40 @@ const feeApplies = (pct: string | null): boolean => {
   return percent !== null && !percent.isZero() && percent.gt(0)
 }
 
-function itemWords(line: ImpactLine | null, size: string | null, verdict: Words): Words {
-  if (line === null) return { it: verdict.it, en: verdict.en }
-  if (size !== null) return { it: `Riga ${line.seq}, taglia ${size}: ${verdict.it}`, en: `Line ${line.seq}, size ${size}: ${verdict.en}` }
-  return { it: `Riga ${line.seq}: ${verdict.it}`, en: `Line ${line.seq}: ${verdict.en}` }
+/** What is done already, as the customer reads it: the reason why a part is fixed. */
+const DONE_WORDS: Readonly<Record<OrderFreezeStage, Words>> = Object.freeze({
+  RELEASED: { it: 'il lavoro è già pianificato', en: 'the work is planned already' },
+  CUT: { it: 'il taglio è iniziato', en: 'cutting started' },
+  SEWING: { it: 'la cucitura è iniziata', en: 'sewing started' },
+  FINISHED: { it: 'i capi sono finiti', en: 'the pieces are finished' },
+  SHIPPED: { it: 'è già partito', en: 'it has left already' },
+})
+const PART_WORDS: Readonly<Partial<Record<OrderFreezeField, Words>>> = Object.freeze({
+  SIZE_QUANTITY: { it: 'Questa taglia', en: 'This size' },
+  COLOURWAY: { it: 'Il colore', en: 'The colour' },
+  DELIVERY_DATE: { it: 'Il giorno di consegna', en: 'The delivery day' },
+  SHIP_TO: { it: "L'indirizzo di consegna", en: 'The delivery address' },
+})
+
+/**
+ * A fixed part in the customer's words: WHICH part, whether it can change, and WHY ("Line 10, size 50 cannot change any more: cutting
+ * started"). A note the factory wrote on its rule is said as it is. Null: the part is still open.
+ */
+export function fixedWords(rules: readonly FreezeRuleFacts[], verdict: Pick<FreezeVerdict, 'field' | 'state' | 'ruleId' | 'frozenFrom'>, at: { readonly line: string | null; readonly size: string | null } = { line: null, size: null }): Words | null {
+  if (verdict.state === 'OPEN' || verdict.frozenFrom === null) return null
+  const own = PART_WORDS[verdict.field] ?? { it: 'Questa parte', en: 'This part' }
+  const part =
+    at.line === null
+      ? own
+      : at.size !== null
+        ? { it: `La riga ${at.line}, taglia ${at.size}`, en: `Line ${at.line}, size ${at.size}` }
+        : { it: `${own.it} della riga ${at.line}`, en: `${own.en} of line ${at.line}` }
+  const note = rules.find((rule) => rule.id === verdict.ruleId)?.note?.trim()
+  if (note) return { it: `${part.it}: ${note}`, en: `${part.en}: ${note}` }
+  const done = DONE_WORDS[verdict.frozenFrom]
+  return verdict.state === 'BLOCKED'
+    ? { it: `${part.it} non si può più cambiare: ${done.it}`, en: `${part.en} cannot change any more: ${done.en}` }
+    : { it: `${part.it} si può cambiare, ma può avere un costo: ${done.it}`, en: `${part.en} can change, but a price may apply: ${done.en}` }
 }
 
 /** The impact of an ask on the customer's own order (what is frozen, priced or not, the earliest date), in its words. */
@@ -159,8 +189,9 @@ export function impactOf(ask: ImpactAsk, facts: ImpactFacts): Impact {
     if (seen.has(key)) return
     seen.add(key)
     const verdict = freezeVerdict(facts.rules, field, stage)
-    if (verdict.state === 'OPEN') return
-    frozen.push(Object.freeze({ field, lineId: line?.id ?? null, line: line ? String(line.seq) : null, size, state: verdict.state, words: Object.freeze(itemWords(line, size, verdict.words)) }))
+    const words = fixedWords(facts.rules, verdict, { line: line ? String(line.seq) : null, size })
+    if (verdict.state === 'OPEN' || words === null) return
+    frozen.push(Object.freeze({ field, lineId: line?.id ?? null, line: line ? String(line.seq) : null, size, state: verdict.state, words: Object.freeze(words) }))
   }
   if (ask.kind === 'CHANGE') {
     for (const cell of ask.cells ?? []) {

@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { sameThing } from '@nexus/factory-domain/production/one-first/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { whenWords } from '@nexus/factory-domain/planning/schedule/time'
 import type { OrderLineFacts } from '@nexus/factory-domain/production/work-orders/cells'
@@ -9,6 +10,9 @@ import type { PlannedOperation } from '@nexus/factory-domain/production/work-ord
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { madeToMeasureOf } from '../../compliance/certificates/of-cell'
+import { piecesWithRest } from '../one-first/store'
+import { STANDING_PRINT } from '../print-start/store'
 // B-W2b-368 (XF1:01): a made-to-measure unit reads as one piece of its base size.
 import { unitSizes } from './mtm-cells'
 
@@ -112,6 +116,10 @@ export interface CellRow {
   readonly colourwayCode: string
   readonly colourwayName: string
   readonly size: string
+  /** Made to one person's measures: its size says only where the pattern starts. */
+  readonly madeToMeasure: boolean
+  /** The revision of the measures it is cut to. */
+  readonly measurementProfileId: string | null
   readonly quantity: number
   /** B-W2b-284: null (all four) for a SAMPLE cell of an internal or uncharged round: it makes no order line. */
   readonly salesOrderLineId: string | null
@@ -126,7 +134,7 @@ export interface CellRow {
 export async function readCells(db: Reader, workOrderId: string, styleSizes: readonly string[]): Promise<CellRow[]> {
   const rows = await db.workOrderSize.findMany({
     where: { workOrderId },
-    select: { id: true, version: true, colourwayId: true, size: true, quantity: true, salesOrderLineId: true, partyId: true, /* B-W2b-340 */ optionValueIds: true },
+    select: { id: true, version: true, colourwayId: true, size: true, quantity: true, salesOrderLineId: true, partyId: true, /* B-W2b-340 */ optionValueIds: true, measurementProfileId: true, workOrder: { select: { kind: true } } },
   })
   if (rows.length === 0) return []
   const colourways = await db.colourway.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.colourwayId))] } }, select: { id: true, code: true, name: true } })
@@ -138,8 +146,9 @@ export async function readCells(db: Reader, workOrderId: string, styleSizes: rea
     return index === -1 ? styleSizes.length : index
   }
   return rows
-    .map((row) => ({
+    .map(({ workOrder, ...row }) => ({
       ...row,
+      madeToMeasure: madeToMeasureOf(workOrder, row),
       // B-W2b-284: a SAMPLE cell of an internal or uncharged round names no order line (B-W2b-275's nullable cell).
       colourwayCode: colourwayOf.get(row.colourwayId)?.code ?? '',
       colourwayName: colourwayOf.get(row.colourwayId)?.name ?? '',
@@ -234,10 +243,13 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
     _sum: { quantity: true },
   })
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, status: true } })
-  // A part-shipped order makes work orders only while its papers were never printed: its first piece left before the rest was started.
+  // A part-shipped order makes work orders only of what was never started: before its first print, and the rest of a first piece that left.
   const partShipped = orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id)
-  const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+  const rests = new Set((await piecesWithRest(db, [...printed])).map((piece) => `${piece.salesOrderId}|${sameThing(piece.line)}`))
   const colourways = await db.colourway.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.colourwayId))] } }, select: { id: true, code: true } })
+  const unsized = lines.filter((line) => line.kind === 'MADE_TO_MEASURE' && line.baseSize === null).map((line) => line.styleId)
+  const styles = new Map((unsized.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(unsized)] } }, select: { id: true, baseSize: true, sizes: true } })).map((style) => [style.id, style.baseSize ?? style.sizes[0] ?? null]))
   const orderOf = new Map(orders.map((order) => [order.id, order]))
   const colourwayOf = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))
   return new Map(
@@ -250,10 +262,11 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           ...line,
           orderNumber: orderOf.get(line.orderId)?.number ?? '',
           orderStatus: orderOf.get(line.orderId)?.status ?? '',
-          orderPrinted: printed.has(line.orderId),
+          orderPrinted: printed.has(line.orderId) && !rests.has(`${line.orderId}|${sameThing(line)}`),
           colourwayCode: colourwayOf.get(line.colourwayId) ?? '',
-          // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size.
-          sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes(line) : sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })),
+          // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size,
+          // else of the size its product starts from, else "to measure".
+          sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes({ kind: line.kind, baseSize: line.baseSize ?? styles.get(line.styleId) ?? null }) : sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })),
           onWorkOrders,
         },
       ]

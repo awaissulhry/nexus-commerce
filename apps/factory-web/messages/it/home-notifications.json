@@ -221,6 +221,11 @@
         "releaseBothPapers": "Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto",
         "releaseCertificate": "Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto"
       },
+      "counts": {
+        "second": "{actor} ti chiede il secondo sì: conteggio {record} di {title}",
+        "apply": "{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza",
+        "approved": "{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza"
+      },
       "mentioned": "{actor} ti ha menzionato su {record}",
       "designerAsked": "{customer} chiede aiuto con la grafica di {record}",
       "chatNotSent": "Il tuo messaggio per il cliente non è partito ({record}): aprilo per vedere perché",
@@ -338,6 +343,9 @@
         "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",
         "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
       },
+      "logins": {
+        "codeTries": "Cinque codici sbagliati sul link per {title}: ora è chiuso. Chiedi a questa persona. Se non è stata lei, qualcun altro ha letto l’e-mail"
+      },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",
         "renewAskedNote": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo (\"{title}\")"
@@ -441,7 +449,9 @@
         "customerRefusedNewDate": "{customer} ha rifiutato la nuova data dell’ordine {record}: la data resta, ora tocca a noi",
         "workOrderChangeProposed": "{actor} propone una modifica dell’ordine di lavoro su {record}",
         "workOrderChangeApplied": "{actor} ha applicato la modifica dell’ordine di lavoro su {record}",
-        "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}"
+        "workOrderChangeDeclined": "{actor} ha lasciato com’è la modifica dell’ordine di lavoro su {record}",
+        "firstYes": "Il cliente ha detto di sì al primo pezzo dell’ordine {record}: fai il resto",
+        "firstChange": "Il cliente vuole un cambio sul primo pezzo dell’ordine {record}"
       },
       "orders": {
         "customerApprovedDesign": "{customer} ha approvato il design di {record}",

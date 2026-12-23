@@ -2,10 +2,10 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { TaskAudience, TaskKind, TaskStatus } from '@nexus/factory-domain/inventory/tasks/rules'
 import { StaleVersionError, type CommandTx } from '../../../core/command'
-import type { Reader } from '../issue/store'
+import { readSiteStock, type Reader } from '../issue/store'
 
 /**
  * The warehouse task rows (B-W2b-292; factory-db WarehouseTask, B-W2b-277): their columns, the lock a step takes, and the
@@ -60,7 +60,7 @@ export async function lockTask(tx: CommandTx, taskId: string, expectedVersion?: 
   return (await readTask(tx, taskId))!
 }
 
-/** The codes and names a list of tasks shows (places, items, lots, hides, colours), read once per list. */
+/** The codes and names a list of tasks shows (places, items, lots, hides, colours), and what is left to put away of each, read once per list. */
 export async function namesOf(db: Reader, rows: readonly TaskRow[]) {
   const ids = (pick: (row: TaskRow) => (string | null)[]) => [...new Set(rows.flatMap(pick).filter((id): id is string => id !== null))]
   const places = new Map((await db.location.findMany({ where: { id: { in: ids((row) => [row.fromLocationId, row.toLocationId]) } }, select: { id: true, code: true, name: true, kind: true } })).map((row) => [row.id, row]))
@@ -68,9 +68,24 @@ export async function namesOf(db: Reader, rows: readonly TaskRow[]) {
   const lots = new Map((await db.lot.findMany({ where: { id: { in: ids((row) => [row.lotId]) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
   const hides = new Map((await db.hide.findMany({ where: { id: { in: ids((row) => [row.hideId]) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
   const colours = new Map((await db.itemColour.findMany({ where: { id: { in: ids((row) => [row.itemColourId]) } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
-  return { places, items, lots, hides, colours }
+  return { places, items, lots, hides, colours, left: await leftOf(db, rows) }
 }
 export type TaskNames = Awaited<ReturnType<typeof namesOf>>
+
+/** Of the open tasks that ask to move a quantity: what of it still lies where it is taken from (a part may be on its shelf already). */
+async function leftOf(db: Reader, rows: readonly TaskRow[]): Promise<ReadonlyMap<string, Decimal>> {
+  const open = rows.filter((row) => (row.kind === 'PUT_AWAY' || row.kind === 'MOVE') && (row.status === 'OPEN' || row.status === 'TAKEN') && row.quantity !== null && row.itemId !== null && row.fromLocationId !== null)
+  const left = new Map<string, Decimal>()
+  for (const siteId of new Set(open.map((row) => row.siteId))) {
+    const here = open.filter((row) => row.siteId === siteId)
+    const stock = await readSiteStock(db, siteId, { itemIds: [...new Set(here.map((row) => row.itemId!))] })
+    for (const row of here) {
+      const lies = stock.filter((entry) => entry.locationId === row.fromLocationId && entry.itemId === row.itemId && (row.hideId ? entry.hideId === row.hideId : row.lotId ? entry.lotId === row.lotId : row.itemColourId === null || entry.itemColourId === row.itemColourId))
+      left.set(row.id, Dec.min(new Dec(row.quantity!.toString()), Dec.max(0, lies.reduce((sum, entry) => sum.plus(entry.onHand), new Dec(0)))))
+    }
+  }
+  return left
+}
 
 const placeOf = (names: TaskNames, id: string | null) => {
   const place = id ? names.places.get(id) : undefined
@@ -94,7 +109,7 @@ export function taskView(row: TaskRow, names: TaskNames, viewer?: { readonly aud
     hide: row.hideId ? { id: row.hideId, code: names.hides.get(row.hideId)?.code ?? '' } : null,
     from: placeOf(names, row.fromLocationId),
     to: placeOf(names, row.toLocationId),
-    quantity: row.quantity === null ? null : new Dec(row.quantity.toString()).toFixed(4),
+    quantity: row.quantity === null ? null : (names.left.get(row.id) ?? new Dec(row.quantity.toString())).toFixed(4),
     uom: (row.uom as string | null) ?? null,
     assigned: row.assignedWorkerId !== null ? ('PERSON' as const) : row.assignedRoleId !== null ? ('ROLE' as const) : ('ANYONE' as const),
     assignedRoleId: row.assignedRoleId,

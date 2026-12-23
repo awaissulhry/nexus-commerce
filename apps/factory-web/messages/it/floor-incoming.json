@@ -216,7 +216,7 @@
     "accept": "Accetta la pelle",
     "reject": "Respingi la pelle",
     "remove": "Togli dal campione",
-    "offline": "Senza rete: la pelle si salva su questo tablet e parte quando torna la rete."
+    "offline": "Senza rete: la pelle si salva su questo dispositivo e parte quando torna la rete."
   },
   "map": {
     "title": "Mappa della pelle {code}",

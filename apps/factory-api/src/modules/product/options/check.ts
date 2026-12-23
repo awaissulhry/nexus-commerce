@@ -116,7 +116,7 @@ export async function checkViewOf(db: Db, style: { readonly id: string; readonly
   const notes: { it: string; en: string }[] = []
   const code = (itemId: string) => refs.items.get(itemId)?.code ?? '?'
   for (const clash of summary.clashes) notes.push({ it: `${clash.effectIds.length} opzioni cambiano lo stesso materiale ${code(clash.targetItemId)}.`, en: `${clash.effectIds.length} options change the same material ${code(clash.targetItemId)}.` })
-  for (const missing of changes?.targetsMissing ?? []) notes.push({ it: `Nessuna riga della revisione usa ${code(missing.targetItemId)}: l'effetto non tocca niente.`, en: `No line of the revision takes ${code(missing.targetItemId)}: the effect changes nothing.` })
+  for (const missing of changes?.targetsMissing ?? []) notes.push({ it: `Nessuna riga della versione usa ${code(missing.targetItemId)}: l'effetto non tocca niente.`, en: `No line of the version takes ${code(missing.targetItemId)}: the effect changes nothing.` })
   for (const twice of changes?.definedTwice ?? []) notes.push({ it: `${code(twice.itemId)} è sia una riga per l'opzione sia un effetto della libreria: messo due volte.`, en: `${code(twice.itemId)} is both an option line and a library effect: put in twice.` })
   return {
     style: { id: style.id, code: style.code },

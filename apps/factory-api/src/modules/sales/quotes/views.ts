@@ -181,7 +181,7 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
   const today = businessDate(now)
   const version = await readCurrentVersion(db, quote)
   const lines = await readLineRecords(db, version.id)
-  const party = await quotePartyOf(db, quote.partyId, today, now)
+  const party = await quotePartyOf(db, quote.partyId, today, now, quote.companyId)
   // B-W2b-330 (SAL-189): held to the floor of the version's maker (their roles' lowest listed floor, else the company's).
   const rules = await withPersonFloor(db, quote, version, await quoteRulesFor(db, quote.companyId), now)
   const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, status: true, sizes: true } })).map((row) => [row.id, row]))
@@ -216,7 +216,7 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
     party: {
       status: party?.row.status ?? 'ARCHIVED',
       legalName: party?.row.legalName ?? 'The customer',
-      taxMode: party?.identity?.taxMode ?? null,
+      taxMode: party?.abroad ? 'EXTRA_EU' : (party?.identity?.taxMode ?? null),
       viesValid: party?.viesValid ?? false,
       viesMessage: party?.viesMessage ?? null,
     },

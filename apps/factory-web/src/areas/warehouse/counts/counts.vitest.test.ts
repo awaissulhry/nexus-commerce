@@ -23,10 +23,13 @@ import {
   countProblem,
   countsCan,
   differenceSelectable,
+  firstTabOf,
   heldPhrase,
   LIST_VIEWS,
   lineState,
   nextStep,
+  reasonsFor,
+  yesWrites,
   readCount,
   recordTabOf,
   sameQuantity,
@@ -120,6 +123,22 @@ describe('counts: abilities, the next step and why it is held', () => {
     expect(nextStep({ status: 'APPLIED', kind: 'YEAR_END', approvalRequired: true })).toBe('signOff')
     expect(nextStep({ status: 'APPLIED', kind: 'CYCLE', approvalRequired: false })).toBeNull()
     expect(nextStep({ status: 'SIGNED_OFF', kind: 'YEAR_END', approvalRequired: true })).toBeNull()
+  })
+
+  it('the second person says yes and writes it in one press, unless another person must write it', () => {
+    expect(yesWrites(SUBMITTED, canAs('owner'))).toBe(true)
+    expect(yesWrites(SUBMITTED, { apply: false })).toBe(false)
+    expect(yesWrites(OWN_VARIANCE, canAs('owner'))).toBe(false)
+    expect(yesWrites({ ...SUBMITTED, approvalRequired: false }, canAs('owner'))).toBe(false)
+    // Opened with no tab named, it shows what the yes is about.
+    expect([firstTabOf('SUBMITTED'), firstTabOf('APPROVED'), firstTabOf('COUNTING'), firstTabOf(undefined)]).toEqual(['differences', 'differences', 'lines', 'lines'])
+  })
+
+  it('"Not found" comes first where something is missing, last where there is more', () => {
+    const reasons = ['COUNT_ERROR', 'NOT_FOUND', 'FOUND'].map((code) => ({ code }))
+    expect(reasonsFor(reasons, ['-1']).map((reason) => reason.code)).toEqual(['NOT_FOUND', 'COUNT_ERROR', 'FOUND'])
+    expect(reasonsFor(reasons, ['-1', '2']).map((reason) => reason.code)).toEqual(['COUNT_ERROR', 'FOUND', 'NOT_FOUND'])
+    expect(reasonsFor(reasons, []).map((reason) => reason.code)).toEqual(['COUNT_ERROR', 'FOUND', 'NOT_FOUND'])
   })
 
   it('says why a step is held from the record’s figures and codes, never the API’s English', () => {

@@ -1,8 +1,9 @@
-import { Decimal } from 'decimal.js'
+import { isToMeasureOnly } from '../../product/styles/to-measure'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { CertificateStatus } from '../certificates/rules'
 import { isExpiredOn } from '../certificates/rules'
 import { baseGateWords, baseStanding } from '../certificates-depth/own-brand'
+import { comparable, measureOf, pointCodeOf } from './points'
 
 /**
  * The certificate gate (QHS-051, PRD-284, PRD-288; Reg. (EU) 2016/425 art. 8 and Annex III (l)(m), Annex V; EN 17092):
@@ -86,7 +87,10 @@ export interface SizeGateRequest extends GateBase {
   readonly size: string
 }
 
-/** A made-to-measure unit: the rider's measurements and the body measures of the style's sizes. */
+/**
+ * A made-to-measure unit: the rider's measurements and the body measures of the style's sizes; null: there is no record of measures to compare,
+ * only whether the certificate covers what is made to measure.
+ */
 export interface MadeToMeasureGateRequest extends GateBase {
   readonly madeToMeasure: {
     readonly measurements: Measurements
@@ -94,10 +98,27 @@ export interface MadeToMeasureGateRequest extends GateBase {
     readonly sizeMeasures: Readonly<Record<string, BodyMeasures | null>>
     /** The sizes that still say the usual measures of a man, which nobody of the maker looked at: nothing is covered from them. */
     readonly notLookedAt?: readonly string[]
-  }
+    /** Only what was measured is compared: a measure nobody took says nothing (a garment that is made already; its record is judged where it is taken). */
+    readonly onlyMeasured?: true
+  } | null
 }
 
 export type GateRequest = SizeGateRequest | MadeToMeasureGateRequest
+
+/** A garment as its work order makes it: in a size, or to one person's measures (its size then says only where the pattern starts). */
+export interface CertifiedGarment {
+  readonly colourwayId: string
+  readonly size: string
+  readonly madeToMeasure: boolean
+  /** The measures it was cut to beside those of the product's sizes, compared as far as they were taken; null or absent: nothing to compare. */
+  readonly measures?: MadeToMeasureGateRequest['madeToMeasure']
+}
+/**
+ * THE question of a garment to its certificate, from a request read for its style, so that a made-to-measure suit is never asked for the size its
+ * pattern starts from. The steps ask it through the API's one door (compliance/certificates/of-cell).
+ */
+export const garmentRequest = ({ style, date, covers }: GateRequest, garment: CertifiedGarment): GateRequest =>
+  garment.madeToMeasure ? { style, date, covers, colourwayId: garment.colourwayId, madeToMeasure: garment.measures ? { ...garment.measures, onlyMeasured: true } : null } : { style, date, covers, colourwayId: garment.colourwayId, size: garment.size }
 
 export const GATE_REASON_CODES = [
   'no_certificate',
@@ -145,47 +166,52 @@ export type GateResult =
   | { readonly allowed: false; readonly outcome: 'refused'; readonly route: GateRoute; readonly reasons: readonly GateReason[] }
 
 const DECIMAL = /^\d{1,6}(?:\.\d{1,4})?$/
-const sameUnit = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
 const isMadeToMeasure = (request: GateRequest): request is MadeToMeasureGateRequest => 'madeToMeasure' in request && request.madeToMeasure !== undefined
 
 /** The made-to-measure reasons of one coverage: the rider's measures against the covered sizes' body measures. */
 function measureReasons(cover: GateCover, coveredSizes: readonly string[], request: MadeToMeasureGateRequest): GateReason[] {
   const certificateId = cover.certificate.id
-  const { measurements, sizeMeasures } = request.madeToMeasure
-  const waiting = coveredSizes.filter((size) => (request.madeToMeasure.notLookedAt ?? []).includes(size))
+  if (request.madeToMeasure === null) return []
+  const { measurements, sizeMeasures, notLookedAt, onlyMeasured } = request.madeToMeasure
+  const waiting = coveredSizes.filter((size) => (notLookedAt ?? []).includes(size))
   if (waiting.length > 0) {
     return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Product set-up, under Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
   }
-  // The ranges per point, over the covered sizes that give body measures.
+  // The ranges per point, over the covered sizes that give body measures; a point is one place on the body, whatever it is called (./points).
   const ranges = new Map<string, { size: string; range: MeasureRange }[]>()
   for (const size of coveredSizes) {
-    for (const [point, range] of Object.entries(sizeMeasures[size] ?? {})) ranges.set(point, [...(ranges.get(point) ?? []), { size, range }])
+    for (const [name, range] of Object.entries(sizeMeasures[size] ?? {})) ranges.set(pointCodeOf(name), [...(ranges.get(pointCodeOf(name)) ?? []), { size, range }])
   }
   if (ranges.size === 0) {
+    if (onlyMeasured) return []
     return [{ code: 'body_measures_missing', certificateId, message: `The covered sizes (${coveredSizes.join(', ') || 'none'}) give no body measures, so the certified range of certificate ${cover.certificate.number} is not known.` }]
   }
+  const taken = Object.entries(measurements)
   const reasons: GateReason[] = []
   for (const point of [...ranges.keys()].sort()) {
-    const measured = Object.hasOwn(measurements, point) ? measurements[point] : undefined
-    if (!measured) {
+    // The same place may stand in the record under two names: each of them counts.
+    const measured = taken.filter(([name]) => pointCodeOf(name) === point)
+    if (measured.length === 0) {
+      if (onlyMeasured) continue
       reasons.push({ code: 'measurement_missing', certificateId, point, message: `The rider's ${point} is not measured; the certified range is checked on it.` })
       continue
     }
-    const usable = ranges.get(point)!.filter(({ range }) => DECIMAL.test(range.min) && DECIMAL.test(range.max) && sameUnit(range.unit, measured.unit))
-    if (!DECIMAL.test(measured.value) || usable.length === 0) {
-      reasons.push({ code: 'measurement_invalid', certificateId, point, message: `The rider's ${point} (${measured.value} ${measured.unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).` })
-      continue
-    }
-    const value = new Decimal(measured.value)
-    const inside = usable.some(({ range }) => value.gte(range.min) && value.lte(range.max))
-    if (!inside) {
-      const lowest = Decimal.min(...usable.map(({ range }) => new Decimal(range.min)))
-      const highest = Decimal.max(...usable.map(({ range }) => new Decimal(range.max)))
+    for (const [, { value: written, unit }] of measured) {
+      const usable = ranges.get(point)!.filter(({ range }) => DECIMAL.test(range.min) && DECIMAL.test(range.max) && comparable(range.unit, unit))
+      if (!DECIMAL.test(written) || usable.length === 0) {
+        // A garment on the floor: the words go to its screen and into a history that is never deleted, so a body has no number in them.
+        reasons.push({ code: 'measurement_invalid', certificateId, point, message: onlyMeasured ? `The person's ${point} cannot be compared with what the certificate covers.` : `The rider's ${point} (${written} ${unit}) cannot be compared with the sizes' ${point} ranges (${ranges.get(point)![0]!.range.unit}).` })
+        continue
+      }
+      const value = measureOf(written, unit)
+      if (usable.some(({ range }) => value.gte(measureOf(range.min, range.unit)) && value.lte(measureOf(range.max, range.unit)))) continue
+      const [lowest] = [...usable].sort((a, b) => measureOf(a.range.min, a.range.unit).comparedTo(measureOf(b.range.min, b.range.unit)))
+      const [highest] = [...usable].sort((a, b) => measureOf(b.range.max, b.range.unit).comparedTo(measureOf(a.range.max, a.range.unit)))
       reasons.push({
         code: 'measurement_outside',
         certificateId,
         point,
-        message: `The rider's ${point} of ${measured.value} ${measured.unit} is outside the body measures of the covered sizes (${usable.map(({ size, range }) => `${size}: ${range.min}–${range.max}`).join(', ')}; ${lowest.toString()}–${highest.toString()} ${measured.unit} overall).`,
+        message: onlyMeasured ? `The person's ${point} is outside what the certificate covers.` : `The rider's ${point} of ${written} ${unit} is outside the body measures of the covered sizes (${usable.map(({ size, range }) => `${size}: ${range.min}–${range.max}`).join(', ')}; ${lowest!.range.min}–${highest!.range.max} ${highest!.range.unit} overall).`,
       })
     }
   }
@@ -217,9 +243,12 @@ function coverReasons(cover: GateCover, request: GateRequest): GateReason[] {
   if (isMadeToMeasure(request)) {
     if (!cover.allowsMadeToMeasure) {
       reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
-    } else {
+    } else if (!isToMeasureOnly(request.style)) {
       reasons.push(...measureReasons(cover, coveredSizes, request))
     }
+  } else if (isToMeasureOnly(request.style)) {
+    // It has no size to be covered in: the certificate says itself whether it covers what is made to measure.
+    if (!cover.allowsMadeToMeasure) reasons.push({ code: 'made_to_measure_not_allowed', certificateId, message: `${named} does not cover made-to-measure units of style ${request.style.code}.` })
   } else if (!coveredSizes.includes(request.size)) {
     reasons.push({ code: 'size_not_covered', certificateId, message: `${named} does not cover size ${request.size} of style ${request.style.code} (it covers ${coveredSizes.join(', ') || 'no size'}).` })
   }
@@ -240,7 +269,7 @@ export function certificateGate(request: GateRequest): GateResult {
   }
 
   const reasons: GateReason[] = []
-  if (route === 'MADE_TO_MEASURE' && !style.mtmAllowed) {
+  if (isMadeToMeasure(request) && request.madeToMeasure !== null && !style.mtmAllowed) {
     reasons.push({ code: 'style_not_made_to_measure', message: `Style ${style.code} is not made to measure.` })
   }
   if (request.covers.length === 0) {

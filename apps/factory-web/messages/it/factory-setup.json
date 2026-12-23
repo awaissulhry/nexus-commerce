@@ -143,6 +143,7 @@
     "mail": {
       "none": "Così le e-mail arrivano da te",
       "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
+      "mailbox": "{address}: ora non parte nessuna e-mail da qui",
       "done": "{domain}"
     },
     "baskets": {

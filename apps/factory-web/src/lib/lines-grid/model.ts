@@ -158,6 +158,8 @@ export interface GridListEdit<R> {
   readonly options: (line: R | null, cells?: RowCells) => readonly GridListOption[]
   /** Its choices are still to be read (a product's colours): a typed or pasted word waits for this before it meets them; null: they are there. */
   readonly ready?: (line: R | null, cells: RowCells) => Promise<unknown> | null
+  /** Its choices are being read from the server now: the list says so, and fills itself when they come. */
+  readonly loading?: () => boolean
   /** "Other": the person's own words become the cell's value. */
   readonly words?: boolean
   /** "New…": a small window of the host (a new product, a new address); what it made comes back as the cell's input (null: none). */
@@ -193,7 +195,7 @@ export interface KeepPrice {
 }
 export type GridEdit<R> =
   | { readonly kind: 'text' }
-  | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean; /** The tick beside this line's number; null: none here, it is typed in its cell. */ readonly keep?: (line: R | null) => KeepPrice | null }
+  | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean; /** The short way: the number that is meant when nobody typed one (one suit for one person); null: it is asked. */ readonly first?: (line: R | null, cells: RowCells) => number | null; /** The tick beside this line's number; null: none here, it is typed in its cell. */ readonly keep?: (line: R | null) => KeepPrice | null }
   | GridListEdit<R>
 
 /** What a host cell renderer gets: the row, the column and the grid's words. */
@@ -207,6 +209,8 @@ export interface GridCellProps<R> {
  * its `text`, and reads a pasted word with `fromText` (a list column matches a word to a choice; no match → Other words).
  */
 export interface LinesGridColumn<R> {
+  /** The short way on a phone: whether this row asks for it at once; else it stands under "More of this line". Absent: at once. */
+  readonly quickWhen?: (line: R | null) => boolean
   /** The column's id (AG's colId; layout, paste and writes key on it). */
   readonly colId: string
   readonly band: GridBand

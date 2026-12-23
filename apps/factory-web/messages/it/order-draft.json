@@ -402,7 +402,6 @@
     "sendFirst": "Scrivete prima un oggetto. Basta una parola.",
     "openOrder": "Aprite l’ordine",
     "another": "Scrivete un altro ordine",
-    "deleteAsk": "Eliminate questa bozza? Non è stata inviata: la fabbrica non ci lavora.",
     "deleteGo": "Eliminate",
     "deleteOther": "Eliminate «{title}»? Non è stata inviata.",
     "deleteThis": "Eliminate la bozza «{title}»",
@@ -446,7 +445,6 @@
     "forCustomer": "Per il vostro cliente",
     "forCustomerAria": "Per quale dei vostri clienti",
     "forCustomerRead": "Lo cambia solo un collega che gestisce i vostri clienti.",
-    "onlyRest": "Serve solo un oggetto. Nient’altro è obbligatorio.",
     "holdLine": "Riga {seq}: {words}",
     "holdMore": "+{count}",
     "holdShow": "Mostratemi",
@@ -454,7 +452,13 @@
     "deleteDraft": "Eliminate la bozza",
     "savedTag": "Salvato",
     "makeSmall": "Riducete",
-    "addLines": "Aggiungete righe"
+    "addLines": "Aggiungete righe",
+    "deleted": "La bozza è eliminata.",
+    "broughtBack": "La bozza è di nuovo qui.",
+    "subjectFrom": "Dal primo prodotto. Scrivete un altro nome, se volete.",
+    "topMore": "Giorno, riferimento, messaggio, file (se volete)",
+    "topLess": "Chiudi giorno, riferimento, messaggio, file",
+    "readyToSend": "Pronto da inviare. Potete riprenderlo finché la fabbrica non conferma."
   },
   "review": {
     "title": "Controllate e inviate alla fabbrica",
@@ -489,8 +493,8 @@
     "ctrlEnter": "Ctrl + Invio invia"
   },
   "remake": {
-    "card": "Rifacimento di {order}",
-    "cardSubject": "Rifacimento di {order} · {subject}",
+    "card": "Come {order}",
+    "cardSubject": "Come {order} · {subject}",
     "linked": "È collegato. Si usano le vostre righe qui sotto.",
     "from": "I prodotti, le taglie e il mockup vengono da quell'ordine.",
     "done": "Rifacimento del vostro ordine {n}: ora le sue righe sono su questo ordine.",

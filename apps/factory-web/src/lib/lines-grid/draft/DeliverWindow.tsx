@@ -3,6 +3,7 @@
 import { useId, useMemo, useState, type ReactElement } from 'react'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { Field } from '@nexus/ui/components'
+import { WithMessages } from '../../../record-panels/i18n'
 import { Modal } from '../../i18n/ds-parts'
 import { useLocale, useT } from '../../i18n/provider'
 import { countryOptions } from '../../countries'
@@ -24,7 +25,29 @@ export const lineAddressOf = (typed: Typed): LineShipTo => ({ ...(typed.name.tri
  * Session 2 PR 2 (N8; design 5 "Deliver this line to…") — New address… in the Deliver-to list: an address for this ONE line. It is never
  * added to the customer's address book; the factory packs the line apart.
  */
-export function DeliverWindow({ start, onCancel, onUse }: { readonly start: string; readonly onCancel: () => void; readonly onUse: (address: LineShipTo) => void }): ReactElement {
+/** Another window than one line's: its title, what it is for, and its button. */
+export interface DeliverFor {
+  readonly title: string
+  readonly only: string
+  readonly use: string
+}
+interface DeliverWindowProps {
+  readonly start: string
+  readonly purpose?: DeliverFor
+  readonly onCancel: () => void
+  readonly onUse: (address: LineShipTo) => void
+}
+
+/** It brings its own words: a page without a lines grid opens it too. */
+export function DeliverWindow(props: DeliverWindowProps): ReactElement {
+  return (
+    <WithMessages namespaces={[LINES_GRID_NS]}>
+      <Deliver {...props} />
+    </WithMessages>
+  )
+}
+
+function Deliver({ start, purpose, onCancel, onUse }: DeliverWindowProps): ReactElement {
   const t = useT(LINES_GRID_NS)
   const locale = useLocale()
   const countries = useMemo(() => countryOptions(locale), [locale])
@@ -45,7 +68,7 @@ export function DeliverWindow({ start, onCancel, onUse }: { readonly start: stri
     <Modal
       open
       onClose={onCancel}
-      title={t('deliver.title')}
+      title={purpose?.title ?? t('deliver.title')}
       size="sm"
       footer={
         <>
@@ -53,7 +76,7 @@ export function DeliverWindow({ start, onCancel, onUse }: { readonly start: stri
             {t('deliver.cancel')}
           </Button>
           <Button variant="primary" onClick={use}>
-            {t('deliver.use')}
+            {purpose?.use ?? t('deliver.use')}
           </Button>
         </>
       }
@@ -80,7 +103,7 @@ export function DeliverWindow({ start, onCancel, onUse }: { readonly start: stri
             </Select>
           </Field>
         </div>
-        <p className="fw-lg-quiet">{t('deliver.only')}</p>
+        <p className="fw-lg-quiet">{purpose?.only ?? t('deliver.only')}</p>
         <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
     </Modal>

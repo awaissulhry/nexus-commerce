@@ -63,7 +63,7 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
     expect(plan.counts).toEqual({ lines: 3, asAsked: 0, laterDate: 2, earlierDate: 0, otherQuantity: 2, split: 1, cannotDeliver: 0 })
     expect(plan.summary).toBe('2 later dates · 2 other quantities · 1 split')
     expect(lineAnswerText(plan.lines[0]!)).toBe('Line 10: in two deliveries, 500.5 ft² by 2026-11-18 and 700 ft² by 2026-11-27 (asked 1200 ft² by 2026-11-20). Reason: Two dye lots')
-    expect(lineAnswerText(plan.lines[2]!)).toBe('Line 30: 12 PCS by 2026-12-01 (asked 24 PCS by 2026-12-01). Reason: Only 12 in stock')
+    expect(lineAnswerText(plan.lines[2]!)).toBe('Line 30: 12 pcs by 2026-12-01 (asked 24 pcs by 2026-12-01). Reason: Only 12 in stock')
   })
 
   it('one line it cannot deliver among others is a proposal too; every line it cannot deliver is a decline with the reasons', () => {
@@ -77,8 +77,8 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
       [
         'Cannot deliver any line of the order.',
         'Line 10: cannot deliver (asked 1200 ft² by 2026-11-20). Reason: Plant closed',
-        'Line 20: cannot deliver (asked 5 HIDE by 2026-11-25). Reason: Plant closed',
-        'Line 30: cannot deliver (asked 24 PCS by 2026-12-01). Reason: Plant closed',
+        'Line 20: cannot deliver (asked 5 hides by 2026-11-25). Reason: Plant closed',
+        'Line 30: cannot deliver (asked 24 pcs by 2026-12-01). Reason: Plant closed',
         'Note: Sorry',
       ].join('\n'),
     )

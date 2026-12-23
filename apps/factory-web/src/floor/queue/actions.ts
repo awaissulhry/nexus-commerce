@@ -115,6 +115,9 @@ export const WHAT_KEY = {
   // owb-fl-lm4 (S5 LM round): the team leader's Team card — People missing today, Ask the office for help.
   'production.team.missing': 'teamMissing',
   'production.team.ask': 'teamAsk',
+  // The team leader's share-out: baskets to several people in one press.
+  'production.dispatch.give': 'shareOut',
+  'andon.handover.seen': 'handoverSeen',
 } as const
 
 export type WhatKey = (typeof WHAT_KEY)[keyof typeof WHAT_KEY]

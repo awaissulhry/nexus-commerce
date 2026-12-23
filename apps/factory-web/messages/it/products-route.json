@@ -26,7 +26,7 @@
     "lineOthers_one": "{count} altro percorso per un modello o un cliente.",
     "lineOthers_other": "{count} altri percorsi per un modello o un cliente.",
     "lineEmpty": "Il percorso del prodotto non ha ancora passaggi.",
-    "lock": "La revisione {revision} è rilasciata: è congelata. Avvia la revisione successiva per cambiarla.",
+    "lock": "La versione {revision} è rilasciata: è congelata. Avvia la versione successiva per cambiarla.",
     "answerProduct": "Il percorso del prodotto.",
     "answerProductFor": "Ogni ordine lo usa, se non è scelto un altro percorso.",
     "answerModel": "un modello: le vendite lo scelgono sulla riga d’ordine.",
@@ -60,14 +60,14 @@
     "new": "Nuovo percorso…",
     "takeOut": "Togli",
     "takeOutOf": "Togli il percorso {name}",
-    "startRevision": "Avvia la revisione {revision}…"
+    "startRevision": "Avvia la versione {revision}…"
   },
   "held": {
     "noRight": "Solo il responsabile di produzione cambia un percorso.",
     "archived": "Questo prodotto è archiviato: il suo percorso resta com'è.",
-    "noRevision": "Questo prodotto non ha ancora una revisione.",
-    "draftOpen": "La revisione {revision} è rilasciata e la revisione {draft} è la bozza: apri la revisione {draft} per cambiare il percorso.",
-    "released": "La revisione {revision} è rilasciata. Avvia la revisione {next} per cambiare il percorso.",
+    "noRevision": "Questo prodotto non ha ancora una versione.",
+    "draftOpen": "La versione {revision} è rilasciata e la versione {draft} è la bozza: apri la versione {draft} per cambiare il percorso.",
+    "released": "La versione {revision} è rilasciata. Avvia la versione {next} per cambiare il percorso.",
     "busy": "In corso…",
     "departmentsReading": "Lettura dei reparti…",
     "departmentsFailed": "Non è stato possibile leggere i reparti: riprova."
@@ -98,7 +98,7 @@
     "summary_other": "Altro: il dettaglio di {count} passaggi (punti di scansione, in parallelo, laboratori esterni, tempi, controlli, impostazioni macchina)",
     "stepsTitle_one": "{count} passaggio nel dettaglio",
     "stepsTitle_other": "{count} passaggi nel dettaglio",
-    "stepsIntro": "Revisione {revision}: cosa serve a ogni passaggio in reparto.",
+    "stepsIntro": "Versione {revision}: cosa serve a ogni passaggio in reparto.",
     "minutesInBuilder": "I passaggi, il loro ordine, i reparti e i minuti si cambiano nel costruttore del percorso (\"Modifica questo percorso…\")."
   },
   "common": {
@@ -162,7 +162,9 @@
     },
     "note": {
       "NO_QUALITY": "Questo percorso non ha un controllo qualità. Puoi salvarlo.",
-      "twice": "{name} c'è due volte di fila. Puoi salvarlo."
+      "twice": "{name} c'è due volte di fila. Puoi salvarlo.",
+      "noMinutes_one": "{count} passo non ha minuti. Puoi salvare: il piano non conta tempo per lui.",
+      "noMinutes_other": "{count} passi non hanno minuti. Puoi salvare: il piano non conta tempo per loro."
     },
     "copy": {
       "label": "Parti da una copia, poi cambiala",
@@ -214,10 +216,10 @@
     "NAME_TAKEN": "Questo nome è già usato da un altro reparto.",
     "FLOOR_FIXED": "Questo reparto ha schermate in produzione: il nome resta e non si può chiudere.",
     "PRINTED": "Le schede dei cesti di questo ordine sono stampate: il percorso di una riga ora è fisso.",
-    "NOT_DRAFT": "Questa revisione non è più una bozza: i suoi percorsi sono congelati.",
+    "NOT_DRAFT": "Questa versione non è più una bozza: i suoi percorsi sono congelati.",
     "CLOSED": "Questo reparto è chiuso: riaprilo prima di cambiarne il nome.",
     "CODE_TAKEN": "Il codice operazione di questo reparto è già usato da un’altra operazione della libreria: dai prima un altro codice a quella.",
-    "NAME_TAKEN_ROUTE": "Un altro percorso di questa revisione ha questo nome: dagliene un altro.",
+    "NAME_TAKEN_ROUTE": "Un altro percorso di questa versione ha questo nome: dagliene un altro.",
     "NAME_TAKEN_TEMPLATE": "Un percorso pronto con questo nome è già aperto: dagliene un altro.",
     "ONLY_PRODUCTION_MANAGER": "Solo il responsabile di produzione cambia il percorso di una riga.",
     "NOT_A_MODEL": "Questo non è un percorso modello di questo prodotto per questo cliente.",

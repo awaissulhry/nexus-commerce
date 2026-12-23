@@ -27,7 +27,9 @@ export function certificateCoverageResult(result: GateResult, day: BusinessDate)
   if (result.outcome === 'refused') {
     return missing(
       result.reasons.map((reason) => reason.message).join(' '),
-      'register or renew the certificate and cover this colourway and size (Compliance › Certificates).',
+      result.reasons.some((reason) => reason.code === 'made_to_measure_not_allowed')
+        ? 'ask the notified body to cover what is made to measure, then say so on the certificate (Compliance › Certificates).'
+        : 'register or renew the certificate and cover this colourway and size (Compliance › Certificates).',
       { code: 'certificate.missing', reasons: result.reasons.map((reason) => reason.code) },
     )
   }

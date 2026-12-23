@@ -173,7 +173,7 @@
     "count_one": "{count} design",
     "count_other": "{count} designs",
     "says_one": "{customer} gets this design and says yes, or asks a change.",
-    "says_other": "{customer} gets these {count} designs in one question and says yes, or asks a change.",
+    "says_other": "{customer} gets these {count} designs in one question: one yes, or one change they ask, is for all of them.",
     "send": "Send to {customer}",
     "sendInstead": "Send in its place",
     "replaces": "{customer} did not answer the last design yet. This one takes its place.",
@@ -185,7 +185,10 @@
     "reading": "The design is read…",
     "none": "There is no picture of the design yet.",
     "failed": "The design could not be read. Close this and try again.",
-    "link": "No e-mail went. Pass this link on to {customer}."
+    "link": "No e-mail went. Pass this link on to {customer}.",
+    "again": "They said yes to a design of this order on {day}. This question asks about all of them again.",
+    "leftOut_one": "{count} more design does not go: one question holds {max}.",
+    "leftOut_other": "{count} more designs do not go: one question holds {max}."
   },
   "people": {
     "title": "Factory people for {customer}",

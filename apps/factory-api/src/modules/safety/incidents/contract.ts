@@ -164,7 +164,7 @@ export const recordContract = defineContract({
         status: z.enum(INCIDENT_STATUSES),
         reportedVia: z.enum(REPORTED_VIA),
         /** ANONYMOUS (no name stored), WORKER (named only where the site records workers: `hidden` otherwise), USER, SYSTEM (a machine lock). */
-        reporter: output({ kind: z.enum(['ANONYMOUS', 'WORKER', 'USER', 'SYSTEM']), name: z.string().nullable(), hidden: z.boolean(), device: output({ id: id(), name: z.string() }).nullable() }),
+        reporter: output({ kind: z.enum(['ANONYMOUS', 'WORKER', 'USER', 'SYSTEM']), name: z.string().nullable(), hidden: z.boolean(), /** Sent from somebody's own phone: its name is the person's, so it is not said. */ ownPhone: z.boolean(), device: output({ id: id(), name: z.string() }).nullable() }),
         seen: byOut.nullable(),
         closed: byOut.nullable(),
         cancelled: byOut.extend({ reason: z.string().nullable() }).nullable(),
@@ -193,7 +193,8 @@ const injury = {
   firstAidGiven: z.boolean().optional(),
   sentToHospital: z.boolean().optional(),
 }
-const personIn = input({ ...injury, employeeId: id().optional(), outsideName: words(INCIDENT_LIMITS.outsideName).optional() })
+/** `colleague` with an outsideName: one of the factory without a staff record here (or not named yet); without it: from outside. */
+const personIn = input({ ...injury, employeeId: id().optional(), outsideName: words(INCIDENT_LIMITS.outsideName).optional(), colleague: z.boolean().optional() })
 
 const reportOut = output({ incident: output({ id: id(), number: z.string(), kind: z.enum(INCIDENT_KINDS), status: z.literal('OPEN'), anonymous: z.boolean(), version: z.number().int() }), replayed: z.boolean() })
 
@@ -273,7 +274,7 @@ export const floorReportBody = input({
   place: words(INCIDENT_LIMITS.place).optional(),
   immediateAction: words(INCIDENT_LIMITS.immediateAction).optional(),
   anonymous: z.boolean().optional(),
-  people: z.array(input({ ...injury, who: z.enum(['ME', 'WORKER', 'OUTSIDE']), workerId: id().optional(), outsideName: words(INCIDENT_LIMITS.outsideName).optional() })).max(INCIDENT_LIMITS.people).optional(),
+  people: z.array(input({ ...injury, who: z.enum(['ME', 'WORKER', 'COLLEAGUE', 'OUTSIDE']), workerId: id().optional(), outsideName: words(INCIDENT_LIMITS.outsideName).optional() })).max(INCIDENT_LIMITS.people).optional(),
 })
 
 export const floorReportContract = defineContract({ body: floorReportBody, response: { 200: reportOut, 201: reportOut } })
@@ -284,6 +285,8 @@ export const floorStartContract = defineContract({
       emergency: output({ number: z.string(), firstAiders: z.array(output({ name: z.string(), shift: z.string().nullable() })) }),
       here: output({ station: ref, machines: z.array(output({ id: id(), assetNumber: z.string() })) }).nullable(),
       areas: z.array(ref),
+      /** The people of the site, to say who of them was hurt or there; empty where the site keeps no names. */
+      colleagues: z.array(output({ id: id(), name: z.string() })),
       anonymousKinds: z.array(z.enum(INCIDENT_KINDS)),
     }),
   },
@@ -342,6 +345,8 @@ const personOut = output({
   involvement: z.enum(INVOLVEMENTS),
   employee: output({ id: id(), name: z.string() }).nullable(),
   outsideName: z.string().nullable(),
+  /** Somebody of the factory, named by hand or not named yet; false with an outsideName: from outside. */
+  colleague: z.boolean(),
   bodyParts: z.array(z.enum(BODY_PARTS)),
   bodySide: z.enum(BODY_SIDES).nullable(),
   nature: z.enum(INJURY_NATURES).nullable(),
@@ -366,7 +371,7 @@ export const openCallContract = defineContract({
         output({
           id: id(),
           calledAt: instant(),
-          /** null: nobody was signed in on the tablet. */
+          /** null: nobody was signed in, or the site does not keep who. */
           caller: z.string().nullable(),
           words: z.string().nullable(),
           answer: z.string().nullable(),

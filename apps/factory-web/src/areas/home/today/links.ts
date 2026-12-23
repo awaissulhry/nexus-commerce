@@ -21,10 +21,10 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   // A broken machine opens the repairs: the next press stands on its row there.
   // Who left and can still sign in: their row, with the button that closes it.
   if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
-  // The report to INAIL is written down on its own tab of the accident.
+  // The report to INAIL is written down on its own tab of the accident, with its window open.
   // Nobody is written as hurt: the window that asks who it was.
   if (item.kind === 'INAIL_DEADLINE' && item.state === 'NOBODY') return { ...item, href: `${prefix}/plant/incidents/${encodeURIComponent(item.record.id)}?who=1`, reviewHref: null }
-  if (item.kind === 'INAIL_DEADLINE') return { ...item, href: `${prefix}/plant/incidents/${encodeURIComponent(item.record.id)}?tab=authority`, reviewHref: null }
+  if (item.kind === 'INAIL_DEADLINE') return { ...item, href: `${prefix}/plant/incidents/${encodeURIComponent(item.record.id)}?tab=authority&file=1`, reviewHref: null }
   if (item.kind === 'HURT_REPORT') return { ...item, href: `${prefix}/plant/incidents`, reviewHref: null }
   if (item.kind === 'MACHINE_BROKEN') return { ...item, href: `${prefix}/plant/requests`, reviewHref: null }
   // An answer that waits for a second person opens the problem where the yes is one press.

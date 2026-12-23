@@ -6,8 +6,8 @@
   },
   "asOf": "From this tablet, as of {time}",
   "offline": {
-    "line": "No network: a unit you scan is kept on this tablet and sent when the network is back.",
-    "bin": "No network: every unit is kept on this tablet and sent when the network is back. Bin done waits for the network."
+    "line": "No network: a unit you scan is kept on this device and sent when the network is back.",
+    "bin": "No network: every unit is kept on this device and sent when the network is back. Bin done waits for the network."
   },
   "what": {
     "title": "What to count",
@@ -83,8 +83,8 @@
     "title": "In this bin",
     "empty": "Nothing was here at the start of the count: scan what you find.",
     "keptOnly": "This tablet has not read this bin's lines: every unit you scan is matched by the office.",
-    "keptUnknown_one": "{count} unit kept on this tablet is matched by the office when it is sent.",
-    "keptUnknown_other": "{count} units kept on this tablet are matched by the office when they are sent.",
+    "keptUnknown_one": "{count} unit kept on this device is matched by the office when it is sent.",
+    "keptUnknown_other": "{count} units kept on this device are matched by the office when they are sent.",
     "added": "found here, not expected",
     "kept_one": "{count} on this tablet",
     "kept_other": "{count} on this tablet",
@@ -100,8 +100,8 @@
   "last": {
     "counted": "{code}: {quantity} counted",
     "added": "{code}: {quantity} counted, found here and not expected",
-    "kept": "{code} kept on this tablet",
-    "keptQuantity": "{code}: {quantity} kept on this tablet",
+    "kept": "{code} kept on this device",
+    "keptQuantity": "{code}: {quantity} kept on this device",
     "already": "Already counted: {code} is in this count once. Scan the next unit."
   },
   "done": {
@@ -136,7 +136,7 @@
   "finished": {
     "title": "Bin {place} finished",
     "body": "{counted} of {lines} lines of count {number} are counted.",
-    "keptBody": "Kept on this tablet: count {number} gets it when the network is back.",
+    "keptBody": "Kept on this device: count {number} gets it when the network is back.",
     "recounts_one": "Another person recounts line {lines}: the difference is over the recount rule.",
     "recounts_other": "Another person recounts lines {lines}: the differences are over the recount rule.",
     "approval": "The office checks the count's differences and approves them before any stock changes."

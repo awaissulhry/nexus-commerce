@@ -156,6 +156,7 @@ export const machinesImportAdapter = Object.freeze({
   importer: machinesImporter,
   permission: PLANT_MACHINES_MANAGE,
   viewPermission: PLANT_VIEW,
+  namesNoCustomer: true,
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PLANT_MACHINES_MANAGE, null)) {

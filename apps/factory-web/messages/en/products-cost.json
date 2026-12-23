@@ -13,7 +13,7 @@
     "under_other": "**{count} of {total} agreed prices** are under the target of {target} %.",
     "allKeep_one": "The agreed price keeps the target of {target} %.",
     "allKeep_other": "All {count} agreed prices keep the target of {target} %.",
-    "frozen": "Revision {revision} is released: its material list and its route are frozen. A price, a rate and the other costs can change at any time.",
+    "frozen": "Version {revision} is released: its material list and its route are frozen. A price, a rate and the other costs can change at any time.",
     "keptIn": "**Standard cost {amount}** for one piece in {leather} · version {version}.",
     "roughAmount": "**Standard cost {amount}** for one piece · the rough standard of its kind.",
     "roughAmountIn": "**Standard cost {amount}** for one piece in {leather} · the rough standard of its kind.",

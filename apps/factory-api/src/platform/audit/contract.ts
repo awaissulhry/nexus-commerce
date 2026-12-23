@@ -27,7 +27,8 @@ export const auditEntry = output({
   partyId: id().nullable(),
   action: z.string(),
   recordType: z.string(),
-  recordId: id(),
+  /** null: another record of a press about a hurt person, for a reader who does not read whose health it is. */
+  recordId: id().nullable(),
   before: grainedJson(),
   after: grainedJson(),
   reason: z.string().nullable(),

@@ -29,7 +29,7 @@ import { tabOf } from '../model'
 import { listSources } from '../../../purchasing/suppliers/sources/api'
 import { sourcesCan, type SourcesRead, type SupplierPricesModel } from '../../../purchasing/suppliers/sources/model'
 import { readProblem as sourcesProblem } from '../../../_shared/buying/model'
-import type { MaterialDialog, MaterialLoad, MaterialRecordViewModel } from './record-model'
+import { newerThan, type MaterialDialog, type MaterialLoad, type MaterialRecordViewModel } from './record-model'
 import { useGrades } from './grades/use-grades'
 import { useMaterialDepth } from '../approval/use-material-depth'
 import { useT } from '../../../../lib/i18n/provider'
@@ -75,6 +75,8 @@ function Container({ materialId }: { materialId: string }) {
   const [sources, setSources] = useState<SourcesRead>({ status: 'loading' })
   const writing = useRef(false)
   const current = material.status === 'ready' ? material.value : null
+  const currentRef = useRef(current)
+  currentRef.current = current
 
   const load = useCallback(async () => {
     try {
@@ -162,7 +164,10 @@ function Container({ materialId }: { materialId: string }) {
       if (change.type.startsWith('supplier_item.') && change.fields.itemId === materialId && tabRef.current === 'suppliers') loadSourcesRef.current()
       if (!change.type.startsWith('material.') || writing.current) return
       const subject = change.fields.itemId
-      if (subject === materialId) setChanged({ at: new Date().toISOString() })
+      if (subject !== materialId) return
+      // The news of its own making, or of a press that is read already, says nothing: only a newer one is "changed by someone else".
+      const at = new Date().toISOString()
+      getMaterial(api, materialId).then((now) => (newerThan(now, currentRef.current) ? setChanged({ at }) : undefined), () => undefined)
     },
   })
 

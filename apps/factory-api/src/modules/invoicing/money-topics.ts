@@ -32,10 +32,10 @@ export async function moneyTopics(caller: CommandCaller, query: { readonly compa
   const may = (permission: Permission): boolean => can(actor, permission, { companyId: query.companyId })
   if (!isUuid(query.companyId) || !may(INVOICES_VIEW)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (db) => {
-    const company = await db.company.findUnique({ where: { id: query.companyId }, select: { id: true, currency: true, country: true, address: true, iban: true, bankName: true } })
+    const company = await db.company.findUnique({ where: { id: query.companyId }, select: { id: true, currency: true, country: true, address: true, iban: true, bankAccountNumber: true, bankName: true } })
     if (!company) throw new NotFoundError('Company not found.')
     const ofCompany = { OR: [{ companyId: company.id }, { companyId: null }] }
-    const bank = may(COMPANY_BANK_VIEW) ? { set: company.iban !== null, bankName: company.bankName } : null
+    const bank = may(COMPANY_BANK_VIEW) ? { set: company.iban !== null || company.bankAccountNumber !== null, bankName: company.bankName } : null
     const terms = may(PAYMENT_TERMS_VIEW) ? { active: await db.paymentTerms.count({ where: { ...ofCompany, status: 'ACTIVE' } }) } : null
 
     let reminders = null

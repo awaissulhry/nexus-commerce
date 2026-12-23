@@ -6,8 +6,8 @@
   },
   "asOf": "Da questo tablet, alle {time}",
   "offline": {
-    "line": "Nessuna rete: ogni unità che scansioni resta su questo tablet e parte quando torna la rete.",
-    "bin": "Nessuna rete: ogni unità resta su questo tablet e parte quando torna la rete. Ubicazione finita aspetta la rete."
+    "line": "Nessuna rete: ogni unità che scansioni resta su questo dispositivo e parte quando torna la rete.",
+    "bin": "Nessuna rete: ogni unità resta su questo dispositivo e parte quando torna la rete. Ubicazione finita aspetta la rete."
   },
   "what": {
     "title": "Cosa contare",
@@ -83,8 +83,8 @@
     "title": "In questa ubicazione",
     "empty": "All'inizio della conta qui non c'era niente: scansiona quello che trovi.",
     "keptOnly": "Questo tablet non ha letto le righe di questa ubicazione: ogni unità scansionata la abbina l'ufficio.",
-    "keptUnknown_one": "{count} unità tenuta su questo tablet la abbina l'ufficio quando parte.",
-    "keptUnknown_other": "{count} unità tenute su questo tablet le abbina l'ufficio quando partono.",
+    "keptUnknown_one": "{count} unità tenuta su questo dispositivo la abbina l'ufficio quando parte.",
+    "keptUnknown_other": "{count} unità tenute su questo dispositivo le abbina l'ufficio quando partono.",
     "added": "trovata qui, non attesa",
     "kept_one": "{count} su questo tablet",
     "kept_other": "{count} su questo tablet",
@@ -100,8 +100,8 @@
   "last": {
     "counted": "{code}: {quantity} contati",
     "added": "{code}: {quantity} contati, trovati qui e non attesi",
-    "kept": "{code} tenuto su questo tablet",
-    "keptQuantity": "{code}: {quantity} tenuti su questo tablet",
+    "kept": "{code} tenuto su questo dispositivo",
+    "keptQuantity": "{code}: {quantity} tenuti su questo dispositivo",
     "already": "Già contato: {code} è in questa conta una volta. Scansiona l'unità seguente."
   },
   "done": {
@@ -136,7 +136,7 @@
   "finished": {
     "title": "Ubicazione {place} chiusa",
     "body": "{counted} di {lines} righe della conta {number} sono contate.",
-    "keptBody": "Tenuta su questo tablet: la conta {number} la riceve quando torna la rete.",
+    "keptBody": "Tenuta su questo dispositivo: la conta {number} la riceve quando torna la rete.",
     "recounts_one": "Un'altra persona riconta la riga {lines}: la differenza supera la regola di riconta.",
     "recounts_other": "Un'altra persona riconta le righe {lines}: le differenze superano la regola di riconta.",
     "approval": "L'ufficio controlla le differenze della conta e le approva prima che la giacenza cambi."

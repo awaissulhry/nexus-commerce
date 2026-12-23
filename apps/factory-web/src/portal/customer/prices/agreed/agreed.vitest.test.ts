@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
+import { pricesBandOf } from '../band'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
-import { NS, cellChipsOf, stepWordsOf, toastOf } from '../../../../lib/agreed-grid/model'
-import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
+import { NS, cellChipsOf, offersOf, stepWordsOf, toastOf } from '../../../../lib/agreed-grid/model'
+import type { AgreedCell, AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import { PORTAL_READ, PORTAL_READ_ONLY, SEED_SHEET } from '../../../../lib/agreed-grid/fixtures'
-import { readPortalAgreed, runPortalAct } from './api'
-import { AGREED_EVENT, PRICES_PATH, portalDoorOf, portalMayOf, shownSheet } from './model'
+import { ApiError } from '../../../../lib/api/errors'
+import { readPortalAgreed, runPortalAct, yesKeys } from './api'
+import { AGREED_EVENT, asksIn, portalDoorOf, portalMayOf, shownSheet } from './model'
 
 /**
  * owr-s4-3 step 3.3 — the customer's Orders › Agreed prices: Bianca (Buyer: price grain + the answer right) says yes and asks; Fiona
@@ -124,15 +126,47 @@ describe('owr-s4-3 3.3 — each act through its portal route (server A Shape)', 
   })
 })
 
+describe('a new price: the old one beside it, the yes that waits, an ask taken back', () => {
+  const cell = (over: Partial<AgreedCell> = {}): AgreedCell => ({ stepId: 's', priceId: 'p', price: '420', state: 'OFFER', ask: null, version: 1, standing: '400', ...over })
+  it('a yes that waits is said on its cell and is asked for no more', () => {
+    expect(cellChipsOf(cell(), 'portal').map((chip) => chip.key)).toEqual(['cell.offer.portal'])
+    expect(cellChipsOf(cell({ yesWaits: true }), 'portal').map((chip) => chip.key)).toEqual(['cell.yesWaits'])
+    const row = { styleId: 'a', materialValueId: 'b', product: { code: '', name: '', picture: null }, material: null, cells: [cell(), cell({ stepId: 't', yesWaits: true })], linesUsing: 0 }
+    expect(offersOf([row]).map((pick) => pick.stepId)).toEqual(['s'])
+  })
+  it('no answer came: the same yes goes once more with the same key; a no of the server goes once', async () => {
+    const act = { kind: 'yes', cells: [{ ref: { styleId: 'a', materialValueId: 'b' }, stepId: 's', version: 1 }], scope: 'one' } as const
+    const keys: string[] = []
+    const answering = (first: unknown): ApiClient => ({ post: async (_path: string, options: { idempotencyKey: string }) => { keys.push(options.idempotencyKey); if (keys.length === 1) throw first; return { agreed: 1, undoSeconds: 6, sheet: SEED_SHEET } } }) as unknown as ApiClient
+    const keyOf = yesKeys()
+    expect(await runPortalAct(answering(new ApiError('unavailable', 0, 'network', 'No connection.')), 2027, act, undefined, keyOf)).toMatchObject({ count: 1, undoSeconds: 6 })
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    // Pressed again by hand it is still the same; another version of the price is another yes.
+    expect(keyOf({ year: 2027, cells: act.cells })).toBe(keys[0])
+    expect(keyOf({ year: 2027, cells: [{ ...act.cells[0], version: 2 }] })).not.toBe(keys[0])
+    keys.length = 0
+    await expect(runPortalAct(answering(new ApiError('conflict', 409, 'conflict', 'A yes waits already.')), 2027, act, undefined, keyOf)).rejects.toThrow('A yes waits already.')
+    expect(keys).toHaveLength(1)
+  })
+  it('what was just asked is what was not asked before', () => {
+    const sheet = (ids: readonly string[]) => ({ rows: [{ styleId: 'a', materialValueId: 'b', product: { code: '', name: '', picture: null }, material: null, linesUsing: 0, cells: ids.map((id) => cell({ ask: { id, wish: null, at: '' } })) }] })
+    expect([...asksIn(sheet(['1', '2']))]).toEqual(['1', '2'])
+  })
+  it('the words of the message and its Undo are in both languages', () => {
+    for (const words of [en, it_]) for (const key of ['said.yesOne', 'said.asked', 'said.undone', 'cell.yesWaitsTip', 'cell.askBack', 'toast.askBack']) expect(words(key), key).not.toBe(key)
+  })
+})
+
 describe('owr-s4-3 3.3 — the portal’s words (voi in Italian) and the page', () => {
-  it('the card says "Your agreed prices", the portal’s chips, the note and its ghost button "Prices" (A8)', () => {
+  it('the card says "Your agreed prices", the portal’s chips, the note; the other side is a tab', () => {
     expect(en('bar.yours')).toBe('Your agreed prices')
     // owr-gh-c-visual-p3 (V13-P11#4): one new price is said in the singular.
     expect(en('bar.yesAll', { count: 1 })).toBe('Yes to the new price')
     expect(en('bar.yesAll', { count: 3 })).toBe('Yes to all 3 new prices')
     expect(en('note.body.portal')).toBe('Your order takes the price of its quantity by itself. Ask for a price here: for a new product, for a bigger quantity, or a better price.')
-    expect(en('note.prices.portal')).toBe('Prices')
-    expect(PRICES_PATH).toBe('/prices')
+    const band = pricesBandOf(en, 'agreed', '/p/SEED', 2027)
+    expect([band.title, band.tabs?.items.map((item) => [item.label, item.href])]).toEqual(['Prices 2027', [['Agreed prices', '/p/SEED/agreed-prices'], ['On my orders', '/p/SEED/prices']]])
     expect(en('foot.lock.portal')).toBe('You ask; the factory answers. You say yes to a new price. You cannot change a factory price.')
     expect(it_('bar.yours')).toBe('I vostri prezzi concordati')
     expect(it_('shut.title.portal')).toBe('Non potete aprire i prezzi.')
@@ -206,7 +240,7 @@ describe('N33 F1 — the customer’s Agreed prices filter bar', () => {
     expect(open.indexOf('<ListFilterBar filter={bar} />')).toBeGreaterThan(-1)
     expect(open.indexOf('<ListFilterBar filter={bar} />')).toBeLessThan(open.indexOf('<AgreedNote'))
     expect(open).toContain('readPortalAgreed(api, undefined, abort.signal, f)')
-    expect(open).toContain('sheet: shownSheet(answer.sheet, f)')
+    expect(open).toContain('sheet: shownSheet(sheet, f)')
     expect(open).toContain('<NoRowsWithFilters filter={bar} />')
     expect(source).not.toMatch(/SavedViews|listKey=\{(?!null)/)
   })

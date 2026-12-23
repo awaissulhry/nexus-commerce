@@ -145,7 +145,7 @@ export async function changeFeeLinesFor(tx: CommandTx, context: RequestContext, 
     }
     if ('path' in vat) return { lines: [], left: [], problems: [vat] }
     lines.push({
-      core: { kind: 'CHARGE', description: `Spese per la modifica dell'ordine ${fee.orderNumber} (revisione ${fee.revision})`, itemCode: fee.key, quantity: '1.0000', uom: null, unitPrice: unitOf(fee.feeAmount, fee.currency), discountPct: null, vat },
+      core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Charge for the change of order ${fee.orderNumber} (revision ${fee.revision})` : `Spese per la modifica dell'ordine ${fee.orderNumber} (revisione ${fee.revision})`, itemCode: fee.key, quantity: '1.0000', uom: null, unitPrice: unitOf(fee.feeAmount, fee.currency), discountPct: null, vat },
       salesOrderLineId: null,
       size: null,
       ddtId: null,
@@ -213,7 +213,7 @@ export async function invoiceOrderFees(caller: CommandCaller, orderId: string, i
   const { result } = await command(caller, { name: 'invoices.fromOrderFees', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx } = tools
     await passChecks(tools, cancelled, body.override)
-    const profile = (await partyFacts(tx, order!.partyId, businessDate(tools.now), tools.now))?.profile ?? null
+    const profile = (await partyFacts(tx, order!.partyId, businessDate(tools.now), tools.now, order!.companyId))?.profile ?? null
     const fees = await feeLinesFor(tx, tools.context, [order!.id], vatFor(profile))
     if (fees.problems.length > 0) throw new ConflictError(words(fees.problems, "The order's fees cannot be invoiced now."))
     const vat = chargeVat(fees.lines.map((line) => line.core.vat), decidedVat(profile, 'GOODS', 'party/taxIdentity'))
@@ -281,7 +281,7 @@ export async function invoiceSampleRound(caller: CommandCaller, body: { sampleRo
     await lockKeys(tx, tools.context, SAMPLE_CHARGE_LOCK, [`${found.companyId}|${found.number}`])
     const holder = (await chargesBilledOf(tx, found.companyId, 'SAMPLES', [found.number]))[0]
     if (holder) throw new ConflictError(`The charge of sample round ${found.number} is on ${holder.draft ? 'a draft invoice' : `invoice ${holder.number}`} already: it is invoiced once.`)
-    const profile = (await partyFacts(tx, found.partyId!, businessDate(tools.now), tools.now))?.profile ?? null
+    const profile = (await partyFacts(tx, found.partyId!, businessDate(tools.now), tools.now, found.companyId))?.profile ?? null
     const vat = decidedVat(profile, 'GOODS', 'party/taxIdentity')
     if ('path' in vat) throw new ConflictError(vat.message)
     const id = newId()
@@ -304,7 +304,7 @@ export async function invoiceSampleRound(caller: CommandCaller, body: { sampleRo
       },
       [
         {
-          core: { kind: 'CHARGE', description: `Campionatura ${found.number}: ${SAMPLE_KIND_IT[found.kind] ?? found.kind} n. ${found.roundNo}, modello ${found.style.code}`.slice(0, 1000), itemCode: found.number, quantity: '1.0000', uom: null, unitPrice: unitOf(found.chargeAmountMinor!, found.chargeCurrency!), discountPct: null, vat },
+          core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Samples ${found.number}, round ${found.roundNo}, style ${found.style.code}`.slice(0, 1000) : `Campionatura ${found.number}: ${SAMPLE_KIND_IT[found.kind] ?? found.kind} n. ${found.roundNo}, modello ${found.style.code}`.slice(0, 1000), itemCode: found.number, quantity: '1.0000', uom: null, unitPrice: unitOf(found.chargeAmountMinor!, found.chargeCurrency!), discountPct: null, vat },
           salesOrderLineId: null,
           size: null,
           ddtId: null,

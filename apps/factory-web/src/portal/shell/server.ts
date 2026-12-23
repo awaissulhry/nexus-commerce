@@ -49,6 +49,7 @@ export type PortalLoad =
 export interface PortalTitleFacts {
   readonly locale: Locale
   readonly kinds: readonly PortalKind[]
+  readonly permissions: readonly string[]
 }
 
 /**
@@ -64,7 +65,7 @@ async function titleKeyOf(): Promise<string | null> {
   return session ? createHash('sha256').update(session).digest('base64url') : null
 }
 
-const titleFactsOf = (me: PortalMe): PortalTitleFacts => ({ locale: localeOfPerson(me.user.locale), kinds: kindsOf(me) })
+const titleFactsOf = (me: PortalMe): PortalTitleFacts => ({ locale: localeOfPerson(me.user.locale), kinds: kindsOf(me), permissions: me.permissions })
 
 /** The session, read in every real render of the frame and of a page that asks (once per request: React `cache`). */
 export const loadPortalSession = cache(async (): Promise<PortalLoad> => {

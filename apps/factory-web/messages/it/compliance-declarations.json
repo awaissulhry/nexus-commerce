@@ -142,7 +142,8 @@
     "DRAFT": "Bozza",
     "ISSUED": "Emessa",
     "SUPERSEDED": "Sostituita",
-    "WITHDRAWN": "Ritirata"
+    "WITHDRAWN": "Ritirata",
+    "NO_FILE": "Manca il firmato"
   },
   "origin": {
     "SIGNED": "Firmata (caricata)",
@@ -432,7 +433,8 @@
     "DATABASE": "Il database l'ha rifiutato: nel frattempo è cambiato qualcosa. Rileggi e riprova.",
     "LANGUAGE": "Non è un codice di lingua.",
     "REASON": "Scrivi il motivo.",
-    "OTHER": "Rifiutato dai dati: rileggi e riprova."
+    "OTHER": "Rifiutato dai dati: rileggi e riprova.",
+    "NO_FILE": "Il documento firmato è stato ritirato. Aggiungi prima quello giusto."
   },
   "problem": {
     "unavailable": "La fabbrica non ha potuto rispondere. Riprova.",

@@ -170,7 +170,7 @@ export const incidentSchema = z.object({
   severity: z.enum(INCIDENT_SEVERITIES).nullable(),
   status: z.enum(INCIDENT_STATUSES),
   reportedVia: z.enum(REPORTED_VIA),
-  reporter: z.object({ kind: z.enum(['ANONYMOUS', 'WORKER', 'USER', 'SYSTEM']), name: z.string().nullable(), hidden: z.boolean(), device: z.object({ id: z.string(), name: z.string() }).nullable() }),
+  reporter: z.object({ kind: z.enum(['ANONYMOUS', 'WORKER', 'USER', 'SYSTEM']), name: z.string().nullable(), hidden: z.boolean(), ownPhone: z.boolean(), device: z.object({ id: z.string(), name: z.string() }).nullable() }),
   seen: by.nullable(),
   closed: by.nullable(),
   cancelled: by.extend({ reason: z.string().nullable() }).nullable(),
@@ -199,6 +199,8 @@ export const personSchema = z.object({
   involvement: z.enum(INVOLVEMENTS),
   employee: z.object({ id: z.string(), name: z.string() }).nullable(),
   outsideName: z.string().nullable(),
+  /** Somebody of the factory named by hand, or not named yet; without it a person without a record is from outside. */
+  colleague: z.boolean(),
   bodyParts: z.array(z.enum(BODY_PARTS)),
   bodySide: z.enum(BODY_SIDES).nullable(),
   nature: z.enum(INJURY_NATURES).nullable(),
@@ -214,6 +216,10 @@ export type IncidentPerson = z.infer<typeof personSchema>
 /** POST …/:id/people/open (safety.incidents.people): ONE view recorded per person, then the values. */
 export const openPeople = async (api: ApiClient, id: string) =>
   (await api.post(`/safety/incidents/${seg(id)}/people/open`, { schema: z.object({ incident: z.object({ id: z.string(), number: z.string() }), people: z.array(personSchema), recorded: z.boolean(), law: z.string() }) })).people
+
+/** PATCH …/:id/people/:personId (safety.incidents.people, while OPEN): the whole person as they should be now, at the version read. */
+export const editPerson = async (api: ApiClient, id: string, personId: string, body: PersonBody & { readonly version: number }, idempotencyKey: string) =>
+  (await api.request('PATCH', `/safety/incidents/${seg(id)}/people/${seg(personId)}`, { body, schema: z.object({ person: z.object({ id: z.string(), version: z.number().int() }) }), idempotencyKey })).person
 
 /** POST /safety/incidents/people (safety.incidents.people): "Show people" of the list's incidents (≤ 100), one LIST view recorded. */
 export const showPeople = async (api: ApiClient, incidentIds: readonly string[]) =>
@@ -254,6 +260,7 @@ export interface PersonBody {
   readonly involvement: Involvement
   readonly employeeId?: string
   readonly outsideName?: string
+  readonly colleague?: boolean
   readonly bodyParts?: readonly BodyPart[]
   readonly bodySide?: BodySide | null
   readonly nature?: InjuryNature | null

@@ -1,7 +1,7 @@
 {
   "access": {
-    "body": "Incidents are open to the safety, HR and production roles. Ask your administrator if you need them.",
-    "title": "No access to incidents"
+    "body": "Accidents are open to the safety, HR and production roles. Ask your administrator if you need them.",
+    "title": "No access to accidents"
   },
   "action": {
     "add": "Add action",
@@ -49,7 +49,7 @@
   "band": {
     "export": "Export (anonymised)",
     "exportHint": "Use Export above the list: names and injuries never go in the file.",
-    "label": "Incidents",
+    "label": "Accidents",
     "more": "More",
     "nextDeadline": "Next INAIL deadline {number}:",
     "noDeadline": "No INAIL deadline running",
@@ -228,6 +228,7 @@
     "cancelled": "A cancelled incident no longer changes.",
     "company": "Choose a company in the top bar first.",
     "filing": {
+      "who": "Say who it was first: INAIL’s report needs a staff record. Only 0 days needs none.",
       "absence": "Give the days of absence as a whole number.",
       "filedAt": "Say when it was filed.",
       "person": "Choose the injured person.",
@@ -303,7 +304,7 @@
     "note": "Anonymised: no person in the list.",
     "rows": "Rows",
     "search": "Number",
-    "title": "Incidents"
+    "title": "Accidents"
   },
   "madeInto": {
     "MAINTENANCE_JOB": "Maintenance job",
@@ -421,7 +422,9 @@
   "person": {
     "firstAid": "First aid given",
     "hospital": "Sent to hospital",
-    "outside": "from outside"
+    "outside": "from outside",
+    "unnamed": "A colleague, not named yet",
+    "colleague": "one of ours, no staff record"
   },
   "photos": {
     "add": "Add a photo",
@@ -439,8 +442,8 @@
     "more": "Only the first {count} incidents are printed: narrow the filters for the rest.",
     "note": "Anonymised list for the safety meeting: no person, injury or filing type.",
     "number": "Number",
-    "tableLabel": "Incidents",
-    "title": "Incidents (anonymised)"
+    "tableLabel": "Accidents",
+    "title": "Accidents (anonymised)"
   },
   "priority": {
     "P1": "P1 · urgent",
@@ -462,7 +465,7 @@
     "unavailable": "The server did not answer: try again."
   },
   "record": {
-    "back": "Incidents",
+    "back": "Accidents",
     "cancel": "Cancel the report",
     "cancelHint": "A duplicate or a mistake, with the reason.",
     "cancelledAt": "Cancelled {at} by {by}",
@@ -544,7 +547,7 @@
     "kind": "What happened",
     "machine": "Machine",
     "nature": "Nature of the injury",
-    "noStaffList": "The staff list is open to the safety office and HR: name someone from outside by name, or leave the people out and the safety office adds them.",
+    "noStaffList": "The staff list is open to the safety office and HR. Write a colleague by hand; the safety office finds them in the list later.",
     "none": "None",
     "outside": "Someone from outside",
     "outsideName": "Name",
@@ -575,7 +578,9 @@
     "when": "When",
     "where": "Where",
     "whereHint": "A station, a machine or a place in words: at least one.",
-    "who": "Who"
+    "who": "Who",
+    "colleague": "A colleague",
+    "colleagueHint": "You can leave it empty and say who it was later."
   },
   "reporter": {
     "anonymous": "Sent without a name: no worker or tablet is stored.",
@@ -682,7 +687,8 @@
     "when": "When",
     "where": "Where",
     "fromCall": "Came from",
-    "calledAt": "A call for help on {at}"
+    "calledAt": "A call for help on {at}",
+    "ownPhone": "From an own phone"
   },
   "hurtCall": {
     "title": "{count, plural, one {A call for a hurt person has no report yet} other {# calls for a hurt person have no report yet}}",
@@ -720,7 +726,7 @@
     "close": "Close",
     "reading": "Reading the call…",
     "who": "Who called",
-    "nobodySignedIn": "Nobody was signed in on the tablet",
+    "namesNobody": "This call names nobody: nobody was signed in, or this site does not keep who.",
     "words": "What they wrote",
     "answer": "What was answered",
     "files": "Photos and voice notes",
@@ -729,5 +735,16 @@
     "erased": "Who called and the words were erased after their time.",
     "recorded": "This opening was recorded.",
     "nothingLeft": "Nothing is left to read."
+  },
+  "who": {
+    "title": "Say who it was",
+    "openOf": "Say who it was: {name}",
+    "staff": "From the staff list",
+    "find": "Type the name",
+    "nobody": "Nobody of the staff list has this name.",
+    "noStaffList": "The staff list is open to the safety office and HR. Write the name here.",
+    "byHand": "Not in the staff list",
+    "save": "Save the name",
+    "said": "Written: {name}."
   }
 }

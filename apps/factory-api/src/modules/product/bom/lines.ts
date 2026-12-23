@@ -79,7 +79,7 @@ async function plan(tools: CommandTools, draft: LockedDraft, current: LineRecord
   const itemId = change.itemId ?? current?.itemId
   if (itemId === undefined) throw invalid([{ path: 'body/itemId', message: 'Choose the material.' }])
   const material = await materialFor(tx, itemId, draft.style.companyId)
-  const row = await tx.style.findUniqueOrThrow({ where: { id: draft.style.id }, select: { sizes: true, baseSize: true } })
+  const row = await tx.style.findUniqueOrThrow({ where: { id: draft.style.id }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
   const style = bomStyleOf(row, await readColourways(tx, draft.style.id))
   const planned = planLine(current, change, material, style, nextSeq(lines))
   if (!planned.ok) throw invalid(prefixed(planned.issues))

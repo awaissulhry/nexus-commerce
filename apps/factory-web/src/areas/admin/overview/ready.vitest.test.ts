@@ -243,6 +243,16 @@ describe('the two lists', () => {
     expect(point('team', setup({ teams: null })).state).toBe('unknown')
   })
 
+  it('the mail opens the page where the mailbox is connected; only the records of a web address are the technician’s', () => {
+    const one = { domain: 'seed-a.example', ready: false, status: 'ACTIVE' }
+    const box = { ...one, domain: 'mail.example', ownMailbox: true, fromAddress: 'orders@seed-a.example' }
+    const page = `${PREFIX}/admin/connections#mail`
+    expect(point('mail', { identities: ok([]) })).toMatchObject({ state: 'open', href: page, action: { label: 'open', href: page } })
+    expect(point('mail', { identities: ok([box]) })).toMatchObject({ state: 'waiting', detail: { key: 'detail.mail.mailbox', params: { address: 'orders@seed-a.example' } }, action: { href: page } })
+    expect(point('mail', { identities: ok([{ ...box, ready: true }]) })).toMatchObject({ state: 'done', detail: { params: { domain: 'orders@seed-a.example' } }, href: page })
+    expect(point('mail', { identities: ok([one]) })).toMatchObject({ state: 'waiting', detail: { key: 'detail.mail.waiting' }, action: { href: `${PREFIX}/admin/connections?view=technician#mail` } })
+  })
+
   it('a read that failed, waits or is not the person’s is said so, never guessed', () => {
     expect(point('printer', { printers: { state: 'failed', problem: 'problem.unavailable' } })).toMatchObject({ state: 'failed', detail: { key: 'detail.failed', problem: 'problem.unavailable' } })
     expect(point('company', { companies: { state: 'checking' } }).state).toBe('checking')

@@ -1,5 +1,6 @@
 import type { DocumentLanguage } from '../../documents/model'
 import { decimalText } from '../../product/units/units'
+import { uomText } from '../document'
 import type { ClaimKind, ClaimRemedy } from './rules'
 
 /**
@@ -45,7 +46,7 @@ function lineText(line: ClaimMailLine, it: boolean): string {
   const goods = [line.code, line.name, line.colour].filter((part): part is string => Boolean(part && part.trim())).join(' ')
   const tracked = [line.lot ? `${it ? 'lotto' : 'lot'} ${line.lot}` : null, line.hide ? `${it ? 'pelle' : 'hide'} ${line.hide}` : null].filter(Boolean).join(', ')
   const why = line.reason?.trim() ? ` — ${line.reason.trim()}` : ''
-  return `${line.seq}. ${goods}${tracked ? ` (${tracked})` : ''}: ${decimalText(line.quantity)} ${line.uom}${why}`
+  return `${line.seq}. ${goods}${tracked ? ` (${tracked})` : ''}: ${decimalText(line.quantity)} ${uomText(line.uom, it ? 'it' : 'en')}${why}`
 }
 
 /** The subject and text of the claim's mail. */

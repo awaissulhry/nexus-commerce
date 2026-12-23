@@ -36,6 +36,8 @@ export const declarationRow = output({
   number: z.string().nullable(),
   status,
   origin,
+  /** Issued, and no signed file of it is in force (it was taken back): nothing travels until a new one follows. */
+  fileMissing: z.boolean(),
   translationOfId: id().nullable(),
   translationStatus: z.enum(TRANSLATION_STATES).nullable(),
   translationCheckedAt: instant().nullable(),

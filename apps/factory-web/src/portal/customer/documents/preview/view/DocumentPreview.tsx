@@ -16,7 +16,7 @@ import '../preview.css'
 /**
  * The document pop-up (design portal.customer.documents pop:preview "PdfViewer · versions · Download" and portal.customer.home
  * pop:document-preview; lifted from Home by B-W2b-195): the document in the DS PdfViewer (a picture as it is; anything else
- * "download it"), its fixed version with the fingerprint, Download (logged, like every open; the viewer has its own), and
+ * "download it"), its version when it is not the first, Download (logged, like every open; the viewer has its own), and
  * its versions ("v3 replaced v2 on 12 Oct", newest first; an earlier one opens from there). A withdrawn version names the
  * one that replaces it. J / K move to the next or previous document of the page's list; PageUp / PageDown turn the viewer's
  * pages; Esc closes.
@@ -100,7 +100,7 @@ function PreviewDialog({ model, actions }: { model: DocumentPreviewModel; action
   const subtitle = [
     row.forOrder ? t('preview.forOrder', { number: row.forOrder }) : row.forLabel ? t('preview.for', { label: row.forLabel }) : null,
     day(row.date),
-    t('preview.version', { version: row.version, fingerprint: row.fingerprint }),
+    row.version > 1 ? t('row.versionNo', { version: row.version }) : null,
     row.language ? languageWords(t, row.language) : null,
   ]
     .filter(Boolean)

@@ -33,7 +33,7 @@
   },
   "what": {
     "title": "Che cosa è successo?",
-    "offline": "Niente rete: una segnalazione con il tuo nome resta su questo tablet e parte quando torna la rete."
+    "offline": "Niente rete: una segnalazione con il tuo nome resta su questo dispositivo e parte quando torna la rete."
   },
   "kind": {
     "INJURY": "Infortunio (qualcuno si è fatto male)",
@@ -77,7 +77,11 @@
     "pickLabel": "Scegli il suo nome",
     "outsideTitle": "Un esterno",
     "outsideLabel": "Il suo nome",
-    "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome."
+    "outsideHint": "Un visitatore, un autista, una ditta esterna. Solo il nome.",
+    "colleague": "Un collega",
+    "colleagueTitle": "Un collega",
+    "colleagueHint": "Il nome, oppure lascia vuoto: lo chiede chi segue la sicurezza.",
+    "notListed": "Non è in questo elenco"
   },
   "photo": {
     "title": "Una foto del posto",
@@ -113,7 +117,7 @@
     "title": "Il tuo nome",
     "switch": "Manda senza il mio nome",
     "notStored": "Il tuo nome non viene registrato con questa segnalazione.",
-    "online": "Parte subito e non resta mai su questo tablet.",
+    "online": "Parte subito e non resta mai su questo dispositivo.",
     "offline": "Niente rete: aspetta su questa schermata, mai sul tablet, e parte quando torna la rete.",
     "withName": "Con il tuo nome, la sicurezza può chiederti quello che serve.",
     "injury": "Un infortunio si segnala con il tuo nome: la sicurezza deve sapere chi l’ha visto."
@@ -121,13 +125,13 @@
   "send": {
     "now": "Parte subito, senza il tuo nome",
     "waits": "Senza il tuo nome: aspetta la rete su questa schermata",
-    "saves": "Prima salvata su questo tablet, poi mandata",
-    "savesOffline": "Niente rete: salvata su questo tablet, parte dopo"
+    "saves": "Prima salvata su questo dispositivo, poi mandata",
+    "savesOffline": "Niente rete: salvata su questo dispositivo, parte dopo"
   },
   "sent": {
     "title": "Segnalazione mandata",
     "titleNumber": "Segnalazione mandata: {number}",
-    "savedTitle": "Segnalazione salvata su questo tablet",
+    "savedTitle": "Segnalazione salvata su questo dispositivo",
     "recorded": "La sicurezza ha la tua segnalazione.",
     "sending": "Invio all’ufficio…",
     "waits": "Niente rete: parte appena torna la rete. Non si perde nulla.",
@@ -147,7 +151,7 @@
     "unavailableBody": "L’ufficio non risponde. Il tablet riprova da solo.",
     "neverKept": "Aspetta su questa schermata, mai sul tablet, e parte da sola appena può. Tieni aperta questa schermata.",
     "withName": "Mandala invece con il mio nome",
-    "withNameHint": "Con il tuo nome resta subito su questo tablet e parte quando torna la rete.",
+    "withNameHint": "Con il tuo nome resta subito su questo dispositivo e parte quando torna la rete.",
     "network": "Aspetta la rete"
   },
   "held": {
@@ -156,12 +160,11 @@
     "place": "Di’ dove in poche parole",
     "busy": "Invio…",
     "offline": "Niente rete",
-    "photoOffline": "Una foto ha bisogno della rete. La segnalazione resta comunque su questo tablet.",
+    "photoOffline": "Una foto ha bisogno della rete. La segnalazione resta comunque su questo dispositivo.",
     "photosFull": "Al massimo quattro foto dal tablet; altre le aggiunge l’ufficio",
     "photoWindow": "Più di 30 minuti dalla segnalazione: ora le foto le aggiunge l’ufficio",
     "peopleFull": "Al massimo venti persone in una segnalazione",
     "meAdded": "Ci sei già nella segnalazione",
-    "noRoster": "Questo tablet non ha l’elenco dei nomi: aggiungili come esterni, oppure li aggiunge l’ufficio",
     "thatIsMe": "Sei tu: usa Io",
     "personAdded": "Questa persona è già nella segnalazione",
     "outsideName": "Prima scrivi il suo nome"

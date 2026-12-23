@@ -214,8 +214,32 @@ describe('AB-4, AB-5, AB-6: the changed order (D3), its answer, its end', { time
     expect(asks).toMatchObject([{ status: 'OPEN' }]) // never waiting with no ask
     expect((await ok(buyerA, 'GET', `/portal/approvals/${asks[0]!.id}`)).may.answer).toBe(true)
     expect((await send(buyerB, 'GET', `/portal/approvals/${asks[0]!.id}`)).status).toBe(404)
+    // The yes is a yes to every price of the order: a colleague who sees none reads the change, no amount of it, and gives no answer.
+    const read = await ok(productionA, 'GET', `/portal/approvals/${asks[0]!.id}`)
+    expect([read.may.answer, read.content.priceFacts, JSON.stringify(read).includes('€')]).toEqual([false, undefined, false])
+    const said = await send(productionA, 'POST', `/portal/approvals/${asks[0]!.id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Colleague', version: asks[0]!.version })
+    expect([said.status, said.body.error.message]).toEqual([403, 'A colleague who sees prices answers this.'])
+    expect([await waits(orders.noPrices.orderId), (await asksOf(orders.noPrices.orderId))[0]!.status]).toEqual([true, 'OPEN'])
     const question = await one<{ question: string }>('SELECT question FROM "ApprovalRequest" WHERE id = $1', [asks[0]!.id])
     expect(question.question).not.toMatch(/€|EUR|\d+[.,]\d\d/)
+  })
+
+  it('a person without prices cannot say yes or no to it; one press asks the colleague who can, once a day', async () => {
+    const [ask] = await asksOf(orders.noPrices.orderId)
+    expect((await ok(productionA, 'GET', `/portal/approvals/${ask!.id}`)).may.answer).toBe(false)
+    const row = ((await ok(productionA, 'GET', '/portal/approvals?state=OPEN')).items as Json[]).find((one) => one.id === ask!.id)!
+    expect(row).toMatchObject({ may: { answer: false }, waitingForBuyer: true })
+    expect(row.colleagues).toHaveLength(1)
+    const held = await ok(productionA, 'POST', '/portal/approvals/hold', { answers: [{ requestId: ask!.id, version: ask!.version, decision: 'APPROVED' }] })
+    expect(held.rows[0]).toMatchObject({ held: false, holdId: null })
+    await relay()
+    expect(await ok(productionA, 'POST', `/portal/approvals/${ask!.id}/ask-colleague`)).toEqual({ names: row.colleagues, again: false })
+    const told = await toldOf(await relay(), 'approval_request.colleague_asked')
+    expect(told.map(({ userId, messageKey }) => ({ userId, messageKey }))).toEqual([{ userId: buyerA.id, messageKey: 'portal.answer.asked' }])
+    expect(JSON.stringify(told)).not.toMatch(/€|EUR|\d+[.,]\d\d/)
+    expect(await ok(productionA, 'POST', `/portal/approvals/${ask!.id}/ask-colleague`)).toMatchObject({ again: true })
+    expect(await toldOf(await relay(), 'approval_request.colleague_asked')).toEqual([])
+    expect((await send(buyerB, 'POST', `/portal/approvals/${ask!.id}/ask-colleague`)).status).toBe(404)
   })
 
   it('their answer is ONE bell item for each person who keeps the customer’s orders; nobody limited to B; no amount', async () => {

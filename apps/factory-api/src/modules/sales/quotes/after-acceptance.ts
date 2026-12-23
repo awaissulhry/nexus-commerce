@@ -54,7 +54,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
     if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`)
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true } })
-    const party = await quotePartyOf(tx, version.partyId, businessDate(acceptance.acceptedAt), acceptance.acceptedAt)
+    const party = await quotePartyOf(tx, version.partyId, businessDate(acceptance.acceptedAt), acceptance.acceptedAt, quote.companyId)
     const deposit = await requestDepositInCommand(
       tools,
       {

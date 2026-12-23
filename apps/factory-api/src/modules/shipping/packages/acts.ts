@@ -14,7 +14,7 @@ import { tenantOf } from '../cells'
 import { NO_ANSWER, NOT_ANSWERED, rewriteLines, writeLines, type AskPlan } from './ask'
 import { customerPieces, type CustomerPieces } from './pieces'
 import { answerOf, freeFor, keepAll, otherWays, outlookOf, type LineOutlook } from './propose'
-import { ruleOf } from './rule'
+import { payerOpenOf, ruleOf } from './rule'
 import { chargeOnce, settleShipments } from './settle'
 import { agreedOf, boxesOfPackages, closeOffers, dateOf, dayOf, inBoxes, lineFacts, lockCustomer, readPackage, recordStep, refused, standing, stageOfPackage, stepsOf, writeOffers, type Actor, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
 
@@ -264,7 +264,10 @@ export async function answerPackage(tools: CommandTools, packageId: string, body
   }
   const agreed = agreedOf(steps)
   const next: PackageRow = { ...pack, ...header }
-  const before = agreed ? headerOfPicture(agreed) : headerNow(pack)
+  const stood = agreed ? headerOfPicture(agreed) : headerNow(pack)
+  // Nobody had said who pays: the customer was told that we say it with our answer, so saying it changes nothing it agreed to.
+  const first = body.payer !== undefined && (await payerOpenOf(tools.tx, { companyId: pack.companyId, partyId: pack.partyId }, [{ pack, steps }])).has(pack.id)
+  const before = first ? { ...stood, payer, transportPrice: price } : stood
   const changes = changesOf(before, headerNow(next), after, { whenNotReady: pack.whenNotReady, justTell: rule.justTell })
   const asks = asksCustomer(changes)
   if (how === 'YES' && asks) refused('NEEDS_THEIR_YES')
@@ -277,7 +280,7 @@ export async function answerPackage(tools: CommandTools, packageId: string, body
     select: { id: true },
   })
   if (state === 'CONFIRMED') await settleShipments(tools, pack.id, { strict: true, align: true })
-  return (await recordStep(tools, pack.id, { kind: how === 'YES' ? 'YES' : 'CHANGED', by, from: pack.state, words: body.words ?? null })).pack
+  return (await recordStep(tools, pack.id, { kind: how === 'YES' ? 'YES' : 'CHANGED', by, from: pack.state, words: body.words ?? null, payerSaid: first })).pack
 }
 
 async function currencyOf(tools: CommandTools, pack: PackageRow): Promise<string> {

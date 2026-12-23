@@ -147,7 +147,7 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader, pi
   const lines = piece ? allLines.flatMap((line) => (piece.quantities.has(line.id) ? [{ ...line, quantity: piece.quantities.get(line.id)!, parcelId: piece.id }] : [])) : allLines
   const orderLineIds = [...new Set(lines.map((line) => line.salesOrderLineId))]
   const orderLines = new Map(
-    (orderLineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, /* B-OP-042 */ orderId: true, seq: true, unitPrice: true, sizes: { select: { size: true, unitPrice: true } } } })).map((row) => [row.id, row]),
+    (orderLineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, /* B-OP-042 */ orderId: true, seq: true, unitPrice: true, priceToFollow: true, sizes: { select: { size: true, unitPrice: true } } } })).map((row) => [row.id, row]),
   )
   const ordersHere = new Set([...orderLines.values()].map((line) => line.orderId))
   const paperOrders = piece ? allOrders.filter((entry) => ordersHere.has(entry.id)) : allOrders
@@ -176,7 +176,8 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader, pi
     const mass = style.netMassKg === null ? null : new Dec(style.netMassKg.toString())
     netKg = netKg === null || mass === null ? null : netKg.plus(mass.times(line.quantity))
     if (style.originCountry?.trim()) origins.add(style.originCountry.trim().toUpperCase())
-    const unitPrice = orderLine ? (orderLine.sizes.find((size) => size.size === line.size)?.unitPrice ?? orderLine.unitPrice).toString() : null
+    // A price still to come is no price: the papers wait for it (NO_PRICE), never a value of 0.
+    const unitPrice = orderLine && !orderLine.priceToFollow ? (orderLine.sizes.find((size) => size.size === line.size)?.unitPrice ?? orderLine.unitPrice).toString() : null
     const key = `${line.salesOrderLineId}|${unitPrice ?? '-'}|${style.code}|${colour.code}`
     const base = { seq: orderLine ? orderPlaceOf(paperOrders, orderLine.orderId) + orderLine.seq : Number.MAX_SAFE_INTEGER, code: `${style.code} ${colour.code}`, goods: `${style.name}, ${colour.name}`, unitPrice, hsCode: style.hsCode, originCountry: style.originCountry ? style.originCountry.trim().toUpperCase() : null }
     add(groups, key, base, line.size, line.quantity, mass)

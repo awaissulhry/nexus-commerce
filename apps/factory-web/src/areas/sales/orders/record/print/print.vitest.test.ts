@@ -53,6 +53,7 @@ const PREVIEW: PrintPreview = {
   placed: { done: 1, of: 3 },
   floorFiles: [],
   designWaits: false,
+  designBefore: false,
   printedAgain: [],
   card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
 }

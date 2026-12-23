@@ -30,7 +30,7 @@ function toInvoice(row: Row): number {
   return pieces
 }
 
-/** The deadline the DDT counts down to (by the customer's preset; else its 12 days). */
+/** The deadline the DDT counts down to (by the customer's preset; else its 12 days); null: a company outside Italy, none. */
 const deadlineOf = (row: Row) => row.deadline ?? row.immediate
 
 export const invoicesShipped = defineExportSource<{ readonly deferred: boolean; readonly f?: string | undefined }, Row>({
@@ -60,7 +60,8 @@ export const invoicesShipped = defineExportSource<{ readonly deferred: boolean; 
     deposit: { grain: 'price', value: (row) => (Number(row.depositPaidAmount) > 0 ? { minor: Number(row.depositPaidAmount), currency: 'EUR' } : null) },
     type: {
       value: (row, words) => {
-        const type = deadlineOf(row).docType
+        const type = deadlineOf(row)?.docType
+        if (!type) return ''
         const timing = row.customer.invoiceTiming ? fill(words(`timing.${row.customer.invoiceTiming}`), { code: type }) : type
         return `${words(`shipType.${type}`)} · ${timing}`
       },
@@ -68,6 +69,7 @@ export const invoicesShipped = defineExportSource<{ readonly deferred: boolean; 
     deadline: {
       value: (row, words) => {
         const deadline = deadlineOf(row)
+        if (!deadline) return ''
         const state = deadline.state === 'LATE' ? fill(words(plural(`deadline.late.${deadline.docType}`, Math.abs(deadline.daysLeft))), { count: Math.abs(deadline.daysLeft) }) : fill(words(plural(`deadline.left.${deadline.docType}`, deadline.daysLeft)), { count: deadline.daysLeft })
         return `${state} · ${fill(words('shipped.dueBy'), { date: deadline.dueBy })}`
       },

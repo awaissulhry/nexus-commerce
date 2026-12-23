@@ -149,7 +149,7 @@
     "TOO_MANY_LINES": "A transfer has at most 200 lines.",
     "NO_PICK_PLACE": "Every line needs the location it is picked from.",
     "NOT_ENOUGH_STOCK": "A line takes more than its location holds now.",
-    "LOT_NOT_SENT": "A blocked or rejected lot does not travel.",
+    "LOT_NOT_SENT": "It is on hold: Quality releases it first.",
     "LOT_REQUIRED": "This material is tracked by lot: pick the lot.",
     "HIDE_REQUIRED": "This material is tracked hide by hide: one line per hide.",
     "NOT_TRACKED": "This material has no lots.",

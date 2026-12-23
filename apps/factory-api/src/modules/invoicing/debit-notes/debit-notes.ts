@@ -42,7 +42,7 @@ export async function createDebitNote(caller: CommandCaller, invoiceId: string, 
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const problem = debitProblem(invoice)
   if (problem) throw refusedDepth('DEBIT_NOTE', problem.message)
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, businessDate(serverClock.now()), serverClock.now()))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, businessDate(serverClock.now()), serverClock.now(), invoice.companyId))?.profile ?? null)
   const lines = prepareLines(body.lines, profile)
   const { result } = await command(caller, { name: 'invoices.createDebitNote', idempotencyKey, input: { invoiceId, ...body } }, async (tools) => {
     const current = (await readInvoice(tools.tx, invoice.id))!

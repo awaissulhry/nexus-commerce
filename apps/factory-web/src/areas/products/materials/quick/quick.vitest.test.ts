@@ -9,6 +9,7 @@ import { makeThing, readLeatherFacts } from './make'
 import { bodyOfThing, codeOf, leatherPicks, NO_FACTS, NO_LEATHER, THING_KINDS, thingHeld, unitsOfKind, withKind, type LeatherAnswers, type NewThing as Thing } from './model'
 import { LeatherPicks } from './view/LeatherPicks'
 import { NewThing } from './view/NewThing'
+import { newerThan } from '../record/record-model'
 
 /** A material made in the window that did not find it: three answers, and the library's own rules agree with every one of them. */
 const thing = (over: Partial<Thing> = {}): Thing => ({ name: 'Zip, black 60 cm', kind: 'TRIM', uom: 'PCS', ...over })
@@ -89,5 +90,11 @@ describe('a new material in three answers', () => {
       // Nothing is chosen beforehand: each pick stands on "Choose…".
       expect(picks.match(/<option value="" disabled="" selected="">/g)).toHaveLength(4)
     }
+  })
+})
+
+describe('"Someone else changed it" on a material', () => {
+  it('is said only of a newer one than the page shows: the news of its own making says nothing', () => {
+    expect([newerThan({ version: 1 }, { version: 1 }), newerThan({ version: 2 }, { version: 1 }), newerThan({ version: 1 }, { version: 2 }), newerThan({ version: 3 }, null)]).toEqual([false, true, false, false])
   })
 })

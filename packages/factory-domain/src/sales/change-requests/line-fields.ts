@@ -174,7 +174,7 @@ export function cellsAsNow(cells: readonly AskedCell[], sizes: ReadonlyMap<strin
 // ---- a change added to one that waits -----------------------------------------------------------------------------------------------------
 
 /** A stored change as the ask it was (its cells, colours, line fields, date, address and words). */
-export function changeOfCells(cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly note: string | null }): ChangeAsk {
+export function changeOfCells(cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly shipToTyped?: LineShipTo | null; readonly note: string | null }): ChangeAsk {
   const colours = new Map<string, string>()
   for (const cell of cells) if (cell.colourwayId) colours.set(cell.orderLineId, cell.colourwayId)
   return {
@@ -183,6 +183,7 @@ export function changeOfCells(cells: readonly AskedCell[], header: { readonly re
     lines: lineFieldAsksOf(cells),
     requestedDate: header.requestedDate,
     shipToAddressId: header.shipToAddressId,
+    shipToTyped: header.shipToTyped ?? null,
     note: header.note,
   }
 }
@@ -208,7 +209,8 @@ export function mergedChange(waiting: ChangeAsk, added: ChangeAsk, now: { readon
       return left ? [left] : []
     }),
     requestedDate: requestedDate === now.requestedDate ? null : requestedDate,
-    shipToAddressId: added.shipToAddressId ?? waiting.shipToAddressId ?? null,
+    // The newer address of the whole order is the one: a typed one takes the place of a picked one, and the other way round.
+    ...((added.shipToTyped ?? null) !== null ? { shipToAddressId: null, shipToTyped: added.shipToTyped } : (added.shipToAddressId ?? null) !== null ? { shipToAddressId: added.shipToAddressId, shipToTyped: null } : { shipToAddressId: waiting.shipToAddressId ?? null, shipToTyped: waiting.shipToTyped ?? null }),
     note: joinedNote(waiting.note, added.note),
   }
 }
@@ -231,7 +233,7 @@ export function joinedNote(first: string | null | undefined, then: string | null
 export const joinedNoteProblem = (note: string | null | undefined): Issue | null => (typeof note === 'string' && note.length > MAX_NOTE ? { path: 'body/note', message: `Together with your words that wait already: at most ${MAX_NOTE} characters.` } : null)
 
 /** Nothing is asked any more (the withdrawn ask alone would be left). */
-export const isEmptyChange = (ask: ChangeAsk): boolean => ask.cells.length === 0 && (ask.colourways ?? []).length === 0 && (ask.lines ?? []).length === 0 && (ask.requestedDate ?? null) === null && (ask.shipToAddressId ?? null) === null
+export const isEmptyChange = (ask: ChangeAsk): boolean => ask.cells.length === 0 && (ask.colourways ?? []).length === 0 && (ask.lines ?? []).length === 0 && (ask.requestedDate ?? null) === null && (ask.shipToTyped ?? null) === null && (ask.shipToAddressId ?? null) === null
 
 /** Before Send, while a change waits. */
 export const ADDED_WORDS: Words = Object.freeze({ it: 'Si aggiunge alla vostra richiesta che attende già la nostra risposta.', en: 'Added to your request that already waits for our answer.' })

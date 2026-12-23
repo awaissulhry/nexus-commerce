@@ -19,6 +19,7 @@ import { statementData } from '../../receivables/statement'
 import { openInvoices } from '../../receivables/store'
 import { processPayments } from './runtime'
 import { startIntent, type PayerOrigin, type StartedPayment } from './start'
+import { mayTellPaid, payFactsOf } from './paid-notices'
 import { invoiceKindOf, toPayAsks, toPayKeeps } from './bar' // N33
 import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
@@ -31,6 +32,7 @@ import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // 
  *   GET  /portal/payments/open-items       the open invoices (due date, days late, what is open, the SDI state, the PDF and
  *                                          XML files) and open deposit requests, oldest first, with the latest online payment
  *                                          of each; totals per currency; card and SEPA offered or not (bank transfer always)
+ *                                          each with where to pay it and "I paid it" (./paid-notices.ts)
  *   GET  /portal/payments/statement        the statement of account (B-W2a-55's ledger: opening, invoices, credit notes,
  *                                          payments, refunds, the running balance, what is open at its end)
  *   GET  /portal/payments/statement/pdf    the same as a PDF (the company's letterhead), inline, stored nowhere
@@ -90,8 +92,21 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
     const ids = [...invoices.map((row) => row.id), ...deposits.map((row) => row.id)]
     const intents = ids.length === 0 ? [] : await db.paymentIntent.findMany({ where: { OR: [{ invoiceId: { in: ids } }, { depositRequestId: { in: ids } }] }, select: INTENT_COLUMNS })
     const card = cardOffer(await paymentAccountFor(db, scope.companyId, runtime.environment), locale)
-    return { invoices, files, deposits, intents: latestByTarget(intents), card }
+    const facts = await payFactsOf(db, { ...scope, locale, invoiceIds: invoices.map((row) => row.id), deposits })
+    return { invoices, files, deposits, intents: latestByTarget(intents), card, facts }
   })
+  const tells = mayTellPaid(request, session)
+  /** Where to pay a paper and what was said of it: its orders only for who sees orders. */
+  const payOf = (id: string) => {
+    const facts = read.facts.get(id)
+    return {
+      orders: seesOrders ? (facts?.orders ?? []).map((order) => ({ id: order.id, words: { ...order.words } })) : [],
+      bank: facts?.bank ? { ...facts.bank } : null,
+      reference: facts?.reference ?? '',
+      told: facts?.told ? { noticeId: facts.told.noticeId, paidOn: facts.told.paidOn, mayTakeBack: tells } : null,
+      mayTell: tells && facts !== undefined && facts.orderId !== null && facts.told === null,
+    }
+  }
   const totals = new Map<string, { open: number; overdue: number }>()
   const add = (currency: string, open: number, late: boolean) => {
     const entry = totals.get(currency) ?? { open: 0, overdue: 0 }
@@ -123,6 +138,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
       xmlFileId: file?.xmlFileId ?? null,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
+      ...payOf(row.id),
     }]
   })
   const deposits = read.deposits.flatMap((row) => {
@@ -145,6 +161,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
       currency: row.currency,
       payment: intent ? intentView(intent, locale) : null,
       canPay: pays && read.card.available && row.currency === 'EUR',
+      ...payOf(row.id),
     }]
   })
   return {

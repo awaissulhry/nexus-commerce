@@ -338,7 +338,8 @@ export async function startFatalReport(tools: CommandTools, incident: Incident, 
     if (again.length > 0) return
   }
   const person = theOneHurt(people.map((row) => ({ ...row, ours: isOurs(row) })))
-  if (!person) return
+  // A report names a staff record: a colleague who has none yet is named first, and then it starts (./people.ts).
+  if (!person?.employeeId) return
   const [own] = person.inailFilings
   if (!own) await insertFilings(tools, incident, person.id, ['FATAL'], NO_CERTIFICATE)
   else if (said && own.status === 'NOT_NEEDED') await turnFatal(tools, incident, own, true)

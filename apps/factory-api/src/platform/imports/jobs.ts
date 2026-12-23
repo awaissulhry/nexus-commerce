@@ -1,10 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains'
-import { IMPORTS_APPLY, IMPORTS_RUN, IMPORTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { IMPORTS_APPLY, IMPORTS_RUN } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { IMPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { cellMetaOf, type NumberFormat } from '@nexus/factory-domain/imports/cells'
@@ -19,6 +19,7 @@ import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { passChecks } from '../overrides/overrides'
 import type { JobView, RowView } from './contract'
 import { processImporters, type ImportAdapter } from './registry'
+import { adapterRefusals, importsWall as wallOfImports, maySeeImport, startHeld } from './who'
 
 /**
  * Import jobs for the office (plan A1 W0-22; feature PLT-176): start an import with its sheet, see jobs and their plans,
@@ -145,23 +146,17 @@ function adapterOf(key: string): ImportAdapter | undefined {
   return processImporters().get(key)
 }
 
-/** May see this job: imports.view and the importer's view permission, for its company. */
-function maySee(actor: Actor, adapter: ImportAdapter | undefined, companyId: string | null): boolean {
-  return adapter !== undefined && can(actor, IMPORTS_VIEW, { companyId }) && can(actor, adapter.viewPermission, { companyId })
-}
+/** May see this job (./who.ts). */
+const maySee = (actor: Actor, adapter: ImportAdapter | undefined, row: Pick<JobRow, 'companyId' | 'createdById' | 'layout'>): boolean =>
+  maySeeImport(actor, adapter, { companyId: row.companyId, createdById: row.createdById, columns: mappedColumns(layoutOf(row)) })
 
 /** The job as the caller may see it; anything else is not found. */
 async function readVisible(caller: CommandCaller, jobId: string): Promise<{ row: JobRow; adapter: ImportAdapter }> {
   if (!isUuid(jobId)) throw new NotFoundError('Import not found.')
   const row = await caller.withClient((client) => client.importJob.findUnique({ where: { id: jobId }, select: JOB_SELECT }))
   const adapter = row ? adapterOf(row.importerKey) : undefined
-  if (!row || !adapter || !maySee(officeActor(caller), adapter, row.companyId)) throw new NotFoundError('Import not found.')
+  if (!row || !adapter || !maySee(officeActor(caller), adapter, row)) throw new NotFoundError('Import not found.')
   return { row, adapter }
-}
-
-/** The importer's own refusals for this person, job and mapped columns (registry.ts `authorize`); empty: none. */
-export function adapterRefusals(adapter: ImportAdapter, actor: Actor, companyId: string | null, columns: readonly string[]): Issue[] {
-  return adapter.authorize ? [...adapter.authorize(actor, { companyId }, [...new Set(columns)])] : []
 }
 
 /** The columns a job's layout maps (the dry run's reading of the sheet). */
@@ -220,17 +215,8 @@ export function importsDoor(caller: CommandCaller): OfficeContext {
   return context
 }
 
-const COMPANY = { company: { field: 'companyId', nullable: true } } as const
-/** The jobs a person may see, as `maySee` says one by one: imports.view and the importer's own right, each for the job's company. */
-export const importsWall = (actor: Actor): Prisma.ImportJobWhereInput => {
-  const adapters = processImporters().list().filter((adapter) => holds(actor, adapter.viewPermission))
-  return {
-    AND: [
-      scopeWhere(actor, IMPORTS_VIEW, COMPANY) as Prisma.ImportJobWhereInput,
-      adapters.length === 0 ? { id: { in: [] } } : { OR: adapters.map((adapter) => ({ AND: [{ importerKey: adapter.importer.key }, scopeWhere(actor, adapter.viewPermission, COMPANY) as Prisma.ImportJobWhereInput] })) },
-    ],
-  }
-}
+/** The jobs a person may see (./who.ts). */
+export const importsWall = (actor: Actor): Prisma.ImportJobWhereInput => wallOfImports(actor, processImporters().list().filter((adapter) => holds(actor, adapter.viewPermission)))
 
 const PHASE_WHERE: Readonly<Record<string, Prisma.ImportJobWhereInput>> = {
   reading: { status: 'UPLOADED' },
@@ -271,7 +257,7 @@ export async function listImports(
   }
   const rows = await caller.withClient((client) => client.importJob.findMany({ where, select: JOB_SELECT, orderBy: { id: 'desc' }, take: limit + 1 }))
   const page = rows.slice(0, limit)
-  return { jobs: page.filter((row) => maySee(actor, adapterOf(row.importerKey), row.companyId)).map(viewOf), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
+  return { jobs: page.filter((row) => maySee(actor, adapterOf(row.importerKey), row)).map(viewOf), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
 }
 
 const ROW_SELECT = {
@@ -373,11 +359,10 @@ export async function startImport(runtime: FilesRuntime, caller: CommandCaller, 
   const companyId = input.companyId ?? null
   const mode = input.mode ?? 'DRY_RUN'
   // Running it writes nothing yet, but its plan shows the records' current values: both of the importer's permissions.
-  const scope = { companyId }
-  if (!can(actor, IMPORTS_RUN, scope) || !can(actor, adapter.permission, scope) || !can(actor, adapter.viewPermission, scope)) throw new ForbiddenError()
-  if (mode === 'APPLY' && !can(actor, IMPORTS_APPLY, { companyId })) throw new ForbiddenError('Applying an import at once needs the right to apply imports.')
   const named = Object.values(input.mapping ?? {}).filter((column): column is string => column !== null && Object.hasOwn(adapter.importer.columns, column))
-  const refusals = adapterRefusals(adapter, actor, companyId, named)
+  const { right, refusals } = startHeld(adapter, actor, companyId, named)
+  if (!right) throw new ForbiddenError()
+  if (mode === 'APPLY' && !can(actor, IMPORTS_APPLY, { companyId })) throw new ForbiddenError('Applying an import at once needs the right to apply imports.')
   if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
   const problems: Issue[] = []
   const typeProblem = sheetTypeProblem(input.file.contentType, input.file.originalName)

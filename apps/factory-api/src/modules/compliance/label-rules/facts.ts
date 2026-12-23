@@ -10,7 +10,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { classificationOf } from '@nexus/factory-domain/product/compliance/rules'
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { processEmail } from '../../../platform/email-out/service'
-import { certificateGateFor } from '../certificates/gate'
+import { certificateOfCell } from '../certificates/of-cell'
 import { factsOf, type Reader, type TemplateRow } from '../labels/store'
 import { rowFacts } from '../operators/operators'
 import { approvedTexts } from '../phrases/store'
@@ -115,6 +115,9 @@ export interface FactsQuestion {
   /** The cell whose certificate the label prints; left out: the style's first ACTIVE colourway in its base size. */
   readonly colourwayId?: string | null | undefined
   readonly size?: string | null | undefined
+  /** Made to one person's measures: the certificate is asked for that, not for the size. */
+  readonly madeToMeasure?: boolean | undefined
+  readonly measurementProfileId?: string | null | undefined
   readonly workOrder: RuleWorkOrder | null
   /** The languages the warnings are read in (the label's and the markets'). */
   readonly languages: readonly string[]
@@ -130,7 +133,7 @@ const levelsOf = (value: unknown): Readonly<Record<string, string>> | null =>
     ? Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     : null
 
-async function certificateOf(db: Reader, style: RuleStyleRow, ask: { colourwayId?: string | null | undefined; size?: string | null | undefined }, day: BusinessDate): Promise<RuleCertificate | null> {
+async function certificateOf(db: Reader, style: RuleStyleRow, ask: { colourwayId?: string | null | undefined; size?: string | null | undefined; madeToMeasure?: boolean | undefined; measurementProfileId?: string | null | undefined }, day: BusinessDate): Promise<RuleCertificate | null> {
   if (!classificationOf(ruleStyleOf(style)).certificateRequired) return null
   const colourway = ask.colourwayId
     ? { id: ask.colourwayId }
@@ -138,7 +141,7 @@ async function certificateOf(db: Reader, style: RuleStyleRow, ask: { colourwayId
       (await db.colourway.findFirst({ where: { styleId: style.id }, select: { id: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })))
   const size = ask.size ?? style.baseSize ?? style.sizes[0] ?? null
   if (!colourway || size === null) return null
-  const answer = await certificateGateFor(db, { styleId: style.id, colourwayId: colourway.id, size }, day)
+  const answer = await certificateOfCell(db, { styleId: style.id, colourwayId: colourway.id, size, madeToMeasure: ask.madeToMeasure === true, measurementProfileId: ask.measurementProfileId ?? null }, day)
   if (answer.outcome !== 'covered' || !answer.certificate) return null
   const row = await db.certificate.findUnique({ where: { id: answer.certificate.id }, select: { id: true, number: true, standard: true, ppeClass: true, notifiedBodyNumber: true, performanceLevels: true } })
   return row ? { id: row.id, number: row.number, standard: row.standard, ppeClass: row.ppeClass, notifiedBodyNumber: row.notifiedBodyNumber, levels: levelsOf(row.performanceLevels) } : null

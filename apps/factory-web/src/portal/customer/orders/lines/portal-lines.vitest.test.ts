@@ -19,7 +19,7 @@ import { askStoriesOf } from '../view/AsksChangesWindow'
 import { lineAsksSchema, type LineAsksRead } from './api'
 import { linesHostOf, typedPieces } from './design-data'
 import { knownOf } from '../../../../lib/lines-grid/order/schema'
-import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, type HeldContext } from './model'
+import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, someFixed, type HeldContext } from './model'
 import { PortalLines, type PortalLinesHost } from './PortalLines'
 import { sendAsks } from './send-asks'
 import { newLineProducts } from './use-product-materials'
@@ -129,6 +129,16 @@ describe('what may be asked of a line', () => {
   it('each cell by its own verdict, in the server’s words', () => {
     const closed = context({ rules: { change: FREE, lines: [{ ...rule, change: no('The cutting started.'), note: FREE, address: no('It is packed.') }] } })
     expect(['pieces', 'size', 'colour', 'note', 'deliver', 'material'].map((cell) => heldOfCell(row, cell, closed))).toEqual(['The cutting started.', 'The cutting started.', 'The cutting started.', null, 'It is packed.', 'The cutting started.'])
+  })
+  it('a size that is fixed says which part and why in its cell, before anything is typed; the others of the line stay open', () => {
+    const words = said('This size cannot change any more: cutting started')
+    const cut = { ...rule, frozen: [{ size: '48', freeze: { state: 'BLOCKED' as const, words } }, { size: '50', freeze: { state: 'CHANGE_REQUEST' as const, words: said('A price may apply') } }] }
+    const rules = { change: FREE, lines: [cut] }
+    const of = (size: string, cell: string) => heldOfCell({ ...row, size }, cell, context({ rules }))
+    expect([of('48', 'pieces'), of('48', 'size'), of('48', 'note'), of('50', 'pieces')]).toEqual([words.en, words.en, null, null])
+    // Another row of the line cannot be moved into it either.
+    expect(askRefusalOf({ size: { kind: 'words', text: '48' } }, { ...row, size: '50' }, [], askRulesOf(cut), { door: 'portal', own: [], materials: [], otherMaterial: 'Other' })).toMatchObject({ cell: 'size', words })
+    expect([someFixed(rules), someFixed({ lines: [rule] }), someFixed(null)]).toEqual([true, false, false])
   })
   it('who may not ask, and while the rules are read; the own columns and the own price have their own right', () => {
     expect(heldOfCell(row, 'pieces', context({ askHeld: 'Only buyers ask.' }))).toBe('Only buyers ask.')

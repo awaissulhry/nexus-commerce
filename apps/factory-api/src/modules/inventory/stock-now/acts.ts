@@ -82,7 +82,7 @@ async function wholeActs(db: Reader, siteIds: readonly string[], keys: readonly 
 }
 
 interface ActContext {
-  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null; readonly second: 'OPEN' | 'WAITS' | 'DONE' | null }>
+  readonly counts: ReadonlyMap<string, { readonly id: string; readonly number: string; readonly status: string; readonly locationCode: string | null; readonly second: 'OPEN' | 'WAITS' | 'DONE' | null; /** Who counted what the act writes. */ readonly countedBy: readonly string[] }>
   readonly cut: ReadonlySet<string>
   /** Acts (their first move) that gave more than their work still holds. */
   readonly partBack: ReadonlySet<string>
@@ -92,6 +92,7 @@ interface ActContext {
 async function contextOfActs(db: Reader, context: StockContext, acts: readonly (readonly MoveRow[])[]): Promise<ActContext> {
   const counted = acts.flatMap((moves) => (moves[0]!.reason === 'COUNT' ? [moves[0]!.reversalOfId ?? moves[0]!.id] : []))
   const lines = counted.length === 0 ? [] : await db.stockCountLine.findMany({ where: { moveId: { in: counted } }, select: { moveId: true, count: { select: { id: true, number: true, status: true, approvalRequired: true, location: { select: { code: true } } } } } })
+  const counters = lines.length === 0 ? [] : await db.stockCountLine.findMany({ where: { countId: { in: unique(lines.map((line) => line.count.id)) }, moveId: { not: null } }, select: { countId: true, countedById: true, recountedById: true }, orderBy: { seq: 'asc' } })
   const hides = unique(acts.flatMap((moves) => (moves[0]!.reason === 'ISSUE' && !moves[0]!.reversalOfId ? moves.map((move) => move.hideId) : [])))
   const cuts = hides.length === 0 ? [] : await db.cutLog.groupBy({ by: ['hideId', 'workOrderId'], where: { hideId: { in: hides }, reversalOfId: null, reversals: { none: {} } }, _count: { _all: true } })
   // What was given and is not back: all of it is still with its work, or a part came back on its own already.
@@ -115,7 +116,7 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
   }
   return {
     decided: new Set(decided.map((line) => line.stockMoveId!)),
-    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count) }])),
+    counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count), countedBy: unique(counters.filter((row) => row.countId === line.count.id).flatMap((row) => [row.countedById, row.recountedById])) }])),
     cut: new Set(cuts.map((row) => `${row.hideId}|${row.workOrderId}`)),
     partBack,
   }
@@ -190,10 +191,12 @@ export async function actsOf(client: FactoryClient, context: StockContext, where
   const shown = acts.slice(0, page.limit)
   const facts = await contextOfActs(client, context, shown)
   const every = shown.flat()
-  const gates = await workerGatesFor(client, every.filter((move) => move.deviceId !== null).map((move) => move.siteId))
+  const countersAt = (moves: readonly MoveRow[]): readonly string[] => facts.counts.get(moves[0]!.reversalOfId ?? moves[0]!.id)?.countedBy ?? []
+  const counted = shown.flatMap((moves) => countersAt(moves).map((id) => ({ id, siteId: moves[0]!.siteId })))
+  const gates = await workerGatesFor(client, [...every.filter((move) => move.deviceId !== null), ...counted].map((row) => row.siteId))
   const people = new Map([
-    ...(await client.user.findMany({ where: { id: { in: unique(every.map((move) => (move.deviceId ? null : move.createdById))) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
-    ...(await client.worker.findMany({ where: { id: { in: unique(every.map((move) => (move.deviceId && gates.at(move.siteId).open ? move.createdById : null))) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
+    ...(await client.user.findMany({ where: { id: { in: unique([...every.map((move) => (move.deviceId ? null : move.createdById)), ...counted.map((row) => row.id)]) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
+    ...(await client.worker.findMany({ where: { id: { in: unique([...every.map((move) => (move.deviceId && gates.at(move.siteId).open ? move.createdById : null)), ...counted.map((row) => (gates.at(row.siteId).open ? row.id : null))]) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName] as const),
   ])
   const work = new Map((await client.workOrder.findMany({ where: { id: { in: unique(every.map((move) => move.workOrderId)) } }, select: { id: true, number: true, sizes: { select: { salesOrderLine: { select: { order: { select: { id: true, number: true } } } } } } } })).map((row) => [row.id, row]))
   const suppliers = new Map((await client.party.findMany({ where: { id: { in: unique(every.map((move) => move.receiptLine?.receipt.supplierId)) } }, select: PARTY_SELECT })).map((row) => [row.id, partyName(row)?.name ?? '']))
@@ -229,7 +232,7 @@ export async function actsOf(client: FactoryClient, context: StockContext, where
         to: unique(moves.map((move) => move.toLocation?.code)).sort(),
         orders: orders.map((order) => ({ id: order.id, number: order.number })),
         workOrders: unique(moves.map((move) => (move.workOrderId ? work.get(move.workOrderId)?.number : null))),
-        count: count ? { id: count.id, number: count.number, place: count.locationCode } : null,
+        count: count ? { id: count.id, number: count.number, place: count.locationCode, countedBy: unique(count.countedBy.map((id) => people.get(id))) } : null,
         receipt: receipt ? { id: receipt.id, number: receipt.number, supplier: suppliers.get(receipt.supplierId) ?? '' } : null,
         note: (first.reason === 'COUNT' && !first.reversalOfId) || APP_NOTES.has(first.note ?? '') ? null : first.note,
         back: backOf(context, moves, facts, now),

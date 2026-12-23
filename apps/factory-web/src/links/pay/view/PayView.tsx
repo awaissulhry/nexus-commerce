@@ -190,7 +190,7 @@ function BankTransfer({ page, model, actions }: { page: PayPage; model: PayViewM
           labelCase="sentence"
           items={[
             copyable(t('bank.holder'), bank.accountHolder),
-            copyable(t('bank.iban'), bank.iban.replace(/\s+/g, ''), groupedIban(bank.iban)),
+            bank.iban ? copyable(t('bank.iban'), bank.iban.replace(/\s+/g, ''), groupedIban(bank.iban)) : copyable(t('bank.account'), bank.accountNumber ?? ''),
             ...(bank.bic ? [copyable(t('bank.bic'), bank.bic)] : []),
             ...(bank.bankName ? [{ label: t('bank.bank'), value: bank.bankName }] : []),
             copyable(t('bank.reference'), transfer.reference),

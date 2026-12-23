@@ -3,9 +3,10 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
 import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, takenBackWithHelp, type ClosedCall, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { lifeOf, wasAliveAtItsEnd, type Comer, type HurtCall } from '@nexus/factory-domain/production/calls/ring'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -41,21 +42,36 @@ const NEAR_MS = 12 * 3_600_000
 
 /** Over for the floor, and still a question for safety (factory-domain asksForReport). One whose health was erased after its term asks nothing any more. */
 const OVER = { healthErasedAt: null, status: { in: ['SOLVED' as const, 'CANCELLED' as const] } }
-/** Its person called again from another place: the newer call goes on with it (production/calls/station.ts), and asks for the one report. */
-const GOES_ON = 'HelpCall'
-type Ended = { readonly id: string; readonly status: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null; readonly outcomeRecordType: string | null }
-const closing = (call: Ended, helped: ReadonlySet<string>): ClosedCall => ({ status: call.status, lapsed: call.lapsedAt !== null, callerId: call.workerId, closedById: call.cancelledById, helped: helped.has(call.id) })
-const isOver = (call: Ended, helped: ReadonlySet<string>): boolean => call.outcomeRecordType !== GOES_ON && asksForReport(closing(call, helped))
+/**
+ * The newer call that took this one's place (production/calls/station.ts). It goes on with it, and asks for the one report, when the person called
+ * again from another place while this one was alive. An old one leads to it as well, but it asks for a report of its own: nobody had closed it, and
+ * the new call may be another accident, days later.
+ */
+const LEADS_TO = 'HelpCall'
+/** Who came to a call and did not take it back. */
+const CAME: Prisma.HelpCallComerWhereInput = { OR: [{ ended: null }, { ended: 'CLOSED' }] }
+/** What says whether a closed call was alive at its end. */
+const LIFE = {
+  outcomeRecordType: true, status: true, sentAt: true, createdAt: true, seenAt: true, pressedAgainAt: true, rungAt: true, onTheWayAt: true, cancelledAt: true,
+  comers: { where: CAME, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } },
+} as const satisfies Prisma.HelpCallSelect
+type Life = HurtCall & { readonly outcomeRecordType: string | null; readonly onTheWayAt: Date | null; readonly cancelledAt: Date | null; readonly comers: readonly Comer[] }
+const goesOn = (call: Life): boolean => call.outcomeRecordType === LEADS_TO && wasAliveAtItsEnd({ aliveAt: lifeOf(call, call.comers), onTheWayAt: call.onTheWayAt, closedAt: call.cancelledAt })
+type Ended = Life & { readonly id: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null }
+/** What went before the end of these calls, by the last call of each accident: somebody stood there; the person had called before. */
+interface Before {
+  readonly helped: ReadonlySet<string>
+  readonly calledTwice: ReadonlySet<string>
+}
+const closing = (call: Ended, before: Before): ClosedCall => ({ status: call.status, lapsed: call.lapsedAt !== null, callerId: call.workerId, closedById: call.cancelledById, helped: before.helped.has(call.id), calledTwice: before.calledTwice.has(call.id) })
+const isOver = (call: Ended, before: Before): boolean => !goesOn(call) && asksForReport(closing(call, before))
 
 const CALL_SELECT = {
+  ...LIFE,
   id: true,
-  status: true,
-  sentAt: true,
   solvedAt: true,
-  cancelledAt: true,
   cancelledById: true,
   lapsedAt: true,
-  outcomeRecordType: true,
   siteId: true,
   place: true,
   standsElsewhere: true,
@@ -83,23 +99,25 @@ async function noReportsOf(db: Client, callIds: readonly string[]): Promise<Map<
 
 const countryOf = (site: { readonly address: unknown; readonly company: { readonly country: string } }): string => (site.address as { country?: string } | null)?.country ?? site.company.country
 
-/** One accident, more calls: a person hurt who went on and called again. Since when (the first of them), and all of them. */
+/** One accident, more calls: a person hurt who went on and called again. Since when (the first of them), all of them, and whether an earlier one is without a report. */
 interface Accident {
   since: Date
   readonly callIds: string[]
+  calledTwice: boolean
 }
 export async function accidentsOf(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Map<string, Accident>> {
-  const found = new Map<string, Accident>(calls.map((call) => [call.id, { since: call.sentAt, callIds: [call.id] }]))
+  const found = new Map<string, Accident>(calls.map((call) => [call.id, { since: call.sentAt, callIds: [call.id], calledTwice: false }]))
   let asked = new Map(calls.map((call) => [call.id, call.id]))
   while (asked.size > 0) {
-    const earlier = await db.helpCall.findMany({ where: { outcomeRecordType: GOES_ON, outcomeRecordId: { in: [...asked.keys()] } }, select: { id: true, sentAt: true, outcomeRecordId: true } })
+    const earlier = await db.helpCall.findMany({ where: { outcomeRecordType: LEADS_TO, outcomeRecordId: { in: [...asked.keys()] } }, select: { ...LIFE, id: true, outcomeRecordId: true, incident: { select: { id: true } } } })
     const next = new Map<string, string>()
-    for (const row of earlier) {
+    for (const row of earlier.filter(goesOn)) {
       const last = asked.get(row.outcomeRecordId!)!
       const accident = found.get(last)!
       if (accident.callIds.includes(row.id)) continue
       accident.callIds.push(row.id)
       if (row.sentAt.getTime() < accident.since.getTime()) accident.since = row.sentAt
+      if (row.incident === null) accident.calledTwice = true
       next.set(row.id, last)
     }
     asked = next
@@ -107,13 +125,13 @@ export async function accidentsOf(db: Client, calls: readonly { readonly id: str
   return found
 }
 
-/** Of these calls: those where somebody came and stood there, at that call or at an earlier one of the same accident. */
-async function helpedAt(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Set<string>> {
-  if (calls.length === 0) return new Set()
+/** Of these calls: those where somebody came and stood there, at that call or at an earlier one of the same accident; and those whose person had called before in it. */
+async function beforeEndOf(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Before> {
+  if (calls.length === 0) return { helped: new Set(), calledTwice: new Set() }
   const accidents = await accidentsOf(db, calls)
   const lastOf = new Map([...accidents].flatMap(([last, accident]) => accident.callIds.map((id) => [id, last] as const)))
   const there = await db.helpCallComer.findMany({ where: { callId: { in: [...lastOf.keys()] }, hereAt: { not: null }, OR: [{ ended: null }, { ended: 'CLOSED' }] }, distinct: ['callId'], select: { callId: true } })
-  return new Set(there.map((row) => lastOf.get(row.callId)!))
+  return { helped: new Set(there.map((row) => lastOf.get(row.callId)!)), calledTwice: new Set([...accidents].filter(([, accident]) => accident.calledTwice).map(([last]) => last)) }
 }
 
 /** Who came to each of these accidents, with their times: a floor worker by name only where the site names who does what. */
@@ -147,8 +165,8 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     })
     const answered = await noReportsOf(db, rows.map((row) => row.id))
-    const helped = await helpedAt(db, rows.filter((row) => row.status === 'CANCELLED'))
-    const waiting = rows.filter((row) => isOver(row, helped) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
+    const before = await beforeEndOf(db, rows.filter((row) => row.status === 'CANCELLED'))
+    const waiting = rows.filter((row) => isOver(row, before) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
     const page = waiting.slice(0, HURT_CALLS_SHOWN)
     const accidents = await accidentsOf(db, page)
     const since = (row: { readonly id: string }) => accidents.get(row.id)!.since
@@ -169,9 +187,9 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           /** Nobody closed it: the system did. Even more a reason to ask what happened. */
           closedByNobody: row.lapsedAt !== null,
           /** Somebody else than the caller said that it was a mistake: ask before you believe it. */
-          calledOff: calledOffByAnother(closing(row, helped)),
+          calledOff: calledOffByAnother(closing(row, before)),
           /** The caller took it back when somebody stood there already. */
-          takenBack: takenBackWithHelp(closing(row, helped)),
+          takenBack: takenBackWithHelp(closing(row, before)),
           came: came.get(row.id) ?? [],
           // Where the caller stood, when the call only hangs at a station: the place they said, or nothing.
           station: row.standsElsewhere ? null : { id: row.station.id, code: row.station.code, name: row.station.name },
@@ -261,9 +279,9 @@ export async function hurtCallClosed(caller: CommandCaller, payload: { readonly 
   if (caller.factoryContext?.audience !== 'system') return false
   const found = await caller.withClient(async (db) => {
     const row = await db.helpCall.findUnique({ where: { id: payload.callId }, select: CALL_SELECT })
-    return row && row.type.code === SAFETY_CODE && !row.incident ? { call: row, helped: await helpedAt(db, [row]) } : null
+    return row && row.type.code === SAFETY_CODE && !row.incident ? { call: row, before: await beforeEndOf(db, [row]) } : null
   })
-  if (!found || !isOver(found.call, found.helped)) return false
+  if (!found || !isOver(found.call, found.before)) return false
   const { call } = found
   await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
     const again = await lockHurtCall(tools.tx, call.id)

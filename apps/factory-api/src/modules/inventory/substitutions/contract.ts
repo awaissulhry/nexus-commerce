@@ -31,6 +31,9 @@ export const substitutionView = output({
   quantity: z.string(),
   uom: z.string(),
   baseQuantity: z.string(),
+  /** Given of it so far, and what is left to give on its yes (the substitute's base unit). */
+  given: z.string(),
+  left: z.string(),
   /** What it stands for of the line's own material (its base unit); null when a unit does not convert. */
   replaces: output({ quantity: z.string(), uom: z.string() }).nullable(),
   reasonCode: z.string().nullable(),

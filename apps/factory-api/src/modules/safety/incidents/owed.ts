@@ -6,7 +6,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { cancelTimerInCommand, setTimerInCommand } from '../../../platform/timers/service'
 
 /** What says that a person is one of ours. */
-export const OURS = { employeeId: true } as const satisfies Prisma.IncidentPersonSelect
+export const OURS = { employeeId: true, colleague: true } as const satisfies Prisma.IncidentPersonSelect
 
 /**
  * What an accident still owes INAIL (factory-domain safety/incidents/owed.ts), read from its hurt people: Today's row, "Close" and the bell of
@@ -18,8 +18,8 @@ export const HURT_FACTS = {
 } as const satisfies Prisma.Incident$peopleArgs
 type HurtRow = Prisma.IncidentPersonGetPayload<{ select: (typeof HURT_FACTS)['select'] }>
 
-/** One of ours: a person of the company. Anybody else is reported by their own company. */
-export const isOurs = (person: { readonly employeeId: string | null }): boolean => person.employeeId !== null
+/** One of ours: with a staff record, or a colleague written by hand or not named yet. Anybody else is reported by their own company. */
+export const isOurs = (person: { readonly employeeId: string | null; readonly colleague: boolean }): boolean => person.employeeId !== null || person.colleague
 
 export function hurtOf(person: HurtRow): HurtPerson & { readonly id: string } {
   const fatal = person.inailFilings.filter((filing) => filing.type === 'FATAL')
