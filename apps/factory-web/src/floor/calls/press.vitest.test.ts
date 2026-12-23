@@ -26,7 +26,7 @@ const call = (hurt: boolean, mine = false): CallForMe => ({
   rung: 0,
   again: false,
   before: null,
-  closed: null, emergency: null,
+  closed: null,
 })
 
 /**
