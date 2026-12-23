@@ -116,7 +116,7 @@
     "waiting": "Atteso",
     "countLabel": "{counted} di {expected} in questo collo",
     "full": "Ogni pezzo atteso è contato",
-    "ppeUnknown": "Non si sa: trattarlo come capo di protezione"
+    "ppeUnknown": "Non si sa: trattalo come capo di protezione"
   },
   "keys": {
     "count": "Conta uno in più sulla riga"

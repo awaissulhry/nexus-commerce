@@ -252,7 +252,7 @@
       "linesWait_other": "{count} righe aspettano ancora un mockup o le taglie",
       "fileSends": "Il cliente invia un file",
       "fileChecks": "Il cliente controlla il nostro file: {what}",
-      "notPrinted": "Le pagine e i cartellini dei cesti non sono ancora stampate",
+      "notPrinted": "Le pagine e i cartellini dei cesti non sono ancora stampati",
       "pageLost": "Il reparto ha perso una pagina di {basket}: stampala di nuovo",
       "chooseShip": "Scegli come spedirlo",
       "shipDraft": "La spedizione {number} è una bozza: imballala",

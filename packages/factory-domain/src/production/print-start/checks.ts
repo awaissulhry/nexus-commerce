@@ -259,12 +259,12 @@ export const severalToMeasureWords = (seq: number, pieces: number, sheet: boolea
 /** More than one sheet on the line of one person: only the newest is printed and cut. */
 export const severalSheetsWords = (seq: number, sheets: number): Words => ({
   en: `Line ${seq} has ${sheets} sheets of measures, and only the newest is printed and cut. Check whose they are: leave the one of this person on the line, in one file.`,
-  it: `La riga ${seq} ha ${sheets} fogli di misure, e si stampa e si taglia solo il più nuovo. Controllate di chi sono: lasciate sulla riga quello di questa persona, in un solo file.`,
+  it: `La riga ${seq} ha ${sheets} schede misure, e si stampa e si taglia solo la più nuova. Controlla di chi sono: lascia sulla riga quella di questa persona, in un solo file.`,
 })
 /** Sheets that nobody could put on a line: no garment is cut to them. */
 export const sheetsOnOrderWords = (count: number): Words => ({
   en: count === 1 ? 'A sheet of measures lies on the order and on no line: no garment is cut to it. Put it on the line of its person.' : `${count} sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.`,
-  it: count === 1 ? 'Un foglio di misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quello. Mettetelo sulla riga della sua persona.' : `${count} fogli di misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelli. Mettete ognuno sulla riga della sua persona.`,
+  it: count === 1 ? 'Una scheda misure è sull’ordine e su nessuna riga: nessun capo si taglia secondo quella. Mettila sulla riga della sua persona.' : `${count} schede misure sono sull’ordine e su nessuna riga: nessun capo si taglia secondo quelle. Metti ognuna sulla riga della sua persona.`,
 })
 
 /** A line that does not start yet hides nothing: what its product lacks by law takes days, so it is said now. */
@@ -276,7 +276,7 @@ export const certificateLaterWords = (product: string): Words => ({
 /** The line's sheet of measures does not print with this press: who presses may not read it. Never its file or whose it is; who may print it, by name. */
 export const sheetKeptBackWords = (seq: number, who: readonly string[]): Words => ({
   en: `Line ${seq} has a sheet of measures. You may not print it. Ask ${who.length > 0 ? who.join(' or ') : 'a person who reads measures'}.`,
-  it: `La riga ${seq} ha un foglio di misure. Non puoi stamparlo tu. Chiedi a ${who.length > 0 ? who.join(' o ') : 'chi può leggere le misure'}.`,
+  it: `La riga ${seq} ha una scheda misure. Non puoi stamparla tu. Chiedi a ${who.length > 0 ? who.join(' o ') : 'chi può leggere le misure'}.`,
 })
 
 /** PRICE_YES_WAITS, PRICE_YES_NO: said without a sum, for who prints may not see one. */

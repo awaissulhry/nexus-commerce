@@ -71,7 +71,7 @@ export async function drawingProblems(db: Reader, orderId: string, lines: readon
 
 const NO_DRAWING = { en: 'This order has no approved drawing that needs a print: its products have their own pages, or the customer has not said yes yet.', it: 'Questo ordine non ha un disegno approvato da stampare: i suoi prodotti hanno le loro pagine, o il cliente non ha ancora detto sì.' }
 
-const MOVED = { en: 'Another drawing was approved since this window opened. Look at it, then print again.', it: 'Nel frattempo è stato approvato un altro disegno. Guardatelo, poi stampate di nuovo.' }
+const MOVED = { en: 'Another drawing was approved since this window opened. Look at it, then print again.', it: 'Nel frattempo è stato approvato un altro disegno. Guardalo, poi stampa di nuovo.' }
 
 /** `fileIds`: the files the person's window shows; what is kept in the history is what comes out of the printer. */
 export async function printDrawing(caller: CommandCaller, orderId: string, fileIds?: readonly string[], idempotencyKey?: string): Promise<OrderDrawing> {
