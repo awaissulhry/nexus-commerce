@@ -28,12 +28,12 @@ const text = (extra: Partial<PalletViewModel> = {}, locale: 'en' | 'it' | 'ur' =
 describe('a pallet between our plants', () => {
   it('where it comes: one press, no shelf of the other plant; less of it changes the press; where it goes: its paper, its shelves, and no "less"', () => {
     const comes = text()
-    for (const said of ['From Demo plant', 'It came', '2 hides', 'Less came']) expect(comes, said).toContain(said)
+    for (const said of ['From \u2068Demo plant\u2069', 'It came', '2 hides', 'Less came']) expect(comes, said).toContain(said)
     expect(comes).not.toContain('A-1')
     const short = text({ less: { zip: 38, h1: 0 } })
     for (const said of ['This came', '2 pcs less', '1 hide is missing']) expect(short, said).toContain(said)
     const goes = text({ page: { ...PAGE, transfer: { ...PAGE.transfer, side: 'GOES' } } })
-    for (const said of ['To Demo plant', 'It left', 'DDT-9', 'A-2']) expect(goes, said).toContain(said)
+    for (const said of ['To \u2068Demo plant\u2069', 'It left', 'DDT-9', 'A-2']) expect(goes, said).toContain(said)
     expect(goes).not.toContain('Less came')
   })
 
