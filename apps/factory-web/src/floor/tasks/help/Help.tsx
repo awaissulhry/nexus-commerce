@@ -10,6 +10,9 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { helpDoor } from '../../frame/help-door'
+import { PHONE_PATHS } from '../../frame/phone-nav'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { standHere } from '../../frame/phone-head'
 import { bringIntoView } from '../../frame/into-view'
 import { useFloorKeys } from '../../keys'
 import { useT } from '../../../lib/i18n/provider'
@@ -25,6 +28,7 @@ import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type 
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { callToFollow, followTaken, SEEN_CALLS } from './follow'
 import { keepHelp, keptHelp, numberHere } from './kept'
+import { siteNumberOf } from '../../frame/site-number'
 import { hurtWaiting, pressHurt } from './hurt'
 import { asksVoice, helpOffer } from './six'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
@@ -320,6 +324,8 @@ export function FloorHelp() {
       return setStep({ ...shown, placing: 'failed' })
     }
     feedback('success')
+    // Of a person hurt it is their place, not the one of who called: this phone may stand somewhere else.
+    if (me?.device.mode === 'PHONE' && !isPerPersonCode(call.type.code)) void standHere(api, workerId, departmentId)
     await read()
     setStep({ kind: 'call', callId: call.id, done: 'place' })
     // Who comes stands at the top; the places were under it.
@@ -358,6 +364,8 @@ export function FloorHelp() {
         return void callHurt()
       case 'danger':
         return router.push(TASK_ROUTES.incident)
+      case 'basket':
+        return router.push(PHONE_PATHS.scan)
       case 'picture':
         if (action.tile.picture === 'machine' && machines.length > 0) return setStep({ kind: 'machines' })
         // With no network a voice note cannot go: the call goes all the same.
@@ -444,5 +452,5 @@ export function FloorHelp() {
 
   if (!me) return null
   const onOwn = (action: FrameAction) => (action.type === 'call-own' ? setStep({ kind: 'call', callId: action.callId }) : onFrame(action))
-  return <HelpView model={{ frame: saysOwnCall(frame, step.kind === 'call' ? step.callId : null), same, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onOwn} />
+  return <HelpView model={{ frame: saysOwnCall(frame, step.kind === 'call' ? step.callId : null), same, online, number: numberHere(deviceId, siteNumberOf(me, store.device)), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines, baskets: me?.device.mode === 'PHONE' && me.permissions.includes('production.scan') }} onAction={onAction} onFrame={onOwn} />
 }

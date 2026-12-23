@@ -39,6 +39,15 @@ describe('what each picture sends', () => {
     expect(offer.more).toEqual([])
   })
 
+  it('with no basket in hand, on a device that scans one: what is about a basket is one tile, and nothing of it is lost', () => {
+    const offer = helpOffer(USUAL, { onBasket: false, baskets: true })
+    expect([offer.six.map((tile) => tile.picture), offer.aboutBasket]).toEqual([['machine', 'material', 'leader', 'other'], true])
+    // The basket is known, the device scans none, or the site has no such call: the pictures as they are, no tile.
+    expect(helpOffer(USUAL, { onBasket: true, baskets: true })).toMatchObject({ aboutBasket: false })
+    expect(helpOffer(USUAL, { onBasket: false }).aboutBasket).toBe(false)
+    expect(helpOffer([type('TEAM_LEADER')], { onBasket: false, baskets: true }).aboutBasket).toBe(false)
+  })
+
   it('on a basket "Design not clear" asks its designer, and the asks about the basket are one row each', () => {
     const offer = helpOffer(USUAL, { onBasket: true })
     expect(sends(offer).design).toBe('ASK_UNCLEAR')

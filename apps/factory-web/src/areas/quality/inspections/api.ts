@@ -214,6 +214,8 @@ export type GateCheck = z.infer<typeof checkSchema>
 export const finalStateSchema = z.object({
   workOrder: z.object({ id: z.string(), number: z.string(), status: z.string(), batchNumber: z.string().nullable(), companyId: z.string(), siteId: z.string() }),
   inspectionId: z.string().nullable(),
+  /** What a new inspection of this order can look at (optional: an older API leaves it out). */
+  waiting: z.object({ baskets: z.array(z.object({ bundleId: z.string(), code: z.string(), garments: z.number(), open: z.boolean() })), past: z.number(), pastIds: z.array(z.string()) }).optional(),
   inspections: z.array(z.object({ id: z.string(), inspectionNumber: z.string().nullable(), label: z.string(), status, lotSize: z.number(), released: z.number(), overridden: z.boolean(), decidedAt: z.string().nullable() })),
   cells: z.array(
     z.object({
@@ -241,8 +243,8 @@ export type FinalCell = FinalState['cells'][number]
  * `GET /quality/final/work-orders/:id?inspectionId`: its cells and the release gate per cell for the viewer, read for the check that is
  * open. A passed check of one basket is answered for itself (its own colour and size), also when newer checks of the order stand.
  */
-export function getFinalState(api: ApiClient, workOrderId: string, inspectionId: string, signal?: AbortSignal): Promise<FinalState> {
-  return api.get(`/quality/final/work-orders/${encodeURIComponent(workOrderId)}`, { query: { inspectionId }, schema: finalStateSchema, signal })
+export function getFinalState(api: ApiClient, workOrderId: string, inspectionId?: string, signal?: AbortSignal): Promise<FinalState> {
+  return api.get(`/quality/final/work-orders/${encodeURIComponent(workOrderId)}`, { query: inspectionId ? { inspectionId } : {}, schema: finalStateSchema, signal })
 }
 
 export interface ReleaseBody {
@@ -288,6 +290,8 @@ export const inspectionSchema = z.object({
   companyId: z.string(),
   siteId: z.string(),
   status,
+  /** The baskets it looks at, its lot; only these go on and are released when it passes (optional: an older API leaves it out). */
+  baskets: z.array(z.object({ bundleId: z.string(), code: z.string().nullable(), garments: z.number() })).optional(),
   plan: z.object({
     lotSize: z.number(),
     sampleSize: z.number(),
@@ -362,6 +366,8 @@ export async function openInspection(
   api: ApiClient,
   body: (PlanBody | (Partial<PlanBody> & { lotSize: number; /** B-W2b-127: on a plan (B-W2b-97): its sample comes from the plan; another plan than the one that applies says why. */ planId: string; planReason?: string | null })) & {
     workOrderId: string
+    /** The baskets it looks at: they are its lot. */
+    basketIds?: readonly string[]
     note?: string | null
     assigneeId?: string | null
     assigneeWorkerId?: string | null

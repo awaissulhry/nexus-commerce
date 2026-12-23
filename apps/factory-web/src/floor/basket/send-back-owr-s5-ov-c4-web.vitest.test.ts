@@ -50,7 +50,7 @@ describe('owr-s5-ov-c4-web (C41) — the inspector\'s basket at Quality', () => 
     const page = read('./page/BasketPage.tsx')
     // One word first ("Not good: what is wrong?"), then the move with that word as its note.
     expect(page).toContain("case 'sendBack':\n        return back ? setNotGood('words') : undefined")
-    expect(page).toContain("case 'notGood':\n        return back ? void move('BACK', back.operationId, action.note) : undefined")
+    expect(page).toContain("case 'notGood':\n        return void move('BACK', action.to.operationId, action.note, action.to.dept)")
     expect(page).toContain("...(kind === 'BACK' ? { reason: 'REDO' as const, ...(faultNote ? { note: faultNote } : {}) } : {})")
     const writes: { path: string; body: unknown }[] = []
     const request = async <T,>(method: HttpMethod, path: string, options: RequestOptions<T> = {}): Promise<T> => {

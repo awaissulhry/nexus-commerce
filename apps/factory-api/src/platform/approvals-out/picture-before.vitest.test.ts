@@ -1,43 +1,72 @@
 import { describe, expect, it } from 'vitest'
 import type { FactoryClient } from '@nexus/factory-db'
-import { orderPicturesOf, pictureMovedSince } from './picture-before'
+import { askedAboutBefore, yesesForBefore } from './picture-before'
 
 const at = (hour: number): Date => new Date(Date.UTC(2026, 11, 22, hour))
-const asked = { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 'order', createdAt: at(10) }
-const copyOf = (sourceFileId: string) => [{ id: 'copy', sourceFileId }]
+const asked = { id: 'ask', kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 'order', createdAt: at(10), status: 'APPROVED' }
 
-/** Made-up rows: one order with its picture, and the versions of that file. */
-const client = (picture: { id: string; setAt: Date | null } | null, versions: { id: string; seriesId: string | null; supersededAt: Date | null; createdAt: Date }[] = []): FactoryClient =>
-  ({
-    salesOrder: { findMany: async () => [{ id: 'order', pictureFileId: picture?.id ?? null, pictureSetAt: picture?.setAt ?? null }] },
+interface File { id: string; sha256: string; at: number; seriesId?: string; old?: boolean; line?: string }
+/** Made-up rows: one order with its picture and the drawings of its lines; `asked`: the content of the question's copies. */
+function rows(over: { picture?: { id: string; setAt: number } | null; files?: File[]; asked?: string[]; lines?: string[] }): FactoryClient {
+  const files = (over.files ?? []).map((file) => ({ id: file.id, seriesId: file.seriesId ?? null, sha256: file.sha256, status: 'AVAILABLE', createdAt: at(file.at), supersededAt: file.old ? at(file.at + 1) : null, recordType: 'SalesOrderLine', recordId: file.line ?? null, originalName: 'Made-up.png', contentType: 'image/png', sizeBytes: 1, visibility: ['OFFICE'], category: 'ARTWORK' }))
+  const picture = { pictureFileId: over.picture?.id ?? null, pictureSetAt: over.picture ? at(over.picture.setAt) : null }
+  return {
+    salesOrder: { findMany: async () => [{ id: 'order', ...picture }] },
     portalOrderRequest: { findMany: async () => [{ id: 'draft', pictureFileId: 'first', pictureSetAt: at(8), salesOrderId: 'order' }] },
-    storedFile: { findMany: async ({ where }: { where: { id?: { in: string[] }; seriesId?: { in: string[] } } }) => versions.filter((file) => (where.id ? where.id.in.includes(file.id) && file.supersededAt !== null : where.seriesId!.in.includes(file.seriesId ?? '') && file.supersededAt === null)) },
-  }) as unknown as FactoryClient
-const moved = async (picture: Parameters<typeof client>[0], versions: Parameters<typeof client>[1], files = copyOf('first')) => pictureMovedSince(asked, (await orderPicturesOf(client(picture, versions), [asked])).get('SalesOrder:order'), files)
+    salesOrderLine: { findMany: async () => (over.lines ?? []).map((id) => ({ id, orderId: 'order', quoteLineId: null })) },
+    storedFile: {
+      findMany: async ({ where }: { where: { recordType?: string; category?: string; id?: { in: string[] }; OR?: { id?: { in: string[] }; seriesId?: { in: string[] } }[] } }) => {
+        if (where.recordType === 'ApprovalRequest') return (over.asked ?? []).map((sha256, index) => ({ id: `copy-${index}`, recordId: 'ask', sha256, sourceFileId: null }))
+        if (where.category === 'ARTWORK') return files.filter((file) => file.recordId !== null && file.supersededAt === null).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        const roots = where.OR?.flatMap((part) => part.id?.in ?? part.seriesId?.in ?? []) ?? []
+        return files.filter((file) => (where.id ? where.id.in.includes(file.id) : roots.includes(file.id) || roots.includes(file.seriesId ?? '')))
+      },
+    },
+  } as unknown as FactoryClient
+}
+const moved = async (over: Parameters<typeof rows>[0], ask: typeof asked = asked) => (await askedAboutBefore(rows(over), [ask])).has('ask')
 
-describe('the picture a design’s question was about', () => {
+describe('what a design’s question was about', () => {
+  const first: File = { id: 'first', sha256: 'lion', at: 8 }
+  const second: File = { id: 'second', sha256: 'bear', at: 11 }
   it('the same picture, one chosen before the question, or none: nothing moved', async () => {
-    expect(await moved({ id: 'first', setAt: at(9) }, [])).toBe(false)
-    expect(await moved({ id: 'second', setAt: at(9) }, [])).toBe(false)
-    expect(await moved(null, [])).toBe(false)
-    // Chosen again after the question, and it is the one that was asked about.
-    expect(await moved({ id: 'first', setAt: at(12) }, [])).toBe(false)
+    expect(await moved({ picture: { id: 'first', setAt: 9 }, files: [first], asked: ['lion'] })).toBe(false)
+    expect(await moved({ picture: { id: 'second', setAt: 9 }, files: [{ ...second, at: 9 }], asked: ['lion'] })).toBe(false)
+    expect(await moved({ picture: null, asked: ['lion'] })).toBe(false)
+    // Chosen again after the question, and it is the one that was asked about — also when it was put there a second time.
+    expect(await moved({ picture: { id: 'first', setAt: 12 }, files: [first], asked: ['lion'] })).toBe(false)
+    expect(await moved({ picture: { id: 'again', setAt: 12 }, files: [{ id: 'again', sha256: 'lion', at: 12 }], asked: ['lion'] })).toBe(false)
   })
-  it('another one chosen since: the answer is for the picture before', async () => {
-    expect(await moved({ id: 'second', setAt: at(12) }, [])).toBe(true)
+  it('another one since: the answer is for the picture before', async () => {
+    expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] })).toBe(true)
+    // An older file that is chosen only now is another picture as well.
+    expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [{ ...second, at: 7 }], asked: ['lion'] })).toBe(true)
   })
-  it('asked on a draft that is an order now: the order’s picture counts', async () => {
+  it('a newer version with another content is another picture; a new name on the same one is not, whether it was asked about or not', async () => {
+    const version = (sha256: string, came: number): File[] => [{ ...first, old: true }, { id: 'newer', sha256, at: came, seriesId: 'first' }]
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, files: version('bear', 12), asked: ['lion'] })).toBe(true)
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, files: version('bear', 9), asked: ['lion'] })).toBe(false)
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, files: version('lion', 12), asked: ['lion'] })).toBe(false)
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, files: version('lion', 12), asked: ['something else'] })).toBe(false)
+  })
+  it('a new drawing of one line counts too, also on an order without a picture; one that was asked about, or stood there before, does not', async () => {
+    const drawing = (sha256: string, came: number): File => ({ id: `drawing-${came}`, sha256, at: came, line: 'l1' })
+    expect(await moved({ lines: ['l1'], files: [drawing('bear', 12)], asked: ['lion'] })).toBe(true)
+    expect(await moved({ lines: ['l1'], files: [drawing('lion', 12)], asked: ['lion'] })).toBe(false)
+    expect(await moved({ lines: ['l1'], files: [drawing('bear', 9)], asked: ['lion'] })).toBe(false)
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, lines: ['l1'], files: [first, drawing('bear', 12)], asked: ['lion'] })).toBe(true)
+    // A question about that line alone is asked about its own drawing.
+    expect(await moved({ lines: ['l1'], files: [drawing('bear', 12)], asked: ['lion'] }, { ...asked, kind: 'PROOF', recordType: 'SalesOrderLine', recordId: 'l1' })).toBe(true)
+  })
+  it('asked on a draft that is an order now: what the order shows counts', async () => {
     const draft = { ...asked, recordType: 'PortalOrderRequest', recordId: 'draft' }
-    const said = async (id: string, setAt: Date) => pictureMovedSince(draft, (await orderPicturesOf(client({ id, setAt }), [draft])).get('PortalOrderRequest:draft'), copyOf('first'))
-    expect(await said('first', at(8))).toBe(false)
-    expect(await said('second', at(12))).toBe(true)
+    expect(await moved({ picture: { id: 'first', setAt: 8 }, files: [first], asked: ['lion'] }, draft)).toBe(false)
+    expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] }, draft)).toBe(true)
   })
-  it('a newer version of the same file is another picture too; one that came before the question is not', async () => {
-    const versions = (came: number) => [
-      { id: 'first', seriesId: 'first', supersededAt: at(came), createdAt: at(8) },
-      { id: 'newer', seriesId: 'first', supersededAt: null, createdAt: at(came) },
-    ]
-    expect(await moved({ id: 'first', setAt: at(8) }, versions(12))).toBe(true)
-    expect(await moved({ id: 'first', setAt: at(8) }, versions(9))).toBe(false)
+  it('only a yes can be a yes for before; a question about something else than a design never is', async () => {
+    const client = rows({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] })
+    expect([...(await yesesForBefore(client, [asked]))]).toEqual(['ask'])
+    expect([...(await yesesForBefore(client, [{ ...asked, status: 'REFUSED' }]))]).toEqual([])
+    expect(await moved({ picture: { id: 'second', setAt: 12 }, files: [second], asked: ['lion'] }, { ...asked, kind: 'COLOUR' })).toBe(false)
   })
 })

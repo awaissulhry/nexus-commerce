@@ -6,7 +6,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import type { CommandTx } from '../../../core/command'
 import { reasonWords, type ReasonFact } from '../../../platform/reasons/service'
 import { basketFacts, LIVE_WORK, type BasketFact } from '../baskets/board-store'
-import { STANDING_PRINT } from '../print-start/store'
+import { STANDING_PRINT } from '../print-start/standing'
 import type { Reader } from '../scans/store'
 import { workOrderWhere } from '../work-orders/scope'
 

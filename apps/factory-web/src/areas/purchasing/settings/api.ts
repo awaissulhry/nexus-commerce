@@ -141,7 +141,7 @@ export const readBuyerAlerts = (api: ApiClient, signal?: AbortSignal): Promise<{
 
 // ---- "Changed by" ---------------------------------------------------------------------------------------------------------
 
-const auditEntry = z.object({ id: z.string(), at: z.string(), action: z.string(), recordId: z.string(), actorName: z.string().nullable() })
+const auditEntry = z.object({ id: z.string(), at: z.string(), action: z.string(), recordId: z.string().nullable(), actorName: z.string().nullable() })
 export type AuditEntry = z.infer<typeof auditEntry>
 
 /** The newest audited writes of a record (or of every record of a type), newest first (audit.read). */

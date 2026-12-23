@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Call } from '../api'
-import { wouldLose } from './leaving'
-import { callKeyOf } from './model'
+import { watchMade, wouldLose } from './leaving'
+import { callKeyOf, stillOpen } from './model'
 import { guard, shield } from './use-stray'
 
 /** What lies under the page "Someone is hurt" stays as it was: windows, short menus, drawers and typed words. Every name is made up. */
@@ -109,25 +109,67 @@ it('the time runs only while the page can be seen: a tab that comes back begins 
 })
 
 describe('whether a move to the call would take something away', () => {
-  type Part = { ours?: boolean; paging?: boolean; value?: string; textContent?: string; readOnly?: boolean; disabled?: boolean }
-  const page = ({ windows = [], fields = [], asks = false }: { windows?: Part[]; fields?: Part[]; asks?: boolean }) => {
-    const parts = (all: Part[]) => all.map((part) => ({ readOnly: false, disabled: false, ...part, closest: (which: string) => ((part.ours && which.includes('fw-hurt')) || (part.paging && which.includes('ag-paging-panel')) ? {} : null) }))
-    const target = Object.assign(new EventTarget(), { document: { querySelectorAll: (which: string) => (which.includes('aria-modal') ? parts(windows) : parts(fields)) } })
+  const page = ({ windows = [], asks = false }: { windows?: { ours?: boolean }[]; asks?: boolean } = {}) => {
+    const target = Object.assign(new EventTarget(), { document: { querySelectorAll: () => windows.map((part) => ({ closest: () => (part.ours ? {} : null) })) } })
     if (asks) target.addEventListener('beforeunload', (event) => event.preventDefault())
     return target as unknown as Window
   }
-  it('a page with nothing open and nothing typed: no', () => {
-    expect(wouldLose(page({}))).toBe(false)
-    expect(wouldLose(page({ windows: [{ ours: true }], fields: [{ value: '' }, { value: '  ' }, { value: 'kept', readOnly: true }, { value: 'made up', ours: true }] }))).toBe(false)
-    // The page number of a list ("1 of 1") is nobody's word.
-    expect(wouldLose(page({ fields: [{ value: '1', paging: true }] }))).toBe(false)
+  it('a page with nothing open and nothing made: no; the page itself is no other window', () => {
+    expect(wouldLose(false, page())).toBe(false)
+    expect(wouldLose(false, page({ windows: [{ ours: true }] }))).toBe(false)
   })
-  it('another window, words in a field or in a box, or a page that asks before it is left: yes', () => {
-    expect(wouldLose(page({ windows: [{ ours: true }, {}] }))).toBe(true)
-    expect(wouldLose(page({ fields: [{ value: 'Made-up: half a sen' }] }))).toBe(true)
-    expect(wouldLose(page({ fields: [{ textContent: 'Made-up: a message' }] }))).toBe(true)
-    expect(wouldLose(page({ asks: true }))).toBe(true)
+  it('another window, something the person made here, or a page that asks before it is left: yes', () => {
+    expect(wouldLose(false, page({ windows: [{ ours: true }, {}] }))).toBe(true)
+    expect(wouldLose(true, page())).toBe(true)
+    expect(wouldLose(false, page({ asks: true }))).toBe(true)
   })
+})
+
+describe('what a person makes on a page', () => {
+  /** An act of the person on a part of the page; `inside`: what it lies in, by its selector. */
+  const act = (kind: string, inside: string[]) => {
+    const target = new EventTarget()
+    let made = 0
+    const stop = watchMade(target as unknown as Window, () => void (made += 1))
+    const event = new Event(kind)
+    Object.defineProperty(event, 'target', { value: { closest: (which: string) => (inside.some((part) => which.split(',').some((one) => one.trim() === part)) ? {} : null) } })
+    target.dispatchEvent(event)
+    stop()
+    target.dispatchEvent(event)
+    return made
+  }
+  it('words, dates, a file, a choice of a list, a tick, a file that is dropped: each of them counts', () => {
+    expect(act('input', [])).toBe(1)
+    expect(act('change', [])).toBe(1)
+    expect(act('drop', [])).toBe(1)
+    for (const role of ['option', 'radio', 'checkbox', 'switch', 'menuitemradio', 'menuitemcheckbox']) expect(act('click', [`[role="${role}"]`]), role).toBe(1)
+  })
+  it('a usual click, the page number of a list, and an act on the page itself: nothing', () => {
+    expect(act('click', [])).toBe(0)
+    expect(act('input', ['.ag-paging-panel'])).toBe(0)
+    expect(act('click', ['[role="option"]', '.fw-hurt-screen'])).toBe(0)
+    expect(act('input', ['.fw-hurt-coming'])).toBe(0)
+  })
+})
+
+it('the small page goes when the call is over, and only then', () => {
+  const one = (id: string) => ({ id, place: null, who: null, number: '112', href: '#' })
+  const calls = [{ id: 'a', open: true }, { id: 'b', open: false }] as Call[]
+  const all = [one('a'), one('b'), one('c')]
+  expect(stillOpen(all, calls)).toEqual([all[0]])
+  // Nothing went: the same list, so the page is not drawn again.
+  const kept = [one('a')]
+  expect(stillOpen(kept, calls)).toBe(kept)
+})
+
+it('on a low screen the page can be moved, and the number stands before the buttons', () => {
+  const css = readFileSync(new URL('./hurt-screen.css', import.meta.url), 'utf8')
+  expect(css.match(/\n\.fw-hurt \{[^}]*\}/)?.[0]).toMatch(/align-content: safe center;[\s\S]*overflow-y: auto;/)
+  const view = readFileSync(new URL('./view/HurtScreenView.tsx', import.meta.url), 'utf8')
+  expect(view.indexOf('<EmergencyLine')).toBeGreaterThan(0)
+  // New browsers answer scrollIntoView with a promise: given back from an effect it breaks the whole page at the next press.
+  expect(view).toContain('if (model.failed) void failed.current?.scrollIntoView(')
+  expect(view.indexOf('<EmergencyLine')).toBeLessThan(view.indexOf('className="fw-hurt-touch"'))
 })
 
 it('the small page after "I am coming" waits while another person who is hurt stands there: both listen to the presses, and theirs come first', () => {

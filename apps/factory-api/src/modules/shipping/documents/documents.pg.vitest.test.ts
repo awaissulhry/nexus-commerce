@@ -750,6 +750,21 @@ describe('goods that leave our own warehouse', () => {
       const old = page.filter((document) => document.replacedOn !== null)
       expect(old).toEqual([expect.objectContaining({ kind: 'DECLARATION_OF_CONFORMITY', language: 'it', sha256: sha(RIGHT), replacedOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), title: expect.stringContaining('EU Declaration of Conformity') })])
       expect(page.at(-1)).toEqual(old[0])
+
+      // While no right one is in force nothing is put on; once it is filed it stands on the page of who has the wrong one, before it, without a mail.
+      const NEW = pdf('SEED-JKT-03 DoC r1 it, right at last')
+      const posted = ses.mails.length
+      const papers = async () => (await asLink(link.value, 'GET', '/shipping/link/documents')).json().documents.filter((document: Json) => document.kind === 'DECLARATION_OF_CONFORMITY').map((document: Json) => [document.sha256 === sha(NEW) ? 'NEW' : 'OLD', document.replacedOn === null])
+      const filed = async (type: string) => {
+        const [event] = await admin<{ id: string; payload: Json }>(`SELECT id, payload FROM "OutboxEvent" WHERE type = $1 AND payload->>'styleId' = $2 ORDER BY "occurredAt" DESC LIMIT 1`, [type, seedA.quality.serialStyleId])
+        await shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: event!.id, type, version: 1, tenantId: A.tenant, payload: event!.payload } as never, { caller: system(), attempt: 1 })
+      }
+      await filed('style.compliance_document_taken_back')
+      expect(await papers()).toEqual([['OLD', false]])
+      await uploadDoc(seedA.quality.serialStyleId, seedA.quality.serialRevisionId, 'DECLARATION_OF_CONFORMITY', 'it', NEW)
+      for (let again = 0; again < 2; again++) await filed('style.compliance_document_replaced')
+      expect(await papers()).toEqual([['NEW', true], ['OLD', false]])
+      expect(ses.mails.length).toBe(posted)
     } finally {
       await past(`DELETE FROM "ShipmentWarehousePart" WHERE "shipmentId" = '${sh2()}'; DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}'; UPDATE "Shipment" SET status = '${shipment!.status}' WHERE id = '${sh2()}'`)
     }

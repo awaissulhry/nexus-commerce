@@ -23,7 +23,10 @@ import {
   finishedOf,
   holdOf,
   impactLines,
+  namedBaskets,
   NEW_DRAFT,
+  withPicks,
+  withTick,
   newProblems,
   lotOverFinished,
   nextLimit,
@@ -201,6 +204,17 @@ describe('New inspection', () => {
     expect(newProblems(draft, WO_CELLS.pieces)).toEqual(['new.problem.lotOverPieces', 'new.problem.sampleOverLot', 'new.problem.accept'])
     expect(newProblems({ ...draft, lotSize: '24', sampleSize: '5', acceptMinor: '1' }, WO_CELLS.pieces)).toEqual([])
     expect(newProblems({ ...draft, lotSize: '5', sampleSize: '6', acceptMinor: '1' }, WO_CELLS.pieces)).toEqual(['new.problem.sampleOverLot'])
+  })
+
+  it('New inspection: every basket that nobody looks at is ticked by itself, one tick takes one off, and the lot is what is ticked', () => {
+    const picks = [{ id: 'a', code: 'B-1', garments: 10, open: true }, { id: 'b', code: 'B-2', garments: 12 }, { id: 'c', code: 'B-3', garments: 5 }]
+    const draft = withPicks({ ...NEW_DRAFT, workOrderId: 'x' }, picks)
+    expect([draft.lotSize, namedBaskets(draft)]).toEqual(['17', { basketIds: ['b', 'c'] }])
+    const less = withTick(draft, 'c')
+    expect([less.lotSize, namedBaskets(less)]).toEqual(['12', { basketIds: ['b'] }])
+    // Where no basket is, the number stays as it was typed and nothing is named: such an inspection releases nothing.
+    const none = withPicks({ ...NEW_DRAFT, workOrderId: 'x', lotSize: '3' }, [])
+    expect([none.lotSize, namedBaskets(none)]).toEqual(['3', {}])
   })
 
   it('owr-ov-d1 (BLOCKS D2): a lot above the garments scanned as finished is a warning, never a hold; no scanned step is none (D1)', () => {

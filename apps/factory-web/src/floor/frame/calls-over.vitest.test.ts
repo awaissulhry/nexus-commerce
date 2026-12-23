@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { CallForMe } from '../calls/api'
-import { followSizes, isSmall, nextSmallIn, sizedBy, WHOLE_MS } from './call-size'
+import { comerOf, followSizes, isSmall, nextSmallIn, sizedBy, WHOLE_MS } from './call-size'
 import { callsOver, isWriting, topWindow } from './calls-over'
 
 /** A call while a window is open. Made-up calls. */
@@ -35,7 +35,10 @@ it('the window on top: the last one opened; one under another is still, and is n
 })
 
 it('the frame of every page draws it', () => {
-  expect(readFileSync(fileURLToPath(new URL('./view/FloorFrameView.tsx', import.meta.url)), 'utf8')).toContain('<CallsHere strip={strip}')
+  const frame = readFileSync(fileURLToPath(new URL('./view/FloorFrameView.tsx', import.meta.url)), 'utf8')
+  expect(frame).toContain('<CallsHere strip={strip}')
+  // The cover of "Are you still there?" while it is up, not only that there is one.
+  expect(frame).toContain('covered={frame.idle?.warning ?? false}')
 })
 
 it('on the page the card stays in sight while a call waits, also scrolled down; answered, it scrolls away with the page', () => {
@@ -65,15 +68,25 @@ describe('how big a call stands', () => {
     expect(isSmall(opened['a'], others, at + 3_000)).toBe(false)
     expect(isSmall(opened['a'], others, at + 2_000 + WHOLE_MS)).toBe(true)
   })
-  it('"Make it small" at once; each new ring makes it whole again, but not once somebody comes', () => {
+  it('"Make it small" at once; each new ring makes it whole again, also when somebody comes who is not there yet; not when somebody is there', () => {
     const small = sizedBy(start, 'a', 'small', at + 1_000)
     expect(isSmall(small['a'], open(), at + 1_001)).toBe(true)
     const rung = open({ rung: 1 })
     expect(isSmall(followSizes(small, [rung], at + 90_000)['a'], rung, at + 90_001)).toBe(false)
     const nobody = open({ escalated: true })
     expect(isSmall(followSizes(small, [nobody], at + 90_000)['a'], nobody, at + 90_001)).toBe(false)
-    const coming = open({ rung: 1, comers: [{ name: null, office: true, minutes: 1, here: false }] })
-    expect(isSmall(followSizes(small, [coming], at + 90_000)['a'], coming, at + 90_001)).toBe(true)
+    const notThere = open({ rung: 1, comers: [{ name: 'Ann Demo', office: false, minutes: 4, here: false }] })
+    const grown = followSizes(small, [notThere], at + 90_000)['a']
+    expect([isSmall(grown, notThere, at + 90_001), isSmall(grown, notThere, at + 90_000 + WHOLE_MS)]).toEqual([false, true])
+    const there = open({ rung: 1, comers: [{ name: 'Ann Demo', office: false, minutes: 4, here: true }] })
+    expect(isSmall(followSizes(small, [there], at + 90_000)['a'], there, at + 90_001)).toBe(true)
+  })
+  it('an answer that did not go is never small', () => {
+    expect([isSmall(start['a'], open(), at + WHOLE_MS, { ticks: 'refused' }), isSmall(start['a'], open(), at + WHOLE_MS, { ticks: 'recorded' })]).toEqual([false, true])
+  })
+  it('the line tells of one who is there, else of who said it last', () => {
+    const [far, near, there] = [{ name: 'Ann Demo', office: false, minutes: 9, here: false }, { name: 'Bo Demo', office: false, minutes: 1, here: false }, { name: 'Cy Demo', office: false, minutes: 5, here: true }]
+    expect([comerOf({ comers: [] }), comerOf({ comers: [far, near] }), comerOf({ comers: [far, near, there] })]).toEqual([null, near, there])
   })
   it('a second person hurt is whole while the first stands small; nothing new: the same sizes', () => {
     const small = sizedBy(start, 'a', 'small', at)
@@ -86,7 +99,9 @@ describe('how big a call stands', () => {
   it('small is no answer: the line only opens the card, and the button only makes it small', () => {
     const here = readFileSync(fileURLToPath(new URL('./CallsHere.tsx', import.meta.url)), 'utf8')
     expect(here).toContain("<MakeSmall onPress={() => shrinks.forEach((call) => by(call.id, 'small'))} />")
-    expect(here).toContain("<CallLine key={call.id} call={call} onOpen={() => by(call.id, 'open')} />")
+    expect(here).toContain("<CallLine key={call.id} call={call} sent={strip.sent[call.id]} onOpen={() => by(call.id, 'open')} />")
+    // The half minute counts from the moment itself, not from a page opened hours ago.
+    expect(here).toContain('nextSmallIn(followed, Date.now())')
     // The one place where something is said to the office is the card's own press.
     expect(here.match(/strip\.onPress\(/g)).toHaveLength(1)
   })

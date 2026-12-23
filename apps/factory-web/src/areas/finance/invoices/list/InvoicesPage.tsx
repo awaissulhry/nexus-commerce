@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { sellsAbroad } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { listInvoices, type InvoiceRow } from '../../_shared/api'
 import { downloadText, useLive } from '../../_shared/hooks'
@@ -192,7 +193,7 @@ function InvoicesContainer() {
     [api, busy, prefix, returnId, router, readReturn],
   )
 
-  const model: InvoicesListModel = { prefix, can, today: romeToday(), filter: term, list, returnCredit, asOf, live, updates, notice, dialog, dialogProblem, busy }
+  const model: InvoicesListModel = { prefix, can, abroad: sellsAbroad(session.company), today: romeToday(), filter: term, list, returnCredit, asOf, live, updates, notice, dialog, dialogProblem, busy }
 
   const closeDepth = () => setDepthDialog(null)
   const table = (

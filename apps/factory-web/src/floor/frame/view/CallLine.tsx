@@ -5,23 +5,27 @@ import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import type { CallForMe } from '../../calls/api'
-import { placeKey, placeName, toneOf } from '../../calls/model'
+import { placeKey, placeName, toneOf, type SentAnswer } from '../../calls/model'
+import { comerOf } from '../call-size'
 import '../../calls/calls.css'
 import '../calls-over.css'
 
-/** An open call as ONE line: who, where, who comes, and "Open" (../call-size.ts). The whole line is the press. View only. */
-export function CallLine({ call, onOpen }: { readonly call: CallForMe; readonly onOpen: () => void }) {
+/** An open call as ONE line: who, where, and "Open" (../call-size.ts). It says the truth about who comes: "is coming, since 4 min. Not there yet." The whole line is the press. View only. */
+export function CallLine({ call, sent, onOpen }: { readonly call: CallForMe; readonly sent?: SentAnswer | undefined; readonly onOpen: () => void }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const Icon = call.hurt ? Ambulance : BellRing
-  const comer = call.comers[0]
+  const comer = comerOf(call)
+  const waits = sent !== undefined && sent.ticks !== 'recorded' && sent.ticks !== 'refused' && (sent.step === 'ON_THE_WAY' || sent.step === 'HERE')
   const who = call.hurt ? (call.by ? t('hurtBy', { name: call.by }) : t('hurt')) : call.by ? t('needs', { name: call.by }) : t('somebody')
   return (
     <button type="button" className="fw-call-line" data-tone={toneOf(call)} aria-expanded={false} onClick={onOpen}>
       <Icon className="fw-call-icon" aria-hidden />
       <span className="fw-call-line-text">
         <b>{who}</b>
-        <span>{comer ? (comer.name ? t('heard.comes', { name: comer.name }) : t('heard.comesSomeone')) : t(placeKey(call), { name: placeName(call) })}</span>
+        <span>{t(placeKey(call), { name: placeName(call) })}</span>
+        {comer ? <span>{t(comer.here ? 'comer.here' : 'comer.coming', { name: comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), count: comer.minutes })}</span> : null}
+        {waits ? <span>{fw('notKnownYet')}</span> : null}
       </span>
       <span className="fw-call-line-open">
         {fw('open')}

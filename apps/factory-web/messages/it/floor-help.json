@@ -149,13 +149,23 @@
     }
   },
   "place": {
-    "title": "Dov’è la persona ferita?",
-    "lead": "La chiamata è partita. Tocca il posto, così l’aiuto la trova.",
+    "title": "Dove sei?",
+    "still": "Sei ancora in {name}?",
+    "yes": "Sì, {name}",
+    "other": "Oppure altrove:",
+    "lead": "La chiamata è partita. Tocca il tuo posto, così ti trovano.",
     "notSaid": "Non ancora detto",
     "done": "Il posto è sulla chiamata.",
     "offline": "Nessuna rete: dillo quando torna la rete.",
     "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
-    "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dov’è la persona ferita."
+    "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dove sei.",
+    "hurt": {
+      "title": "Dov’è la persona ferita?",
+      "lead": "La chiamata è partita. Tocca il posto, così l’aiuto la trova.",
+      "last": "Nel reparto {name}",
+      "failed": "Il posto non è stato inviato. Toccalo di nuovo. La chiamata è partita.",
+      "inWords": "La chiamata è partita. Usa “Aggiungi dettagli” per dire dov’è la persona ferita."
+    }
   },
   "noNetwork": {
     "title": "Ora non c’è rete",
@@ -171,6 +181,7 @@
     "material": "Manca il materiale",
     "piece": "Un pezzo è difettoso",
     "design": "Il disegno non è chiaro",
+    "basket": "Riguarda un cesto: scansionalo",
     "leader": "Mi serve il capo squadra",
     "other": "Altro: dillo a voce",
     "more": "Altro ancora",
@@ -187,6 +198,7 @@
       "known": "La manutenzione lo sa"
     },
     "told": "{machine} è segnalata",
+    "notYet": "{machine}: non ancora segnalata",
     "toldBody": "La manutenzione ha la segnalazione. La macchina risulta ferma.",
     "savedBody": "Nessuna rete: la segnalazione aspetta qui e parte quando torna la rete.",
     "sending": "Invio della segnalazione…",

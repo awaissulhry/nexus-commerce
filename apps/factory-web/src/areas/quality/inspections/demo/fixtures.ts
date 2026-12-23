@@ -302,7 +302,7 @@ export const FINAL: FinalState = {
     cell(CELL.a52, '52', 16, 8, 8, okChecks('BLK 52', 8)),
     cell(CELL.a54, '54', 16, 6, 10, [
       ...okChecks('BLK 54', 10).filter((entry) => entry.code !== 'LABELS' && entry.code !== 'DOCUMENTS'),
-      check('LABELS', 'OPEN', 'BLK 54 has 6 garment label(s) printed and 6 garment(s) released: no more can be released until 10 more label(s) are printed (QHS-051: labels before packing).', 'Print the garment labels first.'),
+      check('LABELS', 'OPEN', 'BLK 54 has 6 garment label(s) printed and 6 garment(s) released: no more can be released until 10 more label(s) are printed.', 'Print the garment labels first.'),
       check('DOCUMENTS', 'OPEN', 'The user information leaflet for revision 2 is not on file in de (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4).', "Put the signed DoC and leaflet of the style's revision on file (Compliance)."),
     ]),
   ],

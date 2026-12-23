@@ -130,6 +130,11 @@ model Inspection {
   /// The one basket this inspection judges (the check at the quality step, "Passed and release"): its lot is at most the
   /// basket's garments. Given when it is opened, never changed. Null: an inspection of a lot of the work order.
   bundleId                  String?   @db.Uuid
+  /// The baskets an inspection of a lot looks at: [{ "bundleId": …, "garments": 10, "at": "2026-12-22T…" }, …], kept when it is opened (the
+  /// inspector names them, or the lot is all that waits). When it passes, these go on, and no other: a basket that came to the quality step
+  /// later was looked at by nobody. Null: it names none (opened before this column, by a rule, or for less than what waits): none goes on by
+  /// itself. A decided inspection keeps them, as every column.
+  lotBaskets                Json?
   /// When it was decided (PASSED or FAILED), and the SHA-256 (hex) of the decision as the inspector signed it (the
   /// e-signature, QHS-058): set exactly then.
   decidedAt         DateTime?        @db.Timestamptz(3)

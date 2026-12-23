@@ -401,16 +401,16 @@ export async function updateTransfer(caller: CommandCaller, transferId: string, 
 async function lineFacts(client: Reader, row: TransferRowData, body: { itemId: string; itemColourId?: string | null | undefined; lotId?: string | null | undefined; hideId?: string | null | undefined }) {
   const item = await client.item.findUnique({ where: { id: body.itemId }, select: { id: true, code: true, tracking: true, baseUom: true, status: true } })
   if (!item) throw new ValidationError('The material was not found.', [{ path: 'body/itemId', message: 'Not a material of the library.' }])
-  let lot: { id: string; itemColourId: string | null; qualityStatus: string } | null = null
+  let lot: { id: string; itemColourId: string | null; qualityStatus: string; ownerPartyId: string | null } | null = null
   if (body.lotId) {
-    lot = await client.lot.findFirst({ where: { id: body.lotId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, itemColourId: true, qualityStatus: true } })
+    lot = await client.lot.findFirst({ where: { id: body.lotId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, itemColourId: true, qualityStatus: true, ownerPartyId: true } })
     if (!lot) throw new ValidationError('The lot is not a lot of this material at the sending site.', [{ path: 'body/lotId', message: 'Not a lot of this material at the sending site.' }])
   }
   let hide: { id: string; lotId: string } | null = null
   if (body.hideId) {
     hide = await client.hide.findFirst({ where: { id: body.hideId, siteId: row.fromSiteId, itemId: item.id }, select: { id: true, lotId: true } })
     if (!hide) throw new ValidationError('The hide is not a hide of this material at the sending site.', [{ path: 'body/hideId', message: 'Not a hide of this material at the sending site.' }])
-    if (!lot) lot = await client.lot.findFirst({ where: { id: hide.lotId }, select: { id: true, itemColourId: true, qualityStatus: true } })
+    if (!lot) lot = await client.lot.findFirst({ where: { id: hide.lotId }, select: { id: true, itemColourId: true, qualityStatus: true, ownerPartyId: true } })
     if (lot && hide.lotId !== lot.id) throw new ValidationError('The hide is of another lot.', [{ path: 'body/hideId', message: 'The hide is of another lot.' }])
   }
   const colour = lot ? lot.itemColourId : (body.itemColourId ?? null)
@@ -446,7 +446,7 @@ async function lineCheck(client: Reader, row: TransferRowData, facts: Awaited<Re
     ? (await client.transferLine.count({ where: { hideId: facts.hide.id, transfer: { status: 'DRAFT' }, ...(skipLineId ? { id: { not: skipLineId } } : {}) } })) > 0
     : false
   const held = place !== null && (await heldAtPlaces(client, [{ locationId: place, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null }])).size > 0
-  return lineProblems({ tracking: facts.item.tracking, lotId: facts.lot?.id ?? null, hideId: facts.hide?.id ?? null, lotStatus: held ? 'BLOCKED' : (facts.lot?.qualityStatus ?? null), quantity, available: available === null ? null : Dec.max(ZERO, available.minus(taken)), hideElsewhere })
+  return lineProblems({ tracking: facts.item.tracking, lotId: facts.lot?.id ?? null, lotOwned: facts.lot?.ownerPartyId != null, hideId: facts.hide?.id ?? null, lotStatus: held ? 'BLOCKED' : (facts.lot?.qualityStatus ?? null), quantity, available: available === null ? null : Dec.max(ZERO, available.minus(taken)), hideElsewhere })
 }
 
 /** A line of a draft (from the stock picker): its material, lot and hide, where it is picked and how much (a hide: whole). */

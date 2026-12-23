@@ -466,14 +466,45 @@ describe('to pay: what waits, several paid with one press, a wrong "paid" taken 
     expect(JSON.stringify(typing)).toContain('RE-PAY-8 is in EUR and this credit note in PKR')
     const { invoice } = await ok('clerk', 'POST', '/payables/invoices', note(null), 201)
     await refused('clerk', 'PATCH', url(invoice.id), { version: invoice.version, creditOfId: bill.id }, 400)
-    // From before this rule.
-    await admin(`UPDATE "SupplierInvoice" SET "creditOfId" = $2, status = 'APPROVED', "approvedAt" = now(), "approvedById" = $3 WHERE id = $1`, [invoice.id, bill.id, APPROVER])
+    // From before this rule. (The database holds it too.)
+    const link = `UPDATE "SupplierInvoice" SET "creditOfId" = $2, status = 'APPROVED', "approvedAt" = now(), "approvedById" = $3 WHERE id = $1`
+    await expect(admin(link, [invoice.id, bill.id, APPROVER])).rejects.toThrow(/of its own currency/)
+    await admin(`SET session_replication_role = 'replica'`)
+    await admin(link, [invoice.id, bill.id, APPROVER])
+    await admin(`SET session_replication_role = 'origin'`)
     const yes = (await ok('approver', 'POST', url(bill.id, '/approve'), { version: bill.version })).invoice
-    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ amount: 20_000, transfer: 20_000, creditNotes: [{ number: 'GS-8', currency: 'PKR', hasYes: false }] })
+    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ amount: 20_000, transfer: 20_000, creditNotes: expect.arrayContaining([expect.objectContaining({ number: 'GS-8', currency: 'PKR', hasYes: false })]) })
     const pay = (more: Json = {}) => ok('approver', 'POST', '/payables/invoices/pay', { items: [{ id: bill.id, version: yes.version }], paidOn: TODAY, ...more })
     expect(await pay()).toMatchObject({ paid: 0, results: [{ refusals: [{ code: 'CREDIT_NOTE_WAITS', message: expect.stringContaining('PKR') }] }] })
     expect(await pay({ whole: true })).toMatchObject({ paid: 1 })
     expect(await admin(`SELECT status::text AS status FROM "SupplierInvoice" WHERE id = $1`, [invoice.id])).toEqual([{ status: 'APPROVED' }])
+    await admin(`SET session_replication_role = 'replica'`)
+    await admin(`UPDATE "SupplierInvoice" SET status = 'VOIDED' WHERE id = $1`, [invoice.id])
+    await admin(`SET session_replication_role = 'origin'`)
+  })
+
+  it('a credit note that comes off no open bill stands beside each bill of its supplier, until a person says which one it is for', async () => {
+    // GS-7 was for a bill that is paid: it is still open.
+    const [note] = await admin(`SELECT id, version, status::text AS status FROM "SupplierInvoice" WHERE number = 'GS-7'`)
+    expect(note!.status).toBe('APPROVED')
+    const bill = await typed('RE-PAY-9', 50_000)
+    const yes = (await ok('approver', 'POST', url(bill.id, '/approve'), { version: bill.version })).invoice
+    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ amount: 50_000, transfer: 50_000, creditNotes: [{ number: 'GS-7', named: false, hasYes: false }] })
+    const pay = () => ok('approver', 'POST', '/payables/invoices/pay', { items: [{ id: bill.id, version: yes.version }], paidOn: TODAY })
+    expect(await pay()).toMatchObject({ paid: 0, results: [{ refusals: [{ code: 'CREDIT_NOTE_WAITS', message: expect.stringContaining('comes off no invoice') }] }] })
+    // Said, on an approved one too: it comes off this bill; and taken back.
+    await refused('clerk', 'POST', url(bill.id, '/names'), { version: yes.version, creditOfId: note!.id }, 400)
+    const said = (await ok('clerk', 'POST', url(note!.id, '/names'), { version: note!.version, creditOfId: bill.id })).invoice
+    expect(said.creditOf).toMatchObject({ number: 'RE-PAY-9' })
+    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ transfer: 30_000, creditNotes: [{ number: 'GS-7', named: true, hasYes: true }] })
+    const none = (await ok('clerk', 'POST', url(note!.id, '/names'), { version: said.version, creditOfId: null })).invoice
+    expect(rowOf(await listed('approver'), bill.id)).toMatchObject({ transfer: 50_000, creditNotes: [{ named: false }] })
+    await ok('clerk', 'POST', url(note!.id, '/names'), { version: none.version, creditOfId: bill.id })
+    expect(await pay()).toMatchObject({ paid: 1 })
+    const settled = (await ok('clerk', 'GET', url(note!.id))).invoice
+    expect(settled.status).toBe('PAID')
+    // Settled: it stays as it is.
+    await refused('clerk', 'POST', url(note!.id, '/names'), { version: settled.version, creditOfId: null }, 409)
   })
 
   it('a large one needs two people: the first yes is said', async () => {

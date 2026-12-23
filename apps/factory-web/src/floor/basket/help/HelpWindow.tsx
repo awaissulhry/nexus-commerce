@@ -7,6 +7,7 @@ import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { readHelpStation, type CallType } from '../../tasks/help/api'
 import { CALL_ANSWER, callWords, closePayload } from '../../tasks/help/model'
+import { keepHelp, keptHelp } from '../../tasks/help/kept'
 import { helpOffer } from '../../tasks/help/six'
 import { hurtWaiting, pressHurt } from '../../tasks/help/hurt'
 import { queuedCalls } from '../../tasks/help/model'
@@ -49,11 +50,15 @@ const KEPT: Partial<Record<HelpGroup, CallTypes>> = {}
 /** The site's calls with their names, for "What is wrong?". */
 let NAMED: readonly CallType[] = []
 
+/** The names as this window lists them. */
+const namedTypes = (): CallTypes => ({ types: NAMED.map(({ id, code }) => ({ id, code })), none: null })
+
 /** The basket's size, when its read says it (a card of one size). */
 const sizeOf = (read: HelpRead): string | null => (read.basket as { readonly words?: { readonly size?: string | null } }).words?.size ?? null
 
 export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWindowProps) {
   const { api, queue, queueSnapshot, online, sessionEnded, me, floorLocale } = useFloor()
+  const deviceId = me?.device.id ?? null
   const router = useFloorRouter()
   const language = useDataLanguage()
   const feedback = useConfirmFeedback()
@@ -77,9 +82,10 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const readAllCalls = useCallback(async (): Promise<TaskOutcome<CallTypes>> => {
     const answer = await readHelpStation(api)
     if (!answer.ok) return answer
+    keepHelp(deviceId, answer.value, new Date())
     NAMED = answer.value.tiles.map((tile) => tile.type)
-    return { ok: true, value: { types: NAMED.map(({ id, code }) => ({ id, code })), none: null } }
-  }, [api])
+    return { ok: true, value: namedTypes() }
+  }, [api, deviceId])
 
   const loadTypes = useCallback(async () => {
     const answer = group === 'ALL' ? await readAllCalls() : await readCallTypes(api, group)
@@ -96,6 +102,16 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   useEffect(() => {
     if (!open) return
     setSavedId(null)
+    calledId.current = null
+    // The calls this device kept (tasks/help/kept.ts): the pictures stand at once, with no network and before any answer.
+    if (group === 'ALL' && !KEPT.ALL) {
+      const kept = keptHelp(deviceId)
+      if (kept) {
+        NAMED = kept.value.tiles.map((tile) => tile.type)
+        KEPT.ALL = namedTypes()
+        setTypes(KEPT.ALL)
+      }
+    }
     setWhom(to ?? 'DESIGNER')
     setStep({ kind: KEPT[group] ? 'tiles' : 'loading' })
     void loadTypes()
@@ -137,7 +153,10 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     setStep({ kind: types ? 'tiles' : 'loading' })
   }
 
-  const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds?: number; readonly photo?: boolean }) => {
+  /** The call that went out before its words are said ("Other: say it"): the voice note goes to it. */
+  const calledId = useRef<string | null>(null)
+
+  const raise = async (code: string, typeId: string, voice?: { readonly blob: Blob; readonly seconds?: number; readonly photo?: boolean }, thenSay = false) => {
     setStep({ kind: 'sending' })
     // owr-s5-15 (W-19 (2)): an ask goes to the one picked in the window (kept on the call); a problem names nobody.
     // owr-s5-24 step 7 (look F6 (2)): My record names the basket and the problem's kind (the device's own note, never sent).
@@ -160,7 +179,10 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
         if (group === 'ASK' || (group === 'ALL' && isAskCode(code))) setAskedAt(Date.now())
         if (group === 'PROBLEM' || (group === 'ALL' && isProblemCode(code))) setToldAt(Date.now())
         onChanged?.()
-        return close()
+        if (!thenSay) return close()
+        calledId.current = outcome.callId
+        voiceOpenedAt.current = Date.now()
+        return setStep({ kind: 'voice', typeId, code, media: 'AUDIO' })
       }
       case 'already':
         feedback('success')
@@ -180,6 +202,19 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
 
   /** A call that has no card on the basket went out: its words, and "By mistake" (null: none, or taken back). */
   const [told, setTold] = useState<{ readonly callId: string; readonly name: string } | null>(null)
+  /** The words of a call that is out already. */
+  const say = async (callId: string, blob: Blob) => {
+    const seconds = await measureVoice(blob, voiceOpenedAt.current)
+    setStep({ kind: 'sending' })
+    const sent = await uploadCallFile(api, callId, blob, mediaName(read.basket.code, 'voice', new Date(), blob.type), seconds)
+    onChanged?.()
+    if (sent.ok) {
+      feedback('success')
+      return close()
+    }
+    feedback('error')
+    setStep({ kind: 'problem', problem: sent.problem, afterVoice: true })
+  }
   const nameOf = (code: string): string => {
     const type = NAMED.find((entry) => entry.code === code)
     return type ? callWords(type, language) : code
@@ -227,10 +262,12 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
       case 'picture': {
         const type = action.tile.type
         if (!type) return
-        // "Other: say it": the voice note first; with no network it cannot go, so the call goes alone.
-        return type.code === VOICE_ASK && online ? onAction({ type: 'tile', code: type.code, typeId: type.id }) : void raise(type.code, type.id)
+        // "Other: say it": the call goes out with this press, then the words are said to it (with no network it goes alone).
+        calledId.current = null
+        return void raise(type.code, type.id, undefined, type.code === VOICE_ASK && online)
       }
       case 'media':
+        calledId.current = null
         voiceTypeId.current = action.typeId
         mediaOf.current = { code: action.code, photo: action.media === 'PHOTO' }
         voiceOpenedAt.current = Date.now()
@@ -238,6 +275,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
       case 'whom':
         return setWhom(action.to)
       case 'voice': {
+        if (calledId.current) return void say(calledId.current, action.blob)
         const typeId = voiceTypeId.current
         if (!typeId) return
         const media = mediaOf.current

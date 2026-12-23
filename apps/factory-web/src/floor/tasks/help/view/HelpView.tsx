@@ -18,6 +18,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { callAskWords } from '../../../../lib/line-board/model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
+import { EmergencyLine } from '../../../frame/view/EmergencyLine'
 import { FloorState } from '../../../frame/view/FloorState'
 import { useFloorPhotoWords } from '../../../basket/photo/words'
 import { tilesOf } from '../../reasons/model'
@@ -29,6 +30,7 @@ import { labelOf } from '../../machine/model'
 import { CaptureStep } from '../../machine/view/MediaParts'
 import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../api'
 import { helpOffer, type CallOffer, type PictureTile } from '../six'
+import { HurtButton } from './HurtButton'
 import { SixPictures } from './SixPictures'
 import { askReasons, asksPlace, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
@@ -93,7 +95,7 @@ export interface HelpViewModel {
   readonly frame: FrameModel
   readonly online: boolean
   /** The emergency number of the site. */
-  readonly number: string
+  readonly number: string | null
   /** This person's call for a person hurt that the office has not yet: where it stands. Null: none. */
   readonly unsent?: TickState | null
   readonly step: HelpStep
@@ -106,6 +108,8 @@ export interface HelpViewModel {
   readonly queued: readonly QueuedCall[]
   /** The machines of this station the person may report; empty: the picture "Machine is broken" calls at once. */
   readonly machines?: readonly StationMachine[]
+  /** This device scans baskets: what is about one stands behind one tile. */
+  readonly baskets?: boolean
   /** The factory's departments, for "Where are you?" (asked after a call sent from no station). */
   readonly departments?: readonly Department[]
   readonly timeZone?: string
@@ -117,6 +121,8 @@ export type HelpAction =
   /** Another person is hurt: a call of its own. */
   | { type: 'another' }
   | { type: 'danger' }
+  /** It is about a basket: scan it. */
+  | { type: 'basket' }
   | { type: 'picture'; tile: PictureTile<CallOffer> }
   /** The machine that stands; the tag; none of the list: the call without a machine. */
   | { type: 'stopped'; machineId: string }
@@ -196,12 +202,18 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
   const backAction = { label: t('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'quiet' as const }
   let actions: FloorActions | null = null
   let body: ReactNode = null
-  /** Also when nothing could be read here: the call for a person hurt goes out, or waits on this device and goes by itself. */
-  const hurtButton = (
-    <FloorButton size="lg" variant="danger" icon={<ShieldAlert />} onClick={() => send({ type: 'hurt' })}>
-      {t('hurt')}
-    </FloorButton>
-  )
+  const HURT = HURT_TILE.type.code
+  const aboutHurt = (typeId: string) => typeId === HURT || station?.tiles.find((tile) => isOf(typeId, tile.type))?.type.code === HURT
+  // The number to call stands on every step: said by the card of a person hurt and by a call that is not sent yet, else in a line of its own.
+  const nobody = step.kind === 'problem' && (step.problem.kind === 'offline' || step.problem.kind === 'unavailable')
+  const saysNumber = unsent !== null || nobody || (step.kind === 'call' && station?.open.find((entry) => entry.id === step.callId)?.type.code === HURT)
+  const urgent = step.kind === 'problem' || (step.kind === 'queued' && (aboutHurt(step.typeId) || !online || step.ticks === 'refused'))
+
+  // The red button stands in every step: first while the page still waits for something or failed, else under what the step is for. The
+  // pictures and the page without a network bring their own; where this person's call is out or was closed, its card has it: "Call again".
+  const hurtOut = saysNumber && !nobody
+  const justClosed = step.kind === 'call' && station?.closedHurt?.id === step.callId && station.closedHurt.by !== 'YOU'
+  const red = step.kind === 'tiles' || nobody || hurtOut || justClosed ? null : step.kind === 'loading' || step.kind === 'problem' ? ('first' as const) : ('last' as const)
 
   switch (step.kind) {
     case 'loading':
@@ -210,7 +222,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
 
     case 'tiles': {
       const here = station?.station ?? null
-      const offer = helpOffer(types(station), { onBasket: false, machines: (model.machines ?? []).length > 0 })
+      const offer = helpOffer(types(station), { onBasket: false, machines: (model.machines ?? []).length > 0, baskets: model.baskets === true })
       // A call for a person hurt that waits on this device says so on its own button.
       const hurtType = types(station).find((type) => type.code === HURT_TILE.type.code) ?? HURT_TILE.type
       const stateOf = (typeId: string): string | null => {
@@ -227,13 +239,14 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
             </h2>
             <SixPictures
               six={offer.six}
-              more={offer.more.map((type) => ({ typeId: type.id, name: callWords(type, lang), icon: callIcon(type), state: stateOf(type.id) }))}
+              more={offer.more.map((type) => ({ typeId: type.id, name: callWords(type, lang), english: lang === 'ur' ? callWords(type, 'en') : null, icon: callIcon(type), state: stateOf(type.id) }))}
               stateOf={stateOf}
               hurtState={model.queued.some((call) => isOf(call.typeId, hurtType)) ? tc('notSent.title') : null}
               onHurt={() => send({ type: 'hurt' })}
               onDanger={() => send({ type: 'danger' })}
               onPicture={(tile) => send({ type: 'picture', tile })}
               onMore={(typeId) => send({ type: 'tile', typeId })}
+              onBasket={offer.aboutBasket ? () => send({ type: 'basket' }) : undefined}
             />
           </section>
           {!here && !station?.place ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
@@ -291,7 +304,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         <FloorState
           tone={refused ? 'danger' : done ? 'success' : step.ticks === 'recorded' ? 'success' : online ? 'info' : 'warning'}
           icon={refused ? <CircleAlert /> : done || step.ticks === 'recorded' ? <Check /> : online ? <Wrench /> : <WifiOff />}
-          title={refused ? t('machines.refused') : t(done ? 'machines.worksDone' : 'machines.told', { machine: step.name })}
+          title={refused ? t('machines.refused') : t(done ? 'machines.worksDone' : step.ticks === 'recorded' ? 'machines.told' : 'machines.notYet', { machine: step.name })}
           alert={refused}
         >
           {done ? null : (
@@ -342,7 +355,8 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
         break
       }
-      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} number={number} departments={model.departments ?? []} same={model.same} send={send} t={t} locale={locale} time={time} />
+      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} number={number} stoodAt={station?.stoodAt ?? null} departments={model.departments ?? []} same={model.same} send={send} t={t} locale={locale} time={time} />
+      // "By mistake" is one press while nobody comes. A person hurt is never silenced by one press: it asks first.
       actions = [backAction, { label: t('action.mistake'), icon: <X />, variant: 'secondary', onPress: () => send({ type: comingOf(call) || isPerPersonCode(call.type.code) ? 'askCancel' : 'cancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
       break
     }
@@ -431,7 +445,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       if (step.problem.kind === 'offline' || step.problem.kind === 'unavailable') {
         body = (
           <div className="fw-floor-stack">
-            {hurtButton}
+            <HurtButton onPress={() => send({ type: 'hurt' })} />
             <NumberLine number={number} />
             <FloorState tone="warning" icon={<WifiOff />} title={t(step.problem.kind === 'offline' ? 'noNetwork.title' : 'noNetwork.noAnswer')} alert>
               <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
@@ -448,8 +462,15 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar actions={actions} label={t('title')} /> : undefined}>
-      {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
-      {body}
+      {/* A call to the colleagues never stands in for the ambulance: first where nobody can be called or the call is for a person hurt. */}
+      <div className="fw-floor-stack">
+        {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
+        {red === 'first' ? <HurtButton onPress={() => send({ type: 'hurt' })} /> : null}
+        {urgent && !saysNumber ? <EmergencyLine number={number} /> : null}
+        {body}
+        {red === 'last' ? <HurtButton low onPress={() => send({ type: 'hurt' })} /> : null}
+        {urgent || saysNumber ? null : <EmergencyLine number={number} />}
+      </div>
     </FloorFrameView>
   )
 }
@@ -507,7 +528,7 @@ function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (a
 }
 
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
-function CallCard({ call, step, asOf, online, number, departments, same, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; same?: SamePersonModel | null | undefined; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
+function CallCard({ call, step, asOf, online, number, stoodAt, departments, same, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string | null; stoodAt: string | null; departments: readonly Department[]; same?: SamePersonModel | null | undefined; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
   const tc = useT('floor-calls')
@@ -525,7 +546,7 @@ function CallCard({ call, step, asOf, online, number, departments, same, send, t
       {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {same ? <SamePerson model={same} online={online} /> : null}
-      {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
+      {asksPlace(call) ? <WhereAreYou hurt={isPerPersonCode(call.type.code)} departments={departments} last={stoodAt} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard
         icon={callIcon(call.type)}
         kind={t('card.kind')}

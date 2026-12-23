@@ -37,7 +37,7 @@ vi.mock('../../FloorApp', async () => {
   const frame = signedInFrame('tile.incident')
   const store = {
     api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
-    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { get emergencyNumber() { return world.site } }, permissions: ['floor.work'] },
+    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { id: 'd-1', mode: 'PHONE', station: null }, site: { get emergencyNumber() { return world.site } }, permissions: ['floor.work'] },
     device: null,
     online: true,
     locale: 'en',
@@ -106,6 +106,18 @@ describe('the red button and the place, pressed on the page', () => {
     }
   })
 
+  it('the department who called stood in last is the first answer, and never taken for granted: the question is where the hurt person is', async () => {
+    world.station = { ...stationWith(outCall(null)), stoodAt: 'dep-7' }
+    const html = draw()
+    for (const words of ['Help is called: Safety.', 'Where is the hurt person?', 'Or somewhere else:']) expect(html, words).toContain(words)
+    expect(html).not.toMatch(/Where are you|Still at/)
+    await press('In Stitching')
+    expect(world.asked.filter(([method]) => method === 'POST')[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
+    // Said already, or a phone that knows no yesterday: only the question.
+    world.station = stationWith(outCall(null))
+    expect(draw()).not.toContain('In Stitching')
+  })
+
   it('then the place: the tap reaches the same call, and nothing else', async () => {
     // What the phone reads once the office has the call: this one, and another person's.
     world.station = stationWith({ ...outCall(null), id: 'call-of-another', type: { ...type, id: 't-material', code: 'MATERIAL' } } as never, outCall(null))
@@ -114,13 +126,21 @@ describe('the red button and the place, pressed on the page', () => {
     expect(html).toContain('Sent to Seed Red. Not seen yet.')
     await press('Stitching')
     const writes = world.asked.filter(([method]) => method === 'POST')
-    expect(writes).toHaveLength(1)
+    // The call gets its place, and only the call: it is where the hurt person is. This phone may stand somewhere else.
+    expect(writes.map(([, path]) => path)).toEqual(['/production/calls/station/call-1/details'])
     expect(writes[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
     expect(world.enqueued).toEqual([])
     // Who comes is in view after it, not the empty foot of the page.
     expect(world.shown).toEqual(['fw-in-hurt-state'])
     // And the page reads the station again, so the place shows.
     expect(world.asked.some(([method, path]) => method === 'GET' && path === '/production/calls/station')).toBe(true)
+  })
+
+  it('pressed by mistake: one press never silences the call of a person hurt, it asks first', async () => {
+    world.station = stationWith(outCall('Stitching'))
+    draw()
+    await press('By mistake')
+    expect(world.enqueued).toEqual([])
   })
 
   it('somebody else closed the call: the page says who, and the red button is there again; never that help is called', async () => {

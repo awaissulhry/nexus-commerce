@@ -18,6 +18,7 @@ import { siteTimeZone } from '../scans/store'
 import { floorOf, mayCall } from './access'
 import { designerHeard } from './designer-asks'
 import { placeReaderOf } from './place-words'
+import { siteNumberOf } from './emergency'
 import { ringingPhones } from './phone-ring/phones'
 import { rangFor } from './phone-ring/rang'
 import { CALL_COLUMNS, codeWordsOf, placeLocalesOf, readCall, statusOf, wordsOf, type CallRow, type Reader, readsHealth } from './store'
@@ -221,6 +222,8 @@ export interface CallForMe {
   readonly before: string | null
   /** The reader was on the way, and somebody else closed it a moment ago: who (a role). */
   readonly closed: CallCloser | null
+  /** A person hurt: the number to call at the site of the call. Null: another kind of call. */
+  readonly emergency: string | null
 }
 
 /** Who was on the way reads this long that the call was closed, so they know why its card is gone and may still go and look. */
@@ -287,6 +290,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     // A restricted order's basket is named to team leaders only: anybody else reads that a basket is meant, and asks the person.
     const bundleIds = holds(actorOf(context), 'floor.lead') ? [] : mine.flatMap((row) => row.bundle?.id ?? [])
     const scopes = await basketScopesOf(db, bundleIds.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: bundleIds } }, select: { id: true, workOrderSizeId: true } }))
+    const emergency = mine.some((row) => isPerPersonCode(row.type.code)) ? await siteNumberOf(db, context.siteId) : null
     return {
       calls: mine.map((row) => {
         const basket = row.bundle && !scopes.get(row.bundle.id)?.restricted ? { id: row.bundle.id, code: row.bundle.code, name: basketNameOfCode(row.bundle.code) } : null
@@ -317,6 +321,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
             .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comer.comingAt, now), here: hereSince(row, comer) !== null })),
           rung: row.rungCount,
           closed: closers.get(row.id) ?? null,
+          emergency: isPerPersonCode(row.type.code) ? emergency : null,
         }
       }),
     }

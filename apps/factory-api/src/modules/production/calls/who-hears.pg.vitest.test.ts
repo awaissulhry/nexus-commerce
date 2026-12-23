@@ -356,7 +356,7 @@ describe('a factory that has no station at all (every new one)', () => {
   it('the person picked a department: the station is that department\'s and has its name, and the call says the place', async () => {
     const [department] = await admin<{ id: string; kind: string; names: string[] }>(`SELECT id, "workCentreKind"::text AS kind, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" d WHERE "tenantId" = $1 AND status = 'ACTIVE' AND (SELECT count(*) FROM "Department" o WHERE o."tenantId" = d."tenantId" AND o.status = 'ACTIVE' AND o."workCentreKind" = d."workCentreKind") = 1 ORDER BY number DESC LIMIT 1`, [A.tenant])
     await none()
-    await admin('UPDATE "FloorSession" SET "stationId" = NULL, "departmentId" = $2 WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker, department!.id])
+    await admin('UPDATE "FloorSession" SET "stationId" = NULL, "departmentId" = $2, "placeToldAt" = now() WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker, department!.id])
     const sent = await send('caller', 'MATERIAL')
     const [station] = await active()
     expect(station).toMatchObject({ id: sent.station.id, kind: department!.kind })
@@ -364,7 +364,7 @@ describe('a factory that has no station at all (every new one)', () => {
     expect(department!.names).toContain(sent.saidPlace.name)
     // It is written down like every station the office makes.
     expect(await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1`, [station!.id])).toEqual([{ action: 'org.createStation' }])
-    await admin('UPDATE "FloorSession" SET "departmentId" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
+    await admin('UPDATE "FloorSession" SET "departmentId" = NULL, "placeToldAt" = NULL WHERE "workerId" = $1 AND "endedAt" IS NULL', [P.caller.worker])
   })
 
   it('ten people in one moment make one station; a team leader\'s ask of the office goes as well', async () => {
@@ -1148,6 +1148,27 @@ describe('who is here decides who hears it', () => {
     expect((await ok('green', 'GET', '/production/calls/for-me')).calls).toMatchObject([{ id: sent.id, status: 'SOLVED', closed: 'LEADER' }])
     expect(await admin(`SELECT "onTheWayById" AS first, status::text AS status FROM "HelpCall" WHERE id = $1`, [sent.id])).toEqual([{ first: P.line.worker, status: 'SOLVED' }])
     expect(await admin(`SELECT ended::text AS ended, "hereAt" IS NOT NULL AS here FROM "HelpCallComer" WHERE "callId" = $1 ORDER BY "comingAt"`, [sent.id])).toEqual([{ ended: 'CLOSED', here: true }, { ended: 'CLOSED', here: false }])
+  })
+
+  it('the number to call is the one of the site of the call, on every phone that hears it: the country\'s, else the one the office typed; another kind of call brings none', async () => {
+    await onShift('red', 'green')
+    const numbers = async (id: string) => Promise.all((['red', 'green'] as const).map(async (who) => (await ok(who, 'GET', '/production/calls/for-me')).calls.find((row: Json) => row.id === id)?.emergency))
+    const caller = async () => (await ok('caller', 'GET', '/production/calls/station')).emergency
+    const [before] = await admin<{ address: unknown }>('SELECT address FROM "Site" WHERE id = $1', [A.siteA1])
+    try {
+      // A site in Pakistan. No leader has opened a page of Help: the number comes with the call.
+      await replica(`UPDATE "Site" SET address = '{"country":"PK"}'::jsonb WHERE id = $1`, [A.siteA1])
+      const sent = await send('caller', SAFETY_CODE)
+      expect([await numbers(sent.id), await caller()]).toEqual([['1122', '1122'], '1122'])
+      await replica(`INSERT INTO "FloorSettings" (id, "siteId", "tenantId", "companyId", "emergencyNumber") VALUES ($1, $1, $2, $3, '115') ON CONFLICT (id) DO UPDATE SET "emergencyNumber" = '115'`, [A.siteA1, A.tenant, A.companyA])
+      expect([await numbers(sent.id), await caller()]).toEqual([['115', '115'], '115'])
+      const material = await send('caller', 'MATERIAL')
+      // Only the team leader hears it, and it brings no number.
+      expect((await numbers(material.id)).filter((number) => number !== undefined)).toEqual([null])
+    } finally {
+      await replica('UPDATE "Site" SET address = $2::jsonb WHERE id = $1', [A.siteA1, before!.address === null ? null : JSON.stringify(before!.address)])
+      await replica('UPDATE "FloorSettings" SET "emergencyNumber" = NULL WHERE id = $1', [A.siteA1])
+    }
   })
 
   it('somebody closed the call of a person hurt: its caller reads who, as a role; closed by themself, or open again: nothing', async () => {

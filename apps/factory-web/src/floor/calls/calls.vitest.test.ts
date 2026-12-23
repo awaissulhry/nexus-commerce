@@ -32,6 +32,7 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
   again: false,
   before: null,
   closed: null,
+  emergency: null,
   ...extra,
 })
 const hurt = (id: string, extra: Partial<CallForMe> = {}) => call(id, { type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {} }, hurt: true, ...extra })

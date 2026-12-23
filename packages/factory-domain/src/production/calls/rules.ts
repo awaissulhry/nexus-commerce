@@ -172,6 +172,10 @@ const refusal = (code: string, message: string, fix: string): CallRefusal => Obj
  */
 export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', overridable: true })
 
+/** The call that says a garment of a basket is bad, the first the site has: its own kinds, else the one for the team leader. */
+export const PIECE_CALLS: readonly string[] = ['DAMAGED', 'QUALITY']
+export const NEW_COUNT_CALLS: readonly string[] = [...PIECE_CALLS, 'TEAM_LEADER']
+
 export const CALL_REFUSALS = Object.freeze({
   NO_STATION: refusal('NO_STATION', 'This tablet stands at no station, so a call cannot say where help is needed.', 'An administrator places the tablet at a station (Admin › Devices); call out loud or use the line lamp meanwhile.'),
   // The one call that cannot go out: a site where nothing is set up yet has nobody to send it to (the same code, so the screens know it).

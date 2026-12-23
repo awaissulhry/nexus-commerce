@@ -135,8 +135,10 @@ const scanAnswer = output({ scan, replayed: z.boolean() })
  * scan: `scan` null, `moved` true, `to` the next step of the basket's route (null: Ready to ship). Else the scan, `moved` false.
  * owr-s5-11 (S5): `movedGroupId` names that move's group (null: the report made no move), so the phone's Undo of a second Done
  * takes it back as any move (`POST /production/baskets/moves/:groupId/undo`), as the queue's answer already lets it offline.
+ * `countAsked`: garments of a basket that came back were found bad: the count that stands is asked to be corrected (`countRequestId`: that ask), and
+ * the basket waits for the yes.
  */
-const reportAnswer = output({ scan: scan.nullable(), replayed: z.boolean(), moved: z.boolean(), to: id().nullable(), movedGroupId: id().nullable() })
+const reportAnswer = output({ scan: scan.nullable(), replayed: z.boolean(), moved: z.boolean(), to: id().nullable(), movedGroupId: id().nullable(), countAsked: z.boolean(), countRequestId: id().nullable() })
 const requestAnswer = output({ request, replayed: z.boolean() })
 
 const report = {

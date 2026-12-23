@@ -203,7 +203,7 @@
       "BANK_LINE": "the bank says it is paid: take the bank line back first",
       "CONFLICT": "it changed meanwhile: look again",
       "CREDITS_OVER": "its credit notes are more than the invoice: pay it whole, or let the supplier send the money back",
-      "CREDIT_NOTE_WAITS": "a credit note for it has no yes yet: say yes to it first, or pay the invoice whole",
+      "CREDIT_NOTE_WAITS": "a credit note has no yes yet, or names no invoice: settle that first, or pay the invoice whole",
       "FORBIDDEN": "you may not say paid: ask the owner",
       "HARD_LOCKED": "the month is closed for good",
       "IN_PAYMENT_LIST": "it stands in the payment list of the week, which has its yes: say it paid there",
@@ -223,6 +223,7 @@
   },
   "row": {
     "credit": "{whole} less credit note {number} ({amount})",
+    "creditNameless": "credit note {number} of this supplier is open and comes off no invoice: open it and say which one it is for",
     "creditOther": "credit note {number} is in {currency}: it does not come off this invoice",
     "creditPlain": "credit note {number} comes off",
     "creditWaits": "credit note {number} has no yes yet",

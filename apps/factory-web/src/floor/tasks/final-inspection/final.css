@@ -56,6 +56,32 @@
 }
 
 /* ── the sampling plan's four numbers ─────────────────────────────────────────────────────────────────────────────── */
+/* which baskets the inspection looks at: one button each, in or out */
+.fw-final-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14em), 1fr));
+  gap: var(--nds-density-target-gap);
+}
+.fw-final-pick {
+  display: grid;
+  justify-items: start;
+}
+.fw-final-pick > span {
+  font-weight: var(--nds-font-weight-medium);
+  font-size: var(--nds-density-font-label);
+}
+.fw-final-looks {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+}
+.fw-final-looks > svg {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+}
 .fw-final-plan {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16em), 1fr));

@@ -92,7 +92,7 @@
     "SELF_INVOICE_KIND": "The app cannot make this kind of self-invoice.",
     "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
     "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself.",
-    "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice.",
+    "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice. Type it. Or press on, and say that they have none: you are asked only once.",
     "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
     "COMPANY_REGIME": "Our company still has an Italian tax regime, but its country is not Italy. Correct one of the two.",
     "COMPANY_VAT_NUMBER": "Our company still has an Italian VAT number, but its country is not Italy. Correct one of the two.",
@@ -104,7 +104,9 @@
     "DEPOSIT_TWICE": "The goods left or were invoiced before this money. This invoice would ask for it twice: delete the draft. The money goes onto the invoice of the goods.",
     "PRICE_ZERO": "Goods stand on it at a price of zero: a gift, or a price nobody typed?",
     "TERMS_DIFFER": "The orders on this invoice are paid by different terms: it falls due by the customer’s own. Look at the day.",
-    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this."
+    "VAT_CHANGED": "These lines have VAT 0 as for a business in another EU state, and the customer is none by its tax details of today. Make the draft again from the goods, or give the lines their VAT.",
+    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this.",
+    "VAT_ZERO_HOME": "The goods were delivered in Italy, and this invoice has VAT 0 on them. Ask the adviser first, or say why it is right."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",

@@ -149,13 +149,23 @@
     }
   },
   "place": {
-    "title": "Where is the hurt person?",
-    "lead": "Your call is sent. Tap the place, so that help finds them.",
+    "title": "Where are you?",
+    "still": "Still at {name}?",
+    "yes": "Yes, {name}",
+    "other": "Or somewhere else:",
+    "lead": "Your call is sent. Tap your place, so that they find you.",
     "notSaid": "Not said yet",
     "done": "The place is on the call.",
     "offline": "No network: say it when the network is back.",
-    "failed": "The place was not sent. Tap it again. Your call is sent.",
-    "inWords": "Your call is sent. Use “Add details” to say where the hurt person is."
+    "failed": "Your place was not sent. Tap it again. Your call is sent.",
+    "inWords": "Your call is sent. Use “Add details” to say where you are.",
+    "hurt": {
+      "title": "Where is the hurt person?",
+      "lead": "Your call is sent. Tap the place, so that help finds them.",
+      "last": "In {name}",
+      "failed": "The place was not sent. Tap it again. Your call is sent.",
+      "inWords": "Your call is sent. Use “Add details” to say where the hurt person is."
+    }
   },
   "noNetwork": {
     "title": "No network now",
@@ -171,6 +181,7 @@
     "material": "Material is missing",
     "piece": "A piece is bad",
     "design": "Design not clear",
+    "basket": "About a basket: scan it",
     "leader": "I need my leader",
     "other": "Other: say it",
     "more": "More",
@@ -187,6 +198,7 @@
       "known": "Maintenance knows it"
     },
     "told": "{machine} is reported",
+    "notYet": "{machine}: not reported yet",
     "toldBody": "Maintenance has the report. The machine shows as stopped.",
     "savedBody": "No network: the report waits here and goes when the network is back.",
     "sending": "Sending the report…",

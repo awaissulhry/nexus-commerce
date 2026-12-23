@@ -8,6 +8,8 @@ export interface InvoicesListModel {
   /** `/w/<company>`. */
   prefix: string
   can: FinanceAbilities
+  /** The company stands outside Italy: no channel of the tax office, no Italian codes. */
+  abroad?: boolean
   /** Today in the site's zone (YYYY-MM-DD): overdue words. */
   today: string
   /** N33: what the filter bar shows. */

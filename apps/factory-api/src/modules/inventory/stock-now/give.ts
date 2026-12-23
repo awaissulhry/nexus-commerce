@@ -182,7 +182,9 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           needs.set(target.id, needs.get(target.id)!.minus(entry.balance.onHand))
         }
       } else {
-        const usableOf = (entries: readonly Lying[]) => entries.filter((entry) => entry.hold === null && !entry.place.away && !entry.place.blocked).sort(oldestFirst)
+        const theirsFirst = (a: Lying, b: Lying) => Number(b.lot?.ownerPartyId != null) - Number(a.lot?.ownerPartyId != null)
+        // What the customer gave for its own orders goes first (nobody else's is in the list), then ours, the oldest first.
+        const usableOf = (entries: readonly Lying[]) => entries.filter((entry) => entry.hold === null && !entry.place.away && !entry.place.blocked).sort((a, b) => theirsFirst(a, b) || oldestFirst(a, b))
         let usable = usableOf(lying)
         let read = moves.length
         let left = asked!

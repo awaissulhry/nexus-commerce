@@ -53,7 +53,7 @@ export const HURT_STATE_ID = 'fw-in-hurt-state'
 
 export interface EmergencyModel {
   /** 112: factory-domain's, so it shows before any read and with no network. */
-  readonly number: string
+  readonly number: string | null
   /** This device can call it: a phone. A tablet shows the number only. */
   readonly dials?: boolean
   /** The site's first aiders in force; null: never read on this tablet (offline since it started). */
@@ -65,6 +65,8 @@ export interface EmergencyModel {
   readonly same?: SamePersonModel | null
   /** The places to tap once the call is out. */
   readonly departments?: readonly Department[]
+  /** Where they stood last and have not said today. */
+  readonly stoodAt?: string | null
   readonly online?: boolean
 }
 
@@ -87,11 +89,15 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
             <PhoneCall />
           </span>
           <span>{t('emergency.callFirst')}</span>
-          <strong className="fw-in-emergency-number" aria-label={t('emergency.numberLabel', { number: model.number })}>
-            {model.number}
-          </strong>
+          {model.number === null ? (
+            <strong>{t('emergency.ambulance')}</strong>
+          ) : (
+            <strong className="fw-in-emergency-number" aria-label={t('emergency.numberLabel', { number: model.number })}>
+              {model.number}
+            </strong>
+          )}
         </p>
-        {model.dials ? (
+        {model.dials && model.number !== null ? (
           <FloorButton size="lg" variant="secondary" block icon={<PhoneCall />} href={emergencyLink(model.number)}>
             {t('emergency.callNow')}
           </FloorButton>
@@ -122,10 +128,13 @@ export function EmergencyBanner({ model, t, locale, onAction, headingId }: { mod
   )
 }
 
+/** "It did not go. Call 1122, and call out loud."; a device that knows no number says the ambulance. */
+const failedWords = (t: Translate, number: string | null): string => (number === null ? t('emergency.helpFailedAmbulance') : t('emergency.helpFailed', { number }))
+
 function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate; onAction: (action: EmergencyAction) => void }) {
   const th = useT('floor-help')
-  const tc = useT('floor-calls')
   const tb = useT('floor-help2')
+  const tc = useT('floor-calls')
   const { help } = model
   const sendButton = (label: string, busy = false) => (
     <FloorButton size="lg" variant="danger" icon={<BellRing />} heldReason={busy ? t('held.busy') : null} onClick={() => onAction({ type: 'callHelp' })}>
@@ -138,7 +147,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
         <div className="fw-in-help">
           {help.failed ? (
             <p className="fw-in-emergency-line" role="alert">
-              <strong>{t('emergency.helpFailed', { number: model.number })}</strong>
+              <strong>{failedWords(t, model.number)}</strong>
             </p>
           ) : null}
           {sendButton(help.label, help.busy)}
@@ -153,7 +162,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
               <p className="fw-in-emergency-line">
                 <strong>{t('emergency.helpRefused', { call: help.label })}</strong> <Ticks state={help.ticks} />
               </p>
-              <p className="fw-in-emergency-line">{help.refusal ?? t('emergency.helpFailed', { number: model.number })}</p>
+              <p className="fw-in-emergency-line">{help.refusal ?? failedWords(t, model.number)}</p>
               {sendButton(help.label)}
             </>
           ) : help.ticks === 'recorded' ? (
@@ -179,7 +188,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           </p>
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
-          {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
+          {help.place ? <WhereAreYou hurt departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
@@ -201,7 +210,7 @@ export function EmergencyLine({ model, t, injury }: { model: EmergencyModel; t: 
   const count = model.firstAiders?.length ?? null
   return (
     <TaskLine tone="danger" icon={<PhoneCall />}>
-      {injury ? t('emergency.lineInjury', { number: model.number }) : t('emergency.line', { number: model.number })}
+      {model.number === null ? t(injury ? 'emergency.lineInjuryAmbulance' : 'emergency.lineAmbulance') : t(injury ? 'emergency.lineInjury' : 'emergency.line', { number: model.number })}
       {count !== null && count > 0 ? ` ${t('emergency.lineAiders', { count })}` : ''}
     </TaskLine>
   )

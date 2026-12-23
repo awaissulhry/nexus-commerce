@@ -365,8 +365,8 @@ describe('step 9 — Give a basket\'s three-line row as P\'s `.fb` (W-89 (r); P 
     expect(ruleOf(css, '.fw-ld-row-text')).toContain('gap: var(--nds-space-4);')
   })
 
-  it('the three lines are the row text\'s own children (the `>` rules reach them): the name, the label, the chips', () => {
-    expect(parts).toMatch(/<span className="fw-ld-row-text">\s*<bdi className="fw-ld-code is-big">\{basketNameOf\(look\.code\)\}<\/bdi>\s*<RowSub look=\{look\} \/>\s*<RowChips look=\{look\} \/>/)
+  it('the three lines are the row text\'s own children (the `>` rules reach them): the name with its size, the label, the chips', () => {
+    expect(parts).toMatch(/<span className="fw-ld-row-text">\s*<RowCode look=\{look\} big \/>\s*<RowSub look=\{look\} \/>\s*<RowChips look=\{look\} \/>/)
     expect(src('./basket/row-words.tsx')).toContain("<span className={['fw-rw-sub', className ?? ''].filter(Boolean).join(' ')} dir=\"ltr\">")
     expect(parts).toMatch(/function RowChips[\s\S]*?<span className="fw-ld-chips">/)
   })

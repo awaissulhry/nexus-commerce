@@ -10,6 +10,7 @@ import { exactly, startsWith, words } from './_harness/words'
 import { changesBar, expectNoMoney, gridCell, linesGrid, sizeRowId, typeInCell } from './_harness/lines-grid'
 import { openOrdersLook } from './_harness/portal-sheet'
 // F-MS-106 (set the stage by hand): the customer's own stage and count words, and the domain's held words (no catalogue key has them).
+import { shownFileName } from '@nexus/factory-domain/files/shown-name'
 import { COUNT_TO_FOLLOW_WORDS } from '@nexus/factory-domain/production-brand/portal-read'
 import { STAGE_SET_REFUSAL_WORDS } from '@nexus/factory-domain/production-brand/stage-set'
 import { READY_UNRELEASED_WORDS } from '@nexus/factory-domain/production-brand/stage-set' // F-SC-W5: Ready to ship by hand, warned
@@ -821,8 +822,19 @@ export default defineStage({
       // owb-of-f3: the Where card is the prototype's (owb-of-lm2): its ONE answer says the order's life in the nine words (L9) — the
       // life the sheet read gives SEED-SO-0002 (CONFIRMED reads "Confirmed: waits for the print"); the old "status · stage" headline went.
       const where = cardOf(page, OD('overview.where'))
-      const so2Life = ((await flow.read(page, `/sales/orders/sheet?q=${encodeURIComponent(world.so2.number)}`)).rows as Json[]).find((row) => row.number === world.so2.number)!.life as string
-      await expect(where.locator('.fw-pt-answer').first()).toHaveText(startsWith(so2Life === 'CONFIRMED' ? LIFE('note.WAITS_FOR_PRINT') : LIFE(`life.${so2Life}`)), { timeout: 60_000 })
+      // An order of which only some pieces left is not "Shipped": the card counts what left and what is still here, by the order's own numbers.
+      const so2Row = ((await flow.read(page, `/sales/orders/sheet?q=${encodeURIComponent(world.so2.number)}`)).rows as Json[]).find((row) => row.number === world.so2.number)!
+      const so2Life = so2Row.life as string
+      let answer = so2Life === 'CONFIRMED' ? LIFE('note.WAITS_FOR_PRINT') : LIFE(`life.${so2Life}`)
+      if (so2Row.factStatus === 'PARTLY_SHIPPED') {
+        const lines = ((await flow.read(page, `/sales/orders/${world.so2.id}`)).order.lines as Json[]).filter((line) => !line.feeKind && !line.takenOut)
+        const sum = (of: 'ordered' | 'shipped' | 'closedShort') => lines.reduce((n, line) => n + Number(line.progress[of]), 0)
+        const [left, all] = [sum('shipped'), sum('ordered') - sum('closedShort')]
+        expect(left, 'some pieces left').toBeGreaterThan(0)
+        expect(left, 'not every piece left').toBeLessThan(all)
+        answer = `${FLOW('lm.where.partly', { count: left, total: all })}. ${FLOW('lm.where.stillHere', { count: all - left })}`
+      }
+      await expect(where.locator('.fw-pt-answer').first()).toHaveText(startsWith(answer), { timeout: 60_000 })
       const strips = where.getByRole('list', { name: OD('where.strips'), exact: true })
       if ((await strips.count()) > 0) {
         const shown = strips.locator('li.fw-so-strip')
@@ -1965,7 +1977,12 @@ export default defineStage({
       await flow.shot(page, 'files-ask-accepted')
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
       await alpha.go(`/orders/${world.so2.id}?tab=files`) // pp-t: the order's Files tab by its own name (an old ?tab=documents still lands there)
-      await seen(alpha.page.getByText(FILES.second.name).first(), 60_000)
+      // The customer reads what the file is and of which order, never the name it was uploaded with (that one can hold another customer or a price).
+      const { customerSeq } = (await flow.read(page, `/sales/orders/${world.so2.id}`)).order as Json
+      const shown = shownFileName({ contentType: FILES.second.mimeType, originalName: FILES.second.name }, 'DOCUMENT', 1, { kind: 'ORDER', seq: customerSeq }, 'en')
+      await seen(alpha.page.getByText(new RegExp(`^${escape(shown).replace(' 1 ', ' \\d+ ')}$`)).first(), 60_000)
+      const read = await alpha.page.locator('body').innerText()
+      for (const file of [FILES.first, FILES.second]) expect(read, 'the uploaded name stays with the office').not.toContain(file.name)
       await expectNothingOf(alpha.page, BRAND_BETA, world.betaNumbers, 'alpha portal: the accepted file')
 
       // ── Rename… (a new version with the new name) → Versions… → Restore v1 (the old name back as the next version) — the tile's ⋯ ──

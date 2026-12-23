@@ -231,7 +231,7 @@ const auditEntry = z.object({
   action: z.string(),
   actorName: z.string().nullable(),
   recordType: z.string(),
-  recordId: z.string(),
+  recordId: z.string().nullable(),
   siteId: z.string().nullable(),
   before: z.unknown().optional(),
   after: z.unknown().optional(),

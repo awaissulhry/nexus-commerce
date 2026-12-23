@@ -15,6 +15,7 @@ import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
+import { siteNumberOf } from '../../frame/site-number'
 import { numberHere } from '../help/kept'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
@@ -409,7 +410,7 @@ export function FloorIncident() {
     if (answer.ok) bringIntoView(HURT_STATE_ID)
   }
 
-  /** "By mistake": the call is taken back, in one press, and the red button is there again. */
+  /** "By mistake", said yes to: the call is taken back and the red button is there again. */
   const takeBack = async () => {
     const call = hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
     if (!call) return
@@ -583,13 +584,14 @@ export function FloorIncident() {
 
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
-    number: start?.value.emergency.number ?? numberHere(me.device.id, me.site.emergencyNumber ?? store.device?.site.emergencyNumber),
+    number: start?.value.emergency.number ?? numberHere(me.device.id, siteNumberOf(me, store.device)),
     dials: (me.device.mode ?? store.device?.device.mode) === 'PHONE',
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,
     help: helpButton,
     same,
     departments,
+    stoodAt: help?.stoodAt ?? null,
     online,
   }
 

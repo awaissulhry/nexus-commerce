@@ -1,11 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
-import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
-import { Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import { TeamChip } from '../../../../lib/people-picture/view/TeamChip'
@@ -14,7 +13,7 @@ import { FloorState } from '../../../frame/view/FloorState'
 import { floorDate } from '../../../format'
 import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
-import { teamPictureOf, type BasketOwnFact, type BasketRead, type ToMeasure } from '../../api'
+import { teamPictureOf, type CountWaits as CountWaitsRow, type BasketOwnFact, type BasketRead, type ToMeasure } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard } from '../../help'
@@ -23,13 +22,14 @@ import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
-import { basketNameOf, readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
+import { garmentsHere, basketNameOf, readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
 import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
 import { StepBar } from './StepBar'
 // owr-s5-6 (F2, F5): another team's basket — ONE "Help: take it"; the head's "Restricted" chip.
-import { helpTakeHeld, TAKE_REASON_LIMIT, takeReasonReady, takesToHelp } from '../../help-take'
+import { HelpsTeamLine } from '../../HelpsTeamLine'
+import { helpTakeHeld, takesToHelp } from '../../help-take'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 // owr-s5-15: "Ask the team leader" on a locked basket is ONE tap; the yellow "Asked" chip in its place.
 import { lockFootOf } from '../../access'
@@ -51,6 +51,7 @@ import { NotGoodSheet, type NotGoodAction, type NotGoodModel } from '../../check
 import { PointSheet, type PointSheetAction } from '../../check/PointSheet'
 import { SignSheet, type SignAction, type SignSheetModel } from '../../check/SignSheet'
 import { SizeChip } from '../../check/SizeChip'
+import { CountWaits } from '../../counts/CountWaits'
 import type { QualityStep } from '../../api'
 import '../../team-take.css'
 import '../../basket.css'
@@ -129,7 +130,7 @@ export interface BasketPageViewModel {
    * owr-s5-ov-c1 (BLOCKS.md C47): the Help: take it window — open when the take answered that the step's skill check only WARNS: the
    * warning, a reason field and "Take it anyway" (as Give to… asks its reason); the words typed so far. Null or absent: closed.
    */
-  readonly takeAnyway?: { readonly words: string } | null
+  readonly takeAnyway?: boolean
   /**
    * owr-s5-ov-c2a (C35): the team leader's override pop-up over the page — what is signed (the basket's name, its step in words, the good
    * of a Done), what is overridden (in the floor's words), the reason, who signs. Null or absent: closed.
@@ -164,6 +165,12 @@ export interface BasketPageViewModel {
   readonly justPassed?: boolean
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
   readonly sentBack?: { readonly words: string | null } | null
+  /** Its final inspection has a page of its own: it waits for it here, or it was brought past it. */
+  readonly inspection?: 'WAITS' | 'NOT_CHECKED' | null
+  /** Its new count waits for the team leader's yes. */
+  readonly countWaits?: CountWaitsRow | null
+  /** The answer was no. */
+  readonly countRefused?: boolean
 }
 
 export type BasketPageAction =
@@ -181,8 +188,9 @@ export type BasketPageAction =
   // owr-s5-6 (F2): "Help: take it" on another team's basket.
   | { readonly type: 'helpTake' }
   // owr-s5-ov-c1 (C47): the Help: take it window — the reason typed, "Take it anyway" (the take again with it), Back.
-  | { readonly type: 'takeAnywayWords'; readonly words: string }
-  | { readonly type: 'takeAnyway' }
+  | { readonly type: 'takeAnyway'; readonly reason: string }
+  /** "Help this team today", and "Stop helping". */
+  | { readonly type: 'helpTeam'; readonly on: boolean }
   | { readonly type: 'takeAnywayClose' }
   // owr-s5-15: the ONE tap "Ask the team leader" on a locked basket (P/floor.js:53).
   | { readonly type: 'askAccess' }
@@ -306,7 +314,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           {view.basket.words.size ? (
             <span className="fw-ck-sizeline">
               <SizeChip size={view.basket.words.size} toMeasure={Boolean(view.basket.toMeasure)} />
-              <span>{tb('facts.pieces', { count: view.basket.quantity })}</span>
+              {/* what is in it now: a garment counted bad is none to work on */}
+              <span>{tb('facts.pieces', { count: garmentsHere(view.basket) })}</span>
             </span>
           ) : null}
           <span className="fw-bk-flags fw-bk-head-flags">
@@ -330,8 +339,29 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {view.helpsTeam && view.basket.team ? <HelpsTeamLine team={view.basket.team.name} held={model.dock.busy ? tb('homePage.loading') : model.online ? null : tb('dock.needsNetwork')} onStop={() => onAction({ type: 'helpTeam', on: false })} /> : null}
+        {model.inspection ? (
+          <div className="fw-bk-needs" data-tone={model.inspection === 'WAITS' ? 'info' : 'danger'} role="status">
+            <ShieldCheck aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw(model.inspection === 'WAITS' ? 'check.waitsInspection' : 'check.notChecked')}</span>
+              {tb(model.inspection === 'WAITS' ? 'check.waitsInspectionLine' : 'check.notCheckedLine')}
+            </div>
+          </div>
+        ) : null}
+        {/* Something in it is bad since it came back: the new count waits for the team leader's yes, given here */}
+        {model.countWaits ? <CountWaits waits={model.countWaits} problem={view.flags?.problem ?? null} onChanged={changed} /> : null}
+        {model.countRefused ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <Hand aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw('check.countNo')}</span>
+              {tb('check.countNoLine')}
+            </div>
+          </div>
+        ) : null}
         {/* It came back: what is wrong stands first, before the step and the facts */}
-        {model.sentBack ? (
+        {model.sentBack && !model.countWaits ? (
           <div className="fw-bk-needs" data-tone="warning" role="status">
             <RotateCcw aria-hidden="true" />
             <div className="fw-bk-needs-text">
@@ -496,12 +526,26 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           {here ? <DockChip dept={here} /> : null}
         </FloorButton>
       ) : null}
+      {other && takesToHelp(read) ? (
+        <FloorButton size="lg" variant="secondary" className="fw-bk-big" icon={<HeartHandshake />} heldReason={held} onClick={() => onAction({ type: 'helpTeam', on: true })}>
+          {fw('lock.helpTeam')}
+        </FloorButton>
+      ) : null}
       {other && model.dock.problem && !model.takeAnyway ? (
         <p role="alert" className="fw-bk-dock-note" data-tone="danger">
           {model.dock.problem}
         </p>
       ) : null}
-      {other && model.takeAnyway ? <TakeAnywayWindow take={model.takeAnyway} busy={model.dock.busy} problem={model.dock.problem} onAction={onAction} /> : null}
+      {other ? (
+        <FloorDoItAnyway
+          open={model.takeAnyway === true}
+          onClose={() => onAction({ type: 'takeAnywayClose' })}
+          title={tb('lock.takeAnyway.title')}
+          warnings={[{ code: 'OVERRIDE_REASON_NEEDED', words: tb('lock.takeAnyway.warning') }]}
+          problem={model.dock.problem}
+          act={{ words: tb('lock.takeAnyway.send'), icon: <Hand />, busy: model.dock.busy, run: (override) => onAction({ type: 'takeAnyway', reason: override.reason }) }}
+        />
+      ) : null}
       {foot === 'asked' ? (
         <span className={`fw-bk-flag fw-bk-flag-tone fw-bk-asked ${departmentToneClass('yellow')}`}>
           <span aria-hidden="true">
@@ -668,7 +712,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         {basket.smallParts || basket.quantity > 1 ? (
           <li className="fw-bk-fact">
             <Package aria-hidden="true" />
-            <bdi>{tb('facts.pieces', { count: basket.quantity })}</bdi>
+            <bdi>{tb('facts.pieces', { count: garmentsHere(basket) })}</bdi>
           </li>
         ) : null}
         {own
@@ -690,42 +734,6 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         </p>
       ))}
     </div>
-  )
-}
-
-/**
- * owr-s5-ov-c1 (BLOCKS.md § 2 row C47, a BUG) — the Help: take it window: the take answered that the step's skill check only WARNS (a
- * missing skill at a WARN site), so it asks why, as Give to… asks its reason: the warning in the floor's words, the reason (a few words),
- * "Take it anyway" (the take again, with the reason: kept on the assignment and its audit row) and Back. A refusal of the second take
- * says its words here. The floor's one window (a sheet on a phone).
- */
-function TakeAnywayWindow({ take, busy, problem, onAction }: { readonly take: { readonly words: string }; readonly busy: boolean; readonly problem: string | null; readonly onAction: (action: BasketPageAction) => void }) {
-  const tb = useT(BASKET_NS)
-  const fw = useFloorWords(BASKET_NS)
-  const ready = takeReasonReady(take.words)
-  const close = () => onAction({ type: 'takeAnywayClose' })
-  return (
-    <Modal open onClose={close} title={tb('lock.takeAnyway.title')} size="md" sheet className="fw-floor-dialog">
-      <div className="fw-floor-dialog-body">
-        <p className="fw-floor-dialog-line">{tb('lock.takeAnyway.warning')}</p>
-        <Field label={tb('lock.takeAnyway.reason')} htmlFor="fw-bk-take-reason">
-          <Textarea id="fw-bk-take-reason" value={take.words} limit={TAKE_REASON_LIMIT} maxLength={TAKE_REASON_LIMIT} rows={2} onChange={(event) => onAction({ type: 'takeAnywayWords', words: event.target.value })} />
-        </Field>
-        {problem ? (
-          <p role="alert" className="fw-bk-dock-note" data-tone="danger">
-            {problem}
-          </p>
-        ) : null}
-        <div className="fw-floor-dialog-actions">
-          <FloorButton size="lg" variant="secondary" icon={<ArrowLeft />} onClick={close}>
-            {fw('lock.takeAnyway.back')}
-          </FloorButton>
-          <FloorButton size="lg" variant="primary" icon={<Hand />} heldReason={busy ? tb('homePage.loading') : ready ? null : tb('lock.takeAnyway.needsReason')} onClick={() => onAction({ type: 'takeAnyway' })}>
-            {fw('lock.takeAnyway.send')}
-          </FloorButton>
-        </div>
-      </div>
-    </Modal>
   )
 }
 

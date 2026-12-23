@@ -24,10 +24,11 @@ import { stateView, subjectOf } from '../terminal/timing'
 import { rowGives, rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
 import { giveDays, givesToday } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
+import { helpedTeamOf, isOwnTeam } from './helped-team'
 import { basketPicturesOf, pictureViews } from './pictures'
 import { routeAndPlace } from './read'
 import { toMeasureOf } from './to-measure'
-import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow } from './store'
+import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow, teamLook } from './store'
 
 /**
  * GET /production/baskets/home (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; design "the basket on a phone",
@@ -130,12 +131,13 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     // owr-s5-43 step 2: the reader's team today, as the basket read reads it (./read.ts: a site that names workers; the team leader sees
     // every team's basket, so theirs is not read).
     const workerTeam = !lead && scanSubject === 'WORKER' ? await teamOfWorker(db, context.actorId, new Date(`${businessDate(now, await siteTimeZone(db, context.siteId))}T00:00:00.000Z`)) : null
+    const helpTeam = workerTeam === null ? null : await helpedTeamOf(db, context, businessDate(now, await siteTimeZone(db, context.siteId)))
     // The final checks, for who reads them: the check that stands for each basket, and why its release waits for a second person.
     const checks = checksReader ? await standingChecksOf(db, bundles.map((row) => checkedBasketOf(row.id, basketRoute(operations.get(row.workOrderId) ?? [], edits.get(row.id) ?? []), moves.get(row.id) ?? []))) : new Map<string, StandingCheck>()
     const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
     const siteZone = await siteTimeZone(db, context.siteId)
     const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
-    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam }
+    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, today, stationId, scanSubject, held, workerTeam, helpTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -170,11 +172,11 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const otherTeam = (bundle: { readonly id: string }): boolean => {
     const scope = scopes.get(bundle.id)
     const team = scope ? basketTeamOf(scope.teams, bundle.id) : null
-    return read.workerTeam !== null && team !== null && team !== read.workerTeam
+    return !isOwnTeam(team, read)
   }
   const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !opened.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
-  // The check is nobody's team's: whoever checks and releases here sees every basket that waits for them, whose ever team made it (what
-  // its card scanned here opens, "Help: take it" as before). One of a restricted order stays with the people it was given to.
+  // The check is nobody's team's: whoever checks and releases here sees every basket that waits for them, whose ever team made it (and
+  // the basket read opens it: ./read.ts checksIt). One of a restricted order stays with the people it was given to.
   const forCheck = new Set(mayCheck ? listed.filter((entry) => !restrictedOf(entry.bundle) && ((entry.passHere && entry.list === 'here') || waitsRelease(entry.bundle.id))).map((entry) => entry.bundle.id) : [])
   const sees = (bundle: { readonly id: string; readonly workOrderId: string }) => !hiddenFrom(bundle) || forCheck.has(bundle.id)
   const shown = listed.filter((entry) => sees(entry.bundle))
@@ -290,6 +292,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // S5 N25 (G1): given to the worker today first, then "Do this first", then what Quality sent back, then as the work orders come (due first).
   const rank = (entry: (typeof shown)[number]): number => (entry.given ? 0 : 4) + (read.first.has(entry.bundle.id) ? 0 : 2) + (entry.sentBack ? 0 : 1)
   const sorted = (entries: typeof shown) => [...entries].sort((a, b) => rank(a) - rank(b)).slice(0, HOME_LIMITS.rows).map(row)
+  const { helpTeam } = read
+  const helped = helpTeam ? await caller.withClient((db: Reader) => teamLook(db, helpTeam)) : null
   // One of another team stands in this list only to be checked here; one that waits for its release stands among those (`checks.waits`).
   const ordered = (list: 'here' | 'comingNext') => sorted(shown.filter((entry) => entry.list === list && (!hiddenFrom(entry.bundle) || (list === 'here' && entry.passHere && !waitsRelease(entry.bundle.id)))))
 
@@ -301,6 +305,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     comingNext: ordered('comingNext'),
     checks: checksReader ? { waits: sorted(shown.filter((entry) => waitsRelease(entry.bundle.id))), released: read.released } : null,
     otherTeam: others.filter((entry) => timing.get(entry.bundle.id)?.state === 'WAITING').length,
+    helpsTeam: helped ? { id: helped.id, name: helped.name } : null,
     onlyNamed,
   }
 }
