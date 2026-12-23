@@ -19,9 +19,10 @@ const body = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewMod
 describe('where a point is solved', () => {
   const product = { id: 'st-1' }
   it('putting a product into use and its label: the first tab of its page, where each is one press', () => {
-    for (const code of ['REVISION', 'REVISION_DRAFT', 'PRODUCT_RELEASE', 'LABEL_TEMPLATE', 'NO_LABEL']) expect(solverHrefOf({ code, product }), code).toBe('/products/styles/st-1?tab=overview')
+    for (const code of ['REVISION', 'REVISION_DRAFT', 'PRODUCT_RELEASE', 'NO_LABEL']) expect(solverHrefOf({ code, product }), code).toBe('/products/styles/st-1?tab=overview')
   })
-  it('its certificate and its list of materials: their own tabs', () => {
+  it('its certificate, a label that is named but not in use, and its list of materials: their own tabs', () => {
+    expect(solverHrefOf({ code: 'LABEL_TEMPLATE', product })).toBe('/products/styles/st-1?tab=compliance')
     expect(solverHrefOf({ code: 'CERTIFICATE', product })).toBe('/products/styles/st-1?tab=compliance')
     expect(solverHrefOf({ code: 'BOM', product })).toBe('/products/styles/st-1?tab=bom')
   })
