@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { readCalendar, type CalendarAnswer } from '../api'
 import { calendarAddressOf, calendarCan, itemsUnder, printWindow, readProblemOf, todayIn } from '../model'
 import { CalendarPrintView } from './view/CalendarPrintView'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/calendar/print?f=` (SCR-267-cal-print, a new tab): the calendar for the periodic safety
@@ -23,7 +23,7 @@ export function CalendarPrint() {
   const can = useMemo(() => calendarCan(session.permissions), [session.permissions])
   const address = useMemo(() => calendarAddressOf(params), [params])
   const [at] = useState(() => new Date().toISOString())
-  const [localToday] = useState(() => todayIn(DEFAULT_TIME_ZONE))
+  const [localToday] = useState(() => todayIn(SERVER_DAY_ZONE))
   const span = printWindow(localToday, address)
   const [calendar, setCalendar] = useState<{ value: CalendarAnswer | null; problem: string | null }>({ value: null, problem: null })
   const siteId = scope.siteId

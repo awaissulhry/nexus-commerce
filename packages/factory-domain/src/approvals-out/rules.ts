@@ -181,11 +181,11 @@ const STATE_WORDS: Readonly<Record<ApprovalStatus, Words>> = Object.freeze({
 })
 export const stateWords = (status: ApprovalStatus, locale: ApprovalLocale): string => STATE_WORDS[status][locale]
 
-/** "10:42" in Europe/Rome. */
-const timeOf = (at: Date): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hour12: false }).format(at)
+/** "10:42" on the company's clock. */
+const timeOf = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(at)
 /** "4 Nov" / "4 nov". */
-export const shortDayOf = (at: Date, locale: ApprovalLocale): string =>
-  new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short' }).format(at).replace('.', '')
+export const shortDayOf = (at: Date, locale: ApprovalLocale, timeZone: string): string =>
+  new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, day: 'numeric', month: 'short' }).format(at).replace('.', '')
 
 /** What happens next, per kind and answer (the design's EndState: "We start cutting on 4 Nov."). */
 function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale): string {
@@ -214,10 +214,10 @@ export const answeredWords = (decided: string, kind: ApprovalKind, status: Appro
 }
 
 /** The answer as the partner reads it afterwards: "Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting." */
-export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale): string {
+export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale, timeZone: string): string {
   if (!isAnswered(status) || answeredAt === null) return stateWords(status, locale)
   const approved = status !== 'REFUSED'
-  const signed = locale === 'it' ? `firmato da ${typedName ?? ''} alle ${timeOf(answeredAt)} del ${shortDayOf(answeredAt, locale)}` : `signed by ${typedName ?? ''} at ${timeOf(answeredAt)} on ${shortDayOf(answeredAt, locale)}`
+  const signed = locale === 'it' ? `firmato da ${typedName ?? ''} alle ${timeOf(answeredAt, timeZone)} del ${shortDayOf(answeredAt, locale, timeZone)}` : `signed by ${typedName ?? ''} at ${timeOf(answeredAt, timeZone)} on ${shortDayOf(answeredAt, locale, timeZone)}`
   return `${stateWords(status, locale)} — ${signed}. ${nextWords(kind, approved, locale)}`
 }
 

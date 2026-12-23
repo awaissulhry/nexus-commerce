@@ -10,6 +10,7 @@ import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { Prisma } from '@nexus/factory-db'
+import { areasOf } from '../locations-depth/areas'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -53,6 +54,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
     if (colourId && !colour) throw new NotFoundError('Material not found.')
     const site = await client.site.findUniqueOrThrow({ where: { id: place.id }, select: SITE_COLUMNS })
     const lying = (await lyingAt(client, site.id, { itemId: item.id, itemColourId: colourId })).sort(oldestFirst)
+    const areas = await areasOf(client, lying.map((part) => part.place.id))
     const parties = new Map((await client.party.findMany({ where: { id: { in: unique(lying.flatMap((part) => [part.lot?.ownerPartyId, part.lot?.supplierId])) } }, select: PARTY_SELECT })).map((row) => [row.id, partyName(row)?.name ?? '']))
     const sum = (parts: typeof lying): Decimal => parts.reduce<Decimal>((total, part) => total.plus(part.balance.onHand), ZERO)
     const here = lying.filter((part) => !part.place.away)
@@ -106,7 +108,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
           }
         : null,
       lying: lying.map((part) => ({
-        place: { id: part.place.id, code: part.place.code, name: part.place.name, blocked: part.place.blocked, away: part.place.away, forHold: part.place.kind === 'QUARANTINE' },
+        place: { id: part.place.id, code: part.place.code, name: part.place.name, blocked: part.place.blocked, away: part.place.away, forHold: areas.get(part.place.id)?.hold === true },
         lot: part.lot ? { id: part.lot.id, code: part.lot.code, receivedAt: part.lot.receivedAt, supplier: part.lot.supplierId ? (parties.get(part.lot.supplierId) ?? null) : null } : null,
         hide: part.hide,
         owner: part.lot?.ownerPartyId ? (parties.get(part.lot.ownerPartyId) ?? '') : null,
@@ -167,8 +169,9 @@ export async function stockPlaces(caller: CommandCaller, query: { readonly siteI
   const rows = await caller.withClient((client) =>
     client.location.findMany({ where: { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.LocationWhereInput, { siteId: site.id, status: 'ACTIVE', kind: { notIn: [...AWAY_PLACES] as Prisma.EnumLocationKindFilter['notIn'] } }] }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true, kind: true, labelCode: true, blockedAt: true, blockedUntil: true } }),
   )
+  const areas = await caller.withClient((client) => areasOf(client, rows.map((row) => row.id)))
   const now = serverClock.now().getTime()
   return {
-    places: rows.map((row) => ({ id: row.id, code: row.code, name: row.name, label: row.labelCode, forHold: row.kind === 'QUARANTINE', forFinished: row.kind === 'FINISHED_GOODS', blocked: row.blockedAt !== null && (row.blockedUntil === null || row.blockedUntil.getTime() + 86_400_000 > now) })),
+    places: rows.map((row) => ({ id: row.id, code: row.code, name: row.name, label: row.labelCode, forHold: areas.get(row.id)?.hold === true, forFinished: row.kind === 'FINISHED_GOODS', blocked: row.blockedAt !== null && (row.blockedUntil === null || row.blockedUntil.getTime() + 86_400_000 > now) })),
   }
 }

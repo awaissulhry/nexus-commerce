@@ -15,6 +15,7 @@ import { deliverOutbound, sendingIdentity, type ClaimedOutbound } from '../../..
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { mailTargetOf } from '../mtm/profiles'
 import { APPOINTMENT_RECORD, MAIL_TEMPLATES, type AppointmentRow, type Reader } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The rider's mails of an appointment (B-W2b-360; SAL-054; design mtm.fitting "Invite (.ics) to the rider"): the invite, its
@@ -89,7 +90,7 @@ export async function queueAppointmentMail(
     if (error instanceof DomainError) return null
     throw error
   }
-  const words = appointmentMail(input.mail, input.language, await mailFactsOf(tools.tx, input.appointment, input.garmentType, input.language))
+  const words = appointmentMail(input.mail, input.language, { ...(await mailFactsOf(tools.tx, input.appointment, input.garmentType, input.language)), timeZone: await companyZone(tools.tx, input.companyId) })
   const from = fromLine(identity, input.sender ? { name: input.sender.name, email: input.sender.email } : null)
   const outboundId = newId()
   const template = MAIL_TEMPLATES[input.mail]

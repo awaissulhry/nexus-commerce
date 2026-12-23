@@ -1427,6 +1427,7 @@
     "readyPhone": "Solo quella persona accede da questo telefono; non traccia mai dove si trova."
   },
   "printers": {
+    "asPdf": "Qui le etichette si aprono in PDF: stampale con qualsiasi stampante. Per ora non si può aggiungere una stampante di etichette.",
     "add": "Aggiungi stampante",
     "save": "Salva la stampante",
     "editTitle": "Stampante {code}",

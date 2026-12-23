@@ -1,3 +1,4 @@
+import { areasOf } from '../../inventory/locations-depth/areas'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -33,7 +34,8 @@ export async function heldByQualityHolds(
   const lotIds = [...new Set(keys.lotIds.filter((id): id is string => id !== null))]
   const hideIds = [...new Set(keys.hideIds.filter((id): id is string => id !== null))]
   const placeIds = [...new Set(keys.placeIds ?? [])]
-  const places = new Set(placeIds.length === 0 ? [] : (await db.location.findMany({ where: { id: { in: placeIds }, kind: 'QUARANTINE' }, select: { id: true } })).map((place) => place.id))
+  // By where the place stands: a shelf inside a hold place holds what lies on it, too.
+  const places = new Set([...(await areasOf(db, placeIds))].flatMap(([id, area]) => (area.hold ? [id] : [])))
   if (lotIds.length === 0 && hideIds.length === 0 && places.size === 0) return NOTHING_HELD
   const rows =
     lotIds.length === 0 && hideIds.length === 0

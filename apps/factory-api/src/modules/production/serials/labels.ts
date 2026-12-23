@@ -30,6 +30,7 @@ import {
   batchIdentification,
   floorOf,
   labelFacts,
+  isPdf,
   labelPrinter,
   labelSize,
   labelWorkOrder,
@@ -45,12 +46,13 @@ import {
   stockHolds,
   workerOf,
   type CellFacts,
+  type LabelTarget,
   type Worker,
 } from './facts'
 import { jobOfEntry, labelsAfter, labelTallies, payFailedPrints, recordLabelLog, releaseEvents } from './label-log'
 import { takeSerials } from './numbers'
 import { byBasket } from './parts'
-import { lockLabelCells, lockSerial, readCells, readHeader, readSerial, readSerials, type LabelHeader, type LabelPrinterRow, type SerialRow } from './store'
+import { lockLabelCells, lockSerial, readCells, readHeader, readSerial, readSerials, type LabelHeader, type SerialRow } from './store'
 import { cellStateView, serialView } from './views'
 // B-W2b-254 (PRD-272): the one compliance gate at label print (QHS-051 as a requirement); refusals become GateEvents.
 import { labelPrintGate, type LabelGate } from '../../compliance/gates/at-steps'
@@ -130,7 +132,9 @@ export interface QueuedLabel {
   readonly problem: string | null
 }
 
-async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label: RenderedLabel, job: { recordType: string; recordId: string; copies: number; scanId: string; jobId?: string }, key: string): Promise<QueuedLabel> {
+async function queueLabel(caller: CommandCaller, printer: LabelTarget, label: RenderedLabel, job: { recordType: string; recordId: string; copies: number; scanId: string; jobId?: string }, key: string): Promise<QueuedLabel> {
+  // As a PDF: nothing waits at a printer; the page fetches the file right after the press (./garment-pdf.ts).
+  if (isPdf(printer)) return { job: null, problem: null }
   const size = label.fit ? labelSize(label.fit) : null
   try {
     const queued = await queueModuleLabel(
@@ -165,7 +169,7 @@ async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label
  * gate on the day: a label the gate now refuses is not queued, its words are the problem), a serial no longer live is
  * never printed. A label that went to no printer is noted as missing: its garment is owed one still (./owed.ts).
  */
-export async function printLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
+export async function printLines(caller: CommandCaller, header: LabelHeader, printer: LabelTarget, lines: readonly PrintedLine[]) {
   const answers = await queueLines(caller, header, printer, lines)
   const problems = answers.flatMap((line) => line.serials.filter((serial) => serial.problem !== null && serial.job === null))
   // A garment whose serial was voided meanwhile, or that has left, is owed nothing here.
@@ -198,7 +202,7 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
   return answers
 }
 
-async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
+async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelTarget, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
   const forWhom = await forWhomOf(caller, header, [...cells.values()])
   const date = printDay(serverClock.now())
@@ -233,6 +237,10 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
   }
   return answers
 }
+
+/** The log entries whose labels the page prints itself, as one PDF; none: they went to a printer. */
+export const pdfOf = (printer: LabelTarget, lines: readonly { readonly entryId: string; readonly problem: string | null; readonly serials: readonly { readonly problem: string | null }[] }[]): string[] =>
+  isPdf(printer) ? lines.filter((line) => (line.serials.length > 0 ? line.serials.some((serial) => serial.problem === null) : line.problem === null)).map((line) => line.entryId) : []
 
 // ---- print ----------------------------------------------------------------------------------------------------------------------
 
@@ -412,7 +420,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
  */
 export async function labelBasketInCommand(
   tools: CommandTools,
-  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelPrinterRow | null; readonly noPrinter: LabelRefusal | null; readonly forWhom: ForWhom; readonly compliance: LabelGate },
+  work: { readonly workOrderId: string; readonly bundleId: string; readonly cellId: string; readonly garments: number; readonly printer: LabelTarget | null; readonly noPrinter: LabelRefusal | null; readonly forWhom: ForWhom; readonly compliance: LabelGate },
 ): Promise<{ readonly serialIds: string[]; readonly printed: PrintedLine[]; readonly refusal: LabelRefusal | null }> {
   const { tx } = tools
   const context = tools.context as Worker
@@ -440,7 +448,7 @@ export async function labelBasketInCommand(
   if (missing === 0) return { serialIds: ready, printed: [], refusal: null }
   if (!work.printer) return { serialIds: ready, printed: [], refusal: lacks > 0 ? work.noPrinter : null }
   try {
-    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id }, work.forWhom, work.compliance, { bundleId: work.bundleId, garments: work.garments })
+    const { printed } = await printInCommand(tools, header.id, { cells: [{ workOrderSizeId: work.cellId, count: missing }], printerId: work.printer.id ?? undefined }, work.forWhom, work.compliance, { bundleId: work.bundleId, garments: work.garments })
     return { serialIds: [...ready, ...printed.flatMap((line) => line.serials.map((serial) => serial.id))], printed, refusal: null }
   } catch (error) {
     // Refused before anything was written (the plan and the gate come first): the check stands, the release waits.
@@ -461,16 +469,18 @@ export async function printLabels(caller: CommandCaller, workOrderId: string, bo
   const outcome = await withGateRecords(
     caller,
     idempotencyKey,
-    () => command(caller, { name: 'production.printGarmentLabels', idempotencyKey, input: { workOrderId, ...body, printerId: printer.id } }, (tools) => printInCommand(tools, workOrderId, { ...body, printerId: printer.id }, forWhom, compliance)),
+    () => command(caller, { name: 'production.printGarmentLabels', idempotencyKey, input: { workOrderId, ...body, printerId: printer.id } }, (tools) => printInCommand(tools, workOrderId, { ...body, printerId: printer.id ?? undefined }, forWhom, compliance)),
     (done) => (done.replayed ? [] : compliance.pendingFor(done.result.refused)),
     (error) => (error instanceof LabelRefusedError ? compliance.pendingFor([error.refusal, ...error.others]) : []),
   )
   const { printed, refused, ...rest } = outcome.result
+  const made = await printLines(caller, header, printer, printed)
   return {
     ...rest,
     refused: refused.map((entry) => ({ code: entry.code, message: entry.message, fix: entry.fix, workOrderSizeId: entry.cellId })),
     printerId: printer.id,
-    printed: await printLines(caller, header, printer, printed),
+    printed: made,
+    pdf: pdfOf(printer, made),
     cells: await cellStateView(caller, header),
     replayed: outcome.replayed,
   }
@@ -524,7 +534,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     return { workOrder: { id: current.id, number: current.number, status: current.status, batchNumber: current.batchNumber! }, reprinted: line }
   }), undefined, (error) => (error instanceof LabelRefusedError ? compliance.pendingFor([error.refusal, ...error.others]) : []))
   const [answer] = await printLines(caller, header, printer, [outcome.result.reprinted])
-  return { workOrder: outcome.result.workOrder, printerId: printer.id, reprinted: answer!, cells: await cellStateView(caller, header), replayed: outcome.replayed }
+  return { workOrder: outcome.result.workOrder, printerId: printer.id, pdf: pdfOf(printer, [answer!]), reprinted: answer!, cells: await cellStateView(caller, header), replayed: outcome.replayed }
 }
 
 /** The serial a reprint or void names, visible to the caller with the permission (else not found). */
@@ -575,7 +585,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
   }), undefined, (error) => (error instanceof LabelRefusedError ? compliance.pendingFor([error.refusal, ...error.others]) : []))
   const [answer] = await printLines(caller, header, printer, [outcome.result.reprinted])
   const serial = (await caller.withClient((client) => readSerial(client, serialId)))!
-  return { serial: serialView(serial, null, null), printerId: printer.id, reprinted: answer!, replayed: outcome.replayed }
+  return { serial: serialView(serial, null, null), printerId: printer.id, pdf: pdfOf(printer, [answer!]), reprinted: answer!, replayed: outcome.replayed }
 }
 
 // ---- void -------------------------------------------------------------------------------------------------------------------------

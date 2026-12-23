@@ -1,5 +1,4 @@
 import type { Issue } from '../../core/errors'
-import { BUSINESS_TIME_ZONE } from '../../core/time'
 
 /**
  * Fittings, alterations and remakes of made-to-measure units (B-W2b-360; SAL-054 "Fitting and showroom appointments", SAL-297
@@ -128,8 +127,8 @@ const KIND_WORDS: Readonly<Record<MailLanguage, Readonly<Record<AppointmentKind,
 
 export const appointmentKindWords = (kind: AppointmentKind, language: MailLanguage): string => KIND_WORDS[language][kind]
 
-/** "martedì 2 dicembre 2026, 10:00–11:00" / "Tuesday 2 December 2026, 10:00–11:00", in the business time zone. */
-export function whenWords(startsAt: Date, endsAt: Date, language: MailLanguage, timeZone: string = BUSINESS_TIME_ZONE): string {
+/** "martedì 2 dicembre 2026, 10:00–11:00" / "Tuesday 2 December 2026, 10:00–11:00", on the clock of who writes it. */
+export function whenWords(startsAt: Date, endsAt: Date, language: MailLanguage, timeZone: string): string {
   const locale = language === 'it' ? 'it-IT' : 'en-GB'
   // Assembled from the parts (the punctuation of a long date differs between ICU versions).
   const parts = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(startsAt)
@@ -146,6 +145,8 @@ export interface MailFacts {
   readonly riderName: string | null
   readonly startsAt: Date
   readonly endsAt: Date
+  /** The clock of the company that writes. */
+  readonly timeZone: string
   readonly place: string
   /** Who of ours (or outside) the rider meets, when known. */
   readonly withWho: string | null
@@ -161,7 +162,7 @@ export type AppointmentMail = 'INVITE' | 'UPDATE' | 'REMINDER' | 'CANCEL'
  */
 export function appointmentMail(mail: AppointmentMail, language: MailLanguage, facts: MailFacts): { subject: string; body: string } {
   const what = appointmentKindWords(facts.kind, language)
-  const when = whenWords(facts.startsAt, facts.endsAt, language)
+  const when = whenWords(facts.startsAt, facts.endsAt, language, facts.timeZone)
   const garment = facts.garment ? ` (${facts.garment})` : ''
   if (language === 'it') {
     const hello = facts.riderName ? `Buongiorno ${facts.riderName},` : 'Buongiorno,'

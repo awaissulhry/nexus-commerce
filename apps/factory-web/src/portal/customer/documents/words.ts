@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatLegalMoney, formatTime } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatLegalMoney, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** The words of the customer's Documents (`portal-documents`) and the page's day, time and money writers (Europe/Rome). */
 export interface DocumentWords {
@@ -31,7 +32,7 @@ export function documentWordsOf(t: DocumentWords['t'], locale: Locale): Document
     locale,
     day: dayWriter(locale),
     time: (iso: string) => formatTime(iso, { locale }),
-    at: (iso: string) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    at: (iso: string) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
     money: moneyWriter(locale),
   }
 }

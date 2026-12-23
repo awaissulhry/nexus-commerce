@@ -13,7 +13,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { iconOf } from '../../../../lib/plant/symptom-icons'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { labelOf, TIME_ZONE } from '../../_shared/model'
+import { labelOf } from '../../_shared/model'
 import type { ClassRow, SymptomRow } from '../api'
 import type { DepthActions, DepthModel } from '../depth-view-model'
 import {
@@ -40,6 +40,7 @@ import { CardHead } from './parts'
 import { RoutingCard, RoutingDialogs } from './RoutingCard'
 import { SymptomIconPicker } from './SymptomIconPicker'
 import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 import '../settings.css'
 
 export type SymptomDialog = { kind: 'new'; draft: SymptomDraft; problem: string | null } | { kind: 'icon'; id: string } | { kind: 'unsafeOff'; id: string } | { kind: 'keys' }
@@ -238,7 +239,7 @@ function Band({ depth, actions }: { depth: DepthModel; actions?: DepthActions })
   return (
     <div className="fw-pls-band">
       <span className="fw-pls-hint" role="status">
-        {depth.asOf ? t('page.readAt', { time: formatTime(depth.asOf, { locale, timeZone: TIME_ZONE }) }) : t('page.notRead')}
+        {depth.asOf ? t('page.readAt', { time: formatTime(depth.asOf, { locale, timeZone: pageTimeZone() }) }) : t('page.notRead')}
         {' · '}
         {t(`page.live.${depth.live}`)}
       </span>
@@ -263,7 +264,7 @@ function Band({ depth, actions }: { depth: DepthModel; actions?: DepthActions })
             <MapPin size={12} aria-hidden /> {depth.site.name}
           </Tag>
         ) : null}
-        <SaveStatus state={depth.save} labels={ds.saveStatus} formatTime={(iso) => formatTime(iso, { locale, timeZone: TIME_ZONE })} />
+        <SaveStatus state={depth.save} labels={ds.saveStatus} formatTime={(iso) => formatTime(iso, { locale, timeZone: pageTimeZone() })} />
         <Menu
           label={<MoreHorizontal size={16} aria-hidden />}
           align="right"

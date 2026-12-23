@@ -3,6 +3,7 @@ import type { OverrideWarning } from '../../lib/window-shell/override'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError, issuePath } from '../../lib/api/errors'
 import type { OfficeRequest } from './api'
+import { momentAt, wallAt } from '../../lib/i18n/moment'
 
 /**
  * A record's requests to its partner (B-W2b-188; B-TH-280: the docked thread's Ask door and Approvals window; design links.approve conn "Office: sales.orders › Changes, sales.mtm ›
@@ -74,11 +75,10 @@ export interface ApprovalsPanelActions {
   onDismissNotice?: () => void
 }
 
-/** 17:00 local on the day `days` from now: the default due time of a kind. */
+/** 17:00 on the page's clock on the day `days` from now: the default due time of a kind. */
 export function defaultDueAt(kind: ApprovalKind, now: number): string {
-  const day = new Date(now + KIND_RULES[kind].dueDays.default * DAY_MS)
-  day.setHours(17, 0, 0, 0)
-  return day.toISOString()
+  const { day } = wallAt(now + KIND_RULES[kind].dueDays.default * DAY_MS)!
+  return momentAt(day, '17:00')!.toISOString()
 }
 
 /** The latest due time the office may give the kind. */

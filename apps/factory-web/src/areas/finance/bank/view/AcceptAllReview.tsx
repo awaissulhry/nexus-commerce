@@ -21,6 +21,14 @@ export interface ReviewModel {
   readonly problems: readonly Phrase[] | null
 }
 
+/** What the press does with the invoices a line names: all of them said, by the one that waits longest. */
+const paysWord = (match: BankMatch, paysSuppliers: boolean): string => {
+  const states = match.supplierInvoices.map((invoice) => invoice.status)
+  if (states.some((status) => status !== 'APPROVED' && status !== 'PAID')) return 'review.paysLater'
+  if (states.every((status) => status === 'PAID')) return 'review.paysBefore'
+  return paysSuppliers ? 'review.pays' : 'review.paysOther'
+}
+
 /**
  * Accept all High (design sec:match "Accept all High (ReviewChangesModal)"): one row per line — the line (day, payer,
  * amount with the price grain) → the customer and the invoices it pays, the reasons in words — and ONE Save that counts
@@ -35,12 +43,12 @@ export function AcceptAllReview({ model, price, paysSuppliers, actions }: { mode
     where: `${formatDate(dayInstant(line.bookedOn), { locale })} · ${line.counterpartyName ?? line.referenceText ?? '—'}${price && line.amount !== undefined ? ` · ${money(line.amount, line.currency, locale)}` : ''}`,
     what: t('review.what'),
     now: t('review.now'),
-    next: `${knownName(match.party)} · ${match.items.map((item) => item.number ?? '—').join(', ') || (match.supplierInvoice?.number ?? match.payment?.externalRef ?? '—')}`,
-    note: `${t(`confidence.${match.confidence}`)}: ${match.reasons.map((reason) => t(`reason.${reason.code}`)).join(' · ')}${recordsPayment(line, match) ? ` · ${t('review.records')}` : ''}${match.supplierInvoice ? ` · ${t(match.supplierInvoice.status === 'APPROVED' ? (paysSuppliers ? 'review.pays' : 'review.paysOther') : match.supplierInvoice.status === 'PAID' ? 'review.paysBefore' : 'review.paysLater')}` : ''}`,
+    next: `${knownName(match.party)} · ${match.items.map((item) => item.number ?? '—').join(', ') || match.supplierInvoices.map((invoice) => invoice.number).join(', ') || (match.payment?.externalRef ?? '—')}`,
+    note: `${t(`confidence.${match.confidence}`)}: ${match.reasons.map((reason) => t(`reason.${reason.code}`)).join(' · ')}${recordsPayment(line, match) ? ` · ${t('review.records')}` : ''}${match.supplierInvoices.length > 0 ? ` · ${t(paysWord(match, paysSuppliers))}` : ''}`,
   }))
   // Before the press: how many customers' payments it writes, and how many suppliers' invoices it pays.
   const customers = model.entries.filter(({ line, match }) => recordsPayment(line, match)).length
-  const suppliers = paysSuppliers ? model.entries.filter(({ match }) => match.supplierInvoice?.status === 'APPROVED').length : 0
+  const suppliers = paysSuppliers ? model.entries.flatMap(({ match }) => match.supplierInvoices).filter((invoice) => invoice.status === 'APPROVED').length : 0
   const summary = [
     model.more ? t('review.summaryMore', { count: changes.length }) : null,
     customers > 0 ? t('review.willRecord', { count: customers }) : null,
@@ -52,7 +60,7 @@ export function AcceptAllReview({ model, price, paysSuppliers, actions }: { mode
     if (model.problems) return { ok: false, words: model.problems.map((entry) => t(entry.key, entry.params)).join(' ') }
     const out = model.left?.find((entry) => entry.matchId === matchId)
     if (out) return { ok: false, words: t(`leftOut.${out.why}`, { number: out.number }) }
-    return { ok: true, words: t(model.done?.find((entry) => entry.matchId === matchId)?.supplierInvoice === 'PAID' ? 'review.acceptedPaid' : 'review.accepted') }
+    return { ok: true, words: t(model.done?.find((entry) => entry.matchId === matchId)?.suppliers.some((invoice) => invoice.did === 'PAID') ? 'review.acceptedPaid' : 'review.accepted') }
   }
   const results = model.phase === 'done' ? Object.fromEntries(model.entries.map(({ match }) => [match.id, wordOf(match.id)])) : {}
   return (

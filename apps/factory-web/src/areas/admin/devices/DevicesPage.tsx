@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { whenRead } from '../../../lib/when-read'
-import { createDevice, createPrinter, failedJobs, getSite, listCompanies, listDevices, listPrinters, listWorkers, renewEnrolment, revokeDevice, updatePrinter, type Device, type Printer } from '../shared/api'
+import { createDevice, createPrinter, failedJobs, getSite, listCompanies, listDevices, listPrinters, printersCanBeAdded, listWorkers, renewEnrolment, revokeDevice, updatePrinter, type Device, type Printer } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
@@ -92,6 +92,11 @@ export function DevicesPage() {
   const [mode, setMode] = useState<DevicesMode>(params?.get('mode') === 'printers' && can.viewPrinters ? 'printers' : 'devices')
   const [devices, setDevices] = useState<Loaded<Device>>(loading())
   const [printers, setPrinters] = useState<Loaded<Printer>>(loading())
+  /** Unknown until it is read: nothing is offered that may not be there. */
+  const [canAddPrinter, setCanAddPrinter] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (can.viewPrinters) printersCanBeAdded(api).then(setCanAddPrinter, () => setCanAddPrinter(true))
+  }, [api, can.viewPrinters])
   const [failedPrinters, setFailedPrinters] = useState<number | null>(null)
   const [sites, setSites] = useState<SiteChoice[] | null>(null)
   const [tile, setTile] = useState<DeviceTile | null>(null)
@@ -171,7 +176,7 @@ export function DevicesPage() {
 
   return (
     <DevicesView
-      model={{ prefix, mode, devices, printers, failedPrinters, sites: sites ?? [], tile, query, pages, asOf, now, currentVersion, can, enrol: whenRead(enrol, sites), people, peopleHeld: !held.has('workers.view'), printer: whenRead(printer, sites, printer?.kind === 'edit' ? printers.items : true), busy, dialogProblem, notice }}
+      model={{ prefix, mode, devices, printers, canAddPrinter, failedPrinters, sites: sites ?? [], tile, query, pages, asOf, now, currentVersion, can, enrol: whenRead(enrol, sites), people, peopleHeld: !held.has('workers.view'), printer: whenRead(printer, sites, printer?.kind === 'edit' ? printers.items : true), busy, dialogProblem, notice }}
       actions={{
         onMode: (next) => {
           setMode(next)

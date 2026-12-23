@@ -1,7 +1,8 @@
-import { at, PREFIX, TIME_ZONE, uid } from '../../../../_shared/buying/fixtures'
+import { at, PREFIX, uid } from '../../../../_shared/buying/fixtures'
 import { receipt } from '../../demo/fixtures'
 import type { Receipt } from '../../api'
 import type { HeldModel } from '../use-held-receipt'
+import { DEFAULT_TIME_ZONE } from '../../../../../lib/i18n/clock'
 
 /**
  * Made-up receipts that wait for a yes (B-W2b-382) for SCR-061-held and SCR-062-held: GR-2026-0024 of PO-2026-0003 brings 30
@@ -47,7 +48,7 @@ export function heldModel(over: Partial<HeldModel> = {}): HeldModel {
     requests: { [HELD_LINE_ID]: { id: TASK_ID, status: 'PENDING', approver, decidedAt: null } },
     held: [{ lineId: HELD_LINE_ID, seq: protectors.seq, taskId: TASK_ID }],
     prefix: PREFIX,
-    timeZone: TIME_ZONE,
+    timeZone: DEFAULT_TIME_ZONE,
     actionHeld: null,
     busy: false,
     dialog: null,

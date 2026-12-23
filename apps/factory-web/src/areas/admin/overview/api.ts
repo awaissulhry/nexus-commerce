@@ -34,7 +34,7 @@ const setupSchema = z.object({
     .object({
       may: z.boolean(),
       departments: departmentsAnswerSchema.shape.departments,
-      missingCentres: z.array(z.object({ siteId: z.string(), siteCode: z.string(), kind: z.string() })),
+      missingCentres: z.array(z.object({ siteId: z.string(), siteCode: z.string(), kind: z.string(), /** An older server says none. */ name: z.string().optional() })),
       missingStations: z.array(z.object({ siteId: z.string(), siteCode: z.string(), kind: z.string(), name: z.string() })),
     })
     .nullable(),

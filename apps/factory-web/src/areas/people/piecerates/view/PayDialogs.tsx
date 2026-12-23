@@ -9,11 +9,11 @@ import { ActionConfirm, DetailModal, Modal, Textarea, useDsWords } from '../../.
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { isListKey } from '../../../../list-frame/model'
-import { TIME_ZONE } from '../../_shared/model'
 import { OPEN_REASONS, type OpenReason } from '../api'
 import { actionHeld, checkRows, dayText, hasRight, minutesText, moneyText, monthText, PERIOD_STEPS, PERIOD_TONE, rateText, reasonHeld } from '../model'
 import type { PieceActions, PieceDialog, PieceModel } from '../view-model'
 import { said, usePieceWords } from './parts'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Every pop-up about pay: a pay period's record (its steps, what stands in the way, per-line figures that name nobody, its
@@ -345,7 +345,7 @@ function HeldRecordModal({ model, actions }: { model: PieceModel; actions?: Piec
           <KeyValue
             columns={2}
             items={[
-              { label: t('held.time'), value: formatDateTime(value.at, { locale, timeZone: TIME_ZONE }) },
+              { label: t('held.time'), value: formatDateTime(value.at, { locale, timeZone: pageTimeZone() }) },
               { label: t('held.why'), value: t(`hold.${value.reason}`) },
               { label: t('ledger.bundle'), value: value.bundle },
               { label: t('rates.operation'), value: `${value.operation.code} · ${value.operation.name}` },

@@ -13,12 +13,12 @@ import { ListFrame } from '../../../../list-frame/ListFrame'
 import { DATE_FORMATS, DECIMAL_SEPARATORS, DELIMITERS, ENCODINGS, LAYOUT_LIMITS } from '@nexus/factory-domain/people/payroll/layouts'
 import { PAYROLL_LIMITS, PAYROLL_LINK_TERMS } from '@nexus/factory-domain/people/payroll/rules'
 import { LINK_PASSWORD } from '@nexus/factory-domain/links/password'
-import { TIME_ZONE } from '../../_shared/model'
 import type { ColumnKey, ShowAnswer } from '../api'
 import { changeSides, checkWords, COLUMN_KEYS, columnsHeld, confirmHeld, correctHeld, delimiterKey, formatChoices, formatWords, meaningOf, monthWords, placeOf, recordHref, sendHeld, withKey, type ColumnDraft, type PayrollCan } from '../model'
 import type { CancelDialog, ColumnsDialog, ConfirmDialog, CorrectDialog, ExportDialogActions, ExportDialogs, PayrollActions, PayrollModel, SendDialog, ShowDialog } from '../view-model'
 import { dayWords, LayoutWarning, SectionLoading, ToConfirm, usePayrollWords, useSaid, type PayrollWords } from './parts'
 import { OrderedList } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 // ---- "Show me" -------------------------------------------------------------------------------------------------------------------
 
@@ -330,7 +330,7 @@ function SendModal({ can, dialog, actions }: { can: PayrollCan; dialog: SendDial
   const locale = useLocale()
   const { draft, target, done } = dialog
   const held = sendHeld(draft, can, dialog.busy)
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const label = monthWords(target.month, locale)
   return (
     <Modal

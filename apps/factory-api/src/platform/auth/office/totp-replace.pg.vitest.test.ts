@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { authSecrets } from '../sessions/secrets'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
@@ -93,5 +94,40 @@ describe('new recovery codes', () => {
     expect((await browser.post('/auth/office/totp/replace')).status).toBe(409)
     expect((await browser.post('/auth/office/recovery-codes')).status).toBe(409)
     expect((await browser.post('/auth/office/totp/replace/confirm', { code: '123456' })).status).toBe(409)
+  })
+
+  it('cancelled, or older than an hour: the key that waited opens nothing any more, and the app that is on stays on', async () => {
+    h.clock.set(new Date())
+    const clerk = await addUser(h, tenant, { email: 'cancel@example.com' })
+    const browser = new Browser(h.app)
+    await browser.signIn('kappa', clerk.email, clerk.password)
+    const waits = async () => (await browser.get('/auth/office/me')).body.mfa.setupWaits as boolean
+    // The first set-up, cancelled.
+    const first = (await browser.post('/auth/office/totp/setup')).body.secret as string
+    expect(await waits()).toBe(true)
+    expect((await browser.post('/auth/office/totp/cancel')).body).toEqual({ status: 'cancelled' })
+    expect([await waits(), (await twoFactorOf(clerk.id)).pending]).toEqual([false, null])
+    expect((await browser.post('/auth/office/totp/confirm', { code: codeAt(h.clock, first) })).status).toBe(409)
+    // Another one, left alone for an hour.
+    const second = (await browser.post('/auth/office/totp/setup')).body.secret as string
+    h.clock.advance(59 * 60_000)
+    expect(await waits()).toBe(true)
+    h.clock.advance(2 * 60_000)
+    expect(await waits()).toBe(false)
+    expect((await browser.post('/auth/office/totp/confirm', { code: codeAt(h.clock, second) })).status).toBe(409)
+    // Sealed with a secret of before (it was changed, or the data stand in another place): the office opens all the same, and none waits.
+    await h.db.admin.query(`UPDATE "User" SET "totpPendingSecretEnc" = $2 WHERE id = $1`, [clerk.id, authSecrets('another-secret-of-enough-length').seal(`${second} ${h.clock.now().toISOString()}`)])
+    expect([(await browser.get('/auth/office/me')).status, await waits()]).toEqual([200, false])
+    expect((await browser.post('/auth/office/totp/confirm', { code: codeAt(h.clock, second) })).status).toBe(409)
+    // On now; "Replace" cancelled: the new phone's key is dead, the old app goes on.
+    const own = (await browser.post('/auth/office/totp/setup')).body.secret as string
+    expect((await browser.post('/auth/office/totp/confirm', { code: codeAt(h.clock, own) })).status).toBe(200)
+    const before = await twoFactorOf(clerk.id)
+    h.clock.advance(31_000)
+    await stepUp(h, browser, own)
+    const other = (await browser.post('/auth/office/totp/replace')).body.secret as string
+    await browser.post('/auth/office/totp/cancel')
+    expect((await browser.post('/auth/office/totp/replace/confirm', { code: codeAt(h.clock, other) })).status).toBe(409)
+    expect(await twoFactorOf(clerk.id)).toMatchObject({ secret: before.secret, pending: null, codes: before.codes })
   })
 })

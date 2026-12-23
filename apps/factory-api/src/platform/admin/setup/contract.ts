@@ -44,7 +44,7 @@ export const departmentsPart = output({
   may: z.boolean(),
   departments: z.array(departmentView),
   /** The kinds of the open departments that a plant has no work centre of. */
-  missingCentres: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string() })),
+  missingCentres: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string(), name: z.string() })),
   /** The stations a plant lacks for them (named as a press makes them): without one a person stands nowhere on the phone. */
   missingStations: z.array(output({ siteId: id(), siteCode: z.string(), kind: z.string(), name: z.string() })),
 })

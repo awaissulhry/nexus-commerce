@@ -102,17 +102,18 @@ describe('keeping the departments (owb-pd1 1.3)', () => {
 
   it('asks what happens there: the right kind, on the floor at once, and one work centre of that kind at each plant that has none', async () => {
     // The seed's plants have CUTTING, SEWING, INSPECTION and PACKING; the plain department before this one made ASSEMBLY at both.
+    // A work centre has one name: in the company's language (both speak Italian).
     const centres = () => admin<{ code: string; name: string; kind: string; site: string }>(`SELECT w.code, w.name, w.kind::text AS kind, s.code AS site FROM "WorkCentre" w JOIN "Site" s ON s.id = w."siteId" WHERE w.kind IN ('ASSEMBLY', 'FINISHING') ORDER BY s.code, w.code`)
     expect(await centres()).toEqual([
-      { code: 'ASM', name: 'Assembly', kind: 'ASSEMBLY', site: 'A1' },
-      { code: 'ASM', name: 'Assembly', kind: 'ASSEMBLY', site: 'B1' },
+      { code: 'ASM', name: 'Assemblaggio', kind: 'ASSEMBLY', site: 'A1' },
+      { code: 'ASM', name: 'Assemblaggio', kind: 'ASSEMBLY', site: 'B1' },
     ])
     const washing = (await ok('manager', 'POST', '/production/departments', { name: 'Washing', work: 'FINISHING' }, 201)).department
     expect(washing).toMatchObject({ number: 11, workCentreKind: 'FINISHING', floorReady: true })
     expect((await defaultOperations(washing.id))[0]).toMatchObject({ code: 'DEPT-11', workCentreKind: 'FINISHING' })
     expect((await centres()).filter((centre) => centre.kind === 'FINISHING')).toEqual([
-      { code: 'FIN', name: 'Patch & print', kind: 'FINISHING', site: 'A1' },
-      { code: 'FIN', name: 'Patch & print', kind: 'FINISHING', site: 'B1' },
+      { code: 'FIN', name: 'Patchwork e stampa', kind: 'FINISHING', site: 'A1' },
+      { code: 'FIN', name: 'Patchwork e stampa', kind: 'FINISHING', site: 'B1' },
     ])
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE action = 'org.createWorkCentre' AND "recordType" = 'WorkCentre'`)).toHaveLength(4)
     // A second department of the kind needs no second work centre.

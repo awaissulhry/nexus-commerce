@@ -158,7 +158,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       departments = {
         may: keepsDepartments,
         departments: rows.map(departmentViewOf),
-        missingCentres: keepsDepartments ? (await missingCentres(client, kinds)).map(({ siteId, siteCode, kind }) => ({ siteId, siteCode, kind })) : [],
+        missingCentres: keepsDepartments ? (await missingCentres(client, kinds)).map(({ siteId, siteCode, kind, name }) => ({ siteId, siteCode, kind, name })) : [],
         missingStations: keepsDepartments ? (await missingStations(client)).map(({ siteId, siteCode, kind, name }) => ({ siteId, siteCode, kind, name })) : [],
       }
     }

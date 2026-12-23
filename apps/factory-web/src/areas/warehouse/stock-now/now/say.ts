@@ -5,9 +5,10 @@ import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
-import { DEFAULT_TIME_ZONE, formatDate } from '../../../../lib/i18n/format'
+import { formatDate } from '../../../../lib/i18n/format'
 import { quantity, todayIn } from '../../../_shared/buying/model'
 import { useStockWords } from '../words'
+import { pageDayOf, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /** How Stock says amounts and times: "40", "58,2 m²", "today 08:10", "14 Dec". Pieces need no unit beside a number. */
 export interface Say {
@@ -21,9 +22,10 @@ export interface Say {
   readonly dayOf: (at: string) => string
   readonly today: string
 }
-const dayOf = (at: string): string => todayIn(DEFAULT_TIME_ZONE, new Date(at))
+const dayOf = (at: string): string => todayIn(SERVER_DAY_ZONE, new Date(at))
 
-export function sayWith(t: Translate, locale: Locale, today: string): Say {
+/** `today`: the server's day, for what may still be taken back; `shown`: the page's, for the word "today" beside a time. */
+export function sayWith(t: Translate, locale: Locale, today: string, shown: string = today): Say {
   const amount = (value: string | null | undefined, uom: string): string => (uom === 'PCS' ? quantity(value, locale) : `${quantity(value, locale)} ${t(`uom.${uom}`)}`)
   return {
     t,
@@ -31,7 +33,7 @@ export function sayWith(t: Translate, locale: Locale, today: string): Say {
     comma: locale === 'it',
     amount,
     signed: (value, uom) => (value.startsWith('-') ? `− ${amount(value.slice(1), uom)}` : `+ ${amount(value, uom)}`),
-    when: (at) => (dayOf(at) === today ? t('todayAt', { time: formatTime(at, { locale }) }) : at.slice(0, 4) === today.slice(0, 4) ? formatDate(at, { locale }).replace(/[/.-]?\d{4}$/, '') + `, ${formatTime(at, { locale })}` : formatDateTime(at, { locale })),
+    when: (at) => (pageDayOf(at) === shown ? t('todayAt', { time: formatTime(at, { locale }) }) : at.slice(0, 4) === today.slice(0, 4) ? formatDate(at, { locale }).replace(/[/.-]?\d{4}$/, '') + `, ${formatTime(at, { locale })}` : formatDateTime(at, { locale })),
     dayOf,
     today,
   }
@@ -39,6 +41,7 @@ export function sayWith(t: Translate, locale: Locale, today: string): Say {
 export function useSay(): Say {
   const t = useStockWords()
   const locale = useLocale()
-  const today = todayIn(DEFAULT_TIME_ZONE)
-  return useMemo(() => sayWith(t, locale, today), [t, locale, today])
+  const today = todayIn(SERVER_DAY_ZONE)
+  const shown = pageDayOf(new Date())
+  return useMemo(() => sayWith(t, locale, today, shown), [t, locale, today, shown])
 }

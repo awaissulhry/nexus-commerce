@@ -16,9 +16,10 @@ import type { TabContext } from './use-settings'
 import type { Notice } from './view-model'
 import { RulesMarketsView } from './view/RulesMarketsView'
 import { companyPrefix } from '../../../lib/session/session'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /** Today in the factory's zone (Europe/Rome), the API's "today". */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 /**
  * `/w/<company>/compliance/settings` (SCR-262; B-W2b-265; design compliance.settings): the container. The address holds the tab

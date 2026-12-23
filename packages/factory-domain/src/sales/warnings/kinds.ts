@@ -9,7 +9,7 @@ import { z } from 'zod'
  * Every other stop of round 0's table STAYS a stop (plan.md § 5 A). S2 owns this list after the base and adds kinds in its
  * own PRs; S3's ship (ss1 step 4) is the first caller.
  *
- *   PAYMENT_DUE_AT_SHIP   a payment step due before shipping is still open on an order of the shipment (R39: ship anyway)
+ *   PAYMENT_DUE_AT_SHIP   the deposit or a payment step due before shipping is still open on an order of the shipment (R39: ship anyway)
  *   PRICE_YES_NO          a second person said no to the price of an order of the shipment
  *   PRICE_YES_WAITS       a second person was asked about that price and has not answered
  *   PRICE_TO_FOLLOW       a piece in it has no price yet: nobody can make its invoice. Never a sum: who lets goods leave may not see one

@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
-import { at, canOf, COLOURS, inShell, MATERIALS, PREFIX, SITE, SITE_SOUTH, SUPPLIER_LIST, SUPPLIERS, TIME_ZONE, uid, type Role } from '../../_shared/buying/fixtures'
+import { at, canOf, COLOURS, inShell, MATERIALS, PREFIX, SITE, SITE_SOUTH, SUPPLIER_LIST, SUPPLIERS, uid, type Role } from '../../_shared/buying/fixtures'
 import type { Explain, OpenDraft, PegDemand, Plan, PlanLine, PlanRun, SendCard, Shortages, StockLine } from './api'
 import { shortageAskKey, type PlanModel } from './model'
 import { PlanView } from './view/PlanView'
 // B-W2b-335: the W2b cases (To make, action messages, the run log, the projected stock of a material).
 import { CONVERT_DONE, CONVERT_PREVIEW, depthOf, MESSAGE_LIST, MESSAGE_LIST_ALL, MESSAGES, PLANNED, PLANNED_LIST, PROFILE, RUN_LOG, RUN_LOG_OLD, SHIFT_PREVIEW } from './depth/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * SCR-055 — What to buy & make (design planning.mrp) with made-up data only: a plan of the site STAB-N with leather by
@@ -360,7 +361,7 @@ function planCase(role: Role, over: Partial<PlanModel> = {}): PlanCase {
       shortages: { status: 'ready', value: SHORTAGES },
       today: '2026-10-29',
       canFirm: role !== 'readOnly' && role !== 'sales',
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       ...over,
     },
   }

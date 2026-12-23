@@ -1,3 +1,4 @@
+import { PROTECTION_GOES } from '@nexus/factory-domain/product/styles/protection'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
@@ -42,6 +43,8 @@ export function writeProblem(error: unknown): WriteProblem {
   if (error.kind === 'conflict') {
     const moved = error.code === 'version_conflict' || paths.some((path) => path.split(/[./]/).includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true, paths }
+    // Pieces of it are out there as protective: only who keeps the declarations says that it is not protective any more.
+    if (paths.includes(`check/${PROTECTION_GOES}`)) return { key: 'problem.write.protection', reload: false, paths }
     // owb-pd8b (pd3): the BOM's own rules (the main material, the same material twice): nothing moved, the Materials tab says why.
     if (paths.some((path) => /^refusal\/(MAIN_REQUIRED|SAME_MATERIAL)$/.test(path))) return { key: 'problem.write.bomRule', reload: false, paths }
     // owr-s4-6 (C9): the leathers' own rules (owr-s4-5a LEATHER_REFUSALS): nothing moved, Main material says why in words.

@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canFor, inShell, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, TIME_ZONE, WORK_ORDERS, type RoleCase } from '../../../_shared/stock/fixtures'
+import { canFor, inShell, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, WORK_ORDERS, type RoleCase } from '../../../_shared/stock/fixtures'
 import { dashboardModel, findModel, FIND_ANSWER, MOVABLE_IDS, MOVE_TO, moveModel, REMNANT_RECORD, REMNANT_ROWS, REMNANT_TOTALS, remnantsModel } from '../demo/w2b/fixtures'
 import { emptyDraft } from '../find/find-model'
 import { HIDE_PHOTOS, lightboxOn } from '../photos/fixtures'
@@ -11,6 +11,7 @@ import { phrase } from '../../../_shared/stock/model'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { DEFAULT_HIDE_VIEW, type HideFilters, type HidesListModel, type HideView } from '../model'
 import { HidesListView } from './view/HidesListView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-200 — Hides (Warehouse › Main) with made-up data only: a released nappa lot's hides (full, partly cut at the
@@ -59,7 +60,7 @@ function listCase(role: RoleCase, over: Partial<HidesListModel> = {}, view: Hide
       asOf: NOW,
       live: 'live',
       updates: 0,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       print: null,
       // B-W2b-131: the dashboard hidden here (SCR-134 shows it), the remnant pieces' tile, Move… by the role's right.
       dashboard: dashboardModel({ open: false, cost: daily.cost }),

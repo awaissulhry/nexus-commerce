@@ -42,7 +42,7 @@ describe('a payment received (FIN-121, FIN-122)', () => {
 
 describe('the deposit page mail (DEPOSIT_INFO link)', () => {
   // Q2 = A (next round PR-12, D6): the customer's own facts only — its quote's own number and version, its order's PO or own number.
-  const input = { locale: 'it' as const, quote: { customerSeq: 3, revision: 1 }, order: { customerRef: null, customerSeq: 12 }, expiresAt: new Date('2026-11-28T09:00:00.000Z'), message: null }
+  const input = { locale: 'it' as const, timeZone: 'Europe/Rome', quote: { customerSeq: 3, revision: 1 }, order: { customerRef: null, customerSeq: 12 }, expiresAt: new Date('2026-11-28T09:00:00.000Z'), message: null }
 
   it('says what the page holds; the text the thread keeps never holds the link', () => {
     const kept = depositLinkMail(input, null)

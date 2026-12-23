@@ -52,10 +52,10 @@ import { basketStepsAt, ticksThatCount, type BasketStep } from '../checklists/ti
 import { mayScan, refuse, ScanRefusedError, systemView } from '../scans/access'
 import { floorSender, officeSender, reportInCommand, startsWorkOrder } from '../scans/scans'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock, siteTimeZone, type Reader } from '../scans/store'
-import { gatedLabel, labelBasketInCommand, printLines, type PrintedLine } from '../serials/labels'
-import { assertFloorReady, forWhomOf, pressPrinter } from '../serials/facts'
+import { gatedLabel, labelBasketInCommand, pdfOf, printLines, type PrintedLine } from '../serials/labels'
+import { AS_PDF, assertFloorReady, forWhomOf, isPdf, pressPrinter, type LabelTarget } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
-import { readCells, type LabelPrinterRow } from '../serials/store'
+import { readCells } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
 import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
@@ -124,7 +124,7 @@ interface Looked {
   readonly pre: PreRead
   readonly stationId: string | null
   readonly timeZone: string
-  readonly printer: { readonly printer: LabelPrinterRow | null; readonly refusal: Awaited<ReturnType<typeof pressPrinter>>['refusal'] }
+  readonly printer: { readonly printer: LabelTarget | null; readonly refusal: Awaited<ReturnType<typeof pressPrinter>>['refusal'] }
   readonly forWhom: Awaited<ReturnType<typeof forWhomOf>>
   readonly labels: LabelGate
   /** Why these garments get no label now; what no reason passes comes first. */
@@ -259,6 +259,8 @@ interface Passed {
   readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly lacks?: readonly { readonly paper: Paper; readonly languages: readonly string[] }[]; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
   readonly scanId: string | null
   readonly printerId: string | null
+  /** The labels are a PDF (./../serials/garment-pdf); absent on a receipt from before. */
+  readonly pdf?: boolean
   readonly printed: PrintedLine[]
 }
 
@@ -401,6 +403,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), lacks: lacksOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
     scanId,
     printerId: seen.printer.printer?.id ?? null,
+    pdf: seen.printer.printer !== null && isPdf(seen.printer.printer),
     printed,
   }
 }
@@ -409,9 +412,11 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
 async function answerOf(caller: CommandCaller, context: Inspector, passed: Passed, replayed: boolean): Promise<PassAndReleaseAnswer> {
   const header = await finalWorkOrder(caller, passed.workOrderId, QUALITY_GARMENTS_RELEASE, NOT_A_BASKET_WORDS, 'UNKNOWN')
   let problem: string | null = null
-  if (passed.printed.length > 0 && passed.printerId !== null) {
-    const { printer } = await pressPrinter(caller, header, passed.printerId).catch(() => ({ printer: null }))
+  let pdf: string[] = []
+  if (passed.printed.length > 0 && (passed.printerId !== null || passed.pdf)) {
+    const { printer } = passed.printerId === null ? { printer: AS_PDF } : await pressPrinter(caller, header, passed.printerId).catch(() => ({ printer: null }))
     const lines = printer ? await printLines(caller, header, printer, passed.printed) : []
+    if (printer) pdf = pdfOf(printer, lines)
     problem = printer ? (lines.flatMap((line) => [line.problem ?? null, ...line.serials.map((serial) => serial.problem ?? null)]).find((words) => words !== null) ?? null) : 'The label printer is not there any more: print the labels again on another one.'
   }
   const signer = signerOf(context)
@@ -437,7 +442,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
       const who = people.get(wait.code)
       return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
     }),
-    labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem },
+    labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem, pdf },
     replayed,
   }
 }

@@ -27,6 +27,7 @@ import { FONT, printableText, useFonts } from '../../../platform/documents/fonts
 import { siteLocations, unitCostOf, unitCostsOf } from './ledger-at'
 import { readLines, type CountRow } from './store'
 import { factsOf } from './views'
+import { clockOf } from '@nexus/factory-domain/documents/model'
 
 /**
  * The counts' papers (B-W2a-15; design warehouse.counts cn-tab-sheets, cn-tab-valued): the count sheets (PDF, with or
@@ -192,7 +193,7 @@ function paint(pdf: PDFKit.PDFDocument, paper: CountPaper): void {
 
 async function companyOf(caller: CommandCaller, companyId: string, language: DocumentLanguage): Promise<PaperCompany & { currency: string }> {
   const legal = await companyLegalOf(caller, companyId)
-  return { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language), currency: legal.currency }
+  return { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language), currency: legal.currency, timeZone: clockOf(legal) }
 }
 
 /** The count's header in the paper's words: its site and its scope. */

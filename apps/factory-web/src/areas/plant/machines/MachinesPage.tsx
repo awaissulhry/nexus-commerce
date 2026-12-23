@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { createMachine, findSuppliers, listClasses, listMachines, machineTiles, plantPlaces, retireMachine, updateMachine, type Machine, type MachineClass, type MachineTiles, type PlantSite } from '../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
-import { costMinorOf, csvText, fieldOf, isMachineEvent, labelOf, machinesAddressOf, machinesAddressText, MACHINES_BAR, machinesQuery, minorText, plantCan, problemOf, readProblem, TIME_ZONE, pressNeed, yearOf, type MachineRowsAddress, type MachinesAddress } from '../_shared/model'
+import { costMinorOf, csvText, fieldOf, isMachineEvent, labelOf, machinesAddressOf, machinesAddressText, MACHINES_BAR, machinesQuery, minorText, plantCan, problemOf, readProblem, pressNeed, yearOf, type MachineRowsAddress, type MachinesAddress } from '../_shared/model'
 import { useWords, type Loaded, type Notice } from '../_shared/parts'
 import { readDepth, readWall, type MachineDepth, type WallAnswer } from './depth/api'
 import { depthAddressOf, PAGE_TERMS, withDepthTerms, type DepthAddress, type WallFilter } from './depth/model'
@@ -16,6 +16,7 @@ import { tagMachineOf, useTags } from './depth/use-tags'
 import { DiesSection } from './dies/DiesSection'
 import type { CellState, MachineDraft, MachineRows, MachinesDialog, MachinesListModel } from './view-model'
 import { MachinesView } from './view/MachinesView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/machines` (SCR-150): the saved row (`?view=`), the search (`?q=`), the site (`?site=`), the type
@@ -329,7 +330,7 @@ function MachinesContainer() {
     asOf,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     cells,
     dialog,
     notice,

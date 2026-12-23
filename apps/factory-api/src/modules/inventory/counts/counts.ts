@@ -30,6 +30,8 @@ import {
 import { INVENTORY_ADJUST } from '@nexus/factory-domain/inventory/permissions'
 import { locatedKeyOf, quantityText, type LocatedKey } from '@nexus/factory-domain/inventory/ledger/moves'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { areasOf } from '../locations-depth/areas'
+import { protectiveGarments } from '../locations-depth/good-garments'
 import { COMMAND_SETTINGS, runCommand, StaleVersionError, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
@@ -601,12 +603,15 @@ async function recountInCommand(tools: CommandTools, count: CountRow, lineIds: r
 // ---- submit, approve, send back, cancel ------------------------------------------------------------------------------------
 
 /** The value of the count's differences now (each line at its unit cost) and whether it needs an approval. */
-/** Goods without a lot (a material, a finished garment) counted away from a hold place (its place is its only hold): a second person says yes, whatever it is worth. */
-async function takesOffHold(tx: CommandTx, lines: readonly LineRow[]): Promise<boolean> {
-  const fewer = lines.filter((line) => line.lotId === null && differs(factsOf(line)) && plannedMoveOf({ ...factsOf(line), locationId: line.locationId })?.fromLocationId)
-  if (fewer.length === 0) return false
-  const held = new Set((await tx.location.findMany({ where: { id: { in: [...new Set(fewer.map((line) => line.locationId))] }, kind: 'QUARANTINE' }, select: { id: true } })).map((place) => place.id))
-  return fewer.some((line) => held.has(line.locationId))
+/**
+ * A second person says yes, whatever it is worth: goods without a lot (a material, a finished garment) counted away from a hold place (the place
+ * is their only hold), and protective garments counted into the finished goods (only the place tells a used one from a new one).
+ */
+async function asksSecond(tx: CommandTx, lines: readonly LineRow[]): Promise<boolean> {
+  const planned = lines.flatMap((line) => (line.lotId === null && differs(factsOf(line)) ? [{ line, move: plannedMoveOf({ ...factsOf(line), locationId: line.locationId }) }] : []))
+  const areas = await areasOf(tx, planned.map(({ line }) => line.locationId))
+  if (planned.some(({ line, move }) => move?.fromLocationId && areas.get(line.locationId)?.hold)) return true
+  return (await protectiveGarments(tx, planned.flatMap(({ line, move }) => (move?.toLocationId && areas.get(line.locationId)?.finished ? [line.itemId] : [])))).size > 0
 }
 
 /** This person's differences of one of these materials here in the last days, which nobody else said yes to, with this count's. */
@@ -668,7 +673,7 @@ export async function submitInCommand(tools: CommandTools, row: CountRow, actorI
   const problems = submitProblems(lines.map((line) => ({ ...factsOf(line), seq: line.seq, reasonCode: line.reasonCode })))
   if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, problems)
   const { value, required: worth } = await valueOf(tools.tx, row, lines)
-  const required = worth || options.second === true || (await takesOffHold(tools.tx, lines)) || (await addsUp(tools, row, lines, actorId))
+  const required = worth || options.second === true || (await asksSecond(tools.tx, lines)) || (await addsUp(tools, row, lines, actorId))
   const written = await updateCount(tools, row, { status: 'SUBMITTED', submittedAt: tools.now, submittedById: actorId, differenceAmount: value.amount, approvalRequired: required })
   await releaseForCount(tools, written)
   changed(tools, written, 'SUBMITTED', row.status, lines.length)

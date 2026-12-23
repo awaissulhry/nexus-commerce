@@ -84,6 +84,7 @@ import {
 } from './depth/model'
 import { useBoardExport } from './depth/use-export'
 import { VersionTab } from './depth/VersionTab'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/planning/board` (SCR-122; Planning › Planning board, planning.view). The company's planning sites
@@ -166,7 +167,7 @@ function BoardContainer() {
 
   const site = sites.status === 'ready' ? (sites.value.find((entry) => entry.id === controls.site) ?? sites.value[0] ?? null) : null
   const siteId = site?.id ?? null
-  const timeZone = site?.timeZone ?? 'Europe/Rome'
+  const timeZone = site?.timeZone ?? pageTimeZone()
   const words = useMemo<Words>(() => ({ t, locale, timeZone, td }), [t, locale, timeZone, td])
   const aw = useMemo<AllocationWords>(() => ({ t: ta, locale }), [ta, locale])
   const exporter = useBoardExport(

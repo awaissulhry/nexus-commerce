@@ -6,10 +6,10 @@ import { Select, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { formatDateTime } from '../../../../../lib/i18n/format'
-import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useT } from '../../../../../lib/i18n/provider'
 import type { Checklist } from '../../api'
 import { PlansMessages } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-077-print — the plans' checklists on paper (design tab:pl-print): one view model, nothing fetched. */
 export interface PlanPrintModel {
@@ -49,7 +49,7 @@ export function PlanPrintView({ model, actions }: { model: PlanPrintModel; actio
 function Sheets({ model, actions }: { model: PlanPrintModel; actions?: PlanPrintActions }) {
   const t = useT('quality-plans')
   const ds = useDsWords()
-  const locale = useLocale()
+  const printed = usePrintedWhen()
   const back = { href: `${model.prefix}/quality/plans`, label: t('print.back') }
   if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.plans')} back={back} />
   const reading = model.sheets.some((sheet) => sheet.checklist === null && sheet.problem === null)
@@ -59,7 +59,7 @@ function Sheets({ model, actions }: { model: PlanPrintModel; actions?: PlanPrint
     <PrintView
       title={title}
       meta={[model.company, t('print.languageLine', { language: t(`language.${model.language}`) === `language.${model.language}` ? model.language : t(`language.${model.language}`) })]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={null}
       printHeld={model.nothing ? t('print.nothing') : reading ? t('print.reading') : null}

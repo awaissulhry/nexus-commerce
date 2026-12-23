@@ -1,4 +1,7 @@
 {
+  "clock": {
+    "note": "Times here are {city} time ({offset})."
+  },
   "problem": {
     "errorTitle": "This page could not be shown",
     "errorBody": "Something went wrong while it was drawn. Nothing you saved is lost. Try again, or go back to the start.",

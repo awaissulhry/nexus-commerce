@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canFor, inShell, NOW, OPEN_ROWS, ORDER_ROWS, OTHER_WORKSHOPS, OUTSIDE, PREFIX, STOCK, TILE_COUNTS, TIME_ZONE, WORK_ORDER_CHOICES, WORKSHOPS, ZERO_COUNTS, withoutFee, type RoleCase } from '../demo/fixtures'
+import { canFor, inShell, NOW, OPEN_ROWS, ORDER_ROWS, OTHER_WORKSHOPS, OUTSIDE, PREFIX, STOCK, TILE_COUNTS, WORK_ORDER_CHOICES, WORKSHOPS, ZERO_COUNTS, withoutFee, type RoleCase } from '../demo/fixtures'
 import { words } from '../model'
 // B-W2b-344: the open balances (the Balance open tile, its saved view, the grid's Balance open) and days out.
 import { AGEING, BALANCES, BALANCES_BACK } from '../depth/fixtures'
 import { defaultPicks, NO_NEW_ORDER, type NewOrderDraft, type SubcontractingModel } from './list-model'
 import { SubcontractingView } from './view/SubcontractingView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-128 — Subcontract orders (design purchasing.subcontracting) with made-up orders only: the tiles "Outside work" (kit
@@ -45,7 +46,7 @@ export function listCase(role: RoleCase, over: Partial<SubcontractingModel> = {}
       updates: 0,
       notice: null,
       newOrder: null,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       now: NOW,
       ...over,
       rows: shown,

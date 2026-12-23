@@ -28,6 +28,7 @@ import {
   workerOf,
   type CellFacts,
 } from './facts'
+import { printersCanBeAdded } from '../../../platform/print/service'
 import { bundleCodes, LABEL_HEADER, readBundleByCode, readCells, readLabelJobs, readLabelPrinters, readSerialByText, readSerials, readTemplateSize, type LabelHeader, type SerialRow } from './store'
 
 /**
@@ -151,6 +152,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
       blocked: blocked ? refusalView(blocked) : floorReady ? refusalView(floorReady) : null,
       cells,
       printers,
+      asPdf: printers.length === 0 && !printersCanBeAdded(),
       preview,
     }
   })

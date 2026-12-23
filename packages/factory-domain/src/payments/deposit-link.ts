@@ -42,6 +42,8 @@ export interface DepositLinkMail {
   /** The sales order the acceptance made (or the request was made on), when there is one. */
   readonly order: CustomerOrderFacts | null
   readonly expiresAt: Date
+  /** The clock of the company that sends it. */
+  readonly timeZone: string
   /** A note of the sender, after the standard text. */
   readonly message: string | null
 }
@@ -78,6 +80,6 @@ export function depositLinkMail(input: DepositLinkMail, url: string | null): { r
   // B-W2b-16: a request made on an order without a quote (a typed order's deposit, a balance before shipping).
   const typed = quote === null && order !== null
   const lead = typed ? words.orderBody(order) : words.body(quote ?? '', order ? words.order(order) : '')
-  const body = [words.hello, `${lead}\n${url ?? `[${words.kept}]`}`, words.expires(formatExpiry(input.expiresAt, input.locale)), note].filter((part) => part !== '').join('\n\n')
+  const body = [words.hello, `${lead}\n${url ?? `[${words.kept}]`}`, words.expires(formatExpiry(input.expiresAt, input.locale, input.timeZone)), note].filter((part) => part !== '').join('\n\n')
   return { subject: typed ? words.orderSubject(order) : words.subject(quote ?? ''), body }
 }

@@ -92,7 +92,7 @@ const free = async (table: string, sql: string, values: unknown[]) => {
 const setInvoice = (id: string, status: string) => free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = $2::"SupplierInvoiceStatus", "approvedAt" = CASE WHEN $2 = 'APPROVED' THEN now() END, "approvedById" = CASE WHEN $2 = 'APPROVED' THEN $3::uuid END WHERE id = $1`, [id, status, people.lucia])
 /** What a line of the bank of this sum is beside the invoice: it fits, or the word it needs first. */
 const askedOf = (amount: number): Promise<string | undefined> =>
-  h.database.withScope({ audience: 'office', tenantId, actorId: people.franco! }, async (client) => askOtherAmount({ tx: client as never }, accounting.supplierInvoiceId, { amount: -amount }).then(() => 'FITS', (error: { issues?: { path: string }[] }) => error.issues?.[0]?.path ?? String(error)))
+  h.database.withScope({ audience: 'office', tenantId, actorId: people.franco! }, async (client) => askOtherAmount({ tx: client as never }, [accounting.supplierInvoiceId], { amount: -amount }).then(() => 'FITS', (error: { issues?: { path: string }[] }) => error.issues?.[0]?.path ?? String(error)))
 const TODAY = new Date().toISOString().slice(0, 10)
 const pay = async (over: Json = {}) => (await ok('franco', 'POST', '/payables/invoices/pay', { items: [{ id: accounting.supplierInvoiceId, version: await version(accounting.supplierInvoiceId), ...over }], paidOn: TODAY, bankOther: true })).results[0] as Json
 /** 18.90 of the seeded claim, with 22 % VAT. */

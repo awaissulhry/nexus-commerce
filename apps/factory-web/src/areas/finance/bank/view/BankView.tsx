@@ -18,7 +18,9 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { StepUpState } from '../../_shared/hooks'
 import { dayInstant, money } from '../../_shared/model'
 import type { BankLine, BankStatement, LineCounts } from '../api'
-import { BANK_BAR, BANK_NAMESPACES, asidesOf, bankHref, bestOf, CONFIDENCE_TONE, maskIban, MAX_PUT_AWAY, MENU_VIEWS, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
+import { numbersOf, BANK_BAR, BANK_NAMESPACES, asidesOf, bankHref, bestOf, CONFIDENCE_TONE, maskIban, MAX_PUT_AWAY, MENU_VIEWS, paymentHref, sureOf, tilesOf, type BankAddress, type BankCan, type Phrase, type Tone } from '../model'
+import { PaidInvoicesDialog, type PaidInvoicesActions } from '../suppliers/view/PaidInvoicesDialog'
+import type { PaidInvoicesModel } from '../suppliers/model'
 import { AcceptAllReview, type ReviewModel } from './AcceptAllReview'
 import { ChooseDialog, type ChooseActions, type ChooseModel } from './ChooseDialog'
 import { FiguresSection, type FiguresActions, type FiguresModel } from './FiguresSection'
@@ -55,6 +57,8 @@ export interface BankModel {
   readonly notice: { readonly tone: Tone; readonly phrases: readonly Phrase[] } | null
   readonly review: ReviewModel | null
   readonly choose: ChooseModel | null
+  /** Money out: which suppliers' invoices the line paid. */
+  readonly paidInvoices?: PaidInvoicesModel | null
   readonly reverse: ReverseModel | null
   readonly importing: ImportModel | null
   /** The fresh code the yes to a new account asks. */
@@ -81,6 +85,7 @@ export interface BankActions {
   match?: MatchActions
   review?: { onSave: () => void; onClose: () => void }
   choose?: ChooseActions
+  paidInvoices?: PaidInvoicesActions
   reverse?: ReverseActions
   importing?: ImportActions
   onStepUpSubmit?: (code: string) => void
@@ -168,7 +173,7 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
                 {t('lines.payment')}
               </Link>
             ) : (
-              <span className="fw-bank-sub">{accepted.supplierInvoice ? t('lines.supplierInvoice', { number: accepted.supplierInvoice.number }) : '—'}</span>
+              <span className="fw-bank-sub">{accepted.supplierInvoices.length > 0 ? t('lines.supplierInvoice', { count: accepted.supplierInvoices.length, number: numbersOf(accepted) }) : '—'}</span>
             )}
           </span>
         )
@@ -413,6 +418,7 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
 
       {model.importing && <ImportDialog model={model.importing} can={can} actions={actions?.importing} />}
       {model.stepUp && <StepUpModal open={model.stepUp.open} title={f('stepUp.title')} sentence={model.stepUp.sentence ? f(model.stepUp.sentence) : ''} busy={model.stepUp.busy} error={model.stepUp.problem ? f(model.stepUp.problem) : null} onSubmit={(code) => actions?.onStepUpSubmit?.(code)} onClose={() => actions?.onStepUpCancel?.()} confirmLabel={f('stepUp.confirm')} />}
+      {model.paidInvoices && <PaidInvoicesDialog model={model.paidInvoices} actions={actions?.paidInvoices} />}
       {model.choose && <ChooseDialog model={model.choose} can={can} actions={actions?.choose} />}
       {model.reverse && <ReverseDialog model={model.reverse} prefix={model.prefix} actions={actions?.reverse} />}
       {model.review && <AcceptAllReview model={model.review} price={can.price} paysSuppliers={can.paySuppliers} actions={actions?.review} />}

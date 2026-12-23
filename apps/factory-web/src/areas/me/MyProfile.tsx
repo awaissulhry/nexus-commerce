@@ -15,7 +15,7 @@ import { useOfficeApi } from '../../lib/session/context'
 import { useTheme } from '../../lib/theme/use-theme'
 import { StepUpModal } from '../../lib/i18n/ds-parts'
 import { isStepUpCancelled, useStepUp } from '../finance/_shared/hooks'
-import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, renewRecoveryCodes, setLocale, signOutHere, startTotpReplace, startTotpSetup } from './me-api'
+import { cancelTotpSetup, changePassword, confirmTotp, confirmTotpReplace, disableTotp, renewRecoveryCodes, setLocale, signOutHere, startTotpReplace, startTotpSetup } from './me-api'
 import { authenticatorAtRest, authenticatorWaits, profileModel, type AuthenticatorCard, type MeProblem, type MyProfileViewModel, type PasswordCard } from './me-model'
 import { keepSetup, keptSetup, setupMemory, setupOwnerOf } from './setup-kept'
 import { MyProfileView, type MeAction } from './view/MyProfileView'
@@ -109,9 +109,19 @@ function Profile({ me }: { me: OfficeMe }) {
         if (answer.ok) keepSetup(memory, owner, { replace: false }, Date.now())
         return setAuthenticator(answer.ok ? { state: 'setup', key: answer.value } : { state: 'off', required, problem: answer.problem })
       }
-      case 'totp-cancel':
+      case 'totp-cancel': {
+        const setup = model.authenticator
+        // "Cancel" of "Turn off": nothing was begun.
+        if (setup.state !== 'setup') return setAuthenticator(null)
         memory.remove()
-        return setAuthenticator(null)
+        // First the answer, then the card at rest: a new set-up pressed at once must not lose its key to this one.
+        setAuthenticator({ ...setup, busy: true, problem: null })
+        // Not heard (no network): the key that waits is good for an hour only.
+        await cancelTotpSetup(api)
+        setAuthenticator(null)
+        // The page reads again that none waits.
+        return router.refresh()
+      }
       case 'totp-replace': {
         const card = atRestOn()
         if (card.state !== 'on') return

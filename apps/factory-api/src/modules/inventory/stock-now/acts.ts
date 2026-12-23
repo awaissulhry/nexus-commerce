@@ -3,6 +3,7 @@ import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import type { PlaceArea } from '@nexus/factory-domain/inventory/locations-depth/areas'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { UNDO_NOTE as MOVE_UNDO_NOTE } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { INVENTORY_ADJUST, INVENTORY_ISSUE, INVENTORY_REVERSE, INVENTORY_SCRAP, INVENTORY_STOCK_VIEW, INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
@@ -22,7 +23,9 @@ import { assertWholeWarehouseList, mayAt, officeContextOf, reachesWholeWarehouse
 import { reopenScrappedHide } from '../ledger/moves'
 import { askCountBack, COUNT_BACK_ASKED } from './count-back'
 import { LEDGER_SELECT, maySayGood, postMoves } from '../ledger/post-moves'
-import { backTakesOffHold } from '../locations-depth/moves'
+import { areasOf } from '../locations-depth/areas'
+import { protectiveGarments } from '../locations-depth/good-garments'
+import { backMakesGood, backTakesOffHold } from '../locations-depth/moves'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { askAgainAfterUndoInCommand } from '../tasks/lifecycle'
 
@@ -90,6 +93,9 @@ interface ActContext {
   readonly partBack: ReadonlySet<string>
   /** Moves a decision about bad material made: that record takes them back. */
   readonly decided: ReadonlySet<string>
+  /** The places of the moves by where they stand, and the protective garments among the goods. */
+  readonly areas: ReadonlyMap<string, PlaceArea>
+  readonly protective: ReadonlySet<string>
 }
 async function contextOfActs(db: Reader, context: StockContext, acts: readonly (readonly MoveRow[])[]): Promise<ActContext> {
   const counted = acts.flatMap((moves) => (moves[0]!.reason === 'COUNT' ? [moves[0]!.reversalOfId ?? moves[0]!.id] : []))
@@ -123,7 +129,12 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
     const states = asked.flatMap((row) => (row.recordId === count.id && !undone.has(askedId(row)) ? [answers.get(askedId(row))] : []))
     return states.some((state) => state === 'APPLIED' || state === 'SIGNED_OFF') ? 'DONE' : states.some((state) => state !== undefined) ? 'WAITS' : 'OPEN'
   }
+  const areas = await areasOf(db, acts.flatMap((moves) => moves.flatMap((move) => [move.fromLocationId, move.toLocationId])))
+  const out = (move: MoveRow): boolean => areas.get(move.fromLocationId ?? '')?.finished === true && areas.get(move.toLocationId ?? '')?.finished !== true
+  const protective = await protectiveGarments(db, acts.flatMap((moves) => moves.flatMap((move) => (move.item.kind === 'FINISHED' && out(move) ? [move.itemId] : []))))
   return {
+    areas,
+    protective,
     decided: new Set(decided.map((line) => line.stockMoveId!)),
     counts: new Map(lines.map((line) => [line.moveId!, { id: line.count.id, number: line.count.number, status: line.count.status, locationCode: line.count.location?.code ?? null, second: secondOf(line.count), countedBy: unique(counters.filter((row) => row.countId === line.count.id).flatMap((row) => [row.countedById, row.recountedById])) }])),
     cut: new Set(cuts.map((row) => `${row.hideId}|${row.workOrderId}`)),
@@ -135,6 +146,12 @@ async function contextOfActs(db: Reader, context: StockContext, acts: readonly (
 const isOwnNow = (context: StockContext, moves: readonly MoveRow[], now: Date): boolean =>
   (context.audience === 'floor' ? moves.every((move) => move.deviceId === context.deviceId && move.createdById === context.actorId) : context.audience === 'office' && moves.every((move) => move.deviceId === null && move.createdById === context.actorId)) &&
   now.getTime() - moves[0]!.createdAt.getTime() <= OWN_UNDO_MINUTES * 60_000
+
+/** Its way back takes goods off a hold place, or puts a protective garment among the good ones. */
+function asksQuality(move: MoveRow, facts: Pick<ActContext, 'areas' | 'protective'>): boolean {
+  const [from, to] = [move.fromLocationId, move.toLocationId].map((id) => (id ? (facts.areas.get(id) ?? null) : null)) as [PlaceArea | null, PlaceArea | null]
+  return backTakesOffHold({ reason: move.reason, lotId: move.lotId, from, to }) || backMakesGood({ protective: facts.protective.has(move.itemId), from, to })
+}
 
 function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActContext, now: Date): ActBack {
   const first = moves[0]!
@@ -149,7 +166,7 @@ function backOf(context: StockContext, moves: readonly MoveRow[], facts: ActCont
     partBack: facts.partBack.has(first.id),
     signed: facts.counts.get(first.id)?.status === 'SIGNED_OFF',
     second: facts.counts.get(first.id)?.second ?? null,
-    offHold: moves.some((move) => move.reversals.length === 0 && backTakesOffHold({ reason: move.reason, lotId: move.lotId, fromKind: move.fromLocation?.kind ?? null, toKind: move.toLocation?.kind ?? null })) && !maySayGood(context, first.companyId, first.siteId),
+    offHold: moves.some((move) => move.reversals.length === 0 && asksQuality(move, facts)) && !maySayGood(context, first.companyId, first.siteId),
     mayReverse: context.audience === 'office' && mayAt(context, INVENTORY_REVERSE, first),
     ownNow: isOwnNow(context, moves, now) && right !== undefined && mayAt(context, right, first),
   })

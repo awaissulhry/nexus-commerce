@@ -47,6 +47,7 @@ import type { MakeCustomerBody } from '@nexus/factory-domain/sales/inquiries/con
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 import { parsePrice } from '../../../lib/typed-price'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -1131,7 +1132,7 @@ export const fieldLines = (paths: readonly string[]): Phrase[] => {
 }
 
 /** A day in the business calendar (YYYY-MM-DD) in the site's zone. */
-export const todayOf = (iso: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+export const todayOf = (iso: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
 
 /** The list's ids in the order shown (J / K walks them). B-TH-233: the rows that open beside the list (a change request opens Home › Approvals). */
 export const navIdsOf = (list: Pick<IncomingList, 'rows'> | null): string[] => (list ? list.rows.filter((row) => row.opens.place === 'INCOMING').map((row) => row.id) : [])

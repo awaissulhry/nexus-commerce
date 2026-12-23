@@ -34,18 +34,25 @@ function qrCode(pdf: PDFKit.PDFDocument, value: string, x: number, y: number, si
   pdf.fillColor('#000000').fill().restore()
 }
 
-export async function renderGarmentLabelPdf(label: RenderedLabel): Promise<Buffer> {
+const sizeOf = (label: RenderedLabel): { readonly width: number; readonly height: number } => {
   const width = label.fit ? hundredthsOf(label.fit.widthMm) : null
   const height = label.fit ? hundredthsOf(label.fit.heightMm) : null
   if (width === null || height === null) throw new RangeError('The label has no readable size.')
-  const size: [number, number] = [pt(width), pt(height)]
+  return { width, height }
+}
+
+export const renderGarmentLabelPdf = (label: RenderedLabel): Promise<Buffer> => renderGarmentLabelsPdf([{ label, copies: 1 }])
+
+/** Several labels as ONE file, each copy on a page of its label's own size, in their order (./../../production/serials/garment-pdf.ts). */
+export async function renderGarmentLabelsPdf(labels: readonly { readonly label: RenderedLabel; readonly copies: number }[]): Promise<Buffer> {
+  const first = labels[0]
+  if (!first) throw new RangeError('No label to draw.')
   const pdf = new PDFDocument({
-    size,
     margin: 0,
     autoFirstPage: false,
     compress: true,
-    lang: label.languages[0] ?? 'it',
-    info: { Title: printableText(`${label.template.code} r${label.template.revision}${label.sample ? ' SAMPLE' : ''}`), Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: new Date(0) },
+    lang: first.label.languages[0] ?? 'it',
+    info: { Title: printableText(`${first.label.template.code} r${first.label.template.revision}${first.label.sample ? ' SAMPLE' : ''}`), Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: new Date(0) },
   })
   useFonts(pdf)
   const chunks: Buffer[] = []
@@ -55,6 +62,16 @@ export async function renderGarmentLabelPdf(label: RenderedLabel): Promise<Buffe
     pdf.on('error', reject)
   })
 
+  for (const { label, copies } of labels) for (let copy = 0; copy < copies; copy += 1) drawLabel(pdf, label)
+  pdf.end()
+  await ended
+  return Buffer.concat(chunks)
+}
+
+/** One label on a page of its own. */
+function drawLabel(pdf: PDFKit.PDFDocument, label: RenderedLabel): void {
+  const { width, height } = sizeOf(label)
+  const size: [number, number] = [pt(width), pt(height)]
   const preset = LAYOUT_PRESETS[label.preset]
   const inner = pt(width - 2 * preset.margin)
   // Each line is laid out in the label's geometry (render.ts wraps at the printer font's width); a line Inter draws wider
@@ -111,7 +128,4 @@ export async function renderGarmentLabelPdf(label: RenderedLabel): Promise<Buffe
     pdf.rect(0, pt(top), pt(width), pt(band)).fill('#000000')
     label.banner.forEach((line, at) => write(line, preset.margin, top + preset.gap + 50 + at * preset.line, preset.text, { bold: true, colour: '#FFFFFF' }))
   }
-  pdf.end()
-  await ended
-  return Buffer.concat(chunks)
 }

@@ -7,8 +7,9 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useWords } from '../../../_shared/parts'
 import type { HistoryEntry } from '../../api'
-import { SETTINGS_NAMESPACES, TIME_ZONE } from '../../model'
+import { SETTINGS_NAMESPACES } from '../../model'
 import type { Section } from '../../view/SettingsView'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../../settings.css'
 
 export interface HistoryModel {
@@ -69,7 +70,7 @@ function Log({ model }: { model: HistoryModel }) {
             columns={[t('history.when'), t('history.who'), t('history.what'), t('common.reason')]}
             align={['left', 'left', 'left', 'left']}
             stackOnPhone
-            rows={read.value.map((entry) => ({ id: entry.id, cells: [formatDateTime(entry.at, { locale, timeZone: TIME_ZONE }), entry.actorName ?? t('history.system'), t(historyWords(entry.action)), entry.reason ?? '—'] }))}
+            rows={read.value.map((entry) => ({ id: entry.id, cells: [formatDateTime(entry.at, { locale, timeZone: pageTimeZone() }), entry.actorName ?? t('history.system'), t(historyWords(entry.action)), entry.reason ?? '—'] }))}
           />
         )}
       </Card>

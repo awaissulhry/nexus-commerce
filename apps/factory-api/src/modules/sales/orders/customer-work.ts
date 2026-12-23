@@ -24,7 +24,7 @@ import { officeContextOf } from './access'
 import { customerUrgencyWhere } from './customer-urgency'
 import { limitedToSomeCustomers } from './customers'
 import { floorSaysOf, lateWhere } from './late'
-import { depositOpenFor } from './money-waits'
+import { depositOpenFor, hearsWaitsWhere } from './money-waits'
 import { whereOf } from './orders'
 import { phaseCountsByParty } from './production-columns'
 import { asDay, dayOf, type Reader } from './store'
@@ -205,7 +205,8 @@ export interface CustomerWorkRow {
   readonly late: number
   readonly waitsForYes: number
   /** Orders whose deposit request is still open, in every state (the Work strip's Deposit tile). */
-  readonly depositOpen: number
+  /** null: this person hears of no order of this customer whether it waits for money. */
+  readonly depositOpen: number | null
   readonly requests: { readonly open: number; readonly firstId: string | null }
   /** null: withheld (no threads.read). */
   readonly replies: number | null
@@ -273,6 +274,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
     const scoped = (...terms: Prisma.SalesOrderWhereInput[]): Prisma.SalesOrderWhereInput => ({ AND: [base, ...terms, { partyId: { in: reached } }] })
     // R2: deposits still open, every state.
     const deposits = new Map((await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(depositOpenFor(actor)), _count: { _all: true } })).map((row) => [row.partyId, row._count._all]))
+    const heard = new Set((await client.salesOrder.groupBy({ by: ['partyId'], where: scoped(hearsWaitsWhere(actor)) })).map((row) => row.partyId))
     // R3: the customer's own Urgent marks, per company.
     const urgent = await client.salesOrder.groupBy({ by: ['partyId', 'companyId'], where: scoped(customerUrgencyWhere('URGENT')), _count: { _all: true } })
     // R4: our levels Top (URGENT) and High among the open orders.
@@ -307,7 +309,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
           phases: ORDER_PHASES.map((phase) => ({ phase, count: work?.phases[phase] ?? 0 })),
           late: work?.waiting.late ?? 0,
           waitsForYes: work?.waitsForYes ?? 0,
-          depositOpen: deposits.get(partyId) ?? 0,
+          depositOpen: heard.has(partyId) || !counted ? (deposits.get(partyId) ?? 0) : null,
           requests: { open: work?.waiting.requests ?? 0, firstId: work?.firstRequestId ?? null },
           replies: withheld.length > 0 ? null : (work?.waiting.replies ?? 0),
           customerUrgent: { count: own.reduce((sum, row) => sum + row._count._all, 0), byCompany: own.map((row) => ({ companyId: row.companyId, count: row._count._all })) },

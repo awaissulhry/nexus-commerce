@@ -20,7 +20,7 @@ vi.mock('../../../platform/approvals-out/office', () => ({
 const UUID = '00000000-0000-4000-8000-000000000001'
 const NOW = new Date('2026-12-17T10:00:00Z')
 const CONTEXT = { audience: 'office', tenantId: 'tenant-1', actorId: 'person-1' } as unknown as OfficeContext
-const ASK: RevisedAsk = { quiet: false, requestId: 'ask-new', linkId: 'link-1', token: 'made-up-token', to: null, contactId: null, locale: 'en', companyName: 'Made-up Leather', sender: null }
+const ASK: RevisedAsk = { quiet: false, requestId: 'ask-new', linkId: 'link-1', token: 'made-up-token', to: null, contactId: null, locale: 'en', timeZone: 'Europe/Rome', companyName: 'Made-up Leather', sender: null }
 
 /** An order at revision 2 (its amendments a1, a2), waiting or not, with these asks of a changed order still open. */
 function order(waits: boolean, open: readonly { id: string; recordId: string }[]) {

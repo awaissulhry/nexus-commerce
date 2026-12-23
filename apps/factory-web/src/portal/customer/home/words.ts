@@ -1,10 +1,11 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatNumber } from '../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { NS } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** The words of the customer's Home (`portal-customer-home`) and the page's day, time and money writers (Europe/Rome). */
 export interface HomeWords {
@@ -23,7 +24,7 @@ export const dayWriter = (locale: Locale) => (iso: string) => formatDate(`${iso.
 export const moneyWriter = (locale: Locale) => (minor: number, currency: string) => formatNumber(minor / 100, locale, { style: 'currency', currency })
 
 export function homeWordsOf(t: HomeWords['t'], locale: Locale): HomeWords {
-  return { t, locale, day: dayWriter(locale), at: (iso: string) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }), money: moneyWriter(locale) }
+  return { t, locale, day: dayWriter(locale), at: (iso: string) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }), money: moneyWriter(locale) }
 }
 
 export function useHomeWords(): HomeWords {

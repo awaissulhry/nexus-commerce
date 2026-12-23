@@ -160,6 +160,7 @@ function Bank() {
           onStep: (by) => lines.step(by),
         },
         review: { onSave: () => void lines.saveReview(), onClose: () => lines.closeReview() },
+        paidInvoices: { ...lines.paidInvoices, onSubmit: () => void lines.paidInvoices.onSubmit() },
         choose: {
           onSearch: (q) => void lines.searchCustomers(q),
           onCustomer: (customer) => {

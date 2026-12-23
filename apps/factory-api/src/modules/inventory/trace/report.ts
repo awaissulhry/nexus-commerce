@@ -35,6 +35,7 @@ import { traceFrom } from './trace'
 import { seesEveryCustomer } from '../../quality/wall'
 import { startWalled } from './wall'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { clockOf } from '@nexus/factory-domain/documents/model'
 
 /**
  * The dated trace report (B-W2b-313; SCM-242; design warehouse.lots lt-report "direction · as of date · for (customer /
@@ -346,7 +347,7 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
   const trace = mergeTraces(main, others)
   const company = await companyLegalOf(caller, start.companyId)
   const madeBy = await caller.withClient(async (client) => (await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } }))?.displayName ?? '—')
-  const report = composeTraceReport(trace, { ...body, asOf }, { language: body.language, company: { name: legalName(company, body.language), lines: legalLines(company, body.language), legal: legalFooter(company, body.language) }, madeAt, madeBy }, body.format)
+  const report = composeTraceReport(trace, { ...body, asOf }, { language: body.language, timeZone: clockOf(company), company: { name: legalName(company, body.language), lines: legalLines(company, body.language), legal: legalFooter(company, body.language) }, madeAt, madeBy }, body.format)
   const bytes = body.format === 'PDF' ? await renderTraceReport(report, madeAt) : Buffer.from(traceReportCsv(report), 'utf8')
   const recordType = RECORD_TYPE_OF[start.kind]
   const retainUntil = new Date(madeAt)

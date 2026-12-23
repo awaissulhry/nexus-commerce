@@ -1,10 +1,11 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
-import { COLOURS, inShell, MATERIALS, PREFIX, ROLES, SITE, TIME_ZONE, uid, type Role } from '../../../../_shared/buying/fixtures'
+import { COLOURS, inShell, MATERIALS, PREFIX, ROLES, SITE, uid, type Role } from '../../../../_shared/buying/fixtures'
 import { phrase } from '../../../../_shared/buying/model'
 import { asked, OPTIONS } from '../fixtures'
 import { askCan, shortageDraft, type AskModel, type ShortageLine } from '../model'
 import { AskDialog } from '../view/AskDialog'
+import { DEFAULT_TIME_ZONE } from '../../../../../lib/i18n/clock'
 
 /**
  * SCR-357 — Buy from a shortage (B-W2b-332; SCM-037; planning.mrp "Short on open work orders": the line becomes a request to
@@ -40,7 +41,7 @@ interface Case {
 
 function make(person: Person, over: Partial<AskModel> = {}, line: ShortageLine = LINE): Case {
   const can = askCan(PEOPLE[person]!.permissions)
-  return { person, model: { prefix: PREFIX, can, draft: shortageDraft(line, TODAY, REASON, can.draft), shortage: line, options: { status: 'ready', value: OPTIONS }, busy: false, offline: false, problem: null, done: null, timeZone: TIME_ZONE, ...over } }
+  return { person, model: { prefix: PREFIX, can, draft: shortageDraft(line, TODAY, REASON, can.draft), shortage: line, options: { status: 'ready', value: OPTIONS }, busy: false, offline: false, problem: null, done: null, timeZone: DEFAULT_TIME_ZONE, ...over } }
 }
 
 const SHORT_REQUEST = asked(7, { source: 'SHORTAGE', workOrder: LINE.workOrder, shortage: { word: 'NOT_ENOUGH', short: '18.0000', uom: 'FT2', needDate: LINE.neededBy, runId: null, workOrderNumber: LINE.workOrder.number }, quantity: '18.0000', needDate: LINE.neededBy, reason: REASON })

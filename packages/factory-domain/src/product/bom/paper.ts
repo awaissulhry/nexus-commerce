@@ -67,6 +67,8 @@ export interface BomPaperInput {
   readonly sizes: readonly string[]
   readonly lines: readonly PaperLine[]
   readonly printedAt: Date
+  /** The clock it is written on: the company's that prints it. */
+  readonly timeZone?: string
   readonly language: DocumentLanguage
 }
 
@@ -112,7 +114,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
       { label: words.facts.status, value: words.status[revision.status] },
       { label: words.facts.sizes, value: input.sizes.join(' · ') || '—' },
       { label: words.facts.lines, value: String(rows.length) },
-      { label: words.facts.printed, value: formatDateTime(input.printedAt, BUSINESS_TIME_ZONE, language) },
+      { label: words.facts.printed, value: formatDateTime(input.printedAt, input.timeZone ?? BUSINESS_TIME_ZONE, language) },
     ],
     columns,
     rows,

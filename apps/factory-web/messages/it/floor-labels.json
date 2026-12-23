@@ -71,6 +71,7 @@
     "reading": "Lettura dell’etichetta di questa taglia…"
   },
   "printer": {
+    "asPdf": "Le etichette arrivano in PDF: stampalo qui.",
     "one": "Stampa su {printer}.",
     "pick": "Quale stampante di etichette?",
     "none": "Questa sede non ha una stampante di etichette. Avvisa l’ufficio.",

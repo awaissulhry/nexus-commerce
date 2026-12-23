@@ -10,6 +10,7 @@ import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { getPersonRoleSheet, getPpeCard, listPersonJudgements, listPersonVisits, showJudgements, type PersonRoleSheet, type PpeCard } from './api'
 import { currentJudgement, nextVisit, safetyCan, type FitnessState } from './model'
 import { EmployeeSafetyView, type SafetySection } from './view/EmployeeSafetyView'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 const problemOf = (error: unknown): string => (isApiError(error) && error.kind === 'forbidden' ? 'problem.forbidden' : isApiError(error) && error.kind === 'not_found' ? 'problem.notFound' : 'problem.unavailable')
 
@@ -73,7 +74,7 @@ export function EmployeeSafety({ employeeId }: { employeeId: string }) {
     Promise.all([showJudgements(api, [judgement.id]), listPersonVisits(api, employeeId)]).then(
       ([values, visits]) => {
         const shown = values.judgements.find((entry) => entry.id === judgement.id)
-        setFitness(shown ? { status: 'shown', judgement: shown, next: nextVisit(visits.visits), recordedAt: formatDateTime(new Date().toISOString(), { locale, timeZone: 'Europe/Rome' }) } : { status: 'failed', judgement })
+        setFitness(shown ? { status: 'shown', judgement: shown, next: nextVisit(visits.visits), recordedAt: formatDateTime(new Date().toISOString(), { locale, timeZone: pageTimeZone() }) } : { status: 'failed', judgement })
       },
       () => setFitness({ status: 'failed', judgement }),
     )

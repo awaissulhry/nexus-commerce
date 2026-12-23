@@ -87,4 +87,12 @@ describe('Prisma 7 SQL of the factory client', () => {
     for (const kind of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'COMMIT']) expect(kinds).toContain(kind)
     expect(statements.length).toBeGreaterThanOrEqual(operations.length)
   })
+
+  it('asks "none of its lines" with NOT EXISTS: a list of every other row (NOT IN) takes minutes on a table that grows', async () => {
+    const { client, statements } = recordingClient()
+    await client.bundle.findMany({ where: { workOrderSize: { is: { shipmentLines: { none: { shipment: { status: { in: ['SHIPPED'] } } } } } } } })
+    expect(statements).toHaveLength(1)
+    expect(statements[0]).toContain('NOT EXISTS')
+    expect(statements[0]).not.toContain('NOT IN')
+  })
 })

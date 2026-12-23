@@ -150,6 +150,21 @@ describe('a rule gets softer', () => {
     expect(lines.olga).toMatchObject({ messageKey: 'notifications.rules.softerMany', params: { count: 2 }, anchor: 'rule:changed', recordLabel: (await admin('SELECT name FROM "Tenant" WHERE id = $1', [T]))[0]!.name })
   })
 
+  it('a company whose own row is there for another card follows the rule for every company: its Owner hears it; with its own answer they do not', async () => {
+    const forAll = async (counterNotApprover: boolean) => {
+      const version = (await admin(`SELECT version FROM "InventorySettings" WHERE id = $1`, [T]))[0]!.version
+      await saveSeparation(callerOf('otto'), { companyId: null, version, counterNotApprover, receiverNotMatcher: false, ...(counterNotApprover ? {} : { reason: 'Seed night shift' }) } as never, { stepUp: () => {} })
+      return told()
+    }
+    await admin(`INSERT INTO "InventorySettings" (id, "tenantId", "companyId", "lowStockAlerts") VALUES ($1, $2, $1, false)`, [B, T])
+    await forAll(true)
+    expect(Object.keys(await forAll(false)).sort()).toEqual(['bea', 'olga'])
+    await admin(`UPDATE "InventorySettings" SET "counterNotApprover" = true WHERE id = $1`, [B])
+    await forAll(true)
+    expect(Object.keys(await forAll(false))).toEqual(['olga'])
+    await admin(`UPDATE "InventorySettings" SET "counterNotApprover" = NULL WHERE id = $1`, [B])
+  })
+
   const none = { stepUp: () => {} }
   const versionOf = async (table: string, id: string) => (await admin(`SELECT version FROM "${table}" WHERE id = $1`, [id]))[0]?.version as number | undefined
   const customer = async () => {

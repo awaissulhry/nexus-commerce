@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { readResults, type CheckResult } from '../api'
 import { preventiveCan, printAddressOf, printWindow, readProblemOf, todayIn } from '../model'
 import { RegisterPrintView } from './view/RegisterPrintView'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /** A print reads at most this many pages of the register (500 each): past it the paper says it stops short. */
 export const PRINT_PAGES = 20
@@ -27,7 +27,7 @@ export function RegisterPrint() {
   const can = useMemo(() => preventiveCan(session.permissions), [session.permissions])
   const address = useMemo(() => printAddressOf(params), [params])
   const [at] = useState(() => new Date().toISOString())
-  const [localToday] = useState(() => todayIn(DEFAULT_TIME_ZONE))
+  const [localToday] = useState(() => todayIn(SERVER_DAY_ZONE))
   const span = printWindow(localToday, address)
   const [results, setResults] = useState<{ value: CheckResult[] | null; problem: string | null; truncated: boolean }>({ value: null, problem: null, truncated: false })
   const siteId = scope.siteId

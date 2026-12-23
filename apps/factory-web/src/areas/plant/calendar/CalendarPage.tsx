@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -13,6 +12,7 @@ import { calendarAddressOf, calendarAddressText, calendarCan, doneRefusedFirst, 
 import { useCalendarDialogs } from './use-dialogs'
 import type { PageNotice, Read } from './view-model'
 import { CalendarPageView } from './view/CalendarPageView'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/calendar` (SCR-267; B-W2b-120; design plant.calendar): the four reads — the tiles (GET
@@ -35,7 +35,7 @@ export function CalendarPage() {
   const address = useMemo(() => calendarAddressOf(params), [params])
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null
-  const [localToday] = useState(() => todayIn(DEFAULT_TIME_ZONE))
+  const [localToday] = useState(() => todayIn(SERVER_DAY_ZONE))
 
   const [counts, setCounts] = useState<Read<CountsAnswer>>({ status: 'loading' })
   const [calendar, setCalendar] = useState<Read<CalendarAnswer>>({ status: 'loading' })

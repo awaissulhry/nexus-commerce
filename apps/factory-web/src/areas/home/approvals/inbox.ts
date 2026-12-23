@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
 import { termOfAddress, withoutField, withOlder } from '../../../list-frame/filters/model'
@@ -12,6 +11,7 @@ import { changeIdOfRow } from './work-order-changes/model'
 import { formatBareMoney, formatMoney } from '../../../lib/i18n/format'
 // FR-6 (R2 #11): what an opened id is, said by its door (`&as=`).
 import { OPEN_KIND_PARAM, openKindOf, type OpenKind } from '../../../lib/approvals/open-kind'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * Home › Approvals in depth (B-W2b-307; PLT-085; design home.approvals): ONE inbox for every request that needs a yes, in
@@ -148,7 +148,7 @@ const INBOX_VALUES: RowValues<typeof APPROVAL_FILTERS, InboxRow> = {
   due: (row) => ({ day: row.due === null ? null : dayOf(row.due), open: stateOf(row) === 'PENDING' }),
   company: (row) => row.companyId,
 }
-const dayOf = (at: string): string => (at.length === 10 ? at : businessDate(new Date(at)))
+const dayOf = (at: string): string => (at.length === 10 ? at : pageDayOf(at))
 
 /** What a view says itself is not asked in its bar: the waiting ones are all waiting, the overdue ones past their time. */
 export const VIEW_SAYS: Readonly<Record<InboxView, readonly string[]>> = Object.freeze({ waiting: ['state'], overdue: ['state', 'due'], mine: [], decided: [] })
@@ -156,7 +156,7 @@ export const VIEW_SAYS: Readonly<Record<InboxView, readonly string[]>> = Object.
 export const termUnder = (view: InboxView, f: string): string => VIEW_SAYS[view].reduce(withoutField, f)
 
 /** The rows under the filter. `text` is the row's words as the screen says them (the sentence, the record, who asked). */
-export function filterRows(rows: readonly InboxRow[], filter: InboxFilter, text: (row: InboxRow) => string, today: string = businessDate(new Date())): InboxRow[] {
+export function filterRows(rows: readonly InboxRow[], filter: InboxFilter, text: (row: InboxRow) => string, today: string = pageDayOf(new Date())): InboxRow[] {
   const needle = filter.q.trim().toLocaleLowerCase()
   const passes = filter.f ? rowTest<typeof APPROVAL_FILTERS, InboxRow>(APPROVAL_FILTERS, readTerm(APPROVAL_FILTERS, filter.f, () => true).asks, INBOX_VALUES, today) : () => true
   return rows.filter((row) => passes(row) && (!filter.changed || row.task?.recheck === 'CHANGED') && (needle === '' || text(row).toLocaleLowerCase().includes(needle)))

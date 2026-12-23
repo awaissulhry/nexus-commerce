@@ -9,6 +9,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 // N33: the filter bar above the list.
 import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Production › Cutting room › Cutting (SCR-238; design production.cutting): the rules without a screen. What a person may
@@ -24,15 +25,14 @@ import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 export const CUTTING_NAMESPACE = 'cutting'
 
-const ROME = 'Europe/Rome'
 
 /** The instant the day of `now` began in Rome (the tiles' "today", as the API counts it). */
 export function romeDayStart(now: Date): Date {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: ROME, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
   for (const hour of [-2, -1, 0, 1]) {
     const candidate = new Date(`${day}T00:00:00Z`)
     candidate.setUTCHours(hour)
-    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: ROME, hour: '2-digit', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(candidate)
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: pageTimeZone(), hour: '2-digit', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(candidate)
     const of = (type: string) => parts.find((part) => part.type === type)?.value
     if (`${of('year')}-${of('month')}-${of('day')}` === day && of('hour') === '00') return candidate
   }

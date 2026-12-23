@@ -3,6 +3,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { ORG_CODE, type SiteKind } from '../shared/api'
 import type { CompanyStart, MadeCompany, NewCompanyBody, NewCompanyFacts } from './api'
+import { cityOf } from '../../../lib/i18n/zone-city'
 
 /**
  * "New company": what a person types, what the app works out from it (factory-domain org/start), what is wrong with it, and after the
@@ -55,16 +56,6 @@ export function workedOut(draft: NewCompanyDraft, facts: NewCompanyFacts | null)
 /** The money and the clocks one can choose: the usual ones and this country's. */
 export const currencyChoices = (country: string, chosen: string): string[] => [...new Set([chosen, ...currenciesFor(country)])]
 export const zoneChoices = (chosen: string): string[] => [...new Set([chosen, ...Object.values(TIME_ZONES)])].sort((a, b) => cityOf(a, 'en').localeCompare(cityOf(b, 'en')))
-
-const CITY: Readonly<Record<string, readonly [en: string, it: string]>> = {
-  'Europe/Athens': ['Athens', 'Atene'], 'Europe/Berlin': ['Berlin', 'Berlino'], 'Europe/Brussels': ['Brussels', 'Bruxelles'], 'Europe/Bucharest': ['Bucharest', 'Bucarest'], 'Europe/Copenhagen': ['Copenhagen', 'Copenaghen'], 'Europe/Dublin': ['Dublin', 'Dublino'],
-  'Europe/Lisbon': ['Lisbon', 'Lisbona'], 'Europe/Ljubljana': ['Ljubljana', 'Lubiana'], 'Europe/London': ['London', 'Londra'], 'Europe/Luxembourg': ['Luxembourg', 'Lussemburgo'], 'Europe/Belgrade': ['Belgrade', 'Belgrado'], 'Europe/Paris': ['Paris', 'Parigi'],
-  'Europe/Prague': ['Prague', 'Praga'], 'Europe/Rome': ['Rome', 'Roma'], 'Europe/Stockholm': ['Stockholm', 'Stoccolma'], 'Europe/Tirane': ['Tirana', 'Tirana'], 'Europe/Vatican': ['Vatican City', 'Città del Vaticano'], 'Europe/Warsaw': ['Warsaw', 'Varsavia'],
-  'Europe/Zagreb': ['Zagreb', 'Zagabria'], 'Europe/Zurich': ['Zurich', 'Zurigo'], 'Africa/Algiers': ['Algiers', 'Algeri'], 'Africa/Cairo': ['Cairo', 'Il Cairo'], 'Africa/Tunis': ['Tunis', 'Tunisi'], 'Asia/Jerusalem': ['Jerusalem', 'Gerusalemme'],
-  'Asia/Dhaka': ['Dhaka', 'Dacca'], 'Asia/Kolkata': ['Kolkata', 'Calcutta'], 'Asia/Shanghai': ['Shanghai', 'Shanghai'], 'America/Mexico_City': ['Mexico City', 'Città del Messico'], 'America/Sao_Paulo': ['São Paulo', 'San Paolo'], 'America/Bogota': ['Bogotá', 'Bogotà'],
-}
-/** A clock by its city, as people say it: "Karachi". */
-export const cityOf = (zone: string, locale: string): string => CITY[zone]?.[locale === 'it' ? 1 : 0] ?? (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ')
 
 const isStart = (value: string): boolean => /^\d{1,9}$/.test(value.trim()) && Number(value) >= 1
 

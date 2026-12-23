@@ -112,8 +112,8 @@ describe('B-PR-31 which production event is news for the customer', () => {
 
 describe('B-PR-31 the words: Italian in "voi", the customer\'s own number, never a person, an amount or the office series', () => {
   it('says each production notice in English and Italian', () => {
-    const en = (messageKey: string, params: Record<string, unknown> = order12.params) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'en', 'Factory Spa')
-    const it_ = (messageKey: string, params: Record<string, unknown> = order12.params) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'it', 'Factory Spa')
+    const en = (messageKey: string, params: Record<string, unknown> = order12.params) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'en', 'Factory Spa', 'Europe/Rome')
+    const it_ = (messageKey: string, params: Record<string, unknown> = order12.params) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'it', 'Factory Spa', 'Europe/Rome')
     expect([en('portal.production.cutting'), it_('portal.production.cutting')]).toEqual(['Cutting has started on your order 12', 'È iniziato il taglio per il vostro ordine 12'])
     expect([en('portal.production.ready'), it_('portal.production.ready')]).toEqual(['Your order 12 is ready to ship', 'Il vostro ordine 12 è pronto per la spedizione'])
     // B-SC-004: the corrections — the plain stage only.
@@ -152,7 +152,7 @@ describe('B-PR-31 the words: Italian in "voi", the customer\'s own number, never
     for (const messageKey of keys) {
       for (const params of [order12.params, {}, { ...order12.params, more: 3, inSeq: 4 }, { more: 'two', inSeq: -1 }]) {
         for (const locale of ['it', 'en'] as const) {
-          const words = partnerSentence({ messageKey, recordLabel: '#12', params }, locale, 'Factory Spa')
+          const words = partnerSentence({ messageKey, recordLabel: '#12', params }, locale, 'Factory Spa', 'Europe/Rome')
           expect(words, `${messageKey} ${locale}`).not.toMatch(/[{}]/)
           expect(words, `${messageKey} ${locale}`).not.toMatch(/SO-|WO-|€|\d+[.,]\d{2}/)
           if (locale === 'it') expect(words, messageKey).not.toMatch(/\b(tu|ti|tuo|tua|tuoi|tue)\b/i)
@@ -216,8 +216,8 @@ describe('B-PR-31 (F-PR-15\'s ask): a gate passed or started before at + Gates &
   })
 
   it('their words: the gate in the customer\'s words (never a reason), "and 2 more" of its own orders, Italian in "voi"; topic PRODUCTION', () => {
-    const en = (messageKey: string, params: Record<string, unknown>) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'en', 'Factory Spa')
-    const it_ = (messageKey: string, params: Record<string, unknown>) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'it', 'Factory Spa')
+    const en = (messageKey: string, params: Record<string, unknown>) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'en', 'Factory Spa', 'Europe/Rome')
+    const it_ = (messageKey: string, params: Record<string, unknown>) => partnerSentence({ messageKey, recordLabel: '#12', params }, 'it', 'Factory Spa', 'Europe/Rome')
     const pp = { ...order12.params, gate: 'PP_SAMPLE' }
     expect([en('portal.production.gate_passed', pp), it_('portal.production.gate_passed', pp)]).toEqual(['A step of your order 12 is done: PP sample', 'Una tappa per il vostro ordine 12 è superata: Campione di pre-produzione'])
     expect([en('portal.production.gate_started_before', pp), it_('portal.production.gate_started_before', pp)]).toEqual([
@@ -237,7 +237,7 @@ describe('B-PR-31 (F-PR-15\'s ask): a gate passed or started before at + Gates &
       expect(topicOfNotice({ messageKey: key, recordLabel: '#12', params: {} }, () => null)).toBe('PRODUCTION')
       for (const locale of ['it', 'en'] as const) {
         for (const params of [order12.params, {}, { gate: 'TRIMS_IN', more: 1 }]) {
-          const words = partnerSentence({ messageKey: key, recordLabel: '#12', params }, locale, 'Factory Spa')
+          const words = partnerSentence({ messageKey: key, recordLabel: '#12', params }, locale, 'Factory Spa', 'Europe/Rome')
           expect(words).not.toMatch(/[{}]|SO-|WO-|INS-/)
           if (locale === 'it') expect(words, key).not.toMatch(/\b(tu|ti|tuo|tua|tuoi|tue)\b/i)
         }
