@@ -134,25 +134,21 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const departments = useDepartments(api, { locale }).departments
   const { busy, stops, press, window: passing, clear } = useVersionPress(onChanged)
   const back = useVersionAgain({ styleId: style.id, onChanged: onVersion })
-  const [draft, setDraft] = useState<Draft>(NO_CHANGE)
-  const [ticks, setTicks] = useState<Ticks>({})
+  const revision = revisionInView(style.revisions, revisionId)
+  // What was typed belongs to the version in view: another one, or the same one changed by somebody, starts anew.
+  const [draft, setDraft] = useStateOf<Draft>([revision?.id], NO_CHANGE)
+  const [ticks, setTicks] = useStateOf<Ticks>([revision?.id], {})
   const [lookFirst, setLookFirst] = useStateOf([draft, ticks], false)
   const [who, setWho] = useState<WhoGetsIt | null>(null)
   const [templates, setTemplates] = useState<readonly RouteTemplate[] | null>(null)
   const [found, setFound] = useState<readonly FoundMaterial[] | null>(null)
   const [colours, setColours] = useState<{ readonly itemId: string; readonly colours: readonly MaterialColour[] } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const revision = revisionInView(style.revisions, revisionId)
   const bomValue = bom.status === 'ready' && bom.value.revision.id === revision?.id ? bom.value : null
   const routingValue = routing.status === 'ready' && routing.value.revision.id === revision?.id ? routing.value : null
   const count = bomValue?.revision.version ?? routingValue?.revision.version ?? 0
   const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${decimalText(value, locale)} ${tp(`uom.${uom}`)}` }), [bomValue, routingValue, departments, locale, tp])
 
-  // Another version, or the same one changed by somebody: what was typed belongs to the old one.
-  useEffect(() => {
-    setDraft(NO_CHANGE)
-    setTicks({})
-  }, [revision?.id])
   useEffect(() => {
     const controller = new AbortController()
     readWhoGetsIt(api, style.id, controller.signal)
