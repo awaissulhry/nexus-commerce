@@ -265,3 +265,15 @@ export async function openRecordChat(page: Page): Promise<Locator> {
   await expect(card).toBeVisible({ timeout: 60_000 })
   return card
 }
+
+/**
+ * Types into a cell of a table as a person does: a double click opens its field. When the table draws itself anew in that very moment (it is read
+ * again after the save of the cell before), the click is lost or the field closes, and the person clicks again: so does this.
+ */
+export async function typeIntoCell(cell: Locator, field: Locator, value: string): Promise<void> {
+  await expect(async () => {
+    if (!(await field.isVisible())) await cell.dblclick({ timeout: 5_000 })
+    await field.fill(value, { timeout: 3_000 })
+    await expect(field).toHaveValue(value, { timeout: 1_000 })
+  }).toPass({ timeout: 45_000 })
+}
