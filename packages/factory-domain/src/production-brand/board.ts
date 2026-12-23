@@ -36,28 +36,42 @@ export interface BoardBasket {
   readonly pieces: number
 }
 
-/** What the factory knows of a basket, for the customer's board. */
+/** What the factory knows of a basket, for the customer. */
 export interface BasketStand {
   /** Every step is behind it. */
   readonly ready: boolean
-  /** Its work is stopped. */
-  readonly onHold: boolean
   /** Its check is signed and the release still waits. */
   readonly waitsRelease: boolean
   /** Quality signed every check of its route; null: its route has none. */
   readonly qualityDone: boolean | null
   readonly departmentId: string | null
   readonly route: readonly string[]
+  /** It went back once: the farthest it ever was; `released`: quality had let it go. Null: it never went back. */
+  readonly farthest: { readonly ready: boolean; readonly departmentId: string | null; readonly released: boolean } | null
 }
 
 /**
- * Where a basket stands for the customer. "Ready to send" is what quality released and nobody holds; one that only went past its last step
- * (moved by hand, a check that waits, stopped work) still stands in the last department of its way.
+ * Where a basket stands for the customer: THE one answer of its board, its order's page, its list and its links. Its picture never walks
+ * back: a basket that goes back to be mended stays at the farthest place it reached until it is there again (the office and the floor see
+ * where it is). "Ready to send" is what quality let go; one that only went past its last step (moved by hand, a check that waits) stands in
+ * the last department of its way. Work that is stopped stands where it stood.
  */
 export function placeForCustomer(basket: BasketStand): { readonly ready: boolean; readonly departmentId: string | null } {
-  if (!basket.ready) return { ready: false, departmentId: basket.departmentId }
-  if (!basket.onHold && !basket.waitsRelease && basket.qualityDone !== false) return { ready: true, departmentId: null }
+  const at = basket.farthest ?? basket
+  if (!at.ready) return { ready: false, departmentId: at.departmentId }
+  if (basket.farthest?.released || (!basket.waitsRelease && basket.qualityDone !== false && basket.ready)) return { ready: true, departmentId: null }
   return { ready: false, departmentId: basket.route.at(-1) ?? null }
+}
+
+/** The most pieces that were let go at one time: a release taken back takes nothing off what was there before (`quantity` below 0). */
+export function mostAtOnce(changes: readonly { readonly at: number; readonly quantity: number }[]): number {
+  let now = 0
+  let most = 0
+  for (const change of [...changes].sort((a, b) => a.at - b.at || b.quantity - a.quantity)) {
+    now += change.quantity
+    most = Math.max(most, now)
+  }
+  return most
 }
 
 export interface BoardCard {

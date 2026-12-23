@@ -286,9 +286,25 @@ function shownValue(value: LogValue | null, context: LogContext): LogValue | nul
   return context.visibleFileIds?.has(value.fileId) ? value : { kind: 'PICTURE', fileId: null }
 }
 
+/**
+ * The customer's picture never walks back: an order that was Ready and has a piece to mend says neither the step back nor Ready once more. The
+ * office reads both.
+ */
+function withoutStepsBack(rows: readonly LogAuditRow[]): LogAuditRow[] {
+  const mended = new Set<string>()
+  const moves = (row: LogAuditRow, from: string, to: string) => row.recordType === 'SalesOrder' && record(row.before).status === from && record(row.after).status === to
+  const back = new Set(
+    [...rows].sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : 1) : a.at < b.at ? -1 : 1)).filter((row) => {
+      if (moves(row, 'READY', 'IN_PRODUCTION')) return Boolean(mended.add(row.recordId))
+      return mended.has(row.recordId) && moves(row, 'IN_PRODUCTION', 'READY') ? mended.delete(row.recordId) : false
+    }),
+  )
+  return rows.filter((row) => !back.has(row))
+}
+
 /** The rows a reader of `context.door` sees, newest first. */
 export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext): OrderLogRow[] {
-  const kept = context.door === 'portal' ? rows.filter((row) => portalKeeps(row, context)) : rows
+  const kept = context.door === 'portal' ? withoutStepsBack(rows.filter((row) => portalKeeps(row, context))) : rows
   return [...kept]
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1))
     .map((row) => {

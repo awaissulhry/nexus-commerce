@@ -23,6 +23,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../pla
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { forgetProgress } from '../../sales/portal-orders/progress'
+import { basketFacts } from '../baskets/board-store'
 import { productionTwoBrands, twoBrandIds, twoBrandSessions, type ProductionTwoBrands } from '../testing/two-brands'
 
 /**
@@ -288,6 +289,120 @@ describe('owr-s2-where-tiles — the order’s departments in the portal’s pro
     } finally {
       await replica([{ sql: 'UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', values: [A.style, brand.brandPartyId] }])
       await dropPicture(walled)
+    }
+  })
+})
+
+/**
+ * What the customer sees of its order never walks back: a basket that goes back to be mended stays where it was, on the order's page, the board,
+ * the list's bar and in the counts. The office and the floor read where it is.
+ */
+describe('a piece that goes back to be mended', () => {
+  /** A date that the server writes at each answer, and the address of a picture, signed anew each time. */
+  const still = (answer: Json): string => JSON.stringify(answer, (key, value) => (['asOf', 'url', 'expiresAt', 'computedAt'].includes(key) ? null : value))
+  const pages = async (): Promise<string[]> => {
+    forgetProgress()
+    return [
+      still(await get('alpha', `/portal/production/${A.order}`)),
+      still(await get('alpha', '/portal/production/board')),
+      still(await get('alpha', '/portal/sales-orders/sheet?chip=ALL')),
+      still(await get('alpha', `/portal/sales-orders/${A.order}`)),
+    ]
+  }
+  const steps = () => admin<{ id: string; seq: number }>('SELECT id::text, seq FROM "WorkOrderOperation" WHERE "workOrderId" = $1 AND "scanRequired" ORDER BY seq', [A.workOrder.id])
+  const reported: string[] = []
+  /** A standing report of a step, as the quality desk leaves it. */
+  const report = (bundleId: string, operationId: string): { sql: string; values: unknown[] } => {
+    const id = newId()
+    reported.push(id)
+    return {
+      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now()))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
+      values: [id, bundleId, operationId, T],
+    }
+  }
+  let minute = 0
+  const move = (bundleId: string, kind: string, from: string | null, to: string | null, undoes: string | null = null): { sql: string; values: unknown[]; id: string } => {
+    const id = newId()
+    return {
+      id,
+      sql: `INSERT INTO "BasketMove" (id, "tenantId", "siteId", "workOrderId", "bundleId", "fromOperationId", "toOperationId", kind, reason, "undoesId", "groupId", "serverTime")
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::"BasketMoveKind", $9::"BasketMoveReason", $10, $1, now() + make_interval(mins => $11))`,
+      values: [id, T, A.site, A.workOrder.id, bundleId, from, to, kind, kind === 'BACK' ? 'REDO' : null, undoes, ++minute],
+    }
+  }
+
+  it('stays letter for letter where it was, at the last step and Ready; when it is good again it walks on; an undone move never was', async () => {
+    const route = await steps()
+    expect(route.length).toBeGreaterThan(2)
+    const [first, last] = [route[0]!.id, route.at(-1)!.id]
+    const basket = A.bundles[0]!.id
+    const where = async () => (await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => basketFacts(client, { id: basket }, h.clock.now()))).facts[0]!
+    try {
+      await replica([move(basket, 'FORWARD', null, last)])
+      const before = await pages()
+      // Back to the first step: the floor and the office read it there, the customer reads the same letters.
+      await replica([move(basket, 'BACK', last, first)])
+      expect((await where()).operationId, 'the floor knows where it is').toBe(first)
+      expect(await pages()).toEqual(before)
+      // Mended and there again: still the same.
+      await replica([move(basket, 'FORWARD', first, last)])
+      expect(await pages()).toEqual(before)
+
+      // Past its last step and let go by quality (its route's checks reported): Ready to ship. It goes back once more: Ready stays.
+      const ready = move(basket, 'FORWARD', last, null)
+      const checks = await admin<{ id: string }>(`SELECT o.id::text FROM "WorkOrderOperation" o JOIN "WorkCentre" c ON c.id = o."workCentreId" WHERE o."workOrderId" = $1 AND c.kind = 'INSPECTION'`, [A.workOrder.id])
+      await replica([...checks.map((check) => report(basket, check.id)), ready])
+      const board = async () => ((await get('alpha', '/portal/production/board')).lanes as Json[]).at(-1)!.cards as Json[]
+      const readyPieces = await board()
+      expect(readyPieces.map((card) => card.orderId)).toContain(A.order)
+      const atReady = await pages()
+      await replica([move(basket, 'BACK', null, first)])
+      expect((await where()).operationId).toBe(first)
+      expect(await board()).toEqual(readyPieces)
+      expect(await pages()).toEqual(atReady)
+      // The sum of the lanes stays the pieces of its baskets.
+      const lanes = ((await get('alpha', '/portal/production/board')).lanes as Json[]).flatMap((lane) => lane.cards as Json[]).filter((card) => card.orderId === A.order)
+      const pieces = (await admin<{ quantity: number }>('SELECT quantity FROM "Bundle" WHERE id = ANY($1::uuid[])', [A.bundles.map((bundle) => bundle.id)])).reduce((total, row) => total + row.quantity, 0)
+      expect(lanes.reduce((total, card) => total + card.pieces, 0)).toBe(pieces)
+    } finally {
+      await replica([{ sql: 'DELETE FROM "BasketMove" WHERE "bundleId" = $1', values: [basket] }, { sql: 'DELETE FROM "OperationScan" WHERE id = ANY($1::uuid[])', values: [reported] }])
+    }
+    // A wrong move that was undone never was: the customer's page is as if nobody had pressed.
+    const calm = await pages()
+    const wrong = move(basket, 'FORWARD', null, last)
+    try {
+      await replica([wrong, move(basket, 'UNDO', last, null, wrong.id)])
+      expect(await pages()).toEqual(calm)
+    } finally {
+      await replica([{ sql: 'DELETE FROM "BasketMove" WHERE "bundleId" = $1', values: [basket] }])
+    }
+  })
+
+  it('its order stays Ready when quality takes a release back, on every page and in the counts; the office reads the facts', async () => {
+    const [order, kept] = [await one<{ status: string }>('SELECT status::text FROM "SalesOrder" WHERE id = $1', [A.order]), await admin('SELECT id FROM "BrandOrderProduction" WHERE "salesOrderId" = $1', [A.order])]
+    expect(kept.length).toBe(1)
+    const row = await one('SELECT stage::text, "stageAt", "farthestStage"::text, "farthestAt" FROM "BrandOrderProduction" WHERE id = $1', [kept[0]!.id])
+    const set = (status: string, stage: string) => replica([
+      { sql: 'UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1', values: [A.order, status] },
+      { sql: `UPDATE "BrandOrderProduction" SET stage = $2::"BrandStage", "stageAt" = '2026-12-20T09:00:00Z', "farthestStage" = 'READY', "farthestAt" = '2026-12-20T09:00:00Z' WHERE id = $1`, values: [kept[0]!.id, stage] },
+    ])
+    const seen = async () => {
+      const sheet = await get('alpha', '/portal/sales-orders/sheet?chip=ALL')
+      const mine = (sheet.items as Json[]).find((item) => item.id === A.order)!
+      return { status: mine.status, life: mine.life, chips: sheet.chips, page: (await get('alpha', `/portal/sales-orders/${A.order}`)).order.status, stage: (await get('alpha', `/portal/production/${A.order}`)).stage?.code }
+    }
+    try {
+      await set('READY', 'READY')
+      const before = await seen()
+      expect([before.status, before.page, before.stage]).toEqual(['READY', 'READY', 'READY'])
+      await set('IN_PRODUCTION', 'QUALITY')
+      expect(await seen()).toEqual(before)
+      expect((await one<{ status: string }>('SELECT status::text FROM "SalesOrder" WHERE id = $1', [A.order])).status).toBe('IN_PRODUCTION')
+    } finally {
+      await replica([
+        { sql: 'UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1', values: [A.order, order.status] },
+        { sql: 'UPDATE "BrandOrderProduction" SET stage = $2::"BrandStage", "stageAt" = $3, "farthestStage" = $4::"BrandStage", "farthestAt" = $5 WHERE id = $1', values: [kept[0]!.id, row.stage, row.stageAt, row.farthestStage, row.farthestAt] },
+      ])
     }
   })
 })

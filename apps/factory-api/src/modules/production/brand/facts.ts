@@ -3,10 +3,11 @@ import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { riskOf, type RiskState } from '@nexus/factory-domain/planning/promise-keep/risk'
 import { computedHealth, type BrandHealth } from '@nexus/factory-domain/production-brand/health'
+import { mostAtOnce } from '@nexus/factory-domain/production-brand/board'
 import { orderStageOf, type LineStageFacts, type OrderStage } from '@nexus/factory-domain/production-brand/stages'
 import { reachedStageOf, type BrandStage } from '@nexus/factory-domain/production-brand/stages' // B-MS-004
 import { waitingOn, type Blocker, type Waiting } from '@nexus/factory-domain/production-brand/waiting'
-import type { OrderFreezeStage } from '@nexus/factory-domain/sales/order-changes/freeze'
+import { stageRank, type OrderFreezeStage } from '@nexus/factory-domain/sales/order-changes/freeze'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal' // B-PT-016: the customer's material quantities
 import { SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
@@ -86,6 +87,11 @@ export interface OrderProductionFacts {
   /** The plain stage (its slowest unfinished line, how many lines are ahead, the next stage, "sewing not counted here"); null:
    * no goods line is open, the order left My production. */
   readonly stage: OrderStage | null
+  /**
+   * The stage the customer reads of the same facts: a release that quality takes back moves it back for nobody but us. Its pieces stay at the
+   * farthest step they reached until they are there again.
+   */
+  readonly farthest: OrderStage | null
   // B-MS-004 (set the stage by hand, R2): where the work reached, `done` ignored (stages reachedStageOf: each line by the furthest
   // its cells reached, the order by its slowest line; PREPARING with no line) — the keeper writes it back when a stage set by hand
   // ends with no goods line open, or when the order leaves production, so "the work had reached …" says only what the floor did.
@@ -201,6 +207,24 @@ export function lineStageFactsOf(rows: readonly LineSizeRow[], reached: OrderFre
   return { reached, allReleased: !done && rows.filter((row) => row.toShip > 0).every((row) => row.released + row.closedShort >= row.ordered), done, sewingCounted }
 }
 
+const sizeKey = (lineId: string, size: string | null): string => `${lineId}|${size ?? ''}`
+
+/** Per line and size, the most pieces quality had let go at one time; empty: it never took a release back. */
+async function mostReleasedOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, number>> {
+  const cells = lineIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { id: true, salesOrderLineId: true, size: true } })
+  const cellIds = cells.map((cell) => cell.id)
+  const back = cellIds.length === 0 ? [] : await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
+  if (back.length === 0) return new Map()
+  const given = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
+  const out = new Map<string, number>()
+  for (const cell of cells) {
+    const of = <Row extends { readonly workOrderSizeId: string }>(rows: readonly Row[]) => rows.filter((row) => row.workOrderSizeId === cell.id)
+    const most = mostAtOnce([...of(given).map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity })), ...of(back).map((row) => ({ at: row.createdAt.getTime(), quantity: -row.quantity }))])
+    for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + most)
+  }
+  return out
+}
+
 const ORDER_SELECT = { id: true, companyId: true, partyId: true, number: true, status: true, /* B-OC-002 (L11) */ reapprovalNeededAt: true } as const satisfies Prisma.SalesOrderSelect
 
 /**
@@ -234,6 +258,13 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
     return lineStageFactsOf(rowsOf(line.id), stageOfLine(stages, line.id).stage, mine.size === 0 || [...mine].some((id) => sewing.has(id)))
   })
   const stage = orderStageOf(lineFacts)
+  const most = await mostReleasedOf(db, goodsIds)
+  const farthest = most.size === 0 ? stage : orderStageOf(goods.map((line, index) => {
+    const known = lineFacts[index]!
+    const rows = rowsOf(line.id).map((row) => ({ ...row, released: Math.max(row.released, most.get(sizeKey(line.id, row.size)) ?? 0) })) // a line without sizes: the pieces of all its cells
+    const once = rows.some((row) => row.released > 0)
+    return lineStageFactsOf(rows, once && (known.reached === null || stageRank(known.reached) < stageRank('FINISHED')) ? 'FINISHED' : known.reached, known.sewingCounted)
+  }))
   const openLines = goods.filter((_, index) => !lineFacts[index]!.done)
 
   // ── the health ──
@@ -344,6 +375,7 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
     order: { id: order.id, companyId: order.companyId, partyId: order.partyId, number: order.number, status: order.status },
     kept: isKeptState(order.status),
     stage,
+    farthest,
     reached: reachedStageOf(lineFacts), // B-MS-004
     partlyShipped: order.status === 'PARTLY_SHIPPED',
     computed,
