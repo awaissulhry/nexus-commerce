@@ -2,21 +2,23 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
-import { digestFrequenciesAt, PARTNER_DIGEST_LOOKBACK_MS } from '@nexus/factory-domain/portal/notifications/digest'
+import { digestFrequenciesAt, inSummary, PARTNER_DIGEST_LOOKBACK_MS } from '@nexus/factory-domain/portal/notifications/digest'
 import { DIGEST_MAX_ITEMS, PORTAL_MAIL_TEMPLATES } from '@nexus/factory-domain/portal/notifications/mail'
 import { noticeFrequencyOf, partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
+import type { PartnerEmailFrequency } from '@nexus/factory-domain/portal/notifications/topics'
 import { callerFor, command, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { activeTenants, systemContext } from '../../outbox/system'
-import { partyReaders } from '../tasks/people'
+import { partyReaders, type PartnerReader } from '../tasks/people'
 import { kindTopic } from './fan-out'
 import { logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): each item quotes the message we shared with the customer (never a note).
 import { partnerQuotes } from '../../email-out/digest/message-text'
 import { preferencesOf } from './settings'
+import { stillTheirs } from './still-theirs'
 import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
@@ -24,7 +26,7 @@ import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' /
  * job)"). The scheduler's cron `portalNotifications.digest` (every 15 minutes) sends, from 08:00 Europe/Rome on working days,
  * each partner person who may use the portal ONE summary a day at most (factory-domain portal/notifications/digest.ts): the
  * notifications of their DAILY topics (and on Monday their WEEKLY ones) that no mail carried yet (no delivery row), unread,
- * from the last 8 days, newest first, at most 50 listed. One mail per person and day (a summary sent today is found by its
+ * from the last 8 days, newest first, at most 50 listed, and only what they may still read (./still-theirs.ts). One mail per person and day (a summary sent today is found by its
  * EmailOutbound row); each listed notification gets an EMAIL_DIGEST delivery (SENT with the mail's id, or FAILED with why) and
  * the person `partner_notification.digest_sent`. Nothing to list: nothing is sent. The portal must be ON for the party.
  */
@@ -86,7 +88,7 @@ export async function runPartnerDigests(options: PartnerDigestOptions): Promise<
 
 async function digestOf(
   caller: CommandCaller,
-  input: { readonly tenantId: string; readonly userId: string; readonly partyId: string; readonly now: Date; readonly dayStart: Date; readonly weekly: boolean; readonly frequencies: readonly string[]; readonly runtime: EmailRuntime; readonly unsubscribeKey: Buffer; readonly clock?: Clock },
+  input: { readonly tenantId: string; readonly userId: string; readonly partyId: string; readonly now: Date; readonly dayStart: Date; readonly weekly: boolean; readonly frequencies: readonly PartnerEmailFrequency[]; readonly runtime: EmailRuntime; readonly unsubscribeKey: Buffer; readonly clock?: Clock },
 ): Promise<'sent' | 'failed' | 'skip'> {
   const facts = await caller.withClient(async (client) => {
     const sentToday = await client.emailOutbound.findFirst({ where: { recordType: 'User', recordId: input.userId, templateKey: PORTAL_MAIL_TEMPLATES.digest, createdAt: { gte: input.dayStart } }, select: { id: true } })
@@ -96,7 +98,7 @@ async function digestOf(
       where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: { none: {} }, AND: [notOnGoneGroups(await goneGroupIds(client))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 500,
-      select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true },
+      select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true, createdAt: true },
     })
     const stored = await preferencesOf(client, input.userId)
     const party = await client.party.findUnique({ where: { id: input.partyId }, select: { code: true } })
@@ -104,14 +106,20 @@ async function digestOf(
     return { rows, stored, guest, partyCode: party?.code ?? input.partyId }
   })
   if (!facts) return 'skip'
-  const due = facts.rows.filter((row) => input.frequencies.includes(noticeFrequencyOf({ ...row, params: row.params as Record<string, unknown> }, kindTopic, facts.stored, facts.guest)))
-  if (due.length === 0) return 'skip'
-  // The company whose portal the summary is of: the newest notification's (a tenant-wide partner's companies apart).
-  const companyId = due.find((row) => row.companyId !== null)?.companyId ?? null
-  if (companyId === null) return 'skip'
-  const reader = (await caller.withClient((client) => partyReaders(client, input.tenantId, input.partyId, companyId, input.now))).find((entry) => entry.personId === input.userId)
-  if (!reader) return 'skip'
-  const ofCompany = due.filter((row) => row.companyId === companyId)
+  const due = facts.rows.filter((row) => inSummary({ frequency: noticeFrequencyOf({ ...row, params: row.params as Record<string, unknown> }, kindTopic, facts.stored, facts.guest), createdAt: row.createdAt }, input.frequencies, input.now))
+  // The company whose portal the summary is of: the newest notification's (a tenant-wide partner's companies apart) that the person may still come in
+  // to and read something of; an access that ended there never holds back the news of another.
+  let found: { readonly companyId: string; readonly reader: PartnerReader; readonly ofCompany: typeof due } | null = null
+  for (const companyId of new Set(due.flatMap((row) => row.companyId ?? []))) {
+    const reader = (await caller.withClient((client) => partyReaders(client, input.tenantId, input.partyId, companyId, input.now))).find((entry) => entry.personId === input.userId)
+    const ofCompany = reader ? await caller.withClient((client) => stillTheirs(client, reader, companyId, due.filter((row) => row.companyId === companyId))) : []
+    if (reader && ofCompany.length > 0) {
+      found = { companyId, reader, ofCompany }
+      break
+    }
+  }
+  if (!found) return 'skip'
+  const { companyId, reader, ofCompany } = found
   const listed = ofCompany.slice(0, DIGEST_MAX_ITEMS)
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }))
   const companyName = company ? (company.tradeName ?? company.legalName) : ''
