@@ -24,6 +24,7 @@ import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
+import { takeQuestionFilesBack } from '../files/question-files'
 import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
@@ -661,6 +662,7 @@ async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId:
   if (problem) throw new InvalidStateError(problem)
   await tools.tx.approvalRequest.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: byId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   const revoked = await revokeLinksInCommand(tools, current, byId)
+  await takeQuestionFilesBack(tools, current.id) // a wall: what was sent by mistake opens for the customer no more
   await closeTasksInCommand(tools, { recordType: RECORD, recordId: current.id, sourceKey: sourceKeyOf(current.id), status: 'CANCELLED', doneById: null })
   tools.audit({ recordType: RECORD, recordId: current.id, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
   await designWithdrawn(tools, current.id, byId) // the designer's wall: the design that went with it waits again

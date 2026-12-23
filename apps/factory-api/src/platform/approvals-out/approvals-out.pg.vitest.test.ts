@@ -401,11 +401,19 @@ describe('withdrawn and expired requests open nothing', () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up colour card.png')
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the red.', fileIds: [photo], send: false }, 201)
     const token = tokenOf(made.url)
+    const sent = made.request.files[0].id as string
+    await as(quality, 'GET', `/files/${sent}`)
     await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version + 1 }, 409)
     const done = await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'The customer chose by phone.' })
     expect(done.request).toMatchObject({ status: 'WITHDRAWN', withdrawn: { reason: 'The customer chose by phone.' } })
     expect((await taskOf(made.request.id)).status).toBe('CANCELLED')
     await viaLink(token, 'GET', '/link/approval', undefined, 404)
+    // A wall: what was sent by mistake opens for the customer no more, by its id, its look or its download, and no page of theirs names it.
+    for (const path of [`/files/${sent}`, `/files/${sent}/preview`, `/files/${sent}/download`]) await as(quality, 'GET', path, undefined, 404)
+    const theirs = (await as(quality, 'GET', '/portal/approvals?state=DONE')).items.find((item: Json) => item.id === made.request.id)
+    expect(theirs?.files ?? []).toEqual([])
+    // The office keeps it, for its history.
+    expect(done.request.files.map((file: Json) => file.id)).toEqual([sent])
   })
 
   it('owr-ov-a7 (BLOCKS A47): another request while one waits — 409 override/REPLACES_WAITING; with the reason the waiting one is withdrawn in the same step', async () => {

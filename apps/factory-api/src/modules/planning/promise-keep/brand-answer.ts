@@ -29,6 +29,7 @@ import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import type { CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import type { RecordAdapter, RecordReverseFacts, RequestRef, ReverseInput } from '../../../platform/approvals-out/adapter'
+import { takeQuestionFilesBack } from '../../../platform/files/question-files'
 import { localeOf, lockRequest, RECORD, revokeLinksInCommand, sourceKeyOf } from '../../../platform/approvals-out/store'
 import { closeTasksInCommand, openTaskInCommand } from '../../../platform/portal/tasks/store'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
@@ -127,6 +128,7 @@ export async function withdrawOlderInCommand(tools: CommandTools, input: { reado
     if (current.status !== 'OPEN') continue
     await tx.approvalRequest.update({ where: { id }, data: { status: 'WITHDRAWN', withdrawnAt: now, withdrawnById: input.actorId, withdrawReason: NEWER_DATE_WORDS, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const revoked = await revokeLinksInCommand(tools, current, input.actorId)
+    await takeQuestionFilesBack(tools, id)
     await closeTasksInCommand(tools, { recordType: RECORD, recordId: id, sourceKey: sourceKeyOf(id), status: 'CANCELLED', doneById: null })
     tools.audit({ recordType: RECORD, recordId: id, companyId: current.companyId, reason: NEWER_DATE_WORDS, before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
     tools.emit({ type: 'approval_request.withdrawn', subject: id, companyId: current.companyId, payload: { requestId: id, kind: 'REPROMISE', recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
