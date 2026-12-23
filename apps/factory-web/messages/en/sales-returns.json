@@ -3,8 +3,8 @@
     "cancel": "Cancel the return…",
     "close": "Close…",
     "receive": "Receive goods",
-    "authorise": "Authorise",
-    "reject": "Reject…"
+    "authorise": "Say yes",
+    "reject": "Say no…"
   },
   "cancel": {
     "body": "Before the goods arrive a return can be cancelled. It changes no more after.",
@@ -171,8 +171,8 @@
     "credit": "Credit (net)",
     "creditNoGrain": "The credit is set by a role with the price right.",
     "creditOf": "Credit of line {seq}",
-    "disposition": "Disposition",
-    "dispositionOf": "Disposition of line {seq}",
+    "disposition": "What we do with it",
+    "dispositionOf": "What we do with line {seq}",
     "held": {
       "other": "Not for this line.",
       "place": "The site has no such place.",
@@ -185,7 +185,7 @@
     "outcome": "Where the goods go",
     "outcomeOf": "Where the goods of line {seq} go",
     "pick": "Pick…",
-    "pickFirst": "Pick a disposition on a line first.",
+    "pickFirst": "First say on a line what we do with it.",
     "problem": {
       "creditNumber": "Line {seq}: the credit is not an amount.",
       "creditOver": "Line {seq}: the credit is more than what came back is worth.",
@@ -211,7 +211,8 @@
       "SECOND_QUALITY": "This site has no place for second quality yet."
     },
     "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press.",
-    "whyLook": "Nobody found yet that this protective garment has no fault. Change its grade to “No fault found”, or say why here: your words are kept."
+    "whyLook": "Nobody found yet that this protective garment has no fault. Change its grade to “No fault found”, or say why here: your words are kept.",
+    "none": "Decide"
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -249,8 +250,8 @@
     "shippedWarning": "Sent back with DDT {number}: tell the customer in writing that the protective garment went back unrepaired and unchecked.",
     "workOrder": "Repair work order {number} made: release it in Production.",
     "repairScrapped": "{number}: the garment is scrapped. Tell the customer in writing: after the repair it no longer protects, so it is not returned.",
-    "authorised": "{number} is authorised.",
-    "rejected": "{number} is rejected.",
+    "authorised": "You said yes to {number}.",
+    "rejected": "You said no to {number}.",
     "sheet": "The sheet is ready to print. It is kept nowhere: print it again here when it is needed."
   },
   "effect": {
@@ -315,11 +316,12 @@
     "oneForAll": "{count} pieces, one grade for all of them.",
     "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
     "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more.",
-    "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market."
+    "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market.",
+    "submitNone": "Save the grades"
   },
   "held": {
     "rejectInstead": "Say no with Reject: the customer reads why.",
-    "authoriseFirst": "Authorise or reject the return first.",
+    "authoriseFirst": "Say yes or no to the return first.",
     "cancelRepaired": "Repaired: the garment goes back to the customer (send it back).",
     "cancelWorkOrderFirst": "Cancel repair work order {number} first (Production › Work orders).",
     "checkAfterRepair": "The safety check is made after the repair.",
@@ -409,7 +411,7 @@
     "grade1": "Grade",
     "grade_one": "Grade {count} line",
     "grade_other": "Grade {count} lines",
-    "intro": "Grade what came back, then give each line a disposition: it sets the credit, the stock and any new work in one step.",
+    "intro": "Grade what came back, then say for each line what we do with it: that sets the credit, the stock and any new work in one step.",
     "line": "Line {seq}",
     "makeRepair": "Make repair order",
     "notGraded": "Not graded yet",
@@ -967,13 +969,13 @@
     "toInspect": "Received — to inspect",
     "unknown": "Couldn’t count",
     "waiting": "Waiting for goods",
-    "asked": "Asked by the customer — to authorise",
+    "asked": "Asked by the customer: say yes or no",
     "notEqual": "Amounts differ — to agree"
   },
   "tileHint": {
     "toInspect": "Goods arrived and not yet graded",
     "waiting": "Returns and repairs whose goods have not arrived",
-    "asked": "Asked by a customer and not authorised yet",
+    "asked": "Asked by a customer, and nobody said yes or no yet",
     "notEqual": "Cases whose brand amount and factory amount are not the same"
   },
   "track": {
@@ -1069,15 +1071,15 @@
     "blindPrice": "It changes a price you cannot see: someone who sees prices does it."
   },
   "authorise": {
-    "title": "Authorise return {number}",
+    "title": "Say yes to return {number}",
     "body": "The customer hears it at once, in their portal and by mail: what to send back, where to and until which day. No portal? Then write to them yourself.",
-    "submit": "Authorise"
+    "submit": "Say yes"
   },
   "reject": {
-    "title": "Reject return {number}",
+    "title": "Say no to return {number}",
     "body": "The return closes as rejected. The customer hears it at once and reads your reason. No portal? Then write to them yourself.",
     "reason": "Why (the customer reads it)",
-    "submit": "Reject the return"
+    "submit": "Say no"
   },
   "bar": {
     "due": "Goods due by",
@@ -1153,5 +1155,15 @@
     "noted": "the fitter noted something here",
     "untaken": "What you do not take, the sheet only says: “The fitter noted something here. Ask the office before you cut.”",
     "tooLong": "At most {count} characters: make it shorter."
+  },
+  "photos": {
+    "of": "Photos of {what}",
+    "whole": "Photos of the whole return:",
+    "alt": "Photo {at} of {count}: {what}",
+    "open": "{photo}. Show it large",
+    "number": "Photo {at}",
+    "reading": "The photo is being read…",
+    "notShown": "This photo cannot be shown here. Open it in the list of returns.",
+    "failed": "The photos could not be read."
   }
 }
