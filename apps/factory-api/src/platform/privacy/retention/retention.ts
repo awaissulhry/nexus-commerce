@@ -296,7 +296,7 @@ export async function changeRule(caller: CommandCaller, ruleId: string, body: Ch
   const type = retentionTypeOf(rule.recordType)
   if (!type) throw new InvalidStateError(RULE_HELD_WORDS.UNKNOWN_TYPE)
   const next = { keepMonths: body.keepMonths ?? rule.keepMonths, thenAction: body.thenAction ?? (rule.thenAction as RetentionAction), legalReason: body.legalReason ?? rule.legalReason }
-  refuse(ruleProblems(next, type.actions), 'The rule is not valid.')
+  refuse(ruleProblems({ ...next, recordType: rule.recordType }, type.actions), 'The rule is not valid.')
   // "Shortening needs the Owner (fresh code)"; another action while the rule applies changes what the sweep does to records.
   if (isShortening(rule.keepMonths, next.keepMonths) || (rule.applyOn && next.thenAction !== rule.thenAction)) writes.stepUp()
   await command(caller, { name: 'privacy.retentionChange', idempotencyKey: writes.idempotencyKey, input: { ruleId, ...body }, record: { type: 'RetentionRule', id: ruleId, expectedVersion: body.version } }, async (tools) => {
@@ -346,7 +346,7 @@ export async function setRuleApply(caller: CommandCaller, ruleId: string, body: 
 export async function sweepNow(caller: CommandCaller, ruleId: string) {
   const { context, rule } = await readRule(caller, ruleId)
   assertManage(context, rule)
-  const sweepId = await sweepRule(caller, ruleId, { requestedById: context.actorId })
+  const { sweepId } = await sweepRule(caller, ruleId, { requestedById: context.actorId })
   const answer = await ruleAnswer(caller, ruleId)
   const sweep = await caller.withClient(async (client) => {
     const row = await client.retentionSweep.findUniqueOrThrow({ where: { id: sweepId }, select: SWEEP_SELECT })

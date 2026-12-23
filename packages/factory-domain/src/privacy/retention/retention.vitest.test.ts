@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { confirmNameProblem, eraseReasonProblem, KEPT_WHY, KEPT_WHY_WORDS } from './erasure'
 import { clockOf, dueAtOf, extendedDueOf, personRecordFits, requestActions, requestProblems, type RequestFacts } from './requests'
-import { cutoffOf, isShortening, periodWords, ruleKey, ruleProblems, sweepModeOf } from './retention'
+import { cutoffOf, isShortening, LEAST_KEEP_MONTHS, periodWords, ruleKey, ruleProblems, SUGGESTED_KEEP_MONTHS, sweepModeOf } from './retention'
 
 /** Data protection in depth (B-W2b-405; PLT-202, PLT-203, PLT-204): the pure rules the API and the database share. */
 
@@ -23,6 +23,19 @@ describe('retention rules', () => {
     expect(sweepModeOf({ applyOn: true })).toBe('APPLY')
     expect(isShortening(24, 12)).toBe(true)
     expect(isShortening(12, 24)).toBe(false)
+  })
+
+  it('keeps the proof of an answer for the ten years of the law, whoever asks for less; every other type as its rule says', () => {
+    const rule = (recordType: string, keepMonths: number) => ruleProblems({ recordType, keepMonths, thenAction: 'ANONYMISE', legalReason: 'c.c. art. 2220' }, ['ANONYMISE'])
+    for (const type of ['ApprovalRequest', 'LinkEvidence'] as const) {
+      expect(LEAST_KEEP_MONTHS[type]).toBe(120)
+      expect(SUGGESTED_KEEP_MONTHS[type]).toBeGreaterThanOrEqual(LEAST_KEEP_MONTHS[type])
+      expect(rule(type, 119)).toEqual([{ path: 'keepMonths', message: 'The law keeps such a proof for ten years. Ask your adviser before it is shorter.' }])
+      expect(rule(type, 120)).toEqual([])
+    }
+    expect(rule('Inquiry', 1)).toEqual([])
+    // One word about the months is enough.
+    expect(rule('LinkEvidence', 0)).toHaveLength(1)
   })
 
   it('refuse a period out of range, an action the type does not take and a missing legal reason, in words', () => {
