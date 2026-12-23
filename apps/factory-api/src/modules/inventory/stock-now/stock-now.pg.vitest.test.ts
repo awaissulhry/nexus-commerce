@@ -71,7 +71,7 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Gives and moves, but may not take back later, nor give more than the order needs. */
   helper: office([grantOf(['inventory.stock.view', 'inventory.issue', 'inventory.transfer'])]),
   /** Takes goods in. */
-  receiver: office([grantOf([...WAREHOUSE, 'inventory.receive'] as Permission[])]),
+  receiver: office([grantOf([...WAREHOUSE, 'inventory.receive', 'inventory.reserve'] as Permission[])]),
   counter: office([grantOf(['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'])]),
   quality: office([grantOf(['inventory.stock.view', 'inventory.transfer', 'quality.lots.release'])]),
   /** Kept to a party that is not the order's customer. */
@@ -925,6 +925,84 @@ describe('what a customer gives of a thing we keep without lots', { timeout: 120
     // Whose it is never changes, and a thing of ours has no lot.
     await expect(admin(`UPDATE "Lot" SET "ownerPartyId" = NULL WHERE id = $1`, [lot.id])).rejects.toThrow(/never changed/)
     await expect(admin(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid()::text, 'code', 'T-OURS', 'ownerPartyId', NULL, 'receiptLineId', NULL))).* FROM "Lot" l WHERE l.id = $1`, [lot.id])).rejects.toThrow(/or a customer's own goods, has lots/)
+  })
+})
+
+describe('a few of theirs beside many of ours', { timeout: 120_000 }, () => {
+  it('ours is given while theirs lies elsewhere or is on hold, by the tablet and by the office; a reservation counts theirs for nobody else', async () => {
+    const [mine] = await admin<{ party: string; code: string }>(`SELECT w."partyId" AS party, i.code FROM "WorkOrder" w, "Item" i WHERE w.id = $1 AND i.id = $2`, [A.workOrder, ZIP])
+    const [other] = await admin<{ party: string }>(`SELECT id AS party FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> $2 ORDER BY code LIMIT 1`, [A.tenant, mine!.party])
+    const [B1, A3] = [newId(), newId()]
+    for (const [id, code] of [[B1, 'B9-1'], [A3, 'B9-3']]) await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind) VALUES ($1, $2, $3, $4, $5, 'a made-up shelf', 'BIN')`, [id, A.tenant, A.companyA, A.siteA1, code])
+    await adjust(A3, '100')
+    const come = async (party: string, quantity: string) => {
+      const { receipt } = await ok('receiver', 'POST', '/inventory/receipts/customer', { siteId: A.siteA1, partyId: party, locationId: B1, lines: [{ itemId: ZIP, quantity, uom: 'PCS' }] })
+      return (await admin<{ id: string; code: string }>(`SELECT l.id, l.code FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receipt.id]))[0]!
+    }
+    // Nothing else of theirs is in the house: what the test before left goes home.
+    for (const left of await admin<{ id: string; at: string; q: string }>(`SELECT l.id, m."toLocationId" AS at, sum(m."baseQuantity")::text AS q FROM "Lot" l JOIN "StockMove" m ON m."lotId" = l.id AND m."toLocationId" IS NOT NULL WHERE l."ownerPartyId" = $1 AND l."itemId" = $2 GROUP BY 1, 2`, [mine!.party, ZIP])) {
+      const [{ here }] = (await admin<{ here: string }>(`SELECT (sum(CASE WHEN "toLocationId" = $2 THEN "baseQuantity" ELSE 0 END) - sum(CASE WHEN "fromLocationId" = $2 THEN "baseQuantity" ELSE 0 END))::text AS here FROM "StockMove" WHERE "lotId" = $1`, [left.id, left.at])) as [{ here: string }]
+      if (Number(here) > 0) await ok('receiver', 'POST', '/inventory/receipts/customer/returns', { siteId: A.siteA1, partyId: mine!.party, lines: [{ lotId: left.id, fromLocationId: left.at, quantity: here }] })
+    }
+    const five = await come(mine!.party, '5')
+
+    // The pick list: a stop for theirs with its lot, a stop for ours without one.
+    const stops = async () => {
+      const { stops: all } = await ok('floor', 'GET', `/inventory/pick-lists/work-orders/${A.workOrder}`)
+      return (all as Json[]).filter((stop) => stop.itemId === ZIP).map((stop) => [stop.lotCode, Number(stop.quantity)])
+    }
+    const [first, ...rest] = await stops()
+    expect(first).toEqual([five.code, 5])
+    expect(rest.length).toBeGreaterThan(0)
+    expect(rest.every(([lot]) => lot === null)).toBe(true)
+
+    const lotOf = async (moveId: string) => (await admin<{ lot: string | null; q: string }>(`SELECT "lotId" AS lot, "baseQuantity"::float8::text AS q FROM "StockMove" WHERE id = $1`, [moveId]))[0]!
+    const tablet = async (body: Json) => {
+      const { issue } = await ok('floor', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, body)
+      const what = await lotOf(issue.id)
+      await ok('warehouse', 'POST', `/inventory/picking/moves/${issue.moves[0].id}/reverse`, { note: 'Made-up: put back.' })
+      return what
+    }
+    // The stop of ours sends the thing, its place and how many: ours, although five of theirs lie on another shelf.
+    expect(await tablet({ code: mine!.code, fromLocationId: A3, quantity: '7' })).toEqual({ lot: null, q: '7' })
+    expect(await tablet({ code: mine!.code, fromLocationId: A3, quantity: '3' })).toEqual({ lot: null, q: '3' })
+    // Not said from where: theirs when there is enough of it, else ours.
+    expect(await tablet({ code: mine!.code, quantity: '4' })).toEqual({ lot: five.id, q: '4' })
+    expect(await tablet({ code: mine!.code, quantity: '7' })).toEqual({ lot: null, q: '7' })
+    // The stop of theirs names their lot.
+    expect(await tablet({ code: five.code, fromLocationId: B1, quantity: '5' })).toEqual({ lot: five.id, q: '5' })
+
+    // Their five on hold: they are on no stop, and they stop nobody.
+    const hold = newId()
+    await admin(
+      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "placedById", "createdById", number)
+       SELECT $1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], (SELECT code FROM "ReasonCode" WHERE "tenantId" = $2 AND kind = 'QUALITY_HOLD' ORDER BY code LIMIT 1), 'A made-up hold.', now(), $6, $6, 'HLD-T-' || gen_random_uuid()`,
+      [hold, A.tenant, A.companyA, A.siteA1, five.id, A.actor],
+    )
+    expect((await stops()).every(([lot]) => lot === null)).toBe(true)
+    expect(await tablet({ code: mine!.code, quantity: '4' })).toEqual({ lot: null, q: '4' })
+    const given = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '7' })
+    expect((await lotOf(given.actId)).lot).toBeNull()
+    await back(given.actId)
+    await admin(`UPDATE "QualityHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseNote" = 'Made-up.' WHERE id = $1`, [hold, A.actor])
+
+    // What another customer gives is not free for us: the number of what can be kept is ours alone.
+    const free = async () => Number((await ok('warehouse', 'GET', `/inventory/reservations/availability?siteId=${A.siteA1}&itemId=${ZIP}`)).figures.available)
+    const ours = await free()
+    await come(other!.party, '20')
+    expect(await free()).toBe(ours)
+    const [line] = await admin<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."tenantId" = $1 AND o.id <> $2 AND o.status IN ('CONFIRMED', 'IN_PRODUCTION') AND l."companyId" = $3 AND (l."siteId" IS NULL OR l."siteId" = $4) ORDER BY o.number LIMIT 1`, [A.tenant, order, A.companyA, A.siteA1])
+    const keep = (quantity: string, over: Json = {}) => ({ siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ itemId: ZIP, quantity, ...over }] })
+    await refused('receiver', 'POST', '/inventory/reservations', keep(String(ours + 1)), 409)
+    // Another customer's lot, named: nobody knows it here.
+    await refused('receiver', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ lotId: five.id, quantity: '1' }] }, 400)
+    const kept = await ok('receiver', 'POST', '/inventory/reservations', keep(String(ours)))
+    // All of ours is kept for that order: this one gets none of it, only its own five.
+    await refused('floor', 'POST', `/inventory/picking/work-orders/${A.workOrder}/issue`, { code: mine!.code, fromLocationId: A3, quantity: '7' }, 409)
+    expect(await tablet({ code: mine!.code, quantity: '5' })).toEqual({ lot: five.id, q: '5' })
+    const own = await refused('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: ZIP, orderId: order, quantity: '6' }, 409)
+    expect(Number(own.facts.free)).toBe(5)
+    await ok('receiver', 'POST', '/inventory/reservations/release', { reservations: kept.reservations.map((row: Json) => ({ id: row.id, version: row.version })), reason: 'Made-up.' }, 200)
   })
 })
 

@@ -28,6 +28,24 @@ describe('proposePicks', () => {
     expect(proposal.picks.map((pick) => [pick.hideCode, pick.quantity])).toEqual([['H2', '50.0000']])
   })
 
+  it('what the customer gave goes first, a stop for each lot of theirs; ours is one stop without a lot, and nobody else’s reservation stands on theirs', () => {
+    const ours = { lotId: null, lotCode: null, hideId: null, hideCode: null, locationId: 'A3', locationCode: 'A3', onHand: '100.0000' }
+    const [five, two] = [lotAt('C-OLD', '5.0000', 'B1'), lotAt('C-NEW', '2.0000', 'B2')]
+    const theirs = new Set([five.lotId!, two.lotId!])
+    const proposal = proposePicks({ tracking: 'NONE', toIssue: '100.0000', sources: [ours, five, two], mine: [], others: [], theirs })
+    expect(proposal.picks.map((pick) => [pick.kind, pick.lotCode, pick.quantity, pick.locations.map((place) => place.locationCode)])).toEqual([
+      ['LOT', 'C-OLD', '5.0000', ['B1']],
+      ['LOT', 'C-NEW', '2.0000', ['B2']],
+      ['ANY', null, '93.0000', ['A3']],
+    ])
+    // Another order holds all of ours, of any lot: theirs is still theirs, and ours is short.
+    const held = proposePicks({ tracking: 'NONE', toIssue: '10.0000', sources: [ours, five, two], mine: [], others: [{ id: 'r', lotId: null, hideId: null, open: '100.0000' }], theirs })
+    expect([held.picks.map((pick) => pick.quantity), held.short]).toEqual([['5.0000', '2.0000'], '3.0000'])
+    // With lots of ours too: theirs first, then ours the oldest first.
+    const lots = proposePicks({ tracking: 'LOT', toIssue: '12.0000', sources: [lotAt('OURS', '40.0000', 'C'), five], mine: [], others: [], theirs })
+    expect(lots.picks.map((pick) => [pick.lotCode, pick.quantity])).toEqual([['C-OLD', '5.0000'], ['OURS', '7.0000']])
+  })
+
   it('reserves a lot by quantity per lot, within what the lot and the whole material have free', () => {
     const proposal = proposePicks({
       tracking: 'LOT',
