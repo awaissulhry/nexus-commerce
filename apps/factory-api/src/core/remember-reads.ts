@@ -11,7 +11,8 @@ import type { FactoryClient } from '@nexus/factory-db'
  *
  * What makes it safe: only the model's own reads are remembered, by their whole question; any write, and any raw statement (a lock, a function: what
  * comes after one must be read anew), forgets all of it, when it starts and when it ends; a failed read is not kept; everybody gets a copy of their own.
- * It never reaches another transaction or another request. NOT for a command that decides on what somebody else may change meanwhile without a lock.
+ * It never reaches another transaction or another request; a transaction inside this one (a savepoint) shares its memory, so a write in there is seen out here.
+ * NOT for a command that decides on what somebody else may change meanwhile without a lock: its test names every file that may use this.
  */
 export function rememberReads(client: FactoryClient): FactoryClient {
   return new Proxy(client, {
@@ -28,8 +29,7 @@ export function rememberReads(client: FactoryClient): FactoryClient {
 type Call = (...args: unknown[]) => unknown
 const READS: ReadonlySet<string> = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy'])
 
-function remembering<Client extends object>(tx: Client): Client {
-  const known = new Map<string, Promise<unknown>>()
+function remembering<Client extends object>(tx: Client, known = new Map<string, Promise<unknown>>()): Client {
   const delegates = new Map<string, unknown>()
   /** A write, or what may be one: nothing that was read before says anything about after. */
   const forgetting = (work: () => unknown): Promise<unknown> => {
@@ -67,6 +67,8 @@ function remembering<Client extends object>(tx: Client): Client {
     get(target, name) {
       const own = Reflect.get(target, name, target) as unknown
       if (typeof name !== 'string') return own
+      if (name === '$transaction' && typeof own === 'function')
+        return (work: unknown, options?: unknown) => forgetting(() => (own as Call).call(target, typeof work === 'function' ? (inner: Client) => (work as Call)(remembering(inner, known)) : work, options))
       if (typeof own === 'function') return name.startsWith('$') ? (...args: unknown[]) => forgetting(() => (own as Call).apply(target, args)) : (own as Call).bind(target)
       return own !== null && typeof own === 'object' && typeof (own as { findMany?: unknown }).findMany === 'function' ? delegateOf(name, own) : own
     },
