@@ -16,8 +16,9 @@ import { partnerCallers } from '../../outbox/dispatch'
 import { systemContext } from '../../outbox/system'
 import { partnerFanOut } from '../../portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../portal/notifications/mail'
-import { storeGeneratedFile } from '../../files/files'
+import { deleteFile, requestUpload, setVisibility, storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
+import { renameFile } from '../../files/versions/document'
 import { requestNewVersion } from '../../files/versions/versions'
 import { inTenant } from '../../search/partner/testing/world'
 import { readThread } from '../threads'
@@ -153,6 +154,29 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     const kept = await adminOf(h)<{ files: string[] }>(`SELECT (after->'files') AS files FROM "AuditLog" WHERE action = 'approvalsOut.hold' AND "recordId" = $1`, [id])
     expect(kept).toEqual([{ files: [first.id, second.id] }])
     await buyer.post('/portal/approvals/holds/undo', { holdIds: [yesNow.holdId] })
+    // The same on the question's own page.
+    const alone = await buyer.post(`/portal/approvals/${id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Buyer', version: request.version, files: [first.id] }, { headers: { 'idempotency-key': `yes-${newId()}` } })
+    expect(alone.status, JSON.stringify(alone.body)).toBe(409)
+    expect(alone.body.error.message).toContain('cambiata mentre guardavate')
+    // And at the end of the ten seconds: another file came meanwhile, so the yes is none and the question waits again.
+    const held = await press([first.id, second.id])
+    await fileOf(id)
+    later(HOLD_MS + 1)
+    expect(await byWorker(held.holdId!)).toBe('REFUSED')
+    expect((await statusOf(id)).status).toBe('OPEN')
+    await gone(id)
+  })
+
+  it('the office puts nothing beside a question’s files, and takes, renames or hides none of them; a paper only the office reads comes as any other', async () => {
+    const id = await askDesign('the zip')
+    const shown = await fileOf(id)
+    const files = officeAs(h, world, world.office.owner, everywhere([...OWNER, 'files.upload', 'files.manage', 'files.delete', 'files.read', 'partners.approvals.view']))
+    const paper = (visibility: ('OFFICE' | 'PARTNER')[]) => requestUpload(processFiles(), files, { companyId: world.companyA, recordType: 'ApprovalRequest', recordId: id, kind: 'ATTACHMENT', originalName: 'Made-up mail.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64), visibility, partyId: visibility.includes('PARTNER') ? world.p1 : null })
+    await expect(paper(['OFFICE', 'PARTNER'])).rejects.toThrow('ask again')
+    await expect(deleteFile(processFiles(), files, shown.id, {})).rejects.toThrow('ask again')
+    await expect(setVisibility(files, shown.id, { visibility: ['OFFICE'], version: 1 })).rejects.toThrow('ask again')
+    await expect(renameFile(processFiles(), files, shown.id, { version: 1, name: 'Another name.png' })).rejects.toThrow('ask again')
+    expect(await paper(['OFFICE'])).toBeTruthy()
     await gone(id)
   })
 

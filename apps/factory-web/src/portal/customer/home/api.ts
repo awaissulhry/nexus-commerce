@@ -158,12 +158,14 @@ export interface ApprovalAnswer {
   answer: string | null
   typedName: string
   version: number
+  /** The question's files that are on the screen: the answer is for those, and for no other picture. */
+  files: readonly string[]
 }
 export const APPROVAL_ANSWERS = APPROVAL_DECISIONS
 
 /** The signed answer in the portal (ONE command; the request's task closes with it). */
 export const answerApproval = (api: ApiClient, requestId: string, body: ApprovalAnswer): Promise<ApprovalRead> =>
-  api.post(`/portal/approvals/${encodeURIComponent(requestId)}/answer`, { body: { ...body, markup: null }, schema: approvalSchema, idempotencyKey: newIdempotencyKey() })
+  api.post(`/portal/approvals/${encodeURIComponent(requestId)}/answer`, { body: { ...body, files: [...body.files], markup: null }, schema: approvalSchema, idempotencyKey: newIdempotencyKey() })
 
 /** One of the request's files, read once through the files route (presigned for 60 seconds). */
 export async function approvalFileBytes(api: ApiClient, fileId: string): Promise<Uint8Array> {

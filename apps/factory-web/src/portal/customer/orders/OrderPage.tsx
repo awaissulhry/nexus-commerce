@@ -846,7 +846,7 @@ function OrderContainer({ id }: { id: string }) {
     if (dialog?.kind !== 'reconfirm' || !dialog.page || dialog.busy) return
     const problem = reconfirmProblem(dialog.decision, dialog.comment)
     if (problem) return setDialog({ ...dialog, problem })
-    const body = { decision: dialog.decision!, answer: dialog.comment.trim() || null, typedName: name.trim(), version: dialog.page.request.version }
+    const body = { decision: dialog.decision!, answer: dialog.comment.trim() || null, typedName: name.trim(), version: dialog.page.request.version, files: dialog.page.files.map((file) => file.id) }
     setDialog({ ...dialog, busy: true, problem: null })
     answerApproval(api, dialog.page.request.id, body, keyFor(body))
       .then((page) => {

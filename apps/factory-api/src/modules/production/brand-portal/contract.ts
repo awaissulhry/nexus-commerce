@@ -633,7 +633,8 @@ export const approvalsToReviewContract = defineContract({
 
 export const approveManyContract = defineContract({
   body: input({
-    items: z.array(input({ requestId: id(), version: z.number().int().min(1) })).min(1).max(BULK_APPROVE_MAX),
+    /** `files`: the question's files that were on the screen (left out: not asked). */
+    items: z.array(input({ requestId: id(), version: z.number().int().min(1), files: z.array(id()).max(APPROVAL_LIMITS.files).optional() })).min(1).max(BULK_APPROVE_MAX),
     /** One typed name signs every approval. */
     typedName: z.string().max(APPROVAL_LIMITS.typedName + 50),
   }),

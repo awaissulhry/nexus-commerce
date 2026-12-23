@@ -59,6 +59,22 @@ describe('the shown names in an answer', () => {
     }
   })
 
+  it('a long word is read fast', () => {
+    const { id, own } = fileOf(1)
+    for (const body of ['a'.repeat(20_000), 'a.'.repeat(10_000), '1'.repeat(20_000), 'https://'.repeat(2_500)]) {
+      const from = performance.now()
+      expect(say({ id, originalName: own, body }).body).toBe(body)
+      expect(performance.now() - from).toBeLessThan(50)
+    }
+  })
+
+  it('a long name whose end was cut off for a line of the chat is found beside its file', () => {
+    const id = newId()
+    const own = `${'Seed Brand Beta jacket front '.repeat(5)}.jpg`
+    const args = { fileId: id, fileName: `${own.slice(0, 99).trimEnd()}…`, by: 'FACTORY' }
+    expect(say({ event: { key: 'quiet.fileShared', args } }, new Map([[id, { own, shown: 'Photo 1 of your order 15.jpg' }]])).event.args).toEqual({ ...args, fileName: 'Photo 1 of your order 15.jpg' })
+  })
+
   it('a name without an ending: the file’s own name is said, an ordinary word in a sentence stays; a name of several words is found', () => {
     const [scan, long] = [newId(), newId()]
     const over = new Map([[scan, { own: 'scan', shown: 'Document 1 of your order 15.pdf' }], [long, { own: 'Seed Brand Beta (jacket)', shown: 'Document 2 of your order 15.pdf' }]])

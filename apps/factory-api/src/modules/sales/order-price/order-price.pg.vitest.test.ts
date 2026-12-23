@@ -209,6 +209,11 @@ describe('a sent order without a price', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     expect(await design()).toMatchObject({ step: 'DESIGNER', designer: dina })
     await as(sales, 'POST', `/designer-passes/${pass.id}/undo`, { version: pass.version })
     expect(await design()).toMatchObject({ step: 'CHANGE' })
+    // The yes, and then another picture on the order: the yes was for the picture before.
+    await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED' WHERE id = $1`, [ask!.id])
+    expect(await design()).toMatchObject({ step: 'YES' })
+    await force(`UPDATE "PortalOrderRequest" SET "pictureFileId" = $2, "pictureSetById" = $3, "pictureSetAt" = (SELECT "createdAt" + interval '1 minute' FROM "ApprovalRequest" WHERE id = $4) WHERE id = $1`, [order.id, newId(), dina.id, ask!.id])
+    expect(await design()).toMatchObject({ step: 'BEFORE', approvalId: ask!.id })
   })
 
   it('one press sets it and asks the customer; the money stays with who sees prices; taken back, all is as it was', async () => {

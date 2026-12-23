@@ -12,6 +12,7 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { decideForParty, readOverrideRequest, readRecordRequests, reverseAnswer, type OverrideRequest } from './api'
+import { priceQuestion } from '@nexus/factory-domain/sales/order-price/rules'
 import {
   actOf,
   anywayWarningKey,
@@ -367,6 +368,16 @@ describe('F-PR-16 — Decide for and Reverse on screen', () => {
     const closed = textOf(draw('decide-closed'))
     expect(closed).toContain('Decide for Brand Beta')
     expect(closed).toContain('Do you approve the stitching and the colour of the sample?')
+  })
+
+  it('a question the app wrote itself reads in the reader’s language, whatever language it is kept in: here and in the window', () => {
+    const model = designScreen.cases.find((item) => item.id === 'decide-closed')!.model
+    for (const [kept, reads] of [['it', 'en'], ['en', 'it']] as const) {
+      const html = textOf(renderView(designScreen.view as ComponentType<{ model: unknown }>, { ...model, request: { ...model.request, question: priceQuestion(kept) } }, reads))
+      expect(html).toContain(priceQuestion(reads))
+      expect(html).not.toContain(priceQuestion(kept))
+    }
+    expect(readFileSync(new URL('./CustomerOverride.tsx', import.meta.url), 'utf8')).toContain("t('decide.asked', { question: questionIn(request.question, locale)")
   })
 })
 // ---- end F-PR-16

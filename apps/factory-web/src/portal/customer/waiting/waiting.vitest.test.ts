@@ -141,7 +141,7 @@ describe('the groups and the rows (F-PR-14)', () => {
 describe('the answer: Undo for 10 seconds, then we are told', () => {
   it('nothing goes before 10 seconds; the row’s words say it; a refusal is neutral', () => {
     expect(UNDO_MS).toBe(10_000)
-    expect(pendingOf({ requestId: 'r', decision: 'APPROVED', answer: null, typedName: 'Berta Becker', version: 1 }, NOW).sendAt).toBe(NOW + 10_000)
+    expect(pendingOf({ requestId: 'r', decision: 'APPROVED', answer: null, typedName: 'Berta Becker', version: 1, files: [] }, NOW).sendAt).toBe(NOW + 10_000)
     expect(doneWordsOf({ phase: 'pending', decision: 'REFUSED' })).toBe('done.pending.REFUSED')
     expect(doneWordsOf({ phase: 'sent', decision: 'APPROVED' })).toBe('done.sent.APPROVED')
     // PW-P05: a request that is not the party's answers as one that no longer waits — never that another customer exists.

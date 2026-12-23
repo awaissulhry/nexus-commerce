@@ -3,6 +3,7 @@ import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type Ap
 import { APPROVAL_MAIL_TEMPLATES, receiptMail } from '@nexus/factory-domain/approvals-out/mail'
 import { decidedForPartyPageWords, decidedWords } from '@nexus/factory-domain/approvals-out/rules'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
+import { shownNamesIn } from '../files/shown-names'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import type { Clock } from '../../core/time'
 import { ensureThread, writeMessage } from '../threads/threads'
@@ -77,11 +78,13 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   const where = record?.thread ?? { type: RECORD, id: requestId }
   const { thread } = await ensureThread(tools, where, null)
   const status = row.status as ApprovalStatus
-  const file = row.markupFileId ? await tx.storedFile.findUnique({ where: { id: row.markupFileId }, select: { originalName: true } }) : null
+  const marked = row.markupFileId ? await tx.storedFile.findUnique({ where: { id: row.markupFileId }, select: { originalName: true } }) : null
   // B-PR-30a: decided by us for the party — the party's language, our words, never who of us.
   const forParty = row.decidedForPartyReason
   const locale = answeredIn ?? localeOf(forParty !== null ? await partyLocaleOf(tx, row) : await answererLocale(tx, row))
   const shared = thread.partyId === row.partyId
+  // What the party reads names the picture as its page does, never by the name it was uploaded with; a note of the office keeps that one.
+  const file = marked && shared ? { originalName: (await shownNamesIn(tx, [row.markupFileId!], { partyId: row.partyId, locale })).get(row.markupFileId!)?.shown ?? marked.originalName } : marked
   // ---- fix-pr-10 (B-TH-303: the portal never shows the office's series): what the party reads — the receipt mail, and the answer
   // on a thread it shares — names its own references ("#12 · revision 2"; a concession without our NCR number), as its approval
   // page (page.ts) does; only this request's party's rows are read. An internal note keeps the office's label.

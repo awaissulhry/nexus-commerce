@@ -836,9 +836,11 @@ export interface ReconfirmBody {
   readonly answer: string | null
   readonly typedName: string
   readonly version: number
+  /** The question's files that are on the screen: the answer is for those, and for no other picture. */
+  readonly files: readonly string[]
 }
 export const answerApproval = (api: ApiClient, requestId: string, body: ReconfirmBody, idempotencyKey: string = newIdempotencyKey()): Promise<ApprovalPage> =>
-  api.post(`/portal/approvals/${encodeURIComponent(requestId)}/answer`, { body: { ...body, markup: null }, schema: approvalPageSchema, idempotencyKey })
+  api.post(`/portal/approvals/${encodeURIComponent(requestId)}/answer`, { body: { ...body, files: [...body.files], markup: null }, schema: approvalPageSchema, idempotencyKey })
 
 // ── the order's documents (B-W2b-178; portal.customerDocuments.view) ───────────────────────────────────────────────────
 export const documentSchema = z.object({

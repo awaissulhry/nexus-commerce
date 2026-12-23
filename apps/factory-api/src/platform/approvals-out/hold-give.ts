@@ -2,6 +2,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { holdLostOf, holdWaitMs } from '@nexus/factory-domain/approvals-out/hold'
+import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { events } from '@nexus/factory-domain/approvals-out/events'
 import { isDomainError } from '@nexus/factory-domain/core/errors'
@@ -36,6 +37,13 @@ export interface GiveCallers {
   readonly asPartner: (who: { readonly actorId: string; readonly partyId: string }) => CommandCaller
 }
 
+/** The question's files that were on the screen at the press, as the press's own audit row keeps them: the end of the wait asks for the same ones. */
+async function filesLookedAt(client: FactoryClient, holdId: string, requestId: string): Promise<string[] | undefined> {
+  const pressed = await client.auditLog.findFirst({ where: { action: 'approvalsOut.hold', recordType: RECORD, recordId: requestId, after: { path: ['holdId'], equals: holdId } }, select: { after: true } })
+  const files = (pressed?.after as { files?: unknown } | null | undefined)?.files
+  return Array.isArray(files) ? files.filter((id): id is string => typeof id === 'string') : undefined
+}
+
 export async function giveHeld(callers: GiveCallers, holdId: string, clock: Clock = serverClock): Promise<HoldEnd> {
   const { system } = callers
   const hold = await system.withClient((client) => client.approvalAnswerHold.findUnique({ where: { id: holdId } }))
@@ -44,13 +52,14 @@ export async function giveHeld(callers: GiveCallers, holdId: string, clock: Cloc
   const person = (await system.withClient((client) => partyReaders(client, hold.tenantId, partyId, hold.companyId, clock.now()))).find((reader) => reader.personId === heldById) ?? null
   const may = person !== null && can(person.actor, PORTAL_APPROVE, { companyId: hold.companyId, partyId })
   const caller = callers.asPartner({ actorId: heldById, partyId })
+  const files = await system.withClient((client) => filesLookedAt(client, holdId, requestId))
   try {
     if (may)
       await giveWaited(
       { caller, system, clock, seesPrices: heldGrains(person.actor).has('price'), ipHash: hold.ipHash, userAgent: hold.userAgent, link: null },
       { tenantId: hold.tenantId, partyId, userId: heldById },
       requestId,
-      { decision: hold.decision as ApprovalDecision, answer: hold.answer, typedName: hold.signedAs, version: hold.requestVersion },
+      { decision: hold.decision as ApprovalDecision, answer: hold.answer, typedName: hold.signedAs, version: hold.requestVersion, files },
       `held-answer:${holdId}`,
       { holdId, pressedAt: hold.createdAt },
       async (tools) => {

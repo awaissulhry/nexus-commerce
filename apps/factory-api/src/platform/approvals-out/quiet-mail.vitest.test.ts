@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { priceQuestion } from '@nexus/factory-domain/sales/order-price/rules'
 import type { CommandCaller } from '../../core/command'
 import { mailQuietAsk, quietAskMailHandler } from './quiet-mail'
 
@@ -6,7 +7,7 @@ import { mailQuietAsk, quietAskMailHandler } from './quiet-mail'
  * The small PR after session 2's PR 3 ("the customer's yes after a price"): the mail of a quiet ask leaves ten minutes later, with a
  * link made then, once; nothing for an ask a newer one took the place of, and nothing to an address the notice mail goes to.
  */
-const { links, queued, sent, noticed, state } = vi.hoisted(() => ({ links: [] as Record<string, unknown>[], queued: [] as Record<string, unknown>[], sent: [] as string[], noticed: new Set<string>(), state: { request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false } }))
+const { links, queued, sent, noticed, state } = vi.hoisted(() => ({ links: [] as Record<string, unknown>[], queued: [] as Record<string, unknown>[], sent: [] as string[], noticed: new Set<string>(), state: { question: 'Accettate la revisione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false } }))
 
 vi.mock('./records', () => ({ adapterOf: () => ({ read: async () => ({ companyId: C, label: { it: 'SO-2026-0007 · revisione 3', en: 'SO-2026-0007 · revision 3' } }) }) }))
 vi.mock('./office', () => ({ makeLinkInCommand: async (_tools: unknown, link: Record<string, unknown>) => void links.push(link) }))
@@ -29,7 +30,7 @@ const T = '00000000-0000-4000-8000-00000000000d'
 const P = '00000000-0000-4000-8000-00000000000e'
 const R = '00000000-0000-4000-8000-00000000000f'
 const client = {
-  approvalRequest: { findUnique: async () => ({ status: state.request, kind: 'REVISED_ORDER', companyId: C, partyId: P, contactId: 'contact-1', recordType: 'SalesOrderAmendment', recordId: 'a3', question: 'Accettate la revisione 3 di SO-2026-0007?', dueAt: new Date('2026-12-24T10:00:00Z'), createdById: 'user-1' }) },
+  approvalRequest: { findUnique: async () => ({ status: state.request, kind: 'REVISED_ORDER', companyId: C, partyId: P, contactId: 'contact-1', recordType: 'SalesOrderAmendment', recordId: 'a3', question: state.question, dueAt: new Date('2026-12-24T10:00:00Z'), createdById: 'user-1' }) },
   partyContact: { findFirst: async () => ({ email: 'Ordini@Cliente.example', language: 'it' }) },
   party: { findUnique: async () => ({ language: 'it' }) },
   company: { findUnique: async () => ({ legalName: 'Pelletteria Srl', tradeName: null }) },
@@ -42,7 +43,7 @@ describe('the mail of a quiet ask', () => {
   beforeEach(() => {
     links.length = queued.length = sent.length = 0
     noticed.clear()
-    Object.assign(state, { request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false })
+    Object.assign(state, { question: 'Accettate la revisione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false })
   })
 
   it('still the one that waits: a link made now, to the contact asked, in its words and as the person who asked', async () => {
@@ -53,6 +54,13 @@ describe('the mail of a quiet ask', () => {
     expect(sent[0]).toContain('https://factory.example/l#token=fresh')
     expect(sent[0]).toContain('#12')
     expect(sent[0]).not.toContain('SO-2026-0007')
+  })
+
+  it('a question the app wrote itself is in the contact’s language, whatever language it is kept in', async () => {
+    state.question = priceQuestion('en')
+    expect(await mail(true)).toBe(true)
+    expect(sent[0]).toContain(priceQuestion('it'))
+    expect(sent[0]).not.toContain(priceQuestion('en'))
   })
 
   it('an ask that was not quiet, or one closed meanwhile (before the job, or while it starts), mails nobody', async () => {
