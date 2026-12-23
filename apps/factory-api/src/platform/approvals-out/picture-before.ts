@@ -1,11 +1,14 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
-import { lineDesigns } from '../../modules/sales/configurator/line-designs'
+import { designOf, orderLinesArtwork } from '../../modules/sales/configurator/line-designs'
 
 /**
  * A question about a design is about copies of what the order showed that day: its picture and the design of each line. The order can get another one
  * while the question is open: then nobody says yes to it any more. Or after the yes: then that was for the picture before. Both times the office asks again. What counts is what is IN the
  * file: a new name on the same picture is no new picture, and the same picture chosen again is not either.
+ *
+ * An OPEN question is held only when something it SHOWED is not shown any more. A design that only came in addition (the fifth of five suits) leaves it
+ * open: it needs a question of its own, and after the yes the office reads that.
  */
 
 type Client = FactoryClient | CommandTx
@@ -16,12 +19,14 @@ export interface AskedRow {
   readonly recordType: string
   readonly recordId: string
   readonly createdAt: Date
+  readonly status: string
 }
 
-/** One file an order shows now, and since when. */
+/** One file an order shows now, and since when; a line's: its other drawings too (null: the order's picture, of which the one before is not kept). */
 interface Shown {
   readonly fileId: string
   readonly since: Date | null
+  readonly others: readonly string[] | null
 }
 
 /** What an order shows, and the records whose files are that order's own (itself and its lines). */
@@ -41,11 +46,12 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
   if (designs.length === 0) return out
   const shown = await shownNow(client, designs)
   const named = [...new Set([...shown.values()].flatMap((one) => one.shown.map((file) => file.fileId)))]
+  const others = [...new Set([...shown.values()].flatMap((one) => one.shown.flatMap((file) => file.others ?? [])))].filter((id) => !named.includes(id))
   if (named.length === 0) return out
   const copies = await client.storedFile.findMany({ where: { recordType: 'ApprovalRequest', recordId: { in: designs.map((ask) => ask.id) } }, select: { id: true, recordId: true, sha256: true, sourceFileId: true } })
   // Every version of what is shown: the newest counts, and the same content under an older version is no news.
-  const first = await client.storedFile.findMany({ where: { id: { in: named } }, select: FILE })
-  const roots = [...new Set(first.map(rootOf))]
+  const first = await client.storedFile.findMany({ where: { id: { in: [...named, ...others] } }, select: FILE })
+  const roots = [...new Set(first.filter((file) => named.includes(file.id)).map(rootOf))]
   const versions = await client.storedFile.findMany({ where: { OR: [{ id: { in: roots } }, { seriesId: { in: roots } }] }, select: FILE, orderBy: { createdAt: 'asc' } })
   const copied = [...new Set(versions.flatMap((version) => (version.sourceFileId ? [version.sourceFileId] : [])))]
   const sources = copied.length > 0 ? await client.storedFile.findMany({ where: { id: { in: copied } }, select: { id: true, recordType: true, recordId: true, createdAt: true } }) : []
@@ -53,12 +59,14 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
   for (const ask of designs) {
     const asked = copies.filter((copy) => copy.recordId === ask.id)
     const { shown: files, own } = shown.get(ask.id) ?? NOTHING
+    const isCopyOf = (copy: (typeof asked)[number], file: { readonly id: string; readonly sha256: string | null }): boolean => copy.sha256 === file.sha256 || copy.id === file.id || copy.sourceFileId === file.id
+    const seriesOf = (file: (typeof first)[number]) => versions.filter((version) => rootOf(version) === rootOf(file))
+    const nowOf = (file: (typeof first)[number]) => (file.supersededAt === null ? file : (seriesOf(file).find((version) => version.supersededAt === null && version.status === 'AVAILABLE') ?? file))
     const isNew = ({ fileId, since }: Shown): boolean => {
       const file = first.find((one) => one.id === fileId)
       if (!file) return (since?.getTime() ?? 0) > ask.createdAt.getTime()
-      const series = versions.filter((version) => rootOf(version) === rootOf(file))
-      const now = file.supersededAt === null ? file : (series.find((version) => version.supersededAt === null && version.status === 'AVAILABLE') ?? file)
-      if (asked.some((copy) => copy.sha256 === now.sha256 || copy.id === now.id || copy.sourceFileId === now.id)) return false
+      const [series, now] = [seriesOf(file), nowOf(file)]
+      if (asked.some((copy) => isCopyOf(copy, now))) return false
       const same = series.find((version) => version.sha256 === now.sha256) ?? now
       // One drawing for several lines: the copy on the second line is as old as the one it was made of, on this same order. A copy of a file from
       // somewhere else (another order's) is new here.
@@ -66,7 +74,15 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
       const cameAt = source && source.createdAt < same.createdAt ? source.createdAt : same.createdAt
       return Math.max(cameAt.getTime(), since?.getTime() ?? 0) > ask.createdAt.getTime()
     }
-    if (files.some(isNew)) out.add(ask.id)
+    // What the question showed and the order does not show any more: another picture of the order, or another drawing on the same line.
+    const tookAPlace = ({ fileId, others }: Shown): boolean => {
+      const own = first.find((one) => one.id === fileId)
+      const before = [...first.filter((one) => others?.includes(one.id)), ...(own ? seriesOf(own) : [])]
+      if (asked.some((copy) => before.some((file) => isCopyOf(copy, file)))) return true
+      return others === null && asked.some((copy) => !files.some((one) => first.some((file) => file.id === one.fileId && isCopyOf(copy, nowOf(file)))))
+    }
+    const news = files.filter(isNew)
+    if (ask.status === 'OPEN' ? news.some(tookAPlace) : news.length > 0) out.add(ask.id)
   }
   return out
 }
@@ -83,9 +99,13 @@ async function shownNow(client: Client, asks: readonly AskedRow[]): Promise<Map<
   const orderIds = [...new Set([...idsOf('SalesOrder'), ...drafts.flatMap((draft) => (draft.salesOrderId ? [draft.salesOrderId] : [])), ...asked.map((line) => line.orderId)])]
   const orders = orderIds.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: picture }) : []
   const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true, quoteLineId: true, takenOut: true } }) : []
-  const designs = await lineDesigns(client, lines.filter((line) => !line.takenOut))
-  const designOfLine = (lineId: string): Shown[] => (designs.has(lineId) ? [{ fileId: designs.get(lineId)!.fileId, since: null }] : [])
-  const pictureOf = (row: { readonly pictureFileId: string | null; readonly pictureSetAt: Date | null } | undefined): Shown[] => (row?.pictureFileId ? [{ fileId: row.pictureFileId, since: row.pictureSetAt }] : [])
+  const drawings = await orderLinesArtwork(client, lines.filter((line) => !line.takenOut))
+  const designOfLine = (lineId: string): Shown[] => {
+    const all = drawings.get(lineId) ?? []
+    const design = designOf(all)
+    return design ? [{ fileId: design.fileId, since: null, others: all.filter((file) => file !== design).map((file) => file.fileId) }] : []
+  }
+  const pictureOf = (row: { readonly pictureFileId: string | null; readonly pictureSetAt: Date | null } | undefined): Shown[] => (row?.pictureFileId ? [{ fileId: row.pictureFileId, since: row.pictureSetAt, others: null }] : [])
   const linesOf = (orderId: string) => lines.filter((line) => line.orderId === orderId)
   const ownOf = (orderId: string) => new Set([`SalesOrder:${orderId}`, ...linesOf(orderId).map((line) => `SalesOrderLine:${line.id}`)])
   const ofOrder = (orderId: string): Shows => ({ shown: [...pictureOf(orders.find((order) => order.id === orderId)), ...linesOf(orderId).flatMap((line) => designOfLine(line.id))], own: ownOf(orderId) })
@@ -100,11 +120,20 @@ async function shownNow(client: Client, asks: readonly AskedRow[]): Promise<Map<
 }
 
 /** Of these questions, still open: the ones that take no answer any more, for what they show is not what the order shows. They wait for the office's "Ask again". */
-export async function openAboutBefore(client: Client, asks: readonly (AskedRow & { readonly status: string })[]): Promise<Set<string>> {
+export async function openAboutBefore(client: Client, asks: readonly AskedRow[]): Promise<Set<string>> {
   return askedAboutBefore(client, asks.filter((ask) => ask.status === 'OPEN'))
 }
 
+/** Of these tasks of a customer: the ones that ask for a yes to such a question. Nobody can do them now: no badge, and no mail reminds of them. */
+export async function tasksAboutBefore(client: Client, tasks: readonly { readonly id: string; readonly recordType: string; readonly recordId: string }[]): Promise<Set<string>> {
+  const asking = tasks.filter((task) => task.recordType === 'ApprovalRequest')
+  if (asking.length === 0) return new Set()
+  const asks = await client.approvalRequest.findMany({ where: { id: { in: asking.map((task) => task.recordId) }, status: 'OPEN', kind: { in: ['ARTWORK', 'PROOF'] } }, select: { id: true, kind: true, status: true, recordType: true, recordId: true, createdAt: true } })
+  const before = await openAboutBefore(client, asks)
+  return new Set(asking.filter((task) => before.has(task.recordId)).map((task) => task.id))
+}
+
 /** Of these questions, answered yes: the ones whose yes was for the picture before. */
-export async function yesesForBefore(client: Client, asks: readonly (AskedRow & { readonly status: string })[]): Promise<Set<string>> {
+export async function yesesForBefore(client: Client, asks: readonly AskedRow[]): Promise<Set<string>> {
   return askedAboutBefore(client, asks.filter((ask) => ask.status === 'APPROVED' || ask.status === 'APPROVED_WITH_CHANGES'))
 }

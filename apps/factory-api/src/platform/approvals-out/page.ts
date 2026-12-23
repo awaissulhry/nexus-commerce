@@ -14,12 +14,18 @@ import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label
  * Why the record itself takes no answer now: it moved on (its adapter's rule), or its design is another one since the question. ONE rule for the page, the
  * list, the chat, the link and the answer. Read as the tenant's system.
  */
-export async function recordHeldOf(client: Parameters<typeof openAboutBefore>[0], row: PartnerRow, locale: ApprovalLocale): Promise<{ readonly words: string | null; readonly changed: boolean }> {
+export async function recordHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0], locale: ApprovalLocale): Promise<{ readonly words: string | null; readonly changed: boolean }> {
   const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
   const words = adapter?.answerHeld ? await adapter.answerHeld(client, refOf(row), locale) : null
   if (words !== null) return { words, changed: false }
   const changed = (await openAboutBefore(client, [row])).size > 0
   return { words: changed ? DESIGN_CHANGED_WORDS[locale] : null, changed }
+}
+
+/** The same for the office's own door ("the customer said yes"): what the office does about it. */
+export async function officeHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0]): Promise<string | null> {
+  const { words, changed } = await recordHeldOf(client, row, 'en')
+  return changed ? 'The design was changed since this question. Ask the customer again.' : words
 }
 
 /**

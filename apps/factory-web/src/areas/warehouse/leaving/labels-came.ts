@@ -30,7 +30,8 @@ export async function cameOf(ids: readonly string[], read: Prints, wait: Wait): 
   const mine = async () => {
     const prints = (await read()).filter((print) => ids.includes(print.parcelId))
     seen = prints.length > 0 ? 'there' : 'gone'
-    return ids.map((id) => prints.find((print) => print.parcelId === id) ?? { parcelId: id, state: 'PRINTED' as const })
+    // All gone: a new printer may still say its first "printed" in this time.
+    return ids.map((id) => prints.find((print) => print.parcelId === id) ?? { parcelId: id, state: prints.length > 0 ? ('PRINTED' as const) : ('WAITS' as const) })
   }
   const said = await printerSays(ids, mine, wait)
   if (said === 'STOPPED') return 'STOPPED'

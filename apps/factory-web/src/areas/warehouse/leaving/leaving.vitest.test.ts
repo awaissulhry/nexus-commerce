@@ -191,7 +191,7 @@ describe('a label sent to the printer', () => {
     expect(await printerSays(boxes, read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => false })).toBe('PRINTED')
     expect(clock).toBeGreaterThan(2 * COMES_WITHIN_MS)
   })
-  it('ONE reading for the message and for the door’s window: a printer that never says anything is said at once, never as "did not come out"', async () => {
+  it('ONE reading for the message and for the door’s window: a printer that never says anything is said when the time is over, never as "did not come out"', async () => {
     const came = (answers: Parameters<typeof at>[0], stopsAt = Infinity) => {
       let clock = 0
       let reads = 0
@@ -202,7 +202,10 @@ describe('a label sent to the printer', () => {
       }
       return cameOf(['one', 'two'], read, { sleep: async () => void (clock += 1_500), now: () => clock, stopped: () => clock >= stopsAt }).then((said) => [said, clock])
     }
-    expect(await came([[{ parcelId: 'one', state: 'WAITS' }, { parcelId: 'two', state: 'WAITS' }], []])).toEqual(['SILENT', 3_000])
+    expect(await came([[{ parcelId: 'one', state: 'WAITS' }, { parcelId: 'two', state: 'WAITS' }], []])).toEqual(['SILENT', expect.any(Number)])
+    expect(Number((await came([[]]))[1])).toBeGreaterThanOrEqual(COMES_WITHIN_MS)
+    // A new printer says its first "printed" in that time.
+    expect((await came([waits, [], [], both]))[0]).toBe('CAME')
     // One of the two is at such a printer: the other one alone counts.
     expect([(await came([waits, [{ parcelId: 'one', state: 'PRINTED' }]]))[0], (await came([waits]))[0]]).toEqual(['CAME', 'LATE'])
     expect([(await came(['lost']))[0], (await came([waits, both], 3_000))[0]]).toEqual(['UNREAD', 'STOPPED'])
