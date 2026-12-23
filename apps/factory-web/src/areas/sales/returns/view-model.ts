@@ -305,6 +305,8 @@ export type RepairDialog =
   | { readonly kind: 'sheet'; readonly words: string; readonly language: 'it' | 'en' }
   // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
   | { readonly kind: 'scrap'; readonly reason: string }
+  /** It did not leave after all: why. */
+  | { readonly kind: 'takeBack'; readonly reason: string }
 
 export interface PhotoView {
   readonly id: string
@@ -340,6 +342,8 @@ export interface RepairModel {
 }
 
 export interface RepairActions extends EstimateActions {
+  /** The next act is somebody else's: ask them. */
+  readonly onAsk?: (act: 'REPAIR_PRICE' | 'REPAIR_SEND') => void
   onReload?: () => void
   onDismissReceipt?: () => void
   onEdit?: () => void

@@ -1,4 +1,6 @@
-import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf } from '@nexus/factory-domain/sales/returns/rules'
+import { OUTCOMES_BY_DISPOSITION, STOCK_OUTCOMES, asksCause, followUpOf, notLooked } from '@nexus/factory-domain/sales/returns/rules'
+import { repairTurnOf, type RepairTurn } from '@nexus/factory-domain/sales/repairs/turn'
+import type { EstimateStatus } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { problemKey, type Tone } from '../../quality/_shared/model'
 // F-CP-160: the money wall's hold of a return's credit decision (the API's B-CP-026).
@@ -261,6 +263,7 @@ export function repairHeld(action: RepairAction, repair: Pick<Repair, 'stage' | 
   const final = stage === 'SHIPPED' || stage === 'CANCELLED'
   const wo = repair.workOrder && repair.workOrder.status !== 'CANCELLED' ? repair.workOrder : null
   const stageWords = { key: 'held.repairStage', params: { stage: `stage.${stage}` } }
+  if (action === 'takeBack') return { key: 'held.onlySent' }
   if (final && action !== 'receive') return { key: `held.repairFinal.${stage}` }
   switch (action) {
     case 'edit':
@@ -325,6 +328,7 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
     reopenRepair: ['repairsManage'],
     safetyCheck: ['repairsCheck'],
     ship: ['repairsShip'],
+    takeBack: ['repairsShip'],
     cancel: ['repairsManage'],
     scrap: ['repairsManage'],
   }
@@ -339,7 +343,7 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
  * goes back as it came), then the goods still expected, which may never come, and only then the end of it.
  */
 export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair' | 'returnNote' | 'close'
-export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings'>): ReturnStep | null {
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings' | 'stillRuns'>): ReturnStep | null {
   const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
   const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
   if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
@@ -347,34 +351,46 @@ export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarning
   if (leaves('REPAIR_WITHOUT_ORDER')) return 'makeRepair'
   if (leaves('BACK_WITHOUT_DDT')) return 'returnNote'
   if (may('receive')) return 'receive'
-  return may('close') ? 'close' : null
+  // A repair, a credit note or a replacement still runs: nothing to press here now ("Close…" is in the menu).
+  return may('close') && rma.stillRuns.length === 0 ? 'close' : null
 }
 /** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */
 export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
 
+/** The button of each turn (factory-domain sales/repairs/turn, which the rows of Today ask too). */
+const TURN_ACT: Readonly<Record<RepairTurn, RepairAction>> = { ESTIMATE: 'estimate', DECLINED: 'ship', MAKE_ORDER: 'makeWorkOrder', RELEASE: 'startRepair', START: 'startRepair', FINISH: 'finishRepair', CHECK: 'safetyCheck', FAILED: 'reopenRepair', SEND: 'ship' }
+/** Nobody of ours acts now: the button says what the page waits for, and why it is held. */
+const WAITING_ACT: Partial<Record<RepairStage, RepairAction>> = { AWAITING_GOODS: 'receive', RECEIVED: 'approve', ESTIMATED: 'approve', APPROVED: 'startRepair', IN_REPAIR: 'finishRepair' }
+
+const turnOf = (repair: TurnRepair, estimate: EstimateStatus | null): RepairTurn | null =>
+  repairTurnOf({
+    stage: repair.stage,
+    workOrder: repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED' ? repair.workOrder : null,
+    safety: repair.safety.required ? repair.safety.state : 'NOT_REQUIRED',
+    agreed: !!repair.source.returnLine || !!repair.fitting,
+    estimate,
+    rework: repair.reworkWaits,
+  })
+type TurnRepair = Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting' | 'reworkWaits'>
+
 /**
- * The repair's next step, the one main button of its page. "We repair it" was said on a return, or a fitting asked for it: nobody waits for an estimate unless one is begun. A
- * protective garment is checked before it is sent, and repaired again when it failed. Null: nothing is left to do.
+ * The repair's next step, the one main button of its page; `estimate`: how its newest estimate stands, null: none (or not read). Null: nothing is
+ * left to do.
  */
-export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting'>, estimated = false): RepairAction | null {
-  const ordered = repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED'
-  switch (repair.stage) {
-    case 'AWAITING_GOODS':
-      return 'receive'
-    case 'RECEIVED':
-      return ordered ? 'startRepair' : (repair.source.returnLine || repair.fitting) && !estimated ? 'makeWorkOrder' : 'estimate'
-    case 'ESTIMATED':
-      return 'approve'
-    case 'APPROVED':
-      return ordered ? 'startRepair' : 'makeWorkOrder'
-    case 'IN_REPAIR':
-      return 'finishRepair'
-    case 'REPAIRED':
-      return !repair.safety.required || repair.safety.state === 'PASSED' ? 'ship' : repair.safety.state === 'FAILED' ? 'reopenRepair' : 'safetyCheck'
-    default:
-      return null
-  }
+export function nextRepairAct(repair: TurnRepair, estimate: EstimateStatus | null = null): RepairAction | null {
+  const turn = turnOf(repair, estimate)
+  return turn ? TURN_ACT[turn] : (WAITING_ACT[repair.stage] ?? null)
 }
+
+/** The next act takes a right the reader has not, and nobody is called to it yet: the button asks who has it (their Today gets a task). */
+export function askInstead(repair: TurnRepair, estimate: EstimateStatus | null, can: Pick<ReturnsCan, 'repairsManage' | 'repairsShip' | 'price'>): 'REPAIR_PRICE' | 'REPAIR_SEND' | null {
+  if (!can.repairsManage) return null
+  const turn = turnOf(repair, estimate)
+  return turn === 'ESTIMATE' && !can.price ? 'REPAIR_PRICE' : turn === 'DECLINED' && !can.repairsShip ? 'REPAIR_SEND' : null
+}
+
+/** The draft work order the repair waits for: its own page releases it. */
+export const draftOrderOf = (repair: TurnRepair, estimate: EstimateStatus | null): string | null => (turnOf(repair, estimate) === 'RELEASE' ? (repair.workOrder?.id ?? null) : null)
 
 /** The hand move each work action makes, and the note it needs (a key) or null. */
 export const MOVE_OF: Readonly<Record<'estimate' | 'approve' | 'startRepair' | 'finishRepair' | 'reopenRepair', HandMove>> = {

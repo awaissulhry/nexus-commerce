@@ -9,6 +9,7 @@ import {
   GOODS_OUTCOMES,
   PARCEL_CONDITIONS,
   CLOSE_WARNING_CODES,
+  RETURN_RUNS,
   RETURN_ACTIONS,
   RETURN_CAUSES,
   RETURN_DISPOSITIONS,
@@ -181,6 +182,7 @@ export const returnView = output({
   actions: z.array(output({ action: z.enum(RETURN_ACTIONS), allowed: z.boolean(), held: z.string().nullable() })),
   /** B-W2b-16: what a close would leave behind (never a refusal): the close dialog says it before the click. */
   closeWarnings: z.array(output({ code: z.enum(CLOSE_WARNING_CODES), path: z.string(), lineIds: z.array(id()), seqs: z.array(z.number().int()), message: z.string() })),
+  stillRuns: z.array(z.enum(RETURN_RUNS)),
   policy: policyView.extend({ freightPaidByNow: z.enum(['CUSTOMER', 'COMPANY', 'DIFFERS']).nullable() }),
   stockOutcomes: z.array(outcome),
   version: z.number().int(),

@@ -211,7 +211,8 @@
     },
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
     "none": "Decidi",
-    "quarantineNext": "La Qualità lo vede in Oggi e dice che cosa segue: è buono e torna al suo scaffale con un motivo, oppure si scarta. Fino ad allora nessuno può venderlo."
+    "quarantineNext": "La Qualità lo vede in Oggi e dice che cosa segue: è buono e torna al suo scaffale con un motivo, oppure si scarta. Fino ad allora nessuno può venderlo.",
+    "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -251,7 +252,8 @@
     "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito.",
     "authorised": "Hai detto di sì a {number}.",
     "rejected": "Hai detto di no a {number}.",
-    "sheet": "La scheda è pronta per la stampa. Non si conserva: stampala di nuovo qui quando serve."
+    "sheet": "La scheda è pronta per la stampa. Non si conserva: stampala di nuovo qui quando serve.",
+    "shippedTold": "Rispedito con DDT {number}. {customer} lo sa tra {seconds} secondi."
   },
   "effect": {
     "credit": "Un accredito",
@@ -403,7 +405,8 @@
     "workOrderOnHold": "L’ordine di lavoro {number} è sospeso: prima togli la sospensione.",
     "scrapOnlyFailed": "Si rottama solo un DPI riparato il cui controllo di sicurezza non è passato.",
     "scrapPassed": "Il controllo di sicurezza dopo la riparazione è passato: torna al cliente.",
-    "scrapNotChecked": "Prima controllalo: si rottama solo se il controllo di sicurezza dopo la riparazione non passa."
+    "scrapNotChecked": "Prima controllalo: si rottama solo se il controllo di sicurezza dopo la riparazione non passa.",
+    "onlySent": "Si riprende solo un capo già rispedito."
   },
   "inspect": {
     "allGraded": "Ogni riga ricevuta è valutata.",
@@ -746,7 +749,8 @@
       "safetyCheck": "Controllo di sicurezza",
       "ship": "Rispedisci",
       "startRepair": "In riparazione",
-      "scrap": "Rottama il capo…"
+      "scrap": "Rottama il capo…",
+      "releaseOrder": "Rilascia l’ordine di lavoro…"
     },
     "cancel": "Annulla la riparazione…",
     "cancelled": "Questa riparazione è annullata.",
@@ -884,9 +888,9 @@
     "title": "Rispedisci {number}",
     "unrepairedPpe": "Un DPI che torna non riparato e non controllato: comunica per iscritto al cliente che potrebbe non proteggere più.",
     "useLive": "Usa il DDT {number}, già emesso in Spedizioni",
-    "stays": "Premi quando il capo parte. Non si può annullare: il documento prende il numero e il cliente legge «Rispedito».",
-    "told_one": "{count} persona di {customer} lo sa subito, nel portale e per e-mail: cosa è stato fatto e chi lo porta.",
-    "told_other": "{count} persone di {customer} lo sanno subito, nel portale e per e-mail: cosa è stato fatto e chi lo porta.",
+    "stays": "Premi quando il capo parte. Hai sbagliato? Riprendilo con Annulla, o più tardi con «Non è partito…».",
+    "told_one": "{count} persona di {customer} lo sa pochi secondi dopo, nel portale e per e-mail: cosa è stato fatto e chi lo porta.",
+    "told_other": "{count} persone di {customer} lo sanno pochi secondi dopo, nel portale e per e-mail: cosa è stato fatto e chi lo porta.",
     "nobody": "Nessuno di {customer} usa il portale, quindi nessuno viene avvisato. Avvisali tu.",
     "nobodyReads": "Nessuno di {customer} può leggere i resi nel portale, quindi nessuno viene avvisato. Avvisali tu."
   },
@@ -1158,6 +1162,29 @@
     "noted": "chi ha fatto la prova ha annotato qualcosa qui",
     "untaken": "Di quello che non usi la scheda dice solo: «Qui chi ha fatto la prova ha annotato qualcosa. Chiedi all’ufficio prima di tagliare.»",
     "tooLong": "Al massimo {count} caratteri: accorcia."
+  },
+  "takeBack": {
+    "act": "Non è partito…",
+    "title": "{number} non è partito",
+    "submit": "Riprendilo",
+    "body": "Il capo è di nuovo qui, nel passo in cui era prima. Chi del cliente ha letto che è in viaggio legge che non è ancora partito.",
+    "note": "Il DDT {number} viene annullato e tiene il suo numero: togli il foglio dal pacco. La prossima spedizione ne ha uno nuovo.",
+    "reason": "Perché non è partito",
+    "reasonNeeded": "Di’ perché non è partito.",
+    "mistake": "Premuto per sbaglio: il capo non è partito.",
+    "done": "Ripreso: il capo è qui.",
+    "doneNote": "Ripreso: il capo è qui. Il DDT {number} è annullato: togli il foglio dal pacco.",
+    "doneNoteStays": "Ripreso: il capo è qui. Il DDT {number} resta: parte con la prossima spedizione.",
+    "noteStays": "Il DDT {number} resta com’è e parte con la prossima spedizione.",
+    "sentOn": "Rispedito:"
+  },
+  "ask": {
+    "REPAIR_PRICE": "Chiedi il prezzo…",
+    "REPAIR_SEND": "Chiedi di rispedirlo…",
+    "words": {
+      "REPAIR_PRICE": "Per favore scrivi il preventivo di {number} per {customer}: tu vedi i prezzi, io no.",
+      "REPAIR_SEND": "{customer} ha detto no al prezzo di {number}. Per favore rispedisci il capo senza ripararlo."
+    }
   },
   "photos": {
     "of": "Foto di {what}",

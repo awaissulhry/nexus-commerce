@@ -45,6 +45,8 @@ import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
 import { returnsToInspect } from './returns-to-inspect'
+import { returnTurns } from './return-turns'
+import { repairTurns } from './repair-turns'
 import { finalInspections } from './final-inspections'
 import { supplierInvoiceYes } from '../../payables/to-pay/yes-notices'
 import { customersLate } from '../../receivables/late-on-today'
@@ -115,6 +117,9 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   RETURN_TO_INSPECT: returnsToInspect,
   // Finished garments in quarantine, until Quality said what comes next.
   GARMENT_ON_HOLD: garmentsOnHold,
+  // The next act of ours on a return whose goods are here, and on a repair.
+  RETURN_TURN: returnTurns,
+  REPAIR_TURN: repairTurns,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,
