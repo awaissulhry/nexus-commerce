@@ -11,11 +11,10 @@ import { customerAnswerOf, DATE_STANDS_WORDS, refusalTaskOf, repromiseFactsOf, r
  */
 
 const FACTS: RepromiseFacts = {
-  orderNumber: 'SO-2026-0042',
+  customerSeq: 14,
   customerRef: 'PO-ALPHA-7',
-  lineSeq: 10,
-  style: { code: 'JKT-01', name: 'Made-up jacket' },
-  colourway: { code: 'BLK', name: 'Black' },
+  product: 'Made-up jacket',
+  colour: 'Black',
   sizes: [
     { size: '50', from: '2026-12-04', to: '2026-12-11' },
     { size: '52', from: null, to: '2026-12-18' },
@@ -24,14 +23,14 @@ const FACTS: RepromiseFacts = {
 }
 
 describe('B-PR-28 the question of a new date', () => {
-  it('names the order, its reference, the line, each size from → to, the reason in its words and that the date stands', () => {
+  it('names the order as they do, their reference, the product, each size from → to, the reason in its words and that the date stands', () => {
     const en = repromiseQuestion(FACTS, 'en')
-    expect(en).toContain('New date for order SO-2026-0042 (your reference PO-ALPHA-7), line 10 – JKT-01 Made-up jacket BLK')
+    expect(en).toContain('New date for your order 14 (your reference PO-ALPHA-7), Made-up jacket, colour Black: ')
     expect(en).toContain('Size 50: 4 December 2026 → 11 December 2026; Size 52: 18 December 2026.')
     expect(en).toMatch(/Reason: .+\./)
     expect(en.endsWith(DATE_STANDS_WORDS.en)).toBe(true)
     const it_ = repromiseQuestion(FACTS, 'it')
-    expect(it_).toContain("Nuova data per l'ordine SO-2026-0042 (vostro riferimento PO-ALPHA-7), riga 10")
+    expect(it_).toContain('Nuova data per il vostro ordine 14 (vostro riferimento PO-ALPHA-7), Made-up jacket, colore Black: ')
     expect(it_).toContain('Taglia 50: 4 dicembre 2026 → 11 dicembre 2026')
     expect(it_.endsWith(DATE_STANDS_WORDS.it)).toBe(true)
     // An unknown reason code reads as planning's, never as the code.
@@ -40,9 +39,9 @@ describe('B-PR-28 the question of a new date', () => {
 
   it('wall (PW-P05, pure): the page shows the order’s own dates only — no load, no lane, no other order or customer', () => {
     const facts = repromiseFactsOf(FACTS, 'en')
-    expect(facts.map((fact) => fact.label)).toEqual(['Order', 'Line', 'Size 50', 'Size 52', 'Reason', 'Please note'])
+    expect(facts.map((fact) => fact.label)).toEqual(['Order', 'Product', 'Size 50', 'Size 52', 'Reason', 'Please note'])
     expect(JSON.stringify(facts)).not.toMatch(/minutes|\blane|\bload\b|capacity|SO-2026-0043/i)
-    expect(repromiseFactsOf({ ...FACTS, colourway: null, customerRef: null }, 'it')[0]).toEqual({ label: 'Ordine', value: 'SO-2026-0042' })
+    expect(repromiseFactsOf({ ...FACTS, colour: null, customerRef: null }, 'it').slice(0, 2)).toEqual([{ label: 'Ordine', value: 'Vostro ordine 14' }, { label: 'Prodotto', value: 'Made-up jacket' }])
   })
 
   it('is accepted as it stands or refused with words (never "with changes"); the kind asks on a sales order', () => {
