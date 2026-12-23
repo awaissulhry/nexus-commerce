@@ -161,6 +161,15 @@ describe('a warehouse with a label printer', () => {
     await expect(w.admin(`UPDATE "ShipmentWarehouseLeg" SET "sentTo" = '{"line1":"Elsewhere"}', version = version + 1 WHERE "shipmentId" = $1`, [id])).rejects.toThrow(/never changes/)
   })
 
+  it('the new label lost in a dead printer: the one on the box says our warehouse, so "it is on the box" does not let it go', async () => {
+    const id = await boxWithLabel()
+    expect((await post(`/shipping/packing/${id}/cartons/marks/print`)).status).toBe(201)
+    const says = (reason: string, code: string) => sendOn(id, { override: { reason, codes: [code] } })
+    expect(refusals(await sendOn(id))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(refusals(await says('The label is on the box', 'BOX_LABEL_NOT_OUT'))).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect((await says('The new label is on the box', 'BOX_LABEL_NEW_ON')).status).toBe(200)
+  })
+
   it('a label the printer never made stands in the list again', async () => {
     const id = await boxWithLabel()
     expect((await sendOn(id, { printsLabels: true })).body.newLabels).toMatchObject({ missing: [] })
