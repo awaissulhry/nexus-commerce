@@ -2,7 +2,7 @@
   "title": {
     "invoice": "Fattura {number}",
     "depositOrder": "Acconto per l’ordine {order}",
-    "depositQuote": "Acconto per il preventivo {quote}",
+    "depositQuote": "Acconto per l’offerta {quote}",
     "deposit": "Acconto"
   },
   "loading": {
@@ -27,9 +27,9 @@
     "invoiceIssued": "Fattura {number} del {date}",
     "depositRequest": "Richiesta di acconto",
     "for": "Per",
-    "forOrderQuote": "Ordine {order} (preventivo {quote})",
+    "forOrderQuote": "Ordine {order} (offerta {quote})",
     "forOrder": "Ordine {order}",
-    "forQuote": "Preventivo {quote}",
+    "forQuote": "Offerta {quote}",
     "total": "Totale",
     "settled": "Già pagato",
     "due": "Da pagare entro il"

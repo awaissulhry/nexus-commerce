@@ -404,7 +404,7 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     expect(planned.lines[2]!.note).toBe('Made-up red half')
     expect(planned.lines[3]!.note).toBe('Request RQ-0001, line 3 (made to measure): JACKET · People: 3 on the request (their names stay there)')
     expect(planned.warnings).toEqual([ACCEPT_WORDS.pieces(2, 6, 5, 'QUOTE')])
-    expect(planned.warnings[0]).toEqual({ it: 'La riga 2 chiedeva 6 pezzi; il preventivo ne fa 5.', en: 'Line 2 asked 6 pieces; the quote makes 5.' })
+    expect(planned.warnings[0]).toEqual({ it: 'La riga 2 chiedeva 6 pezzi; l’offerta ne fa 5.', en: 'Line 2 asked 6 pieces; the quote makes 5.' })
     expect(mappedLineNote(null, line({ id: 'z', seq: 9, kind: 'DESCRIBED', ownWords: 'x'.repeat(2000) })).length).toBe(ACCEPT_MAP_LIMITS.note)
   })
 

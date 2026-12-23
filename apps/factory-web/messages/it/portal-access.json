@@ -46,7 +46,7 @@
     "partner-approve": "Può approvare"
   },
   "roleLine": {
-    "customer-buyer": "Ordini e riordini, produzione e ordini urgenti, preventivi, consegne e documenti.",
+    "customer-buyer": "Ordini e riordini, produzione e ordini urgenti, offerte, consegne e documenti.",
     "customer-finance": "Fatture, estratti conto e pagamenti.",
     "customer-quality": "Certificati, rapporti di prova, reclami e resi; legge gli ordini in produzione.",
     "customer-designer": "Campioni, grafiche e approvazioni dei modelli; legge gli ordini, senza prezzi.",

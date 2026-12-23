@@ -298,8 +298,8 @@ describe('the accept link lists the proofs; the acceptance names each one (SAL-1
     expect(view.status).toBe(200)
     expect(view.body!.quote.proofs).toEqual([
       // By the names a customer reads (files/shown-names): never the uploaded ones.
-      { fileId: artworkV2.id, name: expect.stringMatching(/^Design 2 del vostro preventivo \d+\.pdf$/), contentType: 'application/pdf', shape: 'PDF', sizeBytes: ARTWORK_V2.length, sha256: sha256(ARTWORK_V2), versionNo: 2 },
-      { fileId: photo.id, name: expect.stringMatching(/^Design 1 del vostro preventivo \d+\.jpg$/), contentType: 'image/jpeg', shape: 'PICTURE', sizeBytes: PHOTO.length, sha256: sha256(PHOTO), versionNo: 1 },
+      { fileId: artworkV2.id, name: expect.stringMatching(/^Design 2 della vostra offerta \d+\.pdf$/), contentType: 'application/pdf', shape: 'PDF', sizeBytes: ARTWORK_V2.length, sha256: sha256(ARTWORK_V2), versionNo: 2 },
+      { fileId: photo.id, name: expect.stringMatching(/^Design 1 della vostra offerta \d+\.jpg$/), contentType: 'image/jpeg', shape: 'PICTURE', sizeBytes: PHOTO.length, sha256: sha256(PHOTO), versionNo: 1 },
     ])
   })
 
@@ -309,7 +309,7 @@ describe('the accept link lists the proofs; the acceptance names each one (SAL-1
     expect(document.type).toContain('application/pdf')
     expect(Buffer.compare(document.raw, ARTWORK_V2)).toBe(0)
     // Its header names it as the page's list does, never as it was uploaded.
-    expect(document.disposition).toMatch(/^inline; filename="Design 2 del vostro preventivo \d+\.pdf"/)
+    expect(document.disposition).toMatch(/^inline; filename="Design 2 della vostra offerta \d+\.pdf"/)
     const picture = await link(token, 'GET', `/link/quote/proofs/${photo.id}`)
     expect(picture.status).toBe(200)
     expect(picture.type).toContain('image/jpeg')

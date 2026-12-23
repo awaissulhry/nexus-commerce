@@ -1,5 +1,6 @@
+import { mailLink, mailPage as page, mailText as paragraph } from '../../email/page'
 import { formatExpiry } from '../../email/compose'
-import { escapeHtml, footerOf, safeUrl } from '../../email/footer'
+import { footerOf, safeUrl } from '../../email/footer'
 import type { PortalMailContext } from '../portal/mail'
 
 /**
@@ -88,11 +89,6 @@ const WORDS = {
 const ROLE_IT: Readonly<Record<string, string>> = Object.freeze({ Buyer: 'Acquisti', Finance: 'Amministrazione', Quality: 'Qualità', Designer: 'Stilista', Production: 'Produzione', Viewer: 'Consultazione', Admin: 'Amministratore', Orders: 'Ordini', Invoices: 'Fatture', Jobs: 'Lavorazioni', Accountant: 'Commercialista' })
 const roleIn = (name: string, locale: 'it' | 'en'): string => (locale === 'it' ? (ROLE_IT[name] ?? name) : name)
 
-const paragraph = (text: string): string => `<p style="margin:0 0 12px">${escapeHtml(text)}</p>`
-const button = (url: string, label: string): string =>
-  `<p style="margin:16px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 16px;background:#1f4e79;color:#ffffff;text-decoration:none;border-radius:4px">${escapeHtml(label)}</a></p>`
-const page = (inner: string): string =>
-  `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222">${inner}</body></html>`
 
 /** The subject, text and HTML of one partner mail. Throws on a link that is not http(s). */
 export function composePartnerMail(input: PartnerMailInput, context: PortalMailContext): PartnerMail {
@@ -110,7 +106,7 @@ export function composePartnerMail(input: PartnerMailInput, context: PortalMailC
       words.inviteIgnore,
     ]
     const text = [hello, lines[0], lines[1], link, ...lines.slice(2), footer.text].join('\n\n')
-    const html = page(paragraph(hello) + paragraph(lines[0]!) + paragraph(lines[1]!) + button(link, words.button) + paragraph(link) + lines.slice(2).map(paragraph).join('') + footer.html)
+    const html = page(paragraph(hello) + paragraph(lines[0]!) + paragraph(lines[1]!) + mailLink(link, words.button) + lines.slice(2).map(paragraph).join('') + footer.html)
     return { subject: words.inviteSubject(input.portalName), text, html }
   }
   const ending = words.ending(input.portalName, formatExpiry(input.accessUntil, context.locale, context.timeZone))

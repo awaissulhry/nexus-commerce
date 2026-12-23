@@ -21,6 +21,9 @@ export interface Mail {
 const TEMPLATE_PREFIX = 'approvals'
 export const APPROVAL_MAIL_TEMPLATES = Object.freeze({ request: `${TEMPLATE_PREFIX}.request`, receipt: `${TEMPLATE_PREFIX}.receipt`, office: `${TEMPLATE_PREFIX}.office` })
 
+/** The words on the button of the request's link. */
+export const REQUEST_BUTTON: Readonly<Record<ApprovalLocale, string>> = Object.freeze({ it: 'Guardate e rispondete', en: 'Look and answer' })
+
 export interface RequestMailFacts {
   readonly companyName: string
   readonly kind: ApprovalKind
