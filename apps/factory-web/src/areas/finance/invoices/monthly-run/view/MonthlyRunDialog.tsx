@@ -288,7 +288,7 @@ function PreviewStep({ model, run }: { model: MonthlyRunModel; run: Run }) {
                 </span>
               </div>
               {state === 'HELD' && invoice && (
-                <CheckList label={w('run.preview.checks', { customer: knownName(customer) })} items={checkWordsOf(invoice.problems).map((key) => ({ id: key, ok: false, words: t(key) }))} />
+                <CheckList label={w('run.preview.checks', { customer: knownName(customer) })} items={checkWordsOf(invoice.problems).map((said) => ({ id: `${said.key}|${String(said.params?.account ?? '')}`, ok: false, words: t(said.key, said.params) }))} />
               )}
               {state === 'NONE' && <p className="fw-fin-hint">{w('run.preview.none')}</p>}
             </li>
@@ -353,7 +353,7 @@ function DoneStep({ model, result }: { model: MonthlyRunModel; result: IssuedRun
               <Link key="n" className="fw-fin-link" href={`${model.prefix}/finance/invoices/${entry.invoiceId}`}>
                 {names.get(entry.partyId) ?? '—'}
               </Link>,
-              checkWordsOf(entry.problems).map((key) => t(key)).join(' · ') || w('run.done.heldNoWords'),
+              checkWordsOf(entry.problems).map((said) => t(said.key, said.params)).join(' · ') || w('run.done.heldNoWords'),
             ],
           }))}
           stackOnPhone

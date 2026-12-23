@@ -142,7 +142,7 @@ export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly p
 }
 
 /** A stop said at once, with the place that repairs it. */
-export const stopWords = (problem: PressProblem): { readonly key: string; readonly fix: ReturnType<typeof checkOf>['fix'] } => checkOf(problem)
+export const stopWords = (problem: PressProblem): ReturnType<typeof checkOf> => checkOf(problem)
 
 const MAIL_PROBLEMS = ['CAME_BACK', 'NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
@@ -153,11 +153,11 @@ export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.len
 /** What of a reminder's holds no reason passes: a stop is lifted, a changed sum is written again. */
 export const hardHolds = (held: Reminder['held']): Reminder['held'] => held.filter((entry) => !HOLDS_WITH_REASON.includes(entry.code))
 /** Why a press was refused, in this page's words, else in the words of the checks before an issue (catalogue `finance`). */
-export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string } {
+export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string; readonly params?: { readonly account: string } } {
   const code = problem.path === 'body/version' || problem.path.endsWith('/version') ? 'VERSION' : problem.code
   if (code.startsWith(HOLD)) return { from: 'finance-desk', key: holdKey(code) }
   if ((DEPOSIT_FIRST as readonly string[]).includes(code)) return { from: 'finance', key: `problem.write.${code}` }
-  return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key }
+  return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key, params: checkOf(problem).params }
 }
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const
 
