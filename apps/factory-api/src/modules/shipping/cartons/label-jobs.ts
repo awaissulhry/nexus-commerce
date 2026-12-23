@@ -129,10 +129,18 @@ export async function boxesWithoutPaper<Box extends { readonly id: string; reado
   return printed.filter((box) => notOnPaper(jobs, box, now))
 }
 
-/** What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out. */
-export async function atPrinter(db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<Map<string, 'WAITS' | 'PRINTED' | 'FAILED'>> {
-  const jobs = (await printsOf(db, shipmentNumber, boxIds)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-  return new Map(jobs.map((job) => [job.recordId, job.status === 'PRINTED' || job.status === 'FAILED' ? job.status : 'WAITS'] as const))
+/**
+ * What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out, and so is one whose
+ * label was made as a PDF since: that one never comes out of the printer, and nobody waits for it.
+ */
+export async function atPrinter(db: CommandTx, shipmentNumber: string, boxes: readonly { readonly id: string; readonly marksPrintedAt: Date | null }[]): Promise<Map<string, 'WAITS' | 'PRINTED' | 'FAILED'>> {
+  const jobs = (await printsOf(db, shipmentNumber, boxes.map((box) => box.id))).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+  const said = new Map(jobs.map((job) => [job.recordId, job] as const))
+  return new Map(boxes.flatMap((box) => {
+    const job = said.get(box.id)
+    if (!job || (box.marksPrintedAt !== null && job.createdAt < box.marksPrintedAt)) return []
+    return [[box.id, job.status === 'PRINTED' || job.status === 'FAILED' ? job.status : 'WAITS'] as const]
+  }))
 }
 
 /**

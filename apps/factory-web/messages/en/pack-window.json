@@ -151,7 +151,8 @@
     "packedNoLabel": "{number} is packed. The label is NOT printed: open the row's menu, “Paper and label again (PDF)”. The warehouse makes the delivery note.",
     "stays": "{number} stays: {why}",
     "notTried": "Not tried yet: {numbers}.",
-    "labelNotOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”."
+    "labelNotOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”.",
+    "waitsLabel": "{number} stays here: its box was opened again, and the old label may still be on it. Put the new label on the box, then press “It left”."
   },
   "papers": {
     "title": "Papers",
