@@ -37,6 +37,7 @@ export const ROVING_PIECES = 7
 
 /** The refusal codes the screen has its own words for (B-W2b-99's in-process codes and the rework loop's); the rest show the API's. */
 export const KNOWN_REFUSALS = [
+  'NAMED_ONLY',
   'FIRST_PIECE_OPEN',
   'ALREADY_APPROVED',
   'WORK_ORDER_NOT_RUNNING',

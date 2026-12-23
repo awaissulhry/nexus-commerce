@@ -297,6 +297,10 @@
     "NEXT_REPORTED": {
       "message": "L'operazione successiva ha già preso il fascio.",
       "fix": "Chiedi al tuo capo squadra di aprire la rilavorazione."
+    },
+    "NAMED_ONLY": {
+      "message": "Ordine riservato: lo controlla solo chi il capo squadra ha scelto oggi.",
+      "fix": "Chiedi al capo squadra: ti sceglie con un tocco dalla sua pagina. Poi aprilo di nuovo."
     }
   },
   "colourWord": {

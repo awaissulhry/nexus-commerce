@@ -3,6 +3,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
 import { asWords, wordsIn, type Words } from '@nexus/factory-domain/production/instructions/rules'
 import type { CommandCaller } from '../../../core/command'
+import { assertDesignOpen } from '../baskets/design'
 import { floorOf } from '../scans/access'
 import { bundleState } from '../terminal/views'
 import type { BundleRef } from '../terminal/timing'
@@ -119,8 +120,10 @@ function measuresOf(value: unknown): Measure[] {
 
 /** GET /production/instructions/floor/spec: the frozen spec of the bundle's work order for its size (PRD-258). */
 export async function floorSpec(caller: CommandCaller, query: BundleRef) {
-  floorOf(caller)
+  const floor = floorOf(caller)
   const state = await bundleState(caller, query)
+  // Need to know: the same question, and the same words, as the basket's design page.
+  await assertDesignOpen(caller, floor, { bundleId: state.bundle.id, workOrderId: state.workOrder.id })
   return caller.withClient(async (client) => {
     const db = client as Db
     const bundle = await db.bundle.findUnique({ where: { id: state.bundle.id }, select: { id: true, code: true, quantity: true, part: true, workOrderSizeId: true } })

@@ -2,6 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
+import type { FloorContext } from '../../../core/context'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
@@ -92,6 +93,15 @@ async function orderLineOf(db: Reader, workOrderSizeId: string): Promise<{ reado
   const line = cell?.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: cell.salesOrderLineId }, select: { orderId: true, quantity: true } }) : null
   const order = line ? await db.salesOrder.findUnique({ where: { id: line.orderId }, select: { floorRestricted: true } }) : null
   return { restricted: order?.floorRestricted ?? false, pieces: line?.quantity ?? null }
+}
+
+/** A basket of a restricted order shows its design, sizes and materials to the team leader and to who was given it by name today. */
+export async function assertDesignOpen(caller: CommandCaller, floor: FloorContext, basket: { readonly bundleId: string; readonly workOrderId: string }): Promise<void> {
+  const restricted = await systemView(caller).withClient(async (db: Reader) => {
+    const bundle = await db.bundle.findUnique({ where: { id: basket.bundleId }, select: { workOrderSizeId: true } })
+    return bundle !== null && (await orderLineOf(db, bundle.workOrderSizeId)).restricted
+  })
+  if (restricted) await assertNeedsToKnow(caller, floor, basket, DESIGN_NEED_TO_KNOW_WORDS)
 }
 
 /** GET /production/baskets/:bundleId/design (see the file's head). */

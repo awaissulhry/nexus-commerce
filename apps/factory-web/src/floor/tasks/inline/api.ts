@@ -78,7 +78,7 @@ export const checkSchema = z.object({
 })
 export type CheckRecord = z.infer<typeof checkSchema>
 
-const listAnswer = z.object({ checks: z.array(checkRowSchema), counts: z.object({ open: z.number(), decided: z.number(), firstPiecesOpen: z.number() }), capped: z.boolean() })
+const listAnswer = z.object({ checks: z.array(checkRowSchema), counts: z.object({ open: z.number(), decided: z.number(), firstPiecesOpen: z.number() }), onlyNamed: z.number().default(0), capped: z.boolean() })
 export type CheckList = z.infer<typeof listAnswer>
 
 /** The site's checks (a floor device: its own site), newest first: Which check? asks the open first pieces. */
@@ -163,7 +163,7 @@ const tileSchema = z.object({
   checksToday: z.number(),
 })
 export type RovingTile = z.infer<typeof tileSchema>
-const rovingAnswer = z.object({ line: ref, day: z.string(), tiles: z.array(tileSchema), lineChecksToday: z.number(), asOf: z.string() })
+const rovingAnswer = z.object({ line: ref, day: z.string(), tiles: z.array(tileSchema), lineChecksToday: z.number(), onlyNamed: z.number().optional(), asOf: z.string() })
 export type RovingBoard = z.infer<typeof rovingAnswer>
 
 /** The tablet's line's operations as tiles, with today's latest light. */
