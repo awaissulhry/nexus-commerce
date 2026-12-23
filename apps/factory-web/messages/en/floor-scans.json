@@ -472,6 +472,7 @@
     "notOnTablet": "{code} is not on this tablet: report it when the network is back.",
     "pick": "{code} has two operations here: report it alone.",
     "already": "{code} is already reported here.",
+    "waits": "{code} waits for its final inspection.",
     "refused": "{code} cannot be reported here: scan it alone to see why.",
     "twice": "{code} is on the stack already.",
     "full": "The stack is full: finish these first.",
