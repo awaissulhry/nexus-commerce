@@ -10,6 +10,7 @@ import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { DoorDraft, Passed } from '../../../../../warehouse/leaving/door'
 import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useDoor } from '../../../../../warehouse/leaving/use-door'
+import { SendPieces } from '../../../../../warehouse/send-pieces/SendPieces'
 import { openPdfWhenMade } from '../../../../../warehouse/box-labels/open-pdf'
 import { BorderPapers } from '../../../../../warehouse/papers-needed/BorderPapers'
 import { countryName } from '../../../../../warehouse/papers-needed/model'
@@ -45,8 +46,9 @@ export interface LegActWindowProps {
  * owr-s3-5 (R6 B2, B3; design `ship.js` arrive, `core.js` sendOn, app.js toasts) — ONE press: when ONE shipment fits, the act is done at
  * once and a toast says it ("It is at the warehouse." · "Sent on to the customer."); no window is drawn. The window shows only when several
  * shipments fit (the person picks one), when none fits or the read failed, or when the act came back refused (no sale DDT yet: its own
- * words and a link to the shipment's Documents in Warehouse — the DDT stays ONE path) or warned (a payment that is due: "Send it anyway").
- * Send on asks no carrier and no tracking (the design asks none). A version that moved reads the legs again.
+ * words and a link to the shipment's Documents in Warehouse) or warned (a payment that is due: "Send it anyway").
+ * Without a sale DDT "Send on" opens the window of the pieces with all that is there: the note is made, printed and taken back with that press.
+ * Send on itself asks no carrier and no tracking (the design asks none). A version that moved reads the legs again.
  */
 export function LegActWindow(props: LegActWindowProps): ReactElement | null {
   if (!props.open) return null
@@ -84,6 +86,8 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   /** The papers of the law stop it: they are named with who makes them; or a reason passes them, asked once. */
   // The one press at once happens once: while it runs nothing is drawn; refused or warned, the window is drawn with the words.
   const [atOnce, setAtOnce] = useState<'no' | 'running' | 'failed'>('no')
+  /** The box has no delivery note for the customer yet: the window that makes it in the same press, with all that is there (once; held there: the words here). */
+  const [withNote, setWithNote] = useState<'no' | 'open' | 'held'>('no')
   // React runs an effect twice in development: the act must be sent once.
   const fired = useRef(false)
 
@@ -123,7 +127,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   // Asked at once (no window drawn): closing the question closes the act.
   const door = useDoor({ busy, act: t('leg.sendOn.act'), who: 'later', onDismiss: () => (drawn ? undefined : onClose()) })
   /** What became of the new box labels of this press. */
-  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[] } | null>(null)
+  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[]; readonly why?: 'RIGHT' | 'PRINTER' | null | undefined } | null>(null)
   // It goes on, and each box gets its new label in the same press: from the warehouse's printer, else as one PDF in the tab this press opens.
   const sendOn = async (target: Leg, body: Parameters<typeof forwardShipment>[2]) => {
     let answer: Forwarded | null = null
@@ -154,7 +158,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       // To another state of the EU: what is to keep from now on is said with it.
       const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
       const label = act === 'SEND_ON' && sent.current ? newLabelSaid(sent.current.boxes, sent.current.missing) : null
-      const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null].filter(Boolean).join(' ')
+      const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null, label?.key === 'leg.newLabel.missing' && sent.current?.why ? t(`leg.newLabel.why.${sent.current.why}`) : null].filter(Boolean).join(' ')
       toast(words, label?.key === 'leg.newLabel.missing' ? 'danger' : 'success')
       onDone?.()
       onClose()
@@ -164,7 +168,8 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       if (act === 'SEND_ON' && door.ask(error, item, (next, said) => void run(target, overrides, next, said.who), passed)) return
       door.close()
       setAtOnce((value) => (value === 'running' ? 'failed' : value))
-      if (own) setRefused({ code: own })
+      if (own === 'NO_SALE_DDT' && withNote === 'no') setWithNote('open')
+      else if (own) setRefused({ code: own })
       else {
         const said = writeProblem(error)
         setProblem({ key: said.key, detail: said.detail ?? null })
@@ -183,6 +188,21 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     void run(legs[0], act === 'SEND_ON' ? overridesSeen(legs[0], sawPayment) : [])
   }, [path]) // once, when the legs are read
 
+  if (withNote === 'open' && leg)
+    return (
+      <SendPieces
+        shipmentId={leg.shipmentId}
+        whole={{
+          labelFileId: leg.label?.fileId ?? null,
+          onHeld: () => {
+            setWithNote('held')
+            setRefused({ code: 'NO_SALE_DDT' })
+          },
+        }}
+        onClose={onClose}
+        {...(onDone ? { onDone } : {})}
+      />
+    )
   if (!drawn) return door.window
 
   const docRef = leg && pickedFacts ? { id: leg.shipmentId, number: pickedFacts.number } : null

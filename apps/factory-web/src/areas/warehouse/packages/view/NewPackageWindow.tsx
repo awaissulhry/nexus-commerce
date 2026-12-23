@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { Check, MapPin, Package, Plus } from 'lucide-react'
+import { Check, Package } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
@@ -143,7 +143,7 @@ export function NewPackageWindow({
                               const put = (next: number) => onDraft(pickSome(draft, box.shipmentId, share.piece, next))
                               return (
                                 <li key={boxKeyOf(box.shipmentId, share.piece)} className="is-single">
-                                  <Checkbox checked={many > 0} aria-label={name} onChange={() => put(many > 0 ? 0 : share.free)} />
+                                  <Checkbox checked={many > 0} aria-label={name} onChange={() => put(many > 0 ? 0 : 1)} />
                                   <PiecePicture piece={share.piece} />
                                   <span>
                                     <strong>{name}</strong>
@@ -166,9 +166,9 @@ export function NewPackageWindow({
                 {known.length > 0 ? (
                   <div className="fw-opk-reasons" role="radiogroup" aria-label={t('new.to')}>
                     {known.map((place) => (
-                      <RadioCard key={place.id} name="new-to" selected={!typed && draft.to === place.to} checked={!typed && draft.to === place.to} onChange={() => (setTyping(false), onDraft({ ...draft, to: place.to }))} title={place.to.name} description={`${placeWords(place.to)} · ${t(`new.${place.from}`)}`} leading={<MapPin size={16} aria-hidden />} />
+                      <RadioCard key={place.id} name="new-to" selected={!typed && draft.to === place.to} checked={!typed && draft.to === place.to} onChange={() => (setTyping(false), onDraft({ ...draft, to: place.to }))} title={place.to.name} description={`${placeWords(place.to)} · ${t(`new.${place.from}`)}`} />
                     ))}
-                    <RadioCard name="new-to" selected={typed} checked={typed} onChange={() => (setTyping(true), onDraft({ ...draft, to: { ...NO_PLACE, name: customer.name } }))} title={t('new.typed')} leading={<Plus size={16} aria-hidden />} />
+                    <RadioCard name="new-to" selected={typed} checked={typed} onChange={() => (setTyping(true), onDraft({ ...draft, to: { ...NO_PLACE, name: customer.name } }))} title={t('new.typed')} />
                   </div>
                 ) : null}
                 {typed ? <AddressFields words={words} to={draft.to ?? NO_PLACE} onChange={(to) => onDraft({ ...draft, to })} /> : null}

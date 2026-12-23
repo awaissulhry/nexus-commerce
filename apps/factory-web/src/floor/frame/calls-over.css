@@ -1,12 +1,12 @@
-/* A call inside an open window (CallsOverWindow.tsx): first of all in it, whatever the window holds; long ones scroll by themselves. */
+/* A call inside an open window (CallsHere.tsx): first of all in it, whatever the window holds; long ones scroll by themselves. */
 .fw-calls-over {
   order: -1;
   flex: none;
+  align-self: stretch;
+  text-align: start;
   position: relative;
 }
 .fw-calls-over-card {
-  max-block-size: 50dvh;
-  overflow-y: auto;
   padding: var(--nds-space-12);
   padding-block-end: 0;
 }
@@ -41,8 +41,77 @@
   position: sticky;
   inset-block-start: 0;
   z-index: var(--nds-z-actionbar);
-  max-block-size: 60dvh;
-  overflow-y: auto;
   border-radius: var(--nds-density-radius);
   background: var(--nds-bg);
+}
+/* A long card scrolls by itself; its buttons stay in sight at its foot, and "Make it small" stands under it. */
+:is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-calls-whole {
+  max-block-size: 45dvh;
+  overflow-y: auto;
+}
+.fw-calls-whole:empty {
+  display: none;
+}
+:is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-call-acts {
+  position: sticky;
+  inset-block-end: 0;
+  background: inherit;
+}
+:is(.fw-calls-over-card, .fw-calls-page) {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+.fw-calls-page {
+  margin-block-end: var(--nds-density-gap);
+}
+.fw-calls-page:empty {
+  display: none;
+}
+.fw-calls-page .fw-calls {
+  margin-block-end: 0;
+}
+.fw-calls-small {
+  justify-self: end;
+}
+.fw-call-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  inline-size: 100%;
+  min-block-size: var(--nds-density-target-min);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 2px solid var(--nds-warning);
+  border-radius: var(--nds-density-radius);
+  background: var(--nds-warning-soft);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-call-line[data-tone='danger'] {
+  border-color: var(--nds-danger);
+  background: var(--nds-danger-soft);
+}
+.fw-call-line[data-tone='info'] {
+  border-color: var(--nds-info);
+  background: var(--nds-info-soft);
+}
+.fw-call-line .fw-call-icon {
+  flex: none;
+  color: inherit;
+}
+.fw-call-line-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.fw-call-line-text > span {
+  color: var(--nds-text-2);
+}
+.fw-call-line-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-4);
+  font-weight: var(--nds-font-weight-bold);
 }

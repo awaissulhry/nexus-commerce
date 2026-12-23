@@ -26,9 +26,10 @@ export interface CallsStripProps {
   readonly onPress: (callId: string, word: CardWord) => void
   /** The buttons of this card were drawn, or say something else now. */
   readonly onDrawn: (callId: string) => void
-  readonly onBasket: (code: string) => void
-  /** The emergency number of the site. */
-  readonly number: string
+  /** Null: the basket is not opened from here (a window is open). */
+  readonly onBasket: ((code: string) => void) | null
+  /** The emergency number of this device's site; a call for a person hurt brings the number of its own site. Null: none is known. */
+  readonly number: string | null
   /** The call whose button was pressed too soon after it appeared: said in that very place. */
   readonly onceMore?: string | null
   /** This person's own call for a person hurt that the office has not yet: where it stands. Null: none (or its own page says it). */
@@ -70,7 +71,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
 
 const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, withThem: MapPinCheck, cannot: Undo2, solved: Check, helped: Check, answered: Check, notYet: X, ok: Check }
 
-function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, onceMore }: { call: CallForMe; now: number; number: string; onceMore: boolean; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
+function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, onceMore }: { call: CallForMe; now: number; number: string | null; onceMore: boolean; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
@@ -103,7 +104,7 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, o
           <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
         </p>
         {call.device ? <p className="fw-call-state">{t('from', { name: call.device })}</p> : null}
-        {call.hurt ? <NumberLine number={number} /> : null}
+        {call.hurt ? <NumberLine number={call.emergency ?? number} /> : null}
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
         {call.place.maybe ? <p className="fw-call-state">{call.place.maybe}</p> : null}
         {call.before ? <p className="fw-call-state">{t('moved', { name: call.before })}</p> : null}
@@ -151,7 +152,7 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, o
             </FloorButton>
           )
         })}
-        {call.basket ? (
+        {call.basket && onBasket ? (
           <FloorButton size="lg" variant="secondary" block icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
             {call.basket.name}
           </FloorButton>

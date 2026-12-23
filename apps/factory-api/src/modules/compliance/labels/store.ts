@@ -163,6 +163,7 @@ export const STYLE_SELECT = {
   ppeClass: true,
   brandPartyId: true,
   sizes: true,
+  mtmAllowed: true,
   baseSize: true,
   sizeScaleId: true,
   garmentTracking: true,

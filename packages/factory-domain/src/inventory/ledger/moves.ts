@@ -85,6 +85,8 @@ export interface MoveFacts {
   /** In the item's base unit. */
   readonly baseQuantity: DecimalInput
   readonly lotId?: string | null
+  /** The lot is a customer's own goods: such a lot there is also of a thing we keep without lots. */
+  readonly lotOwned?: boolean
   readonly hideId?: string | null
   readonly receiptLineId?: string | null
   readonly workOrderId?: string | null
@@ -149,7 +151,7 @@ export function moveProblems(move: MoveFacts): Issue[] {
   if ((tracking === 'LOT' || tracking === 'HIDE') && !move.lotId) problems.push({ path: 'lotId', message: `The item is tracked by ${tracking}: name the lot.` })
   if (tracking === 'HIDE' && !move.hideId) problems.push({ path: 'hideId', message: 'The item is tracked hide by hide: name the hide.' })
   if (tracking !== 'HIDE' && move.hideId) problems.push({ path: 'hideId', message: `The item is tracked by ${tracking}: it has no hides.` })
-  if (tracking === 'NONE' && move.lotId) problems.push({ path: 'lotId', message: 'The item is not tracked by lot: it has no lots.' })
+  if (tracking === 'NONE' && move.lotId && !move.lotOwned) problems.push({ path: 'lotId', message: 'The item is not tracked by lot: it has no lots.' })
   return problems
 }
 

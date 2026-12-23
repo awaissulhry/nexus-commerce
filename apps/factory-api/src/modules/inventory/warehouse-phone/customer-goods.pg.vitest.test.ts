@@ -39,12 +39,15 @@ describe("a customer's own material", { timeout: 120_000 }, () => {
     expect(said).not.toContain(A.brand)
   })
 
-  it('a thing that is not kept by lots is named for the office: no lot could say whose it is', async () => {
+  it('a thing we keep without lots can come in as theirs; leather kept hide by hide is named for the office', async () => {
+    const [thing] = await w.admin<{ id: string; tracking: string }>(`SELECT id, tracking::text AS tracking FROM "Item" WHERE id IN (SELECT "itemId" FROM "CustomerMaterial" WHERE "orderId" = $1)`, [order.id])
+    expect(thing!.tracking).toBe('NONE')
+    await w.admin(`UPDATE "Item" SET tracking = 'HIDE' WHERE id = $1`, [thing!.id])
     const page = await read()
     expect(page.lines).toEqual([])
     expect(page.forOffice).toHaveLength(1)
-    // From here on the made-up thing is kept by lots.
-    await w.admin(`UPDATE "Item" SET tracking = 'LOT' WHERE id IN (SELECT "itemId" FROM "CustomerMaterial" WHERE "orderId" = $1)`, [order.id])
+    // From here on it is what it was: kept without lots.
+    await w.admin(`UPDATE "Item" SET tracking = 'NONE' WHERE id = $1`, [thing!.id])
     expect(await read()).toMatchObject({ forOffice: [], lines: [expect.objectContaining({ open: expect.any(String) })] })
   })
 

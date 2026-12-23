@@ -32,7 +32,7 @@ import { feeLinesFor } from '../../sales/price-waterfall/fee-invoicing'
 import { invoiceCurrencyOf } from '@nexus/factory-domain/invoicing/language-currency/language-currency'
 import { changeFeeLinesFor, onFirstDdt } from './fees'
 // B-W2b-GF2: goods sent to a special fiscal territory outside the EU's VAT area are an export.
-import { outsideVatArea, type TerritoryAddress } from '@nexus/factory-domain/tax/special-territories'
+import { outsideVatArea, shipToAddress } from '@nexus/factory-domain/tax/special-territories'
 
 /**
  * The draft invoice of shipped goods (B-W1-51; FIN-054, FIN-055, FIN-059, FIN-078, FIN-098; A2 SCR-080 "Invoice shipped
@@ -109,13 +109,6 @@ export function vatFor(profile: CustomerTaxProfile | null, leavesVatArea = false
 export const goingTo = (profile: CustomerTaxProfile | null, country: string | null): CustomerTaxProfile | null => (profile?.abroad && country ? { ...profile, abroad: { ...profile.abroad, goodsTo: country.trim().toUpperCase() } } : profile)
 
 const words = (issues: readonly Issue[], fallback: string): string => (issues.length === 1 ? issues[0]!.message : fallback)
-
-/** B-W2b-GF2: a ship-to snapshot as the special territories read it (country, postal code, town). */
-export function shipToAddress(shipTo: unknown): TerritoryAddress {
-  const row = shipTo && typeof shipTo === 'object' && !Array.isArray(shipTo) ? (shipTo as Record<string, unknown>) : {}
-  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
-  return { country: text(row.country), postalCode: text(row.postalCode), city: text(row.city) }
-}
 
 /** The customer and company of DDTs read before the command: the caller may see them and make invoices of them. */
 export interface DraftScope {

@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { linePlaceOf, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (row 40): a line's place
-import { basketFacts, type BasketFact } from '../../production/baskets/board-store'
+import { asCustomerSees, basketFacts, type BasketFact } from '../../production/baskets/board-store'
 import { lineRouteFactsOf } from '../../product/line-routes/facts'
 import type { PortalReader } from './access'
 
@@ -89,12 +89,14 @@ function linePlacesInto(baskets: readonly BasketFact[], places: Map<string, Line
  * already walled (the portal: its party's; the office sheet: the rows of its page). Baskets and work orders of each order's own
  * customer only. owr-s5-f1011 (row 40): with `places`, each of their lines' place too (linePlacesInto), from the same facts.
  */
-export async function orderDepartmentsIn(client: FactoryClient, orders: readonly DepartmentOrder[], now: Date, places?: Map<string, LinePlace>): Promise<Map<string, OrderDepartment[] | null>> {
+export async function orderDepartmentsIn(client: FactoryClient, orders: readonly DepartmentOrder[], now: Date, places?: Map<string, LinePlace>, reader: 'office' | 'customer' = 'office'): Promise<Map<string, OrderDepartment[] | null>> {
   const out = new Map<string, OrderDepartment[] | null>()
   if (orders.length === 0) return out
   const going = orders.filter((order) => !NO_BAR.has(order.status))
   const parties = [...new Set(going.map((order) => order.partyId))]
-  const { facts, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now) : { facts: [], departments: [] }
+  const { facts: whereTheyAre, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now) : { facts: [], departments: [] }
+  // The customer's bar never walks back: a basket that went back to be mended stays where it was.
+  const facts = reader === 'customer' ? whereTheyAre.map((basket) => asCustomerSees(basket, departments)) : whereTheyAre
   const numberOf = new Map<string, number>(departments.map((department) => [department.id, department.number]))
   // gh-s4 (speed sweep S3): the orders with no basket read their lines' routes and their work orders together (one read of
   // each kind for the page, not ~15 reads per order).
@@ -137,6 +139,6 @@ export async function orderDepartmentsOf(reader: PortalReader, orderIds: readonl
   const partyId = reader.session.partyId
   return reader.inTenant(async (client) => {
     const orders = await client.salesOrder.findMany({ where: { id: { in: [...orderIds] }, partyId }, select: { id: true, partyId: true, status: true } })
-    return orderDepartmentsIn(client, orders, now)
+    return orderDepartmentsIn(client, orders, now, undefined, 'customer')
   })
 }

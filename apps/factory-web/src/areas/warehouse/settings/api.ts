@@ -150,7 +150,7 @@ export const readCrVi = (api: ApiClient, companyId: string | null, signal?: Abor
 
 // ---- "Changed by" ---------------------------------------------------------------------------------------------------------------
 
-const auditEntry = z.object({ id: z.string(), at: z.string(), action: z.string(), recordId: z.string(), actorName: z.string().nullable(), after: z.unknown().optional() })
+const auditEntry = z.object({ id: z.string(), at: z.string(), action: z.string(), recordId: z.string().nullable(), actorName: z.string().nullable(), after: z.unknown().optional() })
 export type AuditEntry = z.infer<typeof auditEntry>
 
 /** The newest audited writes of a record type (one record, or one site's), newest first (audit.read). */

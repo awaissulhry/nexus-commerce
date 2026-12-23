@@ -1,7 +1,7 @@
 {
   "pin": {
     "title": "Is it you?",
-    "why": "You go past a stop. Type your PIN, then it is done.",
+    "why": "Only you may do this. Type your PIN, then it is done.",
     "leave": "Not now",
     "offline": "This needs the network. Try again when it is back."
   },

@@ -1,10 +1,24 @@
 /* The alarm over an office page (view/HurtScreenView.tsx): a person is hurt and nobody comes. */
+/* A usual window lies under short menus, drawers and notes. This one lies over everything: they are out of reach while it is there, and a press on
+   one of them would fall through to the page. */
+.nds-backdrop:has(> .fw-hurt-screen) {
+  z-index: calc(var(--nds-z-tooltip) + 1);
+}
+
+/* The word after "I am coming" too, under a second person who is hurt. */
+.nds-backdrop:has(> .fw-hurt-coming) {
+  z-index: var(--nds-z-tooltip);
+}
+
 /* The body of a full window is a row without a margin: this fills it and stands in its middle. */
 .fw-hurt {
   display: grid;
   flex: 1 1 auto;
   min-width: 0;
-  align-content: center;
+  /* What does not fit is reached by moving the page: the window itself hides it. */
+  align-content: safe center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   justify-items: center;
   gap: var(--nds-space-12);
   padding: var(--nds-space-24) var(--nds-space-16);
@@ -25,6 +39,16 @@
   line-height: 1.2;
 }
 
+.fw-hurt-another {
+  margin: 0;
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border: 2px solid var(--nds-danger);
+  border-radius: var(--nds-radius-pill);
+  color: var(--nds-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
 .fw-hurt-line {
   margin: 0;
   color: var(--nds-text);
@@ -41,6 +65,19 @@
   color: var(--nds-text-muted);
 }
 
+.fw-hurt-coming-calls {
+  display: grid;
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-hurt-coming-calls > li {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+
 .fw-hurt-acts {
   display: flex;
   flex-wrap: wrap;
@@ -48,7 +85,8 @@
   gap: var(--nds-space-8);
 }
 
-.fw-hurt-touch {
+.fw-hurt-touch,
+.fw-hurt-touch-only {
   display: none;
 }
 
@@ -81,8 +119,19 @@
   }
 }
 
-/* Lying, or a small one: the words and the button first. */
-@media (max-width: 760px) and (max-height: 640px), (pointer: coarse) and (max-height: 640px) {
+/* A finger, whatever the size: a tap calls the number, and there is no Tab. */
+@media (pointer: coarse) {
+  .fw-hurt-desk-only {
+    display: none;
+  }
+
+  .fw-hurt-touch-only {
+    display: inline;
+  }
+}
+
+/* A low screen (a phone that lies, a desk at 200 %): the words, the number and the button first. */
+@media (max-height: 640px) {
   .fw-hurt {
     gap: var(--nds-space-8);
     padding-block: var(--nds-space-8);
@@ -92,7 +141,28 @@
     display: none;
   }
 
-  .fw-hurt-come {
+  .fw-hurt-touch .fw-hurt-come {
     min-height: 56px;
+  }
+}
+
+@media (max-height: 480px) {
+  .fw-hurt {
+    gap: var(--nds-space-4);
+  }
+
+  .fw-hurt-where {
+    font-size: 1.375rem;
+  }
+
+  .fw-hurt-line,
+  .fw-hurt-another {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .fw-hurt-touch {
+    row-gap: var(--nds-space-8);
+    margin-block: var(--nds-space-4);
   }
 }

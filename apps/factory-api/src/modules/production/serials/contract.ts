@@ -177,6 +177,8 @@ export const labelsOwedContract = defineContract({
     200: output({
       /** The garments that have no label, of what was asked. */
       total: notMoney(z.number().int()),
+      /** Labels that came after the check and are still to be looked at: where goods leave, nothing is done before both are 0. */
+      toLook: z.number().int(),
       lines: z.array(
         output({
           workOrder: output({ id: id(), number: z.string() }),
@@ -195,7 +197,13 @@ export const labelsOwedContract = defineContract({
           serials: z.array(output({ id: id(), serial: z.string() })),
           /** "It has one from elsewhere": how many, why, when. */
           elsewhere: z.array(output({ id: id(), quantity: z.number().int(), reason: z.string(), at: instant() })),
-          may: output({ print: z.boolean(), elsewhere: z.boolean() }),
+          /** Went without their label, have it now, and nobody looked at it yet; and what was said of it today. */
+          toLook: z.number().int(),
+          /** Garments with a number of their own: which ones are to be looked at. */
+          looks: z.array(output({ id: id(), serial: z.string() })),
+          /** `by`: for the office; `mine`: this reader said it. */
+          looked: z.array(output({ at: instant(), quantity: z.number().int(), by: z.string().nullable(), mine: z.boolean() })),
+          may: output({ print: z.boolean(), elsewhere: z.boolean(), look: z.boolean() }),
         }),
       ),
     }),
@@ -210,12 +218,26 @@ const owedPrinted = output({
   waits: z.array(output({ workOrderSizeId: id(), label: z.enum(LABEL_WAITS), labelWhy: labelWhyOut.nullable() })),
 })
 export const printOwedContract = defineContract({
-  body: input({ workOrderId: id(), workOrderSizeId: id().optional(), printerId: id().optional() }),
+  body: input({ workOrderId: id(), workOrderSizeId: id().optional(), shipmentId: id().optional(), printerId: id().optional() }),
   response: { 200: owedPrinted },
 })
 export const elsewhereContract = defineContract({
-  body: input({ workOrderSizeId: id(), quantity: z.number().int().min(1).max(100_000).optional(), reason: reason() }),
+  body: input({ workOrderSizeId: id(), bundleId: id().optional(), shipmentId: id().optional(), quantity: z.number().int().min(1).max(100_000).optional(), reason: reason() }),
   response: { 201: output({ id: id(), quantity: z.number().int() }) },
+})
+export const lookedContract = defineContract({
+  /** `quantity`: as it stood on the card; `bundleId`, `shipmentId`: the card was of one basket, of one shipment. */
+  body: input({ workOrderSizeId: id(), bundleId: id().optional(), shipmentId: id().optional(), quantity: z.number().int().min(1).max(100_000) }),
+  response: { 200: output({ quantity: z.number().int(), at: instant() }) },
+})
+/** "Not good": printed again, with the reason; `serialIds`: which garments, of a style with a number for each. */
+export const notGoodContract = defineContract({
+  body: input({ workOrderSizeId: id(), bundleId: id().optional(), shipmentId: id().optional(), quantity: z.number().int().min(1).max(MAX_BATCH_LABELS), serialIds: z.array(id()).max(MAX_BATCH_LABELS).optional(), reason: reason(), printerId: id().optional() }),
+  response: { 200: owedPrinted },
+})
+export const lookedUndoContract = defineContract({
+  body: input({ workOrderSizeId: id(), at: instant() }),
+  response: { 200: output({ quantity: z.number().int() }) },
 })
 export const elsewhereUndoContract = defineContract({
   params: input({ noteId: id() }),

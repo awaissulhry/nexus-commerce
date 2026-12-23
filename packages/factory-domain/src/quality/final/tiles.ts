@@ -33,6 +33,8 @@ export interface NotThere {
   readonly codes: readonly string[]
   readonly note: string
 }
+/** The garment is checked before its label is printed: the words of the record. Its points are asked once the label is on it. */
+export const labelToComeNote = 'Etichetta non ancora stampata · Label still to print'
 /** The garment went out without a label: the words of the record, with the reason that was typed for it. */
 export const noLabelNote = (reason: string | null): string => `Nessuna etichetta · No label${reason?.trim() ? `: ${reason.trim()}` : ''}`.slice(0, NOTE_MAX)
 
@@ -145,6 +147,14 @@ export function pointsTicked(tiles: readonly TileStep[], ticks: readonly TileTic
   )
 }
 
+/**
+ * A garment that is checked before its label is on it: the label's points are "not on this garment" by themselves, never "good", whatever was
+ * ticked. They are asked when the label is there (production/serials/owed: "The label is on and good").
+ */
+export const labelStillToCome = (answered: PointAnswers): PointAnswers => new Map([...answered, ...LABEL_POINTS.map((code) => [code, null] as const)])
+/** The signed check of such a garment: nobody looked at any point of its label. */
+export const labelNotLookedAt = (checklist: readonly { readonly code: string; readonly ok: boolean | null }[]): boolean => LABEL_POINTS.every((code) => checklist.some((answer) => answer.code === code && answer.ok === null))
+
 /** The tile is done: every one of its points is among the points answered. */
 export const tileDone = (tile: TileStep, answered: PointAnswers): boolean => (tile.points ?? []).length > 0 && tile.points!.every((point) => answered.has(point))
 
@@ -225,9 +235,11 @@ export interface CheckedBasket {
   readonly since: Date | null
 }
 
-/** One basket, its own route and its moves, as its check is judged. EVERY reader and writer of a basket's check asks with this. */
-export function checkedBasketOf(bundleId: string, route: readonly ScanOperation[], moves: readonly MoveFact[]): CheckedBasket {
-  const step = passStepOf(route)
+/**
+ * One basket, its own route and its moves, as its check is judged. EVERY reader and writer of a basket's check asks with this. `step`: an inspection of
+ * a lot looks at garments that are good at the checked step of any routing (production/scans/rules checkedOperationOf), also one with no quality step.
+ */
+export function checkedBasketOf(bundleId: string, route: readonly ScanOperation[], moves: readonly MoveFact[], step: ScanOperation | null = passStepOf(route)): CheckedBasket {
   if (!step) return { bundleId, passStepId: null, upTo: [], since: null }
   return { bundleId, passStepId: step.id, upTo: route.filter((entry) => entry.seq <= step.seq).map((entry) => entry.id), since: sentBackAt(moves, route, step.id) }
 }

@@ -313,7 +313,7 @@ export function decisionProblems(decision: InspectionResult, computed: ComputedR
     return [issue('result', `A PASS over this FAIL is never signed: ${computed.reasons.join(' ')}`)]
   }
   const problem = reasonProblem(overrideReason, 'overrideReason')
-  return problem ? [{ ...problem, message: `The rules say ${computed.result}: a ${decision} over it is an override with your written reason (QHS-013). ${problem.message}` }] : []
+  return problem ? [{ ...problem, message: `The rules say ${computed.result}: a ${decision} over it is an override with your written reason. ${problem.message}` }] : []
 }
 
 /**

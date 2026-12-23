@@ -308,7 +308,11 @@ describe('mails through the mailbox', () => {
     expect(await forgot('sara.sales@box-a.example.com')).toEqual([['sara.sales@box-a.example.com']])
 
     // The office helps: a link by mail, and a code beside it. The link alone sets no password.
-    const made = await owner.post(`/auth/users/${plan.id}/sign-in-link`, {})
+    const press = () => owner.post(`/auth/users/${plan.id}/sign-in-link`, {}, { headers: { 'idempotency-key': 'paula-link-1' } })
+    const made = await press()
+    // The same press again (its answer was lost): the code is not shown twice, and it is said.
+    const repeat = (await press()).body
+    expect([repeat.delivery, repeat.codeGone, repeat.code]).toEqual(['already_sent', true, undefined])
     expect(made.body, JSON.stringify(made.body)).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
     const text = textOf(server.taken.at(-1)!.raw)
     expect(text).not.toContain(made.body.code)
@@ -321,6 +325,14 @@ describe('mails through the mailbox', () => {
     const alone = await confirm({})
     expect([alone.status, alone.body.error.issues[0].path]).toEqual([400, 'code'])
     expect((await confirm({ code: made.body.code })).body).toEqual({ status: 'password_set' })
+    // A password set by a link: the person reads it, and so does the Owner.
+    const event = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'user.password_by_link'`)
+    expect(event.payload).toEqual({ userId: plan.id })
+    await fanOut(system(), { eventId: event.id, type: event.type, version: event.version, context: event.context, tenantId: event.tenantId, companyId: null, siteId: null, subject: event.subject, correlationId: event.correlationId, causationId: event.causationId, source: event.source, occurredAt: toUtcIso(event.occurredAt), payload: event.payload })
+    expect((await rows(`SELECT u.email, n."messageKey" AS key FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."eventId" = $1 ORDER BY u.email`, [event.id])).map((row) => [row.email, row.key])).toEqual([
+      ['olga.owner@box-a.example.com', 'notifications.logins.passwordByLink'],
+      [plan.email, 'notifications.logins.passwordByLinkMine'],
+    ])
     const sara = await one(`SELECT id FROM "User" WHERE email = 'sara.sales@box-a.example.com'`)
     expect('code' in (await owner.post(`/auth/users/${sara.id}/sign-in-link`, {})).body).toBe(false)
 

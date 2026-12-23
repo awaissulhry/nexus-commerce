@@ -24,7 +24,10 @@ export const moneySchema = z.object({
   /** The order total is without VAT: VAT is added later (absent from an older answer: no). */
   vatLater: z.boolean().optional(),
   /** The transport no invoice asks yet, without VAT: a known sum, or a price for each delivery or box. */
-  transport: z.object({ amount: z.number(), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullish(),
+  transport: z
+    .object({ amount: z.number().nullish(), per: z.enum(['ALL', 'DELIVERY', 'BOX']) })
+    .nullish()
+    .transform((asked) => (asked && typeof asked.amount === 'number' ? { amount: asked.amount, per: asked.per } : null)),
   addsUp: z.array(z.object({ key: z.enum(ADDS_UP), amount: z.number() })).catch([]),
   plan: z.array(
     z.object({

@@ -11,9 +11,8 @@ import { ORDERS_MANAGE, ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-doma
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { STYLE_DRAFTS_MAX } from '@nexus/factory-domain/sales/inquiries/rules'
 import { decisionProblem, refuseReasonProblem, type AcceptAs, type DraftLaterPart } from '@nexus/factory-domain/sales/portal-ordering/office'
-import { draftTotals, headerProblems, lineAmount, lineProblems, piecesOfSizes, priceShown, REQUEST_STATUS_WORDS, type RequestSource, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { readThisPrice, draftTotals, headerProblems, lineAmount, lineProblems, piecesOfSizes, priceShown, REQUEST_STATUS_WORDS, type RequestSource, type RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
-import { samePrice } from '@nexus/factory-domain/pricing/agreed'
 import type { PriceFrom } from '@nexus/factory-domain/sales/order-price/rules'
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
@@ -1330,8 +1329,9 @@ async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: Acce
     const seq = plan.lines[place]?.requestSeq
     if (seq === undefined) return []
     const from: PriceFrom = line.priceToFollow === true ? 'NONE' : line.yearPrice === 'OFFER' ? 'OFFER' : (line.priceSource ?? 'LIST')
-    const shown = [asked.get(seq)?.unitPriceShown, asked.get(seq)?.brandUnitPrice].flatMap((value) => priceOrNull(value ?? null) ?? [])
-    return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || shown.some((price) => samePrice(price, line.unitPrice)) }]
+    const own = asked.get(seq)
+    const read = readThisPrice(priceText(line.unitPrice), { unitPriceShown: priceOrNull(own?.unitPriceShown ?? null), brandUnitPrice: priceOrNull(own?.brandUnitPrice ?? null) })
+    return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || read }]
   })
   return {
     about: { companyId: current.companyId, partyId: current.partyId, gross: order.priced.grossAmount, shape: shapeOfPlan(order, 'NORMAL'), orderId: null, measuresOpen: false },

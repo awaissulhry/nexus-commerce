@@ -123,3 +123,10 @@ export function territoryWords(territory: SpecialTerritory): { readonly en: stri
         it: `${territory.words.it}: fuori dall’area IVA e dal territorio doganale dell’UE; le merci spedite lì sono un’esportazione e chiedono i documenti doganali (${territory.law}).`,
       }
 }
+
+/** B-W2b-GF2: a ship-to snapshot as the special territories read it (country, postal code, town). */
+export function shipToAddress(shipTo: unknown): TerritoryAddress {
+  const row = shipTo && typeof shipTo === 'object' && !Array.isArray(shipTo) ? (shipTo as Record<string, unknown>) : {}
+  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+  return { country: text(row.country), postalCode: text(row.postalCode), city: text(row.city) }
+}

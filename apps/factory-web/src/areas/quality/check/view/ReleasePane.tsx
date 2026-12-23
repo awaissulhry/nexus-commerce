@@ -50,7 +50,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
                   <b>{t(standing.mine ? 'passedByYou' : 'passed', { piece: basketNameOf(row.code), time: formatDateTime(standing.passedAt, { locale }) })}</b>
                   {standing.faults ? <span>{t('passedOver', { words: standing.faults })}</span> : null}
                   {waits.length > 0 || standing.secondPerson ? (
-                    <ul className="fw-q-lines">
+                    <ul className="fw-qc-things">
                       {waits.map((wait) => (
                         <WaitLine key={wait.code} wait={wait} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
                       ))}

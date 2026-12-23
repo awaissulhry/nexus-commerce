@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FISCAL_KINDS, FLOOR_DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
-import { checkOwnership, OwnershipError, PARTY_CONTROLLED_MODELS, PARTY_PERSONAL_PURPOSES, partnerWalledColumns, PERSONAL_PURPOSES, personalDataOf, policyInputs, type OwnershipFile } from './ownership'
+import { checkOwnership, OUTSIDE_PERSON_MODELS, OUTSIDE_PERSONAL_PURPOSES, OwnershipError, PARTY_CONTROLLED_MODELS, PARTY_PERSONAL_PURPOSES, partnerWalledColumns, PERSONAL_PURPOSES, personalDataOf, policyInputs, type OwnershipFile } from './ownership'
 import { TENANT_ID_DEFAULT } from './roles'
 import { parseSchema } from './schema-models'
 import { loadOwnership, loadSchema } from './tools'
@@ -967,6 +967,8 @@ describe('model ownership', () => {
           'HoldPass',
           // S5 N26 (owner round 2026-12-17): who had which basket — to, from and by whom (BasketTrack), purpose PRODUCTION (as BasketMove).
           'BasketTrack',
+          // The proof of an answer of a person outside the factory (a customer's, a supplier's): purpose ANSWER_PROOF, no worker purpose.
+          ...OUTSIDE_PERSON_MODELS,
         ].sort(),
       )
       const employee = map.find((entry) => entry.model === 'Employee')!
@@ -980,13 +982,34 @@ describe('model ownership', () => {
       for (const model of ['FitnessJudgement', 'HealthVisit', 'InailFiling', 'IncidentPerson', 'ProtectedView']) {
         expect(new Set(Object.values(map.find((entry) => entry.model === model)!.columns).flat())).toEqual(new Set(['SAFETY']))
       }
+      const outside = map.filter((entry) => OUTSIDE_PERSON_MODELS.includes(entry.model))
+      expect(Object.fromEntries(outside.map((entry) => [entry.model, [entry.subject, Object.keys(entry.columns)]]))).toEqual({
+        ApprovalAnswerHold: ['heldById', ['ipHash', 'userAgent']],
+        ApprovalRequest: ['answeredByUserId', ['answerIpHash', 'answerUserAgent']],
+        LinkEvidence: ['linkId', ['typedName', 'ipHash', 'userAgent']],
+      })
+      for (const entry of outside) expect(new Set(Object.values(entry.columns).flat())).toEqual(new Set(Object.keys(OUTSIDE_PERSONAL_PURPOSES)))
+      const workers = map.filter((entry) => !outside.includes(entry))
       // Every other personal model names the person by employeeId.
-      for (const entry of map.filter((row) => !['Employee', 'LeaverStep', 'RiskAssessmentSignature', 'InailFiling'].includes(row.model))) expect(entry.subject).toBe('employeeId')
+      for (const entry of workers.filter((row) => !['Employee', 'LeaverStep', 'RiskAssessmentSignature', 'InailFiling'].includes(row.model))) expect(entry.subject).toBe('employeeId')
       // The purposes are the fixed list; one person's work figures (PERFORMANCE, Statuto art. 4 c.1) only from the floor
       // work records of wave 7/7 (off-standard time, labour edits, disputes), read through the legal gate.
-      const used = new Set(map.flatMap((entry) => Object.values(entry.columns).flat()))
+      const used = new Set(workers.flatMap((entry) => Object.values(entry.columns).flat()))
       for (const purpose of used) expect(Object.keys(PERSONAL_PURPOSES)).toContain(purpose)
       expect(map.filter((entry) => Object.values(entry.columns).flat().includes('PERFORMANCE')).map((entry) => entry.model).sort()).toEqual(['InProcessCheck', 'LabourDispute', 'LabourEdit', 'OffStandardEntry'])
+    })
+
+    it('the proof of an answer: the partner never reads it back, and carries no worker purpose, nor a worker this one', () => {
+      const links = (files: ReturnType<typeof copy>) => files.find((file) => file.file === 'links-depth.json')!.data.models
+      const files = copy()
+      links(files).ApprovalRequest!.access.factory_partner_runtime.writeOnlyColumns = ['answerIpHash']
+      links(files).ApprovalAnswerHold!.personal.columns.ipHash = ['PRODUCTION']
+      people(files).TeamMember!.personal.columns = { ...people(files).TeamMember!.personal.columns, [Object.keys(people(files).TeamMember!.personal.columns)[0]!]: ['ANSWER_PROOF'] }
+      expect(problems(files)).toEqual([
+        expect.stringMatching(/ApprovalRequest: personal: answerUserAgent is personal data; the partner role never reads it/),
+        expect.stringMatching(/ApprovalAnswerHold: personal: ipHash must list one or more purposes of ANSWER_PROOF$/),
+        expect.stringMatching(/TeamMember: personal: \w+ must list one or more purposes of EMPLOYMENT, ATTENDANCE, PERFORMANCE, PAY, SAFETY, PRODUCTION$/),
+      ])
     })
 
     it('fails on an unknown purpose, a column that does not exist, a subject that is not a uuid column, an empty list', () => {

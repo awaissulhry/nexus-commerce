@@ -19,9 +19,11 @@ import {
 } from '@nexus/factory-domain/quality/release/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { readDocuments, readLabel, STYLE_SELECT, styleFactsOf } from '../../product/compliance/read'
+import { labelsAfter } from '../../production/serials/label-log'
 import { readCells, readSerials, readStyle, type CellRow, type LabelHeader } from '../../production/serials/store'
 import type { Signer } from './access'
 import { outdatedCheckOf } from './basket-check'
+import { looksOfCell } from './lot-baskets'
 import {
   fourEyesRows,
   labelsOfCell,
@@ -160,6 +162,8 @@ export interface GateInput {
   readonly inspection: InspectionRow | null
   /** Garments asked (a release); null: the gate as it stands. */
   readonly quantity: number | null
+  /** The one basket whose garments are asked about before a check of it is signed (else the inspection says it). */
+  readonly basketId?: string | undefined
   /** SERIAL: the serials named (a release). */
   readonly serialIds: readonly string[]
   /** The releaser (or the viewer, for a read); null: nobody yet. */
@@ -216,14 +220,16 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
+  const looks = inspection ? await looksOfCell(db, inspection, cell.id) : null
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
-    cell: { label: cellText(cell), pieces: cell.quantity, netReleased },
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
+    cell: { label: cellText(cell), pieces: cell.quantity, netReleased, looked: looks?.once },
     quantity: input.quantity,
     tracking,
     serials: { named: input.serialIds.length, problems: serialProblems, available: ready.length },
-    labels: { printed: tracking === 'BATCH' ? labels.printed : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
+    // What these garments lack themselves: the label another basket was released without is not theirs to wait for (production/serials/owed).
+    labels: { printed: tracking === 'BATCH' ? netReleased + (input.quantity ?? 1) - (await labelsAfter(db, cell.id, { basketId: inspection?.bundleId ?? input.basketId ?? null, garments: input.quantity ?? 1 })).lacks : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
     certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell) },
     documents: input.documents.map((check) => ({ code: check.code, message: check.message, languages: check.problems.flatMap((problem) => problem.path.split('/')[2] ?? []) })),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),

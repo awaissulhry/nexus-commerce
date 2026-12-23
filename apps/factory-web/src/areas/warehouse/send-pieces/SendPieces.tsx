@@ -20,15 +20,22 @@ import { SendPiecesView } from './view/SendPiecesView'
  * "Send pieces…": one piece out of our warehouse to one rider, the others stay. The pieces, to whom, who brings it, one press; the
  * courier's label and the delivery note open as one PDF, and the message has Undo. Mounted only while open.
  */
-export function SendPieces({ shipmentId, packageId = null, onClose, onDone }: { readonly shipmentId: string; /** The customer's package that waits for some of them. */ readonly packageId?: string | null; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
+export interface WholeBox {
+  /** The customer's own label of it: it prints with the note instead of ours. */
+  readonly labelFileId: string | null
+  /** It can not go this way (the whole box is in a package): the caller says what stops it. */
+  readonly onHeld: () => void
+}
+
+export function SendPieces({ shipmentId, packageId = null, whole = null, onClose, onDone }: { readonly shipmentId: string; /** The customer's package that waits for some of them. */ readonly packageId?: string | null; /** "Send on": all that is there goes, its note made in the same press. */ readonly whole?: WholeBox | null; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
   return (
     <WithMessages namespaces={[PIECES_NS, PAPERS_NS]}>
-      <Window {...{ shipmentId, packageId, onClose, onDone }} />
+      <Window {...{ shipmentId, packageId, whole, onClose, onDone }} />
     </WithMessages>
   )
 }
 
-function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentId: string; readonly packageId: string | null; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
+function Window({ shipmentId, packageId, whole, onClose, onDone }: { readonly shipmentId: string; readonly packageId: string | null; readonly whole: WholeBox | null; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
   const api = useOfficeApi()
   const t = useT(PIECES_NS)
   const locale = useLocale()
@@ -39,19 +46,21 @@ function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentI
   const [problem, setProblem] = useState<PiecesProblem | null>(null)
   const [busy, setBusy] = useState(false)
   /** All the door asks of these pieces, in one window. */
-  const door = useDoor({ busy, act: t('act.send') })
+  const door = useDoor({ busy, act: t('act.print') })
   const [file, setFile] = useState<File | null>(null)
   const [pictures] = useState(() => pictureReader(api))
   const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
   /** A label sent to the store once is not sent again when the press is repeated. */
   const label = useRef<{ readonly file: File; readonly id: string } | null>(null)
 
+  const start = useRef(whole)
   const load = useCallback(() => {
     setReadFailed(false)
     readPieces(api, shipmentId).then(
       (next) => {
+        if (start.current && next.held) return start.current.onHeld()
         setFacts(next)
-        setDraft(draftOf(next, locale, packageId))
+        setDraft(draftOf(next, locale, packageId, start.current !== null))
       },
       () => setReadFailed(true),
     )
@@ -69,7 +78,7 @@ function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentI
     let noInvoice: PiecesProblem | null = null
     const run = async (): Promise<Uint8Array> => {
       if (file && label.current?.file !== file) label.current = { file, id: await addLabelFile(api, shipmentId, file) }
-      const own = bodyOf(facts, draft, file ? label.current!.id : null)
+      const own = bodyOf(facts, draft, file ? label.current!.id : (whole?.labelFileId ?? null))
       const overrides = [...new Set([...(own.overrides ?? []), ...(passed.overrides ?? [])])]
       const body = { ...own, ...(overrides.length > 0 ? { overrides } : {}), ...(passed.override ? { override: passed.override } : {}) }
       const text = JSON.stringify(body)
@@ -119,7 +128,7 @@ function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentI
     <>
     {door.window}
     <SendPiecesView
-      model={{ facts, draft, readFailed, held, busy, problem, file: file?.name ?? null, pictures }}
+      model={{ facts, draft, readFailed, held, busy, problem, file: file?.name ?? null, pictures, whole: whole !== null, theirLabel: Boolean(whole?.labelFileId) }}
       actions={{
         onClose: () => (busy ? undefined : onClose()),
         onRetry: load,

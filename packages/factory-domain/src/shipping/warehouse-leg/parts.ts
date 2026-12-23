@@ -38,6 +38,7 @@ export const PART_REFUSALS = [
   'NOTE_RIGHT',
   'TAKEN_BACK',
   'OVER',
+  'ASK_BACK',
   'CAME',
   'CAME_ALREADY',
   // a customer's package that asks for some pieces of it
@@ -68,6 +69,7 @@ export const PART_WORDS: Readonly<Record<PartRefusalCode, { readonly en: string;
   NOTE_RIGHT: { en: 'It travels with a delivery note, and you may not make or annul one: ask who may.', it: 'Viaggia con un documento di trasporto e tu non puoi emetterlo o annullarlo: chiedi a chi può.' },
   TAKEN_BACK: { en: 'It was taken back already.', it: 'È già stata ripresa.' },
   OVER: { en: 'The shipment arrived: what left our warehouse stays as it is.', it: 'La spedizione è arrivata: ciò che è uscito dal nostro magazzino resta così.' },
+  ASK_BACK: { en: 'The shipment is marked arrived. Ask somebody who may take a delivery back.', it: 'La spedizione risulta arrivata. Chiedi a chi può annullare una consegna.' },
   CAME: { en: 'It arrived already: say first that it did not.', it: 'È già arrivata: di’ prima che non è arrivata.' },
   CAME_ALREADY: { en: 'Somebody said so already: read the page again.', it: 'Qualcuno l’ha già detto: rileggi la pagina.' },
   WHOLE_ASKED: { en: 'A package of the customer waits for some pieces of it: send those first, then the rest.', it: 'Un pacco del cliente aspetta alcuni di questi capi: spedisci prima quelli, poi il resto.' },
@@ -201,4 +203,4 @@ export function partWeightKg(boxGrams: number | null, garments: number, pieces: 
 
 /** What the paper says of where it starts: the warehouse, never the factory. */
 export const partRemark = (warehouse: { readonly name: string; readonly city: string | null }, language: 'en' | 'it'): string =>
-  `${language === 'it' ? 'Partenza dal nostro magazzino' : 'It leaves from our warehouse'} ${[warehouse.name, warehouse.city].filter(Boolean).join(', ')}`
+  `${language === 'it' ? 'Partenza da' : 'It leaves from'} ${[warehouse.name, warehouse.city].filter(Boolean).join(', ')}`

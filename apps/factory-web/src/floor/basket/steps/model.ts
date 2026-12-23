@@ -1,4 +1,4 @@
-import { PACK_FIRST_CODE } from '@nexus/factory-domain/production/baskets/moves'
+import { COUNT_WAITS_CODE, PACK_FIRST_CODE } from '@nexus/factory-domain/production/baskets/moves'
 import type { Department } from '../../../lib/department/model'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { recordDeptOf, type RecordDept, type SentBasket } from '../../me/record'
@@ -113,10 +113,10 @@ export function planOne(steps: readonly BasketStep[], rows: readonly StepRow[], 
 }
 
 /**
- * owr-s5-ov-c4-web (C42): a Ready to ship refused with the override kit's PACK_FIRST — its line in the floor's own words ("Pack it first",
- * `steps.packFirst`); null: no window (another code, a hard stop, another problem).
+ * owr-s5-ov-c4-web (C42): a move refused with a warning the team leader may pass — Ready to ship before the last step (PACK_FIRST), or a new count that
+ * waits for them (COUNT_WAITS) — its line in the floor's own words; null: no window (another code, a hard stop, another problem).
  */
-export const packFirstWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null => anywayWarningsOf(problem, (code) => (code === PACK_FIRST_CODE ? say('steps.packFirst') : null))
+export const packFirstWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null => anywayWarningsOf(problem, (code) => (code === PACK_FIRST_CODE ? say('steps.packFirst') : code === COUNT_WAITS_CODE ? say('steps.countWaits') : null))
 
 // ---- many baskets: "Change all" on an order --------------------------------------------------------------------------------------
 

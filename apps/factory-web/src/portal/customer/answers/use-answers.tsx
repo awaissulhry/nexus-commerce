@@ -9,9 +9,9 @@ import { usePortalApi, usePortalFrame } from '../../shell/frame'
 import { fetchApproval, type ApprovalRead } from '../home/api'
 import { AskFacts } from './AskFacts'
 import { fetchWaitingAnswers, takeAnswersBack } from './api'
-import { answersOf, pressesOf, saidOf, saidOfHolds, secondsOf, stepsOf, ticked, waitsForFacts, worded, writing, type Ask, type Drafts, type FactsState } from './model'
+import { answersOf, pressesOf, saidOf, saidOfHolds, secondsOf, stepsOf, ticked, waitsForFacts, waitsForFiles, worded, writing, type Ask, type Drafts, type FactsState } from './model'
 import { sendOnce } from './send'
-import { useAskFiles, type AskFiles } from './use-files'
+import { sightOf, useAskFiles, type AskFiles } from './use-files'
 import { AnswerWindow } from './view/AnswerWindow'
 import { useAnswerWords } from './words'
 
@@ -108,14 +108,16 @@ export function useAnswers(options: {
   const facts = useFacts(alone?.id ?? null)
   // No yes to what is not on the screen: a question waits until its facts are read.
   const unread = shown ? waitsForFacts(shown.asks, facts.state) : null
-  const held = options.held ?? (unread ? t(unread) : null)
+  const sight = sightOf(files)
+  const unseen = shown ? (unread ?? waitsForFiles(shown.asks, shown.drafts, sight)) : null
+  const held = options.held ?? (unseen ? t(unseen) : null)
 
   /** The same answers have the same key: pressed again after a lost answer, they are the same press. */
   const slot = useRef<{ readonly body: string; readonly key: string } | null>(null)
   const send = async () => {
     const now = shown
     if (!now || now.busy || held) return
-    const answers = answersOf(now.asks, now.drafts)
+    const answers = answersOf(now.asks, now.drafts, sight)
     if (answers.length === 0) return
     const body = JSON.stringify(answers)
     if (slot.current?.body !== body) slot.current = { body, key: newIdempotencyKey() }

@@ -1,18 +1,18 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, HelpCircle, Mail, Pause, Unplug } from 'lucide-react'
+import { CheckCircle2, HelpCircle, Mail, MailX, Pause, Unplug } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { SelectableCardGroup } from '@nexus/ui/components/SelectableCard/index'
-import { Button, Input, Select } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { MAILBOX_PORTS, MAILBOX_SERVICES, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
 import { PasswordInput, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import '../../../../sales/customers/new-brand/new-brand.css'
 import type { MailboxState, Tried } from '../api'
-import { NS, otherAddress, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
+import { canAskReturned, NS, otherAddress, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
 import { AppPasswordSteps } from './AppPasswordSteps'
 import { timeOf } from './ConnectionsHomeView'
 import '../home.css'
@@ -182,6 +182,12 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
             {model.help && <AppPasswordSteps />}
           </div>
         )}
+        {model.only !== 'KEY' && canAskReturned(draft, model.mode) && (
+          <div className="fw-cnx-cell">
+            <Checkbox checked={draft.returned} onChange={(event) => set({ returned: event.target.checked })} label={t('connect.returned')} />
+            <span className="fw-cnx-sub">{t('connect.returnedLine')}</span>
+          </div>
+        )}
         {model.mode !== 'LIVE' && <p className="fw-cnx-sub">{t(`connect.practice.${model.mode}`)}</p>}
         {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
         {/* Enter in a field does the act too. */}
@@ -225,6 +231,25 @@ export function DisconnectWindow({ model, actions }: { readonly model: Disconnec
           {model.waiting > 0 && <li>{t('disconnect.waiting', { count: model.waiting })}</li>}
         </ul>
         <p className="fw-cnx-sub">{t('disconnect.back')}</p>
+        {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
+      </div>
+    </WindowShell>
+  )
+}
+
+/** "Let the app look for mails that came back": what it may do and what it never does stands before the press. */
+export function ReturnedWindow({ model, actions }: { readonly model: Omit<DisconnectModel, 'waiting'>; readonly actions?: Pick<MailboxWindowActions, 'onCode' | 'onSubmit' | 'onClose'> }) {
+  const t = useT(NS)
+  return (
+    <WindowShell open onClose={() => actions?.onClose?.()} title={t('returned.title')} subtitle={model.address} icon={MailX} tone="blue" act={{ words: t('returned.go'), busy: model.busy, onAct: () => actions?.onSubmit?.() }}>
+      <div className="fw-cnx-window">
+        {model.refused && <Banner tone="danger" title={model.refused} />}
+        <ul className="fw-cnx-list">
+          {(['only', 'takes', 'never', 'then'] as const).map((line) => (
+            <li key={line}>{t(`returned.${line}`)}</li>
+          ))}
+        </ul>
+        <p className="fw-cnx-sub">{t('returned.key')}</p>
         {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
       </div>
     </WindowShell>

@@ -744,6 +744,17 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect({ price: Number(line!.price), later: line!.later }).toEqual({ price: Number(listed), later: false })
       expect(await as(sales, 'GET', `${priceUrl('ORDER', orderId)}/state`)).toMatchObject({ state: 'SET', from: 'LIST' })
       expect(await inTenant(h, world, (client) => pricesToldOf(client, orderId))).toBe('NOW')
+
+      // The customer read ANOTHER price before (its order sent again, the list moved since): the Confirm window and the news say the same.
+      for (const [shown, told] of [['100', 'NOW'], [listed, null]] as const) {
+        const again = await sentOrder('Made-up jackets, with a price they saw')
+        await force('UPDATE "PortalOrderRequestLine" SET "styleId" = $2, "unitPriceShown" = $3 WHERE id = $1', [again.lineId, G.style, shown])
+        const now = await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [again.id])
+        const before = await as(owner, 'POST', `/sales/order-requests/${again.id}/confirm/look`, { ...body, version: now.version, map: [{ lineId: again.lineId, into: [{ styleId: G.style, colourwayId: G.black }] }] })
+        expect(before.prices.lines[0], shown).toMatchObject({ price: listed, seen: told === null })
+        const madeId = await confirmed(again)
+        expect(await inTenant(h, world, (client) => pricesToldOf(client, madeId)), shown).toBe(told)
+      }
     } finally {
       await force('UPDATE "Style" SET status = $2::"StyleStatus" WHERE id = $1', [G.style, was.status])
     }

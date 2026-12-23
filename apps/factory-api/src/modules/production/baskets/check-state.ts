@@ -6,7 +6,7 @@ import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
-import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
+import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, labelStillToPrint, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -80,6 +80,10 @@ export const papersOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'
 /** The languages those papers are not on file in (the label speaks them, so they do too); empty: there is no such paper at all. */
 export const paperLanguagesOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): string[] => (code === 'DOCUMENTS' ? [...new Set(gate.facts.documents.flatMap((document) => document.languages ?? []))] : [])
 
+/** The same, paper by paper. */
+export const lacksOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): { paper: Paper; languages: string[] }[] =>
+  papersOf(code, gate).map((paper) => ({ paper, languages: [...new Set(gate.facts.documents.filter((document) => document.code === paper).flatMap((document) => document.languages ?? []))] }))
+
 /** A wait with, for a label, why none can be printed. */
 type Wait = ReleaseWait & { readonly label?: LabelWait; readonly labelWhy?: LabelRefusal['why'] }
 
@@ -92,6 +96,7 @@ const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wai
   styleId: header.styleId,
   papers: papersOf(wait.code, gate),
   languages: paperLanguagesOf(wait.code, gate),
+  lacks: lacksOf(wait.code, gate),
   pass: waitPassedBy(wait.code, gate.facts.tracking, wait.label),
   label: wait.label ?? null,
   labelWhy: labelWhyOf(wait.labelWhy),
@@ -116,17 +121,18 @@ async function labelWait(caller: CommandCaller, header: FinalHeader, cellId: str
  * What the release of this basket would wait for if its check were signed now: the press's own gate, asked before the signature, so that a
  * person signs a sentence that is true and the paper can be added first. A label nobody can print here is among them.
  */
-async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string; readonly garments: number }, makers: Makers): Promise<CheckRights['waits']> {
+async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { readonly bundleId: string; readonly workOrderSizeId: string; readonly garments: number }, makers: Makers): Promise<Pick<CheckRights, 'waits' | 'labelToCome'>> {
   const context = inspectorOf(caller)
   const pre = await preRead(caller, header, null)
   const gate = await caller.withClient(async (db: Reader) =>
-    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, inspection: null, quantity: basket.garments, serialIds: [], releaser: pre.releaser, inspector: null, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers }),
+    cellGate(db, { tenantId: context.tenantId, header, cellId: basket.workOrderSizeId, basketId: basket.bundleId, inspection: null, quantity: basket.garments, serialIds: [], releaser: pre.releaser, inspector: null, documents: pre.documents ?? (await documentBlockers(db, header)), certificates: pre.certificates, today: businessDate(serverClock.now()), makers }),
   )
   const label = await labelWait(caller, header, basket.workOrderSizeId, gate, basket.garments)
   const waits: Wait[] = [...(await withCompliance(caller, header, basket.workOrderSizeId, gate, releaseWaitsAhead(gate.facts, basket.garments))), ...(label ? [label] : [])]
-  if (waits.length === 0) return []
+  const labelToCome = labelStillToPrint(gate.facts, basket.garments)
+  if (waits.length === 0) return { waits: [], labelToCome }
   const peopleOf = await peopleFor(caller, header, { inspectionId: null, inspector: pre.releaser, codes: waits.map((wait) => wait.code) })
-  return waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf))
+  return { waits: waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf)), labelToCome }
 }
 
 /**
@@ -134,17 +140,19 @@ async function waitsAhead(caller: CommandCaller, header: FinalHeader, basket: { 
  * `secondName`: the rule asks another person for the release; `here`: the basket is checked on its own page (the tiles), so what its
  * release would wait for is said there.
  */
-export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string; readonly garments: number; readonly here: boolean }): Promise<CheckRights> {
+export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly bundleId: string; readonly workOrderSizeId: string; readonly garments: number; readonly here: boolean }): Promise<CheckRights> {
   const context = inspectorOf(caller)
   const mayPass = mayOn(context, QUALITY_INSPECTIONS_RECORD, header) && mayOn(context, QUALITY_GARMENTS_RELEASE, header)
   const makers = mayPass ? await caller.withClient((db: Reader) => makersOf(db, header.id)) : null
+  const secondName = (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: header.id, workOrderId: header.id, workOrderSizeId: basket.workOrderSizeId, overridden: false }]))).size > 0
+  const ahead = makers && basket.here && basket.garments > 0 ? await waitsAhead(caller, header, basket, makers) : { waits: [], labelToCome: false }
   return {
     mayPass,
     mayOverFault: mayPass && mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header),
     statementNeeded: makers?.unnamed ?? false,
-    secondName: (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: header.id, workOrderId: header.id, workOrderSizeId: basket.workOrderSizeId, overridden: false }]))).size > 0,
+    secondName,
     garments: basket.garments,
-    waits: makers && basket.here && basket.garments > 0 ? await waitsAhead(caller, header, basket, makers) : [],
+    ...ahead,
   }
 }
 

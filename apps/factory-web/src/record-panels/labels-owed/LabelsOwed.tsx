@@ -9,7 +9,7 @@ import { companyPrefix } from '../../lib/session/session'
 import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
-import { printLabelsOwed, readLabelsOwed, sayFromElsewhere, takeBackElsewhere, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
+import { printLabelsOwed, printNotGood, readLabelsOwed, sayFromElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
 import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
 
@@ -95,7 +95,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       let lost = false
       const open: OwedWait[] = []
       for (const id of workOrders) {
-        const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}) }, `${key}.${id}`)
+        const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}), ...(shipmentId ? { shipmentId } : {}) }, `${key}.${id}`)
         printed += answer.printed
         lost ||= answer.problem
         open.push(...answer.waits)
@@ -108,20 +108,49 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
 
   const say = (line: OwedLine, quantity: number, reason: string) =>
     act(`${line.workOrderSizeId}.elsewhere`, async (key) => {
-      const note = await guard(t('sentence'), () => sayFromElsewhere(api, { workOrderSizeId: line.workOrderSizeId, quantity, reason }, key))
+      const note = await guard(t('sentence'), () => sayFromElsewhere(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity, reason }, key))
       setDraft(null)
       doneWithUndo({ message: t('said.elsewhere', { count: quantity }), undo: async (undoKey) => void (await takeBackElsewhere(api, note.id, undoKey)), onAnswer: () => void changed() })
       await changed()
     })
 
+  const look = (line: OwedLine) =>
+    act(`${line.workOrderSizeId}.look`, async (key) => {
+      const { workOrderSizeId } = line
+      const { quantity, at } = await sayLookedAt(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: line.toLook }, key)
+      doneWithUndo({ message: t('looked', { count: quantity }), undo: async (undoKey) => void (await takeBackLookedAt(api, { workOrderSizeId, at }, undoKey)), onAnswer: () => void changed() })
+      await changed()
+    })
+
+  const again = (line: OwedLine, body: { readonly quantity: number; readonly reason: string; readonly serialIds?: readonly string[] }) =>
+    act(`${line.workOrderSizeId}.again`, async (key) => {
+      const answer = await printNotGood(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), ...body }, key)
+      setDraft(null)
+      setWaits(answer.waits)
+      if (answer.printed > 0) toast(t('said.again', { count: answer.printed }), 'success')
+      if (answer.problem) setProblem('printer')
+      await changed()
+    })
+
   const onAction = (action: LabelsOwedAction) => {
     switch (action.type) {
+      case 'look':
+        return void look(action.line)
+      case 'lookBack':
+        return void act(`${action.line.workOrderSizeId}.lookBack`, async (key) => {
+          await takeBackLookedAt(api, { workOrderSizeId: action.line.workOrderSizeId, at: action.at }, key)
+          toast(t('said.lookedBack'), 'success')
+          await changed()
+        })
       case 'print':
         return void print(action.line.workOrderSizeId, [action.line.workOrder.id], action.line)
       case 'printAll':
         return void print('all', printable(read?.lines ?? []).workOrders)
       case 'open':
-        return setDraft({ cellId: action.line.workOrderSizeId, quantity: String(saidOf(action.line)), reason: '' })
+        // One garment alone needs no choice: it is the one.
+        return setDraft({ act: action.act, cellId: action.line.workOrderSizeId, quantity: String(action.act === 'notGood' ? action.line.toLook : saidOf(action.line)), serialIds: action.line.looks.length === 1 ? action.line.looks.map((look) => look.id) : [], reason: '' })
+      case 'again':
+        return void again(action.line, { quantity: action.quantity, reason: action.reason, ...(action.serialIds.length > 0 ? { serialIds: action.serialIds } : {}) })
       case 'draft':
         return setDraft(action.draft)
       case 'close':

@@ -121,7 +121,7 @@ describe('N5 — another team\'s basket in ANOTHER department: P\'s "in another 
     expect(html).toContain('Stitching')
     expect(html).toContain('Take it here')
     expect(html).not.toContain('This basket is with another team.')
-    expect(html).not.toContain('Help: take it')
+    expect(html).not.toContain('Take it for the other team')
     expect(html).not.toContain('Team Noor')
     // Nothing of the other team's work: no facts, no tiles.
     expect(html).not.toContain('Kangaroo')
@@ -132,7 +132,7 @@ describe('N5 — another team\'s basket in ANOTHER department: P\'s "in another 
     const html = draw(createElement(BasketPageView, { model: pageModel(otherTeamAt({ departmentId: 'dept-4', sameDepartment: true, onRoute: true, takeHereOperationId: null }), { dock: { ...pageModel(basketRead()).dock, here: deptOf(STITCHING, 'en') } }), onAction: () => undefined }))
     expect(html).toContain('This basket is with another team.')
     expect(html).toContain('Team Noor')
-    expect(html.split('Help: take it').length - 1).toBe(1)
+    expect(html.split('Take it for the other team').length - 1).toBe(1)
     expect(html).not.toContain('This basket is in another department.')
   })
 

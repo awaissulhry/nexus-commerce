@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { CHECK_ITEMS, NOTE_MAX } from '@nexus/factory-domain/quality/final/rules'
 import { NOT_ON_IT } from '@nexus/factory-domain/quality/final/tiles'
@@ -53,6 +53,12 @@ export const clearerOut = output({ name: z.string().nullable(), where: z.enum(['
 export const labelWhyOut = output({
   size: z.string().nullable(),
   scaleId: id().nullable(),
+  /** The record of measures that a made-to-measure label waits for: only its id. */
+  profileId: id().nullable(),
+  /** The person was measured again, not the same: when, and which measures (their codes, never a number). */
+  again: output({ takenOn: businessDate(), points: z.array(z.string()) }).nullable(),
+  /** The person's measures that are missing (codes). */
+  lacks: z.array(z.string()),
   /** Its body measures with one end only, and which end is missing. */
   open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
   languages: z.array(z.string()),
@@ -75,6 +81,8 @@ export const waitOut = output({
   papers: z.array(z.enum(PAPERS)),
   /** DOCUMENTS: the languages those papers are not on file in; empty: there is no such paper at all. */
   languages: z.array(z.string()),
+  /** DOCUMENTS: each of those papers with its own languages, so that a screen says each missing paper once, with its button. */
+  lacks: z.array(output({ paper: z.enum(PAPERS), languages: z.array(z.string()) })),
   /** The override code this wait is passed with, by whoever may release the basket, with a reason; null: no reason passes it. */
   pass: z.string().nullable(),
   /** LABELS: why none can be printed. */

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import type { SkuView } from '@nexus/factory-domain/product/styles/contracts'
 import type { StyleDepthActions, StyleDepthModel } from './model'
 import { GtinCellWords, GtinMatrixTools, GtinNotice } from './view/GtinDepth'
-import { IdentityDepth } from './view/IdentityDepth'
+import { everyCustomerFact, IdentityDepth } from './view/IdentityDepth'
 import { LifecycleCard, WhereUsedCard } from './view/SideDepth'
 import './depth.css'
 
@@ -16,6 +16,8 @@ import './depth.css'
 export interface StyleDepthSlots {
   /** Overview, the identity column under W1's identity card: product type, names per language, private label. */
   identity: ReactNode
+  /** Overview, Product facts: the tick "For every customer"; null: it is made for one brand, or not read yet. */
+  everyCustomer?: ReactNode
   /** Overview, the side panel's first card: the lifecycle and what it allows. */
   sideTop: ReactNode
   /** Overview, the side panel after the certificate coverage: where the style is used. */
@@ -33,6 +35,7 @@ export interface StyleDepthSlots {
 export function depthSlots(model: StyleDepthModel, actions: StyleDepthActions | undefined, skus: readonly SkuView[]): StyleDepthSlots {
   return {
     identity: <IdentityDepth model={model} actions={actions} />,
+    everyCustomer: everyCustomerFact(model, actions),
     sideTop: <LifecycleCard model={model} actions={actions} />,
     side: <WhereUsedCard model={model} actions={actions} />,
     matrixTools: <GtinMatrixTools model={model} actions={actions} skus={skus} />,

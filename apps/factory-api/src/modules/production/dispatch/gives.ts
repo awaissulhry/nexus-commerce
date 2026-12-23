@@ -36,6 +36,25 @@ export async function todayAt(db: Reader, siteId: string, now: Date): Promise<Bu
 /** How long after midnight a night shift can still run: later, no calendar is asked. */
 const NIGHT_ENDS_MS = 12 * 3_600_000
 
+/** When the last shift of a day ends at a site, asked of the calendars at most once a minute: every home, basket and chat read asks it at night. */
+const nights = new Map<string, { readonly askedAt: number; readonly ends: number }>()
+const ASK_AGAIN_MS = 60_000
+/** For the tests, which change a calendar under a running server. */
+export const forgetNights = (): void => nights.clear()
+
+async function nightEnds(db: Reader, siteId: string, day: BusinessDate, now: Date): Promise<number> {
+  const key = `${siteId}|${day}`
+  const kept = nights.get(key)
+  if (kept && Math.abs(now.getTime() - kept.askedAt) < ASK_AGAIN_MS) return kept.ends
+  const lines = await db.line.findMany({ where: { siteId, status: 'ACTIVE' }, select: { id: true } })
+  const calendars = await workingCalendarsFor(db, [{ scope: 'SITE', id: siteId }, ...lines.map((line) => ({ scope: 'LINE' as const, id: line.id }))], { from: day, to: day })
+  const ends = Math.max(0, ...[...calendars.values()].flatMap(({ calendar }) => (calendar ? calendarDayOf(calendar, day).shifts.map((shift) => shift.end.getTime()) : [])))
+  // One line for each site: yesterday's goes when today's is asked.
+  for (const old of nights.keys()) if (old.startsWith(`${siteId}|`)) nights.delete(old)
+  nights.set(key, { askedAt: now.getTime(), ends })
+  return ends
+}
+
 /** The days of `giveDays`, with a reader that may read the calendars (the office's, or the system view). */
 export async function giveDaysOf(db: Reader, siteId: string, now: Date): Promise<readonly BusinessDate[]> {
   const zone = await siteTimeZone(db, siteId)
@@ -43,10 +62,7 @@ export async function giveDaysOf(db: Reader, siteId: string, now: Date): Promise
   const midnight = businessDayStart(today, zone)
   if (now.getTime() - midnight.getTime() > NIGHT_ENDS_MS) return [today]
   const before = plusDays(today, -1)
-  const lines = await db.line.findMany({ where: { siteId, status: 'ACTIVE' }, select: { id: true } })
-  const calendars = await workingCalendarsFor(db, [{ scope: 'SITE', id: siteId }, ...lines.map((line) => ({ scope: 'LINE' as const, id: line.id }))], { from: before, to: today })
-  const runs = [...calendars.values()].some(({ calendar }) => calendar && calendarDayOf(calendar, before).shifts.some((shift) => shift.end > now))
-  return runs ? [before, today] : [today]
+  return (await nightEnds(db, siteId, before, now)) > now.getTime() ? [before, today] : [today]
 }
 
 export const giveDays = (caller: CommandCaller, siteId: string, now: Date): Promise<readonly BusinessDate[]> => systemView(caller).withClient((db: Reader) => giveDaysOf(db, siteId, now))

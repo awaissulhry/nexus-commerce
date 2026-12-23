@@ -6,7 +6,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officePeopleWho } from '../../../platform/auth/who-may'
-import { orderPicturesOf, pictureMovedSince } from '../../../platform/approvals-out/picture-before'
+import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
 import { readsCustomerWords } from '../../../platform/threads/records'
 import { priceFactsOf, priceRecordOf } from '../order-price/facts'
 import { setsPrices } from '../order-price/read'
@@ -43,12 +43,9 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const handed = passes.find((pass) => pass.kind === 'DESIGN' && pass.state === 'WAITS') ?? null
     const passedOn = ask ? (passes.find((pass) => pass.kind === 'SHOWN' && pass.state === 'SENT' && pass.approvalRequestId === ask.id) ?? null) : null
     const on = await designersOn(client, { partyId: request.partyId, requestIds: [request.id] })
-    // Asked about a copy of the picture of that day: another one since makes the yes a yes for the picture before.
-    const copies = ask ? await client.storedFile.findMany({ where: { recordType: 'ApprovalRequest', recordId: ask.id, status: 'AVAILABLE', supersededAt: null }, select: { id: true, sourceFileId: true } }) : []
-    const picture = ask ? (await orderPicturesOf(client, [{ kind: 'ARTWORK', ...at, createdAt: ask.createdAt }])).get(`${at.recordType}:${at.recordId}`) : undefined
     const step = designStepOf({
       needed: lines.length === 0 || lines.some((line) => mustBeDrawn(line.styleId === null ? null : (styles.get(line.styleId) ?? null))),
-      ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null, pictureBefore: pictureMovedSince(ask, picture, copies) } : null,
+      ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null, pictureBefore: (await yesesForBefore(client, [{ ...ask, kind: 'ARTWORK', ...at }])).size > 0 } : null,
       handedOver: handed?.createdAt ?? null,
       withDesigner: on.length > 0,
     })

@@ -767,6 +767,8 @@
       "designWaits": "Grafica: in attesa",
       "designWaitsHint": "La grafica aspetta il sì del cliente",
       "designApproved": "Grafica approvata",
+      "designBefore": "Grafica: il sì era per l’immagine precedente",
+      "designBeforeHint": "L’ordine mostra un’altra grafica dopo il sì del cliente: chiedi di nuovo",
       "designChange": "Grafica: modifica chiesta",
       "problems_one": "{count} problema",
       "problems_other": "{count} problemi",

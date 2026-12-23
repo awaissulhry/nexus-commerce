@@ -17,7 +17,7 @@
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
         "factory_floor_runtime": { "privileges": ["select", "update"], "scopedBy": ["site"], "hiddenColumns": ["freightCharge", "freightCost", "freightCostCurrency", "origin", "externalDdtNumber", "externalDdtDate", "manualTrackingUrl", "markValues", "packerUserId", "packerWorkerId", "packerSince"] },
-        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["integrationAccountId", "internalNote", "transportEvidenceById", "transportEvidenceNote", "createdById", "freightCost", "freightCostCurrency", "markValues", "packerUserId", "packerWorkerId", "packerSince"] }
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["integrationAccountId", "internalNote", "transportEvidenceById", "transportEvidenceNote", "createdById", "freightCost", "freightCostCurrency", "markValues", "packerUserId", "packerWorkerId", "packerSince", "collectedByName", "vehiclePlate"] }
       }
     },
     "ShipmentLine": {
@@ -75,7 +75,7 @@
       "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
-        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["arrivedById", "forwardedById", "createdById"] }
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["arrivedById", "forwardedById", "createdById", "collectedByName", "vehiclePlate", "sentTo"] }
       }
     }
   }

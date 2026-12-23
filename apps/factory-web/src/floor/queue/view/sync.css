@@ -5,3 +5,8 @@
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: var(--nds-density-gap);
 }
+/* A refused action with its "Put away" under it. */
+.fw-sync-one {
+  display: grid;
+  gap: var(--nds-space-6);
+}

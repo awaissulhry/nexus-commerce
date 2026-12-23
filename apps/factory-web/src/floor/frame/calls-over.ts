@@ -2,7 +2,7 @@ import { mineOf, shownCalls, type Cards, type SentAnswers } from '../calls/model
 import type { CallForMe } from '../calls/api'
 
 /**
- * Which calls stand INSIDE an open window (./CallsOverWindow.tsx). An open window covers the page, and everything under it is still: a call
+ * Which calls stand INSIDE an open window (./CallsHere.tsx). An open window covers the page, and everything under it is still: a call
  * drawn on the page alone would be a blur behind the window, also when a person is hurt.
  *
  *   a person hurt        always, until it is over
@@ -19,9 +19,10 @@ export function callsOver(calls: readonly CallForMe[], sent: SentAnswers, cards:
 
 /** The window on top of the page now: the last one opened, that the ones under it do not cover. Null: none is open. */
 export function topWindow(page: Pick<Document, 'querySelectorAll'>): HTMLElement | null {
-  const open = [...page.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')].filter((one) => one.closest('[inert]') === null)
+  const open = [...page.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')].filter((one) => one.closest('[inert]') === null)
   return open.at(-1) ?? null
 }
 
-/** Somebody writes there now: the focus stays with them, so no letter is lost. */
-export const isWriting = (element: Pick<Element, 'matches'> | null): boolean => element !== null && element.matches('input:not([type="checkbox"], [type="radio"], [type="button"]), textarea, select, [contenteditable="true"]')
+/** Somebody writes there now, in a field or on a PIN pad (it takes the keys of a keyboard too): the focus stays with them, so nothing is lost. */
+export const isWriting = (element: Pick<Element, 'matches' | 'closest'> | null): boolean =>
+  element !== null && (element.closest('.nds-floor-pin') !== null || element.matches('input:not([type="checkbox"], [type="radio"], [type="button"]), textarea, select, [contenteditable="true"]'))
