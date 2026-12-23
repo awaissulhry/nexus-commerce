@@ -4,7 +4,7 @@ import { KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLoca
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
-import { ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -33,7 +33,7 @@ import { partnerPage } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
 import { namesOfApprovals } from './shown'
-import { localeOf, lockRequest, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
+import { filesOf, localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
 import { grainPermission, heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -72,6 +72,8 @@ export interface AnswerBody {
   readonly typedName: string
   readonly markup?: MarkupDraft | null | undefined
   readonly version?: number | undefined
+  /** The request's files that were on the screen when the person answered: another picture by now, and nobody said yes to it (left out: not asked). */
+  readonly files?: readonly string[] | undefined
 }
 
 export interface Answerer {
@@ -142,7 +144,9 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
     }
   }
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
-  return { row, kind, system, markupFile }
+  const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
+  if (body.files !== undefined && (body.files.length !== files.length || body.files.some((id) => !files.includes(id)))) throw new ConflictError(HOLD_REFUSALS.FILES_CHANGED[who.locale])
+  return { row, kind, system, markupFile, files }
 }
 
 /** The answer that waited: which one, and when the person pressed (that is the time of the answer, whenever the worker comes). */
@@ -194,7 +198,7 @@ async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: A
     companyId: row.companyId,
     before: { status: 'OPEN' },
     // owr-ov-a7 (BLOCKS A50): an answer after the due day is taken, and said late here (the office reads it as `late`).
-    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt }) ? { late: true } : {}) },
+    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, files: prepared.files, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt }) ? { late: true } : {}) },
   })
   tools.emit({ type: 'approval_request.answered', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, kind, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId, status: body.decision, via: who.via, markedUp: prepared.markupFile !== null } })
   return null
@@ -276,6 +280,9 @@ export interface ChatAnswer {
   readonly finalAt: Date
 }
 
+/** The open requests of a customer that are looked through for one chat. */
+const OPEN_MAX = 500
+
 /**
  * The open questions whose answer belongs into this record's chat, the first due first, and the reader's own answers to them that can still be taken
  * back. One with an answer that waits is not asked again. The reader's own walls: the customer's (row-level security), the page's rights.
@@ -283,22 +290,26 @@ export interface ChatAnswer {
 export async function questionsOfChat(request: FastifyRequest, chat: { readonly type: string; readonly id: string }, now: Date): Promise<{ questions: ChatQuestion[]; answered: ChatAnswer[] }> {
   const who = portalWho(request)
   const system = systemCallerOf(request)(who.tenantId)
-  const { ids, holds } = await request.withClient(async (client) => ({
-    ids: await client.approvalRequest.findMany({ where: { companyId: who.companyId, status: 'OPEN' }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 100, select: { id: true } }),
+  const { rows, holds } = await request.withClient(async (client) => ({
+    rows: await readOpenOfCompany(client, who.companyId, OPEN_MAX),
     holds: await client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true, heldById: true, finalAt: true } }),
   }))
   const held = new Map(holds.map((hold) => [hold.requestId, hold] as const))
+  // Which of them stand in this chat: one scope for all of them (a customer can have hundreds open; most are of other chats).
+  const here = await system.withClient(async (client) => {
+    const out: PartnerRow[] = []
+    for (const row of rows) {
+      const kind = row.kind as ApprovalKind
+      const record = await adapterOf(kind, row.recordType)?.read(client, row.recordId, kind, { partyId: row.partyId, now })
+      if (record?.thread && record.partyId === row.partyId && record.thread.type === chat.type && record.thread.id === chat.id) out.push(row)
+    }
+    return out
+  })
   const questions: ChatQuestion[] = []
   const answered: ChatAnswer[] = []
-  for (const { id } of ids) {
-    const hold = held.get(id)
+  for (const row of here) {
+    const hold = held.get(row.id)
     if (hold && hold.heldById !== who.userId) continue // a colleague's: only they take it back
-    const row = await request.withClient((client) => readPartner(client, id))
-    if (!row) continue
-    const kind = row.kind as ApprovalKind
-    const adapter = adapterOf(kind, row.recordType)
-    const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
-    if (!record?.thread || record.partyId !== row.partyId || record.thread.type !== chat.type || record.thread.id !== chat.id) continue
     if (hold) {
       answered.push({ holdId: hold.id, decision: hold.decision as ApprovalDecision, finalAt: hold.finalAt })
       continue

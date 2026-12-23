@@ -26,6 +26,8 @@ import {
 } from '@nexus/factory-domain/sales/portal-documents/library'
 import { PORTAL_CUSTOMER_DOCUMENTS_CONFORMITY, PORTAL_CUSTOMER_DOCUMENTS_FINANCE, PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-pr-4
+import { shownNamesFor } from '../../../platform/files/shown-names'
+import { unsentPortalFiles } from '../../../platform/threads/chat/unsent-files'
 import { withoutDraftFiles } from '../../../platform/files/draft-read' // s2-draft-files
 // fix-portal-numbers-1 (B-TH-303): the customer's own order and quote numbers, never the office's series.
 import { customerNumberOf, customerRefOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
@@ -189,7 +191,13 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // 1. The partner's own.
   const own = await request.withClient(async (client) => {
     // of-fx6s (B-OF-005): no priced file without prices; s2-draft-files: a draft's only for who reads that draft.
-    const files = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price, reader.session.person.locale))
+    // By their shown names from here on: a title and the search are made of them too.
+    const shared = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price))
+    // What one of their people wrote in a chat and that has not gone: its papers are theirs alone until then.
+    const unsent = await reader.inTenant((tenant) => unsentPortalFiles(tenant, shared.map((file) => file.id)))
+    const listed = shared.filter((file) => !unsent.has(file.id))
+    const shown = await shownNamesFor(request, listed.map((file) => file.id))
+    const files = listed.map((file) => ({ ...file, originalName: shown.get(file.id)?.shown ?? file.originalName }))
     const invoices = await readInvoices(client, companyId)
     const shipments = await readShipments(client, uniq(files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId)))
     const quotes = await readQuotes(client, uniq(files.filter((file) => file.recordType === 'Quote').map((file) => file.recordId)))

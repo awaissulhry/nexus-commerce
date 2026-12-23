@@ -629,13 +629,13 @@ export function SendDesignDoor({ design, onSend, bare = false }: { readonly desi
   if (bare)
     return (
       <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>
-        <Send size={14} aria-hidden /> {f(designSendKey(design.toOffice))}
+        <Send size={14} aria-hidden /> {f(design.state === 'BEFORE' && !design.toOffice ? 'design.again' : designSendKey(design.toOffice))}
       </Button>
     )
   return (
     <div className="fw-flow-design">
       <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>
-        <Send size={14} aria-hidden /> {f(designSendKey(design.toOffice))}
+        <Send size={14} aria-hidden /> {f(design.state === 'BEFORE' && !design.toOffice ? 'design.again' : designSendKey(design.toOffice))}
       </Button>
       {design.withOffice ? <Banner tone="success" title={f('design.withOffice')} /> : null}
       {design.state ? <span className="fw-so-hint">{f(`design.state.${design.state}`)}</span> : null}

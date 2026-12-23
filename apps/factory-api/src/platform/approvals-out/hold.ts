@@ -39,6 +39,8 @@ export interface HoldAsk {
   readonly version: number
   readonly decision: ApprovalDecision
   readonly answer?: string | null | undefined
+  /** The request's files that were on the screen (./answer.ts AnswerBody). */
+  readonly files?: readonly string[] | undefined
 }
 
 interface Refused {
@@ -92,7 +94,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
       rows.push({ requestId: row.id, holdId: null, held: false, refusal: refusedAs('OWN_WINDOW', who.locale) })
       continue
     }
-    const body: AnswerBody = { decision: ask.decision, answer: ask.answer, typedName: signedAs, version: ask.version }
+    const body: AnswerBody = { decision: ask.decision, answer: ask.answer, typedName: signedAs, version: ask.version, files: ask.files }
     const ground = groundOf(app, request, who)
     try {
       const { result } = await commandOn(
@@ -101,7 +103,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
         { name: 'approvalsOut.hold', idempotencyKey: ownKey(idempotencyKey, 'hold', userId, row.id), input: { requestId: row.id, version: ask.version, decision: ask.decision, answer: answerWords(body), sessionId: session.id } },
         async (tools) => {
           // Its reads stand beside this transaction (another role reads them), under the locks of this press.
-          await besideTransaction(() => prepare(ground, who, row.id, body))
+          const { files } = await besideTransaction(() => prepare(ground, who, row.id, body))
           // The request's lock: an Undo, the worker and a second press on the same request go one after the other.
           const current = await lockRequest(tools.tx, row.id, ask.version)
           if (current.partyId !== who.partyId || current.status !== 'OPEN') throw new ConflictError('This request changed since you read it. Read it again.')
@@ -111,7 +113,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
             data: { id: newId(), companyId: row.companyId, partyId: row.partyId, requestId: row.id, decision: ask.decision, answer: answerWords(body), heldById: userId, signedAs, requestVersion: ask.version, seesPrices: ground.seesPrices, ipHash: ground.ipHash, userAgent: ground.userAgent, finalAt, createdAt: tools.now, updatedAt: tools.now },
             select: { id: true },
           })
-          tools.audit({ action: 'approvalsOut.hold', recordType: RECORD, recordId: row.id, companyId: row.companyId, after: { holdId: hold.id, finalAt: toUtcIso(finalAt) }, as: own.as })
+          tools.audit({ action: 'approvalsOut.hold', recordType: RECORD, recordId: row.id, companyId: row.companyId, after: { holdId: hold.id, decision: ask.decision, finalAt: toUtcIso(finalAt), personId: userId, files /* what the yes was for */ }, as: own.as })
           tools.emit({ type: 'approval_request.answer_held', subject: row.id, companyId: row.companyId, payload: { holdId: hold.id, requestId: row.id, partyId: row.partyId, finalAt: toUtcIso(finalAt) } })
           return { holdId: hold.id, finalAt: toUtcIso(finalAt) }
         },

@@ -73,6 +73,8 @@ export const HOLD_REFUSALS = Object.freeze({
   ANSWERING: Object.freeze({ it: 'Il cliente sta rispondendo adesso. Riprovate tra qualche secondo.', en: 'The customer is answering just now. Try again in some seconds.' }),
   /** Too late: it is the answer now. */
   FINAL: Object.freeze({ it: 'La fabbrica ha già ricevuto la risposta. Scrivetele in chat, se volete cambiarla.', en: 'The factory has your answer already. Write to it in the chat to change it.' }),
+  /** Another file stands in the question than the one on the screen: nobody said yes to it. */
+  FILES_CHANGED: Object.freeze({ it: 'L’immagine è cambiata mentre guardavate. Guardatela di nuovo, poi rispondete.', en: 'The picture changed while you looked. Look at it again, then answer.' }),
   /** The law asks for a typed name: its own window. */
   OWN_WINDOW: Object.freeze({ it: 'Per questa richiesta serve la vostra firma: apritela.', en: 'This one needs your signature. Open it.' }),
 })

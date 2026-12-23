@@ -267,7 +267,7 @@ export const sendWaitingMessage = async (api: ApiClient, id: string): Promise<Pa
 const chatCard = z.object({
   id: z.string(),
   kind: z.enum(['DESIGN', 'CHANGE', 'PRICE', 'DATE', 'OTHER']).catch('OTHER'),
-  requests: z.array(z.object({ id: z.string(), version: z.number() })),
+  requests: z.array(z.object({ id: z.string(), version: z.number(), files: z.array(z.string()).optional() })),
   about: z.object({ it: z.string(), en: z.string() }).nullable(),
   question: z.string().nullable(),
   facts: z.array(z.object({ label: z.string(), value: z.string() })),
