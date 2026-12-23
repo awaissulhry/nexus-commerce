@@ -256,6 +256,7 @@
       "DEPOSIT_INVOICE_ISSUED": "The invoice of this deposit has its number: give the money back with a credit note.",
       "BANK_PAID_MORE": "The bank paid more than the invoice asks. It may have paid two invoices at once: look at the bank’s words.",
       "BANK_PAID_LESS": "The bank paid less than the invoice asks. It may be a part of it, or a credit note is missing here.",
+      "ONE_BY_ONE": "Each of these lines needs a word first: accept them one by one.",
       "PAID_A_SUPPLIER": "This line paid a supplier’s invoice: who may pay suppliers takes both back.",
       "REFUNDED": "Part of this money was given back, or is to be: cancel that first."
     }
@@ -266,11 +267,18 @@
     "same": "It is this invoice all the same. It stays to pay.",
     "held": "The amounts differ: look at the two, then tick that it is this one."
   },
+  "leftOut": {
+    "CLOSED_MONTH": "Invoice {number} was left out: its month is closed. Accept its line alone and say why.",
+    "AMOUNT": "Invoice {number} was left out: the bank paid another amount. Look at its line alone."
+  },
   "acceptedNow": {
     "customers_one": "{count} customer’s payment is recorded and placed.",
     "customers_other": "{count} customers’ payments are recorded and placed.",
     "PAID_one": "{count} supplier’s invoice is paid, on the bank’s day.",
     "PAID_other": "{count} suppliers’ invoices are paid, on the bank’s day.",
+    "PAID_TWICE": "Invoice {number} was said paid on {day} already. Did the supplier get it twice?",
+    "IN_LIST_one": "{count} supplier’s invoice is in the payment list of a week that has its yes: say it paid there.",
+    "IN_LIST_other": "{count} suppliers’ invoices are in the payment list of a week that has its yes: say them paid there.",
     "WAITS_YES_one": "{count} supplier’s invoice still waits for a yes: say yes, then say it is paid with this line.",
     "WAITS_YES_other": "{count} suppliers’ invoices still wait for a yes: say yes, then say they are paid with these lines.",
     "AMOUNT_one": "{count} supplier’s invoice asks another amount than the bank paid: it is still to pay. Look at the two.",
@@ -295,7 +303,7 @@
     "willRecord_other": "It writes down {count} customers’ payments.",
     "willPay_one": "It marks {count} supplier’s invoice as paid, on the bank’s day.",
     "willPay_other": "It marks {count} suppliers’ invoices as paid, on the bank’s day.",
-    "nothingGoes": "Nothing goes to the bank. All or none.",
+    "nothingGoes": "Nothing goes to the bank. A supplier’s line that needs a word first is left out and named.",
     "paysOther": "somebody who pays suppliers says that the invoice is paid",
     "save_one": "Accept {count} match",
     "save_other": "Accept {count} matches",
