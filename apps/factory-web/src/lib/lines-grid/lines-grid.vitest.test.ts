@@ -132,7 +132,7 @@ describe('the keys of an open list', () => {
   })
   it('a screen reader hears that a list is open, its marked row, and how to leave it', () => {
     for (const locale of ['en', 'it'] as const) {
-      const words = catalogueFor(locale, 'lines-grid') as Record<string, string>
+      const words = catalogueFor(locale, 'lines-grid', 'outside') as Record<string, string>
       const labels = { search: 'Search', keysHint: '', newLabel: '', newHint: '', other: '', otherHint: '', otherWords: () => '', none: '', ownWords: '', takeWords: '', backToList: '', reading: '', spoken: words['list.spoken']!, spokenSheet: words['list.spokenSheet']! }
       const html = renderToStaticMarkup(createElement(ListCellEditor, { value: 'Seed suit', options: [{ value: 'p1', label: 'Seed jacket' }, { value: 'p2', label: 'Seed suit' }], labels, label: 'Product' }))
       const marked = /aria-activedescendant="([^"]+)"/.exec(html)![1]!
