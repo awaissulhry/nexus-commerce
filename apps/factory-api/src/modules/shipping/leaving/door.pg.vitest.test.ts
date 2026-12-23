@@ -100,8 +100,8 @@ describe('"It left"', () => {
     const label = newId()
     const [check] = await w.admin<Json>(`SELECT i.id::text AS id, i.checklist FROM "Inspection" i JOIN "QualityRelease" r ON r."inspectionId" = i.id WHERE r."workOrderSizeId" = $1 LIMIT 1`, [cellId])
     try {
-      // The check was signed while no label was there; every released garment has its label since.
-      await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify(LABEL_POINTS.map((code) => ({ code, ok: null, note: null })))])
+      // The check was signed while no label was there (its bag and its papers were); every released garment has its label since.
+      await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check!.id, JSON.stringify([...LABEL_POINTS.map((code) => ({ code, ok: null, note: null })), ...['HANGTAGS', 'USER_INFORMATION', 'PACKAGING'].map((code) => ({ code, ok: true, note: null }))])])
       await w.force(
         `INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, c.id, 'PRINT', 'BATCH', (SELECT sum(r.quantity)::int FROM "QualityRelease" r WHERE r."workOrderSizeId" = c.id), w."batchNumber" FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c.id = $2`,
         [label, cellId],
