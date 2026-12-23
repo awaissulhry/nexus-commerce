@@ -1,4 +1,4 @@
-import { nobodyTyped } from '../../../platform/portal/product-name'
+import { lineWordsMoved } from '../../../platform/portal/product-name'
 import { secondAnswersFirst, yesOnNewSumInCommand } from '../order-price/after-yes'
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
@@ -470,10 +470,12 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       const sizesIn = input.sizes ?? line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
       // A price still to come stays to come in the other colour, until somebody types one.
       const later = line.priceToFollow && (input.unitPrice === undefined || input.unitPrice === null)
+      // Its words name the new product and colour; what a person wrote stays, and the warning says so.
+      const moved = await lineWordsMoved(db, line, { styleId: restyle.styleId, colourwayId: restyle.colourwayId }, order.language)
       const draft = await newLineDraft(
         db,
         { companyId: order.companyId, language: order.language, taxMode: order.taxMode, party, chain, cache, now, managesStyles: planOptions.managesStyles },
-        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: later ? '0' : input.unitPrice, description: input.description !== undefined ? input.description : (await nobodyTyped(db, line)) ? null /* they named the product and the colour of before */ : line.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
+        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: later ? '0' : input.unitPrice, description: input.description !== undefined ? input.description : (moved?.words ?? null), note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
         line.seq,
         at,
         { price: agreed.get(`kept:${line.id}`) ?? null, materialValueId: keptLeathers.get(line.id) ?? null },
@@ -490,7 +492,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
         continue
       }
       drafts.push({ ...(later ? stillToFollow(draft) : draft), id: line.id, seq: line.seq, changed: true })
-      restyled.push({ seq: line.seq, product: restyle.product, stays: input.description === undefined && draft.description === line.description ? line.description : null })
+      restyled.push({ seq: line.seq, product: restyle.product, stays: input.description === undefined && moved?.look ? moved.words : null })
       continue
     }
     let sizes: SizeRow[] = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) }))
@@ -595,7 +597,7 @@ export const LINE_OTHER_PRODUCT = 'LINE_OTHER_PRODUCT'
 interface Restyled {
   readonly seq: number
   readonly product: boolean
-  /** Words a person typed that stay on the line; null: none, or they were made new. */
+  /** The words of the line now, when a person wrote them or a part of them; null: nobody did. */
   readonly stays: string | null
 }
 function restyleChecks(restyled: readonly Restyled[]): CheckResult[] {

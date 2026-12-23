@@ -1,4 +1,4 @@
-import { unwrittenWordsOf, type LineWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
+import { unwrittenWordsOf, wordsMovedTo, type LineWordsOf } from '@nexus/factory-domain/sales/orders/line-words'
 import { resolveText, type StoredText } from '@nexus/factory-domain/product/style-texts/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
@@ -80,7 +80,7 @@ export const leatherNameIn = (value: { readonly name: string; readonly nameI18n:
 export function unwritten(words: string, line: LineWordsOf, name: string, locale: ReaderLocale): string | null {
   const parts = unwrittenWordsOf(words, line)
   if (parts === null) return null
-  const tail = locale === 'it' ? parts.tail.replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : parts.tail
+  const tail = locale === 'it' ? parts.tail.replace(/ - size ([^,]+) out of the chart/, ' - taglia $1 fuori misura').replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : parts.tail
   return parts.begins === 'CODE' ? `${line.code} ${name}${parts.added} - ${line.colour}${tail}` : `${name}, ${line.colour}${tail}`
 }
 
@@ -103,13 +103,17 @@ export async function wordsSaidFor(db: Reader, lines: readonly Worded[], locale:
   }
 }
 
-/** Whether nobody typed the words of this line: they go when its product or its colour changes (they would name the one of before). */
-export async function nobodyTyped(db: Reader, line: Worded): Promise<boolean> {
-  if (!line.description || !line.styleId || !line.colourwayId) return false
-  const style = await db.style.findUnique({ where: { id: line.styleId }, select: { code: true } })
-  const colourway = await db.colourway.findUnique({ where: { id: line.colourwayId }, select: { name: true } })
-  if (!style || !colourway) return false
-  return unwrittenWordsOf(line.description, { code: style.code, colour: colourway.name, names: (await everyNameOf(db, [line.styleId])).get(line.styleId) ?? [] })?.added === ''
+/** The words of a line that takes another product or colour, in the language of its papers (factory-domain wordsMovedTo); a line without words: null. */
+export async function lineWordsMoved(db: Reader, line: Worded, to: { readonly styleId: string; readonly colourwayId: string }, language: string | null | undefined): Promise<{ readonly words: string; readonly look: boolean } | null> {
+  if (!line.description) return null
+  const style = await db.style.findUnique({ where: { id: line.styleId ?? to.styleId }, select: { code: true } })
+  const colourway = await db.colourway.findUnique({ where: { id: line.colourwayId ?? to.colourwayId }, select: { name: true } })
+  const next = await db.style.findUnique({ where: { id: to.styleId }, select: { id: true, code: true, name: true } })
+  const colour = await db.colourway.findUnique({ where: { id: to.colourwayId }, select: { name: true } })
+  if (!style || !colourway || !next || !colour) return { words: line.description, look: true }
+  const [named] = await namedFor(db, [next], language === 'it' ? 'it' : 'en')
+  const names = (await everyNameOf(db, [line.styleId ?? to.styleId])).get(line.styleId ?? to.styleId) ?? []
+  return wordsMovedTo(line.description, { code: style.code, colour: colourway.name, names }, { code: next.code, name: named?.name ?? next.name, colour: colour.name })
 }
 
 /** The same lines of a return, by the line of the order each came with. */
