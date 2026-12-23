@@ -9,6 +9,6 @@ import { createScopedTranslator, messagesFor, type Translate } from './messages'
  * around it stays.
  */
 export function useWordsIn(language: Locale, list: string): Translate {
-  const here = useListsHere(language, useMemo(() => [list], [list]))
+  const here = useListsHere(language, useMemo(() => [list], [list]), { alone: true })
   return useMemo(() => (here ? createScopedTranslator(language, messagesFor(language, [list]), list) : () => '…'), [here, language, list])
 }
