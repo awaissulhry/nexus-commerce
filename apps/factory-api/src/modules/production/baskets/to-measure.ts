@@ -10,8 +10,8 @@ import type { Reader } from '../scans/store'
  *
  *   to measure   the work order makes one unit for one rider (WorkOrder.kind MADE_TO_MEASURE), its cell names the rider's profile, or its line
  *                carries a measurement sheet of its own (a suit ordered in a size, with the sheet beside it), or the cell says "to measure"
- *   paper        the order's first print had the line's measurement sheet (it prints with the design when there is one), or a later print
- *                names that page. Else false: the worker looks for it and asks
+ *   paper        a print names the line's measurement sheet among its pages. A first print from before the kinds were kept (its pages say none):
+ *                the sheet was there when the line's page was printed. Else false: the worker looks for it and asks
  *
  * Read through the tenant's system view after the floor's own checks: the floor role reads no order, no print and no measurement sheet.
  */
@@ -36,7 +36,7 @@ export async function toMeasureOf(db: Reader, cellIds: readonly string[]): Promi
       if (print.salesOrderId !== orderOf.get(lineId)) return false
       const pages = (Array.isArray(print.pages) ? print.pages : []) as { salesOrderLineId?: string; kind?: string }[]
       if (pages.some((page) => page.salesOrderLineId === lineId && page.kind === 'MEASUREMENTS')) return true
-      return print.kind === 'FIRST' && pages.some((page) => page.salesOrderLineId === lineId) && sheets.some((sheet) => sheet.recordId === lineId && sheet.createdAt.getTime() <= print.createdAt.getTime())
+      return print.kind === 'FIRST' && pages.some((page) => page.salesOrderLineId === lineId && page.kind === undefined) && sheets.some((sheet) => sheet.recordId === lineId && sheet.createdAt.getTime() <= print.createdAt.getTime())
     })
   return new Map(rows.map((row) => [row.id, { paper: row.salesOrderLineId !== null && printed(row.salesOrderLineId) }]))
 }
