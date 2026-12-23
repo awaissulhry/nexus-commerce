@@ -166,7 +166,8 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
     const language: LabelLanguage = company?.locale === 'en' ? 'en' : 'it'
     return lots.flatMap((lot): { code: string; id: string; label: LaidOutLabel }[] => {
       const item = items.get(lot.itemId)!
-      if (item.tracking !== 'LOT') return []
+      // A hide has its own tag. A customer's lot of a thing we keep without lots needs its label too: its number is what is scanned when it is given.
+      if (item.tracking === 'HIDE') return []
       const colour = lot.itemColourId ? colours.get(lot.itemColourId) : undefined
       // Of a pallet: what is in this box, as the press said it.
       const quantity = typeof receiptId !== 'string' ? new Dec(receiptId.lots.find((entry) => entry.id === lot.id)!.quantity) : moves.filter((move) => move.lotId === lot.id).reduce((sum, move) => sum.plus(new Dec(move.baseQuantity.toString())), new Dec(0))

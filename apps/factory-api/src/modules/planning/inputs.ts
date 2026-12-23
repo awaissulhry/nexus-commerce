@@ -21,6 +21,7 @@ import { readOrderPegs } from './actions/pegs'
 import { readItemRules } from './lot-sizing/inputs'
 // B-W2b-GB29 (G222): the open sample work orders of no order line are demand of their own.
 import { readSampleWorkOrders } from './sample-demand'
+import { uncountedOf } from '@nexus/factory-domain/planning/mrp/counted'
 import { dayOf, ITEM_COLUMNS, lotFactsOf, planItemOf, readDemand, readLots, readPurchases, readStock, readSupplyRules, readWorkOrders, unitsOf, type DemandRead, type ItemRow, type PlanStockRow as PlanStockOf, type PurchaseRead, type Reader, type SiteRow } from './store'
 
 /**
@@ -159,8 +160,13 @@ export async function readPlanInputs(db: Reader, site: SiteRow, runDate: Busines
   const demandItemIds = [...new Set([...demand.revisions.flatMap((revision) => revision.lines.map((line) => line.itemId)), ...(explosion?.itemIds ?? []), ...sampleRevisions.flatMap((revision) => revision.lines.map((line) => line.itemId))])]
   const itemPlanning = await db.itemPlanning.findMany({ where: { siteId: site.id }, select: ITEM_PLANNING_COLUMNS, orderBy: { id: 'asc' } })
   const safetyOnlyItemIds = [...new Set(itemPlanning.filter((row) => row.safetyStock !== null && row.safetyStock.gt(0) && !demandItemIds.includes(row.itemId)).map((row) => row.itemId))].sort()
-  const itemIds = [...new Set([...demandItemIds, ...firmSupply.map((firm) => firm.itemId), ...safetyOnlyItemIds])].sort()
-  const items = itemIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: itemIds } }, select: ITEM_COLUMNS })
+  const allItemIds = [...new Set([...demandItemIds, ...firmSupply.map((firm) => firm.itemId), ...safetyOnlyItemIds])].sort()
+  const allItems = allItemIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: allItemIds } }, select: ITEM_COLUMNS })
+  // Sewing thread, tape by the metre: no order is short of them, so the plan does not know them (but what somebody firmed is carried).
+  const uncounted = uncountedOf(allItems, itemPlanning)
+  const firmed = new Set(firmSupply.map((firm) => firm.itemId))
+  const items = allItems.filter((item) => !uncounted.has(item.id) || firmed.has(item.id))
+  const itemIds = items.map((item) => item.id).sort()
   const workOrders = await readWorkOrders(db, site.id, demand.orderLines.map((line) => line.orderLineId))
   const read = await readStock(db, site.id, itemIds)
   const lotRows = await readLots(db, read.flatMap((entry) => (entry.lotId ? [entry.lotId] : [])))
@@ -182,6 +188,7 @@ export async function readPlanInputs(db: Reader, site: SiteRow, runDate: Busines
     orderLines: rules.orderLines,
     revisions: [...demand.revisions, ...sampleRevisions], // B-W2b-GB29 (G222): + the sample work orders' revisions
     items: items.map(planItemOf),
+    uncounted,
     workOrderCells: workOrders.cells,
     workOrderIssues: [...workOrders.issues, ...samples.issues], // B-W2b-GB29 (G222)
     stock,

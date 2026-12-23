@@ -8,12 +8,12 @@
     "tree": "Tree"
   },
   "depth": {
-    "failed": "Couldn't load the BOM's structure and alternates: the lines show without them."
+    "failed": "Couldn't load the materials' structure and alternates: the lines show without them."
   },
   "hold": {
-    "noManage": "Your role reads this BOM; changing it needs the BOM edit right.",
-    "loading": "Wait until the BOM's structure is read.",
-    "archived": "The product is archived: reactivate it to change its BOM.",
+    "noManage": "Your role reads this list; to change it, it needs the right to change materials.",
+    "loading": "Wait until the materials' structure is read.",
+    "archived": "The product is archived: reactivate it to change its materials.",
     "frozen": "This version is not a draft: start a new version to change it.",
     "offline": "Offline — nothing is sent until the connection is back.",
     "busy": "Wait for the change being saved."
@@ -145,7 +145,7 @@
     "add": "Add a material",
     "views": "Next view (Lines, By size, By colourway, Tree)",
     "move": "Move the line up or down (Alt+↑ / Alt+↓)",
-    "openSub": "Open the sub-assembly's BOM"
+    "openSub": "Open the sub-assembly's list of materials"
   },
   "line": {
     "title": "Line {line}",
@@ -171,7 +171,7 @@
     "sectionKindHint": "Shown under its material's section ({kind}) until you file it.",
     "sectionFiled": "Filed by hand.",
     "group": "Grouped under",
-    "groupHint": "A line of this BOM it belongs to (a kit, a pocket, an insert).",
+    "groupHint": "A line of this list it belongs to (a kit, a pocket, an insert).",
     "groupRow": "Lines {lines} are grouped under it.",
     "notGrouped": "Not grouped",
     "sub": {
@@ -181,12 +181,12 @@
       "another": "Take another version or product",
       "change": "Choose another",
       "search": "Product of the sub-assembly",
-      "searchHint": "Another product's BOM that line {line} takes (a removable liner, an armour insert).",
+      "searchHint": "Another product's list of materials that line {line} takes (a removable liner, an armour insert).",
       "placeholder": "Liner, insert, cuff…",
       "reading": "Reading the product's versions…",
       "failed": "Couldn't read that product's versions.",
       "revision": "Version",
-      "revisionHint": "Released first; a draft stops this BOM's release until it is released.",
+      "revisionHint": "Put into use first; a draft stops this product until it is in use.",
       "noRevision": "That product has no version yet.",
       "take": "Take version {revision}",
       "held": {
@@ -253,17 +253,17 @@
     "count_other": "{count} sub-assemblies · {levels} levels",
     "inside": "Inside the sub-assembly above",
     "level": "Level {level} · line {seq}",
-    "makes": "its BOM makes {qty} {unit}",
+    "makes": "its materials makes {qty} {unit}",
     "revision": "Version {revision} ({status})",
     "itsBom": "{lines} lines · {subs} sub-assemblies",
-    "open": "Open its BOM",
-    "openOne": "Open the BOM of {code} version {revision}",
+    "open": "Open its materials",
+    "openOne": "Open the list of materials of {code} version {revision}",
     "col": {
       "part": "Part",
       "qty": "Quantity",
       "sub": "Sub-assembly",
       "revision": "Version",
-      "bom": "Its BOM",
+      "bom": "Its materials",
       "open": "Open"
     },
     "empty": {

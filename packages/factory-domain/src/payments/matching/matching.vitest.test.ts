@@ -76,6 +76,13 @@ describe('suggestions with how sure and why', () => {
     expect(suggest(line(12000, { referenceText: 'Deposit, order PO-7731' }), deposit(null))).toEqual([])
   })
 
+  it('a deposit by its own code, which its page asks the customer to write: enough alone, whoever pays and however the bank cuts it', () => {
+    const items = [{ kind: 'DEPOSIT_REQUEST' as const, id: 'D9', partyId: 'P1', number: 'SO-0009', code: 'D48213907', currency: 'EUR', open: 30000, date: '2026-10-05' }]
+    expect(suggest(line(12000, { referenceText: 'ACCONTO ORDINE 14 D48213907' }), facts({ items }))[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['NUMBER_IN_REFERENCE'] })
+    expect(suggest(line(30000, { referenceText: 'acconto d 48213907 grazie' }), facts({ items }))[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['AMOUNT_EQUAL', 'NUMBER_IN_REFERENCE'] })
+    expect(suggest(line(12000, { referenceText: 'Acconto D48213908' }), facts({ items }))).toEqual([])
+  })
+
   it('we know who paid, not what: LOW with the oldest item; an amount alone says nothing when many share it', () => {
     expect(suggest(line(5000, { counterpartyIban: PAYER }), facts())[0]).toMatchObject({ partyId: 'P1', invoiceIds: ['I1'], confidence: 'LOW', reasons: ['IBAN_KNOWN'] })
     const many = facts({ items: [1, 2, 3, 4].map((n) => ({ kind: 'INVOICE' as const, id: `X${n}`, partyId: 'P2', number: `FT-2026-0010${n}`, currency: 'EUR', open: 9900, date: '2026-10-01' })) })

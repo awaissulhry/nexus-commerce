@@ -124,7 +124,7 @@
       "pdfFailed": "Impossibile aprire questo PDF",
       "forbidden": {
         "title": "Non hai accesso alle schede tecniche",
-        "body": "Le schede tecniche si aprono ai ruoli che leggono la distinta: il responsabile di produzione, il buyer, l'ufficio prodotto."
+        "body": "Le schede tecniche si aprono ai ruoli che leggono la lista dei materiali: il responsabile di produzione, il buyer, l'ufficio prodotto."
       },
       "none": {
         "title": "Ancora nessun PDF della versione {revision}",
@@ -189,7 +189,7 @@
       "pinsHeld": "Questo prodotto è archiviato, oppure il tuo ruolo non mette punti. I punti restano come sono.",
       "gap": {
         "noCe": "Nessuna classe CE scelta",
-        "bomEmpty": "La distinta materiali è vuota",
+        "bomEmpty": "La lista dei materiali è vuota",
         "noMaterial": "Nessun materiale scelto",
         "noSize": "Nessuna taglia scelta",
         "noProtector": "Nessuna protezione impostata",
@@ -260,7 +260,6 @@
         "sizesRange": "da {from} a {to}",
         "mtm": "Su misura",
         "notChosen": "Non ancora scelto",
-        "fabric": "Tessuto",
         "material": "Materiale",
         "or": " o ",
         "ce": "Classe CE",
@@ -365,7 +364,7 @@
         "answer_other": "{count} righe di materiale per un capo, nella taglia base {base}.",
         "answerNoBase_one": "{count} riga di materiale per un capo.",
         "answerNoBase_other": "{count} righe di materiale per un capo.",
-        "empty": "La distinta materiali è vuota.",
+        "empty": "La lista dei materiali è vuota.",
         "col": {
           "material": "Materiale",
           "part": "Parte",
@@ -468,7 +467,7 @@
         "ceClass": "classe {class}",
         "ceWaits": "Aspetta la classe CE",
         "packing": "Imballaggio",
-        "noPacking": "Nessuna riga di imballaggio nella distinta",
+        "noPacking": "Nessuna riga di imballaggio nella lista dei materiali",
         "lastStep": "Ultima fase del percorso"
       },
       "comp": {

@@ -824,7 +824,15 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason). Its kit takes no other customer's
   lot (`assertOwnGoods`; `GET /inventory/stock?forWorkOrderId=` lists what a work order may take) and nothing Quality holds; nor does a transfer (`heldAtPlaces`).
 - A given substitute taken back (`substitutions/give-back.ts`, inside the pick's own reversal) is APPROVED again (the database: only once all its moves are
-  reversed), so its work order asks for it again; given as two hides it is one act and goes back whole (`refusal/PART_OF_SUBSTITUTE`).
+  reversed), so its work order asks for it again; given as two hides it is one act and goes back whole (`refusal/PART_OF_SUBSTITUTE`). One that somebody
+  ended short ("nobody needs the rest") never opens again. Another lot of the line's own material counts once (domain `standsFor`).
+- What a customer gives is always a lot of THEIRS (`Lot.ownerPartyId`, never edited), also of a thing kept without lots (ours of it has no lot). It is in
+  no number, value or reservation of ours (domain `availabilityOf`: ours alone, unless `customer` or the lot is named), goes to their own work first when
+  it can be given now (`issue.ts theirLot`), and is taken in, sent back, planned and counted under one lock per customer (`customer-materials/store.ts
+  lockGoodsOf`: after the order's row, before any stock).
+- What no order counts (domain `planning/mrp/counted`: sewing thread; a trim, label or box that is not kept by the piece; unless somebody wrote a number on
+  it, "20 always"): on every list of the garment, short for no order, in no plan and no "To buy", and no release and no kit waits for it. Whoever compares a
+  list with the stock beside the plan asks `planning/counted.ts uncountedItems`.
 - A count that waits tells who may say the second yes (`counts/notices.ts`: never who counted; also who may correct when the counter may not), until it is applied.
 - A unit in a letter, a paper or a chat is `purchasing/document.ts uomText(uom, language)`, never the code.
 
@@ -1530,12 +1538,14 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   mail inside. A letter's report is read only when the ONE mail that came back (`returnedMailId`: the mail inside, else In-Reply-To, else the last of
   References; never "one of the conversation") is one THIS mailbox sent (Message-ID, asked in the tenant). Never add a word to ALLOWED,
   a second door or an error that repeats what the server said; `imap.vitest.test.ts` and `returned.pg.vitest.test.ts` (a MadeUpMailbox full of private
-  letters) hold it, and `scripts/factory/check-mailbox-reading.mjs`: no other file names a reading server, its port, its words or a client. Kept: on the mail the code (`lastError` "came back 5.1.1"), the blocked address; ledger (`mail.returned`), log and audit: counts.
+  letters) hold it, and `scripts/factory/check-mailbox-reading.mjs`: no other file names a reading server, its port, its words or a client; who may open a
+  socket (SOCKETS) and the wall itself (THE_WALL: exports, servers, sentences) stand there word for word: change both files, and a reader looks. Kept: on the mail the code (`lastError` "came back 5.1.1"), the blocked address; ledger (`mail.returned`), log and audit: counts.
   Only Google (`READING_SERVERS` in imap.ts, `RETURN_SERVICES`); `settings.returned` null = off: chosen at connect (`returned`, never ticked by us; asked once more when the mailbox works), `PUT /integrations/mailbox/returned` (on: step-up; both ring
   the others). Cron `email.returnedMails`: only while a mail went in the last 3 days, 5 min in the hour after one, else 30. Wrong address (`returnReasonOf`) →
   BOUNCED; a letter blocks the address by itself only when Google itself wrote it (`isOwnWriter`: exact, in doubt no) and never one of our office people;
   else a person presses "Block this address" (`POST /email/delivery/:mailId/block`, `again: 'BLOCK'`); full or refused → `bounceKind` TRANSIENT | UNDETERMINED, status SENT (paper-mail says CAME_BACK); "I try again" → nothing. A wrong key, or the
-  third no in a row (`noes`): `returned.problem`, the bell, not tried again by itself; a letter it refuses three times (`stuck`) is stepped over and counted; mails still go (never counted by the circuit). Practice (FAKE): a mail to `wrong…@` or
+  third no in a row (`noes`): `returned.problem`, the bell, not tried again by itself; a letter it refuses three times (`stuck`) is stepped over
+  and counted when the one after it comes, else it is the mailbox and a no; mails still go (never counted by the circuit). Practice (FAKE): a mail to `wrong…@` or
   `full…@` comes back. `again.ts` movedAfterReturn: the address corrected, "Send to the new address" makes a NEW mail with the same words (not a paper, not a link).
 - Delivery log and blocked addresses (`delivery/`, B-W2a-41; PLT-149): `GET /email/delivery` (email.delivery.view, scopeWhere over the mail's company; state WAITING|SENT|DELIVERED|PROBLEM|FAILED, `about=INVOICES|LINKS`, record, from/to, `before` paging; addresses masked unless email.manage over that company; a mail that carried a OneOffLink names its purpose; counts per state over 30 days), `GET /email/blocked` (tenant-wide; BLOCKED or UNBLOCKED), `POST /email/blocked/:id/unblock` {version, reason} (email.delivery.unblock over every active company; command email.unblockAddress: the Suppression row stays, its address moved to `~unblocked:<id>:<address>` (factory-domain email-delivery/rules: no lifted column yet), audit with the reason, event email.address_unblocked). Every send looks addresses up, so an unblocked one receives mail again; a later bounce blocks it in a new row.
 - Delivery status (`delivery-status/`, B-W2b-394; COL-031, ML1:01): `processor.ts` after email out's SES processor writes a soft

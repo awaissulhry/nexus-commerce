@@ -51,6 +51,8 @@ const document = output({
   /** False for an earlier version: `replacedBy` names the current one. */
   current: z.boolean(),
   replacedBy: replacement.nullable(),
+  /** It was wrong and was taken back on that day: `replacedBy` names the right one, once it is there. */
+  notValidSince: businessDate().nullable(),
   /** Arrived after the person's previous visit and not opened yet. */
   new: z.boolean(),
   /** A certificate's or declaration's last valid day, when the office set one. */

@@ -68,6 +68,29 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
   return stops
 }
 
+/** A label comes out in seconds: after this it did not. */
+export const COMES_WITHIN_MS = 20_000
+/** What the printer says of the labels just sent to it: all printed, one failed, or still on their way. */
+export function printSaid(boxIds: readonly string[], prints: readonly { readonly parcelId: string; readonly state: 'WAITS' | 'PRINTED' | 'FAILED' }[]): 'WAITS' | 'PRINTED' | 'FAILED' {
+  const states = boxIds.map((id) => prints.find((print) => print.parcelId === id)?.state ?? 'WAITS')
+  return states.includes('FAILED') ? 'FAILED' : states.every((state) => state === 'PRINTED') ? 'PRINTED' : 'WAITS'
+}
+/**
+ * Waits for the printer's word. A label sent is not a label on paper: only its "printed" counts. LATE: it failed, or nothing came in time; STOPPED:
+ * the person went another way meanwhile. A read that fails is tried again.
+ */
+export async function printerSays(boxIds: readonly string[], read: () => Promise<Parameters<typeof printSaid>[1]>, wait: { readonly sleep: () => Promise<void>; readonly now: () => number; readonly stopped: () => boolean }): Promise<'PRINTED' | 'LATE' | 'STOPPED'> {
+  const until = wait.now() + COMES_WITHIN_MS
+  for (;;) {
+    await wait.sleep()
+    if (wait.stopped()) return 'STOPPED'
+    const said = printSaid(boxIds, await read().catch(() => []))
+    if (wait.stopped()) return 'STOPPED'
+    if (said === 'PRINTED') return 'PRINTED'
+    if (said === 'FAILED' || wait.now() >= until) return 'LATE'
+  }
+}
+
 /** What the person did and wrote in the window. `solved`: a line put right since, by `<goods>.<code>` (nameOf). */
 export interface DoorDraft {
   readonly reason: string

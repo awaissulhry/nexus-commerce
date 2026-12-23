@@ -39,6 +39,7 @@ import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { certificatesOfCells } from '../../compliance/certificates/of-cell'
 // B-W2b-254: W1's CERTIFICATE check follows the certificate-coverage requirement (the company may lift its release block).
 import { certificateBlocksRelease, RELEASE_NOT_GATED } from '../../compliance/gates/at-steps'
+import { uncountedItems } from '../../planning/counted'
 import { atWorkshopsFor, lotFactsOf, readLots, readStock } from '../../planning/store'
 import { readLines, readMaterials, type LineRecord, type MaterialFacts } from '../../product/bom/store'
 import { readSteps, type StepRecord } from '../../product/routing/read'
@@ -182,6 +183,9 @@ export async function readMaterialNeeds(db: Reader, workOrder: Pick<Header, 'id'
     plannedBy.set(key, { ...entry, quantity: entry.quantity.plus(row.baseQuantity) })
   }
   if (plannedBy.size === 0) return []
+  // What no order can be short of (sewing thread, tape by the metre) stops no release either.
+  const uncounted = await uncountedItems(db, workOrder.siteId, [...plannedBy.values()].map((entry) => entry.itemId))
+  for (const [key, entry] of plannedBy) if (uncounted.has(entry.itemId)) plannedBy.delete(key)
   const itemIds = [...new Set([...plannedBy.values()].map((entry) => entry.itemId))]
 
   const issued = await readIssued(db, workOrder.siteId, [workOrder.id])

@@ -519,3 +519,8 @@ div.fw-wh-line-press {
   background: var(--nds-surface);
   font-size: 20px;
 }
+
+/* Held until the press has its answer. */
+.fw-wh [inert] {
+  opacity: 0.55;
+}

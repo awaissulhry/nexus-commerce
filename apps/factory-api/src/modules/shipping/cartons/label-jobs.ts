@@ -26,12 +26,40 @@ export function neverCame(jobs: readonly { readonly recordId: string; readonly s
   return newest !== undefined && (newest.status === 'FAILED' || (newest.status === 'QUEUED' && now.getTime() - newest.createdAt.getTime() > COMES_WITHIN_MS))
 }
 
+type PrintedJob = { readonly recordId: string; readonly status: string; readonly createdAt: Date; readonly lastError: string | null }
+
+/**
+ * The last label of a box is not on paper, as far as the app knows: its print failed or waits too long (neverCame); or it was sent again after one
+ * that never came, and the printer has not said that this one is printed: a second print at a dead printer answers nothing.
+ */
+export function notOnPaper(jobs: readonly PrintedJob[], box: { readonly id: string; readonly marksPrintedAt: Date | null }, now: Date): boolean {
+  if (neverCame(jobs, box, now)) return true
+  const own = jobs.filter((job) => job.recordId === box.id).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+  // Made as a PDF since, or no print at all: nobody can say this of it.
+  if (box.marksPrintedAt === null || own.length === 0 || own[0]!.createdAt < box.marksPrintedAt) return false
+  for (const [index, job] of own.entries()) {
+    if (job.status === 'PRINTED') return false
+    // Taken back because a new one was made: it counts as never come only when it had waited too long by then.
+    if (index > 0 && job.status === 'FAILED' && (job.lastError !== TAKEN_BACK || own[index - 1]!.createdAt.getTime() - job.createdAt.getTime() > COMES_WITHIN_MS)) return true
+  }
+  return false
+}
+
+/** Each printed box's own prints. */
+const printsOf = async (db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<PrintedJob[]> =>
+  boxIds.length === 0 ? [] : ownLabelJobs(await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true } }), shipmentNumber)
+
 /** The closed boxes of a shipment whose good label never came out of the printer: nobody can have put it on. */
 export async function boxesWithoutPaper<Box extends { readonly id: string; readonly marksPrintedAt: Date | null }>(db: CommandTx, shipmentNumber: string, boxes: readonly Box[], now: Date): Promise<Box[]> {
   const printed = boxes.filter((box) => box.marksPrintedAt !== null)
-  const jobs = printed.length === 0 ? [] : await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: printed.map((box) => box.id) }, labelKind: 'CARTON' }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true } })
-  const own = ownLabelJobs(jobs, shipmentNumber)
-  return printed.filter((box) => neverCame(own, box, now))
+  const jobs = await printsOf(db, shipmentNumber, printed.map((box) => box.id))
+  return printed.filter((box) => notOnPaper(jobs, box, now))
+}
+
+/** What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out. */
+export async function atPrinter(db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<Map<string, 'WAITS' | 'PRINTED' | 'FAILED'>> {
+  const jobs = (await printsOf(db, shipmentNumber, boxIds)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+  return new Map(jobs.map((job) => [job.recordId, job.status === 'PRINTED' || job.status === 'FAILED' ? job.status : 'WAITS'] as const))
 }
 
 /**

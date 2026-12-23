@@ -108,7 +108,7 @@
       },
       "NOTE_ELSEWHERE": {
         "title": "The delivery note says another address",
-        "body": "The address changed after the note was made. Annul the note, then send it on: the new one is made in the same press."
+        "body": "The address changed after the note was made. Annul the note, then send it on: the new one is made in the same press. If an invoice names the note already, put the address of the order back."
       }
     },
     "newLabel": {

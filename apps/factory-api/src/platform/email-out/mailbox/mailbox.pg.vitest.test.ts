@@ -228,6 +228,22 @@ describe('mails through the mailbox', () => {
     expect((await state()).queue.used).toBe(1)
   })
 
+  it('to a customer that all companies share leave from the company the person works in now, the one the page names', async () => {
+    const party = newId()
+    await rows(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles) VALUES ($1, $2, NULL, 'CLI-ALL', 'ORGANISATION', 'Seed For All', '{CUSTOMER}')`, [party, a.id])
+    const write = (company?: string) => owner.post(`/threads/Party/${party}/emails`, { to: ['all@customer.example'], subject: 'Hello', body: 'From the chat.' }, company ? { headers: { 'x-factory-company': company } } : {})
+    for (const [index, name] of [[0, 'Test company C1'], [1, 'Test company C2']] as const) {
+      const company = a.companies[index]!.id
+      const answer = await write(company)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+      expect(await mailOf(answer.body.email.id)).toMatchObject({ fromAddress: ADDRESS, fromName: name })
+      // What the box says before the press is where it goes from.
+      expect((await owner.get('/shell/notices', { headers: { 'x-factory-company': company } })).body.mail).toMatchObject({ ready: true, from: ADDRESS })
+    }
+    // A company of another factory is none of theirs.
+    expect((await write(b.companies[0]!.id)).status).toBeGreaterThanOrEqual(400)
+  })
+
   it('carry invitations too', async () => {
     server.reset()
     const invited = await owner.post('/auth/invitations', { email: 'Nina.New@example.com', displayName: 'Nina New' })

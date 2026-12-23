@@ -153,7 +153,9 @@
       "FILE": "Open the file in a new tab"
     },
     "askInvoice": "Ask about this invoice",
-    "versionNo": "Version {version}"
+    "versionNo": "Version {version}",
+    "notValid": "Not valid since {date}",
+    "rightOne": "Open the right one"
   },
   "for": {
     "shipment": "Shipment {label}",
@@ -374,7 +376,10 @@
       "forbidden": "This document is not part of your access.",
       "notReady": "This document cannot be opened right now: try again later.",
       "unavailable": "The service does not answer: try again in a moment."
-    }
+    },
+    "notValid": "This paper is not valid since {date}",
+    "rightThere": "It was wrong. The right one is in your documents.",
+    "rightComes": "It was wrong. The right one will stand in your documents."
   },
   "bar": {
     "new": "New",

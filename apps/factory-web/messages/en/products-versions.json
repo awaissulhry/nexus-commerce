@@ -6,7 +6,7 @@
   },
   "ver": {
     "title": "Versions",
-    "intro": "Every version of the BOM, routing, size spec and label. A released version is locked: a change is a new version.",
+    "intro": "Every version of the list of materials, route, size spec and label. A released version is locked: a change is a new version.",
     "failed": "Couldn't read the versions",
     "option": "Version {revision} · {status}",
     "rev": "Version {revision}",
@@ -21,7 +21,7 @@
   },
   "cmp": {
     "title": "Compare versions",
-    "intro": "What changed between two versions, part by part: BOM, routing and minutes, measurement spec, protectors, pattern pieces and the label.",
+    "intro": "What changed between two versions, part by part: list of materials, route and minutes, measurement spec, protectors, pattern pieces and the label.",
     "open": "Compare versions…",
     "openWide": "Open wide"
   },
@@ -101,8 +101,8 @@
     "open": "Stops the release: {blockers} · warnings: {warnings}"
   },
   "gateItem": {
-    "BOM": "BOM complete",
-    "ROUTING": "Routing",
+    "BOM": "Materials complete",
+    "ROUTING": "Route",
     "SMV": "Approved minutes",
     "MATERIALS": "Materials approved",
     "PRICES": "Materials priced",
@@ -266,7 +266,7 @@
       "noRevision": "{number} has no version.",
       "same": "Nothing changed: the master is still version {revision}.",
       "nothing": "No part differs.",
-      "noBomRight": "The line by line needs the right to read the BOM.",
+      "noBomRight": "The line by line needs the right to read the list of materials.",
       "orders": "Order lines quoted or ordered on another version"
     },
     "change": {

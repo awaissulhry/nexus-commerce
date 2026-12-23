@@ -486,7 +486,7 @@
       "frozen": "This version is frozen: its spec changes only in a new version.",
       "approved": "The spec is approved: reopen it to change it.",
       "archivedSpec": "This spec is archived: it never changes.",
-      "noManage": "Changing the spec needs the right to edit a draft bill of materials (a product developer's role).",
+      "noManage": "Changing the spec needs the right to edit a draft list of materials (a product developer's role).",
       "rule": "The product's edit rule holds changes in this lifecycle state (Product settings).",
       "noRange": "The product has no sizes yet: choose them above first.",
       "noRelease": "Approving or reopening needs the right to release a version.",
@@ -499,7 +499,7 @@
       "archived": "The product is archived: its measurement spec is read only.",
       "approved": "The spec is approved: its values are read only. Reopen it to change them.",
       "archivedSpec": "This measurement spec is archived: it is read only.",
-      "noManage": "You can read the spec; changing it needs the right to edit a draft bill of materials.",
+      "noManage": "You can read the spec; changing it needs the right to edit a draft list of materials.",
       "rule": "The product's edit rule holds changes in its lifecycle state: the spec is read only (Products › Product set-up)."
     },
     "offline_one": "Offline: {count} value waits on this page and is sent when the connection is back.",

@@ -46,7 +46,7 @@ const bounceNoted = mailDepthEvents[3]
 const DAY_MS = 24 * 60 * 60_000
 
 export type ReturnedSettings = NonNullable<MailboxSettings['returned']>
-export const returnedOn = (now: ReturnedSettings | null): ReturnedSettings => ({ on: true, validity: now?.validity ?? null, uid: now?.uid ?? 0, noes: 0, stuck: null, problem: null, problemAt: null })
+export const returnedOn = (now: ReturnedSettings | null): ReturnedSettings => ({ on: true, validity: now?.validity ?? null, uid: now?.uid ?? 0, noes: 0, stuck: now?.stuck ?? null, problem: null, problemAt: null })
 
 /** May this mailbox be asked at all? (The practice one always: it makes its letters itself.) */
 export const canLook = (mailbox: Pick<Mailbox, 'mode' | 'settings'>): boolean => mailbox.mode === 'FAKE' || canLookForReturned(mailbox.settings.service)
@@ -156,9 +156,15 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
     if (wrongKey || (error instanceof GatewayCallFailed && problem === 'NOT_NOW')) await saidNo(caller, settings, mailbox, problem, wrongKey)
     return true
   }
+  // It let us in and then gave not one letter: a no like any other.
+  if (letters.letters === 0 && letters.stuck) {
+    options.log.info({ tenantId, problem: 'NOT_NOW' }, 'nobody could look for mails that came back')
+    await saidNo(caller, settings, mailbox, 'NOT_NOW', false, { ...letters.at, stuck: letters.stuck })
+    return true
+  }
   // Nothing came: nothing is written but the ledger's row of the look.
   let counts: Awaited<ReturnType<typeof apply>> | null = null
-  if (letters.letters > 0 || letters.stuck || kept.stuck || kept.noes > 0) {
+  if (letters.letters > 0 || kept.stuck || kept.noes > 0) {
     ;({ result: counts } = await runCommand(caller, { name: 'email.returned', input: { accountId: mailbox.id, letters: letters.letters } }, async (tools) => {
       const done = await apply(tools, mailbox, letters)
       const current = await mailboxOf(tools.tx)
@@ -175,16 +181,16 @@ async function lookIn(options: ReturnedOptions, tenantId: string, requestId: str
 /** So many times no, one after the other, and nobody asks any more. */
 const NOES = 3
 /** The reading door does not open. Is it the key, or the third no: nobody tries it again until a person does, and who keeps the connections hears it. */
-async function saidNo(caller: CommandCaller, settings: typeof COMMAND_SETTINGS, mailbox: Mailbox, problem: MailboxProblem, wrongKey: boolean): Promise<void> {
+async function saidNo(caller: CommandCaller, settings: typeof COMMAND_SETTINGS, mailbox: Mailbox, problem: MailboxProblem, wrongKey: boolean, place: Partial<ReturnedSettings> = {}): Promise<void> {
   await runCommand(caller, { name: 'email.returnedStopped', input: { accountId: mailbox.id, problem } }, async (tools) => {
     const current = await mailboxOf(tools.tx)
     // Another key meanwhile: this answer was not about it.
     const same = current?.settings.returned?.on && current.credentialsSecretId === mailbox.credentialsSecretId
     const noes = same ? current.settings.returned!.noes + 1 : 0
     const stops = same && (wrongKey || noes >= NOES)
-    if (same && !stops) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, noes } })
+    if (same && !stops) await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, ...place, noes } })
     if (stops) {
-      await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, noes: 0, problem, problemAt: toUtcIso(tools.now) } })
+      await writeSettings(tools.tx, current, { returned: { ...current.settings.returned!, ...place, noes: 0, problem, problemAt: toUtcIso(tools.now) } })
       tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: 'RETURNS_STOPPED', problem } }))
     }
     tools.audit({ recordType: 'IntegrationAccount', recordId: mailbox.id, after: { looksForReturned: stops ? 'stopped' : same ? 'tries again' : 'unchanged', problem, ...(same ? { noes } : {}) } })

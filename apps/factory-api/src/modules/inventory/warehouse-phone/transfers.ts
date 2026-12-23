@@ -18,6 +18,7 @@ import { receiveInCommand } from '../transfers/receive'
 import { leaveInCommand } from '../transfers/ship'
 import { decOf, inTransitByLine, LINE_SELECT, TRANSFER_SELECT, type Reader, type TransferRowData } from '../transfers/store'
 import { deliveryRefused, keyFor } from './delivery'
+import { withUndoLeft } from './undo-left'
 
 /**
  * A PALLET BETWEEN OUR PLANTS on the warehouse's phone (inventory.transfers.hand at the device's own site). A transfer is the office's: the
@@ -139,7 +140,7 @@ export async function sayItLeft(caller: CommandCaller, transferId: string, body:
     await leaveInCommand(tools, row, { id: context.actorId, from: 'FLOOR', deviceId: context.deviceId })
     return { transferId, number: row.number, plant: plantOf(row, 'GOES'), undoUntil: undoUntil(tools.now) }
   })
-  return result
+  return withUndoLeft(result)
 }
 
 /** POST /inventory/warehouse-phone/transfers/:transferId/left/back */
@@ -221,7 +222,7 @@ export async function sayItCame(caller: CommandCaller & Logger, transferId: stri
     caller.log?.warn({ err: error, transferId }, 'warehouse phone: the labels were not printed')
     return new Set<string>()
   })
-  return { ...answer, labels: printed.size > 0 ? printed.size : null, toMark: answer.toMark.filter((entry) => !printed.has(entry.code)) }
+  return { ...withUndoLeft(answer), labels: printed.size > 0 ? printed.size : null, toMark: answer.toMark.filter((entry) => !printed.has(entry.code)) }
 }
 
 /** POST /inventory/warehouse-phone/transfers/:transferId/came/back: one's own last "It came" of it. */

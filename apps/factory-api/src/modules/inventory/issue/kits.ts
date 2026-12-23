@@ -23,7 +23,8 @@ import { demandOpen, orderLinesOf, ownersOf, readDemands, RESERVATION_COLUMNS } 
 import { byCutDate, inView, kitOf, MAX_PICK_LISTS, MAX_SHEETS, proposePicks, type KitStatus, type OpenReservation, type PickView, type ProposedPick } from './kit-rules'
 import { mayPick, pickListView } from './picking' // B-PR-05: mayPick
 // B-W2b-15: the kit record of each work order (its place, the check).
-import { kitViewOf, readKits } from '../kits/store'
+import { uncountedItems } from '../../planning/counted'
+import { kitLinesOf, kitViewOf, readKits } from '../kits/store'
 import { readPickHeader, type PickHeader, type Reader } from './store'
 
 /**
@@ -122,6 +123,8 @@ async function factsOfAll(db: Reader, workOrders: readonly WorkOrderRow[], sites
 async function factsOf(db: Reader, workOrders: readonly WorkOrderRow[], sites: ReadonlyMap<string, SiteRow>) {
   const ids = workOrders.map((row) => row.id)
   const planned = await db.workOrderMaterial.groupBy({ by: ['workOrderId', 'itemId', 'itemColourId'], where: { workOrderId: { in: ids } }, _sum: { baseQuantity: true } })
+  const uncounted = new Map<string, ReadonlySet<string>>()
+  for (const siteId of new Set(workOrders.map((row) => row.siteId))) uncounted.set(siteId, await uncountedItems(db, siteId, planned.map((row) => row.itemId)))
   const by = ['workOrderId', 'itemId', 'itemColourId'] as const
   const out = await db.stockMove.groupBy({ by: [...by], where: { workOrderId: { in: ids }, fromLocationId: { not: null }, toLocationId: null }, _sum: { baseQuantity: true } })
   const back = await db.stockMove.groupBy({ by: [...by], where: { workOrderId: { in: ids }, fromLocationId: null, toLocationId: { not: null } }, _sum: { baseQuantity: true } })
@@ -146,7 +149,7 @@ async function factsOf(db: Reader, workOrders: readonly WorkOrderRow[], sites: R
   const slots = await db.scheduleSlot.groupBy({ by: ['workOrderId'], where: { workOrderId: { in: ids }, planKind: 'WORKING' }, _min: { startAt: true } })
   const pieces = await db.workOrderSize.groupBy({ by: ['workOrderId'], where: { workOrderId: { in: ids } }, _sum: { quantity: true } })
   return workOrders.map((row) => {
-    const lines = planned.filter((entry) => entry.workOrderId === row.id).map((entry) => ({ planned: dec(entry._sum.baseQuantity).toFixed(4), issued: (issued.get(keyOf(row.id, entry.itemId, entry.itemColourId)) ?? ZERO).toFixed(4) }))
+    const lines = kitLinesOf(planned.filter((entry) => entry.workOrderId === row.id), uncounted.get(row.siteId)!).map((entry) => ({ planned: dec(entry._sum.baseQuantity).toFixed(4), issued: (issued.get(keyOf(row.id, entry.itemId, entry.itemColourId)) ?? ZERO).toFixed(4) }))
     const kit = kitOf(lines)
     const issue = issues.find((entry) => entry.workOrderId === row.id)
     const teams = new Map<string, { kind: 'OFFICE' | 'TEAM'; name: string | null }>()

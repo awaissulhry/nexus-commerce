@@ -25,6 +25,8 @@ export interface PalletViewModel {
   /** The row whose "less came" is open. */
   readonly open: string | null
   readonly online: boolean
+  /** Nobody answered the press yet: the numbers are held, and it goes again by itself. */
+  readonly waits?: boolean
   readonly busy: 'say' | 'undo' | null
   readonly problem: string | null
   /** `came`: null, it left. */
@@ -49,7 +51,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
   const row = rows.find((entry) => entry.key === model.open) ?? null
   const different = Object.keys(model.less).length > 0
   const nothing = page !== null && comes && nothingCame(page.lines, model.less)
-  const held = !model.online ? t('pallet.needsNetwork') : nothing ? t('pallet.nothing') : model.busy ? t('busy') : null
+  const held = model.waits ? t('goesItself') : !model.online ? t('pallet.needsNetwork') : nothing ? t('pallet.nothing') : model.busy ? t('busy') : null
   const plant = page?.transfer.plant ?? ''
   const lies = (done?.came?.things ?? 0) > (done?.came?.placed.length ?? 0)
   const foot = done ? (
@@ -80,7 +82,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
     </div>
   ) : model.state === 'ready' && page && rows.length > 0 ? (
     <div className="fw-wh-foot">
-      {!model.online || nothing ? <p className="fw-wh-sub">{held}</p> : null}
+      {!model.waits && (!model.online || nothing) ? <p className="fw-wh-sub">{held}</p> : null}
       <FloorButton size="lg" variant="primary" block icon={comes ? <Check /> : <Truck />} heldReason={held} onClick={() => onAction({ type: 'say' })}>
         {fw(model.busy === 'say' ? 'busy' : !comes ? 'pallet.left' : different ? 'delivery.this' : 'pallet.came')}
       </FloorButton>
@@ -89,6 +91,14 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={foot}>
       <div className="fw-bk-stack fw-home fw-wh">
+        {!done && model.waits ? (
+          <p role="status" className="fw-floor-notice" data-tone="warning">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <CloudOff />
+            </span>
+            {t('goesItself')}
+          </p>
+        ) : null}
         {model.problem ? (
           <p role="alert" className="fw-floor-notice" data-tone="danger">
             <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -124,7 +134,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
                 {comes && page.transfer.due ? ` · ${t('delivery.due', { day: floorDate(`${page.transfer.due}T12:00:00.000Z`, { locale }) })}` : ''}
               </p>
             </section>
-            <ul className="fw-wh-lines" aria-label={t('pallet.lines')}>
+            <ul className="fw-wh-lines" aria-label={t('pallet.lines')} inert={model.waits === true}>
               {rows.map((entry) => (
                 <PalletThing key={entry.key} row={entry} comes={comes} less={model.less} locale={locale} onOpen={() => onAction({ type: 'open', row: entry.key })} />
               ))}
@@ -136,7 +146,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
           </>
         ) : null}
       </div>
-      {row && comes ? row.hides ? <HidesWindow row={row} less={model.less} onAction={onAction} /> : <LessWindow line={row.lines[0]!} name={row.name} less={model.less} locale={locale} onAction={onAction} /> : null}
+      {row && comes && !model.waits ? row.hides ? <HidesWindow row={row} less={model.less} onAction={onAction} /> : <LessWindow line={row.lines[0]!} name={row.name} less={model.less} locale={locale} onAction={onAction} /> : null}
     </FloorFrameView>
   )
 }

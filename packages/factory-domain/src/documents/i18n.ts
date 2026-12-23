@@ -125,7 +125,7 @@ export interface DocumentWords {
     readonly customs: string
     readonly noCommercialValue: string
     readonly prepayment: string
-    /** From a company outside Italy: a deposit has no invoice of its own. */
+    /** A deposit without an invoice of its own: from a company outside Italy, or for a business of the EU. */
     readonly prepaymentAbroad: string
   }
   /** B-W2b-409 (LOG-086, LOG-095): the commercial invoice's facts and its fixed notices. */

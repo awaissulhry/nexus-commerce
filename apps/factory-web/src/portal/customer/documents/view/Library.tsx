@@ -97,9 +97,10 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
             <span className="fw-pdoc-sub fw-pdoc-line">
               {data.isNew ? <Pill tone="info">{t('row.new')}</Pill> : null}
               {/* An earlier version names the newer one first (it must never be cut off). */}
+              {data.notValidSince ? <Pill tone="danger">{t('row.notValid', { date: day(data.notValidSince) })}</Pill> : null}
               {!data.current && data.replacedBy ? (
                 <button type="button" className="fw-pdoc-linkbtn fw-pdoc-nowrap" onClick={() => latest.current.actions?.onReplaced?.(data)}>
-                  {t('row.replacedBy', { version: data.replacedBy.version })}
+                  {data.notValidSince ? t('row.rightOne') : t('row.replacedBy', { version: data.replacedBy.version })}
                 </button>
               ) : null}
               {/* Only what is there to say: a later version, the day it runs out, a language that is not the reader's. */}

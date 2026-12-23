@@ -159,9 +159,33 @@ describe('"It left"', () => {
     expect(asked.body.error.issues[0]).toMatchObject({ message: 'The label of box 1 did not come out of the printer.', words: { it: 'L’etichetta della scatola 1 non è uscita dalla stampante.' } })
     // The window of the door prints the boxes that are due: this one is.
     expect((await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due).toHaveLength(1)
+    // Sent once more to the same dead printer: that is no label on the box, and it is asked about all the same.
+    const read = async () => (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body
+    const again = await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer, parcelIds: (await read()).due.map((box: Json) => box.parcelId) })
+    expect(again.status, again.text).toBe(201)
+    expect((await read()).prints).toEqual([expect.objectContaining({ state: 'WAITS' })])
+    expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
     expect((await post(`/shipping/packing/${id}/cartons/marks/pdf`, { parcelIds: (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due.map((box: Json) => box.parcelId) })).status).toBe(200)
     const gone = await post(`/shipping/shipments/${id}/ship`)
     expect(gone.status, gone.text).toBe(200)
+  })
+
+  it('a label printed at the second try is one: the printer said so; or the person says it is on the box, and the history keeps that', async () => {
+    const printer = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
+    const print = async (id: string) => expect((await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer, parcelIds: (await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])).map((box) => box.id) })).status).toBe(201)
+    const last = (id: string, status: string) => w.force(`UPDATE "PrintJob" SET status = $2::"PrintJobStatus" WHERE id = (SELECT j.id FROM "PrintJob" j JOIN "Parcel" p ON p.id = j."recordId" WHERE p."shipmentId" = $1 ORDER BY j."createdAt" DESC LIMIT 1)`, [id, status])
+    const [mine, said] = [(await packed()).id, (await packed()).id]
+    for (const id of [mine, said]) {
+      await print(id)
+      await last(id, 'FAILED')
+      await print(id)
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/BOX_LABEL_AGAIN'])
+    }
+    await last(mine, 'PRINTED')
+    expect((await post(`/shipping/shipments/${mine}/ship`)).status).toBe(200)
+    const reason = 'The label is on the box'
+    expect((await post(`/shipping/shipments/${said}/ship`, { override: { reason, codes: ['BOX_LABEL_AGAIN'] } })).status).toBe(200)
+    expect(await lastOf(said, 'shipping.ship')).toMatchObject({ overridden: { codes: ['BOX_LABEL_AGAIN'], reason } })
   })
 })
 

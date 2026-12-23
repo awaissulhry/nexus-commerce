@@ -176,6 +176,7 @@
     "title": "What is wrong?",
     "hurt": "Someone is hurt",
     "hurtLine": "One press calls for help at once",
+    "hurtWaits": "Press it: the call waits here and goes by itself. Call out loud too.",
     "danger": "Tell about a danger or an accident",
     "machine": "Machine is broken",
     "material": "Material is missing",

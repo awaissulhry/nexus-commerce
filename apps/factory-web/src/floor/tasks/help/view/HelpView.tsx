@@ -198,6 +198,8 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
   const locale = useLocale()
   const send = (action: HelpAction) => onAction?.(action)
   const { step, station, online, number, unsent = null } = model
+  // A network, and an office that answers: only then a press calls at once.
+  const reached = online && !model.frame.unreachable
   const time = (value: string) => formatTime(value, { locale, timeZone: model.timeZone })
   const backAction = { label: t('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'quiet' as const }
   let actions: FloorActions | null = null
@@ -240,6 +242,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
             <SixPictures
               six={offer.six}
               more={offer.more.map((type) => ({ typeId: type.id, name: callWords(type, lang), english: lang === 'ur' ? callWords(type, 'en') : null, icon: callIcon(type), state: stateOf(type.id) }))}
+              online={reached}
               stateOf={stateOf}
               hurtState={model.queued.some((call) => isOf(call.typeId, hurtType)) ? tc('notSent.title') : null}
               onHurt={() => send({ type: 'hurt' })}
@@ -445,7 +448,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       if (step.problem.kind === 'offline' || step.problem.kind === 'unavailable') {
         body = (
           <div className="fw-floor-stack">
-            <HurtButton onPress={() => send({ type: 'hurt' })} />
+            <HurtButton online={false} onPress={() => send({ type: 'hurt' })} />
             <NumberLine number={number} />
             <FloorState tone="warning" icon={<WifiOff />} title={t(step.problem.kind === 'offline' ? 'noNetwork.title' : 'noNetwork.noAnswer')} alert>
               <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
@@ -465,10 +468,10 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       {/* A call to the colleagues never stands in for the ambulance: first where nobody can be called or the call is for a person hurt. */}
       <div className="fw-floor-stack">
         {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
-        {red === 'first' ? <HurtButton onPress={() => send({ type: 'hurt' })} /> : null}
+        {red === 'first' ? <HurtButton online={reached} onPress={() => send({ type: 'hurt' })} /> : null}
         {urgent && !saysNumber ? <EmergencyLine number={number} /> : null}
         {body}
-        {red === 'last' ? <HurtButton low onPress={() => send({ type: 'hurt' })} /> : null}
+        {red === 'last' ? <HurtButton low online={reached} onPress={() => send({ type: 'hurt' })} /> : null}
         {urgent || saysNumber ? null : <EmergencyLine number={number} />}
       </div>
     </FloorFrameView>

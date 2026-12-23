@@ -46,6 +46,8 @@ export interface PreviewRow {
   readonly current: boolean
   /** An earlier version: the one that replaced it. */
   readonly replacedBy: { readonly id: string | null; readonly version: number } | null
+  /** It was wrong and was taken back on that day. */
+  readonly notValidSince: string | null
   readonly fileName: string
   readonly contentType: string | null
   readonly previewable: boolean
@@ -73,6 +75,7 @@ export function previewRowOf(document: CustomerDocument, locale: Locale): Previe
     language: document.language,
     current: document.current,
     replacedBy: document.replacedBy ? { id: document.replacedBy.id, version: document.replacedBy.version } : null,
+    notValidSince: document.notValidSince ?? null,
     fileName: file?.name ?? document.title[locale],
     contentType: file?.contentType ?? null,
     previewable: file ? isPreviewable(file.contentType) : false,
