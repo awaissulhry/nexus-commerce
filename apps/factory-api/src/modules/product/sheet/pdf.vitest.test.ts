@@ -52,7 +52,7 @@ describe('the product sheet PDF (owr-s4-5 step 3)', () => {
     expect(pdfPageCount(pdf)).toBe(1)
     expect(pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 841\.89 595\.28\]/)
     const text = pdfFlatText(pdf)
-    for (const word of ['Made-up touring jacket', 'MU-JKT-01 · product sheet', 'Front', 'Back', 'No picture', 'TYPE', 'Touring jacket', 'FAMILY', 'Made for Made-up Moto', 'SIZES', '50 · 52 · 54', 'MATERIAL', 'Kangaroo · Cowhide', 'PROTECTION', 'CE class A · EN 17092', 'VERSION', 'Rev 1 released · Rev 2 draft', 'no price on this page']) {
+    for (const word of ['Made-up touring jacket', 'MU-JKT-01 · product sheet', 'Front', 'Back', 'No picture', 'TYPE', 'Touring jacket', 'FAMILY', 'Made for Made-up Moto', 'SIZES', '50 · 52 · 54', 'MATERIAL', 'Kangaroo · Cowhide', 'PROTECTION', 'CE class A · EN 17092', 'VERSION', 'Version 1 released · Version 2 draft', 'no price on this page']) {
       expect(text, word).toContain(word)
     }
   })

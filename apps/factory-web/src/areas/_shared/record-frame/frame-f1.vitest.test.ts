@@ -97,7 +97,7 @@ describe('owr-b-3 F1 → owr-b-21: the design band\'s doors — a ⋯ only with 
   })
 
   it('the page passes actions: ONE ⋯, after the main button (as the portal\'s band); it holds exactly the page\'s lines (owr-b-21)', () => {
-    const html = frame({ ...baseBand, more: [{ id: 'revise', label: 'Make a revision…' }], moreLabel: 'More actions' })
+    const html = frame({ ...baseBand, more: [{ id: 'revise', label: 'Make a version…' }], moreLabel: 'More actions' })
     expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1)
     expect(html.indexOf('aria-haspopup="menu"')).toBeGreaterThan(html.indexOf('Send to the customer…'))
     expect(source).toContain('items={[...(band.more ?? [])]}')
@@ -273,7 +273,7 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
     back: createElement('a', { href: '/w/demo/products/styles' }, 'Products'),
     title: 'ST-0005 · Rain over-jacket',
     status: createElement('span', null, 'Draft'),
-    primary: createElement('span', null, createElement('button', { type: 'button' }, 'Product sheet (PDF)'), createElement('button', { type: 'button' }, 'Release revision 1')),
+    primary: createElement('span', null, createElement('button', { type: 'button' }, 'Product sheet (PDF)'), createElement('button', { type: 'button' }, 'Release version 1')),
     more: [{ id: 'archive', label: 'Archive…' }],
     design: true,
     noMore: true,
@@ -295,7 +295,7 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
     expect(html).not.toContain('fw-band-print')
     expect(html).not.toContain('fw-live')
     const text = textOf(html)
-    const at = ['Products', 'ST-0005 · Rain over-jacket', 'Draft', 'Product sheet (PDF)', 'Release revision 1'].map((part) => text.indexOf(part))
+    const at = ['Products', 'ST-0005 · Rain over-jacket', 'Draft', 'Product sheet (PDF)', 'Release version 1'].map((part) => text.indexOf(part))
     expect(at.every((index) => index >= 0), at.join(',')).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(text).not.toMatch(/\bChat\b/)

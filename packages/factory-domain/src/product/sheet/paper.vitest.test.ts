@@ -30,7 +30,7 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
       { label: 'Sizes', value: '48 · 50 · 52' },
       { label: 'Material', value: 'Kangaroo · Cowhide' },
       { label: 'Protection', value: 'CE class AA · EN 17092' },
-      { label: 'Version', value: 'Rev 2 released · Rev 3 draft' },
+      { label: 'Version', value: 'Version 2 released · Version 3 draft' },
     ])
   })
 
@@ -66,7 +66,7 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
     const row = (facts: Partial<SheetFacts>, label: string) => sheetPaper({ ...suit, ...facts }, 'office').rows.find((entry) => entry.label === label)!.value
     expect(row({ ppeClass: null, ppeStandard: 'EN 17092-2:2020' }, 'Protection')).toBe('Not chosen yet')
     expect(row({ ppeClass: 'A', ppeStandard: null }, 'Protection')).toBe('CE class A')
-    expect(row({ released: null, draft: 1 }, 'Version')).toBe('Rev 1 draft')
+    expect(row({ released: null, draft: 1 }, 'Version')).toBe('Version 1 draft')
     expect(row({ released: null, draft: null }, 'Version')).toBe('No version yet')
     expect(sheetFileName('  Giacca «Touring» 2027 ')).toBe('Giacca-Touring-2027-product-sheet.pdf')
     expect(sheetFileName('***')).toBe('product-sheet.pdf')

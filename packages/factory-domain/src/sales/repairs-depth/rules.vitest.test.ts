@@ -76,13 +76,13 @@ describe('the estimate from parts and labour (SAL-387)', () => {
 
   it('edits only a draft, sends it with lines once the garment is here and by its last day, answers a sent one while estimated', () => {
     expect(editHeld(FACTS)).toBeNull()
-    expect(editHeld({ ...FACTS, status: 'SENT' })).toBe('Estimate 2 of repair REP-2026-0007 is sent: it changes no more (make a new revision to change it).')
+    expect(editHeld({ ...FACTS, status: 'SENT' })).toBe('Estimate 2 of repair REP-2026-0007 is sent: it changes no more (make a new version to change it).')
     expect(sendHeld(FACTS)).toBeNull()
     expect(sendHeld({ ...FACTS, lines: 0 })).toBe('Estimate 2 of repair REP-2026-0007 has no lines: add the parts and the work first.')
     expect(sendHeld({ ...FACTS, stage: 'AWAITING_GOODS' })).toBe('The garment of repair REP-2026-0007 has not arrived: send the estimate once it is here.')
     expect(sendHeld({ ...FACTS, validUntil: '2026-11-11' })).toContain('valid until 2026-11-11')
     expect(answerHeld({ ...FACTS, status: 'SENT', stage: 'ESTIMATED' })).toBeNull()
-    expect(answerHeld({ ...FACTS, status: 'SENT', stage: 'ESTIMATED', validUntil: '2026-11-10' })).toContain('send a new revision')
+    expect(answerHeld({ ...FACTS, status: 'SENT', stage: 'ESTIMATED', validUntil: '2026-11-10' })).toContain('send a new version')
     expect(answerHeld({ ...FACTS, status: 'ACCEPTED', stage: 'APPROVED' })).toBe('Estimate 2 of repair REP-2026-0007 is accepted already.')
     expect(answerHeld({ ...FACTS, status: 'SENT', stage: 'SHIPPED' })).toBe('Repair REP-2026-0007 is shipped back: its estimate is no longer answered.')
     expect(withdrawHeld({ ...FACTS, status: 'DECLINED' })).toContain('only a draft or a sent estimate is withdrawn')
@@ -91,7 +91,7 @@ describe('the estimate from parts and labour (SAL-387)', () => {
   it('names every action with the same words', () => {
     const actions = estimateActions({ ...FACTS, status: 'SENT', stage: 'ESTIMATED', newest: true })
     expect(actions.map((entry) => [entry.action, entry.allowed])).toEqual([['edit', false], ['send', false], ['answer', true], ['withdraw', true], ['revise', true]])
-    expect(estimateActions({ ...FACTS, newest: false }).find((entry) => entry.action === 'revise')?.held).toBe('Estimate 2 of repair REP-2026-0007 is an older revision.')
+    expect(estimateActions({ ...FACTS, newest: false }).find((entry) => entry.action === 'revise')?.held).toBe('Estimate 2 of repair REP-2026-0007 is an older version.')
   })
 
   it('approved before work starts: a sent estimate waits for the answer, a declined one refuses, a draft binds nothing yet', () => {

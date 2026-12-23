@@ -1401,7 +1401,7 @@ describe('B-OC-002 / B-OC-004: the revised order asked of the customer, a revisi
     )
     const company = lit(harnessLine!.companyId)
     const amendment = (id: string, orderId: string, partyId: string, revision: number) =>
-      `(${lit(id)}, ${t()}, ${company}, ${lit(orderId)}, ${lit(partyId)}, ${revision}, 'T-OC002 made-up revision', '{}'::jsonb, '{}'::jsonb, 20000, 22000, 24400, 26840, true, 'T-OC002-request', now() - interval '${4 - revision} days')`
+      `(${lit(id)}, ${t()}, ${company}, ${lit(orderId)}, ${lit(partyId)}, ${revision}, 'T-OC002 made-up version', '{}'::jsonb, '{}'::jsonb, 20000, 22000, 24400, 26840, true, 'T-OC002-request', now() - interval '${4 - revision} days')`
     const revised = (id: string, recordId: string, partyId: string, status: string, createdAgo: string, answered: boolean, dueAt: Date) =>
       `(${lit(id)}, ${t()}, ${company}, 'SalesOrderAmendment', ${lit(recordId)}, ${lit(partyId)}, 'REVISED_ORDER', 'T-OC002 please confirm the revised order (made up)', '${dueAt.toISOString()}', '${status}', ${answered ? `now() - interval '1 hour'` : 'NULL'}, now() - interval '${createdAgo}')`
     await admin(
@@ -1460,7 +1460,7 @@ describe('B-OC-002 / B-OC-004: the revised order asked of the customer, a revisi
     const blockers = await blockersOf('office.all', orderA)
     expect(ofRef(blockers, ask.open)).toBeUndefined()
     const refused = ofRef(blockers, rev.a2)
-    expect(refused).toEqual({ kind: 'REVISION_REFUSED', on: 'US', words: { en: 'The customer said no to revision 2 · decide: restore or change again', it: 'Il cliente ha detto no alla revisione 2 · decidi: ripristina o cambia di nuovo' }, since: expect.any(String), ref: { type: 'SalesOrderAmendment', id: rev.a2 }, sub: null, due: null, task: null })
+    expect(refused).toEqual({ kind: 'REVISION_REFUSED', on: 'US', words: { en: 'The customer said no to version 2 · decide: restore or change again', it: 'Il cliente ha detto no alla versione 2 · decidi: ripristina o cambia di nuovo' }, since: expect.any(String), ref: { type: 'SalesOrderAmendment', id: rev.a2 }, sub: null, due: null, task: null })
     // A request: counted with the card's rows, so "Nothing waits" never sits above "They said no".
     expect(placeOf({ kind: 'REVISION_REFUSED' })).toBe('REQUEST')
     // Never their words, never an amount.

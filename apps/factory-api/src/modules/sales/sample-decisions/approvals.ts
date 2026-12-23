@@ -219,7 +219,7 @@ export const SAMPLE_ROUND_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
       facts: [
         { label: words(locale, 'Campione', 'Sample'), value: roundWords(round)[locale] },
         { label: words(locale, 'Modello', 'Style'), value: style ? `${style.code} ${style.name}` : '' },
-        { label: words(locale, 'Revisione', 'Revision'), value: String(revision?.revision ?? '') },
+        { label: words(locale, 'Versione', 'Version'), value: String(revision?.revision ?? '') },
         { label: words(locale, 'Taglie', 'Sizes'), value: sizesWords(round.cells, new Map(colourways.map((row) => [row.id, row.code]))) },
       ],
       revisedOrder: null,

@@ -323,7 +323,7 @@
     "creditHold": "Blocco fido",
     "status": "Stato",
     "state": "Stato",
-    "revision": "Revisione",
+    "revision": "Versione",
     "netAmount": "Valore dell’ordine (netto)",
     "feeAmount": "Costo della modifica (netto)",
     "confirmBy": "Conferma entro",

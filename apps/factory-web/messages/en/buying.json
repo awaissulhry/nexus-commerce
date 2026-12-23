@@ -237,8 +237,8 @@
     "warning": {
       "NO_SITE_one": "{count} order line has no making site while the company has several plants.",
       "NO_SITE_other": "{count} order lines have no making site while the company has several plants.",
-      "NO_RELEASED_BOM_one": "{count} order line is of a style with no released revision: release its bill of materials.",
-      "NO_RELEASED_BOM_other": "{count} order lines are of styles with no released revision: release their bills of materials.",
+      "NO_RELEASED_BOM_one": "{count} order line is of a style with no released version: release its bill of materials.",
+      "NO_RELEASED_BOM_other": "{count} order lines are of styles with no released version: release their bills of materials.",
       "NO_SIZE_one": "{count} order line has no size.",
       "NO_SIZE_other": "{count} order lines have no size.",
       "NO_DATE_one": "{count} order line has no due date: planned as needed now.",
@@ -608,7 +608,7 @@
         "title": "No orders match these filters",
         "body": "Clear the search or pick another view."
       },
-      "revision": "revision {revision}",
+      "revision": "version {revision}",
       "confirmedFor": "confirmed for {date}",
       "noConfirmedDate": "no confirmed date",
       "rowMenu": "Actions for {number}"
@@ -691,7 +691,7 @@
       "forbidden": "Your role may not see this order.",
       "backToList": "Back to the list",
       "tabsLabel": "Parts of the order",
-      "revision": "revision {revision}",
+      "revision": "version {revision}",
       "sampleOrder": "Sample order",
       "sampleFor": "For the development of {style}: not counted in production spend",
       "sampleForRound": "For {style}, sample round {round}: not counted in production spend",
@@ -1054,8 +1054,8 @@
     },
     "override": {
       "send": "Send the order",
-      "change": "Start the next revision",
-      "CHANGE_AFTER_GOODS": "Goods were received against this order: the next revision changes only its open part; the received lines keep what they bought.",
+      "change": "Start the next version",
+      "CHANGE_AFTER_GOODS": "Goods were received against this order: the next version changes only its open part; the received lines keep what they bought.",
       "LINE_NOT_PRICED": "A line has no price: the order goes as it is and the price follows (the supplier's invoice is matched later).",
       "REQUESTED_DATE_PAST": "The requested delivery date is in the past: the order goes with it as it is.",
       "NEED_DATE_PAST": "A line's need date is in the past: the order goes with it as it is.",

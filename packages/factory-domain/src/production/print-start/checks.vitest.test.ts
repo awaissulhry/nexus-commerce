@@ -60,7 +60,7 @@ describe('printProblems: only WARN rows let it go on', () => {
 describe('a release stop this person may pass warns under its own code, asking the kit’s reason; a hard one still refuses', () => {
   const cells = (...problems: { path: string; message: string }[]): ReleaseCheck => ({ code: 'CELLS', state: 'BLOCKED', message: problems.map((problem) => problem.message).join(' '), problems })
   const noTemplate = { path: 'cells/c-1/mtm', message: 'BLK 52 (made to measure for Test Rider): SEED-T-01 has no measurement template: choose the template its made-to-measure units are measured with.' }
-  const waits = { path: 'cells/c-1/measures', message: "BLK 52: Test Rider's JACKET measures (revision 1) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure)." }
+  const waits = { path: 'cells/c-1/measures', message: "BLK 52: Test Rider's JACKET measures (version 1) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure)." }
   const size = { path: 'cells/c-2/size', message: 'BLK 60: the size is not in the style’s size range.' }
   const scope = { path: 'cells/c-3/scope', message: 'RED 52: not released yet (version 2 is released for BLK in 50–54 only).' }
   const bom = (...problems: { path: string; message: string }[]): ReleaseCheck => ({ code: 'BOM', state: 'BLOCKED', message: 'The BOM does not cover a cell.', problems })

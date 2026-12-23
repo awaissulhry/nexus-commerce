@@ -94,7 +94,7 @@ export function deleteDayProblems(input: {
 export const PHOTO_PROBLEM_WORDS: Readonly<Record<PhotoProblem, string>> = Object.freeze({
   TYPE: 'A photo as JPEG or PNG (a HEIC keeps its location: choose "Most compatible" on the phone).',
   SIZE: 'At most 15 MB.',
-  FULL: `At most ${MTM_PHOTO_LIMITS.perRecord} photos here: delete one first, or take them on the next revision.`,
+  FULL: `At most ${MTM_PHOTO_LIMITS.perRecord} photos here: delete one first, or take them on the next version.`,
   DAY: 'A day written YYYY-MM-DD.',
   PAST: 'A day from today on (today: the photo is deleted within the hour).',
   TOO_LATE: `At most ${MTM_PHOTO_LIMITS.keepDays} days from today.`,

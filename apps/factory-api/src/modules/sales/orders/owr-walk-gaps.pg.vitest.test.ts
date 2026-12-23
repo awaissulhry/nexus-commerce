@@ -325,7 +325,7 @@ describe('G2 ask the customer to accept a change saved without the tick', () => 
     const mails = h.ses.mails.slice(mailsBefore)
     expect(mails).toHaveLength(1)
     expect(mails[0]).toMatchObject({ templateKey: APPROVAL_MAIL_TEMPLATES.request, to: [S.buyerEmail], cc: [], bcc: [] })
-    expect(textOf(mails[0]!.raw)).toMatch(/revision 99|revisione 99/)
+    expect(textOf(mails[0]!.raw)).toMatch(/version 99|versione 99/)
     const outbound = await one<Json>(`SELECT status::text AS status, "to", "recordType", "recordId" FROM "EmailOutbound" WHERE id = $1`, [mails[0]!.outboundId])
     expect(outbound).toEqual({ status: 'SENT', to: [S.buyerEmail], recordType: 'OneOffLink', recordId: link.id })
     // Asked once: the tab says why not now; a second ask is refused in the same words, and sends nothing.

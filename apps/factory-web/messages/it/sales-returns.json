@@ -980,7 +980,7 @@
   },
   "workOrder": {
     "blocked": "Qualcosa impedisce di crearlo ora.",
-    "blockedBody": "Guarda la revisione rilasciata del modello e i centri di lavoro dello stabilimento in Produzione.",
+    "blockedBody": "Guarda la versione rilasciata del modello e i centri di lavoro dello stabilimento in Produzione.",
     "blockedTitle_one": "{count} cosa lo blocca",
     "blockedTitle_other": "{count} cose lo bloccano",
     "body": "Scegli le fasi del ciclo che servono alla riparazione. La produzione lo rilascia e lo esegue come ogni ordine di lavoro.",
@@ -989,7 +989,7 @@
     "noSteps": "Il modello non ha ciclo.",
     "notAtSite": "nessun centro di lavoro in questo stabilimento",
     "pickSteps": "Scegli almeno una fase.",
-    "revision": "Revisione del modello {revision}",
+    "revision": "Versione del modello {revision}",
     "soldOn": "Venduto sull’ordine {number} riga {seq}, taglia {size}",
     "steps": "Fasi del ciclo",
     "submit_one": "Crealo con {count} fase",

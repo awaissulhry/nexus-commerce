@@ -126,7 +126,7 @@
     "fileLoading": "Opening {name}…",
     "fileFailed": "{name} could not be opened.",
     "fileClose": "Close the file",
-    "order": "Order {number}, revision {revision}",
+    "order": "Order {number}, version {revision}",
     "header": {
       "customerRef": "Your reference",
       "requestedDate": "Date wanted"

@@ -148,7 +148,7 @@ describe('B-SA-052: ONE system line per change, whichever event runs first; a re
     expect(text[0]).toMatch(/^Modifica accettata · Otto Office · \d\d:\d\d$/)
     expect(text[1]).toContain('ha chiesto (portale, ')
     expect(text[1]).toContain('riga 10 · 52 4 → 3')
-    expect(text).toContain('Fatto: ordine modificato (revisione 1).')
+    expect(text).toContain('Fatto: ordine modificato (versione 1).')
     expect(text.find((entry) => entry.startsWith('Prossimi: '))).toContain('(inviato alla pianificazione)')
     // Told: the supervisor (follows the order) and the backup (follows the work order); never the Beta planner, never the actor.
     expect(text.find((entry) => entry.startsWith('Avvisati: '))).toBe(`Avvisati: 2 persone in ufficio · il reparto di ${world.number}`)

@@ -838,25 +838,25 @@
       "count_other": "{count} passi",
       "col": {
         "style": "Modello",
-        "revision": "Revisione",
+        "revision": "Versione",
         "step": "Passo",
         "minutes": "Minuti nel ciclo",
         "difference": "Rispetto alla libreria"
       },
-      "revision": "Rev {revision}",
+      "revision": "Versione {revision}",
       "same": "Uguale alla libreria",
       "diff": "{diff} min",
       "update_one": "Aggiorna {count} al valore di libreria",
       "update_other": "Aggiorna {count} al valore di libreria",
       "held": {
-        "released": "Rilasciata: bloccata. Una nuova revisione prende il valore di libreria.",
+        "released": "Rilasciata: bloccata. Una nuova versione prende il valore di libreria.",
         "obsolete": "Superata: bloccata.",
         "same": "Ha già il valore di libreria.",
         "noRouting": "Modificare un ciclo richiede il permesso cicli."
       },
       "confirmTitle_one": "Aggiorna {count} passo al valore di libreria",
       "confirmTitle_other": "Aggiorna {count} passi al valore di libreria",
-      "confirmIntro": "Ogni passo di ciclo in bozza prende i minuti della libreria, uno alla volta con la versione della sua revisione.",
+      "confirmIntro": "Ogni passo di ciclo in bozza prende i minuti della libreria, uno alla volta, ciascuno nella sua versione del modello.",
       "step": "passo {seq}",
       "min": "min",
       "empty": {

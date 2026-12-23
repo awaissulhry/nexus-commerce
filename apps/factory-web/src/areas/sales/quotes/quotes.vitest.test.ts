@@ -727,7 +727,7 @@ describe('F-CQ-102: the Quotes list — group and order terms, the chips cell, t
   })
 
   it('"r1" never; Preview PDF only with prices and in the quote\'s language; Duplicate not drawn without the right', () => {
-    expect(view).toContain('{data.revision >= 2 && <span className="fw-ql-row-sub">{t(\'record.versionChip\', { revision: data.revision })}</span>}')
+    expect(view).toContain('{data.revision >= 2 && <span className="fw-ql-row-sub">{t(\'record.versionChip\', { version: data.revision })}</span>}')
     expect(view).toContain("...(latest.current.model.grains.price ? [{ id: 'pdf'")
     expect(view).toContain("previewHref(data.id, data.language ?? 'it')")
     expect(view).not.toContain("previewHref(data.id, 'it')")

@@ -358,7 +358,7 @@
   },
   "warning": {
     "NO_RELEASED_BOM": "Il modello non ha una distinta base rilasciata: il materiale non è contato.",
-    "REVISION_NOT_RELEASED": "La revisione non è ancora rilasciata.",
+    "REVISION_NOT_RELEASED": "La versione non è ancora rilasciata.",
     "NO_ROUTING": "Nessun ciclo: vale il tempo di produzione degli articoli.",
     "NO_LEAD_TIME": "Un materiale non ha un tempo di consegna registrato: contato da oggi.",
     "NO_MAKE_LEAD_TIME": "Un articolo non ha un tempo di produzione registrato.",

@@ -326,8 +326,8 @@
     },
     "review": {
       "customer": "Cliente",
-      "revision": "Revisione",
-      "revisionValue": "Revisione {revision}",
+      "revision": "Versione",
+      "revisionValue": "Versione {revision}",
       "value": "Valore",
       "margin": "Margine",
       "floor": "Minimo {floor} %",
@@ -526,7 +526,7 @@
       "why.STYLE_COMPLIANCE.compliance_declarations_manage": "Archivi le dichiarazioni di conformità e le note informative dei modelli.",
       "why.STYLE_COMPLIANCE.compliance_certificates_manage": "Tieni i certificati di esame UE del tipo.",
       "why.STYLE_COMPLIANCE.compliance_labels_manage": "Tieni i modelli delle etichette dei capi.",
-      "why.STYLE_COMPLIANCE.product_bom_release": "Rilasci le revisioni dei modelli.",
+      "why.STYLE_COMPLIANCE.product_bom_release": "Rilasci le versioni dei modelli.",
       "why.MAIL_TO_SORT.email_triage": "Smisti la posta ricevuta da questa azienda.",
       "why.NCR_DECISION.quality_ncr_approve": "Approvi le decisioni delle NC di questo stabilimento, e l'ha decisa qualcun altro.",
       "why.PORTAL_ORDER_REQUEST.orders_manage": "Prendi gli ordini di questo cliente.",
@@ -542,7 +542,7 @@
       "why.APPROVAL_TASK.approvals_decide": "La sua regola di approvazione nomina te o il tuo ruolo qui, e l'ha chiesta qualcun altro.",
       "code": {
         "checks": {
-          "REVISION": "revisione",
+          "REVISION": "versione",
           "LABEL_TEMPLATE": "etichetta del capo",
           "CERTIFICATE": "certificato",
           "WORK_CENTRES": "centri di lavoro",
@@ -577,7 +577,7 @@
           "dpia": "la DPIA firmata"
         },
         "complianceChecks": {
-          "REVISION": "nessuna revisione rilasciata",
+          "REVISION": "nessuna versione rilasciata",
           "LABEL_TEMPLATE": "etichetta del capo",
           "CERTIFICATE": "copertura del certificato",
           "DECLARATION_OF_CONFORMITY": "dichiarazione di conformità",

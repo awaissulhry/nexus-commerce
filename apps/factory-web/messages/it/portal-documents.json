@@ -327,7 +327,7 @@
     "shippedOn": "Spedito il {date}",
     "pieces_one": "{count} pezzo",
     "pieces_other": "{count} pezzi",
-    "revision": "revisione {revision}",
+    "revision": "versione {revision}",
     "declaration": "Dichiarazione di conformità UE",
     "userInformation": "Nota informativa del fabbricante",
     "notShared": "Non ancora condiviso con voi: chiedetecelo."

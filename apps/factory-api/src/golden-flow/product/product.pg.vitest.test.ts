@@ -342,7 +342,7 @@ describe('the W2b-4 golden flow: a style from concept to release with a change o
     const { privateLabel } = await ok(P.manager, 'GET', `/product/styles/${style.id}/private-label`)
     expect(privateLabel).toMatchObject({ shownTo: 'BRAND_ONLY', declarationSender: 'BRAND', brand: { id: id('party:P1') } })
 
-    const { revision } = await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First revision of the W2b-4 golden jacket' }, 201)
+    const { revision } = await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First version of the W2b-4 golden jacket' }, 201)
     G.revision = revision
     keep(revision.id)
     const { lifecycle } = await ok(P.manager, 'GET', `/product/styles/${style.id}/lifecycle`)

@@ -59,7 +59,7 @@ export interface RevisedAsk {
 export { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 
 /** Why an ask of an older version was taken back, in the customer's language. */
-export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${revision}.` : `The order changed again: we ask you about revision ${revision}.`)
+export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la versione ${revision}.` : `The order changed again: we ask you about version ${revision}.`)
 
 /** Before the command: the ids, the link's token, who it is mailed to (null: nobody is mailed the link, the portal asks all the same). */
 export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
@@ -109,7 +109,7 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
   // The address only when it may be written to now (it bounced, or it is not this customer's: the portal asks all the same).
   const to = ask.to !== null && (await suppressedAmong(tx, [ask.to])).size === 0 ? ask.to : null
   const sentOutside = to ? await checkRecipientRule(tx, { recordParty: order.partyId, to: [to], pathOf: () => 'contactId' }) : []
-  const label = { it: `${order.number} · revisione ${latest.revision}`, en: `${order.number} · revision ${latest.revision}` }
+  const label = { it: `${order.number} · versione ${latest.revision}`, en: `${order.number} · version ${latest.revision}` }
   const dueAt = dueAtFor('REVISED_ORDER', null, now)
   const question = revisedQuestion(latest.revision, ask.locale)
   const refs = await partnerRefsOf(tx, order.partyId, [{ type: 'SalesOrderAmendment', id: latest.id }], [])

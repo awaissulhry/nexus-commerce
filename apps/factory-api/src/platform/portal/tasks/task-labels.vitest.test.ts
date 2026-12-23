@@ -134,13 +134,13 @@ const OFFICE_SERIES = /SO-|QT-|NCR-|INQ-|RQ-/
 
 describe('owr-s3-21 — the partner reads a task’s label in its own language (partner-label.ts)', () => {
   it('an approval asked in ITALIAN reads in each language, by the customer’s own number — and the same when asked in English', async () => {
-    const italian = asked(AP.revised, 'Ordine modificato · SO-2026-0042 · revisione 1')
-    const english = asked(AP.revised, 'Revised order · SO-2026-0042 · revision 1')
+    const italian = asked(AP.revised, 'Ordine modificato · SO-2026-0042 · versione 1')
+    const english = asked(AP.revised, 'Revised order · SO-2026-0042 · version 1')
     const labels = await partnerTaskLabelsOf(fake().client, A, [italian, english])
     const expected = {
-      words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' },
+      words: { it: 'Ordine modificato · #11 · versione 1', en: 'Revised order · #11 · version 1' },
       yours: { kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } },
-      detail: { it: 'revisione 1', en: 'revision 1' },
+      detail: { it: 'versione 1', en: 'version 1' },
       approval: 'REVISED_ORDER', // owr-s3-22: the approval's kind, from the party's own approval row
     }
     // The language it was asked in decides nothing: both tasks read the same.
@@ -149,8 +149,8 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     // Both languages differ, each in its own words.
     const words = labels.get(italian.id)!.words
     expect(words.it).not.toBe(words.en)
-    expect(words.en).not.toMatch(/Ordine modificato|revisione/)
-    expect(words.it).not.toMatch(/Revised order|revision /)
+    expect(words.en).not.toMatch(/Ordine modificato|versione/)
+    expect(words.it).not.toMatch(/Revised order|version /)
   })
 
   it('every approval of a customer’s record: the kind’s name and the record, each in the language read', async () => {
@@ -225,7 +225,7 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
 
   it('WALL: never the office’s series; a number not given yet reads "—"; a record no longer found reads the kind’s name alone', async () => {
     const tasks = [
-      asked(AP.revised, 'Ordine modificato · SO-2026-0042 · revisione 1'),
+      asked(AP.revised, 'Ordine modificato · SO-2026-0042 · versione 1'),
       asked(AP.proof, 'Design proof · SO-2026-0042 · line 30'),
       asked(AP.concession, 'Concession · NCR-2026-0031 · concession 2'),
       asked(AP.counter, 'Counter-offer · SO-2026-0042'),
@@ -234,28 +234,28 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
       task('SalesOrderLine', L30, 'SO-2026-0042 · line 30'),
       task('SalesOrder', O11, 'SO-2026-0042'),
     ]
-    const noNumberYet = asked(AP.noNumberYet, 'Revised order · SO-2026-0099 · revision 2')
-    const recordGone = asked(AP.recordGone, 'Revised order · SO-2026-0042 · revision 3')
+    const noNumberYet = asked(AP.noNumberYet, 'Revised order · SO-2026-0099 · version 2')
+    const recordGone = asked(AP.recordGone, 'Revised order · SO-2026-0042 · version 3')
     const labels = await partnerTaskLabelsOf(fake().client, A, [...tasks, noNumberYet, recordGone])
     // Every task here is of a customer's record: each has its label, and none says an office number in either language.
     for (const one of [...tasks, noNumberYet, recordGone]) {
       expect(labels.has(one.id), one.recordLabel).toBe(true)
       expect(JSON.stringify(labels.get(one.id)), one.recordLabel).not.toMatch(OFFICE_SERIES)
     }
-    expect(labels.get(noNumberYet.id)).toEqual({ words: { it: 'Ordine modificato · — · revisione 2', en: 'Revised order · — · revision 2' }, yours: null, detail: { it: 'revisione 2', en: 'revision 2' }, approval: 'REVISED_ORDER' })
+    expect(labels.get(noNumberYet.id)).toEqual({ words: { it: 'Ordine modificato · — · versione 2', en: 'Revised order · — · version 2' }, yours: null, detail: { it: 'versione 2', en: 'version 2' }, approval: 'REVISED_ORDER' })
     expect(labels.get(recordGone.id)).toEqual({ words: { it: 'Ordine modificato', en: 'Revised order' }, yours: null, detail: null, approval: 'REVISED_ORDER' })
     // One language's labels (an order's own asks): the English words, the same rule.
     const english = await partnerLabelsOf(fake().client, A, tasks)
-    expect(english.get(tasks[0]!.id)).toBe('Revised order · #11 · revision 1')
+    expect(english.get(tasks[0]!.id)).toBe('Revised order · #11 · version 1')
     expect(english.get(tasks[7]!.id)).toBe('#11')
     expect(JSON.stringify([...english.values()])).not.toMatch(OFFICE_SERIES)
   })
 
   it('BRAND WALL: a row of another party is never read — every read names the party; B’s task is not labelled for A', async () => {
-    const mine = asked(AP.revised, 'Revised order · SO-2026-0042 · revision 1')
-    const namesTheirs = asked(AP.namesTheirs, 'Revised order · SO-2026-0077 · revision 4')
-    const theirTask = asked(AP.ofB, 'Revised order · SO-2026-0077 · revision 4', B)
-    const theirOrderTask = task('SalesOrderAmendment', AM_B, 'SO-2026-0077 · revision 4')
+    const mine = asked(AP.revised, 'Revised order · SO-2026-0042 · version 1')
+    const namesTheirs = asked(AP.namesTheirs, 'Revised order · SO-2026-0077 · version 4')
+    const theirTask = asked(AP.ofB, 'Revised order · SO-2026-0077 · version 4', B)
+    const theirOrderTask = task('SalesOrderAmendment', AM_B, 'SO-2026-0077 · version 4')
     const { client, reads } = fake()
     const labels = await partnerTaskLabelsOf(client, A, [mine, namesTheirs, theirTask, theirOrderTask])
     // A's request that names B's amendment: the kind's name alone — never B's order number ("#3") nor its revision.
@@ -267,10 +267,10 @@ describe('owr-s3-21 — the partner reads a task’s label in its own language (
     expect(reads.find((read) => read.table === 'approvalRequest')!.where.id.in).not.toContain(AP.ofB.id)
     expect(reads.length).toBeGreaterThan(1)
     for (const read of reads) expect(read.where.partyId, read.table).toBe(A)
-    expect(JSON.stringify([...labels.values()])).not.toMatch(/#3|revision 4|revisione 4|SO-/)
+    expect(JSON.stringify([...labels.values()])).not.toMatch(/#3|version 4|versione 4|SO-/)
     // B reads its own in its own numbers (the same rule for every party).
     const forB = await partnerTaskLabelsOf(fake().client, B, [mine, theirTask])
-    expect(forB.get(theirTask.id)?.words).toEqual({ it: 'Ordine modificato · #3 · revisione 4', en: 'Revised order · #3 · revision 4' })
+    expect(forB.get(theirTask.id)?.words).toEqual({ it: 'Ordine modificato · #3 · versione 4', en: 'Revised order · #3 · version 4' })
     expect(forB.has(mine.id)).toBe(false)
     // owr-s3-22: the kind rides only on a party's OWN approvals: B's comes for B, never for A; a task that is no approval has none.
     expect(forB.get(theirTask.id)?.approval).toBe('REVISED_ORDER')
@@ -304,10 +304,10 @@ describe('owr-s1-r5-1 — the design of a Draft / Sent order (PortalOrderRequest
 
 describe('owr-s3-21 — the office reads an approval’s task in its own language, with the office’s numbers (office-label.ts)', () => {
   it('an approval asked in ITALIAN reads in both languages; the language it was asked in reads as the task keeps it', async () => {
-    const italian = asked(AP.revised, 'Ordine modificato · SO-2026-0042 · revisione 1')
-    const english = asked(AP.revised, 'Revised order · SO-2026-0042 · revision 1')
+    const italian = asked(AP.revised, 'Ordine modificato · SO-2026-0042 · versione 1')
+    const english = asked(AP.revised, 'Revised order · SO-2026-0042 · version 1')
     const labels = await officeTaskLabelsOf(fake().client, [italian, english])
-    const expected = { it: 'Ordine modificato · SO-2026-0042 · revisione 1', en: 'Revised order · SO-2026-0042 · revision 1' }
+    const expected = { it: 'Ordine modificato · SO-2026-0042 · versione 1', en: 'Revised order · SO-2026-0042 · version 1' }
     expect(labels.get(italian.id)).toEqual(expected)
     expect(labels.get(english.id)).toEqual(expected)
     // The rebuilt label of the asked language IS the label the task keeps (the adapters' own words).
@@ -336,14 +336,14 @@ describe('owr-s3-21 — the office reads an approval’s task in its own languag
   it('what stays as it is: a task that is no approval, a label that is not "<kind> · <record>", a record no longer found', async () => {
     const byHand = task('SalesOrder', O11, 'SO-2026-0042')
     const otherWords = asked(AP.styleSample, 'Made-up artwork · proof 1')
-    const recordGone = asked(AP.recordGone, 'Ordine modificato · SO-2026-0042 · revisione 3')
+    const recordGone = asked(AP.recordGone, 'Ordine modificato · SO-2026-0042 · versione 3')
     const nameAlone = asked(AP.revised, 'Ordine modificato')
     const { client, reads } = fake()
     const labels = await officeTaskLabelsOf(client, [byHand, otherWords, recordGone, nameAlone])
     expect(labels.has(byHand.id)).toBe(false)
     expect(labels.has(otherWords.id)).toBe(false)
     // The record is gone: the kind's name in each language, the record as the label says it.
-    expect(labels.get(recordGone.id)).toEqual({ it: 'Ordine modificato · SO-2026-0042 · revisione 3', en: 'Revised order · SO-2026-0042 · revisione 3' })
+    expect(labels.get(recordGone.id)).toEqual({ it: 'Ordine modificato · SO-2026-0042 · versione 3', en: 'Revised order · SO-2026-0042 · versione 3' })
     expect(labels.get(nameAlone.id)).toEqual({ it: 'Ordine modificato', en: 'Revised order' })
     expect(reads.map((read) => read.table)).toContain('approvalRequest')
     // No approval among the tasks: nothing is read.
@@ -375,7 +375,7 @@ describe('owr-s3-21 — the task views carry the label of each language (views.t
     kind: 'RECONFIRM_ORDER',
     recordType: 'ApprovalRequest',
     recordId: AP.revised.id,
-    recordLabel: 'Ordine modificato · SO-2026-0042 · revisione 1',
+    recordLabel: 'Ordine modificato · SO-2026-0042 · versione 1',
     sourceKey: `ApprovalRequest:${AP.revised.id}`,
     dueAt: new Date('2026-12-05T09:00:00.000Z'),
     askedByName: 'Made-up sales',
@@ -394,9 +394,9 @@ describe('owr-s3-21 — the task views carry the label of each language (views.t
     const stored = row()
     const label = (await officeTaskLabelsOf(fake().client, [stored])).get(stored.id)
     const view = taskView(stored, now, undefined, label)
-    expect(view.words).toEqual({ it: "Riconferma l'ordine modificato Ordine modificato · SO-2026-0042 · revisione 1", en: 'Re-confirm the changed order Revised order · SO-2026-0042 · revision 1' })
-    expect(view.record).toEqual({ type: 'ApprovalRequest', id: AP.revised.id, label: stored.recordLabel, words: { it: 'Ordine modificato · SO-2026-0042 · revisione 1', en: 'Revised order · SO-2026-0042 · revision 1' } })
-    expect(view.words.en).not.toMatch(/Ordine modificato|revisione/)
+    expect(view.words).toEqual({ it: "Riconferma l'ordine modificato Ordine modificato · SO-2026-0042 · versione 1", en: 'Re-confirm the changed order Revised order · SO-2026-0042 · version 1' })
+    expect(view.record).toEqual({ type: 'ApprovalRequest', id: AP.revised.id, label: stored.recordLabel, words: { it: 'Ordine modificato · SO-2026-0042 · versione 1', en: 'Revised order · SO-2026-0042 · version 1' } })
+    expect(view.words.en).not.toMatch(/Ordine modificato|versione/)
     // Without a label of its own (a request by hand: a number, a code): the one label the task keeps, in both.
     const plain = taskView(row({ kind: 'UPLOAD_DOCUMENT', recordType: 'SalesOrder', recordId: O11, recordLabel: 'SO-2026-0042', sourceKey: 'Ask:x' }), now)
     expect(plain.words).toEqual({ it: 'Carica il documento richiesto per SO-2026-0042', en: 'Upload the document we asked for on SO-2026-0042' })
@@ -408,17 +408,17 @@ describe('owr-s3-21 — the task views carry the label of each language (views.t
     const labels = await partnerTaskLabelsOf(fake().client, A, [stored])
     const facts = { partyCode: 'PA1', personId: id(2002), preview: false, labels }
     const english = partnerTaskView(stored, now, { ...facts, locale: 'en' })
-    expect(english.record).toEqual({ type: 'ApprovalRequest', id: AP.revised.id, label: 'Revised order · #11 · revision 1', words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' } })
+    expect(english.record).toEqual({ type: 'ApprovalRequest', id: AP.revised.id, label: 'Revised order · #11 · version 1', words: { it: 'Ordine modificato · #11 · versione 1', en: 'Revised order · #11 · version 1' } })
     // Videos 2026-12-20 PR-5 (#1618): the partner's Italian says "voi" (the office's above keeps "tu").
-    expect(english.words).toEqual({ it: "Riconfermate l'ordine modificato Ordine modificato · #11 · revisione 1", en: 'Re-confirm the changed order Revised order · #11 · revision 1' })
+    expect(english.words).toEqual({ it: "Riconfermate l'ordine modificato Ordine modificato · #11 · versione 1", en: 'Re-confirm the changed order Revised order · #11 · version 1' })
     expect(english.words.it).not.toBe(english.words.en)
     // The title of the reader's language says the record as `record.label` says it (the page shows it once).
     expect(english.words.en).toContain(english.record.label)
     expect(english.yours).toEqual({ kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } })
-    expect(english.detail).toEqual({ it: 'revisione 1', en: 'revision 1' })
+    expect(english.detail).toEqual({ it: 'versione 1', en: 'version 1' })
     // The same task for an Italian reader: the Italian label; the words of both languages are the same answer.
     const italian = partnerTaskView(stored, now, { ...facts, locale: 'it' })
-    expect(italian.record.label).toBe('Ordine modificato · #11 · revisione 1')
+    expect(italian.record.label).toBe('Ordine modificato · #11 · versione 1')
     expect(italian.words).toEqual(english.words)
     expect(italian.words.it).toContain(italian.record.label)
     // WALL: the office's label the task keeps never reaches the partner, in any field.

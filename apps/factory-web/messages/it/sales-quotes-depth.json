@@ -37,7 +37,7 @@
       "paymentTerms": "Termini di pagamento",
       "promiseDate": "Data promessa",
       "quantity": "Volte",
-      "revision": "Revisione",
+      "revision": "Versione",
       "section": "Sezione",
       "seq": "Posizione",
       "shipComplete": "Spedizione completa",
@@ -49,17 +49,17 @@
     },
     "from": "Da",
     "held": {
-      "notDraft": "Solo una bozza accetta una nota: prima crea la revisione {next}.",
+      "notDraft": "Solo una bozza accetta una nota: prima crea la versione {next}.",
       "reading": "Attendi il confronto.",
       "same": "Nulla è diverso."
     },
     "noPrices": "I prezzi non sono nel tuo ruolo: il confronto mostra pezzi e condizioni.",
     "noteDone": "Nella nota delle modifiche",
     "noteSaved": "Il campo Cosa è cambiato della bozza ora contiene questa differenza.",
-    "option": "Revisione {n} · {status}",
-    "pickTwo": "Scegli due revisioni diverse da confrontare.",
+    "option": "Versione {n} · {status}",
+    "pickTwo": "Scegli due versioni diverse da confrontare.",
     "reading": "Confronto in corso…",
-    "same": "Le due revisioni sono uguali.",
+    "same": "Le due versioni sono uguali.",
     "section": {
       "lines": "Righe",
       "margin": "Margine",
@@ -67,8 +67,8 @@
       "terms": "Condizioni e consegna"
     },
     "sentOn": "inviata il {date}",
-    "swap": "Scambia le due revisioni",
-    "title": "Confronta revisioni",
+    "swap": "Scambia le due versioni",
+    "title": "Confronta versioni",
     "to": "A",
     "total": {
       "deposit": "Acconto",
@@ -81,7 +81,7 @@
     },
     "unchanged": "Uguale in entrambe: {sections}.",
     "useNote": "Usa come nota delle modifiche",
-    "version": "Revisione {n}",
+    "version": "Versione {n}",
     "yes": "Sì"
   },
   "composer": {
@@ -714,7 +714,7 @@
       "found_one": "1 preventivo",
       "found_other": "{count} preventivi",
       "hint": "Scrivi parte del numero o il nome del cliente.",
-      "line": "Revisione {revision} · {lines} righe · {units} pezzi",
+      "line": "Versione {revision} · {lines} righe · {units} pezzi",
       "none": "Nessun preventivo trovato.",
       "search": "Numero del preventivo",
       "type": "Scrivi per trovare il preventivo."
@@ -777,7 +777,7 @@
     },
     "startBody": {
       "empty": "Indica intestazione e righe qui.",
-      "quote": "Un preventivo come modello: righe, sezioni e condizioni della revisione corrente."
+      "quote": "Un preventivo come modello: righe, sezioni e condizioni della versione corrente."
     },
     "startFrom": "Parti da",
     "status": {
@@ -800,10 +800,10 @@
     "compare": "Confronta",
     "compareLatest": "Confronta {from} con {to}",
     "compareThese": "Confronta {from} e {to}",
-    "count_one": "1 revisione",
-    "count_other": "{count} revisioni",
-    "downloadOf": "Scarica il PDF della revisione {revision}",
-    "pickTwo": "Seleziona esattamente due revisioni."
+    "count_one": "1 versione",
+    "count_other": "{count} versioni",
+    "downloadOf": "Scarica il PDF della versione {revision}",
+    "pickTwo": "Seleziona esattamente due versioni."
   },
   "view": {
     "blocks": "Blocchi",

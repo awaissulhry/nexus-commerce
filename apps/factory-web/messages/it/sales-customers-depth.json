@@ -101,7 +101,7 @@
     "stops": "Finché un blocco è in vigore, i nuovi ordini di questo cliente attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
     "waiting_one": "{count} preventivo accettato attende il suo ordine",
     "waiting_other": "{count} preventivi accettati attendono il loro ordine",
-    "quoteRev": "{number} rev. {revision}",
+    "quoteRev": "{number} versione {revision}",
     "waitingHint": "Dopo lo sblocco, crea l’ordine dal preventivo (Vendite › Ordini).",
     "history": "Blocchi tolti",
     "system": "il sistema",

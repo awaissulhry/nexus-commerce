@@ -268,7 +268,7 @@
     "refused": "L'indirizzo di consegna “{name}” è rifiutato: il cliente legge il perché.",
     "copied": "Copiato.",
     "copyFailed": "Non copiato: seleziona il testo e copialo a mano.",
-    "measured": "Nuove misure salvate (revisione {revision}): attendono il controllo della fabbrica.",
+    "measured": "Nuove misure salvate (versione {revision}): attendono il controllo della fabbrica.",
     "openProfile": "Apri il profilo ›",
     "riderAdded": "{name} ora corre per {team}: la sua pagina è pronta per le misure.",
     "teamMoved": "{name} ora corre per {team}.",
@@ -327,7 +327,7 @@
     "ownProfiles_one": "{count} profilo sulla sua pagina ›",
     "ownProfiles_other": "{count} profili sulla sua pagina ›",
     "profile": {
-      "rev": "{garment} · Rev. {revision} ›",
+      "rev": "{garment} · Versione {revision} ›",
       "size": "Taglia più vicina {size}",
       "measured": "Misurato il {date}",
       "openOrders_one": "{count} ordine aperto ›",

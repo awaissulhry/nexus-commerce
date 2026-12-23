@@ -343,7 +343,7 @@
     "closed": "Closed on {date}: nothing on it changes any more.",
     "closedNoDate": "Closed: nothing on it changes any more.",
     "readOnly": "Read-only: your role follows orders and changes none.",
-    "amended": "Amended · rev {revision}",
+    "amended": "Amended · version {revision}",
     "reapproval": "Waiting for the customer to accept the change",
     "typed": "Typed by the office",
     "madeFrom": "Made from {number} — Open",
@@ -459,7 +459,7 @@
     "totals": "Totals",
     "units": "Units",
     "note": "Note: {note}",
-    "rider": "Rider: {rider} · {garment}, revision {revision}",
+    "rider": "Rider: {rider} · {garment}, version {revision}",
     "head": {
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces"
@@ -1422,7 +1422,7 @@
     }
   },
   "compare": {
-    "title": "Revision {revision} of {number}: before → after",
+    "title": "Version {revision} of {number}: before → after",
     "tableLabel": "The order's lines before and after",
     "noSnapshot": "The frozen snapshot is not available: the sizes come from the change itself."
   },
@@ -1940,7 +1940,7 @@
     "request": "request: {kind}",
     "hold": "hold on {number}",
     "quality": "quality on {number}",
-    "revision": "revision {revision}",
+    "revision": "version {revision}",
     "yourOrderSeq": "your order {seq}"
   },
   "people": {
@@ -2844,7 +2844,7 @@
       "asOf": "As of {when}",
       "reading": "Reading what waits…",
       "nothing": "Nothing waits.",
-      "lastRevision": "Last change: revision {revision}, {date}.",
+      "lastRevision": "Last change: version {revision}, {date}.",
       "total_one": "{count} thing waits: {parts}.",
       "total_other": "{count} things wait: {parts}.",
       "partUs": "{count} on us",
@@ -2880,7 +2880,7 @@
       "roleDecides": "The {who} decides"
     },
     "still": {
-      "revision": "Revision {revision} · {when}",
+      "revision": "Version {revision} · {when}",
       "newDates": "See the new dates ›",
       "seeYes": "See the yes ›",
       "waitsPlanner": "Waits for a planner · since {when}",
@@ -2896,7 +2896,7 @@
         "partlyShipped": "Part of it has left: what left no longer changes (a return). For the rest: close it short on the Lines tab and order it again (Copy as new quote…).",
         "goodsLeft": "Goods have left: the lines no longer change. A later change is a return.",
         "firstYes": "It waits for its first yes: change the lines on the Lines tab.",
-        "blocked": "Blocked: revision {revision} waits for approval since {date}. Nothing else changes until it is decided.",
+        "blocked": "Blocked: version {revision} waits for approval since {date}. Nothing else changes until it is decided.",
         "blockedAny": "Blocked: a change waits for approval since {date}. Nothing else changes until it is decided.",
         "nothingOnFloor": "Nothing is on the floor yet: everything can change.",
         "needsYes": "Now needs the customer's yes (may cost a fee): {parts}.",
@@ -2905,7 +2905,7 @@
       },
       "seeIt": "See it ↑",
       "lines": "Change the lines ›",
-      "heldRevision": "Opens once revision {revision} is decided.",
+      "heldRevision": "Opens once version {revision} is decided.",
       "heldAny": "Opens once the change that waits for approval is decided.",
       "portal": "The customer can also ask for a change in the portal.",
       "changesUnread": "Couldn't read whether a change waits for approval.",
@@ -2954,11 +2954,11 @@
       "answer": {
         "cancelled": "Nothing is sent for a cancelled order.",
         "afterApproval": "The confirmation is made once we approve the order.",
-        "saidNo": "{customer} said no to revision {revision} on {date}: decide in Waiting — restore it as before, or change it again.",
-        "saidNoNoDate": "{customer} said no to revision {revision}: decide in Waiting — restore it as before, or change it again.",
-        "waiting": "Revision {revision} waits for their yes since {date}: it is listed in Waiting on {customer}.",
-        "notAsked": "Revision {revision} needs their yes, but it was never asked: ask {customer} now.",
-        "expired": "Revision {revision} needs their yes, and the ask expired: ask {customer} again.",
+        "saidNo": "{customer} said no to version {revision} on {date}: decide in Waiting — restore it as before, or change it again.",
+        "saidNoNoDate": "{customer} said no to version {revision}: decide in Waiting — restore it as before, or change it again.",
+        "waiting": "Version {revision} waits for their yes since {date}: it is listed in Waiting on {customer}.",
+        "notAsked": "Version {revision} needs their yes, but it was never asked: ask {customer} now.",
+        "expired": "Version {revision} needs their yes, and the ask expired: ask {customer} again.",
         "sendNew": "The order changed after v{version} was sent.",
         "notSent": "Make it and send it in Our confirmation below.",
         "agreed": "Agreed and confirmed: v{version} sent {date}.",
@@ -2980,10 +2980,10 @@
       "portal": "Placed in the portal as {number} on {date}",
       "portalBy": "Placed in the portal by {name} as {number} on {date}",
       "revision": {
-        "waiting": "Revision {revision}: asked, waiting for their yes since {date}",
-        "saidNo": "Revision {revision}: they said no",
-        "notAsked": "Revision {revision}: their yes was never asked",
-        "expired": "Revision {revision}: the ask expired without an answer"
+        "waiting": "Version {revision}: asked, waiting for their yes since {date}",
+        "saidNo": "Version {revision}: they said no",
+        "notAsked": "Version {revision}: their yes was never asked",
+        "expired": "Version {revision}: the ask expired without an answer"
       },
       "ask": "Ask {customer}…",
       "state": {
@@ -3009,7 +3009,7 @@
       "version": "v{version}"
     },
     "ask": {
-      "title": "Ask {customer} to re-confirm revision {revision}?",
+      "title": "Ask {customer} to re-confirm version {revision}?",
       "body": "{customer} gets a task in its portal and, with an e-mail address on file, an e-mail: “Re-confirm the revised order {number}”. They answer with their typed name.",
       "dueLabel": "Answer by",
       "toLabel": "To",
@@ -3035,19 +3035,19 @@
       "count_other": "{count} changes",
       "empty": "No changes since the order was confirmed.",
       "emptyFinal": "No changes before the order was closed.",
-      "revisionsPart": "the order's revisions",
+      "revisionsPart": "the order's versions",
       "chipsLabel": "Show in What changed",
       "chips": {
         "all": "All",
         "requests": "Customer requests",
-        "revisions": "Revisions",
+        "revisions": "Versions",
         "workOrders": "Work orders",
         "confirmations": "Confirmations"
       },
       "emptyChip": {
         "all": "No changes since the order was confirmed.",
         "requests": "No customer requests on this order.",
-        "revisions": "No revisions on this order.",
+        "revisions": "No versions on this order.",
         "workOrders": "No work-order changes on this order.",
         "confirmations": "No confirmation made yet."
       },
@@ -3056,16 +3056,16 @@
       "dates_one": "Date changes: {count}",
       "dates_other": "Date changes: {count}",
       "request": "Customer asked: {what}",
-      "doneAs": "Done as revision {revision}",
+      "doneAs": "Done as version {revision}",
       "ourAnswer": "Customer reads our answer: “{answer}”",
-      "revision": "We changed the order · Revision {revision}",
-      "restoreRow": "Restored as before revision {restores} · Revision {revision}",
-      "restoredBy": "Restored as before in revision {revision}",
+      "revision": "We changed the order · Version {revision}",
+      "restoreRow": "Restored as before version {restores} · Version {revision}",
+      "restoredBy": "Restored as before in version {revision}",
       "why": "Why: {reason}",
       "noWhy": "No reason given",
       "whyRequest": "Done for the customer's request",
-      "whyPutBack": "Restores revision {revision} as before",
-      "whyPutBackAny": "Restores an earlier revision as before",
+      "whyPutBack": "Restores version {revision} as before",
+      "whyPutBackAny": "Restores an earlier version as before",
       "saidYes": "Customer said yes · {when}",
       "saidNo": "Customer said no · {when}",
       "via": {
@@ -3088,9 +3088,9 @@
       "styleReleased": "Style change released ({number})",
       "styleReleasedAny": "Style change released",
       "compare": "Before → after",
-      "compareOf": "Before → after of revision {revision}",
+      "compareOf": "Before → after of version {revision}",
       "restore": "Restore as before…",
-      "restoreOf": "Restore revision {revision} as before…",
+      "restoreOf": "Restore version {revision} as before…",
       "tag": {
         "yesWaiting": "Waits for approval",
         "yesRefused": "Approval refused",
@@ -3164,9 +3164,9 @@
       "depositPaid": "deposit paid",
       "depositWaived": "deposit waived",
       "extraOpen": "extra deposit {amount} open",
-      "extraOpenFrom": "extra deposit {amount} open (change rev {revision})",
+      "extraOpenFrom": "extra deposit {amount} open (change version {revision})",
       "extraOpenWords": "an extra deposit is open",
-      "extraOpenFromWords": "an extra deposit is open (change rev {revision})",
+      "extraOpenFromWords": "an extra deposit is open (change version {revision})",
       "depositShort": "deposit {amount} short — probably bank charges",
       "depositPartPaid": "the deposit is part paid",
       "depositOpen": "deposit {amount} open, due {date}",
@@ -3359,7 +3359,7 @@
         "when": "{what} · {date}"
       },
       "setByHand": "Set by hand",
-      "fromChange": "from change rev {revision} ›",
+      "fromChange": "from change version {revision} ›",
       "fold": "Hide its steps and payments",
       "unfold": "Show its steps and payments",
       "more": "More for {row}",
@@ -3368,7 +3368,7 @@
       },
       "step": {
         "page": "Page sent",
-        "byChange": "{date} · by the priced change rev {revision}",
+        "byChange": "{date} · by the priced change version {revision}",
         "issued": "Issued",
         "paid": "Paid",
         "byHand": "{date} · asked by hand",

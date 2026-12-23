@@ -139,7 +139,7 @@
     "minutes": "Minuti aggiunti: {minutes}",
     "atStandard": "{count} operazione/i ai minuti standard",
     "nothing": "Niente cambia nella produzione.",
-    "notes": "Note sulla revisione {revision}",
+    "notes": "Note sulla versione {revision}",
     "nothingSaved": "Una prova: niente viene salvato.",
     "close": "Chiudi"
   },

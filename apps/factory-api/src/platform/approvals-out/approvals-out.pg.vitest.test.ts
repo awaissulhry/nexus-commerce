@@ -357,10 +357,10 @@ describe('a revised order re-confirmed by the customer (SAL-222)', () => {
     // F-PR-16 (B-TH-303's rule): the customer reads its own order number (the seed's order has none yet: "—"), the office its own.
     const own = await one<{ customerSeq: number | null }>('SELECT "customerSeq" FROM "SalesOrder" WHERE id = $1', [order.id])
     const mine = own.customerSeq === null ? '—' : `#${own.customerSeq}`
-    expect(page.request.words).toEqual({ it: `${mine} · revisione ${amended.amendment.revision}`, en: `${mine} · revision ${amended.amendment.revision}` })
+    expect(page.request.words).toEqual({ it: `${mine} · versione ${amended.amendment.revision}`, en: `${mine} · version ${amended.amendment.revision}` })
     expect(JSON.stringify(page)).not.toContain(order.number)
     const office = await as(owner, 'GET', `/approvals-out/${made.request.id}`)
-    expect(office.request.record).toEqual({ type: 'SalesOrderAmendment', id: amended.amendment.id, words: { it: `${order.number} · revisione ${amended.amendment.revision}`, en: `${order.number} · revision ${amended.amendment.revision}` } })
+    expect(office.request.record).toEqual({ type: 'SalesOrderAmendment', id: amended.amendment.id, words: { it: `${order.number} · versione ${amended.amendment.revision}`, en: `${order.number} · version ${amended.amendment.revision}` } })
     expect(page.content.revisedOrder).toMatchObject({ orderNumber: mine, revision: amended.amendment.revision })
     expect(page.content.revisedOrder.netAmountAfter).toBeGreaterThan(page.content.revisedOrder.netAmountBefore)
     expect(page.content.revisedOrder.lines[0]).toMatchObject({ change: 'CHANGED', style: { code: expect.any(String) } })

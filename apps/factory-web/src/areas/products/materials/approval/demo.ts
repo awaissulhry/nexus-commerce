@@ -22,7 +22,7 @@ const ref = (material: { id: string; code: string; name: string; kind: string; c
   version: material.version,
 })
 const REACH = { styles: 2, draftRevisions: 1, releasedRevisions: 2, openWorkOrders: 2 }
-const consequences = ['No new BOM line takes it.', '1 draft revision(s) naming it cannot be released until it is replaced or approved again.', '2 released revision(s) keep it as they are, and their 2 open work order(s) go on.']
+const consequences = ['No new BOM line takes it.', '1 draft version(s) naming it cannot be released until it is replaced or approved again.', '2 released version(s) keep it as they are, and their 2 open work order(s) go on.']
 
 export const LINING_DEPTH: MaterialDepthView = {
   material: ref(TEXTILE),

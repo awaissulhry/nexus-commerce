@@ -35,8 +35,8 @@ export const designScreen = defineDesignScreen<WorksheetModel>({
   title: 'Made-to-measure worksheet and order form (a new tab)',
   view: WorksheetDesign,
   cases: [
-    { id: 'newest', label: 'Sales: version 2 of revision 3 with Print; versions to pick', model: base() },
-    { id: 'earlier', label: 'An earlier version picked (revision 1)', model: base({ shown: WORKSHEETS[1]!.id, pdf: demoWorksheetPdf('JACKET r1 v1 - Demo Rider Due') }) },
+    { id: 'newest', label: 'Sales: version 2 of version 3 with Print; versions to pick', model: base() },
+    { id: 'earlier', label: 'An earlier version picked (version 1)', model: base({ shown: WORKSHEETS[1]!.id, pdf: demoWorksheetPdf('JACKET r1 v1 - Demo Rider Due') }) },
     { id: 'same', label: 'Nothing changed since the newest: shown again (no new version)', model: base({ sameAsNewest: true }) },
     { id: 'none', label: 'None kept yet: Make the worksheet', model: base({ versions: { status: 'ready', items: [] }, shown: null, pdf: null }) },
     { id: 'none-no-right', label: 'Production manager: none kept, someone who records measurements makes it', model: base({ versions: { status: 'ready', items: [] }, shown: null, pdf: null, mayMake: false }) },

@@ -105,7 +105,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
   const previous = order.revision > 1 ? await previousSentValue(client, order.id, order.revision) : null
   const count = live.length
   const supplier = order.party.legalName
-  const which = order.revision > 1 ? `revision ${order.revision}, ` : ''
+  const which = order.revision > 1 ? `version ${order.revision}, ` : ''
   return {
     companyId: order.companyId,
     siteId: order.siteId,
@@ -173,7 +173,7 @@ export const PURCHASE_ORDER_KIND: ApprovalKindDefinition = Object.freeze({
     { id: 'supplierCode', label: { en: 'supplier code', it: 'codice fornitore' }, kind: 'text' },
     { id: 'siteCode', label: { en: 'site code', it: 'codice sede' }, kind: 'text' },
     // B-W2b-305 (SCM-080): a changed order asks again — every revision, or only when its value grew by more than a rule says.
-    { id: 'revision', label: { en: 'revision', it: 'revisione' }, kind: 'number', unit: null, min: 1 },
+    { id: 'revision', label: { en: 'version', it: 'versione' }, kind: 'number', unit: null, min: 1 },
     { id: 'valueIncrease', label: { en: 'value added since the last send', it: "valore aggiunto dall'ultimo invio" }, kind: 'number', grain: 'cost' },
   ]),
   read: readSubject,

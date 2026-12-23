@@ -7,9 +7,9 @@ import { mailQuietAsk, quietAskMailHandler } from './quiet-mail'
  * The small PR after session 2's PR 3 ("the customer's yes after a price"): the mail of a quiet ask leaves ten minutes later, with a
  * link made then, once; nothing for an ask a newer one took the place of, and nothing to an address the notice mail goes to.
  */
-const { links, queued, sent, noticed, state } = vi.hoisted(() => ({ links: [] as Record<string, unknown>[], queued: [] as Record<string, unknown>[], sent: [] as string[], noticed: new Set<string>(), state: { question: 'Accettate la revisione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false } }))
+const { links, queued, sent, noticed, state } = vi.hoisted(() => ({ links: [] as Record<string, unknown>[], queued: [] as Record<string, unknown>[], sent: [] as string[], noticed: new Set<string>(), state: { question: 'Accettate la versione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false } }))
 
-vi.mock('./records', () => ({ adapterOf: () => ({ read: async () => ({ companyId: C, label: { it: 'SO-2026-0007 · revisione 3', en: 'SO-2026-0007 · revision 3' } }) }) }))
+vi.mock('./records', () => ({ adapterOf: () => ({ read: async () => ({ companyId: C, label: { it: 'SO-2026-0007 · versione 3', en: 'SO-2026-0007 · version 3' } }) }) }))
 vi.mock('./office', () => ({ makeLinkInCommand: async (_tools: unknown, link: Record<string, unknown>) => void links.push(link) }))
 vi.mock('./store', () => ({ RECORD: 'ApprovalRequest', localeOf: (value: string | null) => (value?.startsWith('en') ? 'en' : 'it'), lockRequest: async () => ({ status: state.locked }) }))
 vi.mock('./mail', () => ({
@@ -21,7 +21,7 @@ vi.mock('../email-out/outbound', () => ({ suppressedAmong: async (_tx: unknown, 
 vi.mock('../portal/notifications/mailed', () => ({ noticeMailedTo: async () => noticed }))
 vi.mock('../portal/tasks/partner-label', () => ({
   partnerRefsOf: async () => ({ own: (text: string) => text.replaceAll('SO-2026-0007', '#12') }),
-  partnerRecordWords: () => ({ it: '#12 · revisione 3', en: '#12 · revision 3' }),
+  partnerRecordWords: () => ({ it: '#12 · versione 3', en: '#12 · version 3' }),
 }))
 vi.mock('../../core/command', () => ({ command: async (_caller: unknown, _spec: unknown, work: (tools: unknown) => Promise<unknown>) => ({ result: await work({ tx: {} }), replayed: state.replayed }) }))
 
@@ -43,7 +43,7 @@ describe('the mail of a quiet ask', () => {
   beforeEach(() => {
     links.length = queued.length = sent.length = 0
     noticed.clear()
-    Object.assign(state, { question: 'Accettate la revisione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false })
+    Object.assign(state, { question: 'Accettate la versione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false })
   })
 
   it('still the one that waits: a link made now, to the contact asked, in its words and as the person who asked', async () => {

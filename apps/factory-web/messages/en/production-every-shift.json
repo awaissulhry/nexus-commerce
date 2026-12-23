@@ -104,7 +104,7 @@
     "travellerHint": "PDF with a QR code, the paper that travels with the work. Made on request, stored nowhere.",
     "travellerDraft": "PDF with a QR code. While it is a draft it says the sizes are not frozen.",
     "openTraveller": "Print traveller",
-    "spec": "Style revision {revision}",
+    "spec": "Style version {revision}",
     "specFrozen": "Frozen at the release",
     "specDraft": "Not frozen yet",
     "bundleFullPage": "Open full page"
