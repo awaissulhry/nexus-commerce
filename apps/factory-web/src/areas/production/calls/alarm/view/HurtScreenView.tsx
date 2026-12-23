@@ -84,7 +84,9 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
         {model.silent ? <Banner tone="warning" icon={<VolumeX size={16} aria-hidden />} title={t('sound')} /> : null}
         {/* Whoever pressed and nothing happened reads how. Its place is kept, so nothing moves under a finger. */}
         <p className="fw-hurt-line fw-hurt-how" role="status">
-          {said ? t('how') : null}
+          {said ? <span className="fw-hurt-how-desk">{t('how')}</span> : null}
+          {/* A phone has no Tab. */}
+          {said ? <span className="fw-hurt-how-touch">{t('howTouch')}</span> : null}
         </p>
         <p className="fw-hurt-note">{t('closeHint')}</p>
       </div>

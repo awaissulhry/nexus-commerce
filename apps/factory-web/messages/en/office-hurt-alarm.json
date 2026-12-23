@@ -11,6 +11,7 @@
   "close": "Close here",
   "closeHint": "It stays open on the floor.",
   "how": "Click the button, or wait one second and press Tab.",
+  "howTouch": "Press the button once more.",
   "sound": "No sound? Press anywhere on this page once.",
   "failed": "It did not go. Press again.",
   "call": "Badly hurt? Call {number} first.",

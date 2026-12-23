@@ -82,7 +82,8 @@
   gap: var(--nds-space-8);
 }
 
-.fw-hurt-touch {
+.fw-hurt-touch,
+.fw-hurt-how-touch {
   display: none;
 }
 
@@ -97,6 +98,14 @@
   .fw-hurt {
     align-content: start;
     padding-top: clamp(var(--nds-space-8), 8vh, 96px);
+  }
+
+  .fw-hurt-how-desk {
+    display: none;
+  }
+
+  .fw-hurt-how-touch {
+    display: inline;
   }
 
   .fw-hurt-touch {

@@ -156,7 +156,9 @@ it('on a touch screen no answer stands at the foot of the page, where the keyboa
   expect(touch).toMatch(/\.fw-hurt-touch \{\s*display: grid;/)
   expect(Number(touch.match(/\.fw-hurt-come \{[^}]*min-height: (\d+)px;/)?.[1])).toBeGreaterThanOrEqual(56)
   // At the desk only the foot shows them.
-  expect(css.slice(0, css.indexOf('@media'))).toMatch(/\.fw-hurt-touch \{\s*display: none;/)
+  expect(css.slice(0, css.indexOf('@media'))).toMatch(/\.fw-hurt-touch,\s*\.fw-hurt-how-touch \{\s*display: none;/)
+  // A phone has no Tab key: it reads other words.
+  expect(touch).toMatch(/\.fw-hurt-how-desk \{\s*display: none;/)
 })
 
 it("the call's own window: the letters A and D never answer for a person hurt, and are not offered", () => {
