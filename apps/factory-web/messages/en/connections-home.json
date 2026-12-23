@@ -210,7 +210,7 @@
     "show": "Show me",
     "hide": "Hide",
     "returned": "Look for mails that came back",
-    "returnedLine": "The app looks here only for letters that say “this mail did not arrive”. It reads no other letter. One press switches it off.",
+    "returnedLine": "Only letters that say “this mail did not arrive”. It reads no other letter. One press switches it off.",
     "practice": {
       "FAKE": "This is the practice factory: no mail leaves. Every password of 16 letters works here.",
       "SANDBOX": "This is a test server: mails go only to this mailbox itself, never to a customer."
@@ -261,7 +261,10 @@
     "waited_other": "{count} things were made while there was no mail. Look at them, then send them.",
     "sendWaited_one": "Look at it…",
     "sendWaited_other": "Look at the {count}…",
-    "later": "Later"
+    "later": "Later",
+    "ask": "Do you want to hear when a mail did not arrive?",
+    "askLine": "The app looks in this mailbox only for letters that say so. It reads no other letter. Google has no smaller key: the app password could open the whole mailbox.",
+    "askYes": "Yes, look for these letters only"
   },
   "problem": {
     "WRONG_PASSWORD": {
@@ -369,7 +372,7 @@
     "only": "It looks only for letters of a mail server that say “this mail did not arrive”.",
     "takes": "It takes from them: which of our mails, which address, and why. Nothing else is kept.",
     "never": "It reads no other letter. It never deletes, moves or answers one, and never marks one as read.",
-    "then": "A wrong address is blocked, and who sent the mail gets a task.",
+    "then": "Who sent the mail gets a task. An address is blocked only when Google itself says that it is wrong.",
     "key": "Google has no smaller key: the app password could open the whole mailbox. The app asks for these letters only, and one press switches it off.",
     "on": "The app looks for mails that came back.",
     "off": "The app looks no more."
@@ -448,6 +451,7 @@
       "offAct": "Let the app look…",
       "stopped": "The app cannot look for mails that came back",
       "stoppedLine": "The mail service does not let it read with this password. Mails still leave. Look into this mailbox yourself, or try again.",
+      "noLine": "The mail service said no three times. Mails still leave. Look into this mailbox yourself, or try again.",
       "stoppedAct": "Try again…"
     }
   },

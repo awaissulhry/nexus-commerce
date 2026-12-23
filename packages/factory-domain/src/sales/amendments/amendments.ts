@@ -89,6 +89,18 @@ export function snapshotOf(header: SnapshotHeader, lines: readonly SnapshotLine[
   }
 }
 
+/** Did a price of a line move (its own, or one of its sizes'): a new day, an address or other pieces move none. A price that was to come is none yet. */
+export function pricesMoved(before: Pick<OrderSnapshot, 'lines'>, after: Pick<OrderSnapshot, 'lines'>): boolean {
+  const was = new Map(before.lines.map((line) => [line.id, line]))
+  const own = (line: SnapshotLine, size: SnapshotSize) => Number(size.unitPrice ?? line.unitPrice)
+  return after.lines.some((line) => {
+    const old = was.get(line.id)
+    if (!old || old.priceToFollow) return false
+    if (Number(old.unitPrice) !== Number(line.unitPrice)) return true
+    return line.sizes.some((size) => { const same = old.sizes.find((one) => one.size === size.size); return same !== undefined && own(old, same) !== own(line, size) })
+  })
+}
+
 // ---- the difference -------------------------------------------------------------------------------------------------
 
 export const LINE_CHANGES = ['ADDED', 'REMOVED', 'CHANGED'] as const

@@ -5,6 +5,7 @@ import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { command } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { askApproval, type AskFirst } from '../../../platform/approvals-out/office'
 import { mayOn, officeContextOf } from './access'
@@ -56,6 +57,14 @@ export async function askAcceptance(request: FastifyRequest, orderId: string, bo
           if (done.count === 0) throw new ConflictError('The order changed since you read it. Read it again.')
           tools.audit({ action: 'orders.askAcceptance', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { reapprovalNeededAt: null }, after: { reapprovalNeededAt: toUtcIso(tools.now), amendmentId: amendment.id, revision: amendment.revision } })
         }
+  // A second person of the factory answers about the price first: the order waits for the customer from now on, who is asked after that yes.
+  if (facts.secondFirst && waits) {
+    await command(request, { name: 'orders.askAcceptance', idempotencyKey, input: { orderId: order.id, ...body } }, async (tools) => {
+      await waits(tools)
+      return null
+    })
+    return { orderId: order.id, version: order.version + 1, amendment: { id: amendment.id, revision: amendment.revision }, approvalRequestId: null, sentTo: null }
+  }
   // 2. The same request the tick's path asks: REVISED_ORDER on the latest amendment, its link e-mailed to the buyer only. owr-s3-asks
   // (N14 item 12): no buyer with an e-mail → no link is mailed; the customer's portal people who may answer get the task and its notice.
   const asked = await askApproval(

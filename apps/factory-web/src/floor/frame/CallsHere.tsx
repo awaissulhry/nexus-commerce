@@ -7,7 +7,7 @@ import type { CallForMe } from '../calls/api'
 import { mineOf, shownCalls } from '../calls/model'
 import { CallsStrip, type CallsStripProps } from '../calls/view/CallsStrip'
 import { followSizes, isSmall, keepSizes, keptSizes, nextSmallIn, ringsOf, sizedBy, type CallSizes } from './call-size'
-import { callsOver, isWriting, topWindow } from './calls-over'
+import { callsOver, isWriting, watchTopWindow } from './calls-over'
 import { placeOf, putBack } from './keep-place'
 import { CallLine, MakeSmall } from './view/CallLine'
 import { restGround, restInside } from './window-ground'
@@ -105,19 +105,7 @@ const NONE: readonly CallForMe[] = []
 function useOver(strip: CallsStripProps | null, covered: boolean) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const stood = useRef<{ readonly host: HTMLElement | null; readonly ids: Set<string>; came: string | null }>({ host: null, ids: new Set(), came: null })
-  // A window is a child of the page's body: one opened, one closed. That it lies under another one, or on top again, is said by `inert`.
-  useEffect(() => {
-    const look = () => setHost(topWindow(document))
-    look()
-    const windows = new MutationObserver(look)
-    windows.observe(document.body, { childList: true })
-    const still = new MutationObserver(look)
-    still.observe(document.body, { attributes: true, attributeFilter: ['inert'], subtree: true })
-    return () => {
-      windows.disconnect()
-      still.disconnect()
-    }
-  }, [covered])
+  useEffect(() => watchTopWindow(document, setHost), [covered])
   if (stood.current.host !== host) stood.current = { host, ids: new Set(), came: null }
   const over = host && strip ? callsOver(strip.calls, strip.sent, strip.cards, stood.current.ids) : NONE
   for (const call of over) {

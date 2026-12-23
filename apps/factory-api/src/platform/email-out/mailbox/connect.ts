@@ -269,7 +269,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
       before: { address: current.settings.connectedAt ? current.settings.address : null, key: current.credentialsSecretId ? 'sealed' : null },
       after: { service: body.service, address, host: server.host, port, mode: runtime.mailboxMode, key: current.credentialsSecretId ? 'replaced' : 'sealed', senders, gone, looksForReturned: settings.returned !== null },
     })
-    tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null, ...byOf(tools) } }))
+    tools.emit(eventFor(changed, { subject: accountId, companyId: null, payload: { accountId, change: 'CONNECTED', problem: null, ...(settings.returned ? { looks: true } : {}), ...byOf(tools) } }))
     return { at: toUtcIso(now), gone }
   })
   return { test: { to: mail.to[0]!, at: result.at }, problem: null, gone: result.gone, state: await readMailbox(runtime, caller) }

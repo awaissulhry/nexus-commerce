@@ -16,6 +16,7 @@ import { approveReminder, holdsNow } from '../../receivables/reminders'
 import { filesAfterIssue, issueInCommand } from '../issue'
 import { processSdi, type SdiRuntime } from '../sdi/runtime'
 import { sendToSdi } from '../sdi/send'
+import { depositsUnsentOf } from '../tax-office'
 import { mayOn, readInvoice } from '../store'
 import { mailInvoice, MailNotSentError } from './mail'
 import { asPerson, lockPress, movePress, outcomeOf, PRESS_RIGHT, problemRows, readPress, type PressProblem, type PressRow } from './store'
@@ -129,6 +130,12 @@ async function followInvoice(runtime: PressRuntime, person: CommandCaller, start
   if (asked.taxOffice && !outcomeOf(row).taxOffice) {
     let taxOffice: PressOutcome['taxOffice']
     try {
+      // The deposit's invoice first: this one takes it off. One that cannot go keeps this one here too, where a person finds both.
+      for (const deposit of await person.withClient((db) => depositsUnsentOf(db, start.recordId))) {
+        await filesAfterIssue(runtime.files, person, deposit.id)
+        const { sdi } = await sendToSdi(runtime.files, runtime.sdi, person, deposit.id, {}, `press-sdi.${row.id}.${deposit.id}`, () => undefined)
+        if (sdi.sends.at(-1)?.status === 'FAILED') throw new DomainError('conflict', `Deposit invoice ${deposit.number} did not reach the tax office.`, [{ path: 'press/DEPOSIT_NOT_SENT', message: `Deposit invoice ${deposit.number} did not reach the tax office.` }])
+      }
       const { sdi } = await sendToSdi(runtime.files, runtime.sdi, person, row.recordId, {}, `press-sdi.${row.id}`, () => undefined)
       const failed = sdi.sends.at(-1)?.status === 'FAILED'
       taxOffice = { state: failed ? 'NOT_SENT' : 'SENT', problem: failed ? 'NO_ANSWER' : null }

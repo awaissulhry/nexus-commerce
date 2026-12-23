@@ -64,6 +64,8 @@ export const events = [
       problem: z.enum(MAILBOX_PROBLEMS).nullable(),
       /** The person who did it (connected, paused, disconnected): the others who keep the connections are told who. */
       byId: z.uuid().optional(),
+      /** CONNECTED: the app looks there for mails that came back, too. */
+      looks: z.boolean().optional(),
       /** LIMIT_SET: the mails in 24 hours the person set. */
       dailyLimit: z.number().int().optional(),
     }),

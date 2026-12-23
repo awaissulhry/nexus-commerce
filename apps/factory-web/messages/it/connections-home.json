@@ -210,7 +210,7 @@
     "show": "Fammi vedere",
     "hide": "Nascondi",
     "returned": "Cerca le email tornate indietro",
-    "returnedLine": "L’app cerca qui solo le lettere che dicono «questa email non è arrivata». Non legge nessun’altra lettera. Si spegne con un tocco.",
+    "returnedLine": "Solo le lettere che dicono «questa email non è arrivata». Non legge nessun’altra lettera. Si spegne con un tocco.",
     "practice": {
       "FAKE": "Questa è la fabbrica di prova: nessuna email parte. Qui va bene ogni password di 16 lettere.",
       "SANDBOX": "Questo è un server di prova: le email vanno solo a questa casella, mai a un cliente."
@@ -261,7 +261,10 @@
     "waited_other": "{count} cose sono state fatte quando non c’era posta. Guardale, poi mandale.",
     "sendWaited_one": "Guardala…",
     "sendWaited_other": "Guarda le {count}…",
-    "later": "Più tardi"
+    "later": "Più tardi",
+    "ask": "Vuoi sapere quando una email non è arrivata?",
+    "askLine": "L’app cerca in questa casella solo le lettere che lo dicono. Non legge nessun’altra lettera. Google non ha una chiave più piccola: la password per le app potrebbe aprire tutta la casella.",
+    "askYes": "Sì, cerca solo queste lettere"
   },
   "problem": {
     "WRONG_PASSWORD": {
@@ -369,7 +372,7 @@
     "only": "Cerca solo le lettere di un server di posta che dicono «questa email non è arrivata».",
     "takes": "Ne prende: quale nostra email, quale indirizzo e perché. Non conserva altro.",
     "never": "Non legge nessun’altra lettera. Non cancella, non sposta e non risponde mai, e non segna niente come letto.",
-    "then": "Un indirizzo sbagliato viene bloccato, e chi ha mandato l’email riceve un’attività.",
+    "then": "Chi ha mandato l’email riceve un’attività. Un indirizzo viene bloccato solo se è Google stessa a dire che è sbagliato.",
     "key": "Google non ha una chiave più piccola: la password per le app potrebbe aprire tutta la casella. L’app chiede solo queste lettere, e si spegne con un tocco.",
     "on": "L’app cerca le email tornate indietro.",
     "off": "L’app non cerca più."
@@ -448,6 +451,7 @@
       "offAct": "Lascia guardare l’app…",
       "stopped": "L’app non può cercare le email tornate indietro",
       "stoppedLine": "Il servizio di posta non la lascia leggere con questa password. Le email partono lo stesso. Guarda tu in questa casella, o riprova.",
+      "noLine": "Il servizio di posta ha detto di no tre volte. Le email partono lo stesso. Guarda tu in questa casella, o riprova.",
       "stoppedAct": "Riprova…"
     }
   },

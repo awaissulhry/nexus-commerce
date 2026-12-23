@@ -71,13 +71,15 @@ export function carryRequestProblem(request: CarryRequest): string | null {
 
 /**
  * Where each live allocation goes, in as many steps as it pays invoices. `invoiceId` named: onto it; none named: onto the oldest invoices
- * first. What no invoice takes stays (`stays`). A problem in words when nothing is left to carry or nothing is open.
+ * first, but never onto one a person took this money off again (`notOnto`): only when they name it. What no invoice takes stays (`stays`). A
+ * problem in words when nothing is left to carry or nothing is open.
  */
 export function depositCarryPlan(
   request: CarryRequest,
   allocations: readonly CarryAllocation[],
   invoices: readonly CarryInvoice[],
   invoiceId?: string | null,
+  notOnto: ReadonlySet<string> = new Set(),
 ): { readonly steps: readonly CarryStep[]; readonly amount: MinorUnits; readonly stays: MinorUnits; readonly problem: string | null } {
   const live = allocations.filter((allocation) => allocation.amount > 0)
   const total = live.reduce((sum, allocation) => sum + allocation.amount, 0)
@@ -93,6 +95,10 @@ export function depositCarryPlan(
     if (!invoice) return refused(`The invoice named is not an issued invoice (TD01 or TD24) of ${order}: the deposit is carried onto an invoice of its own order.`)
     if (invoice.currency !== request.currency) return refused(`Invoice ${invoice.number} is in ${invoice.currency}, the deposit in ${request.currency}.`)
     candidates = [invoice]
+  }
+  if (!invoiceId && candidates.length > 0) {
+    candidates = candidates.filter((invoice) => !notOnto.has(invoice.id))
+    if (candidates.length === 0) return refused(`This money was taken off the invoices of ${order} again: name the invoice it is for, or it waits for the next one.`)
   }
   if (candidates.length === 0) return refused(`${order.charAt(0).toUpperCase()}${order.slice(1)} has no issued invoice (TD01 or TD24) open yet: the deposit is carried once the invoice is issued.`)
   const left = new Map(candidates.map((invoice) => [invoice.id, invoice.open]))

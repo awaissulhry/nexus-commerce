@@ -7,8 +7,9 @@ import { ordersOfInvoices } from '../invoicing/from-shipment/settlement'
 import { collectionsOf } from '../receivables/notices/settings'
 import { ordersOfShipment } from '../shipping/shipments/orders-of'
 import { advancesOnInvoice, letTheInvoiceAskForOrder } from './deposit-asked'
-import { carryInCommand, carryRefused, depositsToCarry } from './deposit-carry'
-import { goodsInvoicedOf, orderInvoicesOpen } from './deposit-waiting'
+import { carryInCommand, carryRefused } from './deposit-carry'
+import { depositsToCarry } from './deposit-money'
+import { goodsInvoicedOf, notOntoOf, orderInvoicesOpen } from './deposit-waiting'
 import type { Reader } from './store'
 
 /**
@@ -99,7 +100,8 @@ async function carryPaidLater(caller: CommandCaller, paid: { readonly depositReq
     // One that has an invoice of its own waits its ten minutes first (deposit-invoice.ts); then its step puts it there.
     if (!request || (request.fiscalDocument !== 'NONE' && !(await sellerAbroadOf(db, request.companyId)))) return false
     if (!(await placesByItself(db, request.companyId)) && !(await allInvoiced(db, orderId))) return false
-    return (await orderInvoicesOpen(db, { companyId: request.companyId, partyId: request.partyId, orderId })).some((invoice) => invoice.open > 0)
+    const notOnto = await notOntoOf(db, depositRequestId)
+    return (await orderInvoicesOpen(db, { companyId: request.companyId, partyId: request.partyId, orderId })).some((invoice) => invoice.open > 0 && !notOnto.has(invoice.id))
   })
   if (!carries) return
   await command(caller, { name: 'payments.autoCarry', input: { depositRequestId }, causationId }, async (tools) => {

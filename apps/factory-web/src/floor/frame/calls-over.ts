@@ -23,6 +23,23 @@ export function topWindow(page: Pick<Document, 'querySelectorAll'>): HTMLElement
   return open.at(-1) ?? null
 }
 
+/**
+ * Tells the window on top now, and at every change. A window is a child of the page's body: one opened, one closed. That it lies under another
+ * one, or is on top again because the upper one closed by itself, is said by `inert`, sometimes a moment after the upper one is gone.
+ */
+export function watchTopWindow(page: Document, onTop: (top: HTMLElement | null) => void, Observer: typeof MutationObserver = MutationObserver): () => void {
+  const look = () => onTop(topWindow(page))
+  look()
+  const windows = new Observer(look)
+  windows.observe(page.body, { childList: true })
+  const still = new Observer(look)
+  still.observe(page.body, { attributes: true, attributeFilter: ['inert'], subtree: true })
+  return () => {
+    windows.disconnect()
+    still.disconnect()
+  }
+}
+
 /** Somebody writes there now, in a field or on a PIN pad (it takes the keys of a keyboard too): the focus stays with them, so nothing is lost. */
 export const isWriting = (element: Pick<Element, 'matches' | 'closest'> | null): boolean =>
   element !== null && (element.closest('.nds-floor-pin') !== null || element.matches('input:not([type="checkbox"], [type="radio"], [type="button"]), textarea, select, [contenteditable="true"]'))
