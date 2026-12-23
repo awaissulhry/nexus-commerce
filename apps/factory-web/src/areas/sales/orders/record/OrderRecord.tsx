@@ -124,6 +124,7 @@ import type { Work } from './overview/api' // F-SA-262
 // F-SA-243: the order page is a door of the ONE review window (Home › Approvals' own), its "Decide for <customer>" too.
 import { useRequestReviewDoor } from '../../../home/approvals/requests/use-request-review-door'
 import { doorListOf } from '../../../home/approvals/requests/model'
+import { VatCheckProvider } from '../../../_shared/vat-check/VatCheck'
 import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride'
 // F-SA-244: the conversation side of a change — the told lines of the order's changes, the cards' facts, Who was told.
 import { askFactsOf, changeFactsOf, readToldChanges, type ToldChanges } from './told'
@@ -1115,6 +1116,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         flow.rereadDesign()
       }}
     >
+    <VatCheckProvider onDone={() => door.refresh()}>
     <OrderRecordView
       model={model}
       mailState={value ? <PaperMailState record={{ type: 'SalesOrder', id: value.id }} onChange={() => depth.actions.onRetry?.('confirmation')} /> : null}
@@ -1231,6 +1233,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         reason, the new one replaces the waiting one in the same step (use-order-flow.ts onSendDesign). */}
     {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} others={flow.designLook.others} leftOut={flow.designLook.leftOut} saidYesOn={flow.model?.design.approved ? formatDate(flow.model.design.approved.at, { locale }) : null} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
     <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} problem={designProblem /* gh-s1-desk (E9) */} />
+    </VatCheckProvider>
     </CustomerOverrideProvider>
   )
 }

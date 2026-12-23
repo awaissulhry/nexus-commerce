@@ -20,6 +20,7 @@ export const manifest = defineManifest({
   // The whole payment taken back in one press (the handler asks payments.record too, for what it comes off).
   'POST /payments/:paymentId/take-back': { audiences: ['office'], permission: 'payments.void', scope: 'record' },
   'POST /payments/:paymentId/undo': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
+  'POST /payments/deposit-requests/:depositRequestId/invoice': { audiences: ['office'], permission: 'invoices.issue', scope: 'record' },
   'POST /payments/deposit-requests/:depositRequestId/link': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'GET /payments/link/deposit': { audiences: ['link'], permission: 'links.open', scope: 'record' },
   // B-W2a-61 (FIN-127, FIN-122; refunds.ts, credit-balance.ts): refunds to customers (money out: payments.refund; a refund

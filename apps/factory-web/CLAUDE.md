@@ -655,6 +655,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `invoices/balance/` (Balance before shipping on Deposits & payments), `payables/self-invoices/` (the TD17/18/19 section),
   `settings/{tax,sdi-test,terms-skip,deposit-cancel}/` (tax set-up with the accountant's switches and codes; test mode, Leave test
   mode? and Swap intermediary; skipped months in the terms dialog; refund on cancellation).
+- `src/areas/_shared/vat-check/` (catalogue `vat-check`) — an order that says VAT 0 while nothing proves the customer's number: why, and both ways on (ask VIES; invoice the deposit with the VAT of today). A view puts `VatCheckSlot` (the order's Money tab), its page wraps it in `VatCheckProvider`; the list of what is to do draws `VatCheck` with its own row.
 - `src/areas/finance/money/` — Money, three lists with one top (`top/`): Came in (`/finance/payments`), Bank (`/finance/bank`), We must pay
   (`/finance/payables`; the old list opens with any of its terms or `?show=all`). `came-in/` is THE window for money that came in, opened from the
   desk, an invoice and the list; `to-pay/` the list with its foot. Catalogue `finance-money`.

@@ -5,7 +5,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { issueStops } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
-import { mayAskAnother, PRESS_UNDO_SECONDS, pressGoesAt, seenOtherwise, undoSecondsLeft, type SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
+import { PRESS_REFUSED, mayAskAnother, PRESS_UNDO_SECONDS, pressGoesAt, seenOtherwise, undoSecondsLeft, type SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { mapError } from '../../../core/errors'
 import { serverClock } from '../../../core/time'
@@ -34,7 +34,7 @@ export interface GoodsInput {
 }
 
 export interface AskInput {
-  readonly items: readonly (GoodsInput & { readonly contactId?: string | undefined; readonly seen?: SeenSums | undefined })[]
+  readonly items: readonly (GoodsInput & { readonly contactId?: string | undefined; readonly seen?: SeenSums | undefined; readonly seenDay?: string | undefined })[]
   readonly mail: boolean
   readonly message?: string | undefined
   readonly taxOffice: boolean
@@ -108,6 +108,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
         throw new DomainError('conflict', SEEN_CHANGED, [{ path: 'press/SEEN_CHANGED', message: SEEN_CHANGED }])
       // All the issue will ask, now: a press that could only be refused is not kept, and a draft made for it is not either.
       const checks = await draftChecks(tools.tx, invoice)
+      if (item.seenDay && item.seenDay !== checks.issueDate) throw new DomainError('conflict', PRESS_REFUSED.DAY_CHANGED, [{ path: 'press/DAY_CHANGED', message: PRESS_REFUSED.DAY_CHANGED }])
       const split = issueStops(checks.problems)
       if (split.stops.length > 0) throw refusal(checks.problems)
       await passChecks(tools, split.warnings, body.override)
@@ -116,7 +117,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
         const way = await taxOfficeOf(tools.tx, invoice.companyId)
         if (way === null || way === 'none') throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', message: 'Leave it out: the e-invoice file goes another way.' }])
       }
-      const asked = { mail: body.mail, taxOffice: body.taxOffice, ...(item.contactId ? { contactId: item.contactId } : {}), ...(body.message ? { message: body.message } : {}), ...(body.override ? { override: body.override } : {}), ...(body.periodLockOverride ? { periodLockOverride: body.periodLockOverride } : {}) }
+      const asked = { day: checks.issueDate, mail: body.mail, taxOffice: body.taxOffice, ...(item.contactId ? { contactId: item.contactId } : {}), ...(body.message ? { message: body.message } : {}), ...(body.override ? { override: body.override } : {}), ...(body.periodLockOverride ? { periodLockOverride: body.periodLockOverride } : {}) }
       return { pressId: await insertPress(tools, goesAt, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, kind: 'INVOICE_SEND', recordId: invoice.id, recordVersion: invoice.version, madeRecord: draft === null, asked: asked as unknown as Prisma.InputJsonObject }) }
     },
   )
