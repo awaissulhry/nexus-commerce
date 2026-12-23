@@ -144,7 +144,7 @@ describe('N5 — another team\'s basket in ANOTHER department: P\'s "in another 
 
   it('a RESTRICTED basket in another department keeps its lock (need to know)', () => {
     const html = draw(createElement(BasketPageView, { model: pageModel(basketRead({ restricted: 'RESTRICTED', here: ELSEWHERE_ON_ROUTE })), onAction: () => undefined }))
-    expect(html).toContain('Only a named worker opens this basket.')
+    expect(html).toContain('You are not named for this basket.')
     expect(html).not.toContain('This basket is in another department.')
     expect(html).not.toContain('Take it here')
   })
