@@ -8,7 +8,7 @@ import { SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/
 import { actionLinkNote, SERVICE_CASE_RECORD, type ReturnPurpose } from '@nexus/factory-domain/sales/service/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { createRepairInCommand } from '../repairs/create'
+import { createRepairInCommand, typedOf } from '../repairs/create'
 import { remakeAskedInCommand } from '../returns-outcomes/remake'
 import { createReturnInCommand, type NewLineBody } from '../returns/rma'
 import { held, mayOn, officeCase } from './access'
@@ -66,7 +66,8 @@ export async function openRepair(caller: CommandCaller, caseId: string, body: Re
       workWanted: blank(body.workWanted),
       ownerId: body.ownerId ?? undefined,
       received: body.received ?? null,
-    })
+      // The case's own words are the office's: the customer reads only what was typed in this window.
+    }, typedOf(body))
     await linkInCommand(tools, row, { recordType: 'RepairOrder', recordId: made.repairId, note: actionLinkNote('REPAIR', made.number), via: 'REPAIR' })
     const after = await touchCase(tools, row)
     tools.audit({ action: 'serviceCases.openRepair', recordType: SERVICE_CASE_RECORD, recordId: row.id, companyId: row.companyId, before: { version: row.version }, after: { version: after.version, repairId: made.repairId, repairNumber: made.number } })

@@ -345,6 +345,18 @@ describe('the words of a repair on its customer\'s page are their own', { timeou
     expect(after.repair).toMatchObject({ problem: before.problem, workWanted: before.workWanted })
     expect(JSON.stringify(after)).not.toContain('MADE-UP')
   })
+  it('made or written in the office since its fields say who reads them: that text; one that was filled from elsewhere is never shown', async () => {
+    const made = (await done(await post(desk, '/sales/repairs', { companyId: companyA, partyId: P1, kind: 'REPAIR', styleId: null, size: '50', problem: 'The lining is loose, you told us on the phone.' }), 201)).repair
+    expect((await read(made.id)).repair).toMatchObject({ problem: 'The lining is loose, you told us on the phone.', workWanted: null })
+    const now = await done(await send(desk, 'PATCH', `/sales/repairs/${made.id}`, { version: made.version, workWanted: 'Sew the lining again.' }))
+    expect((await read(made.id)).repair).toMatchObject({ problem: 'The lining is loose, you told us on the phone.', workWanted: 'Sew the lining again.' })
+    // A row of before, filled by the app: its history names nobody who wrote for the customer.
+    await admin(`UPDATE "RepairOrder" SET problem = 'MADE-UP: chest +2.0 cm, a remark of the fitter.' WHERE id = $1`, [now.repair.id])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "AuditLog" SET after = after - 'customerReads' WHERE "recordType" = 'RepairOrder' AND "recordId" = '${now.repair.id}'; END $$`)
+    const old = await read(made.id)
+    expect(old.repair).toMatchObject({ problem: null, workWanted: null })
+    expect(JSON.stringify(old)).not.toContain('MADE-UP')
+  })
 })
 
 describe('an alteration that keeps its safety check (SAL-393)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
@@ -396,6 +408,12 @@ describe('a repair by the claim link, with its photos (RR1:01)', { timeout: SLOW
     const record = (await linkCall(token, 'GET', `/link/claim/repair/${repairId}`)).json() as Json
     expect(record.repair).toMatchObject({ kind: 'ALTERATION', photos: [{ name: 'fit.jpg' }], estimate: null })
     expect((await linkCall(token, 'GET', `/link/claim/repair/${asked.id}`)).statusCode).toBe(404)
+    // The link too shows what they sent, whatever the office wrote since.
+    const seen = (await ok(desk, `/sales/repairs/${repairId}`)).repair
+    await done(await send(desk, 'PATCH', `/sales/repairs/${repairId}`, { version: seen.version, problem: 'MADE-UP office words.', workWanted: 'MADE-UP office work.' }))
+    const again = (await linkCall(token, 'GET', `/link/claim/repair/${repairId}`)).json() as Json
+    expect(again.repair.workWanted).toBe('Add 2 cm to the sleeves.')
+    expect(JSON.stringify(again)).not.toContain('MADE-UP')
     // The portal reads the same repair (one customer, two doors).
     expect((await ok(browsers.buyer, '/portal/repairs')).items.map((row: Json) => row.id)).toEqual(expect.arrayContaining([repairId, asked.id]))
   })
@@ -411,9 +429,8 @@ describe("PR-1d: a repair the office made for another customer of a garment of P
     expect(made.repair.garment.style.code).toBe('SEED-JKT-02')
     const read = await ok(browsers.other, `/portal/repairs/${made.repair.id}`)
     expect(JSON.stringify(read)).not.toContain('SEED-JKT-02')
-    // Typed by hand in the office: nobody can tell whose words they are, so their page shows none.
-    expect(read.repair).toMatchObject({ problem: null, workWanted: null })
-    expect(JSON.stringify(read)).not.toContain('MADE-UP-PR1D')
+    // Typed in the office, in a field that says that the customer reads it.
+    expect(read.repair.problem).toContain('MADE-UP-PR1D')
     const listed = ((await ok(browsers.other, '/portal/repairs')).items as Json[]).find((entry) => entry.id === made.repair.id)!
     expect(listed.garment).toMatchObject({ style: null, colourway: null, size: '50' })
     const own = ((await ok(browsers.buyer, '/portal/repairs')).items as Json[]).filter((entry) => entry.garment.style !== null)

@@ -219,7 +219,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
                 ))}
               </Select>
             </Field>
-            <Field label={t('newRepair.problemLabel')} required htmlFor={ids.problem}>
+            <Field label={t('newRepair.problemLabel')} hint={t('intake.problemHint')} required htmlFor={ids.problem}>
               <Textarea id={ids.problem} rows={3} value={edit.draft.problem} onChange={(event) => set({ problem: event.target.value })} />
             </Field>
             <div className="fw-q-form-two">

@@ -425,7 +425,8 @@
     "uploading": "Invio delle foto…",
     "viewOnly": "Puoi vedere, non modificare.",
     "when": "Quando",
-    "words": "Descrizione del cliente"
+    "words": "Descrizione del cliente",
+    "problemHint": "Il cliente legge questo testo. Se ha chiesto dal portale, continua a leggere quello che ha inviato."
   },
   "kind": {
     "ALTERATION": "Modifica",
@@ -517,8 +518,8 @@
       "customer": "Scegli il cliente.",
       "problem": "Scrivi cosa non va."
     },
-    "problemFromLine": "Vuoto: quello che il cliente ha scritto sul reso. Il cliente legge quelle parole; quello che scrivi qui resta in ufficio.",
-    "problemHint": "Con le parole del cliente",
+    "problemFromLine": "Vuoto: quello che il cliente ha scritto sul reso. Il cliente legge questo testo.",
+    "problemHint": "Con le parole del cliente. Il cliente legge questo testo.",
     "problemLabel": "Problema",
     "received": "Il capo è arrivato con il cliente (parte come ricevuta)",
     "safetyNeeded": "Un DPI: torna solo dopo un controllo di sicurezza superato.",

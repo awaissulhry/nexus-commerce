@@ -329,8 +329,10 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
     }
     if (problems.length > 0) refuse(problems, 'The repair cannot be changed like this.')
     const fields = Object.keys(after)
+    // The fields that say that the customer reads them (../repairs-depth/own-words.ts).
+    const typed = ['problem', 'workWanted'].filter((field) => fields.includes(field))
     await touchRepair(tools, repair, data)
-    tools.audit({ recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, before, after: { ...after, ...(GARMENT_FIELDS.some((field) => field in after) ? { garment: garmentAudit({ ...repair, ...(data as object) } as RepairRow) } : {}) } })
+    tools.audit({ recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, before, after: { ...after, ...(typed.length > 0 ? { customerReads: typed } : {}), ...(GARMENT_FIELDS.some((field) => field in after) ? { garment: garmentAudit({ ...repair, ...(data as object) } as RepairRow) } : {}) } })
     if (fields.length > 0) tools.emit({ type: 'repair.changed', subject: repair.id, companyId: repair.companyId, siteId: repair.siteId, payload: { repairId: repair.id, number: repair.number, fields, partyId: repair.partyId /* B-SA-004b */ } })
     return { warnings }
   })

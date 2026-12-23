@@ -523,14 +523,15 @@
     "kindREPAIR": "Riparazione",
     "kindALTERATION": "Modifica",
     "problem": "Problema",
-    "problemHint": "Le parole del caso; una riparazione tiene 2000 caratteri.",
+    "problemHint": "Le parole del caso, 2000 caratteri. Il cliente legge questo testo: togli quello che non è per lui.",
     "work": "Lavoro richiesto",
     "received": "Il cliente ha portato il capo ora",
     "done": "Riparazione {number} aperta e collegata.",
     "open": "Apri {number}",
     "held": {
       "problem": "Di' cosa non va."
-    }
+    },
+    "workHint": "Il cliente legge anche questo."
   },
   "return": {
     "purpose": "Per cosa",

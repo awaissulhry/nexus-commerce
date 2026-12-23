@@ -257,7 +257,7 @@ function RepairDialog({ dialog, model, record, actions }: Props<'repair'>) {
       <Field label={t('repair.problem')} hint={t('repair.problemHint')} required>
         <Textarea value={dialog.draft.problem} rows={4} maxLength={2000} onChange={(event) => change({ problem: event.target.value })} />
       </Field>
-      <Field label={t('repair.work')}>
+      <Field label={t('repair.work')} hint={t('repair.workHint')}>
         <Textarea value={dialog.draft.workWanted} rows={3} maxLength={2000} onChange={(event) => change({ workWanted: event.target.value })} />
       </Field>
       <Checkbox label={t('repair.received')} checked={dialog.draft.received} onChange={(event) => change({ received: event.target.checked })} />

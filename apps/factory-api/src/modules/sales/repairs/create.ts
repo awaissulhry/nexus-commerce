@@ -427,11 +427,14 @@ export async function createRepair(caller: CommandCaller, body: CreateBody, idem
   return { repair: await recordOf(caller, result.repairId), warnings: result.warnings }
 }
 
+/** The texts a person typed for the customer to read (the windows say so). Whoever fills one from elsewhere names only those that were typed. */
+export const typedOf = (body: { readonly problem?: string | null | undefined; readonly workWanted?: string | null | undefined }): ('problem' | 'workWanted')[] => [...(blank(body.problem) ? (['problem'] as const) : []), ...(blank(body.workWanted) ? (['workWanted'] as const) : [])]
+
 /**
  * The repair made inside the caller's command (POST /sales/repairs above; B-W2b-345: a service case opens one and links it
  * in the same command). The caller checked who may start it (mayStart); the plan checks the rest.
  */
-export async function createRepairInCommand(tools: CommandTools, context: OfficeContext, body: CreateBody): Promise<{ repairId: string; number: string; warnings: Issue[] }> {
+export async function createRepairInCommand(tools: CommandTools, context: OfficeContext, body: CreateBody, typed: readonly ('problem' | 'workWanted')[] = typedOf(body)): Promise<{ repairId: string; number: string; warnings: Issue[] }> {
     const { tx, now } = tools
     const tenantId = tenantOf(tools)
     // The line's row and the serial first: what the checks below count holds until the commit.
@@ -505,6 +508,8 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
         inboundDdtNumber: p.inboundDdtNumber,
         inboundDdtDate: p.inboundDdtDate,
         ownerId: p.ownerId,
+        // Typed by a person in a field that says that the customer reads it (../repairs-depth/own-words.ts).
+        customerReads: [...typed],
       },
     })
     tools.emit({

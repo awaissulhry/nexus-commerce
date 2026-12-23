@@ -523,14 +523,15 @@
     "kindREPAIR": "Repair",
     "kindALTERATION": "Alteration",
     "problem": "Problem",
-    "problemHint": "The case's words; a repair holds 2000 characters.",
+    "problemHint": "The case's words, 2000 characters. The customer reads this text: take out what is not for them.",
     "work": "Work wanted",
     "received": "The customer brought the garment now",
     "done": "Repair {number} opened and linked.",
     "open": "Open {number}",
     "held": {
       "problem": "Say what is wrong."
-    }
+    },
+    "workHint": "The customer reads this too."
   },
   "return": {
     "purpose": "What for",

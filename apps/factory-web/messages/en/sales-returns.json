@@ -425,7 +425,8 @@
     "uploading": "Sending the photos…",
     "viewOnly": "You can view, not change.",
     "when": "When",
-    "words": "Customer’s description"
+    "words": "Customer’s description",
+    "problemHint": "The customer reads this text. If they asked in the portal, they keep reading what they sent."
   },
   "kind": {
     "ALTERATION": "Alteration",
@@ -517,8 +518,8 @@
       "customer": "Pick the customer.",
       "problem": "Say what is wrong."
     },
-    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads those words; what you type here stays in the office.",
-    "problemHint": "In the customer’s words",
+    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads this text.",
+    "problemHint": "In the customer’s words. The customer reads this text.",
     "problemLabel": "Problem",
     "received": "The garment came with the customer (it starts received)",
     "safetyNeeded": "A protective garment: it goes back only after a passed safety check.",

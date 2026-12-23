@@ -28,7 +28,18 @@ describe('whose words a repair holds', () => {
     expect(await words(repair({ complaintId: 'c1' }), { complaint: 'Text on the repair.' })).toEqual({ problem: 'Text on the repair.', workWanted: null })
     expect(await words(repair({ complaintId: 'c1' }), { complaint: 'Something else.' })).toEqual(none)
   })
-  it('typed by hand in the office, as an alteration after a fitting is: nothing', async () => {
+  it('typed in the office: only while the last who wrote it knew that the customer reads it', async () => {
+    const made = (reads?: string[]) => ({ action: 'repairs.create', after: { number: 'REP-1', ...(reads ? { customerReads: reads } : {}) } })
+    const wrote = (field: string, reads?: string[]) => ({ action: 'repairs.change', after: { [field]: 'x', ...(reads ? { customerReads: reads } : {}) } })
+    const both = { problem: 'Text on the repair.', workWanted: 'Work on the repair.' }
     expect(await words(repair({}))).toEqual(none)
+    expect(await words(repair({}), { history: [made()] })).toEqual(none)
+    expect(await words(repair({}), { history: [made(['problem', 'workWanted'])] })).toEqual(both)
+    expect(await words(repair({}), { history: [made(['problem']), wrote('workWanted', ['workWanted'])] })).toEqual(both)
+    expect(await words(repair({}), { history: [made(['problem']), wrote('ownerId')] })).toEqual({ ...both, workWanted: null })
+    expect(await words(repair({}), { history: [made(['problem']), wrote('problem')] })).toEqual(none)
+    // From a return: the customer's own note until somebody writes for them.
+    expect(await words(repair({ returnLineId: 'l1' }), { note: 'The seam is open.', history: [made([]), wrote('workWanted', ['workWanted'])] })).toEqual({ problem: 'The seam is open.', workWanted: 'Work on the repair.' })
+    expect(await words(repair({ returnLineId: 'l1' }), { note: 'The seam is open.', history: [made([]), wrote('problem', ['problem'])] })).toEqual({ ...both, workWanted: null })
   })
 })
