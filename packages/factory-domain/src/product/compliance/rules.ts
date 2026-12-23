@@ -367,13 +367,13 @@ export interface LanguageStatus {
 export function documentStatus(kind: DocumentKind, language: string, revision: number | null, documents: readonly DocumentFacts[]): LanguageStatus {
   const words = DOCUMENT_WORDS[kind]
   if (revision === null) {
-    return { kind, language, state: 'MISSING', revision, document: null, pendingUpload: false, message: `The style has no revision yet, so no ${words} in ${language} is on file for it.` }
+    return { kind, language, state: 'MISSING', revision, document: null, pendingUpload: false, message: `The style has no version yet, so no ${words} in ${language} is on file for it.` }
   }
   const own = documents.find((document) => document.kind === kind && document.language === language && document.revision === revision) ?? null
   const pendingUpload = own !== null && (own.pendingUpload || (own.status === 'DRAFT' && own.currentFile === null))
   const current = currentDocument(documents, revision, kind, language)
   if (current) {
-    return { kind, language, state: 'CURRENT', revision, document: current, pendingUpload: current.pendingUpload, message: `The ${words} in ${language} for revision ${revision} is on file${current.number ? ` (${current.number})` : ''}.` }
+    return { kind, language, state: 'CURRENT', revision, document: current, pendingUpload: current.pendingUpload, message: `The ${words} in ${language} for version ${revision} is on file${current.number ? ` (${current.number})` : ''}.` }
   }
   const older = documents
     .filter((document) => document.kind === kind && document.language === language && document.revision < revision && isUsableDocument(document))
@@ -386,7 +386,7 @@ export function documentStatus(kind: DocumentKind, language: string, revision: n
       revision,
       document: older,
       pendingUpload,
-      message: `The ${words} in ${language} is for revision ${older.revision}, an older revision: upload the signed one for revision ${revision}.`,
+      message: `The ${words} in ${language} is for version ${older.revision}, an older version: upload the signed one for version ${revision}.`,
     }
   }
   return {
@@ -396,7 +396,7 @@ export function documentStatus(kind: DocumentKind, language: string, revision: n
     revision,
     document: null,
     pendingUpload,
-    message: `No signed ${words} in ${language} is on file for revision ${revision}${pendingUpload ? ': an upload waits to be confirmed' : ''}.`,
+    message: `No signed ${words} in ${language} is on file for version ${revision}${pendingUpload ? ': an upload waits to be confirmed' : ''}.`,
   }
 }
 
@@ -511,19 +511,19 @@ function documentCheck(kind: DocumentKind, classification: Classification, revis
     problems: state === 'BLOCKED' && problems.length === 0 ? [{ path: `documents/${kind}`, message }] : problems,
   })
   if (!classification.documentsRequired) return done('NOT_REQUIRED', `Not PPE: no ${words} is needed.`)
-  if (revision === null) return done('BLOCKED', `The style has no revision yet, so no ${words} can be on file for it (${DOCUMENT_LAW[kind]}).`)
+  if (revision === null) return done('BLOCKED', `The style has no version yet, so no ${words} can be on file for it (${DOCUMENT_LAW[kind]}).`)
   if (statuses.length === 0) {
-    return done('BLOCKED', `No signed ${words} is on file for revision ${revision}: PPE is shipped only with it (${DOCUMENT_LAW[kind]}).`)
+    return done('BLOCKED', `No signed ${words} is on file for version ${revision}: PPE is shipped only with it (${DOCUMENT_LAW[kind]}).`)
   }
   const open = statuses.filter((status) => status.state !== 'CURRENT')
   if (open.length > 0) {
     return done(
       'BLOCKED',
-      `The ${words} for revision ${revision} is not on file in ${open.map((status) => status.language).join(', ')} (${DOCUMENT_LAW[kind]}): ${open.length} of ${statuses.length} language(s).`,
+      `The ${words} for version ${revision} is not on file in ${open.map((status) => status.language).join(', ')} (${DOCUMENT_LAW[kind]}): ${open.length} of ${statuses.length} language(s).`,
       open.map((status) => ({ path: `documents/${kind}/${status.language}`, message: status.message })),
     )
   }
-  return done('OK', `The ${words} for revision ${revision} is on file in ${statuses.map((status) => status.language).join(', ')}.`)
+  return done('OK', `The ${words} for version ${revision} is on file in ${statuses.map((status) => status.language).join(', ')}.`)
 }
 
 export interface ChecksInput {

@@ -213,7 +213,7 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
     await plantImage({ fileId: good, view: null, seq: 5 })
     const [draft] = await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT' ORDER BY revision DESC LIMIT 1`, [jacket])
     const [elsewhere] = await admin<{ id: string }>('SELECT id FROM "Colourway" WHERE "styleId" <> $1 LIMIT 1', [jacket])
-    expect(draft, 'the jacket keeps a draft revision').toBeDefined()
+    expect(draft, 'the jacket keeps a draft version').toBeDefined()
     expect(elsewhere, 'a colourway the jacket\'s catalogue row does not offer').toBeDefined()
     const cases: { label: string; file: Parameters<typeof plantFile>[0]; image: Omit<Parameters<typeof plantImage>[0], 'fileId'>; revision: string | null }[] = [
       { label: 'a priced file', file: { priced: true }, image: {}, revision: null },
@@ -221,7 +221,7 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
       { label: 'a measurement file', file: { category: 'MEASUREMENTS' }, image: {}, revision: null },
       { label: 'a tech-pack PAGE', file: {}, image: { kind: 'PAGE' }, revision: null },
       { label: 'a colourway not offered', file: {}, image: { colourwayId: elsewhere!.id }, revision: null },
-      { label: 'a draft revision', file: {}, image: { revisionId: draft!.id }, revision: draft!.id },
+      { label: 'a draft version', file: {}, image: { revisionId: draft!.id }, revision: draft!.id },
     ]
     try {
       for (const entry of cases) {
@@ -255,9 +255,9 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
     const source = readFileSync(new URL('./sheet.ts', import.meta.url), 'utf8')
     expect(source).toContain("import { shownPictures } from '../../sales/portal-ordering/catalogue-pictures'")
     expect(source).toContain('const shown = new Set(((await shownPictures(db, input.partyId, [input.offered])).get(styleId) ?? []).map((picture) => picture.id))')
-    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'portal', input.companyId, input.partyId, input.locale, shown)")
+    expect(source).toContain("return sheetRead(db, styleId, version?.id ?? null, 'portal', input.companyId, input.partyId, input.locale, shown)")
     for (const copy of ['priced: false', 'BODY_PHOTO', "kind: { in: ['SKETCH', 'PHOTO'] }"]) expect(source, copy).not.toContain(copy)
     // the office door passes no filter
-    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)")
+    expect(source).toContain("return sheetRead(db, styleId, version?.id ?? null, 'office', workCompany, null)")
   })
 })

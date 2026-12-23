@@ -42,9 +42,9 @@ export const isLocked = (revision: Pick<LockFacts, 'status'>): boolean => revisi
 export function lockedRefusal(revision: LockFacts, part: RevisionPart = 'StyleRevision'): string | null {
   if (!isLocked(revision)) return null
   const what = part === 'StyleRevision' ? 'it' : `its ${REVISION_PARTS[part]}`
-  if (revision.status === 'RELEASED') return `Revision ${revision.revision} is released and locked: ${what} cannot change. Start a new revision (a copy of it, as a draft) to change it.`
-  if (revision.status === 'OBSOLETE') return `Revision ${revision.revision} is obsolete and kept as it was: ${what} cannot change. Start a new revision from the released one to change the spec.`
-  return `Revision ${revision.revision} is ${revision.status.toLowerCase()}: ${what} cannot change.`
+  if (revision.status === 'RELEASED') return `Version ${revision.revision} is released and locked: ${what} cannot change. Start a new version (a copy of it, as a draft) to change it.`
+  if (revision.status === 'OBSOLETE') return `Version ${revision.revision} is obsolete and kept as it was: ${what} cannot change. Start a new version from the released one to change the spec.`
+  return `Version ${revision.revision} is ${revision.status.toLowerCase()}: ${what} cannot change.`
 }
 
 /** The issue path a lock refusal carries (`refusal/REVISION_LOCKED`), so a screen can say it in its own words. */
@@ -66,5 +66,5 @@ export function databaseLockWords(message: string, revisionNumber?: number): { r
   const [, revisionId, status] = match
   const table = part ? part[3]! : 'StyleRevision'
   const words = lockedRefusal({ revision: revisionNumber ?? 0, status: status! }, isRevisionPart(table) ? table : 'StyleRevision')!
-  return { revisionId: revisionId!, message: revisionNumber === undefined ? words.replace(/^Revision 0 /, 'This revision ') : words }
+  return { revisionId: revisionId!, message: revisionNumber === undefined ? words.replace(/^Version 0 /, 'This version ') : words }
 }

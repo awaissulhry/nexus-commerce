@@ -185,7 +185,7 @@ describe('Sketches and pictures (PRD-016)', () => {
     await refused('viewer', 'POST', pictures(jkt01), { fileId, kind: 'PHOTO' }, 403)
     // A released revision takes no new picture (only a draft or the style itself).
     const other = await upload('Style', jkt02, 'detail.png', 'image/png', png('jkt02 detail'))
-    expect((await refused('maker', 'POST', pictures(jkt02), { fileId: other, kind: 'PAGE', revisionId: rev02 }, 400)).issues[0]).toMatchObject({ path: 'body/revisionId', message: 'Revision 1 is released: a picture is added only to a draft revision or to the style itself.' })
+    expect((await refused('maker', 'POST', pictures(jkt02), { fileId: other, kind: 'PAGE', revisionId: rev02 }, 400)).issues[0]).toMatchObject({ path: 'body/revisionId', message: 'Version 1 is released: a picture is added only to a draft version or to the style itself.' })
     // Floats are not decimal strings.
     await refused('maker', 'POST', pictures(jkt02), { fileId: other, kind: 'PAGE', callouts: [{ n: 1, x: 0.5, y: '0.5', text: 'Zip' }] }, 400)
   })

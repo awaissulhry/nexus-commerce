@@ -842,7 +842,7 @@ describe('owr-ov-b3: Print and start of a style whose revision is a draft — "R
 
     type Problem = { code: string; class: string; words: string }
     const sales = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
-    expect((sales.problems as Problem[]).find((problem) => problem.code === 'REVISION')).toMatchObject({ class: 'STRUCTURE', words: expect.stringContaining('Revision 1 is DRAFT') })
+    expect((sales.problems as Problem[]).find((problem) => problem.code === 'REVISION')).toMatchObject({ class: 'STRUCTURE', words: expect.stringContaining('Version 1 is DRAFT') })
     expect(sales.overrideCodes).not.toContain('REVISION_DRAFT')
     const keeper = await ok('keeper', 'GET', `/production/orders/${order}/print-start`)
     expect((keeper.problems as Problem[]).find((problem) => problem.code === 'REVISION_DRAFT')).toMatchObject({ class: 'WARN' })
@@ -1139,7 +1139,7 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
       code: 'REVISION_OBSOLETE',
       class: 'STRUCTURE',
       workOrderNumber: null,
-      words: `The order lines of ${JKT02} are made to revision 99, which is obsolete: a person who manages the products decides which revision they are made to.`,
+      words: `The order lines of ${JKT02} are made to version 99, which is obsolete: a person who manages the products decides which version they are made to.`,
       params: { style: JKT02, revision: 99 },
     })
     const pressed = await refused('sales', 'POST', start(order), { version: await versionOf(order) }, 409)

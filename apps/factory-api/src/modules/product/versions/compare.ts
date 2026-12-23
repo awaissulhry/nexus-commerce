@@ -26,7 +26,7 @@ import { headOf, readSnapshots, revisionOfStyle, type Db, type RevisionRow } fro
 async function pairOf(db: Db, styleId: string, query: Pick<CompareQuery, 'from' | 'to'>): Promise<[RevisionRow, RevisionRow]> {
   const from = await revisionOfStyle(db, styleId, query.from)
   const to = await revisionOfStyle(db, styleId, query.to)
-  if (!from || !to) throw new NotFoundError('Revision not found.')
+  if (!from || !to) throw new NotFoundError('Version not found.')
   return [from, to]
 }
 
@@ -116,7 +116,7 @@ async function costOf(caller: CommandCaller, style: BomStyleRow, from: RevisionR
 
 export async function compareVersions(caller: CommandCaller, styleId: string, query: CompareQuery): Promise<VersionsCompareView> {
   const style = await readStyleFor(caller, styleId)
-  if (query.from === query.to) throw new ValidationError('Pick two different revisions.', [{ path: 'querystring/to', message: 'The same revision as `from`.' }])
+  if (query.from === query.to) throw new ValidationError('Pick two different versions.', [{ path: 'querystring/to', message: 'The same version as `from`.' }])
   const { from, to, snapshots } = await caller.withClient(async (client) => {
     const [from, to] = await pairOf(client, styleId, query)
     const snapshots = await readSnapshots(client, [from, to])

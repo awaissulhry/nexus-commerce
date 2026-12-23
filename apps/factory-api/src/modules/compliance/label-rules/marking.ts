@@ -34,7 +34,7 @@ export interface MarkingBody {
 const marking = (row: Pick<TemplateRow, 'kind' | 'gpsrContact' | 'qrTarget' | 'originClaimKey'>) => ({ kind: row.kind, gpsrContact: row.gpsrContact, qrTarget: row.qrTarget, originClaimKey: row.originClaimKey })
 
 const frozen = (code: string, revision: number, status: string) =>
-  new InvalidStateError(`Label ${code} r${revision} is ${status}: its kind, GPSR contact, QR and origin claim change only while it is a draft. Start a new revision of it instead.`)
+  new InvalidStateError(`Label ${code} r${revision} is ${status}: its kind, GPSR contact, QR and origin claim change only while it is a draft. Start a new version of it instead.`)
 
 /** B-W2b-GF2: an origin claim refused, 409 `refusal/ORIGIN_CLAIM` in words. */
 const claimRefused = (message: string) => new DomainError('conflict', message, [{ path: 'refusal/ORIGIN_CLAIM', message }, { path: 'body/originClaimKey', message }])

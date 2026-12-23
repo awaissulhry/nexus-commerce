@@ -92,15 +92,15 @@ export async function expectedOfOrder(db: Reader, order: OrderLike, lineIds?: re
     const newest = newestOf.get(line.styleId)
     const revisionId = line.styleRevisionId ?? releasedOf.get(line.styleId) ?? newest?.id ?? null
     if (revisionId === null) {
-      problems.push(`Line ${line.seq}: its style has no revision, so its BOM is not read.`)
+      problems.push(`Line ${line.seq}: its style has no version, so its BOM is not read.`)
       unread.push(line.id)
       continue
     }
-    if (line.styleRevisionId === null && !releasedOf.has(line.styleId) && newest) problems.push(`Line ${line.seq}: read from revision ${newest.revision}, not released yet.`)
+    if (line.styleRevisionId === null && !releasedOf.has(line.styleId) && newest) problems.push(`Line ${line.seq}: read from version ${newest.revision}, not released yet.`)
     if (!explosions.has(revisionId)) explosions.set(revisionId, await readExplosion(db, revisionId))
     const read = explosions.get(revisionId)
     if (!read) {
-      problems.push(`Line ${line.seq}: its revision cannot be read.`)
+      problems.push(`Line ${line.seq}: its version cannot be read.`)
       unread.push(line.id)
       continue
     }

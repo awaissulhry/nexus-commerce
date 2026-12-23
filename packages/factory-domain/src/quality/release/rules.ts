@@ -313,7 +313,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     facts.documents.length === 0
       ? ok('DOCUMENTS', 'The Declaration of Conformity and the user information are on file (or not needed).')
-      : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), "Put the signed DoC and leaflet of the style's revision on file (Compliance)."),
+      : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), "Put the signed DoC and leaflet of the style's version on file (Compliance)."),
   )
   checks.push(
     facts.lotsOnHold.length === 0

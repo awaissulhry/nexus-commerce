@@ -190,7 +190,7 @@ export const LINE_FIELDS: readonly CompareField[] = [
   { id: 'section', label: 'Section' },
   { id: 'description', label: 'Text' },
   { id: 'note', label: 'Note' },
-  { id: 'revision', label: 'Revision' },
+  { id: 'revision', label: 'Version' },
   { id: 'deliveries', label: 'Delivery schedule' },
   { id: 'options', label: 'Options' },
   { id: 'quantity', label: 'Times' },

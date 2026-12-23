@@ -136,7 +136,7 @@ describe('the fit measured against the spec (PRD-070)', () => {
     const round = samples.roundIds.fit
     expect(refusalOf(await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.CHEST_W, size: '54', measured: '58' }] }, 409))).toBe('refusal/SIZE_NOT_IN_ROUND')
     const notInSpec = await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.WAIST_W, size: '52', measured: '40' }] }, 409)
-    expect(notInSpec.error).toMatchObject({ message: 'The measurement spec of revision 1 has no value for WAIST_W in size 52: add it to the spec first.' })
+    expect(notInSpec.error).toMatchObject({ message: 'The measurement spec of version 1 has no value for WAIST_W in size 52: add it to the spec first.' })
     await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.CHEST_W, size: '52', measured: '57' }] }, 409)
     expect(refusalOf(await as(manager, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.BACK_LEN, size: '52', measured: '0' }] }, 400))).toBe('body/cells/0/measured')
     await as(sales, 'PUT', `/sales/samples/rounds/${round}/fit`, { cells: [{ pointOfMeasureId: points.BACK_LEN, size: '52', measured: '72' }] }, 403)

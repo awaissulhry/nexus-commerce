@@ -2504,7 +2504,7 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     const next = newId()
     await admin(`BEGIN; SET LOCAL session_replication_role = replica;
       INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', '${cotton}', 'code', 'SEED-LIN-201', 'composition', '[{"fibre":"cotton","percent":"100"}]'::jsonb))).* FROM "Item" i WHERE i.id = '${made!.lining}';
-      INSERT INTO "StyleRevision" SELECT (jsonb_populate_record(r, jsonb_build_object('id', '${next}', 'revision', 2, 'status', 'DRAFT'))).* FROM "StyleRevision" r WHERE r.id = '${made!.id}';
+      INSERT INTO "StyleRevision" SELECT (jsonb_populate_record(r, jsonb_build_object('id', '${next}', 'version', 2, 'status', 'DRAFT'))).* FROM "StyleRevision" r WHERE r.id = '${made!.id}';
       UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = '2026-10-01T08:00:00Z' WHERE id = '${made!.id}';
       ${lines(made!.id, next, `CASE WHEN b.seq = 20 THEN jsonb_build_object('itemId', '${cotton}') ELSE '{}'::jsonb END`)};
       ${lines(made!.id, made!.id, `jsonb_build_object('id', '${pocket}', 'seq', 40, 'placement', 'Pocket lining', 'itemId', '${cotton}', 'colourwayId', (SELECT id FROM "Colourway" WHERE "styleId" = '${OTHER_STYLE}' ORDER BY code LIMIT 1))`)} AND b.seq = 20;

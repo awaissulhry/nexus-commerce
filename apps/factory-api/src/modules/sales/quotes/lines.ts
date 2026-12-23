@@ -54,8 +54,8 @@ export async function lineTarget(tx: Reader, companyId: string, wanted: { styleI
   let revisionId: string | null
   if (wanted.styleRevisionId) {
     const revision = isUuid(wanted.styleRevisionId) ? await tx.styleRevision.findUnique({ where: { id: wanted.styleRevisionId }, select: { id: true, styleId: true, status: true } }) : null
-    if (!revision || revision.styleId !== style.id) throw invalid([{ path: `${at}/styleRevisionId`, message: 'Not a revision of this style.' }])
-    if (revision.status === 'OBSOLETE') throw invalid([{ path: `${at}/styleRevisionId`, message: 'An obsolete revision is not quoted: choose the released one.' }])
+    if (!revision || revision.styleId !== style.id) throw invalid([{ path: `${at}/styleRevisionId`, message: 'Not a version of this style.' }])
+    if (revision.status === 'OBSOLETE') throw invalid([{ path: `${at}/styleRevisionId`, message: 'An obsolete version is not quoted: choose the released one.' }])
     revisionId = revision.id
   } else if (wanted.styleRevisionId === undefined && currentRevisionId !== null) {
     revisionId = currentRevisionId

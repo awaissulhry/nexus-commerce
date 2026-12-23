@@ -62,7 +62,7 @@ describe('a release stop this person may pass warns under its own code, asking t
   const noTemplate = { path: 'cells/c-1/mtm', message: 'BLK 52 (made to measure for Test Rider): SEED-T-01 has no measurement template: choose the template its made-to-measure units are measured with.' }
   const waits = { path: 'cells/c-1/measures', message: "BLK 52: Test Rider's JACKET measures (revision 1) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure)." }
   const size = { path: 'cells/c-2/size', message: 'BLK 60: the size is not in the style’s size range.' }
-  const scope = { path: 'cells/c-3/scope', message: 'RED 52: not released yet (revision 2 is released for BLK in 50–54 only).' }
+  const scope = { path: 'cells/c-3/scope', message: 'RED 52: not released yet (version 2 is released for BLK in 50–54 only).' }
   const bom = (...problems: { path: string; message: string }[]): ReleaseCheck => ({ code: 'BOM', state: 'BLOCKED', message: 'The BOM does not cover a cell.', problems })
   const gap = { path: 'cells/c-2/bom/l-9', message: 'BLK 60: line 9 (Leather) has no quantity for size 60.' }
 
@@ -91,7 +91,7 @@ describe('a release stop this person may pass warns under its own code, asking t
 
   // owr-ov-b3 (BLOCKS B9): the product's own release of a DRAFT revision the print releases first — a stop it may pass under its own code.
   it('B9: a draft revision warns (REVISION_DRAFT) with product.bom.release; the product’s stops: its own code when it may pass it, else a stop', () => {
-    const draft = { code: 'REVISION' as const, state: 'BLOCKED' as const, message: 'Revision 2 is DRAFT.', problems: [{ path: 'checks/REVISION/draft', message: 'Revision 2 is DRAFT.' }] }
+    const draft = { code: 'REVISION' as const, state: 'BLOCKED' as const, message: 'Version 2 is DRAFT.', problems: [{ path: 'checks/REVISION/draft', message: 'Version 2 is DRAFT.' }] }
     const entry = { workOrderNumber: null, checklist: list(draft) }
     expect(printProblems([entry]).refused).toBe(true)
     const keeper = printProblems([entry], [{ code: 'PRODUCT_RELEASE', workOrderNumber: null, words: 'The routing has no step.', override: 'NO_STEPS' }], { scope: true, revision: true })
@@ -117,7 +117,7 @@ describe('vid PR-17 — each refusal of the print\'s work orders its own code; a
     expect(makingSiteWords('SEED-T-01')).toBe('Choose the making site of SEED-T-01 in Make work orders… first: its lines name no site and the company has several plants.')
     expect(WORK_ORDER_SERIES_WORDS).toBe('The company has no active work order number series: an administrator sets one up in Admin › Documents & numbering.')
     expect(sameSizeTwiceWords('SEED-T-01', [2, 3], '52')).toBe("Lines 2, 3 are the same colour and size 52 of SEED-T-01: one work order holds one cell per colour and size. Make one of them its own work order first: Make work orders… in that line's menu.")
-    expect(workOrderRefusedWords('SEED-T-01', 'Revision 2 is OBSOLETE.')).toBe('The work order of SEED-T-01 cannot be made: Revision 2 is OBSOLETE.')
+    expect(workOrderRefusedWords('SEED-T-01', 'Version 2 is OBSOLETE.')).toBe('The work order of SEED-T-01 cannot be made: Version 2 is OBSOLETE.')
     const answer = printProblems([], [{ code: 'WORK_ORDER_SERIES', workOrderNumber: null, words: WORK_ORDER_SERIES_WORDS }, { code: 'SAME_SIZE_TWICE', workOrderNumber: null, words: 'Lines 2, 3 …', params: { style: 'SEED-T-01', lines: '2, 3', size: '52' } }])
     expect(answer.problems).toEqual([
       { code: 'WORK_ORDER_SERIES', class: 'STRUCTURE', workOrderNumber: null, words: WORK_ORDER_SERIES_WORDS },
@@ -172,7 +172,7 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
 
   it('each in its own words, with the way on and who can; the names travel as params', () => {
     expect(makingSiteInactiveWords('SEED-T-01')).toBe('The making site of SEED-T-01 is not an active plant: choose another one in Make work orders… first.')
-    expect(revisionObsoleteWords('SEED-T-01', 2)).toBe('The order lines of SEED-T-01 are made to revision 2, which is obsolete: a person who manages the products decides which revision they are made to.')
+    expect(revisionObsoleteWords('SEED-T-01', 2)).toBe('The order lines of SEED-T-01 are made to version 2, which is obsolete: a person who manages the products decides which version they are made to.')
     const answer = printProblems([], [
       { code: 'MAKING_SITE_INACTIVE', workOrderNumber: null, words: makingSiteInactiveWords('SEED-T-01'), params: { style: 'SEED-T-01' } },
       { code: 'REVISION_OBSOLETE', workOrderNumber: null, words: revisionObsoleteWords('SEED-T-02', 2), params: { style: 'SEED-T-02', revision: 2 } },

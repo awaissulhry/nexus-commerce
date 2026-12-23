@@ -27,7 +27,7 @@ export async function checkCe(caller: CommandCaller, styleId: string, revisionId
   const context = contextOf(caller)
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   if (!can(actorOf(context), CERTIFICATES_MANAGE, styleScope(style))) throw new ForbiddenError('Saying the CE certificate is checked needs the right to manage certificates.')
-  if (revision.status !== 'DRAFT') throw new InvalidStateError(`Revision ${revision.revision} is not a draft: only a draft has a CE check to say.`)
+  if (revision.status !== 'DRAFT') throw new InvalidStateError(`Version ${revision.revision} is not a draft: only a draft has a CE check to say.`)
   const marks = [...new Set(body.marks)]
   const { result } = await command(caller, { name: CE_CHECKED_ACTION, idempotencyKey, input: { styleId, revisionId, marks } }, async (tools) => {
     tools.audit({ action: CE_CHECKED_ACTION, recordType: 'StyleRevision', recordId: revisionId, companyId: style.companyId, before: { ce: 'CHECK_AGAIN' }, after: { ce: 'CHECKED', marks } })

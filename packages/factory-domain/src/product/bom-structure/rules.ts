@@ -125,7 +125,7 @@ export function groupProblem(lines: readonly GroupLine[], lineId: string, parent
   const name = line ? `Line ${line.seq}` : 'This line'
   if (parentLineId === lineId) return `${name} cannot be grouped under itself.`
   const parent = lines.find((entry) => entry.id === parentLineId)
-  if (!parent) return 'That line is not in this BOM: group a line under another line of the same revision.'
+  if (!parent) return 'That line is not in this BOM: group a line under another line of the same version.'
   if (parent.id === lineId || groupChain(lines, parent.id).some((above) => above.id === lineId)) {
     return `${name} cannot be grouped under line ${parent.seq}: line ${parent.seq} is grouped under it (a circle). Ungroup line ${parent.seq} first.`
   }
@@ -213,13 +213,13 @@ export function subAssemblyMaterialProblem(line: SubAssemblyLine): string | null
 export function subAssemblyProblems(line: SubAssemblyLine, target: SubAssemblyTarget): Issue[] {
   const issues: Issue[] = []
   if (target.styleId === line.styleId) {
-    issues.push({ path: 'styleId', message: `A style is never its own sub-assembly: choose another style's revision for line ${line.seq}.` })
+    issues.push({ path: 'styleId', message: `A style is never its own sub-assembly: choose another style's version for line ${line.seq}.` })
     return issues
   }
   const material = subAssemblyMaterialProblem(line)
   if (material) issues.push({ path: 'styleId', message: material })
   if (target.status === 'OBSOLETE') {
-    issues.push({ path: 'revisionId', message: `Revision ${target.revision} of ${target.code} is obsolete: take its released revision (or its draft).` })
+    issues.push({ path: 'revisionId', message: `Version ${target.revision} of ${target.code} is obsolete: take its released version (or its draft).` })
   }
   return issues
 }
@@ -300,10 +300,10 @@ export function subAssemblyCircle(at: { readonly revisionId: string; readonly st
 /** The circle verdict in words for line `seq` taking `target` (null: neither a circle nor too deep). */
 export function circleProblem(seq: number, target: Pick<SubAssemblyTarget, 'code' | 'revision'>, verdict: CircleVerdict, codeOf: (styleId: string) => string): string | null {
   if (verdict.circleStyleId !== null) {
-    return `Line ${seq} cannot take ${target.code} revision ${target.revision}: ${codeOf(verdict.circleStyleId)} would be inside its own sub-assemblies (a circle).`
+    return `Line ${seq} cannot take ${target.code} version ${target.revision}: ${codeOf(verdict.circleStyleId)} would be inside its own sub-assemblies (a circle).`
   }
   if (verdict.levels > MAX_BOM_LEVELS) {
-    return `Line ${seq} cannot take ${target.code} revision ${target.revision}: the BOM would have ${verdict.levels} levels, at most ${MAX_BOM_LEVELS} (sub-assemblies inside sub-assemblies).`
+    return `Line ${seq} cannot take ${target.code} version ${target.revision}: the BOM would have ${verdict.levels} levels, at most ${MAX_BOM_LEVELS} (sub-assemblies inside sub-assemblies).`
   }
   return null
 }

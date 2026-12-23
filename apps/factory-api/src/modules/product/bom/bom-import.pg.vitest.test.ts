@@ -269,7 +269,7 @@ describe('the BOM import (PRD-090)', () => {
     expect((await call('developer', 'POST', `${bomUrl.replace(/\/bom$/, '')}/release`, { version: bom.revision.version })).statusCode).toBe(200)
     const frozen = await upload('developer', 'product.bom', sheet)
     expect((await rowsOf('developer', frozen.id))[0]!.errors).toEqual([
-      { column: 'style', message: 'Style SEED-JKT-01 has no draft revision (a released revision is frozen): start one, or copy the released one, before importing its BOM.' },
+      { column: 'style', message: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.' },
     ])
     // A released revision still exports.
     expect((await call('viewer', 'GET', `${bomUrl}/export?format=csv`)).statusCode).toBe(200)

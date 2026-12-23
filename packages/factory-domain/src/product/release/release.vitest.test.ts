@@ -72,7 +72,7 @@ describe('the release scope (PRD-191)', () => {
     expect(widenProblems(released, { colourwayIds: [BLK, RED], sizes: ['50', '52', '54'] }, STYLE, 4)).toEqual([])
     expect(widenProblems(released, { colourwayIds: [], sizes: [] }, STYLE, 4)).toEqual([])
     expect(widenProblems(released, { colourwayIds: [RED], sizes: ['50', '52'] }, STYLE, 4).map((problem) => problem.message)).toEqual([
-      'Revision 4 is released for BLK in 50, 52: a later release only adds colourways or sizes, so BLK stays released.',
+      'Version 4 is released for BLK in 50, 52: a later release only adds colourways or sizes, so BLK stays released.',
     ])
     expect(widenProblems(WHOLE_SCOPE, { colourwayIds: [], sizes: ['50'] }, STYLE, 4).map((problem) => problem.code)).toEqual(['SCOPE_NARROWS'])
     expect(widenProblems(released, { colourwayIds: [BLK], sizes: ['52', '50'] }, STYLE, 4).map((problem) => problem.code)).toEqual(['SCOPE_NOT_WIDER'])
@@ -93,7 +93,7 @@ describe('the release scope (PRD-191)', () => {
     ]
     expect(scopedCellsCheck(ok, null, cells)).toBe(ok)
     const refused = scopedCellsCheck(ok, { revision: 4, scope: { colourwayIds: [BLK], sizes: [] }, words: 'BLK in every size' }, cells)
-    expect(refused).toMatchObject({ state: 'BLOCKED', message: expect.stringContaining('RED 54 is not released yet: revision 4 is released for BLK in every size only.') })
+    expect(refused).toMatchObject({ state: 'BLOCKED', message: expect.stringContaining('RED 54 is not released yet: version 4 is released for BLK in every size only.') })
     expect(refused.problems.map((problem) => problem.path)).toEqual(['cells/c2/scope'])
   })
 })
@@ -134,7 +134,7 @@ describe('the release gate (PRD-190) and its completeness score (PRD-232)', () =
           warnings: [{ code: 'PPE_MATERIAL_NOT_APPROVED', severity: 'WARNING', message: 'Line 10: PPE material pending.', cell: { lineId: 'l1', column: 'itemId', size: null, colourwayId: null, alternateId: null, stepId: null } }],
         },
         lines: [{ lineId: 'l1', seq: 10, itemId: 'i1', code: 'LEA-1', approval: 'PENDING', customerSupplied: true, hasStandardCost: false }],
-        changeOrders: { proposing: { id: 'co1', number: 'ECO-1', status: 'SUBMITTED', toRevision: 4, refusal: { code: 'NOT_APPROVED', message: 'Change order ECO-1 is submitted: its revision is released once the change order is approved.' } }, others: [] },
+        changeOrders: { proposing: { id: 'co1', number: 'ECO-1', status: 'SUBMITTED', toRevision: 4, refusal: { code: 'NOT_APPROVED', message: 'Change order ECO-1 is submitted: its version is released once the change order is approved.' } }, others: [] },
         scope: { asked: { colourwayIds: [OLD], sizes: [] }, problems: scopeProblems({ colourwayIds: [OLD], sizes: [] }, STYLE), words: 'OLD in every size', waiting: null, style: STYLE },
       }),
     )
@@ -163,7 +163,7 @@ describe('the release gate (PRD-190) and its completeness score (PRD-232)', () =
   })
 
   it('says what happens, in words', () => {
-    expect(effectsOf(facts({ styleStatus: 'DRAFT' }))).toEqual(["Revision 4 becomes the style's current revision: every new work order uses it.", 'The style becomes active: it can be sold.'])
+    expect(effectsOf(facts({ styleStatus: 'DRAFT' }))).toEqual(["Version 4 becomes the style's current version: every new work order uses it.", 'The style becomes active: it can be sold.'])
     expect(
       effectsOf(
         facts({
@@ -172,10 +172,10 @@ describe('the release gate (PRD-190) and its completeness score (PRD-232)', () =
         }),
       ),
     ).toEqual([
-      'Revision 4 becomes the one every new work order uses. Revision 3 becomes obsolete.',
-      '1 work order in progress keeps revision 3.',
-      '2 open quotes were costed from revision 3 and keep their price.',
-      'It is released for BLK in every size; RED wait for a later release of revision 4.',
+      'Version 4 becomes the one every new work order uses. Version 3 becomes obsolete.',
+      '1 work order in progress keeps version 3.',
+      '2 open quotes were costed from version 3 and keep their price.',
+      'It is released for BLK in every size; RED wait for a later release of version 4.',
     ])
   })
 })

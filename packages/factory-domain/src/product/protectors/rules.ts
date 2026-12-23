@@ -79,7 +79,7 @@ export const sizesWords = (sizes: readonly string[]): string => (sizes.length ==
 
 /** Why a revision's placement cannot be changed now (a 409 in words before the database's own refusal), or null. */
 export function placementEditRefusal(revision: { readonly revision: number; readonly status: string }, styleStatus: string): string | null {
-  if (revision.status !== 'DRAFT') return `Revision ${revision.revision} is ${revision.status.toLowerCase()}: its protector placement is frozen. Change it in a new draft revision.`
+  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its protector placement is frozen. Change it in a new draft version.`
   if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its protector placement.'
   return null
 }
@@ -276,7 +276,7 @@ export function placementFindings(input: FindingInput): PlacementFinding[] {
     }
     // The BOM of the same revision.
     const lines = bomLines.filter((line) => line.itemId === placement.protectorItemId)
-    if (lines.length === 0) add('NOT_IN_BOM', placement, placement.protectorItemId, covered, base, `${code} (${pocket}) is not in the BOM of this revision.`)
+    if (lines.length === 0) add('NOT_IN_BOM', placement, placement.protectorItemId, covered, base, `${code} (${pocket}) is not in the BOM of this version.`)
     else {
       const inBom = new Set(lines.flatMap((line) => lineSizes(line, range)))
       const missing = covered.filter((size) => !inBom.has(size))

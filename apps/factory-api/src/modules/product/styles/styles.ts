@@ -344,7 +344,7 @@ function sizeAdded(before: StyleFields, after: StyleFields): CheckResult {
   const said = { en: `${added}: new on a product that is in use. Its materials, its pattern and its certificate have to fit too.`, it: `${added}: nuova su un prodotto in uso. Anche i materiali, il cartamodello e il certificato devono andare bene.` }
   return { code: 'SIZE_ADDED', words: said.en, said, overridable: true }
 }
-const SIZES_FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision, or change it anyway with a reason.'
+const SIZES_FROZEN = 'Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.'
 
 /**
  * product.styles.update: the fields sent (versioned, COL-078). Once the style has SKUs its code and scale stay; a new

@@ -17,7 +17,7 @@ export type RevisionStatus = (typeof REVISION_STATUSES)[number]
 
 /** The database's own rule (the …_product_guards trigger), so a refusal is clear before it. */
 export const styleRevisionMachine = defineMachine({
-  name: 'style revision',
+  name: 'style version',
   states: REVISION_STATUSES,
   transitions: { DRAFT: ['RELEASED', 'OBSOLETE'], RELEASED: ['OBSOLETE'] },
 })
@@ -32,9 +32,9 @@ export const nextRevisionNumber = (revisions: readonly RevisionSummary[]): numbe
 
 /** Why a new DRAFT revision cannot be made now (a 409), or null. */
 export function newRevisionRefusal(styleStatus: StyleStatus, revisions: readonly RevisionSummary[]): string | null {
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before starting a revision.'
+  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before starting a version.'
   const open = revisions.find((entry) => entry.status === 'DRAFT')
-  if (open) return `Revision ${open.revision} is still a draft: change it, or release or abandon it, before starting another.`
+  if (open) return `Version ${open.revision} is still a draft: change it, or release or abandon it, before starting another.`
   return null
 }
 
