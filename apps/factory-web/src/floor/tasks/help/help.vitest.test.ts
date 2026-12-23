@@ -173,7 +173,7 @@ describe('a call for help never waits for a question', () => {
     expect(asked).toContain('Stitching')
     expect(drawn('call-where-said')).not.toContain('Where is the hurt person?')
     // Any other call asks where who called is.
-    expect(drawn('call-where-other')).toMatch(/Where are you\?|Still at /)
+    expect(drawn('call-where-other')).toMatch(/Still at Cutting\?[^]*Yes, Cutting/)
     expect(drawn('call-where-other')).not.toContain('hurt person?')
     expect(drawn('call-sent')).not.toContain('Where is the hurt person?')
   })
