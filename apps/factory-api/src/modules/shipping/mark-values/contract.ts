@@ -17,6 +17,8 @@ export const markValuesSchema = output({
   due: z.array(output({ parcelId: id(), number: z.number().int() })),
   /** What the printer said of each box's last label: it waits there, it is printed, it failed. A box nobody printed is left out. */
   prints: z.array(output({ parcelId: id(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) })),
+  /** The same of the live delivery note at the paper printer (../ddt/note-print). Null: there is none, or nobody sent it to a printer. */
+  note: output({ number: z.string(), state: z.enum(['WAITS', 'PRINTED', 'FAILED']) }).nullable(),
 })
 
 const params = input({ shipmentId: id() })

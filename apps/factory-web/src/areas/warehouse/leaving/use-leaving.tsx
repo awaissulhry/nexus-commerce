@@ -21,7 +21,8 @@ import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
 import { nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
-import { lastLabelCame, newLabelsCame } from './labels-came'
+import { useNoteLate } from './use-note-late'
+import { lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
 import { versionNow } from './version-now'
 import '../pack-window/pack-window.css'
 import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
@@ -99,6 +100,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const locale = useLocale()
   const { toast } = useToast()
   const said = useLeftNotice(onDone)
+  const noteLate = useNoteLate()
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
   const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
@@ -124,6 +126,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     const boxes: string[] = []
     let all = false
     const late = (row: LeavingRow) => (word: 'CAME' | 'LATE' | 'UNKNOWN') => (word === 'LATE' ? toast(t('door.box.notOut', { number: row.number }), 'danger', { duration: 15_000 }) : undefined)
+    const lateNote = (row: LeavingRow) => (word: 'CAME' | 'LATE' | 'UNKNOWN') => (word === 'LATE' ? noteLate(row) : undefined)
     try {
       for (const { row, passed } of rows) {
         try {
@@ -134,12 +137,14 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             if (made.left && made.labels.toPaper) boxes.push(...made.labels.toPaper)
             else if (made.left && made.labels.due && !made.labels.printed) all = true
             if (made.left) void newLabelsCame(api, row.id, [...(made.labels.boxIds ?? []), ...(made.labels.coming ?? [])]).then(late(row))
+            if (made.left && made.note.printed) void noteCame(api, row.id).then(lateNote(row))
             if (made.left) gone.push(row)
             else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
           } else {
             await shipShipment(api, row.id, row.version, passed)
             gone.push(row)
             void lastLabelCame(api, row.id, passed.override?.codes ?? []).then(late(row))
+            void lastNoteCame(api, row.id, passed.override?.codes ?? []).then(lateNote(row))
           }
         } catch (error) {
           const seen = stoppedOf(error)

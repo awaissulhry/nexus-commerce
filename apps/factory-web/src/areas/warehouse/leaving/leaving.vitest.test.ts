@@ -4,7 +4,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
-import { lastLabelCame, newLabelsCame } from './labels-came'
+import { lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -117,7 +117,7 @@ describe('ten boxes and one driver: one window', () => {
   })
 
   it('every word of the window is there, in both languages', () => {
-    const code = ['./DoorWindow.tsx', './door.ts', './use-door.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
+    const code = ['./DoorWindow.tsx', './NoteLine.tsx', './use-note-late.tsx', './door.ts', './use-door.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
     const keys = [...code.matchAll(/'((?:unpaid|took|open|door|act)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!)
     expect(new Set(keys).size).toBeGreaterThan(25)
     for (const locale of ['en', 'it'] as const) for (const key of keys) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known.startsWith(`${key}_`)), `${locale} ${key}`).toBe(true)
@@ -329,5 +329,34 @@ describe('what became of the labels a press sent', () => {
   it('with nothing left to print the window says "printed" only when the printer said it of every box', () => {
     expect(allCameOut({ prints: [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'PRINTED' }] })).toBe(true)
     expect([allCameOut({}), allCameOut({ prints: [] }), allCameOut({ prints: [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'FAILED' }] })]).toEqual([false, false, false])
+  })
+})
+
+describe('a delivery note that never came out of the paper printer', () => {
+  const note: DoorItem = { id: 'SH-8', number: 'SH-8', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'x', way: 'WORDS' }, ...doorStopsOf(refused('conflict', 'x', [{ path: 'override/NOTE_NOT_OUT', message: 'Delivery note 7 did not come out.' }]))!] }
+  it('is a line of its own: a reason about the garments never passes it, an answer about it goes into the history', () => {
+    const labels: DoorDraft = { ...EMPTY_DRAFT, reason: 'The customer puts the labels on' }
+    expect(note.stops[1]!.way).toBe('LABEL')
+    expect([doorHeld([note], labels), passedOf(note, labels).override?.codes]).toEqual(['door.held.note', ['GARMENT_LABELS_OWED']])
+    const said: DoorDraft = { ...labels, said: { [solvedKey(note, 'NOTE_NOT_OUT')]: { words: 'The delivery note is with the goods', code: 'NOTE_NOT_OUT' } } }
+    expect([doorHeld([note], said), passedOf(note, said)]).toEqual([null, { override: { reason: 'The customer puts the labels on · The delivery note is with the goods', codes: ['GARMENT_LABELS_OWED', 'NOTE_NOT_OUT'] } }])
+    // Printed, or opened as a PDF: nothing of it goes with the press.
+    expect(passedOf(note, { ...labels, solved: [solvedKey(note, 'NOTE_NOT_OUT')] }).override?.codes).toEqual(['GARMENT_LABELS_OWED'])
+    // Beside a label of a box, that one is named first.
+    const box: DoorItem = { ...note, stops: [...note.stops, { code: 'BOX_LABEL_AGAIN', words: 'x', way: 'LABEL' }] }
+    expect(doorHeld([box], labels)).toBe('door.held.box')
+  })
+  it('is watched after the press: it came, it is late, or nobody can say; after "It left" only one that was sent just before', async () => {
+    const api = (states: (string | null)[]) => {
+      let turn = 0
+      return { get: () => { const state = states[Math.min(turn++, states.length - 1)]!; return Promise.resolve({ note: state === null ? null : { number: '7', state } }) } } as unknown as ApiClient
+    }
+    const no = () => Promise.resolve()
+    const clock = () => { let at = 0; return () => (at += 3_000) }
+    const came = (...states: (string | null)[]) => noteCame(api(states), 'sh-1', no, clock())
+    expect([await came('WAITS', 'PRINTED'), await came('WAITS'), await came('FAILED'), await came(null), await came('WAITS', null)]).toEqual(['CAME', 'LATE', 'LATE', 'UNKNOWN', 'UNKNOWN'])
+    const last = (states: (string | null)[], said: string[] = []) => lastNoteCame(api(states), 'sh-1', said, no, clock())
+    expect([await last(['WAITS']), await last(['WAITS', 'WAITS', 'PRINTED']), await last(['PRINTED']), await last([null]), await last(['WAITS'], ['NOTE_NOT_OUT'])]).toEqual(['LATE', 'CAME', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN'])
+    expect(await noteCame({ get: () => Promise.reject(new Error('offline')) } as unknown as ApiClient, 'sh-1', no, clock())).toBe('UNKNOWN')
   })
 })
