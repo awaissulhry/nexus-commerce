@@ -102,6 +102,14 @@ export function reachedStageOf(lines: readonly LineStageFacts[]): BrandStage {
 }
 // ── end B-MS-001 ──
 
+/**
+ * The stage the customer reads of an order's kept row: the farthest its pieces reached, when that is farther than where the slowest of them is
+ * now (a piece that goes back to be mended). `since`: when it came there.
+ */
+export function stageForCustomer(row: { readonly stage: BrandStage; readonly stageAt: Date; readonly farthestStage: BrandStage | null; readonly farthestAt: Date | null }): { readonly stage: BrandStage; readonly since: Date } {
+  return row.farthestStage !== null && brandStageRank(row.farthestStage) > brandStageRank(row.stage) ? { stage: row.farthestStage, since: row.farthestAt ?? row.stageAt } : { stage: row.stage, since: row.stageAt }
+}
+
 /** A forward move only (the keeper's stage notice fires on it; a stage going back never tells the customer). */
 export const movedForward = (previous: BrandStage | null, next: BrandStage | null): boolean =>
   next !== null && (previous === null || brandStageRank(next) > brandStageRank(previous))

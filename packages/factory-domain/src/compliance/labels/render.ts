@@ -2,6 +2,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { classificationOf } from '../../product/compliance/rules'
+import { designationOf, MADE_TO_MEASURE_WORDS, personOnLabel, type PersonMeasures, type PersonOnLabel } from './person'
 import {
   animalOriginText,
   CARE_CATEGORIES,
@@ -53,7 +54,7 @@ import {
  * Geometry is in hundredths of a millimetre (integers): the API's PDF and ./zpl.ts draw the same blocks.
  */
 
-export const SOURCE_KINDS = ['TEMPLATE', 'STYLE', 'CERTIFICATE', 'SIZE_SCALE', 'COLOURWAY', 'WORK_ORDER', 'SERIAL', 'RULE', 'SAMPLE'] as const
+export const SOURCE_KINDS = ['TEMPLATE', 'STYLE', 'CERTIFICATE', 'SIZE_SCALE', 'MEASUREMENTS', 'COLOURWAY', 'WORK_ORDER', 'SERIAL', 'RULE', 'SAMPLE'] as const
 export type SourceKind = (typeof SOURCE_KINDS)[number]
 
 /** Where a printed value came from, in words for the person, with the record behind it. */
@@ -121,6 +122,10 @@ export interface RenderedLabel {
   readonly missingLanguages?: readonly string[]
   /** The body measures of the size that say one end only. */
   readonly openMeasures?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
+  /** Made to measure: the person was measured again, when, and which measures differ (codes, never a number). */
+  readonly measuredAgain?: PersonOnLabel['again']
+  /** Made to measure: the measures the label needs and nobody wrote (codes). */
+  readonly lacksMeasures?: readonly string[]
 }
 
 /** The template as the renderer reads it. `storedProblems`: what its stored JSON had wrong (unreadable layout…). */
@@ -155,6 +160,10 @@ export interface LabelSize {
   readonly bodyMeasures: LabelBodyMeasures | null
   /** Its body measures are the usual ones for men, and nobody of the maker said yet that they are right (product/sizes/usual). */
   readonly waitsForALook?: boolean
+  /** No size: the garment is made to one person's measures (./person). */
+  readonly toMeasure?: boolean
+  /** Whose: the revision the garment was cut to, then the later ones of the same person, the newest first. Empty or left out: none is named. */
+  readonly person?: readonly PersonMeasures[]
 }
 
 /** The batch number (a work order's) or the garment's serial; value null in a preview. */
@@ -245,11 +254,11 @@ export function manufactureText(date: BusinessDate, format: 'QUARTER' | 'MONTH')
   return format === 'MONTH' ? `${year}-${month}` : `${year}-Q${Math.floor((Number.parseInt(month!, 10) - 1) / 3) + 1}`
 }
 
-/** A size's body measures as printed: "chest 100-104 cm, height 176-182 cm". */
+/** The body measures as printed: "chest 100-104 cm, height 176-182 cm" of a size, "chest 102 cm, height 179 cm" of one person. */
 export function bodyMeasuresText(measures: LabelBodyMeasures | null): string | null {
   const entries = Object.entries(measures ?? {}).filter(([, range]) => range.min !== null || range.max !== null)
   const rangeText = (range: LabelBodyMeasures[string]): string =>
-    range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `from ${range.min}` : `up to ${range.max}`
+    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `from ${range.min}` : `up to ${range.max}`
   return entries.length === 0 ? null : entries.map(([point, range]) => `${point} ${rangeText(range)} ${range.unit}`).join(', ')
 }
 
@@ -371,6 +380,11 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         break
       case 'size': {
         const size = values.size
+        if (size?.toMeasure) {
+          const words = [...new Set(template.languages.map((language) => MADE_TO_MEASURE_WORDS[language] ?? MADE_TO_MEASURE_WORDS.en!))].join(' / ')
+          add({ value: size.code, lines: wrap(words), graphic: null, placeholder: false, source: { kind: 'MEASUREMENTS', words: "The garment is made to one person's measures: it has no size.", recordType: null, recordId: null }, height: 0 })
+          break
+        }
         add(
           size
             ? { value: size.code, lines: wrap(size.label ?? size.code), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: size ${size.code}.`, recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
@@ -380,6 +394,27 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
       }
       case 'bodyMeasures': {
         const size = values.size
+        if (size?.toMeasure) {
+          // Only a protective garment says the body it is made for: on any other one these would be a person's measures for nothing.
+          if (!classification.isPpe) break
+          const person = personOnLabel(classification.standardCode, size.person ?? [])
+          if (!values.sample && person.state === 'TO_CHECK') problems.push({ path: 'personMeasuresToCheck', message: 'The garment is made to measure, and nobody confirmed those measures yet: the label waits (EN ISO 13688 size designation).' })
+          if (!values.sample && person.state === 'CHANGED') problems.push({ path: 'personMeasuresChanged', message: 'The person was measured again, and not the same: somebody says which measures this garment is cut to before its label says a body (EN ISO 13688 size designation).' })
+          if (!values.sample && person.state === 'NO_POINT') problems.push({ path: 'personMeasuresNoPoint', message: `The garment is made to measure, and the PPE label shows the ${person.lacks.join(' and the ')} it is made for (EN ISO 13688 size designation): the list its measures are written from has no such point.` })
+          if (!values.sample && person.state === 'MISSING') {
+            problems.push({
+              path: 'personMeasures',
+              message:
+                person.profileId === null
+                  ? 'The garment is made to measure, and its order names no record of measures: the PPE label shows the body it is made for (EN ISO 13688 size designation).'
+                  : 'The garment is made to measure, and the record of measures lacks one that the PPE label shows: the height and the chest or waist, of gloves the hand, of boots the foot (EN ISO 13688 size designation).',
+            })
+          }
+          const text = person.state === 'READY' ? bodyMeasuresText(person.measures) : null
+          const blank = designationOf(classification.standardCode).needs.map((points) => `${points[0]} --- cm`)
+          add({ value: text, lines: wrap(text ?? blank.join(', ')), graphic: null, placeholder: text === null, source: { kind: 'MEASUREMENTS', words: 'From the record of measures the garment is made to.', recordType: 'MeasurementProfile', recordId: person.profileId }, height: 0 })
+          break
+        }
         const text = size ? bodyMeasuresText(size.bodyMeasures) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
         if (size && classification.isPpe && size.waitsForALook) {
@@ -670,6 +705,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     printable: problems.length === 0,
     missingLanguages: missing,
     openMeasures: openMeasures(values.size?.bodyMeasures ?? null),
+    ...(({ again, lacks }) => ({ measuredAgain: again, lacksMeasures: lacks }))(values.size?.toMeasure ? personOnLabel(classificationOf(values.style).standardCode, values.size.person ?? []) : { again: null, lacks: [] }),
   }
 }
 

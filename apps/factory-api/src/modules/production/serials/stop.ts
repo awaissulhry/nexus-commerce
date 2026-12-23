@@ -2,7 +2,7 @@ import type { LabelRefusal, GarmentTracking } from '@nexus/factory-domain/produc
 import { labelMayWait, labelWaitOf, type LabelWait } from '@nexus/factory-domain/quality/release/basket'
 import type { CommandCaller } from '../../../core/command'
 import { labelPrintGate, type LabelGate } from '../../compliance/gates/at-steps'
-import { cellLabelRefusal } from './facts'
+import { cellLabelRefusal, type ForWhom } from './facts'
 import { gatedLabel } from './labels'
 import type { LabelHeader } from './store'
 
@@ -26,7 +26,7 @@ export interface LabelStopQuestion {
   readonly tracking: GarmentTracking
   /** What the printer says (facts.ts pressPrinter); null: it prints, or nobody asked. */
   readonly printer: LabelRefusal | null
-  readonly languages?: ReadonlyMap<string, string> | undefined
+  readonly forWhom?: ForWhom | undefined
   readonly gate?: LabelGate | undefined
   /** The release says itself that no certificate covers the garment: it is not said twice. */
   readonly certificateSaid: boolean
@@ -34,7 +34,7 @@ export interface LabelStopQuestion {
 
 export async function labelStopOf(caller: CommandCaller, header: LabelHeader, question: LabelStopQuestion): Promise<LabelStop | null> {
   const named = header.labelTemplateId !== null
-  const label = await cellLabelRefusal(caller, header, question.cellId, question.tracking, question.languages)
+  const label = await cellLabelRefusal(caller, header, question.cellId, question.tracking, question.forWhom)
   const rule = named ? (question.gate ?? (await labelPrintGate(caller, gatedLabel(header), [question.cellId]))).refusalFor(question.cellId) : null
   const own = label && !(label.code === 'CERTIFICATE' && question.certificateSaid) ? label : null
   const stops = [question.printer, own, rule].flatMap((refusal) => (refusal ? [{ refusal, wait: labelWaitOf(refusal, named) }] : []))
@@ -43,4 +43,4 @@ export async function labelStopOf(caller: CommandCaller, header: LabelHeader, qu
 
 /** The facts a screen says beside why a label cannot print; null: there are none. */
 export const labelWhyOf = (why: LabelRefusal['why']) =>
-  why ? { size: why.size ?? null, scaleId: why.scaleId ?? null, open: [...(why.open ?? [])], languages: [...(why.languages ?? [])], printer: why.printer ? { ...why.printer } : null, label: why.label ? { ...why.label } : null } : null
+  why ? { size: why.size ?? null, scaleId: why.scaleId ?? null, profileId: why.profileId ?? null, again: why.again ? { takenOn: why.again.takenOn, points: [...why.again.points] } : null, lacks: [...(why.lacks ?? [])], open: [...(why.open ?? [])], languages: [...(why.languages ?? [])], printer: why.printer ? { ...why.printer } : null, label: why.label ? { ...why.label } : null } : null

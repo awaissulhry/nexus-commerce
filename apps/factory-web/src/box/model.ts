@@ -76,14 +76,21 @@ export const portalBoxData = (code: string, read: PortalBox, party: string, scan
 /** The box the code names, among its shipment's. */
 export const boxOf = (data: Pick<BoxPageData, 'boxes' | 'seq'>): Box | null => data.boxes.boxes.find((box) => box.seq === data.seq) ?? null
 
+/** The box is the last one still to come: marking it ends the delivery, and the days to pay start. */
+export const endsDelivery = (data: Pick<BoxPageData, 'boxes' | 'seq'>): boolean => {
+  const box = boxOf(data)
+  return box !== null && box.received === null && data.boxes.boxes.every((one) => one === box || one.received !== null)
+}
+
 /**
- * What the scan does by itself: the box is received, when this person may say so and nobody said it before. Nothing on a box that is
- * received already, has not left, or belongs to a reader; then the page is as after a press on a link.
+ * What the scan does by itself: the box is marked, when this person may say so and nobody said it before. Nothing on a box that is received
+ * already, has not left, or belongs to a reader; and never the last one: a link to this page is not a hand on the box, so that one waits for
+ * one press (the server asks it once more: two people can scan at one moment).
  */
 export function scanAct(data: BoxPageData): BoxAct | null {
-  const box = data.scanned && data.door === 'portal' ? boxOf(data) : null
+  const box = data.scanned && data.door === 'portal' && !endsDelivery(data) ? boxOf(data) : null
   const act = box ? rowAct(data.boxes, box) : null
-  return act?.kind === 'receive' ? act : null
+  return box && act?.kind === 'receive' ? { kind: 'scan', parcelId: box.parcelId } : null
 }
 
 /**

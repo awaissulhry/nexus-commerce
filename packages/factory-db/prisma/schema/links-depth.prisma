@@ -150,7 +150,8 @@ model ApprovalRequest {
   answeredByUserId  String?        @db.Uuid
   answeredViaLinkId String?        @db.Uuid
   /// The answer's evidence (as a link's, EPQ.5): the request that wrote it (its audit rows, and a link's evidence row,
-  /// share it), the HMAC of the shortened client address, the user agent.
+  /// share it), the HMAC of the shortened client address, the user agent. The last two are kept as long as the paper it decided: then a
+  /// switched-on keeping rule (RetentionRule for ApprovalRequest) empties them; the name and the answer stay with the paper.
   answerRequestId   String?
   answerIpHash      String?
   answerUserAgent   String?

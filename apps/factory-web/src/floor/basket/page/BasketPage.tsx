@@ -24,7 +24,7 @@ import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
 import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld } from '../check/model'
+import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
@@ -38,6 +38,7 @@ import { designWordsOf } from '../for-you'
 import { STEPS_READY } from '../steps'
 import type { DockAction } from '../dock/BasketDock'
 import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
+import { LabelsOwedFloor } from '../../labels-owed/LabelsOwedFloor'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
 import { readOrder } from './read-order'
 import { undoStore } from '../undo/store'
@@ -282,9 +283,10 @@ export function BasketPage({ code }: { readonly code: string }) {
   const operation = phoneJobsOf(me).includes('operation')
   const note = view ? (gate.notes[view.basket.workOrderId] ?? null) : null
   const pendingNote = gateOf([note], gotIt)
-  const quality = view ? qualityOf(view.quality, steps) : null
   const labelKey = view ? `${me.worker.id}:${view.basket.workOrderId}` : ''
   const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
+  const tiles = view ? withoutItsLabel(steps, view.check, labelReason) : steps
+  const quality = view ? qualityOf(view.quality, tiles) : null
   const dock = view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
@@ -921,7 +923,9 @@ export function BasketPage({ code }: { readonly code: string }) {
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
         dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy: busy || sign?.busy === true, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
-        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
+        qc: view && quality && dock.kind === 'working' && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: phoneJobsOf(me).includes('final') } : null, back: back && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
+        // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
+        labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,

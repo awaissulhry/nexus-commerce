@@ -115,6 +115,9 @@ export interface SplitModel {
   reason: SplitReason | null
   live: number | null
   reading?: boolean
+  /** "How many of these have their label?": only where some of the bundle have it and some not. */
+  asksLabels?: boolean
+  labelled?: number | null
 }
 
 export type BundlesStep =
@@ -168,6 +171,7 @@ export type BundlesAction =
   | { type: 'split' }
   | { type: 'splitQuantity'; value: number | null }
   | { type: 'splitReason'; reason: SplitReason }
+  | { type: 'splitLabelled'; value: number | null }
   | { type: 'splitConfirm' }
   | { type: 'cancel' }
   | { type: 'reload' }
@@ -180,7 +184,7 @@ export interface BundlesViewProps {
 }
 
 /** The refusal codes the screen has its own words for (factory-domain production/bundles BUNDLE_REFUSALS). */
-export const BUNDLE_REFUSAL_WORDS = ['FLOOR_NOT_READY', 'WORK_ORDER_NOT_OPEN', 'NOT_CUT_FROM_HIDES', 'NOTHING_TO_BUNDLE', 'MORE_THAN_CUT', 'NOT_A_PART', 'SINGLE_PIECE', 'TOO_MANY_BUNDLES', 'VOIDED', 'SCANNED', 'REPLACED', 'SPLIT_TOO_MANY', 'WORK_ORDER_ON_HOLD'] as const
+export const BUNDLE_REFUSAL_WORDS = ['FLOOR_NOT_READY', 'WORK_ORDER_NOT_OPEN', 'NOT_CUT_FROM_HIDES', 'NOTHING_TO_BUNDLE', 'MORE_THAN_CUT', 'NOT_A_PART', 'SINGLE_PIECE', 'TOO_MANY_BUNDLES', 'VOIDED', 'SCANNED', 'REPLACED', 'SPLIT_TOO_MANY', 'LABELS_AT_SPLIT', 'WORK_ORDER_ON_HOLD'] as const
 
 /** The words of a refusal code the screen knows, else null (the API's then). */
 export function refusalWords(t: Translate, code: string): { message: string; fix: string | null } | null {
@@ -447,7 +451,7 @@ export function BundlesView({ model, onAction, onFrame, camera }: BundlesViewPro
       const splitTop = splitLive === null ? Math.max(0, card.quantity - 1) : splitMax(splitLive)
       const splitHeld = split
         ? (networkHeld ??
-          (split.reading ? t('split.held.reading') : splitTop < 1 ? t('split.held.one') : step.busy ? t('busy') : split.quantity === null || split.quantity < 1 || split.quantity > splitTop ? t('split.held.quantity', { max: splitTop }) : splitReasonHeld))
+          (split.reading ? t('split.held.reading') : splitTop < 1 ? t('split.held.one') : step.busy ? t('busy') : split.quantity === null || split.quantity < 1 || split.quantity > splitTop ? t('split.held.quantity', { max: splitTop }) : split.asksLabels && split.labelled == null ? t('split.labels.held', { max: split.quantity }) : splitReasonHeld))
         : null
       body = (
         <div className="fw-floor-stack">
@@ -543,6 +547,30 @@ export function BundlesView({ model, onAction, onFrame, camera }: BundlesViewPro
                       </FloorButton>
                     ))}
                   </div>
+                  {networkHeld ? <HeldLine text={networkHeld} /> : null}
+                </section>
+              ) : split?.asksLabels && split.quantity !== null ? (
+                <section className="fw-floor-section" aria-labelledby="fw-bundles-split-labels">
+                  <h2 id="fw-bundles-split-labels" className="fw-floor-section-title">
+                    {t('split.labels.title', { count: split.quantity })}
+                  </h2>
+                  <p className="fw-floor-lead">{t('split.labels.body')}</p>
+                  <QuantityPad
+                    label={t('split.labels.pad')}
+                    value={split.labelled ?? null}
+                    onChange={(value) => send({ type: 'splitLabelled', value })}
+                    min={0}
+                    max={split.quantity}
+                    unit={t('pad.unit')}
+                    decrementLabel={t('pad.less')}
+                    incrementLabel={t('pad.more')}
+                    clearLabel={t('pad.clear')}
+                    backLabel={t('pad.back')}
+                    emptyLabel={t('pad.empty')}
+                    rangeLabel={(min, max) => t('pad.range', { min: min ?? 0, max: max ?? split.quantity! })}
+                    decimalSeparator={locale === 'it' ? ',' : '.'}
+                    autoFocus
+                  />
                   {networkHeld ? <HeldLine text={networkHeld} /> : null}
                 </section>
               ) : split ? (

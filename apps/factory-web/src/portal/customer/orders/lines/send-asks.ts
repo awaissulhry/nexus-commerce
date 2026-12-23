@@ -4,7 +4,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { CellMark } from '../../../../lib/lines-grid/model'
 import type { asksOf } from '../../../../lib/lines-grid/order/asks'
-import { askRequest, type ChangeBody, type ChangeRequest } from '../api'
+import { askRequest, type AskImpact, type ChangeBody, type ChangeRequest } from '../api'
 import { productionAskRefusal } from '../ask-model'
 import { putAskRows, type LineAsksRead } from './api'
 import { refusedAsk } from './model'
@@ -34,6 +34,12 @@ export function changeBodyOf({ cells, colourways, lineFields }: NonNullable<Retu
   const note = why.trim()
   return { kind: 'CHANGE', cells, ...(colourways.length > 0 ? { colourways } : {}), ...(lineFields.length > 0 ? { lineFields } : {}), ...(note ? { note } : {}) }
 }
+
+/**
+ * Whether the person reads what the change means before it goes: a part of it is fixed or has a price, or what it means could not be read. Then
+ * the window opens, and its press sends; everything else goes at once.
+ */
+export const readFirst = (impact: Pick<AskImpact, 'frozen' | 'blocked' | 'priced'> | null): boolean => impact === null || impact.blocked || impact.priced || impact.frozen.length > 0
 
 /**
  * Session 2 PR 4 (N10; design 3) — "Ask the factory": the change of the order's lines first, then the new lines, each with its own answer.

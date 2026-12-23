@@ -131,6 +131,8 @@ export interface StyleDepthActions {
   onSaveText?: (draft: TextDraft, version: number | null) => Promise<boolean>
   onRemoveText?: (language: string, version: number) => Promise<boolean>
   onSoldUnderOurName?: (value: boolean, reason: string) => Promise<boolean>
+  /** The tick "For every customer": one press, and one press back. */
+  onEveryCustomer?: (on: boolean) => Promise<boolean>
   onSetType?: (typeId: string | null) => Promise<boolean>
   onMatrixShow?: (show: MatrixShow) => void
   onPickRange?: (rangeId: string) => void
@@ -295,6 +297,14 @@ export function soldHeld(model: Pick<StyleDepthModel, 'can' | 'archived' | 'onli
   if (!model.online) return 'hold.offline'
   if (model.busy) return 'hold.busy'
   return null
+}
+
+/** Why "For every customer" cannot be ticked now (null: it can); it may always be taken away. */
+export function everyCustomerHeld(model: Pick<StyleDepthModel, 'can' | 'online' | 'busy'>, view: PrivateLabelView): string | null {
+  if (!model.can.manage) return 'hold.noManage'
+  if (!view.everyCustomer.on && view.everyCustomer.stop) return `label.every.stop.${view.everyCustomer.stop}`
+  if (!model.online) return 'hold.offline'
+  return model.busy ? 'hold.busy' : null
 }
 
 // ---- completeness (B-W2b-231) -------------------------------------------------------------------------------------------

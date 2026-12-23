@@ -9,7 +9,7 @@ import { decisionProblem, PROBLEM_PARTS, refuseReasonProblem, withdrawProblem } 
 import { PORTAL_ADDRESSES_MANAGE, PORTAL_ADDRESSES_VIEW, PORTAL_CATALOGUE_VIEW, PORTAL_ORDER_DRAFTS_EDIT, PORTAL_ORDER_REQUESTS_MANAGE, PORTAL_ORDERING_PERMISSIONS } from './permissions'
 import { ownDesignPlan, reorderPlan, type ReorderFacts } from './reorder'
 import { PPE_CATEGORIES } from '../../product/styles/rules'
-import { PPE_WORDS } from './rules'
+import { PPE_WORDS, readThisPrice } from './rules'
 import { draftTotals, headerProblems, heldWords, lineProblems, lineShapeProblems, mayOffer, offeredSizes, rangeLabel, type LineFacts } from './rules'
 import { linesOfReady, portalOrderLinesImporter, refusedRowsCsv, uploadVerdicts, type CatalogueEntry } from './upload'
 import { DRAFT_FILE_CATEGORY, DRAFT_FILES_MAX, draftFilePartOf, draftFilesByPart, draftFileWords } from './draft-files' // B-CP-072
@@ -109,6 +109,12 @@ describe('a draft and its problems (SAL-074)', () => {
     ])
     expect(problems[1]!.words.en).toBe('Price now 410.00 (was 400.00).')
     expect(lineProblems(line, facts({ colourwayActive: false }), true).map((entry) => entry.code)).toEqual(['COLOUR_DISCONTINUED', 'PRICE_CHANGED'])
+    // The price they saw is there no more: said before they send, never kept in the total in silence.
+    const later = lineProblems(line, facts({ priceNow: null, offered: ['50', '62'] }), true)
+    expect(later.map((entry) => [entry.code, entry.words.en])).toEqual([['PRICE_CHANGED', 'The price comes later (it was 400.00).']])
+    expect(lineProblems({ ...line, unitPriceShown: null }, facts({ priceNow: null, offered: ['50', '62'] }), true)).toEqual([])
+    // Read before: the very price, shown or their own; another one was not.
+    expect([readThisPrice('410', { unitPriceShown: '410.000000', brandUnitPrice: null }), readThisPrice('410', { unitPriceShown: null, brandUnitPrice: '410' }), readThisPrice('410', { unitPriceShown: '400', brandUnitPrice: null }), readThisPrice('410', { unitPriceShown: null, brandUnitPrice: null })]).toEqual([true, true, false, false])
     // A person without prices never meets a price problem.
     expect(lineProblems({ ...line, unitPriceShown: null }, facts({ offered: ['50', '62'] }), false)).toEqual([])
     expect(lineProblems({ ...line, unitPriceShown: '410' }, facts({ offered: ['50', '62'] }), true)).toEqual([])

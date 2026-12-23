@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
-import { DECLARATION_SENDERS, PRIVATE_LABEL_SHOWN_TO } from './private-label'
+import { DECLARATION_SENDERS, EVERY_CUSTOMER_STOPS, PRIVATE_LABEL_SHOWN_TO } from './private-label'
 import { TEXT_LIMITS, TEXT_SOURCES } from './rules'
 
 /**
@@ -84,6 +84,10 @@ export const privateLabelBody = input({
 })
 export type PrivateLabelBody = z.output<typeof privateLabelBody>
 
+/** "For every customer": on or off, at the product's version. */
+export const everyCustomerBody = input({ version: version(), on: z.boolean() })
+export type EveryCustomerBody = z.output<typeof everyCustomerBody>
+
 const party = output({ id: id(), code: z.string(), name: z.string() })
 
 export const privateLabelView = output({
@@ -93,6 +97,11 @@ export const privateLabelView = output({
   soldUnderOurName: z.boolean(),
   /** Who sees it in the portal. */
   shownTo: z.enum(PRIVATE_LABEL_SHOWN_TO),
+  /**
+   * The tick "For every customer": each finds the product and may ask for it, also without a price list. `stop`: why it cannot be ticked;
+   * `portals`: the customers with a portal today, of those the person may read (all their number, the first names).
+   */
+  everyCustomer: output({ on: z.boolean(), stop: z.enum(EVERY_CUSTOMER_STOPS).nullable(), portals: output({ count: z.number().int(), names: z.array(z.string()) }) }),
   /** Who sends its declaration of conformity (Owner 11-09 question 3). */
   declarationSender: z.enum(DECLARATION_SENDERS),
   /**

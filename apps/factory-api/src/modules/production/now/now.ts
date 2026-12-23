@@ -63,8 +63,6 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
   return [...(over.length > 0 ? over : real)].sort((a, b) => b.days - a.days)[0] ?? null
 }
 
-/** A row's small picture; a design that is a PDF has none here (the basket's page draws it). */
-
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
