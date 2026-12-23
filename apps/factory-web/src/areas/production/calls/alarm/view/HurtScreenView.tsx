@@ -5,6 +5,7 @@ import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { HURT_WINDOW } from '../use-on-top'
 import { useStray } from '../use-stray'
 import '../hurt-screen.css'
 
@@ -57,7 +58,7 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
       size="full"
       // The page itself takes the cursor: its title is read, and no key stands on an answer.
       initialFocus="dialog"
-      className="fw-hurt-screen"
+      className={HURT_WINDOW}
       title={t('title')}
       onClose={actions.onClose}
       footer={

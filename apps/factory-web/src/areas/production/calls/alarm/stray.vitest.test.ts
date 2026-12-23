@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startSiren } from './siren'
+import { HURT_WINDOW, watchCovered } from './use-on-top'
 import { AIM_MS, backAtTheKeys, clickCounts, handsAt, keyDown, KEYS_PAUSE_MS, KEYS_WAIT_MS, ofTheBrowser, pointerDown, PRESS_LIMIT_MS, PRESS_PAUSE_MS, type Hands } from './stray'
 
 /** The page "Someone is hurt" opens over what a person is doing: none of it is an answer. */
@@ -124,6 +125,32 @@ it('the page takes the cursor itself and gives it to no answer', () => {
   const listens = readFileSync(new URL('./use-stray.ts', import.meta.url), 'utf8')
   expect(listens).toMatch(/visibilitychange/)
   expect(listens).toMatch(/if \(document\.visibilityState === 'visible'\) begin\(\)/)
+})
+
+describe('another window that opens after the page', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('never covers it: the page opens anew above it when it lies under it, and does nothing else', () => {
+    let changed: () => void = () => undefined
+    let covered = false
+    const observed: unknown[] = []
+    vi.stubGlobal('MutationObserver', class {
+      constructor(look: () => void) { changed = look }
+      observe = (_: unknown, what: unknown) => void observed.push(what)
+      disconnect = () => undefined
+    })
+    vi.stubGlobal('document', { body: {}, querySelector: (which: string) => (which === `.${HURT_WINDOW}` ? { closest: (what: string) => (covered && what === '[inert]' ? {} : null) } : null) })
+    const times: number[] = []
+    watchCovered(() => times.push(1))
+    expect(observed).toEqual([{ subtree: true, attributes: true, attributeFilter: ['inert'] }])
+    changed()
+    expect(times).toHaveLength(0)
+    covered = true
+    changed()
+    expect(times).toHaveLength(1)
+  })
+  it('is wired: the number of times it opened is the key of its view', () => {
+    expect(readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')).toMatch(/const opened = useOnTop\(shown\)[\s\S]*<HurtScreenView\s+key=\{opened\}/)
+  })
 })
 
 it('on a touch screen no answer stands at the foot of the page, where the keyboard of a person who types had its Enter', () => {

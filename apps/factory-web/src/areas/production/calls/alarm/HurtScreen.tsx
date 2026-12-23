@@ -10,6 +10,7 @@ import { useLiveBus } from '../../../../shell/live/use-live'
 import { comeToCall, listCalls, type Call } from '../api'
 import { elapsedOf, hurtAlarmOf, nextTurn, type Turn } from './model'
 import { startSiren } from './siren'
+import { useOnTop } from './use-on-top'
 import { HurtScreenView } from './view/HurtScreenView'
 
 /** Asked again on this beat while the page is open: a live hint can be missed, and then nobody would know. */
@@ -67,6 +68,7 @@ function Watch({ prefix }: { prefix: string }) {
     return () => window.clearTimeout(timer)
   }, [shown, lookAt, now])
   useEffect(() => (shown ? startSiren(setSilent) : undefined), [shown])
+  const opened = useOnTop(shown)
 
   if (!alarm) return null
   const { call } = alarm
@@ -88,6 +90,7 @@ function Watch({ prefix }: { prefix: string }) {
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
       <HurtScreenView
+        key={opened}
         model={{ key: `${call.id}:${alarm.nobodyThere ? 'there' : 'first'}`, place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, another: turn.current?.another ?? false, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
         actions={{
           onCome: () => void come(),
