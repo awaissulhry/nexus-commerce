@@ -226,10 +226,10 @@ describe('validity: EXPIRED after the last day, a reminder before it, a new vers
     const mail = await one(`SELECT o.status, o.to, o.subject, m."bodyText" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [reminded!.payload.outboundId])
     // Q2 = A (next round PR-12, D6): the reminder names the customer's own number, never the office's QT-….
     const { customerSeq } = await one(`SELECT "customerSeq" FROM "Quote" WHERE id = $1`, [ending.id])
-    expect(mail.subject).toBe(`Promemoria: il preventivo #${customerSeq} v1 scade presto`)
+    expect(mail.subject).toBe(`Promemoria: l'offerta #${customerSeq} v1 scade presto`)
     expect(`${mail.subject} ${mail.bodyText}`).not.toContain(ending.number)
     expect(mail.to).toEqual([ending.contact.email])
-    expect(mail.bodyText).toContain(`valido fino al ${addDays(today, 2).split('-').reverse().join('/')} compreso`)
+    expect(mail.bodyText).toContain(`valida fino al ${addDays(today, 2).split('-').reverse().join('/')} compreso`)
     expect(mail.bodyText).not.toMatch(/https?:|#token=|€/)
     // B-W2b-385 (NT1:05): a second accept link to the same address (the first keeps working); the mail that left carries it.
     expect(mail.status).toBe('SENT')

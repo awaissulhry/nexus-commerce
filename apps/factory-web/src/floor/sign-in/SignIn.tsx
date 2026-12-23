@@ -12,7 +12,7 @@ import { isBadgeCode, newPinProblem, ownPersonOf } from '../model'
 import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
-import { scanTurns, whenLeftAlone } from './first-pin'
+import { afterFirstPin, goesBackAlone, scanTurns, whenLeftAlone } from './first-pin'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -208,7 +208,8 @@ function SignInScreen() {
   // Left alone, the pad goes back to the badge.
   const leave = useRef<() => void>(() => undefined)
   leave.current = () => (busy ? undefined : void onAction({ type: 'back' }))
-  useEffect(() => (firstStep ? whenLeftAlone(window, () => leave.current()) : undefined), [firstStep])
+  const alone = goesBackAlone(step)
+  useEffect(() => (alone ? whenLeftAlone(window, () => leave.current()) : undefined), [alone, step.kind])
   const nextBadge = switching ? store.pendingSwitch : null
   useEffect(() => {
     if (nextBadge) void asksFirstPin(nextBadge)
@@ -325,8 +326,7 @@ function SignInScreen() {
     held.current.newPin = undefined
     if (answer.ok) {
       held.current.pin = pin
-      // The PIN is theirs now. When the sign-in itself is refused, the pad of every day says why and takes it again; the pad that chooses would ask on, silent.
-      setStep({ kind: 'pin', forName: step.kind === 'change' ? (step.first?.name ?? null) : null })
+      setStep(afterFirstPin(step.kind === 'change' ? (step.first?.name ?? null) : null))
       return send({ badgeCode, pin })
     }
     feedback('error')

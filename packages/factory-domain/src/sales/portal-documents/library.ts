@@ -71,7 +71,7 @@ export const GROUP_RULES: Readonly<Record<DocumentGroup, GroupRule>> = Object.fr
   DELIVERY: { needs: 'view', price: false, words: { it: 'Documenti di consegna', en: 'Delivery papers' } },
   CONFORMITY: { needs: 'conformity', price: false, words: { it: 'Conformità', en: 'Conformity' } },
   FINANCE: { needs: 'finance', price: true, words: { it: 'Fatture ed estratti conto', en: 'Invoices and statements' } },
-  ORDERS: { needs: 'view', price: true, words: { it: "Conferme d'ordine e preventivi", en: 'Order confirmations and quotes' } },
+  ORDERS: { needs: 'view', price: true, words: { it: "Conferme d'ordine e offerte", en: 'Order confirmations and quotes' } },
   OTHER: { needs: 'view', price: false, words: { it: 'Altri documenti', en: 'Other documents' } },
 })
 
@@ -101,7 +101,7 @@ export const KIND_RULES: Readonly<Record<PortalDocumentKind, KindRule>> = Object
   STATEMENT: { group: 'FINANCE', words: { it: 'Estratto conto', en: 'Statement of account' } },
   FISCAL_DOCUMENT: { group: 'FINANCE', words: { it: 'Documento fiscale', en: 'Fiscal document' } },
   ORDER_CONFIRMATION: { group: 'ORDERS', words: { it: "Conferma d'ordine", en: 'Order confirmation' } },
-  QUOTE: { group: 'ORDERS', words: { it: 'Preventivo', en: 'Quote' } },
+  QUOTE: { group: 'ORDERS', words: { it: 'Offerta', en: 'Quote' } },
   // fix-pr-4: priced like an order confirmation (group ORDERS: the price grain).
   PROFORMA: { group: 'ORDERS', words: { it: 'Fattura proforma', en: 'Proforma invoice' } },
   COMMERCIAL_INVOICE: { group: 'ORDERS', words: { it: 'Fattura commerciale', en: 'Commercial invoice' } },

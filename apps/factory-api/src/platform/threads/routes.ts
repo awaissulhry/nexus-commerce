@@ -13,8 +13,11 @@ import { markThreadRead, markThreadUnread, unreadCounts } from './reads'
 import { setOwnerContract } from './contract'
 import { setThreadOwner } from './owner'
 // B-TH-044: a reply the record's party reads in its portal (no mail).
-import { postReplyContract, waitingActContract, waitingReplyContract } from './contract'
-import { postPortalReply } from './replies'
+import { discardUploadContract, filesLookContract, postReplyContract, waitingActContract, waitingReplyContract } from './contract'
+import { processFiles } from '../files/service'
+import { uniqueIds } from '@nexus/factory-domain/threads/rules'
+import { lookAtFiles, postPortalReply } from './replies'
+import { discardUpload } from './chat/unused-upload'
 // B-TH-047: conversations waiting on us across records.
 import { waitingContract } from './contract'
 import { listWaiting } from './waiting-list'
@@ -132,6 +135,8 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.post('/threads/:recordType/:recordId/replies', { schema: postReplyContract }, async (request, reply) => reply.code(201).send(await postPortalReply(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
   // ---- end B-TH-044
   // The ten seconds before the customer reads it: written, taken back, sent when its time is over (the worker does it too).
+  app.post('/threads/uploads/:fileId/discard', { schema: discardUploadContract }, async (request) => discardUpload(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)))
+  app.get('/threads/:recordType/:recordId/replies/files', { schema: filesLookContract }, async (request) => lookAtFiles(request, { type: request.params.recordType, id: request.params.recordId }, uniqueIds(request.query.ids.split(',')).slice(0, 20)))
   app.post('/threads/:recordType/:recordId/replies/waiting', { schema: waitingReplyContract }, async (request, reply) => reply.code(201).send(await writeToCustomer(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
   app.post('/threads/waiting/:waitId/undo', { schema: waitingActContract }, async (request) => undoWaiting(request, request.params.waitId, idempotencyKeyFrom(request)))
   app.post('/threads/waiting/:waitId/send', { schema: waitingActContract }, async (request) => sendWaiting(request, request.params.waitId))

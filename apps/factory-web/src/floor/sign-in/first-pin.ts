@@ -15,6 +15,14 @@ export function scanTurns() {
   }
 }
 
+/**
+ * Where somebody stands once their first PIN is stored: the pad of every day. It says why when the sign-in itself is refused, and takes the PIN again;
+ * the pad that chooses would ask on, silent.
+ */
+export const afterFirstPin = (name: string | null) => ({ kind: 'pin', forName: name, afterFirst: true }) as const
+/** The pads that go back to the badge by themselves: they stand for ONE person's badge on a tablet everybody uses. */
+export const goesBackAlone = (step: { readonly kind: string; readonly first?: unknown; readonly afterFirst?: true }): boolean => (step.kind === 'change' && step.first !== undefined) || step.afterFirst === true
+
 const TOUCHES = ['pointerdown', 'keydown'] as const
 /** Calls `away` once when nobody touched the screen for `idleMs`; the answer ends the watch. */
 export function whenLeftAlone(screen: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, away: () => void, idleMs: number = FIRST_PIN_IDLE_MS): () => void {

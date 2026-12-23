@@ -79,6 +79,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const strips = cards.where.strips
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm') ?? null
   const designWaits = order.design === 'WAITING_YOU' // owb-po-lm3: the read asked of the S1 lead (absent today: nothing drawn)
+  const designWords = designWordsOf(order, words)
   const { you, factory } = waitRowsOf(model, cards.where.strips, words) // owr-s2-6 (walk 7): the same rows in "Asks & changes"
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
   const waits = waitsOf(model.page) // N14: the header's own list
@@ -167,7 +168,13 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
             ) : undefined
           }
         >
-          <strong>{t('look.notice.design')}</strong> {t('look.notice.designLine')}
+          {designWords ? (
+            <strong>{designWords}.</strong>
+          ) : (
+            <>
+              <strong>{t('look.notice.design')}</strong> {t('look.notice.designLine')}
+            </>
+          )}
         </AnswerLine>
       ) : null}
       {/* owr-s2-19 step 2: the stage opens the line's design file big (the ONE file viewer) where the page wires it. */}
@@ -307,6 +314,13 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
 /** owr-s2-31: the approvals of an order a plan approval of the production read never is (a revised order, a proof, a new date, a counter-offer, a price). */
 const ORDER_APPROVAL_TASKS: ReadonlySet<string> = new Set(['REVISED_ORDER', 'ARTWORK', 'PROOF', 'REPROMISE', 'COUNTER_OFFER', 'ORDER_PRICE'])
 
+/** Whose yes a design waits for, for who may not give it: "The design waits for the yes of Bianca or Bruna"; null: the reader's own. */
+export function designWordsOf(order: Pick<OrderRecord['order'], 'designWaitsFor'>, { t, locale }: Pick<OrderWords, 't' | 'locale'>): string | null {
+  const names = order.designWaitsFor
+  if (!names) return null
+  return names.length === 0 ? t('look.asks.designNobody') : t('look.asks.designOf', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(names.slice(0, 3)) })
+}
+
 export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words
   const record = model.record ?? null
@@ -319,7 +333,7 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   const money = record?.seesPrices && model.money?.state === 'ready' ? model.money.read : null // owr-s1-p3
   const you: WaitRow[] = []
   // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:519): the row's door opens the design window (the read names its approval), else Waiting as before.
-  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: order.designApproval ? { kind: 'design' } : model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
+  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: designWordsOf(order, words) ?? t('look.asks.design'), door: order.designApproval ? { kind: 'design' } : model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm' && strip.door?.kind === 'reconfirm')
   if (reconfirm) you.push({ id: 'reconfirm', mark: 'reconfirm', text: t('look.asks.accept'), door: reconfirm.door })
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520-521 `ptext`): "Send us the shipping label" (a shipment at our warehouse waits for it) and

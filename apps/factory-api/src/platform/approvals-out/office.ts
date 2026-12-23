@@ -24,13 +24,13 @@ import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
 import { checkRecipientRule, suppressedAmong } from '../email-out/outbound'
+import { passKnownContent } from '../files/known-content'
 import { takeQuestionFilesBack } from '../files/question-files'
 import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../files/files'
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
-import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
-import { passChecks } from '../overrides/overrides'
+import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
@@ -46,7 +46,7 @@ import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
-import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
+import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
 /**
  * The office's side of approval requests (B-W2b-184; COL-064; design links.approve conn "Office: sales.orders › Changes,
@@ -81,9 +81,6 @@ function officeOf(request: FastifyRequest): { context: OfficeContext; actor: Act
 }
 
 const scopeOf = (record: { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }) => ({ companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), ...(record.partyId ? { partyId: record.partyId } : {}) })
-
-/** A request nobody has, and one beyond the reader's customers: the same words. */
-const REQUEST_GONE = 'Approval request not found.'
 
 function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask', gone = 'Record not found.'): void {
   const platform = mode === 'ask' ? PARTNERS_APPROVALS_ASK : PARTNERS_APPROVALS_VIEW
@@ -537,7 +534,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
 
   const facts = await request.withClient(async (client) => {
     const allowed = await adapter.fileRecords(client, body.recordId)
-    const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, supersededAt: true, priced: true /* B-CP-023 */, category: true /* owb-b8 */ } })
+    const files = await client.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, supersededAt: true, sha256: true, priced: true /* B-CP-023 */, category: true /* owb-b8 */ } })
     const contact = body.contactId ? await client.partyContact.findFirst({ where: { id: body.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } }) : null
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true } })
@@ -575,8 +572,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   // gh-s1-walk2-order (E16, S5's walk 2): the customer read "#16" on its approval page and receipt but the office's "SO-2026-0001" in
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
-  // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
-  const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
+  // record's label and the question's numbers through partnerMailWords / own); the request keeps the question as the office typed it.
+  const theirs = partnerMailWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
   const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
@@ -595,7 +592,8 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // owr-ov-a7 (BLOCKS A47, the override kit): one of the same kind waits — passed with the reason (ONE passChecks), it is
       // withdrawn in this same step (its link revoked, its task cancelled, approval_request.withdrawn), then the new one is asked.
       const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
-      await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
+      // The same picture may lie on another customer's record: a copy names its source, a second upload does not (../files/known-content.ts).
+      await passKnownContent(tools, facts.files, partyId, body.override, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [])
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
       // The customer said no to a design, and now its next one is asked: what they did not want is the office's again (it may never have been theirs). Their
       // no stays. Only a design takes the place of the one before; a colour or a sample can be about something else of the same order.

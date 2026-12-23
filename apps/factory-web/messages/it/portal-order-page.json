@@ -185,6 +185,7 @@
     },
     "notify": "Abbiamo pagato: ditelo alla fabbrica",
     "invoices": "Fatture e note di credito",
+    "invoiceOrders": "per {count} ordini",
     "noInvoices": "Ancora nessuna fattura. La fattura arriva quando l'ordine parte.",
     "invoice": {
       "INVOICE": "Fattura",

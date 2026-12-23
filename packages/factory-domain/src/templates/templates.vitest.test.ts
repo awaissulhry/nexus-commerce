@@ -16,7 +16,8 @@ import { companyValues, emailTemplateProblems, fillMail, MAIL_EVENT_DEFINITIONS,
 import { TEMPLATES_ADDS, TEMPLATES_PERMISSIONS } from './permissions'
 // th-backend-g: the numbers a customer reads, a template's words as a mail, the record a notice names.
 import { NUMBER_PLACEHOLDERS, numberFor, REPLY_AUDIENCES } from './replies'
-import { composeWordsMail, wordsHtml } from './compose'
+import { composeWordsMail } from './compose'
+import { mailPage, mailText } from '../email/page'
 import { yoursOf } from '../portal/notifications/messages'
 import { fillPlaceholders, missingValues, placeholderProblems, placeholdersIn, placeholderSyntaxOk } from './placeholders'
 import { databaseTemplateRefusal } from './refusals'
@@ -249,8 +250,8 @@ describe('th-backend-g: the record numbers a customer reads, a template’s word
     const mail = composeWordsMail({ subject: 'We received\nyour request 7', body: 'Dear Ann <b>,\nthank you.\n\n\n{{x}} & more' }, { text: ['', 'Footer'], html: '<p>Footer</p>' })
     expect(mail.subject).toBe('We received your request 7')
     expect(mail.text).toBe('Dear Ann <b>,\nthank you.\n\n\n{{x}} & more\n\nFooter')
-    expect(mail.html).toBe('<p>Dear Ann &lt;b&gt;,<br>thank you.</p><p>{{x}} &amp; more</p><p>Footer</p>')
-    expect(wordsHtml('')).toBe('')
+    expect(mail.html).toBe(mailPage(`${mailText('Dear Ann <b>,\nthank you.')}${mailText('{{x}} & more')}<p>Footer</p>`))
+    expect(mail.html).toContain('Dear Ann &lt;b&gt;,<br>thank you.')
     expect(composeWordsMail({ subject: 'x'.repeat(300), body: 'b' }, { text: [], html: '' }).subject).toHaveLength(200)
   })
 

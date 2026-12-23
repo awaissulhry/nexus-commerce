@@ -1,3 +1,4 @@
+import { overrideField } from '@nexus/factory-domain/core/contracts'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
@@ -138,7 +139,7 @@ export const officeAsksOfRecordContract = defineContract({
  */
 export const officeAnswerAskContract = defineContract({
   params: input({ askId: id() }),
-  body: input({ fileId: id(), version: z.number().int().min(1) }),
+  body: input({ fileId: id(), version: z.number().int().min(1), /** A person's yes to a file the factory has already (409 override/SAME_FILE_KNOWN without it). */ override: overrideField().optional() }),
   response: { 200: output({ ask: officeFileAskView }) },
 })
 

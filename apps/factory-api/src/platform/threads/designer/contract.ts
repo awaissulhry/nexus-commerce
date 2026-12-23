@@ -115,7 +115,7 @@ export const showContract = defineContract({
 /** POST /designer-passes/:passId/send — the office's message, in its own name (`body`: its own words instead of the designer's). */
 export const sendPassContract = defineContract({
   params: passParams,
-  body: input({ version, body: z.string().max(MAX_BODY_LENGTH).optional(), namesNoOtherCustomer: z.boolean().optional(), pricesInWordsOk: notMoney(z.boolean().optional()) }),
+  body: input({ version, body: z.string().max(MAX_BODY_LENGTH).optional(), namesNoOtherCustomer: z.boolean().optional(), sameFileOk: z.boolean().optional(), pricesInWordsOk: notMoney(z.boolean().optional()) }),
   response: onePass,
 })
 export const declinePassContract = defineContract({ params: passParams, body: input({ version, words: z.string().max(1000).optional() }), response: onePass })

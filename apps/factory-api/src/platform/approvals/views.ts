@@ -222,7 +222,7 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
   const fields = fieldsOfKind(task.kind)
   const preview = parsePreview(task.preview)
   const askers = await askersOfTask(db, task)
-  const deciders = task.status === 'PENDING' ? await decidersOf(db, view.context.tenantId, task, task, askers, view.now) : []
+  const deciders = task.status === 'PENDING' ? await decidersOf(db, view.context.tenantId, task, task, askers, view.now, task) : []
   const label = (field: string) => labelOf(fields, field)?.en ?? field
   const historyPeople = await peopleNames(db, history.map((entry) => entry.byId))
   const historyWorkers = new Map((await db.worker.findMany({ where: { id: { in: [...new Set(history.map((entry) => entry.byWorkerId).filter((id): id is string => id !== null))] } }, select: { id: true, displayName: true } })).map((worker) => [worker.id, worker.displayName]))

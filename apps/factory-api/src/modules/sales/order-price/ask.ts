@@ -11,7 +11,7 @@ import type { OfficeContext } from '../../../core/context'
 import { orderEndedWords, sameWords, words, type RecordAdapter, type RequestRef } from '../../../platform/approvals-out/adapter'
 import { withdrawOpenInCancel, writeAskInCommand } from '../../../platform/approvals-out/office'
 import { checkRecipientRule, suppressedAmong } from '../../../platform/email-out/outbound'
-import { partnerRecordWords, partnerRefsOf, RECORD_WORDS } from '../../../platform/portal/tasks/partner-label'
+import { partnerMailWords, partnerRefsOf, RECORD_WORDS } from '../../../platform/portal/tasks/partner-label'
 import { partyReaders } from '../../../platform/portal/tasks/people'
 import type { RevisedAsk } from '../orders/ask-revised'
 import { askedLinesOf, priceFactsOf, priceRecordOf, type PriceFacts, type PriceRecord, type Reader } from './facts'
@@ -70,7 +70,7 @@ export async function askPriceInCommand(tools: CommandTools, context: OfficeCont
     locale: ask.locale,
     actorId: context.actorId,
     sender: ask.sender,
-    mailFacts: { companyName: ask.companyName, kind: 'ORDER_PRICE', label: partnerRecordWords(refs, { type, id: record.id }, label)[ask.locale], question, dueAt },
+    mailFacts: { companyName: ask.companyName, kind: 'ORDER_PRICE', label: partnerMailWords(refs, { type, id: record.id }, label)[ask.locale], question, dueAt },
     copies: [],
     sentOutside,
     quiet: true,

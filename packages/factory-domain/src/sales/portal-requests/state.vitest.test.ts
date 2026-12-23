@@ -94,7 +94,7 @@ describe("each customer's own numbers (B-TH-105)", () => {
   it('says "Your request 7" in both languages, nothing without a number', () => {
     expect(customerNumberOf('REQUEST', 7)).toEqual({ seq: 7, words: { en: 'Your request 7', it: 'La vostra richiesta 7' } })
     expect(customerNumberOf('ORDER', 12)?.words.en).toBe('Your order 12')
-    expect(customerNumberOf('QUOTE', 3)?.words.it).toBe('Il vostro preventivo 3')
+    expect(customerNumberOf('QUOTE', 3)?.words.it).toBe('La vostra offerta 3')
     expect(customerNumberOf('REQUEST', null)).toBeNull()
     expect(customerNumberOf('REQUEST', 0)).toBeNull()
   })

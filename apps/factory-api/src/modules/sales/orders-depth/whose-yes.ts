@@ -61,7 +61,7 @@ export async function whoseYesOf(db: Reader, reader: YesReader, waits: ReadonlyM
       continue
     }
     const role = task.approverRoleId ? await db.role.findUnique({ where: { id: task.approverRoleId }, select: { key: true, name: true } }) : null
-    const people = await decidersOf(db, reader.tenantId, task, task, askers, now)
+    const people = await decidersOf(db, reader.tenantId, task, task, askers, now, task)
     out.set(orderId, { what, asked: true, changed: null, role, people: people.slice(0, NAMES_MAX).map((person) => person.name) })
   }
   return out

@@ -98,7 +98,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(partnerSentence({ messageKey: 'portal.request.declined', ...request }, 'en', 'Factory Spa')).toBe('Your request 7 was declined')
     // A request notice made before (yourSeq only) still reads as a request; a supplier's record keeps its label.
     expect(partnerSentence({ messageKey: 'portal.request.received', recordLabel: '#7', params: { yourSeq: 7 } }, 'en', 'Factory Spa')).toBe('We received your request 7')
-    expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: '#3', params: { yourKind: 'QUOTE', yourSeq: 3 } }, 'it', 'Factory Spa')).toBe('Nuovo messaggio da Factory Spa per il vostro preventivo 3')
+    expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: '#3', params: { yourKind: 'QUOTE', yourSeq: 3 } }, 'it', 'Factory Spa')).toBe('Nuovo messaggio da Factory Spa per la vostra offerta 3')
     expect(partnerSentence({ messageKey: 'portal.message.posted', recordLabel: 'PO-2026-0007', params: {} }, 'en', 'Factory Spa')).toBe('New message from Factory Spa on PO-2026-0007')
     for (const messageKey of ['portal.order.confirmed', 'portal.request.received', 'portal.order.change_accepted'] as const) {
       for (const locale of ['it', 'en'] as const) expect(partnerSentence({ messageKey, ...order }, locale, 'Factory Spa')).not.toMatch(/SO-|INQ-|QT-/)
@@ -139,7 +139,7 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     const quoted = { ...plain, quote: 'Your jackets <AX-100> ship on Monday.' }
     const one = composeNotificationMail({ recipientName: 'Anna', item: quoted, links, footer, locale: 'en' })
     expect(one.text).toContain('“Your jackets <AX-100> ship on Monday.”')
-    expect(one.html).toContain('<blockquote>Your jackets &lt;AX-100&gt; ship on Monday.</blockquote>')
+    expect(one.html).toContain('“Your jackets &lt;AX-100&gt; ship on Monday.”')
     expect(one.subject).toBe(plain.sentence)
     const digest = composeDigestMail({ recipientName: 'Anna', company: 'Factory Spa', weekly: false, items: [quoted, plain], more: 0, links, footer, locale: 'en' })
     expect(digest.text).toContain('• New message from Factory Spa on Q-1\n  “Your jackets <AX-100> ship on Monday.”\n  https://web.example/')

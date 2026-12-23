@@ -1,8 +1,8 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { webPushHttpAdapter, type WebPushAdapter } from '../../../adapters/web-push/http'
 import { command, type CommandCaller } from '../../../core/command'
-import { systemContext } from '../../outbox/system'
 import { gatewayAccount, GatewayCallFailed, GatewayRefusal, type Gateway } from '../../gateway/gateway'
+import { tenantSystem, widenOnce } from '../../gateway/wide-account'
 import type { PushRoad, PushTransport } from './service'
 import type { PushRequest } from './web-push'
 
@@ -43,38 +43,20 @@ export const PUSH_ROADS: Readonly<Record<PushRoad, Road>> = Object.freeze({
 /** The account a person hurt rings through: it is never paused (admin/connections). */
 export const isAlarmAccount = (account: { readonly provider: string; readonly code: string }): boolean => account.provider === 'WEB_PUSH' && account.code === PUSH_ROADS.ALARM.code
 
-/** The caller of a push: the tenant's system (a floor session never calls an outside service; the push is the factory's act). */
-function tenantSystem(caller: CommandCaller): CommandCaller {
-  const context = caller.factoryContext
-  if (!context || !('tenantId' in context) || !context.tenantId) throw new Error('A push needs its tenant.')
-  const view = Object.create(caller) as CommandCaller & { factoryContext: CommandCaller['factoryContext'] }
-  view.factoryContext = systemContext(context.tenantId, context.requestId)
-  return view
-}
-
 const find = (caller: CommandCaller, road: PushRoad): Promise<{ readonly id: string; readonly narrow: boolean } | null> =>
   caller.withClient(async (db) => {
     const row = await db.integrationAccount.findFirst({ where: { provider: 'WEB_PUSH', code: PUSH_ROADS[road].code }, select: { id: true, rateLimitPerMinute: true, rateLimitBurst: true, circuitFailureThreshold: true } })
     return row ? { id: row.id, narrow: row.rateLimitPerMinute < PUSH_LIMITS.rateLimitPerMinute || row.rateLimitBurst < PUSH_LIMITS.rateLimitBurst || row.circuitFailureThreshold < PUSH_ROADS[road].circuitFailureThreshold } : null
   })
 
-/** An account made before, with smaller numbers, gets these: once, by whichever push comes first. It never stands in the way of the push itself. */
-const widened = new Set<string>()
-async function widen(caller: CommandCaller, id: string, road: PushRoad): Promise<void> {
-  if (widened.has(id)) return
-  widened.add(id)
-  try {
-    await command(caller, { name: 'notifications.widenPush', input: { id } }, async (tools) => {
-      const { label, circuitFailureThreshold, circuitCooldownSeconds } = PUSH_ROADS[road]
-      const data = { ...PUSH_LIMITS, label, circuitFailureThreshold, circuitCooldownSeconds }
-      const { count } = await tools.tx.integrationAccount.updateMany({ where: { id, OR: [{ rateLimitPerMinute: { lt: PUSH_LIMITS.rateLimitPerMinute } }, { rateLimitBurst: { lt: PUSH_LIMITS.rateLimitBurst } }, { circuitFailureThreshold: { lt: circuitFailureThreshold } }] }, data: { ...data, updatedAt: tools.now } })
-      if (count > 0) tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: data })
-      return { id }
-    })
-  } catch {
-    // The next push tries again.
-    widened.delete(id)
-  }
+/** An account made before, with smaller numbers, gets these: once, by whichever push comes first. */
+function widen(caller: CommandCaller, id: string, road: PushRoad): Promise<void> {
+  const { label, circuitFailureThreshold, circuitCooldownSeconds } = PUSH_ROADS[road]
+  return widenOnce(caller, id, {
+    action: 'notifications.widenPush',
+    narrow: { OR: [{ rateLimitPerMinute: { lt: PUSH_LIMITS.rateLimitPerMinute } }, { rateLimitBurst: { lt: PUSH_LIMITS.rateLimitBurst } }, { circuitFailureThreshold: { lt: circuitFailureThreshold } }] },
+    data: { ...PUSH_LIMITS, label, circuitFailureThreshold, circuitCooldownSeconds },
+  })
 }
 
 /** The tenant's account of this road; the first push on it makes it. */

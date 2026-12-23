@@ -81,7 +81,7 @@ export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, 
         </Group>
       ))}
       {waiting.length > 0 ? (
-        <Fold open={open.notReady} title={t('ready.late')} count={waiting.length} note={t('ready.soonNote')}>
+        <Fold open={open.notReady} title={t('ready.late')} count={waiting.length} note={mayPick ? t('ready.soonNote') : undefined}>
           {waiting.map(tick)}
         </Fold>
       ) : null}

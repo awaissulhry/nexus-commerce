@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CHAT_SWITCHES, CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, mayOwnFileGo, OWN_FILE_FOR_MS, contentIsHeld, type TwinFile } from './waiting'
+import { CHAT_SWITCHES, CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, mayOwnFileGo, OWN_FILE_FOR_MS, anothersContent, contentWord, type TwinFile } from './waiting'
 
 /** Ten seconds before a message goes to the other side: when it goes, until when it is taken back, and what a refusal is called. */
 describe('a message in its ten seconds', () => {
@@ -59,22 +59,37 @@ describe('the writer’s own new file', () => {
     ]
     for (const over of never) expect(mayOwnFileGo({ ...file, ...over }, 'me', now), JSON.stringify(over)).toBe(false)
   })
-  it('the same content lies in the factory: another customer’s, a colleague’s, a note’s, a priced paper or measures hold it back', () => {
-    const twin: TwinFile = { ...file, createdById: 'someone else', measures: false, walled: false, withThisCustomer: false }
-    const held = (...twins: Partial<TwinFile>[]) => contentIsHeld(twins.map((over) => ({ ...twin, ...over })), 'me')
-    expect(held()).toBe(false)
-    // The same photo put into the box twice, or sent to this customer before.
-    expect(held({ createdById: 'me' })).toBe(false)
-    expect(held({ createdById: 'me', onAMessage: true, withThisCustomer: true })).toBe(false)
-    // The customer has it from a question; the office's own first one does not matter then.
-    expect(held({}, { withThisCustomer: true, sourceFileId: 'the first one' })).toBe(false)
-    // A colleague's file; a paper that went into an internal note, also the writer's own.
-    expect(held({})).toBe(true)
-    expect(held({ onAMessage: true })).toBe(true)
-    expect(held({ createdById: 'me', onAMessage: true })).toBe(true)
-    // Another customer's chat or record: always, also our own people's photo, also when this customer has the same.
-    for (const over of [{ createdById: 'me' }, { onAMessage: true }, { category: 'ARTWORK' }, {}]) expect(held({ ...over, walled: true }, { withThisCustomer: true }), JSON.stringify(over)).toBe(true)
-    // Prices and a body's measures: also when somebody at the customer may open the paper itself, the chat is read by everybody there.
-    for (const over of [{ priced: true }, { measures: true }]) expect(held({ createdById: 'me', withThisCustomer: true, ...over }), JSON.stringify(over)).toBe(true)
+  describe('the same content lies in the factory already', () => {
+    const twin: TwinFile = { ...file, createdById: 'someone else', measures: false, walled: false, withThisCustomer: false, byOffice: true, forAMessage: false, ordersPicture: false, copyOfOurs: false, slipped: false }
+    const word = (...twins: Partial<TwinFile>[]) => contentWord(twins.map((over) => ({ ...twin, ...over })), 'me')
+    const onANote = { onAMessage: true, forAMessage: true }
+
+    it('goes without a word: nothing alike, the same photo put into the box twice, one this customer has already', () => {
+      expect(word()).toBe('GOES')
+      expect(word({ createdById: 'me' })).toBe('GOES')
+      expect(word({ createdById: 'me', ...onANote, withThisCustomer: true })).toBe('GOES')
+      expect(word({}, { withThisCustomer: true, sourceFileId: 'the first one' })).toBe('GOES')
+      // Dropped into another customer's box by mistake and taken out again: it was on no message.
+      expect(word({ createdById: 'me', walled: true, slipped: true })).toBe('GOES')
+      // Said once, it went: this customer has it now, whatever else is alike.
+      expect(word({ ...onANote, walled: true }, { ...onANote, withThisCustomer: true })).toBe('GOES')
+    })
+    it('is asked about: a colleague’s file, one on an internal note, our own people’s photo in another customer’s chat', () => {
+      for (const over of [{}, onANote, { createdById: 'me', ...onANote }, { ...onANote, walled: true }, { createdById: 'me', ...onANote, walled: true }, { createdById: 'me', walled: true }, { walled: true, copyOfOurs: true, sourceFileId: 'our colour card' }]) expect(word(over), JSON.stringify(over)).toBe('ASK')
+    })
+    it('stays: prices, a body’s measures, a filed paper, and whatever is another customer’s own', () => {
+      for (const over of [{ priced: true }, { measures: true }]) expect(word({ createdById: 'me', withThisCustomer: true, ...over }), JSON.stringify(over)).toBe('STAYS')
+      for (const over of [{ category: 'PROOF' }, { documentTypeCode: 'SEED' }]) expect(word(over), JSON.stringify(over)).toBe('STAYS')
+      // From them, or on their record as their design, picture, paper or file — also when somebody put it into a note first, or when this customer has it.
+      for (const over of [{ byOffice: false, onAMessage: true }, { category: 'ARTWORK' }, { ...onANote, ordersPicture: true }, { sourceFileId: 'the first one' }, {}]) {
+        expect(word({ ...over, walled: true }, onANote), JSON.stringify(over)).toBe('STAYS')
+        expect(word({ ...over, walled: true }, { withThisCustomer: true }), JSON.stringify(over)).toBe('STAYS')
+        expect(anothersContent([{ ...twin, ...over, walled: true }], 'me'), JSON.stringify(over)).toBe('STAYS')
+      }
+    })
+    it('at the other doors only another customer’s content counts: a colleague’s design or paper is everyday work there', () => {
+      expect(anothersContent([twin, { ...twin, category: 'ARTWORK' }, { ...twin, priced: true }], 'me')).toBe('GOES')
+      expect(anothersContent([{ ...twin, ...onANote, walled: true }], 'me')).toBe('ASK')
+    })
   })
 })
