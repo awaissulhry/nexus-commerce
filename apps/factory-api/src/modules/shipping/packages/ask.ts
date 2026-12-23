@@ -6,7 +6,7 @@ import { heldPieces, PACKAGE_LIMITS, pieceKey, type PackageAddressFrom, type Pac
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
-import { customerPieces, warehouseBoxes } from './pieces'
+import { customerPieces, freeInBox, warehouseBoxes, wholeIsFree } from './pieces'
 import { transportFor } from './rule'
 import { dateOf, lineFacts, refused, type Locale, type PackageRow, type Reader } from './store'
 
@@ -19,6 +19,8 @@ export interface AskBody {
   readonly lines: readonly { readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
   /** Whole shipments that lie in our warehouse. */
   readonly boxes: readonly string[]
+  /** Some pieces of such a shipment: they go on their own, the rest stays there. */
+  readonly boxPieces?: readonly { readonly shipmentId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[] | undefined
   readonly to: AddressInput & { readonly from: PackageAddressFrom }
   readonly courier: { readonly kind: PackageCourier; readonly name: string | null }
   readonly whenNotReady: WhenNotReady
@@ -29,7 +31,7 @@ export interface AskBody {
 }
 
 export interface AskPlan {
-  readonly lines: readonly { readonly place: 'FACTORY' | 'OUR_WAREHOUSE'; readonly warehouseShipmentId: string | null; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
+  readonly lines: readonly { readonly place: 'FACTORY' | 'OUR_WAREHOUSE'; readonly warehouseShipmentId: string | null; readonly boxPieces: boolean; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
   readonly header: {
     readonly toFrom: PackageAddressFrom
     readonly toName: string
@@ -71,7 +73,12 @@ export async function planAsk(
     asked.set(key, { salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: (asked.get(key)?.quantity ?? 0) + line.quantity, index: asked.get(key)?.index ?? index })
   })
   const boxIds = [...new Set(body.boxes)]
-  if (asked.size === 0 && boxIds.length === 0) problems.push({ path: 'body/lines', message: locale === 'it' ? 'Scegliete almeno un capo.' : 'Pick one piece at least.' })
+  const some = new Map<string, { shipmentId: string; salesOrderLineId: string; size: string; quantity: number; index: number }>()
+  for (const [index, piece] of (body.boxPieces ?? []).entries()) {
+    const key = `${piece.shipmentId}|${pieceKey(piece)}`
+    some.set(key, { ...piece, quantity: (some.get(key)?.quantity ?? 0) + piece.quantity, index: some.get(key)?.index ?? index })
+  }
+  if (asked.size === 0 && boxIds.length === 0 && some.size === 0) problems.push({ path: 'body/lines', message: locale === 'it' ? 'Scegliete almeno un capo.' : 'Pick one piece at least.' })
   if (body.courier.kind === 'COURIER') {
     const name = blank(body.courier.name)
     if (name === null) problems.push({ path: 'body/courier/name', message: locale === 'it' ? 'Quale corriere?' : 'Which courier?' })
@@ -86,18 +93,28 @@ export async function planAsk(
     if (!row) problems.push({ path: `body/lines/${line.index}`, message: notAPiece })
     else if (line.quantity > row.ready + row.soon + (mine.get(key)?.quantity ?? 0)) short = true
   }
-  const inWarehouse = boxIds.length > 0 ? new Map((await warehouseBoxes(db, place, pieces.packages, boxIds)).map((box) => [box.shipmentId, box])) : new Map<string, never>()
+  const named = [...new Set([...boxIds, ...[...some.values()].map((piece) => piece.shipmentId)])]
+  const inWarehouse = named.length > 0 ? new Map((await warehouseBoxes(db, place, pieces.packages, named)).map((box) => [box.shipmentId, box])) : new Map<string, never>()
+  const own = options.own?.id ?? null
   for (const [index, boxId] of boxIds.entries()) {
     const box = inWarehouse.get(boxId)
     if (!box) problems.push({ path: `body/boxes/${index}`, message: notAPiece })
-    else if (box.inPackage && box.inPackage.packageId !== options.own?.id) short = true
+    else if (!wholeIsFree(box, own)) short = true
+  }
+  for (const piece of some.values()) {
+    const box = inWarehouse.get(piece.shipmentId)
+    const line = box?.lines.find((entry) => pieceKey(entry) === pieceKey(piece))
+    // The same box whole and in pieces is no answer to "what goes".
+    if (!box || !line || boxIds.includes(piece.shipmentId)) problems.push({ path: `body/boxPieces/${piece.index}`, message: notAPiece })
+    else if (piece.quantity > freeInBox(box, line, own)) short = true
   }
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : locale === 'it' ? 'Il pacco non può partire così.' : 'The package can not go like this.', problems)
   if (short) refused('NOT_ENOUGH', locale)
 
   const lines: AskPlan['lines'] = [
-    ...[...asked.values()].map((line) => ({ place: 'FACTORY' as const, warehouseShipmentId: null, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity })),
-    ...boxIds.flatMap((boxId) => inWarehouse.get(boxId)!.lines.map((line) => ({ place: 'OUR_WAREHOUSE' as const, warehouseShipmentId: boxId, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity }))),
+    ...[...asked.values()].map((line) => ({ place: 'FACTORY' as const, warehouseShipmentId: null, boxPieces: false, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity })),
+    ...boxIds.flatMap((boxId) => inWarehouse.get(boxId)!.lines.map((line) => ({ place: 'OUR_WAREHOUSE' as const, warehouseShipmentId: boxId, boxPieces: false, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity }))),
+    ...[...some.values()].map((piece) => ({ place: 'OUR_WAREHOUSE' as const, warehouseShipmentId: piece.shipmentId, boxPieces: true, salesOrderLineId: piece.salesOrderLineId, size: piece.size, quantity: piece.quantity })),
   ]
   if (lines.length > PACKAGE_LIMITS.lines) throw new ValidationError(locale === 'it' ? 'Troppi capi diversi per un pacco solo.' : 'Too many different pieces for one package.', [{ path: 'body/lines', message: `At most ${PACKAGE_LIMITS.lines}.` }])
   const transport = await transportFor(db, { ...place, rule, courier: body.courier.kind, salesOrderLineIds: lines.map((line) => line.salesOrderLineId) })
@@ -141,7 +158,7 @@ export async function writeLines(tools: CommandTools, packageId: string, partyId
  * taken out (the row stays: the history names it) and what is new is added. Answers whether the pieces changed at all.
  */
 export async function rewriteLines(tools: CommandTools, pack: PackageRow, lines: AskPlan['lines']): Promise<boolean> {
-  const same = (a: AskPlan['lines'][number], b: PackageRow['lines'][number]): boolean => a.place === b.place && a.warehouseShipmentId === b.warehouseShipmentId && pieceKey(a) === pieceKey(b) && a.quantity === b.quantity
+  const same = (a: AskPlan['lines'][number], b: PackageRow['lines'][number]): boolean => a.place === b.place && a.warehouseShipmentId === b.warehouseShipmentId && a.boxPieces === b.boxPieces && pieceKey(a) === pieceKey(b) && a.quantity === b.quantity
   const stays = pack.lines.filter((line) => lines.some((asked) => same(asked, line)))
   const gone = pack.lines.filter((line) => !stays.includes(line))
   const fresh = lines.filter((asked) => !stays.some((line) => same(asked, line)))

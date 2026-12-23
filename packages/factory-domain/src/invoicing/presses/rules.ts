@@ -45,6 +45,7 @@ export const MAIL_NOT_SENT = {
   NO_PAPER: 'The PDF is not made yet.',
   NO_RIGHT: 'The person who pressed may not write e-mails.',
   REFUSED: 'The e-mail was not taken.',
+  CAME_BACK: 'The e-mail came back: the address does not take it.',
 } as const
 export type MailNotSent = keyof typeof MAIL_NOT_SENT
 export const MAIL_STATES = ['NOT_ASKED', 'QUEUED', 'NOT_SENT'] as const
@@ -66,6 +67,7 @@ export const PRESS_REFUSED = {
   ALREADY: 'Somebody else did it already.',
   NO_RIGHT: 'The person who pressed may not do this any more.',
   FAILED: 'It could not be done, and nothing went out. Press again.',
+  DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
 
@@ -88,6 +90,8 @@ export interface PickedGoods {
   readonly salesOrderId?: string | null
   /** The day they left (YYYY-MM-DD): one invoice holds the delivery notes of one month. */
   readonly leftOn: string
+  /** The payment terms their orders were made with: goods sold on 90 days do not fall due with goods sold on 30. */
+  readonly terms?: string | undefined
 }
 export interface GoodsAsk {
   readonly ddtIds?: readonly string[]
@@ -95,7 +99,8 @@ export interface GoodsAsk {
   readonly salesOrderId?: string
 }
 /**
- * One invoice for each customer of what was picked: their delivery notes of one month together (one deferred invoice holds one month);
+ * One invoice for each customer of what was picked: their delivery notes of one month and of the same payment terms together (one deferred
+ * invoice holds one month);
  * goods that left without a delivery note each their own (the law asks an immediate invoice for them). In the order they were picked.
  */
 export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
@@ -103,7 +108,7 @@ export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
   const asks: (GoodsAsk | { readonly key: string })[] = []
   for (const row of picked) {
     if (row.ddtId) {
-      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}`
+      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}|${row.terms ?? ''}`
       const ids = together.get(key)
       if (ids) {
         if (!ids.includes(row.ddtId)) ids.push(row.ddtId)

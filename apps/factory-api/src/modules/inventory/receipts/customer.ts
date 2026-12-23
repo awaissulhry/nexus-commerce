@@ -138,6 +138,89 @@ export async function sayAll(caller: CommandCaller, body: { readonly orderId: st
   return result
 }
 
+/**
+ * The goods of one customer become stock, inside the caller's command: the receipt, one lot of the customer's own for each line, their moves,
+ * and the customer's materials counted again. The office's page and the warehouse's phone (../warehouse-phone/customer-goods) both end here.
+ */
+export async function receiveFromCustomerInCommand(
+  tools: CommandTools,
+  input: {
+    readonly site: { readonly id: string; readonly companyId: string }
+    readonly party: { readonly id: string }
+    readonly order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string } | null
+    readonly body: CustomerReceiptBody
+    readonly receivedAt: Date | null
+    /** Who took them in, an office person or a worker. */
+    readonly by: { readonly id: string; readonly from: 'OFFICE' | 'FLOOR' }
+    readonly key: string | undefined
+  },
+) {
+  const { tx, now } = tools
+  const { site, party, order, body, receivedAt, by, key } = input
+  const at = receivedAt ?? now
+  if (at > now) throw invalid([{ path: 'body/receivedAt', message: 'Not in the future.' }])
+  // Its materials are written on the order: its row first, before the stock, as whoever changes the order takes them.
+  if (order) await lockOrder(tools, order.id)
+  // Then one delivery of a customer at a time: two for two of its orders share what is counted below.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.customer-goods', ${party.id}::uuid), 0))`
+  const items = await tx.item.findMany({ where: { id: { in: [...new Set(body.lines.map((line) => line.itemId))] } }, select: { id: true, code: true, tracking: true, baseUom: true } })
+  const lineIssues: Issue[] = []
+  body.lines.forEach((line, index) => {
+    const item = items.find((entry) => entry.id === line.itemId)
+    if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, message: 'Material not found.' })
+    else if (item.tracking !== 'LOT') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'not tracked by lot'}: a customer's own material is received as lots (the lot carries its owner).` })
+  })
+  if (lineIssues.length > 0) throw invalid(lineIssues)
+  const receiptId = newId()
+  const number = await receiptNumber(tools, { companyId: site.companyId, receiptId, date: businessDate(at) })
+  const actorId = by.id
+  await tx.goodsReceipt.create({
+    data: { id: receiptId, companyId: site.companyId, siteId: site.id, number, supplierId: party.id, purchaseOrderId: null, kind: 'CUSTOMER_SUPPLIED', supplierDdtNumber: blank(body.supplierDdtNumber), supplierDdtDate: body.supplierDdtDate ? new Date(`${body.supplierDdtDate}T00:00:00.000Z`) : null, receivedAt: at, note: blank(body.note), createdAt: now, updatedAt: now, createdById: actorId },
+    select: { id: true },
+  })
+  const drafts: MoveDraft[] = []
+  const lotIds: string[] = []
+  for (const [index, line] of body.lines.entries()) {
+    const item = items.find((entry) => entry.id === line.itemId)!
+    const lineId = newId()
+    const uom = line.uom ?? item.baseUom
+    await tx.goodsReceiptLine.create({ data: { id: lineId, siteId: site.id, receiptId, seq: (index + 1) * 10, purchaseOrderLineId: null, itemId: item.id, itemColourId: line.itemColourId ?? null, quantity: line.quantity, uom, baseQuantity: line.quantity, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
+    const lotId = newId()
+    const code = await lotNumber(tools, { companyId: site.companyId, lotId, date: businessDate(at) })
+    await tx.lot.create({
+      data: { id: lotId, companyId: site.companyId, siteId: site.id, itemId: item.id, itemColourId: line.itemColourId ?? null, code, ownerPartyId: party.id, supplierLotRef: blank(line.supplierLotRef), receiptLineId: lineId, receivedAt: at, qualityStatus: 'RELEASED', qualityNote: "The customer's own material, received as sent.", qualityDecidedAt: now, qualityDecidedById: actorId, createdAt: now, updatedAt: now, createdById: actorId },
+      select: { id: true },
+    })
+    lotIds.push(lotId)
+    drafts.push({ siteId: site.id, reason: 'RECEIPT', itemId: item.id, itemColourId: line.itemColourId ?? null, lotId, toLocationId: body.locationId, receiptLineId: lineId, reference: blank(body.supplierDdtNumber) ?? number, occurredAt: at, quantity: line.quantity, uom, cost: null })
+  }
+  const moves = await postMoves(tools, drafts, { key: `inventory.receiveFromCustomer:${key ?? receiptId}`, issuePath: (index) => `body/lines/${index}` })
+  // The receipt line keeps the base quantity the ledger worked out (a unit the item converts).
+  for (const [index, move] of moves.entries()) if (move.baseQuantity !== body.lines[index]!.quantity) await tx.goodsReceiptLine.update({ where: { id: move.receiptLineId! }, data: { baseQuantity: move.baseQuantity }, select: { id: true } })
+  await tx.goodsReceipt.update({ where: { id: receiptId }, data: { status: 'POSTED', postedAt: now, postedById: actorId }, select: { id: true } })
+  tools.audit({
+    action: 'inventory.receiveFromCustomer',
+    recordType: 'GoodsReceipt',
+    recordId: receiptId,
+    companyId: site.companyId,
+    siteId: site.id,
+    after: { number, status: 'POSTED', kind: 'CUSTOMER_SUPPLIED', partyId: party.id, orderId: order?.id ?? null, locationId: body.locationId, lines: body.lines.map((line, index) => ({ seq: (index + 1) * 10, itemId: line.itemId, quantity: line.quantity, uom: line.uom ?? null })), lotIds },
+  })
+  tools.emit({
+    type: 'inventory.receipt_posted',
+    subject: receiptId,
+    companyId: site.companyId,
+    siteId: site.id,
+    payload: { receiptId, number, purchaseOrderId: null, purchaseOrderStatus: null, lotIds, quarantinedLotIds: [], hides: 0, moveIds: moves.map((move) => move.id), postedBy: by.from },
+  })
+  // The customer's materials: the named order planned (a line added since then counts too), then every row of these materials counted.
+  if (order) await planNewLinesInCommand(tools, order)
+  const counted = await recountInCommand(tools, party.id, body.lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId ?? null })), order ? { orderId: order.id, brings: moves } : undefined)
+  for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId /* B-SA-001: the order row's own */ } })
+  if (order && body.thatIsAll) await sayAllInCommand(tools, order, true)
+  return { receiptId, number, lotIds }
+}
+
 /** POST /inventory/receipts/customer */
 export async function recordCustomerReceipt(caller: CommandCaller, body: CustomerReceiptBody, idempotencyKey?: string) {
   const { context, site } = await siteScope(caller, body.siteId)
@@ -151,69 +234,9 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
   if (body.receivedAt && !receivedAt) issues.push({ path: 'body/receivedAt', message: 'An instant (ISO 8601 with a zone).' })
   if (issues.length > 0) throw invalid(issues)
   const { result } = await command(caller, { name: 'inventory.receiveFromCustomer', idempotencyKey, input: body }, async (tools) => {
-    const { tx, now } = tools
     const party = await customerOf(tools, body.partyId, { context, site })
     const order = await orderOf(tools, { orderId: body.orderId, partyId: party.id, companyId: site.companyId })
-    const at = receivedAt ?? now
-    if (at > now) throw invalid([{ path: 'body/receivedAt', message: 'Not in the future.' }])
-    // Its materials are written on the order: its row first, before the stock, as whoever changes the order takes them.
-    if (order) await lockOrder(tools, order.id)
-    const items = await tx.item.findMany({ where: { id: { in: [...new Set(body.lines.map((line) => line.itemId))] } }, select: { id: true, code: true, tracking: true, baseUom: true } })
-    const lineIssues: Issue[] = []
-    body.lines.forEach((line, index) => {
-      const item = items.find((entry) => entry.id === line.itemId)
-      if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, message: 'Material not found.' })
-      else if (item.tracking !== 'LOT') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'not tracked by lot'}: a customer's own material is received as lots (the lot carries its owner).` })
-    })
-    if (lineIssues.length > 0) throw invalid(lineIssues)
-    const receiptId = newId()
-    const number = await receiptNumber(tools, { companyId: site.companyId, receiptId, date: businessDate(at) })
-    const actorId = context.actorId
-    await tx.goodsReceipt.create({
-      data: { id: receiptId, companyId: site.companyId, siteId: site.id, number, supplierId: party.id, purchaseOrderId: null, kind: 'CUSTOMER_SUPPLIED', supplierDdtNumber: blank(body.supplierDdtNumber), supplierDdtDate: body.supplierDdtDate ? new Date(`${body.supplierDdtDate}T00:00:00.000Z`) : null, receivedAt: at, note: blank(body.note), createdAt: now, updatedAt: now, createdById: actorId },
-      select: { id: true },
-    })
-    const drafts: MoveDraft[] = []
-    const lotIds: string[] = []
-    for (const [index, line] of body.lines.entries()) {
-      const item = items.find((entry) => entry.id === line.itemId)!
-      const lineId = newId()
-      const uom = line.uom ?? item.baseUom
-      await tx.goodsReceiptLine.create({ data: { id: lineId, siteId: site.id, receiptId, seq: (index + 1) * 10, purchaseOrderLineId: null, itemId: item.id, itemColourId: line.itemColourId ?? null, quantity: line.quantity, uom, baseQuantity: line.quantity, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
-      const lotId = newId()
-      const code = await lotNumber(tools, { companyId: site.companyId, lotId, date: businessDate(at) })
-      await tx.lot.create({
-        data: { id: lotId, companyId: site.companyId, siteId: site.id, itemId: item.id, itemColourId: line.itemColourId ?? null, code, ownerPartyId: party.id, supplierLotRef: blank(line.supplierLotRef), receiptLineId: lineId, receivedAt: at, qualityStatus: 'RELEASED', qualityNote: "The customer's own material, received as sent.", qualityDecidedAt: now, qualityDecidedById: actorId, createdAt: now, updatedAt: now, createdById: actorId },
-        select: { id: true },
-      })
-      lotIds.push(lotId)
-      drafts.push({ siteId: site.id, reason: 'RECEIPT', itemId: item.id, itemColourId: line.itemColourId ?? null, lotId, toLocationId: body.locationId, receiptLineId: lineId, reference: blank(body.supplierDdtNumber) ?? number, occurredAt: at, quantity: line.quantity, uom, cost: null })
-    }
-    const moves = await postMoves(tools, drafts, { key: `inventory.receiveFromCustomer:${idempotencyKey ?? receiptId}`, issuePath: (index) => `body/lines/${index}` })
-    // The receipt line keeps the base quantity the ledger worked out (a unit the item converts).
-    for (const [index, move] of moves.entries()) if (move.baseQuantity !== body.lines[index]!.quantity) await tx.goodsReceiptLine.update({ where: { id: move.receiptLineId! }, data: { baseQuantity: move.baseQuantity }, select: { id: true } })
-    await tx.goodsReceipt.update({ where: { id: receiptId }, data: { status: 'POSTED', postedAt: now, postedById: actorId }, select: { id: true } })
-    tools.audit({
-      action: 'inventory.receiveFromCustomer',
-      recordType: 'GoodsReceipt',
-      recordId: receiptId,
-      companyId: site.companyId,
-      siteId: site.id,
-      after: { number, status: 'POSTED', kind: 'CUSTOMER_SUPPLIED', partyId: party.id, orderId: order?.id ?? null, locationId: body.locationId, lines: body.lines.map((line, index) => ({ seq: (index + 1) * 10, itemId: line.itemId, quantity: line.quantity, uom: line.uom ?? null })), lotIds },
-    })
-    tools.emit({
-      type: 'inventory.receipt_posted',
-      subject: receiptId,
-      companyId: site.companyId,
-      siteId: site.id,
-      payload: { receiptId, number, purchaseOrderId: null, purchaseOrderStatus: null, lotIds, quarantinedLotIds: [], hides: 0, moveIds: moves.map((move) => move.id), postedBy: 'OFFICE' },
-    })
-    // The customer's materials: the named order planned (a line added since then counts too), then every row of these materials counted.
-    if (order) await planNewLinesInCommand(tools, order)
-    const counted = await recountInCommand(tools, party.id, body.lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId ?? null })), order ? { orderId: order.id, brings: moves } : undefined)
-    for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId /* B-SA-001: the order row's own */ } })
-    if (order && body.thatIsAll) await sayAllInCommand(tools, order, true)
-    return { receiptId, number, lotIds }
+    return receiveFromCustomerInCommand(tools, { site, party, order, body, receivedAt, by: { id: context.actorId, from: 'OFFICE' }, key: idempotencyKey })
   })
   return customerReceiptView(caller, result.receiptId)
 }

@@ -10,6 +10,7 @@ import { FileRow } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { EvidenceStatus, Shipment } from '../../api'
+import { countryName } from '../../../papers-needed/model'
 import { evidenceHelds, evidenceMissing, evidenceNeed } from '../../daily-model'
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
 import { PartState } from './ShipmentRecordView'
@@ -98,6 +99,13 @@ function EvidenceBody({ shipment, model, actions }: { shipment: Shipment; model:
       <p className="fw-sh-hint">{t(need.key, need.params)}</p>
       {relevant && (
         <>
+          {(evidence.toProve ?? []).length > 0 ? (
+            <ul className="fw-sh-list" aria-label={t('evidence.toProve.label')}>
+              {(evidence.toProve ?? []).map((piece) => (
+                <li key={piece.partId}>{t('evidence.toProve.line', { count: piece.pieces, who: [piece.name, piece.city, countryName(piece.country, locale)].filter(Boolean).join(', '), day: formatDate(piece.sentAt, { locale }) })}</li>
+              ))}
+            </ul>
+          ) : null}
           {evidence.papers.length === 0 ? (
             <EmptyState title={t('evidence.papers.none.title')} description={t('evidence.papers.none.body')} />
           ) : (

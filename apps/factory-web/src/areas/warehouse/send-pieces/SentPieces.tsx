@@ -8,13 +8,14 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { Textarea } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../lib/session/context'
+import { useUndo } from '../../../lib/undo/use-undo'
 import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
 import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { useLive } from '../shipments/hooks'
 import { customsPaperPdf } from '../shipments/export/api'
 import { askForPaper } from '../papers-needed/api'
-import { makeCustomsPaper, piecesPapers, readPieces, takePiecesBack, type CustomsPaper, type Pieces, type SentPart } from './api'
+import { makeCustomsPaper, piecesArrived, piecesPapers, readPieces, takePiecesBack, type CustomsPaper, type Pieces, type SentPart } from './api'
 import { piecesProblem, PIECES_NS } from './model'
 import { SendPieces } from './SendPieces'
 import { SentPiecesView } from './view/SentPiecesView'
@@ -34,6 +35,7 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
   const api = useOfficeApi()
   const t = useT(PIECES_NS)
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const [facts, setFacts] = useState<Pieces | null>(null)
   const [sending, setSending] = useState(false)
   const [back, setBack] = useState<SentPart | null>(null)
@@ -87,6 +89,23 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
         load()
       })
   }
+  const arrived = async (part: SentPart, came: boolean) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await piecesArrived(api, part.id, came, newIdempotencyKey())
+      const words = t(came ? 'done.arrived' : 'done.notArrived', { count: part.pieces })
+      if (came) doneWithUndo({ message: words, undo: async (key) => void (await piecesArrived(api, part.id, false, key)), onAnswer: again })
+      else toast(words, 'success')
+      again()
+    } catch (error) {
+      const said = piecesProblem(error)
+      toast(said.detail ?? t(said.key), 'danger')
+      load()
+    } finally {
+      setBusy(false)
+    }
+  }
   const takeBack = async () => {
     if (!back || busy) return
     setBusy(true)
@@ -115,6 +134,7 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
         onAsk={ask}
         onSend={() => setSending(true)}
         onPrint={print}
+        onArrived={(part, came) => void arrived(part, came)}
         onBack={(part) => {
           setWhy('')
           setProblem(null)

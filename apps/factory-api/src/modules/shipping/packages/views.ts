@@ -167,7 +167,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
   const ahead = (day: BusinessDate | null) => stillAhead(day, today)
   const stage = stageOfPackage(pack, boxes)
   const packed = isPacked(boxes)
-  const lines = pack.lines.map((line) => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId }))
+  const lines = pack.lines.map((line) => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId, boxPieces: line.boxPieces }))
   const outlook = new Map(fact.outlooks.map((entry) => [entry.line.id, entry]))
   const may = customerMay(stage, packed)
   const agreed = pack.state === 'CHANGED' ? agreedOf(steps) : null
@@ -210,6 +210,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         id: line.id,
         place: line.place,
         boxId: line.warehouseShipmentId,
+        boxPieces: line.boxPieces,
         salesOrderLineId: line.salesOrderLineId,
         sizeKey: line.size,
         piece: portalPieceView(own, line),
@@ -244,14 +245,16 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         shipmentId: box.shipmentId,
         stage: at,
         place: box.place,
-        carrierName: shipment?.row.carrierName ?? null,
-        tracking: shipment?.tracking ?? [],
-        expectedOn: at === 'ON_THE_WAY' && shipment?.row.expectedDeliveryAt ? toUtcIso(shipment.row.expectedDeliveryAt) : null,
-        packedAt: at === 'WAITS' || !shipment?.row.packedAt ? null : toUtcIso(shipment.row.packedAt),
-        leftAt: at === 'WAITS' || at === 'PACKING' || !shipment?.row.shippedAt ? null : toUtcIso(shipment.row.shippedAt),
-        arrivedAt: shipment?.row.deliveredAt ? toUtcIso(shipment.row.deliveredAt) : null,
+        // Some pieces of a box travel on their own: with their own courier, and they left when they left our warehouse.
+        carrierName: box.some ? (box.part?.carrierName ?? null) : (shipment?.row.carrierName ?? null),
+        tracking: box.some ? (box.part?.trackingNumber ? [{ number: box.part.trackingNumber, url: null }] : []) : (shipment?.tracking ?? []),
+        expectedOn: !box.some && at === 'ON_THE_WAY' && shipment?.row.expectedDeliveryAt ? toUtcIso(shipment.row.expectedDeliveryAt) : null,
+        // They lay packed in our warehouse before anybody asked for them: that day is not this package's.
+        packedAt: box.some || at === 'WAITS' || !shipment?.row.packedAt ? null : toUtcIso(shipment.row.packedAt),
+        leftAt: box.some ? (box.leftAt ? toUtcIso(box.leftAt) : null) : at === 'WAITS' || at === 'PACKING' || !shipment?.row.shippedAt ? null : toUtcIso(shipment.row.shippedAt),
+        arrivedAt: box.part?.arrivedAt ? toUtcIso(box.part.arrivedAt) : at === 'ARRIVED' && shipment?.row.deliveredAt ? toUtcIso(shipment.row.deliveredAt) : null,
         pieces: total(box.lines),
-        boxes: shipment?.boxes ?? null,
+        boxes: box.some ? null : (shipment?.boxes ?? null),
       }
     }),
     stopAsked: pack.stopAskedAt !== null,
@@ -392,7 +395,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
   const stage = stageOfPackage(pack, boxes)
   const packed = isPacked(boxes)
   const outlook = new Map(outlooks.map((entry) => [entry.line.id, entry]))
-  const lines = pack.lines.map((line) => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId }))
+  const lines = pack.lines.map((line) => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId, boxPieces: line.boxPieces }))
   const siteId = boxes[0]?.siteId ?? null
   const personOf = (userId: string | null) => (userId === null ? null : { id: userId, name: own.users.get(userId) ?? '' })
   const byOf = (step: StepRow) => (step.byWorkerId ? own.workers.nameOf(step.byWorkerId, siteId) : { name: step.byUserId ? (own.users.get(step.byUserId) ?? null) : null, hidden: false })
@@ -435,6 +438,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
         id: line.id,
         place: line.place,
         boxId: line.warehouseShipmentId,
+        boxPieces: line.boxPieces,
         piece: officePieceView(own.names, line),
         quantity: line.quantity,
         ready: seen ? seen.ready : readyOf(pack, line),
@@ -446,7 +450,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     }),
     warnings: open ? warningsOf(fact, own, lines) : [],
     main: pack.state !== 'ASKED' ? null : mainAct(outlooks),
-    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed, packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
+    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, some: box.some, partId: box.part?.id ?? null, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed, packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
     proposal: proposal?.picture
       ? { stepId: proposal.id, ...(({ name, hidden }) => ({ by: name, byHidden: hidden }))(byOf(proposal)), words: proposal.words, at: toUtcIso(proposal.at), lines: proposal.picture.lines.filter((line) => line.answeredBy === 'FLOOR' && line.answer !== null && changedByBench(line, lines)).map((line) => ({ lineId: line.id, ...answerView(line) })) }
       : null,

@@ -328,6 +328,10 @@ export const orderView = output({
       depositsPaid: z.number().int(),
       /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
       vatInvoiced: z.number().int(),
+      /** What its invoices ask beside its lines (transport, packing, a change's fee), VAT included. */
+      charged: z.number().int(),
+      /** The transport no invoice asks yet, without VAT: a known sum (ALL), or the site's price for each delivery or box. Null: none is to come. */
+      transport: output({ amount: money.price(z.number().int()), per: z.enum(['ALL', 'DELIVERY', 'BOX']) }).nullable(),
       vatLater: z.boolean(),
     }).nullable(),
   ),

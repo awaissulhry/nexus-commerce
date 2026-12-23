@@ -24,6 +24,8 @@ describe('what was picked becomes one invoice for each customer', () => {
   })
   it('another month, another money and another company are invoices of their own', () => {
     expect(onePerCustomer([row('a', '1'), row('a', '2', { leftOn: '2026-10-30' }), row('a', '3', { currency: 'CHF' }), row('a', '4', { companyId: 'd' })])).toHaveLength(4)
+    // Goods sold on 90 days do not fall due with goods sold on 30.
+    expect(onePerCustomer([{ ...row('a', '1'), terms: 'net-30' }, { ...row('a', '2'), terms: 'net-90' }, { ...row('a', '3'), terms: 'net-30' }])).toEqual([{ ddtIds: ['1', '3'] }, { ddtIds: ['2'] }])
   })
   it('goods without a delivery note each their own, with the order they bill', () => {
     expect(onePerCustomer([row('a', null, { shipmentId: 's', salesOrderId: 'o1' }), row('a', null, { shipmentId: 's', salesOrderId: 'o2' })])).toEqual([

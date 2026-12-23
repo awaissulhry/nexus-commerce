@@ -335,7 +335,12 @@
     "copied": "Copied.",
     "notCopied": "Your browser did not copy it. Mark the text and copy it.",
     "toFollow": "Price to follow",
-    "toFollowWhy": "The factory sets the price and tells you. Until then there is nothing to pay."
+    "toFollowWhy": "The factory sets the price and tells you. Until then there is nothing to pay.",
+    "transport": {
+      "ALL": "The transport, {amount} without VAT, is added on the invoice.",
+      "DELIVERY": "The transport is added on the invoice: {amount} without VAT for each delivery.",
+      "BOX": "The transport is added on the invoice: {amount} without VAT for each box."
+    }
   },
   "shipments": {
     "report": "Report a complaint or a return…"

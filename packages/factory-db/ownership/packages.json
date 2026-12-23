@@ -11,7 +11,7 @@
       }
     },
     "PackageLine": {
-      "about": "The pieces a package asks for (a line and size of the customer's own orders; the references carry the party) and the factory's answer to each: it goes, the same piece of another order goes, it waits, another piece goes instead, it stays. Never deleted. A portal session reads its own party's.",
+      "about": "The pieces a package asks for (a line and size of the customer's own orders, from the factory, a whole box in our warehouse or single pieces of one; the references carry the party) and the factory's answer to each: it goes, the same piece of another order goes, it waits, another piece goes instead, it stays. Never deleted. A portal session reads its own party's.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {

@@ -265,8 +265,9 @@ const announced = z.object({ file: z.object({ id: z.string() }), upload: presign
  * its bytes PUT straight to the store, then confirmed. Online only; the cut then names the file (`photoFileId`), the queue
  * carries the id alone.
  */
-export async function uploadHidePhoto(api: ApiClient, hideId: string, photo: Blob, name: string): Promise<TaskOutcome<{ fileId: string }>> {
-  const base = `/production/cutting/hides/${seg(hideId)}/photos`
+export async function uploadHidePhoto(api: ApiClient, hideId: string, photo: Blob, name: string, at?: string): Promise<TaskOutcome<{ fileId: string }>> {
+  // The warehouse sends one of a hide it holds by its own way (`at`): it need not cut.
+  const base = `${at ?? `/production/cutting/hides/${seg(hideId)}`}/photos`
   const bytes = await photo.arrayBuffer()
   const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) }, schema: announced })
   if (!first.ok) return first

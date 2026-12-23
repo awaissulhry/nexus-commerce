@@ -12,6 +12,7 @@ import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { addTenant, startHarness, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../platform/outbox/system'
+import { issueInCommand } from '../invoicing/issue'
 import { afterBankAcceptance, afterDepositAllocation, allocatedDepositInvoiceHandler, bankDepositInvoiceHandler } from './deposit-invoice'
 import { applyIntentEvent } from './online/webhook'
 
@@ -25,17 +26,15 @@ import { applyIntentEvent } from './online/webhook'
  *                         nothing left for the office's deposit draft
  *   Accept all High       the same
  *   a split               each request its TD02 for what the line placed on it (a part for a part)
- *   take back             a PAID request keeps its money (refused, the TD02 stays); a part payment's acceptance is taken back,
- *                         its TD02 stays ISSUED (no credit note by itself), a retry makes nothing; the next payment of the
- *                         request is invoiced only for what passes the kept TD02
+ *   take back             money its TD02 says stays (refused) until that TD02 is credited; then the acceptance is taken back, a retry
+ *                         makes nothing, and the next payment of the request is invoiced whole
  *   by hand first         a DRAFT deposit invoice a person started: the worker makes no second one
  *   held                  a customer without a tax identity: no TD02, the refusal audited on the request
  * B-W2b-F55 — money placed on a deposit request by any other command, the worker's `payments.allocatedDepositInvoice` run
  * on the very payment.allocated event that command wrote:
  *   POST /payments        allocated to the request: exactly one TD02 for the amount allocated, on the order; a retry: still one
  *   a part, then later    a part typed (its TD02 for the part), the rest placed later by POST /payments/:id/allocations (its TD02)
- *   reversal              a part's allocation taken back and the payment voided: the TD02 stays ISSUED, no credit note, a retry
- *                         makes nothing; the request's right payment is invoiced only for what passes the kept TD02
+ *   reversal              a part's allocation: the same, a credit note first
  *   by hand first         a DRAFT deposit invoice a person started: no second one
  *   the office without it "deposit received" with issueDepositInvoice: false: the TD02 follows by the worker, once
  *   online, late          a success after the intent failed (no intent step runs): its TD02 by the worker; a finished intent's
@@ -117,6 +116,11 @@ const outcomeOf = async (matchId: string) => {
 
 interface Td02 { id: string; status: string; grossTotal: number; salesOrderId: string | null; depositRequestId: string; number: string | null; causale: string | null }
 const td02sOf = (requestId: string) => admin<Td02>(`SELECT id, status::text AS status, "grossTotal", "salesOrderId", "depositRequestId", number, causale FROM "Invoice" WHERE "depositRequestId" = $1 AND "docType" = 'TD02' ORDER BY "createdAt", id`, [requestId])
+/** The whole of an issued deposit invoice credited, by a person who may (its credit note has its number). */
+async function creditWhole(invoiceId: string): Promise<void> {
+  const { invoice } = await ok('POST', `/invoicing/invoices/${invoiceId}/credit-note`, { reason: 'BILLING_ERROR', reasonText: 'Test: paid by another customer', full: true }, 201)
+  await command(callerFor(h.database, systemContext(tenant.id, newId())), { name: 'invoices.issue', input: { invoiceId: invoice.id } }, async (tools) => issueInCommand(tools, invoice.id))
+}
 const creditNotesOf = (invoiceIds: string[]) => admin(`SELECT id FROM "Invoice" WHERE "creditOfId" = ANY($1::uuid[])`, [invoiceIds])
 const requestStatus = async (requestId: string) => (await admin<{ status: string }>('SELECT status::text AS status FROM "DepositRequest" WHERE id = $1', [requestId]))[0]!.status
 
@@ -283,11 +287,15 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     expect((await td02sOf(requests.twoParts)).map((row) => row.grossTotal).sort()).toEqual([30000, 50000])
     const held = await call('POST', `/payments/${right}/take-back`, { reason: 'Test: too late' })
     expect([held.statusCode, held.json().error.issues[0].path]).toEqual([409, 'refusal/DEPOSIT_INVOICE_ISSUED'])
-    await expect(admin(`BEGIN; UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = '${requests.twoParts}'; COMMIT`)).rejects.toThrow(/asked for again with 80000 of 80000/)
+    // (Only a command that names itself opens a paid one, and then the database weighs what stays.)
+    const opened = (named: string) => admin(`BEGIN; ${named} UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = '${requests.twoParts}'; COMMIT`)
+    await expect(opened('')).rejects.toThrow(/is PAID; it never changes/)
+    await admin('ROLLBACK')
+    await expect(opened(`SELECT "factory_override_allow"(ARRAY['TAKE_BACK_PAID'], 'Only a test');`)).rejects.toThrow(/asked for again with 80000 of 80000/)
     await admin('ROLLBACK')
   })
 
-  it('take back of a part payment: the payment voided, its TD02 stays ISSUED with no credit note; a retry makes nothing; the next payment is invoiced for what passes it', async () => {
+  it('take back of a part payment that has its TD02: a credit note first; then the line goes back, a retry makes nothing, and the right payment is invoiced whole', async () => {
     const [wrongLine, rightLine] = await imported('estratto-f48-5.csv', [
       { amount: 30000, text: `Acconto parziale ordine ${CASES.takeBack.number}`, reference: 'BNK-F48-0005' },
       { amount: CASES.takeBack.amount, text: `Acconto ordine ${CASES.takeBack.number} (saldo)`, reference: 'BNK-F48-0006' },
@@ -298,23 +306,27 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     const [kept] = await td02sOf(requests.takeBack)
     expect(kept).toMatchObject({ status: 'ISSUED', grossTotal: 30000 })
     const accepted = (await lineOf(wrongLine!)).accepted
-    const reversed = await ok('POST', `/payments/bank/matches/${chosen.matchId}/reverse`, { version: accepted.version, reason: 'Test: another customer paid it' })
-    expect(reversed).toMatchObject({ voided: true, paymentId: chosen.paymentId })
-    // The issued TD02 never changes or goes (DPR 633/1972 art. 26): a credit note is a person's decision.
-    expect(await td02sOf(requests.takeBack)).toEqual([expect.objectContaining({ id: kept!.id, status: 'ISSUED', grossTotal: 30000 })])
+    const back = () => call('POST', `/payments/bank/matches/${chosen.matchId}/reverse`, { version: accepted.version, reason: 'Test: another customer paid it' })
+    // The issued TD02 never changes or goes (DPR 633/1972 art. 26), and the deposit keeps what it says: a credit note is a person's decision.
+    const held = await back()
+    expect([held.statusCode, held.json().error.issues[0].path]).toEqual([409, 'refusal/DEPOSIT_INVOICE_ISSUED'])
     expect(await creditNotesOf([kept!.id])).toEqual([])
+    await creditWhole(kept!.id)
+    const reversed = await back()
+    expect(reversed.json(), reversed.body).toMatchObject({ voided: true, paymentId: chosen.paymentId })
+    expect(await td02sOf(requests.takeBack)).toEqual([expect.objectContaining({ id: kept!.id, status: 'ISSUED', grossTotal: 30000 })])
     // A retry of the accepted event after the take-back: the payment is voided, nothing is made.
     await runWorker(chosen.matchId)
     expect(await outcomeOf(chosen.matchId)).toEqual({})
     expect(await td02sOf(requests.takeBack)).toHaveLength(1)
-    // The request's right payment, whole: invoiced only for what passes the kept TD02 (never two TD02s for the same money).
+    // The request's right payment is invoiced whole: the first one's invoice is credited, its money is gone.
     const right = await ok('POST', `/payments/bank/lines/${rightLine}/match`, { partyId: ids.customer, items: [{ depositRequestId: requests.takeBack }] }, 201)
     expect(await requestStatus(requests.takeBack)).toBe('PAID')
     await runWorker(right.matchId)
     const both = await td02sOf(requests.takeBack)
     expect(both.map((row) => [row.status, row.grossTotal])).toEqual([
       ['ISSUED', 30000],
-      ['ISSUED', CASES.takeBack.amount - 30000],
+      ['ISSUED', CASES.takeBack.amount],
     ])
   })
 
@@ -447,31 +459,34 @@ describe('a deposit request paid by any other command gets its TD02 by the worke
     expect((await placedAudits(placedRequests.part)).map((row) => row.after.placedBy)).toEqual(['payments.record', 'payments.allocate'])
   })
 
-  it('reversal: a part’s allocation taken back and the payment voided — its TD02 stays ISSUED with no credit note; a retry makes nothing; the right payment is invoiced for what passes it', async () => {
+  it('reversal: a part’s allocation that has its TD02 is taken back only after a credit note; then the payment is voided, a retry makes nothing, and the right payment is invoiced whole', async () => {
     const PART = 40000
     const wrong = (await typed(PART, [{ depositRequestId: placedRequests.back }])).payment
     await runPlaced(wrong.id)
     const [kept] = await td02sOf(placedRequests.back)
     expect(kept).toMatchObject({ status: 'ISSUED', grossTotal: PART })
+    const held = await call('POST', `/payments/${wrong.id}/allocations/${wrong.allocations[0].id}/reverse`, { note: 'Test: another customer paid it' })
+    expect([held.statusCode, held.json().error.issues[0].path]).toEqual([409, 'refusal/DEPOSIT_INVOICE_ISSUED'])
+    // The issued TD02 never changes or goes (DPR 633/1972 art. 26): a credit note is a person's decision.
+    expect(await creditNotesOf([kept!.id])).toEqual([])
+    await creditWhole(kept!.id)
     const reversed = (await ok('POST', `/payments/${wrong.id}/allocations/${wrong.allocations[0].id}/reverse`, { note: 'Test: another customer paid it' })).payment
     expect(reversed.allocations).toEqual(expect.arrayContaining([expect.objectContaining({ reversalOfId: wrong.allocations[0].id, amount: -PART })]))
     const voided = (await ok('POST', `/payments/${wrong.id}/void`, { version: reversed.version, reason: 'Test: typed on the wrong customer' })).payment
     expect(voided.status).toBe('VOIDED')
     expect(await requestStatus(placedRequests.back)).toBe('OPEN')
-    // The issued TD02 never changes or goes (DPR 633/1972 art. 26): a credit note is a person's decision.
     expect(await td02sOf(placedRequests.back)).toEqual([expect.objectContaining({ id: kept!.id, status: 'ISSUED', grossTotal: PART })])
-    expect(await creditNotesOf([kept!.id])).toEqual([])
     // A retry of the allocated event after the reversal: the payment places nothing now, nothing is made.
     await runPlaced(wrong.id)
     expect(await placedOutcome(wrong.id, wrong.allocations[0].id, placedRequests.back, 'payments.record')).toBe('not_required')
     expect(await td02sOf(placedRequests.back)).toHaveLength(1)
-    // The request's right payment, whole: invoiced only for what passes the kept TD02 (never two TD02s for the same money).
+    // The request's right payment is invoiced whole: the first one's invoice is credited, its money is gone.
     const right = (await typed(PLACED.back.amount, [{ depositRequestId: placedRequests.back }])).payment
     expect(await requestStatus(placedRequests.back)).toBe('PAID')
     await runPlaced(right.id)
     expect((await td02sOf(placedRequests.back)).map((row) => [row.status, row.grossTotal])).toEqual([
       ['ISSUED', PART],
-      ['ISSUED', PLACED.back.amount - PART],
+      ['ISSUED', PLACED.back.amount],
     ])
   })
 
