@@ -182,6 +182,8 @@ export const cardContract = defineContract({
   querystring: input({ code: z.string().trim().min(1).max(60) }),
   response: {
     200: output({
+      /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+      onlyNamed: z.boolean().optional(),
       scanned: z.string(),
       /** Why this code takes the bundle no more (REPLACED, VOIDED) or its work order is not open, or null. */
       refusal: output({ code: z.string(), message: z.string() }).nullable(),

@@ -120,6 +120,8 @@ export type UndoEntry =
       /** Where it went; null with `toReady`: Ready to ship. */
       readonly to: Department | null
       readonly toReady: boolean
+      /** A garment that came back: its last step done, the repair is done (it goes back with its repair, not with an order). */
+      readonly repair?: boolean
       /** S5 N25: done FOR this person by the team leader (their name); absent: the person's own Done. */
       readonly forPerson?: string
       readonly pic?: UndoPicture | null

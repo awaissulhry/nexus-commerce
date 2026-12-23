@@ -27,7 +27,7 @@ export interface InstructionsInput {
   readonly goodsDueBy: BusinessDate | null
   /** Who pays the transport back, as the policy says (null: not said). */
   readonly freightPaidBy: 'CUSTOMER' | 'COMPANY' | 'BY_CAUSE' | null
-  readonly lines: readonly { readonly seq: number; readonly description: string; readonly size: string | null; readonly quantity: number; readonly serial: string | null }[]
+  readonly lines: readonly { readonly seq: number; readonly description: string; readonly size: string | null; readonly quantity: number; readonly serial: string | null; /** It comes back because something is wrong with it. */ readonly faulty?: boolean | undefined }[]
   /** The return conditions the policy prints (the company's words). */
   readonly conditions: string | null
 }
@@ -53,6 +53,10 @@ const WORDS = {
     freightBy: { CUSTOMER: 'Il trasporto è a carico vostro.', COMPANY: 'Il trasporto è a carico nostro: chiedeteci il ritiro o il vettore da usare.', BY_CAUSE: 'Il trasporto è a carico di chi ha causato il reso: se il difetto è nostro, lo rimborsiamo.' },
     noFreight: 'Per il trasporto seguite le condizioni concordate.',
     conditions: 'Condizioni di reso',
+    faulty: 'Un capo che ha un difetto',
+    faultyLines: ['Speditelo così com’è. Può essere usato e non serve la sua confezione: torna perché ha qualcosa che non va.', 'Non riparatelo e non cambiatelo. Una parola o un segno dov’è il difetto ci aiuta.'],
+    about: (seqs: string) => `Vale per la riga ${seqs}.`,
+    aboutMany: (seqs: string) => `Vale per le righe ${seqs}.`,
     page: (page: number, pages: number) => `Pagina ${page} di ${pages}`,
     file: 'istruzioni-reso',
   },
@@ -76,6 +80,10 @@ const WORDS = {
     freightBy: { CUSTOMER: 'You pay the transport back.', COMPANY: 'We pay the transport back: ask us for the pick-up or the carrier to use.', BY_CAUSE: 'Whoever caused the return pays the transport: if the fault is ours, we refund it.' },
     noFreight: 'For the transport, follow the terms agreed.',
     conditions: 'Return conditions',
+    faulty: 'A garment with a fault',
+    faultyLines: ['Send it as it is. It may be worn, and it needs no packaging of its own: it comes back because something is wrong with it.', 'Do not repair or change it. A word or a mark where the fault is helps us.'],
+    about: (seqs: string) => `This is about line ${seqs}.`,
+    aboutMany: (seqs: string) => `This is about lines ${seqs}.`,
     page: (page: number, pages: number) => `Page ${page} of ${pages}`,
     file: 'return-instructions',
   },
@@ -108,6 +116,9 @@ export function returnInstructions(input: InstructionsInput): EightDReport {
     ...(input.goodsDueBy ? [{ label: w.due, value: day(input.goodsDueBy) }] : []),
     { label: w.date, value: day(input.date) },
   ]
+  const faulty = input.lines.filter((line) => line.faulty)
+  const sound = input.lines.filter((line) => !line.faulty)
+  const about = (lines: InstructionsInput['lines']) => (lines.length === 1 ? w.about : w.aboutMany)(lines.map((line) => line.seq).join(', '))
   const sections: EightDSection[] = [
     {
       heading: w.label,
@@ -129,7 +140,9 @@ export function returnInstructions(input: InstructionsInput): EightDReport {
       },
     },
     { heading: w.freight, lines: [input.freightPaidBy ? w.freightBy[input.freightPaidBy] : w.noFreight], table: null },
-    ...(input.conditions && input.conditions.trim() !== '' ? [{ heading: w.conditions, lines: input.conditions.trim().split(/\n{2,}/), table: null }] : []),
+    ...(faulty.length > 0 ? [{ heading: w.faulty, lines: [...(sound.length > 0 ? [about(faulty)] : []), ...w.faultyLines], table: null }] : []),
+    // "Unworn, in its own packaging" is for what comes back without a fault: a paper of broken garments only does not ask it.
+    ...(sound.length > 0 && input.conditions && input.conditions.trim() !== '' ? [{ heading: w.conditions, lines: [...(faulty.length > 0 ? [about(sound)] : []), ...input.conditions.trim().split(/\n{2,}/)], table: null }] : []),
   ]
   return {
     language: input.language,

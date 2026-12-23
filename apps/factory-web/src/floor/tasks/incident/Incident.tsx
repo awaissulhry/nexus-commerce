@@ -5,7 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { saysOwnCall } from '../../frame/view/FloorFrameView'
-import { rangElsewhere, useSamePerson } from '../../calls/same'
+import { rangElsewhere, saidAnother, useSamePerson } from '../../calls/same'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { useDepartments } from '../../../lib/department/use-departments'
@@ -389,9 +389,10 @@ export function FloorIncident() {
     void readAll().then((read) => (read ? setReadSince(helpSent.clientEventId) : undefined))
   }, [helpSent, queueSnapshot, online, readAll])
 
+  /** Pressed on the card of the open call ("Call again") it rings that one; the red button with no card is a call of its own, unless it is of the same place. */
   const callHelp = async (another = false) => {
     setHelpFailed(false)
-    const pressed = await pressHurt({ api, queue, waiting: hurtQueued, another })
+    const pressed = await pressHurt({ api, queue, waiting: hurtQueued, another, again: helpButton.kind === 'open' })
     feedback(pressed.kind === 'failed' ? 'error' : 'success')
     bringIntoView(HURT_STATE_ID)
     if (pressed.kind === 'kept') return setHelpSent({ clientEventId: pressed.clientEventId })
@@ -406,7 +407,7 @@ export function FloorIncident() {
   const shownHurt = helpButton.kind === 'open' ? openHurt() : null
   const lastPress = helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item ?? null) : null
   const rang = shownHurt !== null && lastPress?.state === 'recorded' && lastPress.result ? rangElsewhere(shownHurt, { callId: lastPress.result.id, another: lastPress.payload.another === true }, help) : false
-  const same = useSamePerson({ api, open: help?.open ?? NO_CALLS, shownId: shownHurt?.id ?? null, online, rang, onAnother: () => void callHelp(true), reread: readAll, onShow: () => setHelpSent(null) })
+  const same = useSamePerson({ api, open: help?.open ?? NO_CALLS, shownId: shownHurt?.id ?? null, online, rang, again: lastPress?.payload.again === true, another: saidAnother(queueSnapshot.items, shownHurt?.id ?? null), onAnother: () => void callHelp(true), reread: readAll, onShow: () => setHelpSent(null) })
 
   /** Where the person is, told on the call that is out already: a failure only says to tap again. */
   const sayPlace = async (departmentId: string) => {

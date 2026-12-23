@@ -205,6 +205,8 @@ const sendFields = input({
   occurredAt: instant().optional(),
   /** A person is hurt, and it is another one than the open calls are about: a call of its own, also at the same place. */
   another: z.boolean().optional(),
+  /** "Call again", pressed on the card of the open calls for a person hurt: those ring again, wherever the person is now. */
+  again: z.boolean().optional(),
   /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
   override: overrideField().optional(),
 })
@@ -223,7 +225,7 @@ export const sendContract = defineContract({ body: sendBody, response: { 201: se
 
 export const deviceHurtSendContract = defineContract({
   /** `sentAt`: the device's clock at the send, against which `occurredAt` is put right. */
-  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional(), sentAt: instant().optional(), another: z.boolean().optional() }),
+  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional(), sentAt: instant().optional(), another: z.boolean().optional(), again: z.boolean().optional() }),
   response: { 201: output({ call: output({ id: id() }), existing: z.boolean() }), 200: output({ call: output({ id: id() }), existing: z.boolean() }) },
 })
 /** Where the person is, told on the device after the call; and the call taken back in its first two minutes. */

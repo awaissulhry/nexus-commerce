@@ -10,7 +10,7 @@ import { CUTTING } from '../baskets/fixtures'
 import { nearDayOf } from '../baskets/model'
 import type { Now, NowRow } from './api'
 import { nowSchema } from './api'
-import { basket, CALL_ROW, HELD_ROW, LATE_ROW, now, PACKING, PART_ROW, QUALITY, READY_ROW, row, SITE, START_ROW, STITCHING } from './fixtures'
+import { basket, CALL_ROW, designScreen, HELD_ROW, LATE_ROW, now, PACKING, PART_ROW, QUALITY, READY_ROW, row, SITE, START_ROW, STITCHING } from './fixtures'
 import { actFor, answersTo, cutOf, departmentsOf, dueWords, editsOf, firstPane, firstTicks, groupsOf, nextOpen, NO_ROUTE_CHANGE, NOW_NAMESPACES, nowRights, openRowOf, panesFor, peopleFor, placesFor, pressLine, routeLines, rowsShown, SHOW_ALL, sinceOf, teamsFor, workOf } from './model'
 import { NowView, type NowModel } from './view/NowView'
 import { askWords } from './view/words'
@@ -163,6 +163,19 @@ describe('the one piece that is made first', () => {
 })
 
 describe('the list', () => {
+  it('a repair is work of its own: "Repair" beside its number; done, it asks for "Complete", and nobody ships it', () => {
+    const model = designScreen.cases.find((item) => item.id === 'repair')!.model
+    const drawn = (locale: 'en' | 'it') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, NOW_NAMESPACES) }, createElement(NowView, { model, actions: new Proxy({}, { get: () => () => undefined }) as never }))).replace(/<!-- -->/g, '')
+    const [en, it] = [drawn('en'), drawn('it')]
+    for (const words of ['Repair · WO-00031', 'Repair · WO-00030', 'The repair is done', 'Press Complete on its work order: the repair’s page says what comes next']) expect(en, words).toContain(words)
+    expect(it).toContain('Riparazione · WO-00031')
+    // Its row leads to the work order, never to a shipment of the order it was sold on.
+    const row = en.slice(en.indexOf('Repair · WO-00030'), en.indexOf('Repair · WO-00031'))
+    expect(row).not.toContain('tab=shipments')
+    expect(row).toContain('/production/work-orders/wo-r2')
+    expect(en).toContain('the repair is done')
+    expect(en).not.toContain('ready to ship')
+  })
   const rows = [CALL_ROW, row('0101'), LATE_ROW, START_ROW, HELD_ROW, READY_ROW]
 
   it('a chip, a department and the search keep the rows that answer to them; a code as the paper or the scanner says it', () => {

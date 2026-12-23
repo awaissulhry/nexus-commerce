@@ -348,6 +348,13 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     expect((await refused('sales', 'POST', `/sales/returns/${rma1.id}/replacement-order`, { version: made.return.version }, 409)).message).toBe(`Return ${rma1.number} has its replacement order already.`)
 
     expect(made.return.closeWarnings).toEqual([])
+    expect(made.return.stillRuns).toContain('REPLACEMENT')
+    // The new garment arrived: nothing runs any more, and "Close" is the next thing to do.
+    const state = (status: string) => h.db.admin.query(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET status = '${status}' WHERE id = '${made.order.id}'; END $$`)
+    const before = (await h.db.admin.query('SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [made.order.id])).rows[0].status as string
+    await state('DELIVERED')
+    expect((await ok('sales', 'GET', `/sales/returns/${made.return.id}`)).return.stillRuns).not.toContain('REPLACEMENT')
+    await state(before)
     const closed = await ok('sales', 'POST', `/sales/returns/${rma1.id}/close`, { version: made.return.version, reason: 'Replaced; the torn jacket waits in quarantine for the NCR.' })
     expect(closed).toMatchObject({ return: { status: 'CLOSED', statusReason: 'Replaced; the torn jacket waits in quarantine for the NCR.' }, warnings: [] })
     expect(closed.return.tracking.at(-1)).toMatchObject({ step: 'OUTCOME', state: 'DONE' })

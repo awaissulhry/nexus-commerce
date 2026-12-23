@@ -62,8 +62,10 @@ export interface PhotoFrom {
   readonly side: 'CUSTOMER' | 'FACTORY'
   readonly name: string
   readonly at: string
+  /** Ours, but from before the goods came: what the customer sent us another way (a mail), added here. Our dock saw nothing yet. */
+  readonly beforeGoods: boolean
 }
-async function whoseOf(db: Reader, actor: ReturnType<typeof actorOf>, rma: { readonly id: string; readonly companyId: string; readonly partyId: string }, rows: readonly { readonly id: string; readonly seriesId: string | null; readonly createdAt: Date }[]): Promise<Map<string, PhotoFrom>> {
+async function whoseOf(db: Reader, actor: ReturnType<typeof actorOf>, rma: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly receivedAt: Date | null }, rows: readonly { readonly id: string; readonly seriesId: string | null; readonly createdAt: Date }[]): Promise<Map<string, PhotoFrom>> {
   if (rows.length === 0) return new Map()
   const owners = await ownersOf(db, rows)
   const ids = [...new Set([...owners.values()].flatMap((owner) => owner.actorId ?? []))]
@@ -74,7 +76,7 @@ async function whoseOf(db: Reader, actor: ReturnType<typeof actorOf>, rma: { rea
     rows.map((row) => {
       const owner = owners.get(row.id)
       const name = (owner?.actorId ? names.get(owner.actorId) : undefined) ?? ''
-      return [row.id, { side: owner?.side ?? 'FACTORY', name: owner?.side === 'CUSTOMER' ? (instead ?? name) : name, at: toUtcIso(row.createdAt) }]
+      return [row.id, { side: owner?.side ?? 'FACTORY', name: owner?.side === 'CUSTOMER' ? (instead ?? name) : name, at: toUtcIso(row.createdAt), beforeGoods: owner?.side !== 'CUSTOMER' && (rma.receivedAt === null || row.createdAt < rma.receivedAt) }]
     }),
   )
 }

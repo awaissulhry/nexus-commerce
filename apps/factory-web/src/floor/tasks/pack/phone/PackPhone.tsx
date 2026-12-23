@@ -55,7 +55,7 @@ import {
 import { BOXES_PAUSE_MS, boxesReadAgainOn } from './live'
 import { boxNow, CARTON_SCAN, closedBoxes, closedBoxOf, HARMLESS, keptScans, labelProblemOf, labelState, lineOfPiece, nextBox, openBoxOf, otherWeight, pressIsOver, pieceRef, pieceRows, refusedScans, stageOf, wrongOf, wrongOfCode, type PieceRow, type WrongCode } from './model'
 import type { CameraSaid } from './view/PackCamera'
-import { BOX_NS } from './view/parts'
+import { BOX_NS, pieceName } from './view/parts'
 import { BoxView, type BoxAction, type BoxViewModel } from './view/BoxView'
 import type { OtherPick } from './view/OtherSheet'
 
@@ -423,7 +423,7 @@ export function PackPhone() {
     if (result.answer.ok) {
       const { scan } = result.answer.value
       const piece = page?.box.contents.find((entry) => entry.cellId === scan.cellId)
-      const name = piece?.name ?? basketNameOf(code)
+      const name = piece?.name || basketNameOf(code)
       feedback('success')
       say('good', scan.quantity > 1 ? t('box.gotMany', { count: scan.quantity, name }) : piece?.size ? t('box.got', { name, size: piece.size }) : t('box.gotPlain', { name }))
       await read()
@@ -594,7 +594,7 @@ export function PackPhone() {
     setSaid(null)
     const next = answer.value.package
     setPack(next)
-    if (next.lastStep) setBack({ kind: 'package', packageId: next.id, stepId: next.lastStep.id, words: pick.how === 'same' ? t('other.swapped', { name: pick.piece.name }) : t('other.sent') })
+    if (next.lastStep) setBack({ kind: 'package', packageId: next.id, stepId: next.lastStep.id, words: pick.how === 'same' ? t('other.swapped', { name: pieceName(t, pick.piece.name) }) : t('other.sent') })
     await read()
     if (pick.how === 'same' && scanAfter) await scanIn(scanAfter)
   }

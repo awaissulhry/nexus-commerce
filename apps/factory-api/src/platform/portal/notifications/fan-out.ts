@@ -29,6 +29,7 @@ import { stageNoticeWaitMs } from '@nexus/factory-domain/production-brand/events
 import { quietAskWaitMs } from '@nexus/factory-domain/approvals-out/quiet'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { preferencesOf } from './settings'
+import { stillTheirs } from './still-theirs'
 
 /**
  * The partner fan-out (B-W2b-167, PLT-148: "Partner notifications from outbox events, by e-mail as it happens or in a daily
@@ -158,7 +159,7 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
 export const PARTNER_INSTANT_MAIL_HANDLER = 'portalNotifications.instantMail'
 const noticesMade = z.looseObject({ partyId: z.uuid(), sourceEventId: z.uuid() })
 
-/** The instant mails of one party's notices of an event, made a moment ago: only of those no mail was tried for yet, and only to people who may still come in. */
+/** The instant mails of one party's notices of an event, made a moment ago: only of those no mail was tried for yet (a summary counts too), and only to people who may still come in and read it. */
 export async function mailPartnerNotices(caller: CommandCaller, source: { readonly partyId: string; readonly eventId: string }, options: PartnerFanOutOptions): Promise<number> {
   const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
   if (!tenantId) return 0
@@ -197,7 +198,7 @@ async function noticesToMail(caller: CommandCaller, tenantId: string, where: Pri
       const known = readers.get(row.companyId) ?? (await partyReaders(client, tenantId, row.partyId, row.companyId, now))
       readers.set(row.companyId, known)
       const reader = known.find((entry) => entry.personId === row.userId)
-      if (!reader) continue
+      if (!reader || (await stillTheirs(client, reader, row.companyId, [row])).length === 0) continue
       const frequency = noticeFrequencyOf({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic, await preferencesOf(client, row.userId), reader.guest)
       found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, guest: reader.guest, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
     }

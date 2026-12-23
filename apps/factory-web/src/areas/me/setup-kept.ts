@@ -1,14 +1,13 @@
 /**
- * The set-up of the authenticator that waits for its code, kept over a reload of the page. "Open in my app" leaves the browser, and a phone may
- * throw the page away meanwhile: read again, the page would start a new set-up, and the key already in the app would never fit. So the key stays
- * in this tab alone (sessionStorage), for ten minutes, for the session that began it, and goes as soon as the code is accepted, the set-up is
- * cancelled or the person signs out. Until its code is accepted the key opens nothing. No storage: a reload starts anew, as before.
+ * That a set-up of the authenticator waits for its code, over a reload of the page. "Open in my app" leaves the browser, and a phone may throw
+ * the page away meanwhile: read again, the page would start a new set-up, and the key already in the app would never fit. The server keeps the
+ * waiting key; the page only has to know THAT one waits, so it asks for the code instead of starting anew. Never the key itself: a copy of it in
+ * a browser would be a second key to the account. In this tab, looked at for ten minutes, for the session that began it. No storage: a reload
+ * starts anew, as before.
  */
 export interface WaitingSetup {
-  readonly secret: string
-  readonly otpauthUri: string
   /** A new phone's app takes the old one's place. */
-  readonly replace?: boolean
+  readonly replace: boolean
 }
 
 export interface SetupMemory {
@@ -40,19 +39,20 @@ export function setupMemory(): SetupMemory {
 export const setupOwnerOf = (me: { readonly user: { readonly id: string }; readonly session: { readonly createdAt: string } }): string => `${me.user.id}|${me.session.createdAt}`
 
 export function keepSetup(memory: SetupMemory, owner: string, setup: WaitingSetup, now: number): void {
-  memory.set(JSON.stringify({ owner, at: now, secret: setup.secret, otpauthUri: setup.otpauthUri, replace: setup.replace === true }))
+  memory.set(JSON.stringify({ owner, at: now, replace: setup.replace }))
 }
 
-/** The set-up this session began less than ten minutes ago; anything else in the memory is thrown away. */
-export function keptSetup(memory: SetupMemory, owner: string, now: number): WaitingSetup | null {
+/**
+ * The set-up this session began less than ten minutes ago and that still waits (`mfa` as the server says it: a first one while the app is off, a
+ * new phone's while it is on); anything else in the memory is thrown away.
+ */
+export function keptSetup(memory: SetupMemory, owner: string, mfa: { readonly enabled: boolean; readonly setupWaits?: boolean | undefined }, now: number): WaitingSetup | null {
   const text = memory.get()
   if (text === null) return null
   try {
     const kept = JSON.parse(text) as Record<string, unknown>
     const age = typeof kept.at === 'number' ? now - kept.at : Number.NaN
-    if (kept.owner === owner && age >= 0 && age <= KEEP_MS && typeof kept.secret === 'string' && typeof kept.otpauthUri === 'string' && kept.otpauthUri.startsWith('otpauth://')) {
-      return { secret: kept.secret, otpauthUri: kept.otpauthUri, ...(kept.replace === true ? { replace: true } : {}) }
-    }
+    if (kept.owner === owner && age >= 0 && age <= KEEP_MS && typeof kept.replace === 'boolean' && kept.replace === mfa.enabled && mfa.setupWaits === true) return { replace: kept.replace }
   } catch {
     // Not ours: thrown away below.
   }

@@ -13,3 +13,15 @@ export function bringIntoView(id = 'main-content', write = false): void {
     }),
   )
 }
+
+/** What stands in a window says something new: it begins at its top again. False: it stands in no window, or was there already. */
+export function windowToTop(part: Element | null): boolean {
+  const dialog = part?.closest('[role="dialog"]')
+  if (!part || !dialog) return false
+  for (let box = part.parentElement; box && dialog.contains(box); box = box.parentElement) {
+    if (box.scrollTop === 0) continue
+    box.scrollTop = 0
+    return true
+  }
+  return false
+}

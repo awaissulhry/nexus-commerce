@@ -7,7 +7,7 @@ import { doneTargetOf, doneUndoSaid, type DoneEntry, type UndoResult } from './s
 export type DoneUndoQueue = Pick<FloorQueue, 'enqueue' | 'getSnapshot' | 'sync'>
 
 /** Where a Done took the basket, as the bar draws it: its code, from → to (or Ready to ship), its picture. */
-export type DoneWay = Pick<DoneEntry, 'code' | 'from' | 'to' | 'toReady' | 'pic'>
+export type DoneWay = Pick<DoneEntry, 'code' | 'from' | 'to' | 'toReady' | 'repair' | 'pic'>
 
 /**
  * owr-s5-11 step 2 — the entry a Done puts on the bar (BasketPage done()), or null when it left nothing to take back. Online: the report
