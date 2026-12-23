@@ -61,9 +61,10 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
       ) : null}
       <div className="fw-sn-numbers">
         <Figure words={t('pane.there')} value={say.amount(item.numbers.there, uom)} />
-        {finished ? null : <Figure words={t('pane.needed')} value={say.amount(item.numbers.forOrders, uom)} />}
+        {item.numbers.forOrders === null ? null : <Figure words={t('pane.needed')} value={say.amount(item.numbers.forOrders, uom)} />}
         {finished ? null : missing ? <Figure words={t('pane.missing')} value={say.amount(missing, uom)} bad /> : <Figure words={t('pane.free')} value={say.amount(item.numbers.free, uom)} />}
       </div>
+      {!finished && item.numbers.forOrders === null ? <p className="fw-bn-hint">{t('pane.notCounted')}</p> : null}
       {item.short ? <ShortNote item={item} say={say} prefix={model.prefix} orders={model.permissions.includes('orders.view')} /> : null}
       {holdsOf(item.lying).map((hold) => (
         <Banner key={`${hold.why}-${hold.note ?? ''}`} tone="warning" icon={<Hand size={16} aria-hidden />} title={t(`hold.${hold.why}`)}>

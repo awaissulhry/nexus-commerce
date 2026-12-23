@@ -307,6 +307,7 @@ describe('a piece that goes back to be mended', () => {
       still(await get('alpha', '/portal/production/board')),
       still(await get('alpha', '/portal/sales-orders/sheet?chip=ALL')),
       still(await get('alpha', `/portal/sales-orders/${A.order}`)),
+      still(await get('alpha', '/portal/pricing/prices')),
     ]
   }
   const steps = () => admin<{ id: string; seq: number }>('SELECT id::text, seq FROM "WorkOrderOperation" WHERE "workOrderId" = $1 AND "scanRequired" ORDER BY seq', [A.workOrder.id])
@@ -316,7 +317,7 @@ describe('a piece that goes back to be mended', () => {
     const id = newId()
     reported.push(id)
     return {
-      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now()))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
+      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now(), 'goodQuantity', (SELECT quantity FROM "Bundle" WHERE id = $2::uuid), 'scrapQuantity', 0, 'reworkQuantity', 0))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
       values: [id, bundleId, operationId, T],
     }
   }
@@ -331,6 +332,56 @@ describe('a piece that goes back to be mended', () => {
     }
   }
 
+  it('gone back after a release its own inspector undid at once: it never was Ready to ship; after one that stands it was, and stays', async () => {
+    const basket = A.bundles[0]!.id
+    const route = await steps()
+    const [first, last] = [route[0]!.id, route.at(-1)!.id]
+    const [cell] = await admin<{ id: string }>('SELECT "workOrderSizeId"::text AS id FROM "Bundle" WHERE id = $1', [basket])
+    const [inspection, slip, stands] = [newId(), newId(), newId()]
+    const signer = newId()
+    const release = (id: string) => ({
+      sql: `INSERT INTO "QualityRelease" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", quantity, "releasedById", "releasedAt", "signatureSha256", "createdAt")
+            SELECT $1, "tenantId", "companyId", "siteId", id, $2, $3, 1, $4, now(), $5, now() FROM "WorkOrder" WHERE id = $6`,
+      values: [id, cell!.id, inspection, signer, 'b'.repeat(64), A.workOrder.id],
+    })
+    // The checks the order has from the seed stand beside, on no order, while this one is looked at.
+    const seeded = (await admin<{ id: string }>('SELECT id::text FROM "Inspection" WHERE "workOrderId" = $1', [A.workOrder.id])).map((row) => row.id)
+    const checksOn = (workOrderId: string) => ({ sql: 'UPDATE "Inspection" SET "workOrderId" = $2 WHERE id = ANY($1::uuid[])', values: [seeded, workOrderId] })
+    const isReady = async () => (((await get('alpha', '/portal/production/board')).lanes as Json[]).at(-1)!.cards as Json[]).some((card) => card.orderId === A.order)
+    try {
+      const checks = await admin<{ id: string }>(`SELECT o.id::text FROM "WorkOrderOperation" o JOIN "WorkCentre" c ON c.id = o."workCentreId" WHERE o."workOrderId" = $1 AND c.kind = 'INSPECTION'`, [A.workOrder.id])
+      await replica([
+        checksOn(newId()),
+        ...checks.map((check) => report(basket, check.id)),
+        move(basket, 'FORWARD', last, null),
+        move(basket, 'BACK', null, first),
+        {
+          sql: `INSERT INTO "Inspection" (id, "tenantId", "companyId", "siteId", "workOrderId", number, "lotSize", "sampleSize", "inspectionLevel", "aqlMajor", "aqlMinor", "acceptMajor", "acceptMinor", status, "inspectorUserId", "decidedAt", "signatureSha256", "computedResult", version, "createdAt", "updatedAt")
+                SELECT $1, "tenantId", "companyId", "siteId", id, 'T-TILES-INS-1', 4, 3, 'II', 2.5, 4.0, 0, 1, 'PASSED', $2, now(), $3, 'PASS', 1, now(), now() FROM "WorkOrder" WHERE id = $4`,
+          values: [inspection, signer, 'a'.repeat(64), A.workOrder.id],
+        },
+        release(slip),
+        {
+          sql: `INSERT INTO "QualityReleaseReversal" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", "releaseId", quantity, quiet, reason, "reversedById", "reversedAt", "createdAt")
+                SELECT $1, "tenantId", "companyId", "siteId", id, $2, $3, 1, true, 'Made-up: a slip of the finger.', $4, now(), now() FROM "WorkOrder" WHERE id = $5`,
+          values: [newId(), cell!.id, slip, signer, A.workOrder.id],
+        },
+      ])
+      expect(await isReady(), 'released by mistake and undone at once').toBe(false)
+      await replica([release(stands)])
+      expect(await isReady(), 'let go').toBe(true)
+    } finally {
+      await replica([
+        checksOn(A.workOrder.id),
+        { sql: 'DELETE FROM "QualityReleaseReversal" WHERE "releaseId" = $1', values: [slip] },
+        { sql: 'DELETE FROM "QualityRelease" WHERE "inspectionId" = $1', values: [inspection] },
+        { sql: 'DELETE FROM "Inspection" WHERE id = $1', values: [inspection] },
+        { sql: 'DELETE FROM "BasketMove" WHERE "bundleId" = $1', values: [basket] },
+        { sql: 'DELETE FROM "OperationScan" WHERE id = ANY($1::uuid[])', values: [reported] },
+      ])
+    }
+  })
+
   it('stays letter for letter where it was, at the last step and Ready; when it is good again it walks on; an undone move never was', async () => {
     const route = await steps()
     expect(route.length).toBeGreaterThan(2)
@@ -340,6 +391,8 @@ describe('a piece that goes back to be mended', () => {
     try {
       await replica([move(basket, 'FORWARD', null, last)])
       const before = await pages()
+      const lineIn = async () => ((await get('alpha', '/portal/pricing/prices')).orders as Json[]).find((order) => order.id === A.order)!.lines.find((line: Json) => line.lineId === A.line).where.department
+      expect(await lineIn(), 'its Prices page says where the line is').not.toBeNull()
       // Back to the first step: the floor and the office read it there, the customer reads the same letters.
       await replica([move(basket, 'BACK', last, first)])
       expect((await where()).operationId, 'the floor knows where it is').toBe(first)

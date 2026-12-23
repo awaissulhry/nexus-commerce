@@ -322,6 +322,11 @@ export interface ThreadMailInput {
    * held until then. Only the thread composer's Send (sendFromThread); a module's document mail leaves at once.
    */
   readonly undoWindow?: boolean | undefined
+  /**
+   * The company the writer works in now, for a conversation that belongs to none (a customer all companies share): the mail leaves from
+   * there, as the page says before the press. Only the thread composer's Send; a paper names its own company's sender (`identityId`).
+   */
+  readonly workingIn?: string | null | undefined
   // ---- B-TH-050: the shared message it answers ("Reply"), or the mail of ours it corrects ("Correct"), one at most.
   readonly replyToMessageId?: string | null | undefined
   readonly correctsMessageId?: string | null | undefined
@@ -345,7 +350,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   const { tx, now, context } = tools
   const { thread } = await ensureThread(tools, input.record, input.sender.userId)
   if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to send mail.')
-  const identity = await sendingIdentity(tx, thread.companyId, input.identityId, 'CONVERSATION')
+  const identity = await sendingIdentity(tx, thread.companyId ?? input.workingIn ?? null, input.identityId, 'CONVERSATION')
 
   const recipients: Recipients = normalizeRecipients(input)
   const bodyText = cleanBody(input.body)
@@ -495,7 +500,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     const user = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     if (!user) throw new NotFoundError('Your user was not found.')
     // B-TH-048: the composer's Send waits 10 s, so its sender can take it back (POST …/emails/:emailId/undo).
-    const sent = await sendEmail(tools, { ...body, record, sender: { userId: context.actorId, name: user.displayName, email: user.email }, undoWindow: true })
+    const sent = await sendEmail(tools, { ...body, record, sender: { userId: context.actorId, name: user.displayName, email: user.email }, undoWindow: true, workingIn: context.companyId ?? null })
     await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
     // The thread as it is now (made by this command or a racing one): its scope decides.
     if (!can(actor, EMAIL_SEND, scopeOfThread(sent.thread))) throw new ForbiddenError()

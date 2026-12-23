@@ -1,6 +1,6 @@
 {
   "page": {
-    "intro": "I gruppi di opzioni che un prodotto offre nel configuratore: cosa può scegliere il cliente, le regole tra le scelte e cosa fa ogni scelta alla distinta, al ciclo, al prezzo e al certificato.",
+    "intro": "I gruppi di opzioni che un prodotto offre nel configuratore: cosa può scegliere il cliente, le regole tra le scelte e cosa fa ogni scelta alla lista dei materiali, al percorso, al prezzo e al certificato.",
     "new": "Nuovo gruppo di opzioni"
   },
   "keys": {
@@ -141,13 +141,13 @@
     "label": "Le opzioni del prodotto",
     "title": "Opzioni di {code} · {name}",
     "open": "Apri il prodotto",
-    "intro": "I gruppi che questo prodotto offre, e le sue righe di distinta e fasi di ciclo solo per un'opzione.",
+    "intro": "I gruppi che questo prodotto offre, e i materiali e i passi solo per un'opzione.",
     "offers": "Gruppi offerti",
     "noOffers": "Questo prodotto non offre ancora nessun gruppo di opzioni.",
-    "lines": "Righe di distinta solo per un'opzione",
-    "noLines": "Nessuna riga di distinta di questo prodotto è solo per un'opzione.",
-    "steps": "Fasi di ciclo solo per alcune opzioni",
-    "noSteps": "Nessuna fase di ciclo di questo prodotto è solo per un'opzione.",
+    "lines": "Materiali solo per un'opzione",
+    "noLines": "Nessun materiale di questo prodotto è solo per un'opzione.",
+    "steps": "Passi solo per alcune opzioni",
+    "noSteps": "Nessun passo di questo prodotto è solo per un'opzione.",
     "withdrawn": "Ritirato",
     "revision": "Versione {revision} · {status}",
     "col": {
@@ -223,7 +223,7 @@
   "tab": {
     "options": "Opzioni",
     "rules": "Regole",
-    "effects": "Effetti su prezzo e distinta",
+    "effects": "Che cosa fa a prezzo e materiali",
     "styles": "Prodotti"
   },
   "readOnly": "Sola lettura: {reason}",
@@ -255,8 +255,8 @@
       "freeTextGroup": "Ogni opzione di un gruppo a testo libero vuole un testo.",
       "noText": "Solo per un'opzione che vuole un testo scritto."
     },
-    "usedLines_one": "{count} riga di distinta",
-    "usedLines_other": "{count} righe di distinta",
+    "usedLines_one": "{count} materiale",
+    "usedLines_other": "{count} materiali",
     "usedSteps_one": "{count} fase",
     "usedSteps_other": "{count} fasi",
     "up": "Sposta su",
@@ -286,7 +286,7 @@
     "archiveTitle": "Archivia l'opzione {code}",
     "restoreTitle": "Ripristina l'opzione {code}",
     "archiveReach": "Nessuna nuova configurazione può sceglierla; preventivi e ordini la tengono.",
-    "archiveUsed": "I prodotti tengono le loro {lines} righe di distinta e {steps} fasi di ciclo solo per lei.",
+    "archiveUsed": "I prodotti tengono i loro {lines} materiali e {steps} passi solo per lei.",
     "archiveBack": "Ripristina la riporta com'era.",
     "restoreReach": "Le configurazioni potranno sceglierla di nuovo.",
     "held": {
@@ -383,7 +383,7 @@
     "CERTIFICATE": "Fuori certificato"
   },
   "effectHint": {
-    "BOM_ADD": "Una riga di distinta che l'opzione aggiunge: materiale, quantità per capo o per taglia, unità.",
+    "BOM_ADD": "Un materiale che l'opzione aggiunge: materiale, quantità per capo o per taglia, unità.",
     "BOM_REPLACE": "Mette un altro materiale al posto di uno del prodotto (la sua quantità, o una nuova).",
     "BOM_REMOVE": "Toglie uno dei materiali del prodotto.",
     "OPERATION_ADD": "Un'operazione in più per il capo (i suoi minuti standard, o i tuoi).",
@@ -402,7 +402,7 @@
     "OTHER": "Altro"
   },
   "effects": {
-    "title": "Effetti su prezzo e distinta",
+    "title": "Che cosa fa a prezzo e materiali",
     "add": "Aggiungi effetto",
     "edit": "Modifica…",
     "remove": "Togli…",
@@ -430,7 +430,7 @@
       "body": "Cosa fa un'opzione al capo: un materiale aggiunto, sostituito o tolto, un'operazione, dei minuti, il certificato.",
       "bodyView": "Ancora nessun effetto."
     },
-    "amountHint": "La quantità per capo di una riga di distinta, o i minuti di un'operazione.",
+    "amountHint": "La quantità per capo di un materiale, o i minuti di un'operazione.",
     "standardMinutes": "minuti standard",
     "minutes": "{minutes} min",
     "priceHint": "Il supplemento dell'opzione: un importo (35 o 35 EUR) o una percentuale del prezzo (10 %)."
@@ -459,7 +459,7 @@
     "uom": "Unità",
     "noUom": "Nessuna unità",
     "section": "Sezione",
-    "sectionHint": "Dove va nella distinta (facoltativa).",
+    "sectionHint": "Dove va nella lista dei materiali (facoltativa).",
     "noSection": "Nessuna",
     "operation": "Operazione",
     "operationAt": "All'operazione (facoltativa)",
@@ -503,7 +503,7 @@
     "withdrawOf": "Ritira da {code}",
     "withdrawTitle": "Ritira da {code}",
     "withdrawReach": "Il prodotto non offre più {code} alle nuove configurazioni.",
-    "withdrawKept": "Se le sue righe di distinta o fasi di ciclo nominano un'opzione del gruppo, l'offerta resta archiviata perché restino; altrimenti si toglie.",
+    "withdrawKept": "Se i suoi materiali o passi nominano un'opzione del gruppo, l'offerta resta archiviata perché restino; altrimenti si toglie.",
     "withdrawRule": "Un prodotto rilasciato può volere prima una nuova versione.",
     "addTitle": "Offri {code} sui prodotti",
     "addBody": "Scegli i prodotti che offrono questo gruppo; ognuno prende il minimo e il massimo del gruppo finché non li cambi.",

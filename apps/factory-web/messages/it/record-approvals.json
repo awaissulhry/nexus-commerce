@@ -138,7 +138,8 @@
     "body_one": "{partner} non lo apre più. La sua risposta resta, e il file resta a voi.",
     "body_other": "{partner} non li apre più. La sua risposta resta, e i file restano a voi.",
     "keep": "Lascia così",
-    "go": "Riprendi"
+    "go": "Riprendi",
+    "already": "Sono già dell’ufficio."
   },
   "problem": {
     "read": "Non siamo riusciti a leggere le richieste di approvazione.",

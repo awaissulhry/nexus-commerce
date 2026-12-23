@@ -67,6 +67,13 @@ describe('a full box that waits for a paper', () => {
       await scan(second.id, more.baskets[0]!.code)
       await told(second.id)
       expect(await tasks()).toEqual(made)
+      // Two boxes wait: the one that leaves first is named, not the one that waits longest. A box of a customer's package leaves on the day agreed for the package.
+      const inOrder = async () => (await today({}))[0]!.boxes.map((each) => [each.number, each.leaves])
+      expect(await inOrder()).toEqual([[box.number, '2026-12-10'], [second.number, '2026-12-10']])
+      const pack = newId()
+      await w.force(`INSERT INTO "Package" (id, "tenantId", "companyId", "partyId", "askedAt", "toName", "toLines", "toCity", payer, "leavesOn", "updatedAt") SELECT $1, "tenantId", "companyId", "partyId", now(), 'Seed', 'Seed 1', 'Seedtown', 'FACTORY', '2026-12-04', now() FROM "Shipment" WHERE id = $2`, [pack, second.id])
+      await w.force(`UPDATE "Shipment" SET "packageId" = $1 WHERE id = $2`, [pack, second.id])
+      expect(await inOrder()).toEqual([[second.number, '2026-12-04'], [box.number, '2026-12-10']])
       // Closed without the paper: this box does not ask again.
       await w.force(`UPDATE "Task" SET status = 'DONE', "closedAt" = now() WHERE "recordId" = $1`, [w.ids.style])
       await told(box.id)

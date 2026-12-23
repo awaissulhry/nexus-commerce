@@ -1,9 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
+import { releasedOfCells } from './released'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { riskOf, type RiskState } from '@nexus/factory-domain/planning/promise-keep/risk'
 import { computedHealth, type BrandHealth } from '@nexus/factory-domain/production-brand/health'
-import { mostAtOnce } from '@nexus/factory-domain/production-brand/board'
 import { orderStageOf, type LineStageFacts, type OrderStage } from '@nexus/factory-domain/production-brand/stages'
 import { reachedStageOf, type BrandStage } from '@nexus/factory-domain/production-brand/stages' // B-MS-004
 import { waitingOn, type Blocker, type Waiting } from '@nexus/factory-domain/production-brand/waiting'
@@ -213,15 +213,10 @@ const sizeKey = (lineId: string, size: string | null): string => `${lineId}|${si
 async function mostReleasedOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, number>> {
   const cells = lineIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { id: true, salesOrderLineId: true, size: true } })
   const cellIds = cells.map((cell) => cell.id)
-  const back = cellIds.length === 0 ? [] : await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
-  if (back.length === 0) return new Map()
-  const given = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
+  if (cellIds.length === 0 || (await db.qualityReleaseReversal.count({ where: { workOrderSizeId: { in: cellIds } } })) === 0) return new Map()
+  const most = await releasedOfCells(db, cellIds)
   const out = new Map<string, number>()
-  for (const cell of cells) {
-    const of = <Row extends { readonly workOrderSizeId: string }>(rows: readonly Row[]) => rows.filter((row) => row.workOrderSizeId === cell.id)
-    const most = mostAtOnce([...of(given).map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity })), ...of(back).map((row) => ({ at: row.createdAt.getTime(), quantity: -row.quantity }))])
-    for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + most)
-  }
+  for (const cell of cells) for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + (most.get(cell.id)?.most ?? 0))
   return out
 }
 

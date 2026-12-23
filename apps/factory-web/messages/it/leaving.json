@@ -101,7 +101,7 @@
     "title": {
       "papers": "Manca un documento di legge",
       "labels": "Le etichette dei capi",
-      "box": "Un’etichetta della scatola va stampata di nuovo"
+      "box": "L’etichetta di una scatola"
     },
     "labels": {
       "done": "Ogni capo ha la sua etichetta, e qualcuno l’ha guardata.",
@@ -112,13 +112,17 @@
       "pdf": "Aprila come PDF",
       "done": "Stampata. Metti la nuova etichetta sulla scatola.",
       "notPrinted": "Non si è stampata. Aprila come PDF.",
-      "notOpened": "Non si è aperta. Prova di nuovo."
+      "notOpened": "Non si è aperta. Prova di nuovo.",
+      "waits": "In arrivo alla stampante",
+      "late": "Non è uscita. Stampa il PDF.",
+      "again": "Riprova con la stampante"
     },
     "why": "Perché parte lo stesso",
     "whyHint": "Resta nella storia con il tuo nome.",
     "ready": {
       "labels": "Le etichette le mette il cliente",
-      "box": "L’indirizzo è stato corretto a mano"
+      "box": "L’indirizzo è stato corretto a mano",
+      "boxOn": "L’etichetta è sulla scatola"
     },
     "held": {
       "papers": "Prima il documento di legge.",

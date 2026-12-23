@@ -1,101 +1,30 @@
-import { expect, type Page } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { SIZES } from './05-quote'
-import { quiet, scan, scanUntil, signIn, tablet, tile, typePin, worker, WORKERS } from './_harness/floor'
-import { seen } from './_harness/flow'
+import { drained, quiet, scanUntil, signIn, signWithPin, tablet, tile, worker, WORKERS } from './_harness/floor'
 import { defineStage } from './_harness/stages'
-import { answerOf, dialog, press } from './_harness/ui'
-
-/** A floor signing act: the PIN pad ("Your PIN", or the plan bench's "Sign with your PIN") opens when the 2-minute window of the last PIN has passed. */
-async function signWithPin(page: Page, pin: string): Promise<void> {
-  const pad = page.getByRole('group', { name: 'Your PIN', exact: true }).or(page.getByRole('group', { name: 'Sign with your PIN', exact: true }))
-  if (await pad.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await typePin(page, pin)
-}
+import { answerOf, chooseFromMenu, dialog, press } from './_harness/ui'
 
 export default defineStage({
-  proves: 'final inspection by an inspector who made none of the units (the bench on the inspection tablet); release per size',
+  proves: 'the inspector on the inspection tablet releases per size; packing; the work order complete',
   async run(flow) {
     const workOrder = flow.state.workOrder as { id: string; number: string }
-
-    await flow.step('the planner completes the work order: every garment finished', async () => {
-      const planner = await flow.desk('planner')
-      await planner.go(`/production/work-orders/${workOrder.id}`)
-      await expect(planner.page.getByRole('progressbar', { name: 'Finished' }).first()).toBeVisible()
-      await press(planner.page.getByRole('button', { name: 'Complete', exact: true }).first())
-      await answerOf(planner.page, 'POST', /\/complete$/, () => press(dialog(planner.page).getByRole('button', { name: 'Complete', exact: true })))
-      await expect.poll(async () => (await flow.read(planner.page, `/production/work-orders/${workOrder.id}`)).workOrder.status).toBe('COMPLETED')
-    })
 
     const device = await tablet(flow, 'QC')
     const { page } = device
     const bench = WORKERS.bench
+    const planner = await flow.desk('planner')
+    const wip = () => flow.read(planner.page, `/production/scans/work-orders/${workOrder.id}/wip`)
 
-    await flow.step('the bench inspector signs in on the inspection tablet (the QC operator signs out) and opens the work order: she made none of it', async () => {
-      await signIn(flow, device, await worker(flow, 'bench'))
-      await tile(page, 'Final inspection')
-      await scanUntil(page, workOrder.number, page.getByText('You made none of these garments.'), { field: "Scan the work order's traveller" })
-      await flow.shot(page, 'bench-gate')
-    })
-
-    await flow.step('the inspection on its plan (FIN-JACKET): the whole AQL sample, every check group passes, the measure, the batch label; signed PASS', async () => {
-      await signIn(flow, device, await worker(flow, 'bench'))
-      await tile(page, 'Final inspection')
-      await scanUntil(page, workOrder.number, page.getByText('You made none of these garments.'), { field: "Scan the work order's traveller" })
-      await press(page.getByRole('button', { name: 'Start the inspection' }))
-      await answerOf(page, 'POST', /^\/quality\/inspections$/, () => press(page.getByRole('button', { name: 'Open the inspection' })))
-      // The bench on the plan (B-W2b-109): one section at a time; every answer is one record sent from the tablet.
-      const record = (action: () => Promise<unknown>) => answerOf(page, 'POST', /^\/quality\/queue\/record$/, action)
-      const section = (name: string) => page.getByRole('group', { name: 'Sections of the inspection' }).getByRole('button', { name: new RegExp(`^${name}`) })
-      // The AQL sample: every piece of it looked at, no defect found.
-      const aql = await seen(page.getByRole('region', { name: /^AQL .* · sample \d+$/ }))
-      const sample = Number(/sample (\d+)/.exec(await aql.innerText())?.[1])
-      expect(sample, 'the plan’s sample size').toBeGreaterThan(0)
-      for (let piece = 0; piece < sample; piece++) await record(() => press(aql.getByRole('button', { name: '+ one piece', exact: true })))
-      await expect(aql.getByText(`${sample} of ${sample} inspected`).first()).toBeVisible()
-      // The plan's checks: every group passes.
-      await section('Checks').click()
-      const checks = page.getByRole('region', { name: "The plan's checks" })
-      const groups = checks.getByRole('button', { name: 'Group passes', exact: true })
-      await groups.first().waitFor()
-      const count = await groups.count()
-      for (let group = 0; group < count; group++) await record(() => press(groups.nth(group)))
-      await expect(checks.getByText(/^(\d+) of \1 checked$/).first()).toBeVisible()
-      // Each point of measure: a garment's size, its value on the pad (the target), saved within tolerance.
-      await section('Measurements').click()
-      const points = page.getByRole('list', { name: 'Measurements' }).getByRole('button')
-      await points.first().waitFor()
-      for (let point = 0, total = await points.count(); point < total; point++) {
-        const nominal = /(\d+(?:[.,]\d+)?) ± /.exec(await points.nth(point).innerText())?.[1]
-        expect(nominal, 'the point’s target').toBeTruthy()
-        await press(points.nth(point))
-        await press(page.getByRole('group', { name: 'Which size?' }).getByRole('button').first())
-        const pad = page.getByRole('group', { name: 'Measured' })
-        for (const key of nominal!.replace(',', '.')) await pad.getByRole('button', { name: key, exact: true }).click()
-        await record(() => press(page.getByRole('button', { name: /^Save · within/ })))
-        await expect(page.getByRole('list', { name: 'Values measured' }).getByText(new RegExp(`^Garment 1 · size \\d+: ${nominal!.replace('.', '\\.')} \\S+, within`))).toBeVisible()
-        // Back from the point (its next garment waits) to the list of points.
-        await press(page.getByRole('button', { name: 'Back', exact: true }))
-        await expect(section('Measurements')).toBeVisible()
-      }
-      // The batch label, once for the lot: its number is the work order's batch.
-      await section('Serial or batch').click()
-      await record(() => scan(page, flow.state.workOrder.batch as string, { field: `Scan the batch label (${flow.state.workOrder.batch})` }))
-      for (const name of ['AQL sample', 'Checks', 'Measurements', 'Serial or batch']) await expect(section(name)).toHaveAccessibleName(new RegExp(`^${name} Done$`))
-      await expect(page.getByText('The result as it stands: PASS.').first()).toBeVisible()
-      await answerOf(page, 'POST', /\/decide$/, async () => {
-        await press(page.getByRole('button', { name: 'Sign PASS', exact: true }))
-        await signWithPin(page, bench.pin)
-      })
-      await expect(page.getByText(/^INS-.* · passed/).first()).toBeVisible()
-      await flow.shot(page, 'inspection-passed')
-    })
-
+    // The labels were printed on another tablet after the inspection: the inspector opens the order anew, so its checks are those of now.
+    let read = false
     for (const [size, quantity] of Object.entries(SIZES)) {
       await flow.step(`release of size ${size}: ${quantity} garments, packing can start`, async () => {
         await quiet(page)
-        if (!(await page.getByText(/^INS-.* · passed/).first().isVisible())) {
+        if (!read || !(await page.getByText(/^INS-.* · passed/).first().isVisible())) {
           await signIn(flow, device, await worker(flow, 'bench'))
           await tile(page, 'Final inspection')
           await scanUntil(page, workOrder.number, page.getByText(/^INS-.* · passed/), { field: "Scan the work order's traveller" })
+          read = true
         }
         // The card of the size (the deepest block that names it and holds a Release button).
         const card = page
@@ -114,6 +43,31 @@ export default defineStage({
       })
     }
     await flow.shot(page, 'released')
+
+    await flow.step('Op 40 at PACK: every basket that passed is reported', async () => {
+      const pack = await tablet(flow, 'PACK')
+      await signIn(flow, pack, await worker(flow, 'packer'))
+      await tile(pack.page, 'Operation')
+      const finish = pack.page.getByRole('button', { name: /^Finish · \d+ good/ })
+      for (const code of flow.state.bundles as string[]) {
+        await scanUntil(pack.page, code, finish, { field: 'Scan the bundle ticket' })
+        await press(finish)
+        await drained(pack.page)
+      }
+      await expect(pack.page.getByText('Sent and saved').first()).toBeVisible()
+      await flow.shot(pack.page, 'scans-PACK')
+    })
+    await flow.settle()
+    expect(await wip()).toMatchObject({ allFinished: true, readyToComplete: true })
+
+    await flow.step('the planner completes the work order: every garment finished', async () => {
+      await planner.go(`/production/work-orders/${workOrder.id}`)
+      await expect(planner.page.getByRole('progressbar', { name: 'Finished' }).first()).toBeVisible()
+      // While released garments wait to go into stock, "Report … finished" leads the page; the next step stands in the ⋯.
+      await chooseFromMenu(planner.page.getByRole('button', { name: 'More actions' }).first(), planner.page.getByRole('menuitem', { name: 'Complete', exact: true }))
+      await answerOf(planner.page, 'POST', /\/complete$/, () => press(dialog(planner.page).getByRole('button', { name: 'Complete', exact: true })))
+      await expect.poll(async () => (await flow.read(planner.page, `/production/work-orders/${workOrder.id}`)).workOrder.status).toBe('COMPLETED')
+    })
     await flow.settle()
     const warehouse = await flow.desk('warehouse')
     const ready = await flow.read(warehouse.page, `/shipping/ready?salesOrderId=${flow.state.order.id}`)

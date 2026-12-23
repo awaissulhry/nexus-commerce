@@ -105,7 +105,7 @@ export const PLACES: readonly StockPlace[] = [
   { id: 'p-hold2', siteId: 'site-1', code: 'HOLD-2', name: 'cage', label: null, forHold: true, forFinished: false, blocked: false },
   { id: 'p-f2', siteId: 'site-1', code: 'F2', name: 'finished goods', label: null, forHold: false, forFinished: true, blocked: false },
 ]
-export const countRow = (over: Partial<CountRow> = {}): CountRow => ({ locationId: 'p-a32', place: 'A3', item: { id: 'it-zip', code: 'SEED-ZIP-60', name: 'Zip black, 60 cm', kind: 'TRIM', baseUom: 'PCS' }, colour: null, lot: null, hide: null, onHold: false, says: '40.0000', ...over })
+export const countRow = (over: Partial<CountRow> = {}): CountRow => ({ owner: null, locationId: 'p-a32', place: 'A3', item: { id: 'it-zip', code: 'SEED-ZIP-60', name: 'Zip black, 60 cm', kind: 'TRIM', baseUom: 'PCS' }, colour: null, lot: null, hide: null, onHold: false, says: '40.0000', ...over })
 export const countWindow = (over: Partial<CountWindow> = {}): CountWindow => ({
   site: { id: 'site-1', code: 'A1', name: 'Seed plant A1' },
   place: { id: 'p-a32', code: 'A3', name: 'rack A' },

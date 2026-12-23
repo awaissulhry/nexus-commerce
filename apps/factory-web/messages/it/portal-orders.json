@@ -543,8 +543,6 @@
         "label": "Capi rilasciati dal controllo qualità, per riga",
         "line": "Riga",
         "released": "Rilasciati",
-        "reversed": "Ripresi",
-        "reversedHint": "Ripresi: capi già rilasciati che abbiamo ripreso per controllarli di nuovo.",
         "shared": "{line}: {words}",
         "sizesOf": "{title}: per taglia"
       },

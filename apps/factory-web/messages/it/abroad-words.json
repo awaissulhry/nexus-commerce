@@ -20,9 +20,6 @@
       "TD24": "Fattura differita",
       "TD05": "Nota di debito"
     },
-    "payment": {
-      "noInvoice": "Per questo acconto non si fa una fattura."
-    },
     "newOrder": {
       "customerHint": "Nome, codice o numero fiscale.",
       "noTax": "Ancora nessun dato fiscale: i prezzi sono senza imposta, che arriva con la fattura."

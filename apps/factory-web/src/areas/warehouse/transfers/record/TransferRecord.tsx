@@ -150,15 +150,15 @@ function Container({ transferId }: { transferId: string }) {
   )
 
   // Undo of "It left" stands until its minutes are over (a little less: the way to the office takes a moment).
-  const undoUntil = transfer?.leftUndoUntil ?? null
   const [leftUndo, setLeftUndo] = useState(false)
   useEffect(() => {
-    const left = undoUntil ? Date.parse(undoUntil) - Date.now() - 5_000 : 0
+    // The server counts: from the moment its answer is shown.
+    const left = ((transfer?.leftUndoSeconds ?? 0) - 5) * 1_000
     setLeftUndo(left > 0)
     if (left <= 0) return
     const over = window.setTimeout(() => setLeftUndo(false), left)
     return () => window.clearTimeout(over)
-  }, [undoUntil])
+  }, [transfer])
 
   // ---- the lines -----------------------------------------------------------------------------------------------------------
   const onQuantity = useCallback(

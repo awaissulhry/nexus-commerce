@@ -10,6 +10,7 @@ import { asTenantSystem } from '../../production/bundles/codes'
 import { floorOf } from '../../production/cutting/cut'
 import { hideOfSite } from '../../production/cutting/photos'
 import { keyFor, deliveryRefused } from './delivery'
+import { withUndoLeft } from './undo-left'
 
 /**
  * "THIS HIDE HAS A HOLE", said by who has it in the hands (inventory.transfer at its site): written on the hide's own line of defects, which the
@@ -38,7 +39,7 @@ export async function sayHole(request: FastifyRequest, hideId: string, idempoten
     tools.audit({ action: after === before ? 'inventory.hideHoleAgain' : 'inventory.hideHole', recordType: 'Hide', recordId: hide.id, companyId: found.companyId, siteId: found.siteId, before: { defects: before }, after: { defects: after, workerId: context.actorId } })
     return { hideId: hide.id, code: hide.code, defects: after, undoUntil: toUtcIso(new Date(tools.now.getTime() + OWN_UNDO_MINUTES * 60_000)) }
   })
-  return result
+  return withUndoLeft(result)
 }
 
 /** POST /inventory/warehouse-phone/hides/:hideId/hole/back */

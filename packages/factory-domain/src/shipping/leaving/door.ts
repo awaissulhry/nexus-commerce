@@ -9,7 +9,7 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
  *
  *   the papers of the law     a stop where the law holds, elsewhere a reason
  *   GARMENT_LABELS_OWED       garments that have no label yet, or one that nobody looked at: put it right, or a reason
- *   BOX_LABEL_AGAIN           a box whose printed label is not true any more (its address changed): print it, or a reason
+ *   BOX_LABEL_AGAIN           a box whose printed label is not true any more (its address changed), or never came out: print it, or a reason
  *   the others of the door    who fetched them, the customer's answer that is still to come, the bag and the tag
  *   the warnings of the order a payment, a price (sales/warnings/kinds): one press passes them
  *
@@ -34,17 +34,29 @@ export function labelsOwedCheck(owed: number, toLook = 0): CheckResult | null {
   return check(GARMENT_LABELS_OWED, { en: said.map((one) => one.en).join(' '), it: said.map((one) => one.it).join(' ') })
 }
 
-/** Boxes whose label was printed and is not true any more. A box nobody printed a label for is not asked about. */
-export function boxLabelsCheck(boxes: readonly { readonly seq: number; readonly printedBefore: boolean }[]): CheckResult | null {
-  const again = boxes.filter((box) => box.printedBefore).map((box) => box.seq).sort((a, b) => a - b)
-  if (again.length === 0) return null
-  const numbers = again.join(', ')
-  return check(
-    BOX_LABEL_AGAIN,
-    again.length === 1
-      ? { en: `The label of box ${numbers} must be printed again: what it says is not true any more.`, it: `L’etichetta della scatola ${numbers} va stampata di nuovo: quello che dice non è più vero.` }
-      : { en: `The labels of boxes ${numbers} must be printed again: what they say is not true any more.`, it: `Le etichette delle scatole ${numbers} vanno stampate di nuovo: quello che dicono non è più vero.` },
-  )
+const listed = (boxes: readonly { readonly seq: number }[]): string => boxes.map((box) => box.seq).sort((a, b) => a - b).join(', ')
+
+/**
+ * Boxes whose label was printed and is not true any more, and boxes whose good label never came out of the printer (`neverCame`: the printer is
+ * off, or it failed). A box nobody printed a label for is not asked about.
+ */
+export function boxLabelsCheck(boxes: readonly { readonly seq: number; readonly printedBefore: boolean; readonly neverCame?: boolean }[]): CheckResult | null {
+  const never = boxes.filter((box) => box.neverCame)
+  const again = boxes.filter((box) => box.printedBefore && !box.neverCame)
+  if (again.length + never.length === 0) return null
+  const said = [
+    ...(again.length === 0
+      ? []
+      : again.length === 1
+        ? [{ en: `The label of box ${listed(again)} must be printed again: what it says is not true any more.`, it: `L’etichetta della scatola ${listed(again)} va stampata di nuovo: quello che dice non è più vero.` }]
+        : [{ en: `The labels of boxes ${listed(again)} must be printed again: what they say is not true any more.`, it: `Le etichette delle scatole ${listed(again)} vanno stampate di nuovo: quello che dicono non è più vero.` }]),
+    ...(never.length === 0
+      ? []
+      : never.length === 1
+        ? [{ en: `The label of box ${listed(never)} did not come out of the printer.`, it: `L’etichetta della scatola ${listed(never)} non è uscita dalla stampante.` }]
+        : [{ en: `The labels of boxes ${listed(never)} did not come out of the printer.`, it: `Le etichette delle scatole ${listed(never)} non sono uscite dalla stampante.` }]),
+  ]
+  return check(BOX_LABEL_AGAIN, { en: said.map((words) => words.en).join(' '), it: said.map((words) => words.it).join(' ') })
 }
 
 /** The path of a warning in the refusal (apps/factory-api platform/audit/passed-warnings says the same one). */

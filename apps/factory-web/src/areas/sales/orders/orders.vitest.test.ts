@@ -84,7 +84,6 @@ import {
   nextStep,
   parseAmount,
   paymentHeld,
-  paymentProblems,
   promiseProblems,
   ROW_VIEWS,
   rowsFromAddress,
@@ -321,15 +320,12 @@ describe('the deposit (Q12: an acconto by bank transfer)', () => {
     expect(paymentHeld(deposit(), canOf('finance'))).toBeNull()
     expect(paymentHeld(deposit(), canOf('manager'))?.key).toBe('held.noPayments')
   })
-  it('a typed amount in either language; the payment’s problems', () => {
+  it('a typed amount in either language', () => {
     expect(parseAmount('2.283,84')).toBe(228384)
     expect(parseAmount('2283.84')).toBe(228384)
     expect(parseAmount('€ 1000')).toBe(100000)
     expect(parseAmount('0')).toBeNull()
     expect(parseAmount('abc')).toBeNull()
-    expect(paymentProblems({ amount: '', receivedOn: TODAY, reference: 'CRO-1', today: TODAY, left: 1000 })).toEqual({ amount: 'payment.problem.amount' })
-    expect(paymentProblems({ amount: '20,00', receivedOn: '2026-10-30', reference: ' ', today: TODAY, left: 1000 })).toEqual({ over: true, receivedOn: 'payment.problem.future', reference: 'payment.problem.reference' })
-    expect(paymentProblems({ amount: '10,00', receivedOn: TODAY, reference: 'CRO-1', today: TODAY, left: 1000 })).toEqual({})
   })
   it('a 403 asking for a step-up runs the write again once the code was taken (same work, same key)', async () => {
     let calls = 0

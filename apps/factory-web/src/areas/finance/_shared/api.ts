@@ -592,21 +592,6 @@ export async function recordPayment(
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment
 }
 
-const depositReceivedSchema = z.object({
-  payment: paymentSchema,
-  depositRequest: z.object({ id: z.string(), status: z.string() }),
-  depositInvoice: z.object({ required: z.boolean(), invoice: invoiceSchema.nullable(), filesPending: z.boolean() }),
-})
-export type DepositReceived = z.infer<typeof depositReceivedSchema>
-
-/**
- * A payment that pays one deposit request: recorded, placed (never above what the request still asks), the request PAID
- * when covered, and the TD02 issued when the rule asks one and `issueDepositInvoice` is on (invoices.issue + step-up).
- */
-export function depositReceived(api: ApiClient, body: { depositRequestId: string; amount: number; receivedOn: string; externalRef: string; internalNote?: string | null; issueDepositInvoice: boolean }, idempotencyKey: string): Promise<DepositReceived> {
-  return api.post('/payments/deposit-received', { body, schema: depositReceivedSchema, idempotencyKey })
-}
-
 /** Places more of a payment (the version read guards it). */
 export async function allocatePayment(api: ApiClient, id: string, version: number, allocations: AllocationAsk[]): Promise<Payment> {
   return (await api.post(`${paymentPath(id)}/allocations`, { body: { version, allocations }, schema: paymentOne, idempotencyKey: key() })).payment
@@ -634,6 +619,8 @@ export const openItemSchema = z.object({
   number: z.string().nullable(),
   docType: z.string().nullable(),
   fiscalDocument: z.enum(['TD02', 'NONE']).nullable().default(null),
+  /** A deposit's own code, which its customer writes in the transfer. */
+  code: z.string().nullable().optional(),
   /** B-W2a-61: a deposit request's schedule step (B-W2a-F2: BEFORE_SHIPPING = the balance before shipping). */
   stepKind: z.enum(['DEPOSIT', 'BEFORE_SHIPPING']).nullable().optional(),
   orderId: z.string().nullable(),

@@ -442,7 +442,7 @@ export function OptionGroupRecord({ groupId }: { groupId: string }) {
 
   const companyName = current?.companyId ? (session.companies.find((company) => company.id === current.companyId)?.name ?? null) : null
   // B-W2b-374 (XF3:05): what a chosen value takes; a change moves the group's version, so the group is read again.
-  const takes = current ? createElement(GroupTakes, { api, groupId, refreshKey: String(current.version), onChanged: () => void load() }) : undefined
+  const takes = current ? createElement(GroupTakes, { api, groupId, refreshKey: String(current.version), newGroupHref: can.manage ? `${prefix}/products/options?new=1` : undefined, onChanged: () => void load() }) : undefined
   const model: GroupRecordModel = { prefix, can, tab, group, locale: INTL_LOCALE[language], save, cells, busy, notice, refused, changed, offline: !online, rules, scales, dialog, companyName, takes }
 
   return (

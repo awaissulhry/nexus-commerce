@@ -609,6 +609,15 @@
     grid-row: 1;
     grid-column: 4;
   }
+  /* While the count can be changed it stands under the name: the name keeps the width. */
+  .fw-ppk-row > .fw-ppk-many:has(.nds-nstep) {
+    grid-row: auto;
+    grid-column: 3 / -1;
+    justify-self: start;
+  }
+  .fw-ppk-row.is-single {
+    padding-left: var(--nds-space-24);
+  }
   .fw-ppk-tick .nds-check {
     min-width: 44px;
     min-height: 44px;

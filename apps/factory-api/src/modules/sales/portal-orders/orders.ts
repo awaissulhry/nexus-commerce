@@ -412,7 +412,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     for (const row of page.slice(0, PROGRESS_ROWS)) {
       if (row.kind !== 'ORDER' || !isStillToShip(row.status)) continue
       const lines = read.lines.filter((line) => line.orderId === row.id)
-      row.progressPercent = (await progressFor(reader, row.id, lines, now)).view.percent
+      row.progressPercent = (await progressFor(reader, row.id, lines, now)).shown.percent
     }
   }
   // owr-s2-23 (S4's ask; design prod.js:80): each row of the page with its picture, by the ONE order picture rule (./pictures.ts).

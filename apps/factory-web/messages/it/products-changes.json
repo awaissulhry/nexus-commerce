@@ -92,7 +92,7 @@
     "now": "Ora",
     "version": "Versione {number}",
     "own": "Quello dell’operazione",
-    "noRoutings": "Nessun ciclo usa questa operazione.",
+    "noRoutings": "Nessun percorso usa questa operazione.",
     "step": "fase {seq}",
     "field": {
       "basic": "Minuti base",
@@ -153,8 +153,8 @@
   },
   "section": {
     "revision": "Versione",
-    "bom": "Distinta base",
-    "routing": "Ciclo e minuti",
+    "bom": "Lista dei materiali",
+    "routing": "Percorso e minuti",
     "measurements": "Scheda misure",
     "protectors": "Posizione delle protezioni",
     "pieces": "Pezzi del cartamodello"
@@ -220,7 +220,7 @@
     "pieces": {
       "seq": "Posizione",
       "quantity": "Per capo",
-      "line": "Riga di distinta",
+      "line": "Materiale",
       "minGrade": "Scelta minima della pelle",
       "grain": "Verso",
       "sizes": "Taglie",
@@ -381,7 +381,7 @@
         "view": "vedere i prodotti"
       },
       "bom": {
-        "view": "vedere le distinte base"
+        "view": "vedere le liste dei materiali"
       }
     },
     "files": {
@@ -622,7 +622,7 @@
     "releaseBody": "La versione {to} diventa quella rilasciata e la {from} superata, passando dal controllo di rilascio; le richieste che porta sono fatte.",
     "releaseSubmit": "Rilascia",
     "startTitle": "Avvia la versione in bozza",
-    "startBody": "Una copia della versione {from} diventa la bozza con questa modifica; modifica distinta, scheda e ciclo nello studio del prodotto.",
+    "startBody": "Una copia della versione {from} diventa la bozza con questa modifica; modifica lista dei materiali, scheda e percorso nello studio del prodotto.",
     "startSubmit": "Avvia la bozza",
     "changeNote": "Nota di modifica",
     "changeNoteHint": "Cosa cambia la versione (resta con la versione)."

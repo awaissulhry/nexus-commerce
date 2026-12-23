@@ -9,7 +9,8 @@ import { StaleVersionError, command, type CommandCaller, type CommandTools, type
 import { NothingChanged as Unchanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
-import { assertMayChangeList, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, mayOnList, priceOf, readListFor, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
+import { assertMayChange, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, mayOnList, priceOf, readListFor, seenPrices, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
+import { stylesFor, targetIssues } from '../pricelists/targets'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { getVersion } from '../pricelists/versions'
 import { assertDraft, assertListActive, BREAK_COLUMNS, invalid, readVersionFor, rulesViewOf, SURCHARGE_COLUMNS, surchargeViewOf } from './store'
@@ -39,7 +40,7 @@ const actorIdOf =(tools: Pick<CommandTools, 'context'>): string | null => (tools
 
 async function writableList(caller: CommandCaller, listId: string): Promise<ListRow> {
   const list = await readListFor(caller, listId)
-  assertMayChangeList(officeContextOf(caller), PRICE_LISTS_MANAGE, list.companyId)
+  await assertMayChange(caller, list)
   return list
 }
 
@@ -87,7 +88,8 @@ export async function setBreaks(caller: CommandCaller, listId: string, versionId
     const { result } = await command(caller, { name: 'priceLists.setBreaks', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const { list, version } = await lockedDraft(tools, listId, versionId, body.version, 'quantity breaks')
-      const entries = await tx.priceListEntry.findMany({ where: { versionId }, select: { id: true, unitPrice: true } })
+      // A price of a product they do not see is no price of this version for them.
+      const entries = await tx.priceListEntry.findMany({ where: { versionId, ...seenPrices(actorOf(tools.context)) }, select: { id: true, unitPrice: true } })
       const prices = new Map(entries.map((entry) => [entry.id, priceOf(entry.unitPrice)]))
       const unknown = body.breaks.flatMap((row, index) => (row.entryId !== null && !prices.has(row.entryId) ? [{ path: `breaks/${index}/entryId`, message: 'Not a price of this version.' }] : []))
       const issues = [...unknown, ...breakProblems(body.breaks, prices)]
@@ -129,19 +131,6 @@ export interface SurchargesBody {
   readonly surcharges: readonly Sent<SurchargeInput, 'amount' | 'pct'>[]
 }
 
-/** The styles a list's surcharges (or prices) may name: the list's company's or every company's, with their sizes. */
-async function stylesFor(tx: CommandTx, list: Pick<ListRow, 'companyId'>, styleIds: readonly string[], at: (index: number) => string, ids: readonly (string | null)[]): Promise<{ issues: Issue[]; styles: Map<string, { id: string; code: string; companyId: string | null; status: string; sizes: string[] }> }> {
-  const wanted = [...new Set(styleIds)].filter(isUuid)
-  const styles = new Map((wanted.length === 0 ? [] : await tx.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, companyId: true, status: true, sizes: true } })).map((row) => [row.id, row]))
-  const issues: Issue[] = []
-  for (const [index, styleId] of ids.entries()) {
-    if (styleId === null) continue
-    const style = styles.get(styleId)
-    if (!style || (list.companyId === null ? style.companyId !== null : style.companyId !== null && style.companyId !== list.companyId)) issues.push({ path: `${at(index)}/styleId`, message: list.companyId === null ? 'A list of every company prices styles of every company.' : "Not a style of the list's company." })
-  }
-  return { issues, styles }
-}
-
 /** PUT /sales/price-lists/:listId/versions/:versionId/size-surcharges: a draft's surcharges, every style or one. */
 export async function setVersionSurcharges(caller: CommandCaller, listId: string, versionId: string, sent: SurchargesBody, idempotencyKey?: string) {
   await writableList(caller, listId)
@@ -152,8 +141,7 @@ export async function setVersionSurcharges(caller: CommandCaller, listId: string
     const { result } = await command(caller, { name: 'priceLists.setSizeSurcharges', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
       const { tx } = tools
       const { list, version } = await lockedDraft(tools, listId, versionId, body.version, 'size surcharges')
-      const ids = body.surcharges.map((row) => row.styleId)
-      const { issues, styles } = await stylesFor(tx, list, ids.flatMap((id) => (id ? [id] : [])), (index) => `surcharges/${index}`, ids)
+      const { issues, styles } = await stylesFor(tx, actorOf(tools.context), list, body.surcharges.map((row) => row.styleId), (index) => `surcharges/${index}`)
       for (const [index, row] of body.surcharges.entries()) {
         const style = row.styleId ? styles.get(row.styleId) : undefined
         if (style && style.sizes.length > 0 && !style.sizes.includes(sizeCodeOf(row.size))) issues.push({ path: `surcharges/${index}/size`, message: `${sizeCodeOf(row.size)} is not a size of ${style.code} (${style.sizes.join(', ')}).` })
@@ -291,7 +279,8 @@ export async function setDatedPrices(caller: CommandCaller, listId: string, vers
     const { result } = await command(caller, { name: 'priceLists.setDatedPrices', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const { list, version } = await lockedDraft(tools, listId, versionId, body.version, 'prices')
-      await checkTargets(tx, list, body.prices)
+      const refused = await targetIssues(tx, actorOf(tools.context), list, body.prices, (index) => `prices/${index}`)
+      if (refused.length > 0) throw invalid(refused, 'Some prices cannot be saved.')
       const existing = await tx.priceListEntry.findMany({ where: { versionId }, select: ENTRY_COLUMNS })
       const byKey = new Map(existing.map((entry) => [datedKey(entry.styleId, entry.colourwayId, dayText(entry.validFrom)), entry]))
       const before: unknown[] = []
@@ -328,24 +317,6 @@ export async function setDatedPrices(caller: CommandCaller, listId: string, vers
     if (error instanceof Unchanged) return getVersion(caller, listId, versionId)
     throw error
   }
-}
-
-/** The styles and colourways a list's prices name: the list's company's (or every company's), not archived, active colourways. */
-export async function checkTargets(tx: CommandTx, list: Pick<ListRow, 'companyId'>, rows: readonly { readonly styleId: string; readonly colourwayId: string | null; readonly unitPrice: string | null }[], at = (index: number) => `prices/${index}`): Promise<void> {
-  const { issues, styles } = await stylesFor(tx, list, rows.map((row) => row.styleId), at, rows.map((row) => row.styleId))
-  const colourwayIds = [...new Set(rows.flatMap((row) => (row.colourwayId ? [row.colourwayId] : [])))].filter(isUuid)
-  const colourways = new Map((colourwayIds.length === 0 ? [] : await tx.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, styleId: true, status: true } })).map((row) => [row.id, row]))
-  for (const [index, row] of rows.entries()) {
-    const style = styles.get(row.styleId)
-    if (!style) continue
-    if (row.unitPrice !== null && style.status === 'ARCHIVED') issues.push({ path: `${at(index)}/styleId`, message: `${style.code} is archived: it is not priced.` })
-    if (row.colourwayId !== null) {
-      const colourway = colourways.get(row.colourwayId)
-      if (!colourway || colourway.styleId !== style.id) issues.push({ path: `${at(index)}/colourwayId`, message: `Not a colourway of ${style.code}.` })
-      else if (row.unitPrice !== null && colourway.status !== 'ACTIVE') issues.push({ path: `${at(index)}/colourwayId`, message: `Not an active colourway of ${style.code}.` })
-    }
-  }
-  if (issues.length > 0) throw invalid(issues, 'Some prices cannot be saved.')
 }
 
 // ---- the discount on the customer's documents (SAL-170) ------------------------------------------------------------------

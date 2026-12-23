@@ -1,4 +1,4 @@
-import { certificateGate, type GateResult, type MadeToMeasureGateRequest } from '@nexus/factory-domain/compliance/cert-gate/gate'
+import { certificateGate, garmentRequest, type GateResult } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -102,6 +102,7 @@ const certificateOf = (result: GateResult): CertificateFacts & { certificateNumb
   certificateNumber: result.outcome === 'covered' ? result.certificate.number : null,
   message: result.outcome === 'not_required' ? result.message : null,
   reasons: result.outcome === 'refused' ? result.reasons.map((reason) => ({ code: reason.code, message: reason.message, ...(reason.point ? { point: reason.point } : {}) })) : [],
+  ...(result.outcome === 'covered' && result.compared ? { compared: result.compared } : {}),
 })
 
 /** POST /product/made-to-measure/check */
@@ -160,13 +161,8 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
       const date = body.date ?? todayOf()
       // The gate's reading of the style, the colourway and its coverages (B-W1-12), asked for this unit's measures.
       const { request } = await gateRequestFor(db, { styleId: style.id, colourwayId: body.colourwayId, size: style.sizes[0] ?? '' }, date)
-      const unit: MadeToMeasureGateRequest = {
-        style: request.style,
-        colourwayId: request.colourwayId,
-        date: request.date,
-        covers: request.covers,
-        madeToMeasure: { measurements: measures, ...(await sizeMeasuresFor(db, style)) },
-      }
+      // The same question as the lists and the print (compliance/certificates/of-cell): what was taken is compared, what was not is said.
+      const unit = garmentRequest(request, { colourwayId: request.colourwayId, size: '', madeToMeasure: true, measures: style.sizes.length === 0 ? null : { measurements: measures, ...(await sizeMeasuresFor(db, style)) } })
       certificate = certificateOf(certificateGate(unit))
     } else if (style) {
       notes.push('The certificate is asked for a colourway: name one to have it checked.')

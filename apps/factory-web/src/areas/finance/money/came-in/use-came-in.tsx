@@ -9,7 +9,7 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { findCustomers, openItemsRead, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
 import { abilitiesOf, amountText, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
-import { bookOf, cameInHeld, depositGoes, placedOf, sameMoney, softLocked, takeBackProblem, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
+import { bookOf, cameInHeld, depositGoes, placedOf, sameMoney, softLocked, takeBackProblem, wordsOf, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
 import { CameInWindow, type CameInModel } from './view/CameInWindow'
 
 /**
@@ -47,7 +47,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
   const companyId = session.company?.id ?? null
   const today = romeToday()
   const first = start.invoiceId ?? null
-  const [draft, setDraft] = useState<CameInDraft>({ customer: start.customer ?? null, amount: start.amount ? amountText(start.amount, locale) : '', day: start.day ?? today, way: 'BANK_TRANSFER', words: '', typed: null })
+  const [draft, setDraft] = useState<CameInDraft>({ customer: start.customer ?? null, amount: start.amount ? amountText(start.amount, locale) : '', day: start.day && start.day <= today ? start.day : today, way: 'BANK_TRANSFER', words: wordsOf(start.words), typed: null })
   const [customers, setCustomers] = useState<CameInModel['customers']>({ q: '', found: null, problem: null })
   const [items, setItems] = useState<{ value: OpenItem[] | null; problem: string | null; within?: number | null }>({ value: null, problem: null })
   const [asks, setAsks] = useState<{ same: boolean; lock: boolean }>({ same: false, lock: false })
@@ -133,7 +133,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
     }
   }
 
-  const model: CameInModel = { draft, today, first, customers, items, price: can.price, busy, problem, asks, lockReason, mayTakeBack: can.voidPayments }
+  const model: CameInModel = { draft, today, first, said: !!start.noticeId, customers, items, price: can.price, busy, problem, asks, lockReason, mayTakeBack: can.voidPayments }
   return (
     <CameInWindow
       model={model}

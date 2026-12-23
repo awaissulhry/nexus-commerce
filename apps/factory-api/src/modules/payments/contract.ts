@@ -286,6 +286,8 @@ export const openItemsContract = defineContract({
           id: id(),
           /** The invoice's number; a deposit request has none (its order's number names it). */
           number: z.string().nullable(),
+          /** A deposit's own code, which its customer writes in the transfer; null for an invoice. */
+          code: z.string().nullable(),
           docType: z.string().nullable(),
           /** A deposit request: the document its payment brings (TD02, or NONE by its VAT rule). */
           fiscalDocument: z.enum(['TD02', 'NONE']).nullable(),

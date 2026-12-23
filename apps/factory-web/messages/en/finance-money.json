@@ -114,6 +114,7 @@
     "places": "The app places it here, oldest first",
     "placesOwn": "You place it",
     "rest": "{amount} has no place yet.",
+    "said": "The customer says they paid this. Look in the bank first.",
     "same": {
       "body": "A payment of this customer, this day and this amount is booked already.",
       "go": "Yes, other money",

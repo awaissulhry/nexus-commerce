@@ -61,6 +61,7 @@ import {
   type SharedFileRow,
 } from './store'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
+import { wrongPapersOn } from '../../shipping/documents/read'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import { actorOf, requireContext } from '../../../core/context'
 import { documentChoicesOf, documentsAsks, entryKeeps, type DocumentChoiceFacts } from './bar' // N33
@@ -106,6 +107,8 @@ export interface ForRecord {
   readonly type: string
   readonly id: string
   readonly label: string | null
+  /** The label in both languages, when it holds a word (a shipment by its delivery note). */
+  readonly words?: Words
   readonly order: OrderRef | null
 }
 
@@ -145,6 +148,8 @@ export interface LibraryEntry {
   readonly withdrawn: { readonly replacedBy: Replacement | null } | null
   /** Filled after all entries are known. */
   replacedById: string | null
+  /** A paper that was wrong and was taken back on that day (YYYY-MM-DD). */
+  readonly notValidSince: string | null
   isNew: boolean
   readonly search: readonly string[]
 }
@@ -224,6 +229,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   const invoiceFileIds = uniq(own.invoices.flatMap((invoice) => [invoice.pdfFileId, invoice.xmlFileId]))
   const tenant = await reader.inTenant(async (client) => {
     const sources = await readSources(client, fileIds)
+    // A shipment's copy of a paper that was wrong and was taken back: marked, as on the shipment's link, and it names the right one beside it.
+    const wrong = new Map((await wrongPapersOn(client, own.files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId))).map((paper) => [paper.fileId, paper]))
     const compliance = await readComplianceDocuments(client, uniq([...sources.values()].filter((source) => source.recordType === 'ComplianceDocument').map((source) => source.recordId)))
     const generated = await readGenerated(client, uniq([...fileIds, ...[...sources.values()].map((source) => source.id)]))
     const creations = await readCreations(client, fileIds)
@@ -240,7 +247,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     // record, a copy of a copy …) is never listed, counted or opened — left out as if it were not there.
     // N22 (session 6): and, for a designer, a shipment's papers unless the Admin shares the addresses.
     const walled = new Set([...(await contentWalledFor(client, reader.session.partyId, fileIds)), ...(await shippingPapersHeld(client, { actor: reader.actor, partyId: reader.session.partyId }, fileIds))])
-    return { sources, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
+    return { sources, wrong, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
   })
   // The DDTs the shipment copies are of (the partner reads its own DDTs).
   const ddtIds = uniq([...tenant.creations.values()].filter((created) => created.details.documentKind === 'DDT').map((created) => text(created.details.documentId)))
@@ -263,9 +270,9 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     ddtOfShipment: await liveDdts(client, shipmentIds),
     officeNumberOf: new Map((shipmentIds.length > 0 ? await client.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { id: true, number: true } }) : []).map((row) => [row.id, row.number] as const)),
   }))
-  const shipmentRef = (shipmentId: string): string | null => {
+  const shipmentRef = (shipmentId: string): string | Words | null => {
     const ddt = ddtOfShipment.get(shipmentId)
-    return ddt ? `DDT ${ddt.number}` : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
+    return ddt ? { it: `DDT ${ddt.number}`, en: `Delivery note ${ddt.number}` } : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
   }
   const orderRef = (id: string | null | undefined): OrderRef | null => {
     const order = id ? orderOf.get(id) : undefined
@@ -334,6 +341,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
       shipmentId: file.recordType === 'Shipment' ? file.recordId : null,
       compliance: compliance && (kind === 'DECLARATION_OF_CONFORMITY' || kind === 'USER_INFORMATION') ? { styleId: compliance.styleId, revision: compliance.revision, certificateId: compliance.certificateId } : null,
       withdrawn: compliance?.status === 'WITHDRAWN' ? { replacedBy: null } : null,
+      notValidSince: tenant.wrong.get(file.id)?.on ?? null,
       replacedById: null,
       isNew: false,
       // fix-portal-numbers-1: the office's order and quote numbers are only matched (printed on the papers the customer holds).
@@ -349,13 +357,18 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   // Versions: each earlier version names the current one of its series.
   const replaced = replacementsOf(entries.filter((entry) => !entry.withdrawn).map((entry) => ({ id: entry.id, series: entry.series, order: entry.version, superseded: entry.superseded })))
   for (const entry of entries) entry.replacedById = replaced.get(entry.id) ?? null
+  // A wrong paper names the right one of the same product, kind and language on the same shipment, once that is there.
+  for (const entry of entries) {
+    const paper = tenant.wrong.get(entry.id)
+    if (paper) entry.replacedById = entries.find((other) => other.notValidSince === null && !other.withdrawn && other.shipmentId === paper.shipmentId && other.kind === entry.kind && other.language === paper.language && other.compliance?.styleId === paper.styleId)?.id ?? null
+  }
   // A withdrawn declaration names the newest issued revision of its style, kind and language (its copy when shared).
   for (const [index, entry] of entries.entries()) {
     if (!entry.withdrawn) continue
     const source = tenant.compliance.find((row) => row.id === tenant.sources.get(entry.id)?.recordId)
     entries[index] = { ...entry, withdrawn: { replacedBy: source ? newerDeclaration(source, tenant.issued, entries) : null } }
   }
-  for (const entry of entries) entry.isNew = !entry.withdrawn && entry.replacedById === null && isNew({ availableAt: entry.date, lastVisitAt: tenant.lastVisitAt, opened: entry.files.some((ref) => tenant.opened.has(ref.fileId)), now })
+  for (const entry of entries) entry.isNew = !entry.withdrawn && entry.notValidSince === null && entry.replacedById === null && isNew({ availableAt: entry.date, lastVisitAt: tenant.lastVisitAt, opened: entry.files.some((ref) => tenant.opened.has(ref.fileId)), now })
   const orders = new Map(own.orders.flatMap((order) => { const ref = orderRef(order.id); return ref ? [[order.id, ref] as const] : [] }))
   return { reader, access, entries, lastVisitAt: tenant.lastVisitAt, orders }
 }
@@ -408,7 +421,7 @@ function forOf(
   facts: {
     readonly shipmentOf: Map<string, { readonly number: string; readonly salesOrderId: string }>
     /** owb-po-f1b: a shipment as the customer names it (its DDT, else its order's own number), never the office's SH-…. */
-    readonly shipmentRef: (shipmentId: string) => string | null
+    readonly shipmentRef: (shipmentId: string) => string | Words | null
     readonly orderRef: (id: string | null | undefined) => OrderRef | null
     readonly quote: { readonly id: string; readonly number: string; readonly customerSeq: number | null } | null
     readonly orderOfQuote: OrderRow | null
@@ -429,7 +442,8 @@ function forOf(
     // ---- end B-PR-44
     case 'Shipment': {
       const shipment = facts.shipmentOf.get(file.recordId)
-      return { ...base, label: facts.shipmentRef(file.recordId) /* owb-po-f1b: never the office's SH-… */, order: facts.orderRef(shipment?.salesOrderId) }
+      const named = facts.shipmentRef(file.recordId) // owb-po-f1b: never the office's SH-…
+      return { ...base, label: named === null || typeof named === 'string' ? named : named.it, ...(named !== null && typeof named === 'object' ? { words: named } : {}), order: facts.orderRef(shipment?.salesOrderId) }
     }
     case 'SalesOrder': {
       const order = facts.orderRef(file.recordId)
@@ -487,6 +501,7 @@ function invoiceEntry(
       shipmentId: null,
       compliance: null,
       withdrawn: null,
+      notValidSince: null,
       replacedById: null,
       isNew: false,
       search: [invoice.number, credited?.number, order?.number, order?.customerRef].filter((value): value is string => typeof value === 'string'),
@@ -522,7 +537,8 @@ export function documentView(entry: LibraryEntry, entries: ReadonlyMap<string, L
     sha256: entry.sha256,
     fingerprint: fingerprintOf(entry.sha256),
     language: entry.language,
-    current: entry.replacedById === null,
+    current: entry.replacedById === null && entry.notValidSince === null,
+    notValidSince: entry.notValidSince,
     replacedBy: replacedBy ? { id: replacedBy.id, title: replacedBy.title, version: replacedBy.version } : null,
     new: entry.isNew,
     expiresOn: entry.expiresOn,

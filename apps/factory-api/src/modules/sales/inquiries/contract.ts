@@ -38,7 +38,7 @@ import {
   // B-TH-071
   carriedFiles,
 } from '@nexus/factory-domain/sales/inquiries/contracts'
-import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-SA-011
+import { pictureIds, smallPicturesView } from '../../product/images/small-pictures-answer' // B-SA-011
 // ---- B-TH-094
 import { productionAnswerBody, productionSuggestionQuery, productionSuggestionView } from '@nexus/factory-domain/sales/inquiries/production-answer'
 // ---- end B-TH-094

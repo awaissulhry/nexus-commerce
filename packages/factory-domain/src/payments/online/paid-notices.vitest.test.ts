@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PAID_WORDS, paidRefusal, transferReference } from './paid-notices'
+import { orderTransferReference, PAID_WORDS, paidRefusal } from './paid-notices'
 
 describe('"I paid it": what may be told', () => {
   it('a paper that is not there, told already, or of no order is refused in words of both languages', () => {
@@ -12,11 +12,10 @@ describe('"I paid it": what may be told', () => {
 })
 
 describe('what to write in the transfer', () => {
-  it('an invoice by its number, a deposit by the customer\'s own number of its order, else its PO', () => {
-    expect(transferReference({ number: 'FT-118' }, 'en')).toBe('FT-118')
-    expect(transferReference({ order: { customerSeq: 14, customerRef: 'PO-7' } }, 'en')).toBe('Deposit, order PO-7')
-    expect(transferReference({ order: { customerSeq: 14, customerRef: ' ' } }, 'en')).toBe('Deposit, order 14')
-    expect(transferReference({ order: { customerSeq: null, customerRef: ' PO-7 ' } }, 'it')).toBe('Acconto, ordine PO-7')
-    expect(transferReference({ order: null }, 'en')).toBe('Deposit')
+  it('what is left of an order: the order in its own words, then the papers it pays, three at most', () => {
+    expect(orderTransferReference({ customerSeq: 14, customerRef: 'PO-7' }, ['FT-118', 'D00000042'], 'en')).toBe('Order PO-7 FT-118 D00000042')
+    expect(orderTransferReference({ customerSeq: 14, customerRef: ' ' }, [], 'it')).toBe('Ordine 14')
+    expect(orderTransferReference({ customerSeq: null, customerRef: ' PO#7 & co ' }, ['1', '2', '3', '4'], 'it')).toBe('Ordine PO 7 co 1 2 3')
+    expect(orderTransferReference(null, ['FT-118'], 'en')).toBe('FT-118')
   })
 })

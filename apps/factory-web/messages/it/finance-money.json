@@ -114,6 +114,7 @@
     "places": "L’app li mette qui, il più vecchio prima",
     "placesOwn": "Li metti tu",
     "rest": "{amount} non ha ancora un posto.",
+    "said": "Il cliente dice di aver pagato. Prima guarda in banca.",
     "same": {
       "body": "Un pagamento di questo cliente, di questo giorno e di questo importo è già registrato.",
       "go": "Sì, sono altri soldi",

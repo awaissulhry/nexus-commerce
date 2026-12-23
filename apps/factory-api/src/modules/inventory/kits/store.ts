@@ -36,13 +36,22 @@ export async function readKits(db: Reader, workOrderIds: readonly string[]): Pro
   return out
 }
 
+/** The lines a kit waits for: all but what is not counted for orders. */
+export const kitLinesOf = <Line extends { readonly itemId: string }>(lines: readonly Line[], uncounted: ReadonlySet<string>): readonly Line[] => {
+  const counted = lines.filter((line) => !uncounted.has(line.itemId))
+  return counted.length > 0 ? counted : lines
+}
+
 /** The kit as Picking & kits shows it: the picks' state with the record's place, check and version. */
 export const kitViewOf = (status: KitStatus, fields: KitFields = NO_KIT) => ({ status, location: fields.location, checkedAt: fields.checkedAt, version: fields.version })
 
 const dec = (value: { toString(): string } | null | undefined): Decimal => (value === null || value === undefined ? ZERO : new Dec(value.toString()))
 
-/** The picks of one work order: its planned lines against what was issued (returns count back), as Picking & kits counts them. */
-export async function picksOf(db: Reader, workOrderId: string): Promise<{ status: KitStatus; all: number; picked: number; short: number }> {
+/**
+ * The picks of one work order: its planned lines against what was issued (returns count back), as Picking & kits counts them. `uncounted`: the
+ * materials no order is short of (planning/counted), which make no kit wait; a kit of nothing else counts them all.
+ */
+export async function picksOf(db: Reader, workOrderId: string, uncounted: ReadonlySet<string>): Promise<{ status: KitStatus; all: number; picked: number; short: number }> {
   const by = ['itemId', 'itemColourId'] as const
   const planned = await db.workOrderMaterial.groupBy({ by: [...by], where: { workOrderId }, _sum: { baseQuantity: true } })
   const out = await db.stockMove.groupBy({ by: [...by], where: { workOrderId, fromLocationId: { not: null }, toLocationId: null }, _sum: { baseQuantity: true } })
@@ -51,5 +60,5 @@ export async function picksOf(db: Reader, workOrderId: string): Promise<{ status
   const issued = new Map<string, Decimal>()
   for (const row of out) issued.set(key(row), (issued.get(key(row)) ?? ZERO).plus(dec(row._sum.baseQuantity)))
   for (const row of back) issued.set(key(row), (issued.get(key(row)) ?? ZERO).minus(dec(row._sum.baseQuantity)))
-  return kitOf(planned.map((row) => ({ planned: dec(row._sum.baseQuantity).toFixed(4), issued: (issued.get(key(row)) ?? ZERO).toFixed(4) })))
+  return kitOf(kitLinesOf(planned, uncounted).map((row) => ({ planned: dec(row._sum.baseQuantity).toFixed(4), issued: (issued.get(key(row)) ?? ZERO).toFixed(4) })))
 }

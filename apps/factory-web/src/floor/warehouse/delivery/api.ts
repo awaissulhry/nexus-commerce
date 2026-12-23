@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { NotGoodFault } from '@nexus/factory-domain/inventory/deliveries/came'
 import type { ApiClient } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { undoFromNow } from '../api'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome, type TaskProblem } from '../../tasks/shared/task-api'
 
 /** A delivery at the door (apps/factory-api modules/inventory/warehouse-phone/delivery): the order's open things, one press, and the way back. */
@@ -18,7 +19,7 @@ export interface TakeInBody {
   readonly lines: readonly { readonly purchaseOrderLineId: string; readonly came?: string; readonly sum?: { readonly area: string; readonly hides: number }; readonly notGood?: { readonly fault: NotGoodFault; readonly quantity: string } }[]
 }
 const part = z.object({ name: z.string(), quantity: z.string(), uom: z.string() })
-const taken = z.object({ receiptId: z.string(), number: z.string(), things: z.number(), atDoor: z.number(), waiting: z.object({ things: z.number(), place: z.string() }).nullable(), onHold: z.array(part.extend({ place: z.string() })), placed: z.array(z.object({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })).optional(), toMark: z.array(z.object({ name: z.string(), code: z.string(), place: z.string().nullable() })).optional(), missing: z.array(part), faultsWritten: z.boolean(), labels: z.number().nullable(), undoUntil: z.string() })
+const taken = z.object({ receiptId: z.string(), number: z.string(), things: z.number(), atDoor: z.number(), waiting: z.object({ things: z.number(), place: z.string() }).nullable(), onHold: z.array(part.extend({ place: z.string() })), placed: z.array(z.object({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })).optional(), toMark: z.array(z.object({ name: z.string(), code: z.string(), place: z.string().nullable() })).optional(), missing: z.array(part), faultsWritten: z.boolean(), labels: z.number().nullable(), undoSeconds: z.number() }).transform(undoFromNow)
 export type TakenIn = z.infer<typeof taken>
 /** `key`: the same until the office answered: sent again over a bad network it is one delivery. */
 export const takeIn = (api: ApiClient, orderId: string, body: TakeInBody, key: string): Promise<TaskOutcome<TakenIn>> => floorWrite(api, 'POST', `/inventory/warehouse-phone/deliveries/${seg(orderId)}`, { body, schema: taken, idempotencyKey: key })

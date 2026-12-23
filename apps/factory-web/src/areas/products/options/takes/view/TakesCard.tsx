@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, RadioCard, Spinner } from '@nexus/ui/primitives'
 import { FollowupsMessages, useFollowupsWords, type FollowupsSay } from '../../../../../lib/options-followups/words'
@@ -16,6 +17,8 @@ export interface TakesModel {
   saveHeld: FollowupsSay | null
   notice: { tone: 'success' | 'danger' | 'warning'; words: FollowupsSay } | null
   offline: boolean
+  /** The window "New option group", for who may make one. */
+  newGroupHref?: string | undefined
 }
 
 export interface TakesActions {
@@ -83,6 +86,17 @@ function Body({ model, actions }: { model: TakesModel; actions?: TakesActions })
               ))}
             </div>
           </Field>
+          {/* A name in a group is read by every customer whose product offers it: a leather for one of them needs a group of its own. */}
+          {view.takes === 'COLOUR' ? null : (
+            <p className="fw-tk-hint">
+              {t('takes.oneCustomer')}{' '}
+              {model.newGroupHref ? (
+                <Link className="fw-lib-rowlink" href={model.newGroupHref}>
+                  {t('takes.newGroup')}
+                </Link>
+              ) : null}
+            </p>
+          )}
           <p className="fw-tk-hint">{t('takes.picking', { colours: view.picking.colours, materials: view.picking.materials })}</p>
           {editable && (
             <div className="fw-tk-actions">

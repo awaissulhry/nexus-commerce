@@ -151,7 +151,7 @@ describe('no', () => {
     for (const answer of ['NO [UNAVAILABLE] Temporary System Error (Failure)', 'NO [ALERT] Too many simultaneous connections. (Failure)', 'NO', 'BAD made up']) expect(await said(answer), answer).toBe(false)
   })
 
-  it('to one letter for ever hides no other: after three looks it is stepped over, and counted', async () => {
+  it('to one letter for ever hides no other: the third time the next one is asked too, and when that comes, the refused one is stepped over and counted', async () => {
     mailbox.reset([1, 2, 3].map(() => ({ at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example' }) })))
     mailbox.noAt = 102
     let last = await look()
@@ -162,6 +162,21 @@ describe('no', () => {
     }
     expect(seen).toEqual([[1, 0, { uid: 102, times: 1 }], [0, 0, { uid: 102, times: 2 }], [2, 1, null]])
     expect([last.reports.length, last.at.uid]).toEqual([1, 103])
+  })
+
+  it('to every letter is the mailbox, not the letter: none is stepped over, however often, and all of them come when it answers again', async () => {
+    mailbox.reset([1, 2, 3, 4].map(() => ({ at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example' }) })))
+    mailbox.noAt = 'ALL'
+    let last = await look()
+    for (let times = 2; times <= 7; times++) {
+      last = await look({ after: last.at, stuck: last.stuck })
+      expect([last.letters, last.skipped, last.stuck, last.at.uid]).toEqual([0, 0, { uid: 101, times }, 0])
+    }
+    mailbox.noAt = null
+    expect(await look({ after: last.at, stuck: last.stuck })).toMatchObject({ letters: 4, skipped: 0, stuck: null, at: { uid: 104 } })
+    // The refused one is the last there is: it waits for the next one, which will tell.
+    mailbox.noAt = 104
+    expect(await look({ after: { validity: 7, uid: 103 }, stuck: { uid: 104, times: 5 } })).toMatchObject({ letters: 0, skipped: 0, stuck: { uid: 104, times: 6 }, at: { uid: 103 } })
   })
 
   it('nobody there, or nobody who answers, ends in time', async () => {

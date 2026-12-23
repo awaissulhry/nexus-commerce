@@ -101,6 +101,8 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
     const start = from === null ? new Dec(0) : await balance(db, { AND: [key, before(from, basis)] }, locationId)
     const end = await balance(db, { AND: [key, before(plusCalendarDays(to, 1), basis)] }, locationId)
     const onHandNow = await balance(db, key, locationId)
+    // Whose the number is: a customer's own lots are in it, and nobody else may have them.
+    const ofCustomers = await balance(db, { AND: [key, { lot: { is: { ownerPartyId: { not: null } } } }] }, locationId)
     const into = await db.stockMove.groupBy({ by: ['reason'], where: { AND: [period, locationId ? { toLocationId: locationId } : { toLocationId: { not: null } }] }, _sum: { baseQuantity: true } })
     const outOf = await db.stockMove.groupBy({ by: ['reason'], where: { AND: [period, locationId ? { fromLocationId: locationId } : { fromLocationId: { not: null } }] }, _sum: { baseQuantity: true } })
     const counted = await db.stockMove.groupBy({ by: ['reason'], where: period, _count: { _all: true } })
@@ -166,6 +168,7 @@ export async function whyIsItThisNumber(caller: CommandCaller, query: WhyQuery, 
       addsUp: bridge.addsUp,
       gap: bridge.gap,
       onHandNow: fixed(onHandNow),
+      ofCustomers: fixed(ofCustomers),
       moves: bridge.moves,
       last,
       allMoves: link(),

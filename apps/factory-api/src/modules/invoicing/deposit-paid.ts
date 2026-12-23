@@ -19,5 +19,7 @@ export async function paidBeforeOf(
   const billed = lineIds.length > 0 ? await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } }) : []
   const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...billed.map((line) => line.orderId)])]
   if (orderIds.length === 0) return []
-  return (await paidBeforeOn(db, invoice, orderIds)).map((paid) => ({ day: paid.paidOn, amountMinor: paid.amount, takenOff: paid.takenOff, ...(paid.over ? { over: true } : {}) }))
+  const { paid, stays } = await paidBeforeOn(db, invoice, orderIds)
+  const why = paid.some((row) => !row.takenOff) ? await stays() : null
+  return paid.map((row) => ({ day: row.paidOn, amountMinor: row.amount, takenOff: row.takenOff, ...(!row.takenOff && why !== null && why !== 'NEXT' ? { stays: why } : {}) }))
 }

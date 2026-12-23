@@ -809,12 +809,23 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       const preview = await as(owner, 'GET', `/production/orders/${orderId}/print-start`)
       expect(preview.overrideCodes).toContain('PRICE_YES_NO')
       expect(JSON.stringify(preview.problems)).not.toContain('10000')
+      // One piece made first is work too: the same question, before the leather is cut.
+      const offer = (await as(owner, 'GET', `/production/orders/${orderId}/one-first`)).lines[0]
+      const oneFirst = await owner.send('POST' as never, `/production/orders/${orderId}/one-first`, { salesOrderLineId: offer.salesOrderLineId, size: offer.sizes[0].size }, { headers: { 'idempotency-key': `price-${newId()}` } } as never)
+      expect(oneFirst.status, JSON.stringify(oneFirst.body)).toBe(409)
+      const said = ((oneFirst.body as Json).error.issues as Json[]).find((issue) => issue.path === 'override/PRICE_YES_NO')
+      expect(said, JSON.stringify(oneFirst.body)).toBeDefined()
+      expect(JSON.stringify(said)).toContain('Una seconda persona ha detto no al prezzo')
       // The same work released by hand, without the print: the same question in words, once.
       const made = await as(owner, 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line!.id }] }, 201)
       const byHand = (override?: Json) => owner.send('POST' as never, `/production/work-orders/${made.workOrder.id}/release`, { materialOverride: { reason: 'Made-up: the leather comes next week' }, ...(override ? { override } : {}) }, { headers: { 'idempotency-key': `price-${newId()}` } })
       const refused = await byHand()
       expect(refused.status, JSON.stringify(refused.body)).toBe(409)
       expect((refused.body as Json).error.issues.map((issue: Json) => String(issue.path))).toContain('override/PRICE_YES_NO')
+      // Many at once: the list says it before the press.
+      const listed = (await as(owner, 'POST', '/views/bulk/preview', { listKey: 'production.work-orders.release', ids: [made.workOrder.id], changes: { status: 'RELEASED' } })).rows[0]
+      expect(JSON.stringify(listed.refusal?.said), JSON.stringify(listed)).toContain('A second person said no to the price of this order.')
+      expect(JSON.stringify(listed.refusal.said)).toContain('Una seconda persona ha detto no al prezzo di questo ordine.')
       const went = await byHand({ reason: 'Made-up: agreed with the director by phone', codes: ['PRICE_YES_NO'] })
       expect(went.status, JSON.stringify(went.body)).toBe(200)
     } finally {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { applyMoneyPlan, fromDdtsCandidates, getSdi, previewMoneyPlan, recordDepositPayment, sendDepositLink, sendToSdi, stopDepositPage, undoDepositPayment, type DepositLinkAnswer, type DepositReceived, type MoneyPlanBody, type Order, type SdiStatus } from '../api'
+import { applyMoneyPlan, fromDdtsCandidates, getSdi, previewMoneyPlan, sendDepositLink, sendToSdi, stopDepositPage, undoDepositPayment, type DepositLinkAnswer, type MoneyPlanBody, type Order, type SdiStatus } from '../api'
 import type { useStepUp } from '../hooks'
 import { readProblem } from '../model'
 // B-W2a-80: the schedule card's verbs (B-W2a-F2's note): open a before-shipping step, invoice a paid step.
@@ -23,12 +23,12 @@ import { HAND_MARGIN_REFUSALS, HAND_MARGIN_WORDS } from '@nexus/factory-domain/c
 /** owr-s2-4 step 4 (O15): the take-out waits this long for an Undo before anything is sent (the design's 6 s). */
 export const TAKE_OUT_WAIT_MS = 6000
 
-export type MoneyActsModel = Pick<OrderRecordModel, 'sentLink' | 'recorded' | 'scheduleSteps' | 'moneyPlan' | 'takingOut'>
-export type MoneyActsActions = Pick<OrderRecordActions, 'onSendLink' | 'onRecordPayment' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onTakeOutUndo' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
+export type MoneyActsModel = Pick<OrderRecordModel, 'sentLink' | 'scheduleSteps' | 'moneyPlan' | 'takingOut'>
+export type MoneyActsActions = Pick<OrderRecordActions, 'onSendLink' | 'onSendSdi' | 'scheduleSteps' | 'onPlanPreview' | 'onPlanAct' | 'onUndoPayment' | 'onTakeOutUndo' | 'onPriceAccept' | 'onPriceUnaccept' | 'onCostLineAdd' | 'onCostLineRemove' | 'onMarginTarget' | 'onStopPage'>
 
 /**
- * F-OP-134 (N-5): the Money tab's acts — the deposits and payments: the bank-details page, the payment (with the TD02: a fresh
- * authenticator code), the TD02's send to SDI, and the payment schedule's verbs (B-W2a-80). Mounted by the container
+ * F-OP-134 (N-5): the Money tab's acts — the deposits and payments: the bank-details page (money that came in is Finance's one
+ * window, opened by the page), the TD02's send to SDI, and the payment schedule's verbs (B-W2a-80). Mounted by the container
  * (OrderRecord.tsx), which hands what it returns to the view as plain props; a view never imports it. Each SDI state is the
  * container's read (it reads them with the order's parts); a send puts its answer in place.
  *
@@ -59,7 +59,6 @@ export function useMoneyActs(
   const { api, orderId, current, write, setNotice, load, permissions, sdi, setSdi, stepUp, onInvoiced, order, prefix, rereads, me } = input
   const { ensureFresh, guard } = stepUp
   const [sentLink, setSentLink] = useState<DepositLinkAnswer | null>(null)
-  const [recorded, setRecorded] = useState<DepositReceived | null>(null)
   // ---- F-OM-201 / 202 ----
   const [preview, setPreview] = useState<MoneyPlanState['preview']>(null)
   const [refused, setRefused] = useState<PlanRefusal | null>(null)
@@ -162,26 +161,6 @@ export function useMoneyActs(
         null,
         true,
       ),
-    onRecordPayment: (requestId, input) => {
-      // One key for the write and its repeat after the code: the API answers the second from its receipt.
-      const key = newIdempotencyKey()
-      // F-OM-202 (P1-B1): a SOFT-locked month's reason goes with it once the window asked one.
-      const body = { depositRequestId: requestId, amount: input.amount, receivedOn: input.receivedOn, externalRef: input.reference, internalNote: input.note || null, issueDepositInvoice: input.issue, ...(input.lockReason?.trim() ? { periodLockOverride: { reason: input.lockReason.trim() } } : {}) }
-      void write(
-        async () => {
-          try {
-            if (input.issue) await ensureFresh('stepUp.sentence.td02')
-            setRecorded(await guard('stepUp.sentence.td02', () => recordDepositPayment(api, body, key)))
-          } catch (error) {
-            if (softLockedOf(error)) setLockAsked(true)
-            throw error
-          }
-          return null
-        },
-        null,
-        true,
-      )
-    },
     onSendSdi: (invoiceId) => {
       const key = newIdempotencyKey()
       void write(
@@ -293,13 +272,12 @@ export function useMoneyActs(
   }
 
   return {
-    model: { takingOut /* owr-s2-4 (O15) */, sentLink, recorded, scheduleSteps: scheduleSteps.model, moneyPlan: { preview, refused, terms, contacts, lockAsked, invoiceShipped, me: me ?? null /* F-OM-fx3 (W-11) */ } },
+    model: { takingOut /* owr-s2-4 (O15) */, sentLink, scheduleSteps: scheduleSteps.model, moneyPlan: { preview, refused, terms, contacts, lockAsked, invoiceShipped, me: me ?? null /* F-OM-fx3 (W-11) */ } },
     actions,
-    // A dialog opens or closes: the page sent and the payment recorded by the last one are not said again.
+    // A dialog opens or closes: the page sent by the last one is not said again.
     // F-OM-201 / 202: nor its preview, refusal or locked month; the window that needs a list reads it as it opens.
     opened: (next) => {
       setSentLink(null)
-      setRecorded(null)
       previewRead.current?.abort()
       setPreview(null)
       setRefused(null)

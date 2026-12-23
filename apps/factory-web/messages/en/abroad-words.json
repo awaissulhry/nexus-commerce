@@ -20,9 +20,6 @@
       "TD24": "Deferred invoice",
       "TD05": "Debit note"
     },
-    "payment": {
-      "noInvoice": "No invoice is made for this deposit."
-    },
     "newOrder": {
       "customerHint": "Name, code or tax number.",
       "noTax": "No tax details yet: the prices are without tax, and tax comes with the invoice."

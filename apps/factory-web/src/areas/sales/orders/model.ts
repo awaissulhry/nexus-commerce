@@ -1079,11 +1079,6 @@ export function paymentHeld(request: DepositRequest, can: OrderAbilities): Phras
   return null
 }
 
-/** Whether the payment dialog may issue the TD02 now: the request's rule asks one and the person may issue. */
-export function mayIssueDepositInvoice(request: Pick<DepositRequest, 'fiscalDocument'>, can: OrderAbilities): boolean {
-  return request.fiscalDocument === 'TD02' && can.issueInvoices
-}
-
 /** A typed amount in either language's way ("1.872,00", "1872.00", "1872") as minor units, or null. */
 export function parseAmount(text: string): number | null {
   const trimmed = text.trim().replace(/\s/g, '').replace(/^€/, '').replace(/€$/, '')
@@ -1096,18 +1091,6 @@ export function parseAmount(text: string): number | null {
 
 /** Minor units as a plain number to type over ("1872.00" / "1872,00"). */
 export const amountText = (minor: number, locale: Locale): string => (minor / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.')
-
-/** Problems of a typed payment, as message keys. */
-export function paymentProblems(input: { amount: string; receivedOn: string; reference: string; today: string; left: number | null }): { amount?: string; receivedOn?: string; reference?: string; over?: boolean } {
-  const problems: { amount?: string; receivedOn?: string; reference?: string; over?: boolean } = {}
-  const amount = parseAmount(input.amount)
-  if (amount === null) problems.amount = 'payment.problem.amount'
-  else if (input.left !== null && amount > input.left) problems.over = true
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn)) problems.receivedOn = 'payment.problem.date'
-  else if (input.receivedOn > input.today) problems.receivedOn = 'payment.problem.future'
-  if (input.reference.trim() === '') problems.reference = 'payment.problem.reference'
-  return problems
-}
 
 /** Why "Send to SDI" waits for this person, or null. */
 export function sdiSendHeld(can: OrderAbilities, canSend: boolean): Phrase | null {

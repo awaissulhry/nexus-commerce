@@ -27,6 +27,8 @@ export interface FinanceSettingsModel {
   bank: Part<BankDetails> | null
   /** The bank card is being edited. */
   editingBank: boolean
+  /** Its form just closed: the keyboard goes back to "Edit". */
+  bankClosed?: boolean
   busy: boolean
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase } | null
   bankProblem: Phrase | null

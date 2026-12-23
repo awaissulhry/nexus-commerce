@@ -50,6 +50,9 @@ const KIND_ORDER: Readonly<Record<LinkDocumentKind, number>> = { DDT: 0, DECLARA
 /** It does not count any more: a delivery note that was annulled, a paper that was replaced. */
 export const isOld = (document: Pick<LinkDocument, 'annulled' | 'replacedOn'>): boolean => document.annulled || document.replacedOn !== null
 
+/** Whether the right one stands beside a paper that was wrong. */
+export const hasRightOne = (documents: readonly LinkDocument[], old: LinkDocument): boolean => documents.some((document) => document.kind === old.kind && document.style?.code === old.style?.code && !isOld(document))
+
 export function sortedDocuments(documents: readonly LinkDocument[]): LinkDocument[] {
   return [...documents].sort(
     (a, b) =>

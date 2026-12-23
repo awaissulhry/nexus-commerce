@@ -410,6 +410,10 @@ export function linkDocuments(shared: readonly SharedFile[], documents: readonly
     .sort((a, b) => Number(a.annulled || a.replacedOn !== null) - Number(b.annulled || b.replacedOn !== null) || ORDER[a.kind] - ORDER[b.kind] || a.title.localeCompare(b.title) || a.fileId.localeCompare(b.fileId))
 }
 
+/** Whether the right one stands beside a paper that was wrong: then it was replaced, else it is only not valid any more. */
+export const hasRightOne = (documents: readonly Pick<LinkDocument, 'kind' | 'style' | 'annulled' | 'replacedOn'>[], old: Pick<LinkDocument, 'kind' | 'style'>): boolean =>
+  documents.some((document) => document.kind === old.kind && document.style?.code === old.style?.code && !document.annulled && document.replacedOn === null)
+
 // ---- who gets the link, and a new one -------------------------------------------------------------------------------------
 
 export interface ContactFacts {

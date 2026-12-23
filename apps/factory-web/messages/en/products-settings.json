@@ -123,7 +123,7 @@
     "DETAILS": "Name, names in other languages, description, season",
     "SPEC": "Every other field of the product, its colourways and its type",
     "NEW_REVISION": "Start a version or copy one into a new draft",
-    "DRAFT": "The BOM, routing and pieces of an open draft",
+    "DRAFT": "The list of materials, route and pieces of an open draft",
     "RELEASE": "Release a draft version"
   },
   "tolerance": {
