@@ -390,6 +390,7 @@ describe('the accountant asks, and somebody hears it', { timeout: SLOW_TEST_TIME
     const user = await addUser(h, TENANT, { email: 'sara.sales@example.com', role: 'sales' })
     sales = new Browser(h.app)
     await sales.signIn(NS, user.email, user.password)
+    await enrolTotp(h, sales) // without it their roles would hold nothing yet, and every wall below would be no proof
     // The sign-ins above moved the test's clock on: the roles given by it are in force by the server's too.
     await admin(`UPDATE "RoleAssignment" SET "validFrom" = now() - interval '1 day' WHERE "tenantId" = $1`, [T])
   })

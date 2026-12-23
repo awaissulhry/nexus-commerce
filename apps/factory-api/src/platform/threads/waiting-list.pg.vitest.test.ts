@@ -172,8 +172,8 @@ describe('B-TH-047 conversations waiting on us across records', () => {
     expect(await listed('bob', 'side=SUPPLIER')).toEqual([P2, purchaseOrderId])
     // The buyer opens no customer record: nothing of the customer side.
     expect(await ok('bob', 'GET', '/threads/waiting?side=CUSTOMER')).toMatchObject({ rows: [], count: 0 })
-    // Sales reads no purchase order: the order's row is not listed, the supplier's own thread (parties.view) is.
-    expect(await listed('ada', 'side=SUPPLIER')).toEqual([P2])
+    // Sales sees no purchases: neither the order's row nor the supplier's own thread (it is of who sees the purchases).
+    expect(await listed('ada', 'side=SUPPLIER')).toEqual([])
     const orders = await ok('bob', 'GET', '/purchasing/orders?supplierReplies=true')
     expect(orders.orders.map((row: Json) => row.id)).toEqual([purchaseOrderId])
     expect(orders.summary.supplierReplies).toBe(1)
