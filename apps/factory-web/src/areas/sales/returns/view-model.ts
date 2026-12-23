@@ -14,6 +14,7 @@ import type {
   RepairPreview,
   RepairRow,
   Returnable,
+  ReturnableLine,
   ReturnLine,
   Rma,
 } from './api'
@@ -233,6 +234,16 @@ export interface RmaModel {
   readonly depth?: RmaDepthModel
   /** B-W2b-368 (XF1:03): a line's remake outcome (./outcome-remake), drawn by the container; absent or null: nothing to say. */
   readonly remakeLine?: (lineId: string, disposition: string) => ReactNode
+  /** Free rows: which garment is it? What this customer got and may send back, read when a row asks. */
+  readonly which?: WhichModel
+}
+
+export interface WhichModel {
+  readonly returnable: readonly ReturnableLine[] | null
+  readonly problem: string | null
+  /** The row whose answer is on its way, and the one that was refused. */
+  readonly busy: string | null
+  readonly refused: { readonly lineId: string; readonly words: Words } | null
 }
 
 export interface RmaActions extends CloseActions, NewRepairActions, RmaDepthActions {
@@ -250,6 +261,10 @@ export interface RmaActions extends CloseActions, NewRepairActions, RmaDepthActi
   onDialogSubmit?: () => void
   onDecision?: (lineId: string, patch: Partial<DecisionDraft>) => void
   onDecide?: (lineIds: readonly string[]) => void
+  /** A free row is this delivered garment (once, never back) · a protective garment or not, then why (null: taken back) · read the garments again. */
+  onWhichGarment?: (lineId: string, sold: ReturnableLine) => void
+  onProtective?: (lineId: string, protective: boolean | null, reason?: string) => void
+  onWhichAgain?: () => void
   onDecisionPreview?: () => void
   onMakeRepair?: (lineId: string) => void
   onCloseOpen?: () => void

@@ -36,6 +36,7 @@ import { OwnHurtLines } from '../../calls/view/OwnHurtLines'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import { EmergencyLine } from './EmergencyLine'
 import '../../floor.css'
+import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 
 /**
  * SCR-022 — the floor frame of every floor screen (design 02-sections-floor "The floor frame"; anatomy 2.7): the
@@ -168,6 +169,7 @@ export const saysOwnCall = (frame: FrameModel, callId: string | null): FrameMode
   frame.calls && callId !== null ? { ...frame, calls: { ...frame.calls, own: (frame.calls.own ?? []).filter((call) => call.id !== callId) } } : frame
 
 export function FloorFrameView({ frame, onFrame, actions, lead, children }: FloorFrameViewProps) {
+  useDoorMark('floor')
   const t = useT('floor')
   const page = useLocale()
   // owb-fl7: the floor's own language (Urdu reads Urdu words over English ones: the page's base is English then).

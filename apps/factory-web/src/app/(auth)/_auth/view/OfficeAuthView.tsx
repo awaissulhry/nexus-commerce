@@ -8,6 +8,7 @@ import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
 import { Button, Input, SegmentedControl, Spinner } from '@nexus/ui/primitives'
+import { SubmitButton } from '../../../../lib/forms/SubmitButton'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { PasswordInput } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
@@ -381,7 +382,7 @@ function SignInForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
     onAction?.({ type: 'sign-in', ...values })
   }
   return (
-    <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
+    <form method="post" className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
       <Field label={t('signIn.company')} hint={t('signIn.companyHint')} error={fields.text('company')}>
         <Input ref={fields.bind('company')} name="company" autoComplete="organization" autoCapitalize="none" spellCheck={false} value={values.company} onChange={(event) => change('company', event.target.value)} />
@@ -393,9 +394,9 @@ function SignInForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
         <PasswordInput ref={fields.bind('password')} name="password" autoComplete="current-password" value={values.password} onChange={(event) => change('password', event.target.value)} />
       </Field>
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
+        <SubmitButton variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, t('signIn.submit'))}
-        </Button>
+        </SubmitButton>
       </div>
       <TextLink href="/forgot-password" label={t('signIn.forgot')} />
     </form>
@@ -430,7 +431,7 @@ function CodeForm({ screen, busy, problem, wrongCode = false, errors, autoFocus,
     send(code)
   }
   return (
-    <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
+    <form method="post" className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
       {screen.recovery ? (
         <Field label={t('code.recovery')} hint={t('code.recoveryHint')} error={fields.text('code')}>
@@ -454,9 +455,9 @@ function CodeForm({ screen, busy, problem, wrongCode = false, errors, autoFocus,
       )}
       <div className="fw-auth-actions">
         {/* The six boxes say "Checking the code…" themselves; a recovery code's button shows it turning. */}
-        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
+        <SubmitButton variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy && screen.recovery, t('code.submit'))}
-        </Button>
+        </SubmitButton>
       </div>
       <div className="fw-auth-links">
         <Button variant="link" heldReason={held(busy, t)} onClick={() => onAction?.({ type: 'recovery', on: !screen.recovery })}>
@@ -499,14 +500,14 @@ function NewPasswordForm({
     onAction?.({ type: 'new-password', password: values.password, ...told.sent })
   }
   return (
-    <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
+    <form method="post" className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
       {told.field}
       <NewPasswordFields values={values} change={change} text={fields.text} bind={fields.bind} />
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
+        <SubmitButton variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, submitLabel)}
-        </Button>
+        </SubmitButton>
       </div>
       {after}
     </form>
@@ -555,7 +556,7 @@ function ForgotForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
     onAction?.({ type: 'forgot', ...values })
   }
   return (
-    <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
+    <form method="post" className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
       <Field label={t('signIn.company')} hint={t('signIn.companyHint')} error={fields.text('company')}>
         <Input ref={fields.bind('company')} name="company" autoComplete="organization" autoCapitalize="none" spellCheck={false} value={values.company} onChange={(event) => change('company', event.target.value)} />
@@ -564,9 +565,9 @@ function ForgotForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
         <Input ref={fields.bind('email')} name="email" type="email" autoComplete="username" spellCheck={false} value={values.email} onChange={(event) => change('email', event.target.value)} />
       </Field>
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
+        <SubmitButton variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, t('forgot.submit'))}
-        </Button>
+        </SubmitButton>
       </div>
       <TextLink href="/sign-in" label={t('forgot.back')} />
     </form>
@@ -628,7 +629,7 @@ function InviteForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
     onAction?.({ type: 'accept', displayName: values.displayName, password: values.password, ...told.sent })
   }
   return (
-    <form className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
+    <form method="post" className="fw-auth-form" onSubmit={submit} noValidate aria-busy={busy}>
       {problem}
       {/* The account's address, for the browser's password manager. */}
       <input type="email" name="email" autoComplete="username" value={screen.email} readOnly hidden />
@@ -638,9 +639,9 @@ function InviteForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
       </Field>
       <NewPasswordFields values={values} change={change} text={fields.text} bind={fields.bind} />
       <div className="fw-auth-actions">
-        <Button type="submit" variant="primary" block heldReason={held(busy, t)}>
+        <SubmitButton variant="primary" block heldReason={held(busy, t)}>
           {submitting(busy, t('invite.submit'))}
-        </Button>
+        </SubmitButton>
       </div>
     </form>
   )

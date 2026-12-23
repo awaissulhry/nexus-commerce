@@ -63,11 +63,13 @@ export function qcPointIcon(step: Pick<QualityStep, 'code' | 'icon' | 'photo'>):
   return Object.hasOwn(POINT_ICONS, code) ? POINT_ICONS[code]! : ShieldCheck
 }
 
-/** owb-fl-lm6 row 8: what the check asks for in all — the points to tick and the photos to take (the read's steps; else its counts). */
-export function qcNeedsOf(steps: readonly QualityStep[], counts: { readonly ticks: { readonly required: number }; readonly photos: { readonly required: number } } | null): { readonly points: number; readonly photos: number } {
+/** What the check still asks for: the points to tick and the photos to take that are not done yet (the read's steps; else its counts). */
+export function qcNeedsOf(steps: readonly QualityStep[], counts: { readonly ticks: { readonly required: number; readonly done?: number }; readonly photos: { readonly required: number; readonly done?: number } } | null): { readonly points: number; readonly photos: number } {
   const required = steps.filter((step) => step.required)
-  if (required.length > 0) return { points: required.filter((step) => !step.photo).length, photos: required.filter((step) => step.photo).length }
-  return { points: counts?.ticks.required ?? 0, photos: counts?.photos.required ?? 0 }
+  const open = required.filter((step) => !step.done)
+  if (required.length > 0) return { points: open.filter((step) => !step.photo).length, photos: open.filter((step) => step.photo).length }
+  const left = (count: { readonly required: number; readonly done?: number } | undefined) => Math.max(0, (count?.required ?? 0) - (count?.done ?? 0))
+  return { points: left(counts?.ticks), photos: left(counts?.photos) }
 }
 
 /** A tap on Passed before the check is complete (P/fplus.js qcFirst, with the real counts): "First tick the 6 points and take the 2 photos." */

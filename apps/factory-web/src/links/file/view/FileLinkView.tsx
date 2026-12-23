@@ -6,6 +6,7 @@ import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Input, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { useDsLabels } from '../../../lib/i18n/ds-labels'
 import { FileRow, PasswordInput } from '../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
@@ -247,7 +248,7 @@ function PasswordCard({ page, model, actions }: { page: FilePage; model: FileLin
         </Banner>
       )}
       {problem?.kind === 'failed' && <Banner tone="danger" title={t('password.failed')} />}
-      <form className="fw-fl-password" onSubmit={submit} noValidate>
+      <form method="post" className="fw-fl-password" onSubmit={submit} noValidate>
         <Field label={t('password.label')} hint={problem?.kind === 'wrong' && problem.triesLeft === 1 ? t('password.lastTry') : t('password.hint')} error={error}>
           <PasswordInput
             value={model.password.value}
@@ -259,9 +260,9 @@ function PasswordCard({ page, model, actions }: { page: FilePage; model: FileLin
           />
         </Field>
         <div className="fw-fl-actions">
-          <Button type="submit" variant="primary" heldReason={held ? t(held.key, { ...held.params, time }) : null}>
+          <SubmitButton variant="primary" heldReason={held ? t(held.key, { ...held.params, time }) : null}>
             {model.password.busy && <Spinner size={14} />} {t('password.open')}
-          </Button>
+          </SubmitButton>
         </div>
       </form>
     </Card>
@@ -463,6 +464,7 @@ function ReceiptCard({ page, model, actions }: { page: FilePage; model: FileLink
       <p className="fw-fl-hint">{t('receipt.lead', { sender: page.sender })}</p>
       {model.receipt.failed && <Banner tone="danger" title={t('receipt.failed')} />}
       <form
+        method="post"
         className="fw-fl-receipt"
         onSubmit={(event) => {
           event.preventDefault()
@@ -474,9 +476,9 @@ function ReceiptCard({ page, model, actions }: { page: FilePage; model: FileLink
           <Input value={model.receipt.name} onChange={(event) => actions?.onReceiptName?.(event.target.value)} autoComplete="name" />
         </Field>
         <div className="fw-fl-actions">
-          <Button type="submit" variant="secondary" heldReason={held}>
+          <SubmitButton variant="secondary" heldReason={held}>
             {model.receipt.busy ? <Spinner size={14} /> : <FileCheck2 size={16} aria-hidden />} {t('receipt.send')}
-          </Button>
+          </SubmitButton>
         </div>
       </form>
     </Card>

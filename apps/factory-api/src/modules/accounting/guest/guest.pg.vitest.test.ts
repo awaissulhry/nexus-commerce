@@ -11,6 +11,12 @@ import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/fi
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { textOf } from '../../../adapters/ses/fake'
+import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
@@ -31,6 +37,8 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
  *   - the Owner gives access (step-up; the firm's portal switched on, the invitation mailed, the Owner follows the firm);
  *   - the accountant signs in: September handed over, October not yet (PERIOD_NOT_SHARED);
  *   - finance exports October: the accountant sees its journals, both sales e-invoices and the Intrastat file, no amount;
+ *   - they hear of it once: one bell, one mail with one button; a month that changed says so with its export; what is still open
+ *     stands beside the month and in the zip, in the office's words; somebody whose access ended hears nothing;
  *   - a download and two zips, each in the audit log; refused: another period's file, a file of no period, a period not
  *     handed over, another party's person, the accountant on another portal page;
  *   - the end of access moved, then ended now (sessions end); an access that ends by its date ends by itself.
@@ -62,6 +70,19 @@ const keysOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatM
 const inAYear = () => new Date(h.clock.now().getTime() + 30 * 86_400_000).toISOString()
 // B-W2b-F45: October's batch number, read from the seed's numbered batches when finance exports it.
 let octoberNumber = ''
+let october: Json
+const WORDS = 'Made-up explanation for the test.'
+
+/** What the worker does with the export's event: the notices and mails it made (0: told already, or nobody to tell). */
+async function tell(exportId: string): Promise<number> {
+  const [event] = await admin(`SELECT * FROM "OutboxEvent" WHERE type = 'accounting_export.exported' AND subject = $1`, [exportId])
+  const made = await partnerFanOut(callerFor(h.database, systemContext(T, 'accountant-hears')), { ...event, eventId: event!.id } as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+  await h.auth.settled()
+  return made
+}
+/** The subjects of those mails, newest last. */
+const subjectsTo = async (email: string) => (await admin<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'portal.notification' AND $1 = ANY("to") ORDER BY "createdAt", id`, [email])).map((row) => row.subject)
+const newsTo = (email: string) => h.ses.mails.filter((mail) => mail.templateKey === 'portal.notification' && mail.to[0] === email)
 
 async function asFinance(method: 'POST' | 'PATCH', url: string, body: Json): Promise<{ status: number; body: any }> {
   await stepUp(h, finance, financeSecret)
@@ -208,11 +229,13 @@ describe('the Owner gives the accountant access (FIN-158, PLT-022; B-CP-011)', {
 describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('signs in and sees September handed over; October is not yet', async () => {
     accountant = await signedIn(people.accountant)
+    // The sign-ins move this test's clock on; an export and a notice ask with the server's own who has access: their role began before both.
+    await admin(`UPDATE "RoleAssignment" SET "validFrom" = "validFrom" - interval '1 hour' WHERE "userId" = $1`, [accountantId])
     const overview = await ok(accountant.get('/portal/accounting'))
     // B-CP-011: the Owner gave it.
     expect(overview.access).toMatchObject({ firm: { id: firmId, name: 'Studio Prova' }, company: { id: companyA, code: 'SCA' }, givenBy: 'Olga Rossi', preview: false, endsSoon: false })
     expect(overview.access.accessUntil).not.toBeNull()
-    expect(overview.months).toEqual([{ month: '2026-09', lock: { level: 'HARD', lockedAt: expect.any(String) }, batches: 1 }])
+    expect(overview.months).toEqual([{ month: '2026-09', lock: { level: 'HARD', lockedAt: expect.any(String) }, batches: 1, exportIds: [expect.any(String)] }])
     expect(overview.choices).toEqual({ months: ['2026-09'], quarters: ['2026-Q3'], years: ['2026'] })
     expect(overview.latest).toBe('2026-09')
     expect(await problem(accountant.get('/portal/accounting/periods/2026-10'), 409)).toEqual(['problem/PERIOD_NOT_SHARED'])
@@ -227,7 +250,7 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
   it('reads October once finance exported it: journals, both sales e-invoices, the Intrastat file — files only, no amount', async () => {
     const month = await ok(finance.get(`/accounting/periods/2026-10?companyId=${companyA}`))
     const packages = ['SALES_JOURNAL', 'PURCHASES_JOURNAL', 'PAYMENTS', 'INTRASTAT']
-    const explanations = (month.checks as Json[]).filter((check) => !check.passed).map((check) => ({ code: check.code, explanation: 'Made-up explanation for the test.' }))
+    const explanations = (month.checks as Json[]).filter((check) => !check.passed).map((check) => ({ code: check.code, explanation: WORDS }))
     // B-W2b-F45: the batch takes the next number of the company's ACCOUNTING_EXPORT series in the year it is made (yearly):
     // after the seed's EXP-2026-0001, EXP-2026-0002 in 2026 and EXP-2027-0001 in 2027 — read from the batches numbered so far.
     const year = businessDate(new Date()).slice(0, 4)
@@ -237,28 +260,55 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     // B-W2b-F45 end
     const exported = await ok(finance.post('/accounting/exports', { companyId: companyA, month: '2026-10', packages, explanations }), 201)
     expect(exported.export.number).toBe(octoberNumber)
+    // The office reads who has it now: nobody hands files over to them.
+    expect(exported.export.seenBy).toEqual(['Anna Conti'])
+    october = exported.export
 
     const overview = await ok(accountant.get('/portal/accounting'))
     expect(overview.months.map((entry: Json) => entry.month)).toEqual(['2026-10', '2026-09'])
     expect(overview.latest).toBe('2026-10')
-    const october = await ok(accountant.get('/portal/accounting/periods/2026-10'))
-    expect(october.period).toMatchObject({ key: '2026-10', kind: 'MONTH', months: [{ month: '2026-10', shared: true, lock: null }] })
+    const month10 = await ok(accountant.get('/portal/accounting/periods/2026-10'))
+    expect(month10.period).toMatchObject({ key: '2026-10', kind: 'MONTH', months: [{ month: '2026-10', shared: true, lock: null }] })
     // B-W2b-F45: October's number, read above.
-    expect(october.exports.map((batch: Json) => [batch.number, batch.files.map((file: Json) => file.package)])).toEqual([[octoberNumber, ['SALES_JOURNAL', 'PURCHASES_JOURNAL', 'PAYMENTS']]])
-    expect(october.registers.map((row: Json) => [row.package, row.exportNumber, row.current])).toEqual([['INTRASTAT', octoberNumber, true]])
-    expect(october.invoices.map((row: Json) => [row.side, row.kind, row.number, row.state, row.xml !== null, row.pdf])).toEqual([
+    expect(month10.exports.map((batch: Json) => [batch.number, batch.files.map((file: Json) => file.package)])).toEqual([[octoberNumber, ['SALES_JOURNAL', 'PURCHASES_JOURNAL', 'PAYMENTS']]])
+    expect(month10.registers.map((row: Json) => [row.package, row.exportNumber, row.current])).toEqual([['INTRASTAT', octoberNumber, true]])
+    expect(month10.invoices.map((row: Json) => [row.side, row.kind, row.number, row.state, row.xml !== null, row.pdf])).toEqual([
       ['SALES', 'INVOICE', 'FT-2026-00001', 'DELIVERED', true, null],
       ['SALES', 'DEPOSIT', 'FT-2026-00003', 'DELIVERED', true, null],
     ])
-    expect(keysOf(october).filter((name) => MONEY.test(name))).toEqual([])
+    expect(keysOf(month10).filter((name) => MONEY.test(name))).toEqual([])
     // Files only: every listed file is a batch's, an invoice's or a supplier invoice's — never another record's.
-    const ids = [...october.exports.flatMap((batch: Json) => batch.files.map((file: Json) => file.file.id)), ...october.registers.map((row: Json) => row.file.id), ...october.invoices.flatMap((row: Json) => [row.xml?.id, row.pdf?.id].filter(Boolean))]
+    const ids = [...month10.exports.flatMap((batch: Json) => batch.files.map((file: Json) => file.file.id)), ...month10.registers.map((row: Json) => row.file.id), ...month10.invoices.flatMap((row: Json) => [row.xml?.id, row.pdf?.id].filter(Boolean))]
     const types = await admin<{ recordType: string }>(`SELECT DISTINCT "recordType" FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [ids])
     expect(types.map((row) => row.recordType).sort()).toEqual(['AccountingExport', 'Invoice'])
     // A quarter covers its handed-over months only, and names the others.
     const q4 = await ok(accountant.get('/portal/accounting/periods/2026-Q4'))
     expect(q4.period.months.map((entry: Json) => [entry.month, entry.shared])).toEqual([['2026-10', true], ['2026-11', false], ['2026-12', false]])
     expect(q4.invoices.map((row: Json) => row.number)).toEqual(['FT-2026-00001', 'FT-2026-00003'])
+  })
+
+  it('hears of it once: one bell and one mail with one button, which open October; the words the office wrote for them stand there', async () => {
+    expect(await tell(october.id)).toBe(1)
+    expect(await tell(october.id)).toBe(0)
+    const mails = newsTo(people.accountant)
+    expect(mails).toHaveLength(1)
+    expect(await subjectsTo(people.accountant)).toEqual([expect.stringMatching(/^È pronto ottobre 2026: i file contabili di /)])
+    const text = textOf(mails[0]!.raw)
+    expect(text).toContain(`/p/STUDIO-PROVA/open/AccountingExport/${october.id}`)
+    expect(text.match(/\/open\//g)).toHaveLength(1)
+    expect(text).not.toMatch(/€|EUR|Fiona|vostri ordini/)
+    expect(newsTo(people.buyer)).toEqual([])
+    const bell = await ok(accountant.get('/portal/notifications?limit=20'))
+    expect(bell.unread).toBe(1)
+    expect(bell.items).toEqual([expect.objectContaining({ link: `/p/STUDIO-PROVA/open/AccountingExport/${october.id}`, record: { type: 'AccountingExport', id: october.id, label: 'ottobre 2026' }, read: false })])
+    // Their settings say the same, and stay theirs to change.
+    const settings = await ok(accountant.get('/portal/email-settings'))
+    expect(settings.topics.find((entry: Json) => entry.topic === 'DOCUMENTS')).toMatchObject({ frequency: 'INSTANT', stored: false, locked: false })
+
+    const { period } = await ok(accountant.get('/portal/accounting/periods/2026-10'))
+    const failing = (october.checks as Json[]).filter((check) => !check.passed)
+    expect(failing.length).toBeGreaterThan(0)
+    expect(period.months[0].open).toEqual(failing.map((check) => ({ code: check.code, count: check.count, explanation: WORDS, number: octoberNumber })))
   })
 
   it('N33 F4: the bar keeps the period’s e-invoices only — the exports, the registers, the counts and the zips stay the whole period’s', async () => {
@@ -324,7 +374,10 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     const quarter = await accountant.post('/portal/accounting/zip', { period: '2026-Q4', what: 'PERIOD' })
     expect(quarter.status).toBe(200)
     const names = [...unzip(quarter.response.rawPayload).keys()]
-    expect(names[0]).toBe('index.csv')
+    expect(names.slice(0, 2)).toEqual(['index.csv', 'cosa-resta-aperto.txt'])
+    const said = unzip(quarter.response.rawPayload).get('cosa-resta-aperto.txt')!.toString('utf8')
+    expect(said).toContain('ottobre 2026')
+    expect(said).toContain(WORDS)
     expect(names.filter((name) => name.startsWith('exports/'))).toHaveLength(3)
     expect(names.filter((name) => name.startsWith('registers/'))).toHaveLength(1)
     expect(names).toContain(`e-invoices/sales/${first.name}`)
@@ -346,6 +399,26 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(listed.firms.find((entry: Json) => entry.party.id === firmId).people[0]).toMatchObject({ status: 'ACTIVE', lastSignInAt: expect.any(String) })
   })
 
+  it('a month that changed since: told once more, with the number of the export that holds the change', async () => {
+    await admin(
+      `INSERT INTO "Payment" (id, "tenantId", "companyId", "partyId", amount, currency, "receivedOn", "externalRef", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 12000, 'EUR', '2026-10-31', 'MADE-UP-LATE-1', $5, $5)`,
+      [newId(), T, companyA, seedUuid(NS, 'party:P1'), new Date('2026-10-31T10:00:00.000Z')],
+    )
+    const month = await ok(finance.get(`/accounting/periods/2026-10?companyId=${companyA}`))
+    const explanations = (month.checks as Json[]).filter((check) => !check.passed).map((check) => ({ code: check.code, explanation: 'It closes in November (made up).' }))
+    const again = (await ok(finance.post('/accounting/exports', { companyId: companyA, month: '2026-10', packages: ['PAYMENTS'], supersedesId: october.id, explanations }), 201)).export
+    expect(again.seenBy).toEqual(['Anna Conti'])
+    expect(await tell(again.id)).toBe(1)
+    expect(newsTo(people.accountant)).toHaveLength(2)
+    expect((await subjectsTo(people.accountant))[1]).toMatch(new RegExp(`^Qualcosa è cambiato in ottobre 2026: i nuovi file di .* sono in ${again.number}$`))
+    const { months } = await ok(accountant.get('/portal/accounting'))
+    expect(months.find((entry: Json) => entry.month === '2026-10')).toMatchObject({ batches: 2, exportIds: [october.id, again.id] })
+    // The newest word on each point counts; what the second export did not look at keeps the word of the first.
+    const { period } = await ok(accountant.get('/portal/accounting/periods/2026-10'))
+    const open = new Map((period.months[0].open as Json[]).map((point) => [point.code, point]))
+    for (const check of explanations) expect(open.get(check.code)).toMatchObject({ explanation: 'It closes in November (made up).', number: again.number })
+  })
+
   it('another party’s person has no room; the accountant has no other portal page', async () => {
     const buyerId = newId()
     await office(async (client) => {
@@ -360,6 +433,66 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect((await accountant.get('/portal/purchase-orders')).status).toBeGreaterThanOrEqual(403)
     // The office's routes are not the accountant's.
     expect((await accountant.get(`/accounting/exports?companyId=${companyA}`)).status).toBeGreaterThanOrEqual(401)
+  })
+})
+
+describe('the accountant asks, and somebody hears it', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const system = () => callerFor(h.database, systemContext(T, `test-${newId()}`))
+  /** The worker's part, run here: each message once for the office, once for the portal. */
+  const heard = new Set<string>()
+  const told = async () => {
+    for (const event of await admin(`SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'thread.message_posted' ORDER BY id`, [T])) {
+      if (heard.has(event.id)) continue
+      heard.add(event.id)
+      const envelope = { eventId: event.id, type: event.type, tenantId: T, companyId: event.companyId, siteId: null, payload: event.payload } as never
+      await fanOut(system(), envelope)
+      await partnerFanOut(system(), envelope, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    }
+  }
+  const bells = (email: string) => admin(`SELECT n."messageKey", n.anchor, n.params FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE u.email = $1 AND n."recordType" = 'Party' AND n."recordId" = $2 ORDER BY n."createdAt"`, [email, firmId])
+  const rowsOf = async (browser: Browser) => (await ok(browser.get(`/home/today?companyId=${companyA}`))).items.filter((item: Json) => item.kind === 'OUTSIDE_ASKS')
+  const chatsOf = async (browser: Browser) => (await ok(browser.get('/chat/conversations?tab=ALL'))).rows.map((chat: Json) => chat.key.recordId)
+  let sales: Browser
+
+  beforeAll(async () => {
+    const user = await addUser(h, TENANT, { email: 'sara.sales@example.com', role: 'sales' })
+    sales = new Browser(h.app)
+    await sales.signIn(NS, user.email, user.password)
+    await enrolTotp(h, sales) // without it their roles would hold nothing yet, and every wall below would be no proof
+    // The sign-ins above moved the test's clock on: the roles given by it are in force by the server's too.
+    await admin(`UPDATE "RoleAssignment" SET "validFrom" = now() - interval '1 day' WHERE "tenantId" = $1`, [T])
+  })
+
+  it('rings once for who answers it, stands on their Today and among their chats; nobody else sees it', async () => {
+    for (const body of ['Made-up: which month is next?', 'Made-up: and the registers?']) {
+      await ok(accountant.post(`/portal/threads/Party/${firmId}/messages`, { body }), 201)
+      await told()
+    }
+    // The Owner gave the access and follows the firm: the follower's own notice for each message, never this one too.
+    expect((await bells('olga.owner@example.com')).map((bell) => bell.messageKey)).toEqual(['notifications.following.mail_in', 'notifications.following.mail_in'])
+    expect(await bells('fiona.finance@example.com')).toEqual([expect.objectContaining({ messageKey: 'notifications.outsideAsks', anchor: expect.stringMatching(/^chat:/), params: expect.objectContaining({ title: 'Studio Prova' }) })])
+    expect([await bells('rita.reader@example.com'), await bells('sara.sales@example.com')]).toEqual([[], []])
+
+    for (const browser of [finance, owner]) {
+      expect(await rowsOf(browser)).toEqual([expect.objectContaining({ record: { type: 'Party', id: firmId, label: 'Studio Prova' }, state: 'OWN' })])
+      expect(await chatsOf(browser)).toContain(firmId)
+    }
+    // Who only reads the accounting reads it (and has no Today); without that right it is not there, by any door.
+    expect(await rowsOf(sales)).toEqual([])
+    expect([(await chatsOf(viewer)).includes(firmId), (await chatsOf(sales)).includes(firmId)]).toEqual([true, false])
+    expect([(await sales.get(`/threads/Party/${firmId}`)).status, (await sales.get(`/chat/threads/Party/${firmId}/people`)).status]).toEqual([404, 404])
+    expect((await sales.post(`/threads/Party/${firmId}/replies`, { body: 'Made-up' })).status).toBe(404)
+  })
+
+  it('the answer stands on the accountant’s page, rings there and goes by mail; the row is gone', async () => {
+    const mails = h.ses.mails.length
+    const sent = await finance.post(`/threads/Party/${firmId}/replies`, { body: 'Made-up: November comes on Monday.' })
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+    await told()
+    expect(JSON.stringify(await ok(accountant.get(`/portal/threads/Party/${firmId}`)))).toContain('November comes on Monday')
+    expect((await bells(people.accountant)).map((bell) => bell.messageKey)).toEqual(['portal.message.posted'])
+    expect(h.ses.mails.slice(mails).length).toBeGreaterThan(0)
+    expect([await rowsOf(finance), await rowsOf(owner)]).toEqual([[], []])
   })
 })
 
@@ -380,6 +513,8 @@ describe('the end of access (PLT-022)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     const ended = await ok(asFinance('POST', `/accounting/accountants/${accountantId}/end`, { companyId: companyA, version: await version(), reason: 'The engagement ended (made up).' }))
     expect(ended).toMatchObject({ status: 'DEACTIVATED' })
     expect(ended.sessionsEnded).toBeGreaterThanOrEqual(1)
+    // Nobody has the months now: the office is told to hand the files over itself, and no mail goes.
+    expect((await ok(finance.get(`/accounting/exports/${october.id}`))).export.seenBy).toEqual([])
     expect((await accountant.get('/portal/accounting')).status).toBe(401)
     expect((await asFinance('POST', `/accounting/accountants/${accountantId}/end`, { companyId: companyA, version: await version() })).status).toBe(409)
   })

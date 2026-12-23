@@ -334,7 +334,8 @@
       "body": "Si apre quando l'informativa ai lavoratori e la valutazione d'impatto sono registrate e il Titolare la attiva. Fino ad allora qui non si legge né si mostra nulla di nessuna persona.",
       "law": "Statuto dei Lavoratori art. 4 c.2-3 · GDPR art. 35",
       "lawPlain": "Gli strumenti che registrano il lavoro richiedono un'informativa ai lavoratori; un rischio per le persone richiede prima una valutazione d'impatto.",
-      "open": "Apri Privacy e informative",
+      "open": "Attiva…",
+      "see": "Vedi l’interruttore",
       "title": "Le presenze sono disattivate in questo sito"
     },
     "failed": {

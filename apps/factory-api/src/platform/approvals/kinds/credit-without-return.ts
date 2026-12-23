@@ -6,6 +6,7 @@ import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissi
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { creditWithoutReturnInCommand } from '../../../modules/sales/returns-depth/credit-write'
+import { creditedBefore } from '../../../modules/sales/returns/before'
 import { currencyOf, lineKeyOf, lineValue, soldFactsOf } from '../../../modules/sales/returns/store'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
 
@@ -74,6 +75,7 @@ const LINE_SELECT = {
   // s4 (N28, N29; review #11)
   kind: true,
   removedAt: true,
+  decidedAt: true,
 } as const
 
 async function askedOf(client: Reader, lineId: string): Promise<number | null> {
@@ -90,7 +92,7 @@ async function readSubject(client: Reader, lineId: string): Promise<ApprovalSubj
   const site = await client.site.findUnique({ where: { id: rma.siteId }, select: { code: true } })
   const sold = (await soldFactsOf(client, [line])).get(lineKeyOf(line))
   const currency = currencyOf(sold)
-  const value = lineValue(sold, line.quantity)
+  const value = lineValue(sold, line.quantity, (await creditedBefore(client, [line])).get(line.id))
   const amount = PENDING.get(lineId) ?? (await askedOf(client, lineId)) ?? (line.creditWithoutReturn ? line.creditAmount : value)
   const pieces = line.quantity === 1 ? '1 piece' : `${line.quantity} pieces`
   const held = !CREDIT_WITHOUT_RETURN_STATUSES.includes(rma.status as ReturnStatus)

@@ -109,7 +109,7 @@
 
 /* owr-b-12 (12.5 B-1): the office draws its own skip link in the reader's language (OfficeShellView); the root layout's, in the request's
    language, is hidden while the office is shown (as the portal's, portal-shell.css). */
-body:has(.fw-office) > .fw-skip {
+[data-fw-door='office'] body > .fw-skip {
   display: none;
 }
 

@@ -8,7 +8,7 @@ import { isDocumentCategory, isRequiredRecordType, REQUIRED_RECORD_TYPES, requir
 import { isCurrentVersion } from '@nexus/factory-domain/files/versions/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { contextOf, mayWrite, opensMeasurementSheets, readOfficeReached } from '../files' // B-TH-083: opensMeasurementSheets; B-PR-44: readOfficeReached
+import { contextOf, mayWrite, officeReachesRecord, opensMeasurementSheets, readOfficeReached } from '../files' // B-TH-083: opensMeasurementSheets; B-PR-44: readOfficeReached
 import { seesPricesOf } from '../files' // B-CP-014
 import { mayOpenPriced } from '@nexus/factory-domain/files/priced' // B-CP-014
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements'
@@ -51,8 +51,12 @@ export async function recordDocuments(caller: CommandCaller, query: { readonly r
   const context = contextOf(caller)
   const actor = actorOf(context)
   const today = businessDate(now)
+  // As the record's own list of files (listFiles): a record out of reach names none here either.
+  if (!(await officeReachesRecord(caller, query))) throw new NotFoundError('Record not found.')
+  const facts = await caller.withClient((client) => recordFactsOf(client, query.recordType, query.recordId))
+  // The papers of its customer or supplier count for a move all the same; they are named to who may open that record.
+  const opensParty = !facts?.partyId || (await officeReachesRecord(caller, { recordType: 'Party', recordId: facts.partyId }))
   return caller.withClient(async (client) => {
-    const facts = await recordFactsOf(client, query.recordType, query.recordId)
     // Every current file of the record (tagged or not: the panel offers to tag it), plus the party's tagged documents.
     // B-W2b-371: none of a record whose files only its module reads (a rider's photos, an incident's): as listFiles.
     const own = readsThroughModule(query.recordType)
@@ -71,7 +75,7 @@ export async function recordDocuments(caller: CommandCaller, query: { readonly r
     // damage photo) is not offered here: its tag is its module's (a sheet's is its lock), and it is no document a rule asks for.
     // B-CP-014: a priced file is not offered to a reader who does not see prices (the record's list shows it locked, unnamed).
     const sees = seesPricesOf(context)
-    const documents = [...own.filter((row) => can(actor, FILES_READ, { companyId: row.companyId }) && (row.category === null || isDocumentCategory(row.category)) && mayOpenPriced(row, sees)).map((row) => documentOf(row, today, false)), ...party.filter((row) => row.category !== null && isDocumentCategory(row.category)).map((row) => documentOf(row, today, true))]
+    const documents = [...own.filter((row) => can(actor, FILES_READ, { companyId: row.companyId }) && (row.category === null || isDocumentCategory(row.category)) && mayOpenPriced(row, sees)).map((row) => documentOf(row, today, false)), ...party.filter((row) => opensParty && row.category !== null && isDocumentCategory(row.category)).map((row) => documentOf(row, today, true))]
     const moves: Array<{ toStatus: string; requirements: ReturnType<typeof requirementStates> }> = []
     if (facts && isRequiredRecordType(query.recordType)) {
       const rules = await activeRulesOf(client, query.recordType, facts.companyId ?? (context.audience === 'office' ? (context.companyId ?? null) : null))

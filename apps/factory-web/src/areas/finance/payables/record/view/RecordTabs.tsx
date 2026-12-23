@@ -22,6 +22,8 @@ export interface SupplierInvoiceDepth {
   readonly area?: ReactNode
   readonly dual?: ReactNode
   readonly payment?: ReactNode
+  /** Broken goods: the open claims of its order, or the claim a credit note is for. Above every tab: read before a yes. */
+  readonly claims?: ReactNode
 }
 
 interface TabProps {
@@ -408,7 +410,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
             <ul className="fw-fpy-list" aria-label={t('approval.problems')}>
               {problems.map((problem) => (
                 <li key={problem.code}>
-                  <Banner tone={['OWN_INVOICE', 'OWN_ACCEPTANCE', 'OWN_SUPPLIER', 'KNOW_SUPPLIER'].includes(problem.code) ? 'info' : 'warning'} title={t(refusalPhrase(problem.code).key)} />
+                  <Banner tone={['OWN_INVOICE', 'OWN_MAPPING', 'OWN_ACCEPTANCE', 'OWN_SUPPLIER', 'KNOW_SUPPLIER'].includes(problem.code) ? 'info' : 'warning'} title={t(refusalPhrase(problem.code).key)} />
                 </li>
               ))}
             </ul>

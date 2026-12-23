@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
  */
 const css = readFileSync(new URL('./base.css', import.meta.url), 'utf8')
 const ds = (path: string): string => readFileSync(new URL(`../../../../packages/ui/src/${path}`, import.meta.url), 'utf8')
-const SELECTOR = ':where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap .ag-header-cell'
+const SELECTOR = `:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap .ag-header-cell`
 /** The kit file without its comments (the comments name the DS rules they answer). */
 const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -36,8 +36,8 @@ describe('owr-b-17 17.2 — the grid header draws no column dividers', () => {
   })
 
   it('the office and the portal, never the floor (its own kit)', () => {
-    expect(SELECTOR).toContain(':root:has(.fw-office)')
-    expect(SELECTOR).toContain(':root:has(.fw-portal)')
+    expect(SELECTOR).toContain("[data-fw-door='office']")
+    expect(SELECTOR).toContain("[data-fw-door='portal']")
     expect(SELECTOR).not.toContain('floor')
   })
 
@@ -73,7 +73,7 @@ describe('owr-b-17 17.2 — the grid header draws no column dividers', () => {
  */
 describe('owr-b-32 32.8 — a list’s header row takes the grid’s own ground, no grey band', () => {
   const KEPT = ['.fw-osh', '.fw-osl', '.fw-so > .fw-list', '.fw-pol', '.fw-prs', '.fw-agr', '.fw-pty > .fw-list', '.fw-bk-room', '.fw-pbc']
-  const WHITE = `:where(:root:has(.fw-office), :root:has(.fw-portal)) .nds-ag-wrap:not(:is(${KEPT.join(', ')}) .nds-ag-wrap) .ag-header-row-column`
+  const WHITE = `:where([data-fw-door='office'], [data-fw-door='portal']) .nds-ag-wrap:not(:is(${KEPT.join(', ')}) .nds-ag-wrap) .ag-header-row-column`
 
   it('why: the DS theme paints the header on --nds-grid-header-bg = the raised surface (#f7f9fb); the grid’s own ground is the surface', () => {
     expect(ds('grid/theme/theme.ts')).toContain("headerBackgroundColor: 'var(--nds-grid-header-bg)',")
@@ -95,8 +95,8 @@ describe('owr-b-32 32.8 — a list’s header row takes the grid’s own ground,
     for (const root of KEPT) expect(WHITE, root).toContain(root)
     expect(WHITE).not.toContain('ag-header-row-group')
     expect(WHITE).not.toContain('ag-header-row-filter')
-    expect(WHITE).toContain(':root:has(.fw-office)')
-    expect(WHITE).toContain(':root:has(.fw-portal)')
+    expect(WHITE).toContain("[data-fw-door='office']")
+    expect(WHITE).toContain("[data-fw-door='portal']")
     expect(WHITE).not.toContain('floor')
     // each kept root draws ONE grid of the design's sheet kind (its own source names the root)
     const src = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')

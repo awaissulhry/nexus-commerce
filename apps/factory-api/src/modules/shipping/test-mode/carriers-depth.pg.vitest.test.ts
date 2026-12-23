@@ -25,6 +25,8 @@ import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { StepUpRequiredError } from '../../../platform/auth/office/account'
+import { useEmail } from '../../../platform/email-out/service'
+import { useTestWebOrigin } from '../../../platform/email-out/testing'
 import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
@@ -162,6 +164,8 @@ beforeAll(async () => {
   localRoot = mkdtempSync(join(tmpdir(), 'factory-carriers-depth-test-'))
   const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
   useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  // The box labels carry the web's address: the test names its own, it reads no process env.
+  useTestWebOrigin()
   fake = new FakeSendcloud()
   const noNetwork = (async () => {
     throw new Error('a test never reaches the network')
@@ -181,6 +185,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useEmail(undefined)
   useFiles(undefined)
   useCarrier(undefined)
   await app?.close()

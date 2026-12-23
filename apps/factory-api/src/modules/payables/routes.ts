@@ -1,5 +1,6 @@
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
+import { invoiceClaims } from './to-pay/claims'
 import { acceptDifference, approveInvoice, approveMany, payFromBank, payInvoice, sendToBuyer, settleClaim, withdrawApproval } from './approval'
 import {
   acceptContract,
@@ -27,6 +28,7 @@ import {
   sdiStatusContract,
   sendToBuyerContract,
   namesContract,
+  invoiceClaimsContract,
   settleClaimContract,
   versionContract,
   xmlContract, addNewSupplierContract, newSuppliersContract } from './contract'
@@ -82,6 +84,7 @@ export default defineRoutes('payables', manifest, async (app) => {
   app.post('/payables/invoices/:invoiceId/reopen', { schema: reopenContract }, async (request) => reopenInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/void', { schema: reasonContract }, async (request) => voidInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/names', { schema: namesContract }, async (request) => nameInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  app.get('/payables/invoices/:invoiceId/claims', { schema: invoiceClaimsContract }, async (request) => invoiceClaims(request, request.params.invoiceId))
   app.post('/payables/invoices/:invoiceId/settle-claim', { schema: settleClaimContract }, async (request) => settleClaim(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/payables/invoices/:invoiceId/approve', { schema: approveContract }, async (request) => approveInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))

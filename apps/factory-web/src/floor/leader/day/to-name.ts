@@ -1,4 +1,5 @@
 import type { BasketTeam, LeaderDayRead } from '../../basket/api'
+import { basketNameOf } from '../../basket/model'
 
 /**
  * Nobody of Quality is named today for a restricted order: the team leader names somebody, one press for its checks on the line, at the end and the release
@@ -6,6 +7,9 @@ import type { BasketTeam, LeaderDayRead } from '../../basket/api'
  * signed in now, whose ever team they are in (the server says who).
  */
 export type ToName = LeaderDayRead['toName'][number]
+
+/** What a row is called: its basket, or the work order's number while nothing is cut. */
+export const nameOfRow = (row: Pick<ToName, 'code' | 'uncut'>): string => (row.uncut ? row.code : basketNameOf(row.code))
 
 /** How many rows stand on the first page; the others follow once these are named. */
 export const TO_NAME_SHOWN = 2

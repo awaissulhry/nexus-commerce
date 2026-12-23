@@ -314,7 +314,7 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     const order = rowOf(page, w.ids.so2)
     expect(order, 'SEED-SO-0002 is listed').toBeDefined()
     // Only some of its pieces left: the row says how many of how many, so nobody reads it as done.
-    const [stored] = await w.admin<{ status: string; total: number }>(`SELECT o.status::text AS status, (SELECT sum(l.quantity)::int FROM "SalesOrderLine" l WHERE l."orderId" = o.id AND l.kind <> 'FEE') AS total FROM "SalesOrder" o WHERE o.id = $1`, [w.ids.so2])
+    const [stored] = await w.admin<{ status: string; total: number }>(`SELECT o.status::text AS status, (SELECT sum(l.quantity - coalesce(l."closedShortQuantity", 0))::int FROM "SalesOrderLine" l WHERE l."orderId" = o.id AND l.kind <> 'FEE') AS total FROM "SalesOrder" o WHERE o.id = $1`, [w.ids.so2])
     expect(stored!.status).toBe('PARTLY_SHIPPED')
     expect(order!.partly).toEqual({ shipped: expect.any(Number), of: stored!.total })
     expect(order!.partly.shipped).toBeGreaterThan(0)
@@ -351,6 +351,18 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
       expect(lineOf(rowOf(page, w.ids.rq1), F.lineA), who).toMatchObject({ sizeFileId: null, sizeFile: null })
       expect(JSON.stringify(page), who).not.toContain(SHEET_NAME)
       expect(JSON.stringify(page), who).not.toContain(F.file)
+    }
+    // Whose it is: the person of the row who has it, for the same readers.
+    expect(seen.sizeFiles).toEqual([{ id: F.file, name: SHEET_NAME, version: 1, of: null }])
+    const person = newId()
+    await w.planted([
+      { sql: `INSERT INTO "PortalOrderRequestPerson" (id, "tenantId", "partyId", "requestId", "lineId", seq, name, "measureBy", "measurementFileId") SELECT $1, "tenantId", "partyId", "requestId", id, 90, 'Made-up Ada', 'SHEET', $3 FROM "PortalOrderRequestLine" WHERE id = $2`, values: [person, F.lineA, F.file] },
+    ])
+    try {
+      expect(lineOf(rowOf(await sheet('measures', '?limit=100'), w.ids.rq1), F.lineA)!.sizeFiles).toEqual([{ id: F.file, name: SHEET_NAME, version: 1, of: 'Made-up Ada' }])
+      expect(JSON.stringify(await sheet('sales', '?limit=100'))).not.toMatch(/Made-up Ada|sizeFiles/)
+    } finally {
+      await w.planted([{ sql: `DELETE FROM "PortalOrderRequestPerson" WHERE id = $1`, values: [person] }])
     }
     // An ORDER line has none (no command files one on an order line).
     for (const line of rowOf(await sheet('measures', '?limit=100'), w.ids.so2)!.lines as Json[]) expect(line.sizeFile).toBeNull()

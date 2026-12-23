@@ -13,7 +13,7 @@ import { dayInstant, promiseHeld } from '../../../model'
 import { amendHeld } from '../../../daily-model'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import { RePromiseNotices } from '../../links/view/OrderLinks'
-import { orderWaitingOf, readOf } from '../../overview/model'
+import { orderWaitingOf, readOf, stepsThroughOf } from '../../overview/model'
 import { ageWordsOf, decideDialogOf, planningGateHref, refusedDatesOf } from '../../overview/dates'
 import { gateDatesOf } from '../../overview/dates' // owr-s2-16: the gates block only when the order has gates
 import { LateFlag, ShipSteps } from '../overview/FlowParts' // owr-s2-16: the six steps to shipping (prototype rec.js stepsLine); owr-buildc-f5 (W15): the Late flag
@@ -177,7 +177,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
               <dd>{sees.kind === 'days' ? t('productionTab.dates.seesDays', { cut: sees.cut ? day(sees.cut) : '—', sew: sees.sew ? day(sees.sew) : '—', finish: sees.finish ? day(sees.finish) : '—' }) : keys.promised ? day(keys.promised.date) : '—'}</dd>
             </div>
           </dl>
-          <ShipSteps life={lifeOfOrder(order, model.flow?.legs ?? null).life} printed={printedOnceOf(order.chain)} packing={order.status === 'READY' && stillPacking(model.flow?.baskets ?? null)} />
+          <ShipSteps life={lifeOfOrder(order, model.flow?.legs ?? null).life} printed={printedOnceOf(order.chain)} packing={order.status === 'READY' && stillPacking(model.flow?.baskets ?? null)} through={order.status === 'PARTLY_SHIPPED' ? stepsThroughOf(order) : null} />
         </>
       ) : null}
       {!flow ? <div className="fw-pt-tiles">

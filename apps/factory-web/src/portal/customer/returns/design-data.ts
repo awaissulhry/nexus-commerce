@@ -208,6 +208,7 @@ export function returnRecord(stage: Stage = 'AUTHORISED', over: Partial<ReturnRe
             : null,
       goodsDueBy: reached >= 1 ? due : null,
       sendTo: reached >= 1 ? 'Laboratorio Esempio, Firenze' : null,
+      sendToAddress: stage === 'AUTHORISED' ? { en: 'Via Esempio 12, 50100 Firenze (FI), Italy', it: 'Via Esempio 12, 50100 Firenze (FI)' } : null,
       instructions: stage === 'AUTHORISED',
       parcels: reached >= 2 ? [{ receivedAt: at(-24 * 2), parcels: 1, carrier: 'Corriere Demo', trackingNumber: 'CD000000123IT' }] : [],
       inspection: inspected

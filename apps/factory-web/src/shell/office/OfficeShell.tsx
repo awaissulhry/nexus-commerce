@@ -50,6 +50,8 @@ import { carryParty } from '../../areas/production/_shared/customer/model'
 import { officeMoneyEye } from '../../lib/money-privacy/eye'
 import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 import { readsLists } from '../../lib/i18n/program-lists'
+import { DoorMark } from '../../lib/door-mark/DoorMark'
+import { personToneOf } from '../../lib/people-picture/model'
 
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
@@ -205,6 +207,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
       {/* A company outside Italy reads its own words where the shared ones name an Italian thing. */}
       <ReaderProvider reader={sellsAbroad(session.company) ? 'abroad' : 'office'}>
       {moneyEye && <MoneyMask person={personKey} />}
+      <DoorMark door="office" person={personToneOf(session.user.displayName)} />
       <OfficeShellView
         model={{
           nav,

@@ -165,6 +165,8 @@ describe('the first screen', () => {
     }
     expect(draw(createElement(ToNameLines, { rows: [], onName: () => undefined }))).toBe('')
     expect(teamToName(team(), row(1, [quinn])).people.map((person) => person.name)).toEqual(['Quinn Demo'])
+    // While nothing is cut the row has the work order's number, said as it is.
+    expect(draw(createElement(ToNameLines, { rows: [{ ...row(1, [quinn]), code: 'WO-DEMO-7', uncut: true }], onName: () => undefined }))).toContain('WO-DEMO-7')
   })
 
   it('the number of missing people is a button that leads to where it is set; it names nobody, and the other numbers are none', () => {

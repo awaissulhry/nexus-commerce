@@ -1,3 +1,4 @@
+import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/chat/account'
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
@@ -5,7 +6,6 @@ import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { isChatRecordType, type ChatRecordType } from '@nexus/factory-domain/threads/chat/conversations'
 import { hiddenFace, lettersOf, toneOf, type Face, type FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
@@ -117,8 +117,9 @@ async function openOfficeChat(reader: Extract<ChatReader, { door: 'office' }>, k
     if (!(await orderWallHolds(client, reader.context, key, found.scope))) throw chatNotFound()
     let group: OpenedChat['group'] = null
     if (key.type === 'Party') {
-      const party = await client.party.findFirst({ where: { id: key.id, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { companyId: true } })
-      if (!party || !can(reader.actor, PARTIES_VIEW, { companyId: party.companyId, partyId: key.id })) throw chatNotFound()
+      const party = await client.party.findFirst({ where: { id: key.id }, select: { companyId: true, roles: true } })
+      const kind = party ? accountKindOf(party.roles) : null
+      if (!party || !kind || !can(reader.actor, ACCOUNT_RIGHTS[kind], { companyId: party.companyId, partyId: key.id })) throw chatNotFound()
     } else if (key.type === 'PortalOrderRequest') {
       const request = await client.portalOrderRequest.findUnique({ where: { id: key.id }, select: { status: true } })
       if (!request || request.status === 'DRAFT') throw chatNotFound()

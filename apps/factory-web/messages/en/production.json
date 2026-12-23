@@ -308,7 +308,8 @@
     "noRevision": "Follows the style version: choose a released one first.",
     "BOM": {
       "OK": "The BOM covers every size and colourway.",
-      "BLOCKED": "The BOM does not cover every size and colourway: a new version is needed."
+      "BLOCKED": "The BOM does not cover every size and colourway: a new version is needed.",
+      "NOT_REQUIRED": "A repair plans no materials: what it uses is issued to it by hand."
     },
     "CELLS": {
       "OK": "{cells} size cells to make.",
@@ -320,7 +321,8 @@
       "OK": "Usable stock at the site covers every material.",
       "BLOCKED": "Material is short at the site: wait for stock, or release with the planner’s reason.",
       "OVERRIDDEN": "Material short, released by the planner’s reason.",
-      "expected": "Short on hand today, but the plan expects it in time (or holds it for this work order)."
+      "expected": "Short on hand today, but the plan expects it in time (or holds it for this work order).",
+      "NOT_REQUIRED": "A repair plans no material."
     },
     "BATCH_NUMBER": {
       "OK": "A batch number is given at the release and never changes.",

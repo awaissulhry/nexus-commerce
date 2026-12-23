@@ -102,8 +102,9 @@ function Palette({ model, onClose, onOpenHref, onAct, onQuery }: CommandPaletteV
     if (waiting === null || model.records?.query !== waiting || waiting !== query.trim()) return
     if (model.records.state === 'loading' || model.records.state === 'slow') return
     pending.current = null
-    const exact = results.find((result) => (result.kind === 'record' && result.group === 'exact') || (result.kind === 'label' && result.record !== null))
-    if (exact) choose(exact)
+    const exact = results.filter((result) => (result.kind === 'record' && result.group === 'exact') || (result.kind === 'label' && result.record !== null))
+    // Two customers may both have a return #4: which one, a person says.
+    if (exact.length === 1) choose(exact[0]!)
   })
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })

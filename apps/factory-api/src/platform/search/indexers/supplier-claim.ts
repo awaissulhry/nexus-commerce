@@ -2,7 +2,7 @@ import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
 
 /**
  * Returns and claims to suppliers (modules/purchasing/claims; purchasing.view; opens in Purchasing › Returns & claims): by
- * number, the supplier's name and code, the purchase order and the receipt the goods came with. Scope as the claims list:
+ * number, the supplier's name and code, the purchase order, the receipt the goods came with and the supplier's delivery note. Scope as the claims list:
  * company, site and supplier. Never an amount (no credit asked). A supplier renamed re-indexes its claims.
  */
 export default defineIndexer({
@@ -23,7 +23,7 @@ export default defineIndexer({
       where: idWhere(filter),
       orderBy: { id: 'asc' },
       take,
-      select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, party: { select: { code: true, legalName: true, tradeName: true } }, purchaseOrder: { select: { number: true } }, goodsReceipt: { select: { number: true } } },
+      select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, party: { select: { code: true, legalName: true, tradeName: true } }, purchaseOrder: { select: { number: true } }, goodsReceipt: { select: { number: true, supplierDdtNumber: true } } },
     })
     return rows.map((row) => ({
       recordId: row.id,
@@ -34,7 +34,7 @@ export default defineIndexer({
       title: partyName(row.party) ?? row.number,
       subtitle: row.purchaseOrder?.number ?? row.goodsReceipt?.number ?? null,
       status: row.status,
-      words: [row.party.code, row.party.legalName, row.goodsReceipt?.number],
+      words: [row.party.code, row.party.legalName, row.goodsReceipt?.number, row.goodsReceipt?.supplierDdtNumber],
     }))
   },
 })

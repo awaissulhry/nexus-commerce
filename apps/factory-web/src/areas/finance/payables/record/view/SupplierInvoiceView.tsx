@@ -254,6 +254,7 @@ function Ready({ invoice, model, actions, thread, depth }: { invoice: SupplierIn
           )}
           {!can.manage && !can.approve && !can.pay && !can.accept && <Banner tone="info" title={t('record.readOnly')} />}
         </RecordNotices>
+        {depth?.claims}
 
         <div className="fw-fin-main">
           {model.tab === 'lines' && <LinesTab invoice={invoice} model={model} actions={actions} />}

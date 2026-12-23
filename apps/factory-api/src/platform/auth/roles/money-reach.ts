@@ -68,14 +68,15 @@ export async function lockPeople(tx: CommandTx, userIds: readonly string[]): Pro
 
 /**
  * Refuses (409, `<path>/moneyReachesFurther`, with the two roles) when these assignments, just written, make one of the people see money further
- * than it was given. `path`: of the assignment that is refused. `named`: the refusal says whose roles they are (a change under many people).
+ * than it was given. `path`: of the assignment that is refused. `under`: a change under many people, so the refusal counts them, and says who the
+ * first is when the asker may read it (every-customer.ts readsPeopleWithRoles).
  */
-export async function assertMoneyStaysWhereGiven(tx: CommandTx, userIds: readonly string[], changed: ReadonlySet<string>, now: Date, path: (assignmentId: string) => string, named = false): Promise<void> {
+export async function assertMoneyStaysWhereGiven(tx: CommandTx, userIds: readonly string[], changed: ReadonlySet<string>, now: Date, path: (assignmentId: string) => string, under: { readonly named: boolean } | null = null): Promise<void> {
   if (userIds.length === 0) return
   const found = await firstPair(tx, userIds, now, (reaches) => reachesOf(reaches, changed), changed)
   if (!found) return
   const { names, showing, wider, more } = found
-  throw new DomainError('conflict', MONEY_REACHES_FURTHER.message, moneyReachIssues(path(changed.has(showing) ? showing : wider), named ? names : { ...names, person: undefined }, more))
+  throw new DomainError('conflict', MONEY_REACHES_FURTHER.message, moneyReachIssues(path(changed.has(showing) ? showing : wider), under?.named ? names : { ...names, person: undefined }, under ? more : 0))
 }
 
 /** Of these people the first by name with two roles that do not go together, and that pair with every kind of money it shows; `more`: how many others there are. */
@@ -100,15 +101,16 @@ export interface StillShows {
   readonly grains: Grain[]
   readonly limited: NamedRole
   readonly wider: NamedRole
-  readonly person: string
+  /** null: the asker may not read people with their roles; one person it is all the same. */
+  readonly person: string | null
   readonly more: number
 }
 
-/** Asked after something was taken away from these people; `grains`: only this money (what a role lost), else all of it. */
-export async function stillShows(tx: CommandTx, userIds: readonly string[], now: Date, grains: readonly Grain[] | null = null): Promise<StillShows | null> {
+/** Asked after something was taken away from these people; `named`: the asker may read who it is; `grains`: only this money (what a role lost), else all of it. */
+export async function stillShows(tx: CommandTx, userIds: readonly string[], now: Date, named: boolean, grains: readonly Grain[] | null = null): Promise<StillShows | null> {
   if (userIds.length === 0 || grains?.length === 0) return null
   const found = await firstPair(tx, userIds, now, (reaches) => (grains === null ? reaches : reaches.filter((reach) => grains.includes(reach.grain))))
-  return found && { ...found.names, more: found.more }
+  return found && { ...found.names, person: named ? found.names.person : null, more: found.more }
 }
 
 interface OldRole {

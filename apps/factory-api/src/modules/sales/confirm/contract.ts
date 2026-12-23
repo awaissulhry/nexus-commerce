@@ -20,6 +20,8 @@ const question = output({
   words: z.string(),
   /** TICK: a tick is its yes · WORDS: it needs a reason · STOP: this person may not pass it. */
   answer: z.enum(['TICK', 'WORDS', 'STOP']),
+  /** STOP: who may, by name; none: nobody is known. */
+  who: z.array(z.string()).optional(),
 })
 const sizeQuestion = output({ lineId: id(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })
 

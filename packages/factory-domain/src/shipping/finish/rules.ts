@@ -22,7 +22,7 @@ export const FINISH_TRANSPORTS = ['COURIER', 'OUR_DRIVER', 'THEY_COLLECT'] as co
 export type FinishTransport = (typeof FINISH_TRANSPORTS)[number]
 
 /** Why the press stops (409, the issue path `refusal/<CODE>`; the pages have their own words). */
-export const FINISH_REFUSALS = ['NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX', 'SERIALS_NEEDED', 'WEIGHT_NEEDED', 'PACKED_ALREADY', 'LEFT', 'PACKED_BY_OTHER', 'NOTHING_TO_TAKE_BACK', 'NOTE_RIGHT', 'LABEL_RIGHT', 'NOTHING_TO_DO', 'INVOICED', 'NOTE_NOT_READY'] as const
+export const FINISH_REFUSALS = ['NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX', 'SERIALS_NEEDED', 'WEIGHT_NEEDED', 'PACKED_ALREADY', 'LEFT', 'PACKED_BY_OTHER', 'NOTHING_TO_TAKE_BACK', 'NOTE_RIGHT', 'LABEL_RIGHT', 'NOTHING_TO_DO', 'INVOICED', 'NOTE_NOT_READY', 'PHONE_BEGAN'] as const
 export type FinishRefusalCode = (typeof FINISH_REFUSALS)[number]
 export const finishRefusalPath = (code: FinishRefusalCode): string => `refusal/${code}`
 
@@ -46,6 +46,12 @@ export interface FinishBox {
   /** What lies in it now. */
   readonly now: ReadonlyMap<string, number>
 }
+
+/** The phone counts a box piece by piece: one it has begun is finished there, or emptied there. The office can not say the rest of it. */
+export const phoneBeganWords = (boxes: readonly { readonly seq: number; readonly scanned: number; readonly pieces: number }[]): { readonly en: string; readonly it: string } => ({
+  en: `The phone has begun ${boxes.map((box) => `box ${box.seq}: ${box.scanned} of ${box.pieces} scanned`).join(', ')}. Finish it on the phone, or empty the box there.`,
+  it: `Il telefono ha iniziato ${boxes.map((box) => `la scatola ${box.seq}: ${box.scanned} di ${box.pieces} letti`).join(', ')}. ${boxes.length === 1 ? 'Finiscila sul telefono, o svuotala lì.' : 'Finiscile sul telefono, o svuotale lì.'}`,
+})
 
 const sumOf = (contents: ReadonlyMap<string, number>): number => [...contents.values()].reduce((sum, quantity) => sum + quantity, 0)
 const pieces = (count: number): string => `${count} ${count === 1 ? 'piece' : 'pieces'}`

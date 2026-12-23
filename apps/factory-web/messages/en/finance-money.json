@@ -61,6 +61,14 @@
     "look": "Look at the bank’s line",
     "done": "Invoice {number} is paid, on {day}, as the bank says."
   },
+  "claims": {
+    "SENT": "Broken goods: claim {number} for {amount} is with the supplier.",
+    "SENTPlain": "Broken goods: claim {number} is with the supplier.",
+    "ACCEPTED": "Broken goods: they said yes to claim {number}, {amount}. Their credit note comes off when it is here.",
+    "ACCEPTEDPlain": "Broken goods: they said yes to claim {number}. Their credit note comes off when it is here.",
+    "withVat": "{amount} with VAT",
+    "withoutVat": "{amount} without VAT"
+  },
   "bar": {
     "bankOther": "The bank has a payment for one of these already. This is another one.",
     "clear": "Pick nothing",

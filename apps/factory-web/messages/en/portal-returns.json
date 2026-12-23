@@ -195,6 +195,7 @@
     "sendBy": "Send it back by {date}.",
     "sendBack": "Send it back to us.",
     "sendTo": "To: {site}",
+    "askAddress": "Address to agree: write to us before you send it.",
     "labelHint": "Print the instructions, put them in the parcel and write the case number on the outside.",
     "print": "Print the return label",
     "parcels": "Parcels we received",

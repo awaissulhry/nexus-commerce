@@ -122,7 +122,7 @@ describe('B-SA-045: the apply plan of a request, before and after Accept', { tim
       ['LEFTOVER', null, true],
       ['SCRAP', 'OTHER_PIECES', false],
     ])
-    expect(plan.extra.outcomes[1]!.words.en).toBe('Leave the 1 cut piece to production')
+    expect(plan.extra.outcomes[1]!.words.en).toBe('Leave the 1 piece in the works to production')
     // On the floor now: the order's own cell only — ordered, asked, in work orders, cut (bundled), and the bundle in work.
     expect(plan.withheld).toEqual([])
     expect(plan.floor).toMatchObject({ cells: [{ lineId: world.line, seq: 10, size: '52', ordered: 4, asked: 2, inWorkOrders: 4, cut: 3 }], inWork: { bundles: 1 }, workOrdersLeftOut: 0 })

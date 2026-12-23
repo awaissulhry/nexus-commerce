@@ -31,7 +31,7 @@ export interface LineFacts {
   readonly me: string
   readonly before: BeforeWork | null
   readonly price: PriceState | null
-  readonly pieces: { readonly count: number; readonly lines: number; readonly open: readonly string[]; readonly sizes: readonly { readonly size: string; readonly count: number }[]; readonly sheet: string | null; /** What the Confirm asks of the lines first. */ readonly asks?: { readonly lines: number; readonly what: readonly ('PRODUCT' | 'COLOUR' | 'PIECES')[] } }
+  readonly pieces: { readonly count: number; readonly lines: number; readonly open: readonly string[]; readonly sizes: readonly { readonly size: string; readonly count: number }[]; readonly sheets: readonly string[]; /** What the Confirm asks of the lines first. */ readonly asks?: { readonly lines: number; readonly what: readonly ('PRODUCT' | 'COLOUR' | 'PIECES')[] } }
   readonly may: { /** orders.manage */ readonly manage: boolean; readonly look: boolean; readonly pass: boolean; readonly answer: boolean; /** The designer: the design is theirs to send to the office. */ readonly draws: boolean }
   /** A moment as the page says it; a day as the page says it. */
   readonly when: (at: string) => string
@@ -93,6 +93,9 @@ function priceLine({ customer, price, may, when }: LineFacts): WorkLine | null {
 }
 
 const SIZES_SHOWN = 6
+const FILES_SHOWN = 6
+/** The files by name; of very many the first ones, and how many more. */
+const filesSaid = (names: readonly string[]): string => [...names.slice(0, FILES_SHOWN), ...(names.length > FILES_SHOWN ? [`+ ${names.length - FILES_SHOWN}`] : [])].join(' · ')
 
 function piecesLine({ pieces, may }: LineFacts): WorkLine {
   const open = pieces.open.length
@@ -101,7 +104,7 @@ function piecesLine({ pieces, may }: LineFacts): WorkLine {
     kind: 'PIECES',
     ready,
     title: pieces.lines === 0 ? said('pieces.none') : ready ? said('pieces.ready', { count: pieces.count }) : said('pieces.open', { count: open }),
-    sub: !ready && pieces.sheet ? said('pieces.sheet', { file: pieces.sheet }) : null,
+    sub: !ready && pieces.sheets.length > 0 ? said('pieces.sheet', { count: pieces.sheets.length, files: filesSaid(pieces.sheets) }) : null,
     acts: may.manage ? [ready ? act('lines', said('pieces.change')) : act('fill', said('pieces.fill'))] : [act('lines', said('price.lines'))],
     mine: !ready && may.manage,
   }

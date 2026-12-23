@@ -1,3 +1,4 @@
+import { accountWallOf } from '@nexus/factory-domain/threads/chat/account'
 import type { FactoryClient } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors' // B-PR-08a
 import { grainPermission, type Grain } from '@nexus/factory-domain/auth/grains/grains' // session 6 (N22)
@@ -47,6 +48,14 @@ export interface RecordScope {
   // ---- end PR-1c
   /** The order or sent order this scope is of (a record a designer may have a contact on), for the designer's wall alone. */
   readonly wallOrderId?: string
+  /** What this conversation asks beside the right to read conversations: an adviser's, the right to the accounting (threads/chat/account). */
+  readonly asks?: Permission
+}
+
+/** What an organisation's own conversation asks, as a scope carries it. */
+const asksOf = (roles: readonly string[]): { readonly asks?: Permission } => {
+  const asks = accountWallOf(roles)
+  return asks ? { asks } : {}
 }
 
 /** The order a scope names for the designer's wall; nothing for any other record. */
@@ -64,8 +73,8 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
   // party itself, so its shared messages reach its own contacts only; a known contact's mail without a thread joins it
   // (platform/email-in/match.ts PARTY_RECORD).
   Party: async (client, id) => {
-    const party = await client.party.findUnique({ where: { id }, select: { companyId: true } })
-    return party ? { companyId: party.companyId, siteId: null, partyId: id } : null
+    const party = await client.party.findUnique({ where: { id }, select: { companyId: true, roles: true } })
+    return party ? { companyId: party.companyId, siteId: null, partyId: id, ...asksOf(party.roles) } : null
   },
   // platform/auth (SCR-011, SCR-012, SCR-013; B-W0-27): an office person and a role are tenant-wide; a floor device and a
   // floor worker sit on their site. Admin records take internal notes only (no party).
@@ -469,6 +478,8 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
   // Session 6 (N22): a customer's paper asks the office right of an office person, and the price of a portal person (a link: its one record).
   const outside = (actor.audience === 'partner' || actor.audience === 'link') && recordType !== null && recordType !== undefined && Object.hasOwn(PAPER_THREAD_GATES, recordType)
   if (gate !== undefined && !outside && !can(actor, gate, at)) return false
+  // An adviser's own conversation is of who sees the accounting (the partner's side has its party's wall).
+  if (scope.asks && actor.audience === 'office' && !can(actor, scope.asks, at)) return false
   if (!portalReadsThread(actor, recordType, at)) return false
   // ---- owr-s1-1 (D2 a): a chat group's thread also asks the group wall — its people, the customer's buyer, sales and the owner; a
   // deleted group answers no but to its own history (owr-s1-l48). Without the group's facts in the scope (a thread row read as it is): the roles only.
@@ -505,7 +516,7 @@ export const notShareableRefusal = (): DomainError =>
 // on these three types, as before, and can share nothing by mistake. The thread row stays party-less.
 
 /** A scope as the office's thread checks read it: the record's (or its thread's), and a NOT_SHAREABLE record's wall party. */
-export type WallScope = ScopedRecord & { readonly wallPartyId?: string | null; /* owr-s1-1 */ readonly group?: GroupFacts | null; /* PR-1c */ readonly throughPartyId?: string; /* the designer's wall */ readonly wallOrderId?: string }
+export type WallScope = ScopedRecord & { readonly wallPartyId?: string | null; /* owr-s1-1 */ readonly group?: GroupFacts | null; /* PR-1c */ readonly throughPartyId?: string; /* the designer's wall */ readonly wallOrderId?: string; /* an adviser's own conversation */ readonly asks?: Permission }
 
 /** Where a thread sits, as its row (or a message's thread) holds it. */
 export interface ThreadPlace {
@@ -554,8 +565,10 @@ export async function wallScopesOf(client: FactoryClient | CommandTx, threads: r
   const groupIds = threads.filter((thread) => thread.recordType === CHAT_GROUP_RECORD).map((thread) => thread.recordId)
   const groups: ReadonlyMap<string, RecordScope> = groupIds.length === 0 ? new Map<string, RecordScope>() : await groupFactsOf(client, groupIds) // owr-s1-1
   const through = await throughPartiesOf(client, threads) // PR-1c
+  const partyIds = [...new Set(threads.filter((thread) => thread.recordType === 'Party').map((thread) => thread.recordId))]
+  const rolesOf = new Map(partyIds.length === 0 ? [] : (await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, roles: true } })).map((party) => [party.id, party.roles as string[]]))
   return (thread) => {
-    const own: WallScope = { companyId: thread.companyId, siteId: thread.siteId, partyId: thread.partyId, ...wallOrderOf(thread.recordType, thread.recordId) }
+    const own: WallScope = { companyId: thread.companyId, siteId: thread.siteId, partyId: thread.partyId, ...wallOrderOf(thread.recordType, thread.recordId), ...(thread.recordType === 'Party' ? asksOf(rolesOf.get(thread.recordId) ?? []) : {}) }
     if (thread.recordType === CHAT_GROUP_RECORD) return { ...own, group: groups.get(thread.recordId)?.group ?? null } // owr-s1-1
     if (mayShare(thread.recordType)) {
       const party = through.get(`${thread.recordType}:${thread.recordId}`) // PR-1c

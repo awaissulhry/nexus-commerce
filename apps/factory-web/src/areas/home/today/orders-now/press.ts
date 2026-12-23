@@ -24,6 +24,7 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   RULE_ALERT: 'OPEN',
   NCR_DECISION: 'DECIDE',
   PORTAL_ORDER_REQUEST: 'DECIDE',
+  RETURN_REQUEST: 'ANSWER',
   ORDER_CHANGE_REQUEST: 'ANSWER',
   SUPPLIER_CHANGE: 'CHANGES',
   SUPPLIER_DOCUMENT: 'DECIDE',
@@ -37,6 +38,7 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   REMINDER: 'OPEN',
   WORK_ORDER_CHANGE: 'DECIDE',
   DESIGNER_WAITS: 'ANSWER',
+  OUTSIDE_ASKS: 'ANSWER',
   FLOOR_ASK: 'ANSWER',
   MACHINE_BROKEN: 'REPAIR',
   MAIL_STOPPED: 'MAIL',
@@ -45,10 +47,13 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   HURT_REPORT: 'REPORT',
   LEFT_SIGN_IN_OPEN: 'SIGN_IN',
   PAPER_MISSING: 'PAPER',
+  SUPPLIER_INVOICES: 'OPEN',
   FINAL_INSPECTION: 'INSPECT',
+  RETURN_TO_INSPECT: 'INSPECT',
   YES_AGAIN: 'ASK_AGAIN',
   SUPPLIER_INVOICE_YES: 'DECIDE',
   CUSTOMER_LATE: 'REMIND',
+  DATA_ASKED: 'ANSWER',
 }
 
 /** Where a row of one kind asks for different things, by what it says. */

@@ -7,15 +7,15 @@
  */
 /* The portal's own teal, the same as behind the sign-in (portal/shell/portal-shell.css; a test holds the two equal), on the whole
    document while a sign-in page is shown. A company's own colour (the branding tokens on `.fw-psi`) still wins where it passed its check. */
-:root:has(.fw-psi) {
+:root[data-fw-door='portal-signin'] {
   --nds-primary: color-mix(in srgb, var(--nds-cyan-700), var(--nds-green-700));
   --nds-primary-hover: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
   --nds-primary-dark: color-mix(in srgb, var(--nds-cyan-700), var(--nds-grid-tone-emerald-fg));
   --nds-primary-soft: color-mix(in srgb, var(--nds-grid-tone-emerald-bg), var(--nds-cyan-bg));
 }
 
-:root:has(.fw-psi) .dark,
-.dark:has(.fw-psi) {
+:root[data-fw-door='portal-signin'] .dark,
+.dark[data-fw-door='portal-signin'] {
   --nds-primary: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));
   --nds-primary-hover: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 75%, var(--nds-green-500));
   --nds-primary-dark: color-mix(in srgb, var(--nds-grid-tone-cyan-fg) 60%, var(--nds-green-500));

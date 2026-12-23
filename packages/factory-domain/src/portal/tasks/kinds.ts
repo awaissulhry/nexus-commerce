@@ -10,6 +10,7 @@ import { PORTAL_PURCHASE_ORDERS_VIEW } from '../../purchasing/portal-orders/perm
 // B-W2b-185: paying is the customer's Finance and Admin (portal.payments.pay).
 import { PORTAL_PAYMENTS_PAY } from '../../payments/online/permissions'
 // owr-s3-asks: a deposit is also the Buyer's ("I paid: tell the factory").
+import { PORTAL_RETURNS_REQUEST, PORTAL_RETURNS_VIEW } from '../../sales/portal-returns/permissions'
 import { PORTAL_PAYMENTS_NOTIFY, PORTAL_SALES_ORDERS_VIEW } from '../../sales/portal-orders/permissions'
 
 /**
@@ -44,6 +45,7 @@ export const PARTNER_TASK_KINDS = [
   'ANSWER_QUESTIONNAIRE',
   'RECONFIRM_ORDER',
   'ACCEPT_PRICE',
+  'SEND_GOODS_BACK',
 ] as const
 export type PartnerTaskKind = (typeof PARTNER_TASK_KINDS)[number]
 export const isPartnerTaskKind = (value: unknown): value is PartnerTaskKind => typeof value === 'string' && (PARTNER_TASK_KINDS as readonly string[]).includes(value)
@@ -102,6 +104,8 @@ export const KIND_RULES: Readonly<Record<PartnerTaskKind, KindRule>> = Object.fr
   RECONFIRM_ORDER: rule({ it: 'Riconferma', en: 'Re-confirm' }, { it: "Riconferma l'ordine modificato {label}", voi: "Riconfermate l'ordine modificato {label}", en: 'Re-confirm the changed order {label}' }, [PORTAL_APPROVE], 'orders', { it: 'da riconfermare', en: 'to re-confirm' }, 'ORDERS', 'price'),
   // Our price for one order: yes, or "too high" with words.
   ACCEPT_PRICE: rule({ it: 'Accetta il prezzo', en: 'Accept the price' }, { it: 'Accetta: {label}', voi: 'Accettate: {label}', en: 'Accept: {label}' }, [PORTAL_APPROVE], 'orders', { it: 'prezzi da accettare', en: 'prices to accept' }, 'ORDERS', 'price'),
+  // A return we said yes to: its page says what goes back, where to and until which day. Gone when the goods are here, or the customer says they left.
+  SEND_GOODS_BACK: rule({ it: 'Segna spedito', en: 'Mark as sent' }, { it: 'Rispedisci il reso {label}', voi: 'Rispedite il reso {label}', en: 'Send back return {label}' }, [PORTAL_RETURNS_VIEW, PORTAL_RETURNS_REQUEST], 'returns', { it: 'da rispedire', en: 'to send back' }, 'CLAIMS'),
 })
 
 /**

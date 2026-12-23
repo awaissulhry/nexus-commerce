@@ -973,7 +973,8 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
         { code: sleeveCode, name: 'Sleeve (made up)', nameI18n: {}, cm: '64' },
       ])
       // Made to measure: the size is only the one its pattern starts from, so its table is not sent (it would be cut from), and the basket, its
-      // row and the sheet say so. The measurements are on a paper: whether one was printed is all that reaches the floor, never the file.
+      // row and the sheet say so. The measurements are on a paper: whether one was printed is all that reaches the floor, never the file. They are in no
+      // record, so nobody is told that they open here once the basket is started.
       const said = async () => ({ sheet: await ok('worker', 'GET', design()), basket: (await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket })
       expect((await said()).basket.toMeasure).toBeNull()
       const [cell] = await admin<{ workOrderId: string; lineId: string; orderId: string; companyId: string; partyId: string }>(`SELECT b."workOrderId", l.id AS "lineId", l."orderId", o."companyId", o."partyId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE b.id = $1`, [A.bundle1])
@@ -981,13 +982,13 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
       await replica(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = $1`, [cell!.workOrderId])
       try {
         const before = await said()
-        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { paper: false }, { paper: false, measures: 'START_FIRST', nameLeftOut: false }])
+        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { paper: false }, { paper: false, measures: null, nameLeftOut: false }])
         await replica(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrderLine', $4, 'DOCUMENT', 'MEASUREMENTS', 'Made-up body sheet.pdf', 'application/pdf', 4000, $5, $6, $7, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], now(), now() - interval '1 hour', now())`, [paper, A.tenant, cell!.companyId, cell!.lineId, createHash('sha256').update(paper).digest('hex'), store, `t/${A.tenant}/c/${cell!.companyId}/2026/${paper}`])
         // The sheet is there and nothing is printed yet: no paper.
         expect((await said()).basket.toMeasure).toMatchObject({ paper: false })
         await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', $6::jsonb, '[]'::jsonb)`, [print, A.tenant, cell!.companyId, cell!.partyId, cell!.orderId, JSON.stringify([{ salesOrderLineId: cell!.lineId, page: 1 }])])
         const printed = await said()
-        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ paper: true }, { paper: true, measures: 'START_FIRST', nameLeftOut: false }])
+        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ paper: true }, { paper: true, measures: null, nameLeftOut: false }])
         expect(JSON.stringify(printed)).not.toMatch(new RegExp(`body sheet|${paper}`))
       } finally {
         await replica('DELETE FROM "OrderPrint" WHERE id = $1', [print])
@@ -1453,6 +1454,13 @@ describe('the measures of a garment made to one person\'s measures: only for who
       try {
         expect(await texts()).not.toMatch(/TESTONI/)
         expect((await page()).ownColumns).toContainEqual(expect.objectContaining({ value: 'For …, race of May', nameLeftOut: true }))
+        // The worker's own list, one tap before the basket: no code of a private person either. The team leader, who gives the work, reads it.
+        const [party] = await admin<{ kind: string }>('SELECT kind::text AS kind FROM "Party" WHERE id = $1', [partyId])
+        await while_(`UPDATE "Party" SET kind = 'PERSON' WHERE id = '${partyId}'`, `UPDATE "Party" SET kind = '${party!.kind}' WHERE id = '${partyId}'`, async () => {
+          const rows = async (session: string) => { const home = await ok(session, 'GET', '/production/baskets/home'); return [...home.here, ...home.given, ...home.comingNext].filter((entry: Json) => entry.bundleId === basket.id).map((entry: Json) => entry.customerCode as string) }
+          expect(new Set(await rows('worker'))).toEqual(new Set(['']))
+          expect(await rows('lead')).not.toContain('')
+        })
       } finally {
         await replica('DELETE FROM "FittingResult" WHERE id = $1', [fitting])
         await replica('DELETE FROM "RepairOrder" WHERE id = $1', [repair])

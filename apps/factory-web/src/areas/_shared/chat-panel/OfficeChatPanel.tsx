@@ -1,7 +1,8 @@
 'use client'
 
+import { CHAT_PARAM, chatInAddress } from '../../../lib/chat-panel/address'
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
 import { ChatPeopleHostProvider, chatPeopleHostOf, NO_PEOPLE_HOST } from '../../../lib/chat-panel/profile'
@@ -98,6 +99,18 @@ function Host({ session, prefix, reads, children }: { readonly session: OfficeSe
     lastPath.current = path
     coreRef.current.makeRoom()
   }, [path])
+
+  // A notice or a row of Today names a chat in the address: the panel opens at it once, and the address is clean again (Back does not open it anew).
+  const search = useSearchParams()
+  const asked = search?.get(CHAT_PARAM) ?? null
+  useEffect(() => {
+    const target = reads ? chatInAddress(asked) : null
+    if (!target) return
+    coreRef.current.openAt(target)
+    const clean = new URL(window.location.href)
+    clean.searchParams.delete(CHAT_PARAM)
+    window.history.replaceState(window.history.state, '', clean)
+  }, [asked, reads])
 
   // ── live: the count follows the thread changes (debounced 1 s) and comes back after a reconnect (and on the tab's fallback poll); the
   // list too, only while the panel is open (gh-b-17, chatReadsOf: asked when the read starts; opening the panel reads the list) ──

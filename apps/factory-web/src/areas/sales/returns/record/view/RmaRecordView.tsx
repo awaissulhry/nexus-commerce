@@ -21,11 +21,13 @@ import {
   effectOf,
   garmentOf,
   minorText,
+  nextReturnAct,
   outcomeHeldKey,
   outcomeOf,
   outcomesFor,
   ownerName,
   PICKABLE_DISPOSITIONS,
+  previewProblemsOf,
   receiptDraftOf,
   repairHref,
   requestedStep, // owr-buildc-ns8
@@ -47,7 +49,9 @@ import { AddLinesModal } from './AddLinesModal'
 import { askedByCustomer, CustomerSaid, NoteAndWish } from './CustomerSaid'
 // F-CP-160: the money wall's words (a credit-only line is a price holder's decision).
 import { BLIND_PRICE_KEY } from '../../../_shared/blind-price'
+import { GoodsPlace } from './GoodsPlace'
 import { RmaDialogs } from './RmaDialogs'
+import { RestockWhy, WhichGarment, WhichGarments } from './WhichGarment'
 
 /**
  * A return's record (SCR-112, design sales.returns › Return (RMA), `?tab=lines|inspection|credit|shipments`; B-TH-259: on RecordFrame,
@@ -109,6 +113,7 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
   const asked = askedForByCustomer(rma)
   const askedWords = asked ? requestedStep(can, model.offline) : null
   const askedHeld = askedWords ? say(t, askedWords) : null
+  const next = nextReturnAct(rma)
   const moreItems: MenuItemDef[] = [
     ...(asked ? [menuItem('reject', t('action.reject'), askedHeld, () => actions?.onDialog?.({ kind: 'reject', reason: '' }))] : []),
     menuItem('close', t('action.close'), held('close'), () => actions?.onCloseOpen?.()),
@@ -145,7 +150,8 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 3; prototype ui.js bandHTML): the design band — ‹ Returns & repairs · the RMA number ·
           // its customer in plain words · ONE pill · Receive goods · ⋯ (today's lines, the shell's Print inside, the Keyboard line with R). The freshness word left the band (W12).
           title: <span className="fw-q-code">{rma.number}</span>,
-          ref: rma.party?.legalName ?? '—',
+          // As its parcel says it: "Seed Customer · #4".
+          ref: [rma.party?.legalName ?? '—', rma.customerNumber].filter(Boolean).join(' · '),
           status: <ReturnStatusPill status={rma.status} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
           // the facts below (Order / invoice).
@@ -154,11 +160,23 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
             <Button size="sm" variant="primary" heldReason={askedHeld} onClick={() => actions?.onDialog?.({ kind: 'authorise' })}>
               <Check size={14} aria-hidden /> {t('action.authorise')}
             </Button>
-          ) : (
+          ) : next === 'receive' ? (
             <Button size="sm" variant="primary" heldReason={held('receive')} aria-keyshortcuts="r" onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiptDraftOf(rma) })}>
               <PackageCheck size={14} aria-hidden /> {t('action.receive')}
             </Button>
-          ),
+          ) : next === 'inspect' ? (
+            <Link className="nds-btn sm primary" href={`${base}?tab=inspection`}>
+              {t('tab.inspection')}
+            </Link>
+          ) : next === 'makeReplacement' ? (
+            <Button size="sm" variant="primary" heldReason={held('makeReplacement')} onClick={() => actions?.onDialog?.({ kind: 'replacement', note: '' })}>
+              {t('credit.makeReplacement')}
+            </Button>
+          ) : next === 'close' ? (
+            <Button size="sm" variant="primary" heldReason={held('close')} onClick={() => actions?.onCloseOpen?.()}>
+              {t('action.close')}
+            </Button>
+          ) : undefined,
           more: moreItems,
           moreLabel: t('record.more'),
           // PR-14: the record's own key in the band menu's ONE Keyboard line.
@@ -368,6 +386,7 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
   return (
     <div className="fw-q-stack">
       {!editable && editHeld && <Banner tone="info" title={t('lines.readOnly', { why: say(t, editHeld) })} />}
+      <WhichGarments model={model} actions={actions} />
       {/* B-W2b-16: more lines on an open return, picked from what the customer may still send back. */}
       <div className="fw-rr-lines-head">
         {editable && <p className="fw-q-hint">{t('lines.editHint')}</p>}
@@ -399,7 +418,7 @@ function InspectionTab({ model, actions }: { model: RmaModel; actions?: RmaActio
   const inspectHeld = returnStep('inspect', rma, can, model.offline)
   const drafted = received.filter((line) => line.disposition === null && model.decisions[line.id]?.disposition)
   const draftProblems = decisionDraftProblems(model.decisions, received, can.price)
-  const previewProblems = model.decisionPreview?.lines.flatMap((line) => line.problems.map(() => ({ key: 'decide.problem.line', params: { seq: line.seq } }))) ?? []
+  const previewProblems = previewProblemsOf(model.decisionPreview, received)
   const allHeld = decideHeld ? say(t, decideHeld) : drafted.length === 0 ? t('decide.pickFirst') : model.dialogBusy ? t('quality:common.working') : draftProblems[0] ? say(t, draftProblems[0]) : previewProblems[0] ? say(t, previewProblems[0]) : null
   const ungraded = received.filter((line) => line.grade === null && line.disposition === null)
 
@@ -472,7 +491,8 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
     >
       <div className="fw-q-stack">
         <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
-        {line.safety && <Banner tone="warning" title={t('inspect.safety')} />}
+        {line.safety && !line.asksWhich && <Banner tone="warning" title={t('inspect.safety')} />}
+        <WhichGarment line={line} model={model} actions={actions} />
         <KeyValue
           columns={3}
           items={[
@@ -567,6 +587,8 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             )}
           </div>
         )}
+        <GoodsPlace line={line} model={model} actions={actions} />
+        <RestockWhy line={line} model={model} actions={actions} />
         {!decided && draft.disposition && (
           <p className="fw-q-hint" aria-live="polite">
             {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}

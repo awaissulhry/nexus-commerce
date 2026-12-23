@@ -15,6 +15,7 @@
   "band": {
     "more": "More actions",
     "history": "History (audit log)",
+    "whole": "All people settings",
     "changedElsewhere": "Changed by someone else: read the page again to see it.",
     "reload": "Reload"
   },

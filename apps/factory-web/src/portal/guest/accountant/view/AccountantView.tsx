@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { Button, Pill, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
+import { openPointWords, type OpenPoint } from '@nexus/factory-domain/accounting/guest/open-points'
 import type { GuestPeriodKind } from '@nexus/factory-domain/accounting/guest/periods'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -43,7 +44,7 @@ export interface PeriodPanelModel {
   options: readonly PeriodOption[]
   /** Kinds with at least one choice. */
   kinds: readonly GuestPeriodKind[]
-  months: readonly { month: string; label: string; shared: boolean; lock: { level: 'SOFT' | 'HARD'; lockedAt: string } | null }[] | null
+  months: readonly { month: string; label: string; shared: boolean; lock: { level: 'SOFT' | 'HARD'; lockedAt: string } | null; /** What is still open in it, in the office's words. */ open: readonly OpenPoint[] }[] | null
 }
 
 export interface AccountantViewModel {
@@ -92,7 +93,7 @@ export function AccountantView({ model, actions, thread = null, frame }: { model
           <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>{t('notice.hide')}</Button>} />
         ) : null}
         {model.access ? <AccessPanel access={model.access} /> : null}
-        {model.period ? <PeriodPanel period={model.period} actions={actions} /> : <EmptyState title={t('period.noneYet')} description={t('period.noneYetBody')} />}
+        {model.period ? <PeriodPanel period={model.period} company={model.access?.company ?? ''} actions={actions} /> : <EmptyState title={t('period.noneYet')} description={t('period.noneYetBody')} />}
         {model.period ? <PeriodBody model={model} actions={actions} /> : null}
       </div>
     </PortalRecordFrame>
@@ -122,7 +123,7 @@ function AccessPanel({ access }: { access: AccessModel }) {
   )
 }
 
-function PeriodPanel({ period, actions }: { period: PeriodPanelModel; actions?: AccountantActions }) {
+function PeriodPanel({ period, company, actions }: { period: PeriodPanelModel; company: string; actions?: AccountantActions }) {
   const t = useT(NS)
   const locale = useLocale()
   const missing = period.months?.filter((month) => !month.shared).length ?? 0
@@ -169,7 +170,27 @@ function PeriodPanel({ period, actions }: { period: PeriodPanelModel; actions?: 
         </ul>
       ) : null}
       {missing > 0 ? <p className="fw-pacc-sub">{t('period.someMissing', { count: missing })}</p> : null}
+      {period.months?.map((month) => (month.open.length > 0 ? <OpenMonth key={month.month} label={month.label} company={company} points={month.open} /> : null))}
     </section>
+  )
+}
+
+/** What is still open in a month: what each check found, and the words the office wrote for the accountant about it. */
+function OpenMonth({ label, company, points }: { label: string; company: string; points: readonly OpenPoint[] }) {
+  const t = useT(NS)
+  const language = useLocale() === 'it' ? 'it' : 'en'
+  return (
+    <Banner tone="warning" title={t('period.open', { month: label })}>
+      <dl className="fw-pacc-open">
+        {points.map((point) => (
+          <div key={point.code}>
+            <dt>{openPointWords(point, language)}</dt>
+            <dd dir="auto">{point.explanation}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="fw-pacc-text">{t('period.openWords', { company })}</p>
+    </Banner>
   )
 }
 

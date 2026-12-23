@@ -99,7 +99,7 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
     freightPaidBy: (facts.policy?.freightPaidBy ?? facts.fallback?.freightPaidBy ?? null) as FreightPayer | null,
     lines: facts.lines.map((line) => {
       const links = wallLinks(line, hidden)
-      return { seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: links.garmentSerial ?? line.serial, lot: links.garmentBatch ?? links.batchNumber }
+      return { seq: line.seq, description: line.description, said: line.reasonNote, size: line.size, quantity: line.quantity, serial: links.garmentSerial ?? line.serial, lot: links.garmentBatch ?? links.batchNumber }
     }),
     policyName: facts.policy?.name ?? null,
     conditions: facts.policy ? facts.policy.conditions : (facts.fallback?.conditions ?? null),

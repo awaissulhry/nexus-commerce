@@ -1,13 +1,12 @@
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { can } from '@nexus/factory-domain/core/permissions'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { JUST_ORDERED_MINUTES, justOrderedCheck } from '@nexus/factory-domain/purchasing/order-now/just-ordered'
 import { orderChatText, orderGoesAt, orderLeftStands, whatsappDigits, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
-import { PURCHASING_MANAGE, PURCHASING_SEND, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
+import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { SENT_OUTSIDE } from '@nexus/factory-domain/purchasing/send-overrides'
 import type { RequestKind } from '@nexus/factory-domain/purchasing/requests/requests'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -18,7 +17,7 @@ import { markConverted } from '../ask-to-buy/convert'
 import { namesOf } from '../ask-to-buy/store'
 import { draftLineOf, draftLines, passDraftHolds, type DraftLine } from '../from-plan'
 import { lineAudit, linesChanged, removeLines } from '../lines'
-import { contactProblems, onOrder } from '../orders'
+import { contactProblems, onOrder, orderWall } from '../orders'
 import { assertEveryPartyAt } from '../plan-wall'
 import { wouldAsk } from '../po-approvals/gate'
 import { assertCompliant } from '../qualification/gate'
@@ -148,18 +147,23 @@ async function justOrdered(tools: CommandTools, context: OfficeContext, things: 
       createdAt: { gte: since },
       purchaseOrder: { status: { notIn: ['CANCELLED', 'DECLINED'] }, createdById: { not: context.actorId }, ...productionOrderWhere },
     },
-    select: { quantity: true, uom: true, createdAt: true, siteId: true, item: { select: { name: true } }, itemColour: { select: { name: true } }, purchaseOrder: { select: { number: true, companyId: true, partyId: true, createdById: true } } },
+    select: { quantity: true, uom: true, createdAt: true, itemId: true, itemColourId: true, item: { select: { name: true } }, itemColour: { select: { name: true } }, purchaseOrder: { select: { id: true, number: true, status: true, createdById: true } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: 5,
+    take: 100,
   })
+  // Which of these orders this person may open: the wall of the list "Ordered".
+  const open = new Set((lines.length === 0 ? [] : await tools.tx.purchaseOrder.findMany({ where: { AND: [orderWall(actorOf(context)), { id: { in: lines.map((line) => line.purchaseOrder.id) } }] }, select: { id: true } })).map((order) => order.id))
   const names = await namesOf(tools.tx, lines.flatMap((line) => (line.purchaseOrder.createdById ? [line.purchaseOrder.createdById] : [])))
   const check = justOrderedCheck(
     lines.map((line) => ({
+      key: `${line.itemId}|${line.itemColourId ?? ''}`,
+      orderId: line.purchaseOrder.id,
       thing: [line.item.name, line.itemColour?.name].filter(Boolean).join(', '),
       quantity: quantityText(line.quantity),
       uom: line.uom,
       by: names.get(line.purchaseOrder.createdById ?? '') ?? null,
-      number: can(actorOf(context), PURCHASING_VIEW, { companyId: line.purchaseOrder.companyId, siteId: line.siteId, partyId: line.purchaseOrder.partyId }) ? line.purchaseOrder.number : null,
+      number: open.has(line.purchaseOrder.id) ? line.purchaseOrder.number : null,
+      draft: line.purchaseOrder.status === 'DRAFT' || line.purchaseOrder.status === 'PENDING_APPROVAL',
       minutes: Math.max(0, Math.floor((tools.now.getTime() - line.createdAt.getTime()) / 60_000)),
     })),
   )

@@ -609,7 +609,7 @@ const leaderDaySchema = z.object({
   waits: z.number().int(),
   offers: z.array(z.object({ key: z.string(), away: z.boolean(), shares: z.array(teamShareSchema) })),
   /** The team's restricted baskets at their final check that nobody of Quality is named for today; absent: an older server. */
-  toName: z.array(z.object({ kind: z.enum(['CHECK', 'IN_LINE']).default('CHECK'), bundleId: z.string(), code: z.string(), /** The quality step the give names; absent: an older server. */ operationId: z.string().optional(), people: z.array(z.object({ key: z.string(), name: z.string() })) })).default([]),
+  toName: z.array(z.object({ kind: z.enum(['CHECK', 'IN_LINE']).default('CHECK'), bundleId: z.string(), code: z.string(), /** Nothing is cut yet: the two before are the work order's. */ uncut: z.boolean().optional(), /** The quality step the give names; absent: an older server. */ operationId: z.string().optional(), people: z.array(z.object({ key: z.string(), name: z.string() })) })).default([]),
   mayBeLate: z.array(z.object({ bundleId: z.string(), why: z.enum(MAY_BE_LATE_WHYS), then: z.array(departmentLookSchema) })),
   late: z.array(z.object({ id: z.string(), bundleId: z.string(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']), state: z.string(), /** Told by this leader. */ mine: z.boolean().optional(), day: z.string().nullable(), toldAt: z.string(), answeredAt: z.string().nullable() })),
 })

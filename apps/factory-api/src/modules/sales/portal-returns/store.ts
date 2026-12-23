@@ -2,9 +2,11 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
+import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { photoOrder } from '@nexus/factory-domain/files/order' // s4 (N30)
 import type { CommandTx } from '../../../core/command'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-wall-1
+import { goodsHereAlready } from './goods-here'
 
 /**
  * The reads of returns and complaints for the people outside (B-W2b-192). Every read here runs in the tenant's office-role
@@ -75,6 +77,7 @@ export const CASE_LINE = {
   receivedQuantity: true,
   grade: true,
   disposition: true,
+  exchangeSize: true,
   decidedAt: true,
   // s4 (N28, N29): a SOLD line or a FREE row in the customer's words, the customer's wish for it, and when it was taken out (when
   // only: who and why are the office's, hidden columns for a partner).
@@ -142,11 +145,23 @@ export const readLines = (db: Reader, returnIds: readonly string[], options: { r
 export async function openTasksOn(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[]): Promise<Set<string>> {
   if (records.length === 0) return new Set()
   const rows = await db.partnerTask.findMany({
-    where: { partyId, status: 'OPEN', recordId: { in: [...new Set(records.map((record) => record.id))] }, recordType: { in: [...new Set(records.map((record) => record.type))] } },
-    select: { recordType: true, recordId: true },
+    where: {
+      partyId,
+      recordId: { in: [...new Set(records.map((record) => record.id))] },
+      recordType: { in: [...new Set(records.map((record) => record.type))] },
+      // The goods to send back ask no answer (the page's next step says them): only the customer's own "sent" is a fact here.
+      OR: [{ status: 'OPEN', kind: { not: 'SEND_GOODS_BACK' } }, { status: 'DONE', kind: 'SEND_GOODS_BACK', doneById: { not: null } }],
+    },
+    select: { recordType: true, recordId: true, kind: true },
   })
-  return new Set(rows.map((row) => `${row.recordType}:${row.recordId}`))
+  const here = await goodsHereAlready(db, records.filter((record) => record.type === RETURN_RECORD).map((record) => record.id))
+  return new Set([...rows.map((row) => (row.kind === 'SEND_GOODS_BACK' ? saidSentKey(row.recordId) : `${row.recordType}:${row.recordId}`)), ...[...here].map(goodsHereKey)])
 }
+/** The customer marked the goods of this return as sent. */
+export const saidSentKey = (returnId: string): string => `SENT:${returnId}`
+const goodsHereKey = (returnId: string): string => `HERE:${returnId}`
+/** The status its customer reads: a parcel that lay at our door when the office made the return is with us, also before the warehouse says so. */
+export const readStatusOf = (row: { readonly id: string; readonly status: string }, tasks: ReadonlySet<string>): ReturnStatus => (row.status === 'AUTHORISED' && tasks.has(goodsHereKey(row.id)) ? 'RECEIVED' : (row.status as ReturnStatus))
 
 // s4 (N30): + seq, the photo's place (read in the office scope; never sent: the photos are answered in order, by id).
 export const SHARED_FILE = { id: true, recordType: true, recordId: true, kind: true, originalName: true, contentType: true, sizeBytes: true, sourceFileId: true, createdAt: true, visibility: true, seq: true } as const satisfies Prisma.StoredFileSelect

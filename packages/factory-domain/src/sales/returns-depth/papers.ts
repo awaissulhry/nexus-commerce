@@ -32,7 +32,8 @@ export interface PapersInput {
   readonly authorisedOn: BusinessDate | null
   readonly goodsDueBy: BusinessDate | null
   readonly freightPaidBy: FreightPayer | null
-  readonly lines: readonly { readonly seq: number; readonly description: string; readonly size: string | null; readonly quantity: number; readonly serial: string | null; readonly lot: string | null }[]
+  /** `said`: the customer's own words about it: two garments of one size are two rows, the words tell them apart. */
+  readonly lines: readonly { readonly seq: number; readonly description: string; readonly said?: string | null; readonly size: string | null; readonly quantity: number; readonly serial: string | null; readonly lot: string | null }[]
   /** The policy it was checked against (its name), when one is named. */
   readonly policyName: string | null
   readonly conditions: string | null
@@ -127,6 +128,9 @@ const WORDS = {
   },
 } as const
 
+const SAID_MAX = 140
+const shortened = (words: string): string => (words.length > SAID_MAX ? `${words.slice(0, SAID_MAX - 1).trimEnd()}…` : words)
+
 export function rmaPapers(input: PapersInput): RmaPapers {
   const w = WORDS[input.language]
   const day = (date: BusinessDate) => formatDate(date, input.language)
@@ -152,7 +156,7 @@ export function rmaPapers(input: PapersInput): RmaPapers {
           { label: w.serial, width: 0.18, align: 'left' },
           { label: w.lot, width: 0.17, align: 'left' },
         ],
-        rows: input.lines.map((line) => [String(line.seq), line.description, line.size === null ? '-' : sizeOnPaper(line.size, input.language), String(line.quantity), line.serial ?? '-', line.lot ?? '-']),
+        rows: input.lines.map((line) => [String(line.seq), line.said?.trim() ? `${line.description}: “${shortened(line.said.trim())}”` : line.description, line.size === null ? '-' : sizeOnPaper(line.size, input.language), String(line.quantity), line.serial ?? '-', line.lot ?? '-']),
       },
     },
     { heading: w.sendTo, lines: [input.sendTo.name, input.sendTo.address ?? w.askUs, w.write(`${input.customer.name} ${input.number}`)], table: null },

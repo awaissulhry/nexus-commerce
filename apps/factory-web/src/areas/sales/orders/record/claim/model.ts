@@ -34,6 +34,8 @@ export interface OfficeClaimState {
   readonly pieceKey: string
   readonly reasonCode: string
   readonly text: string
+  /** The parcel lies here already: the customer is not asked to send it. */
+  readonly here: boolean
   /** What may come back of this order (read only for who may open a return; `idle`: not read). */
   readonly returnable: { readonly state: 'idle' | 'loading' | 'ready' | 'error'; readonly lines: readonly ReturnableLine[] | null }
   readonly reasons: readonly ReasonOption[] | null
@@ -50,6 +52,7 @@ export function claimStartOf(can: OfficeClaimCan): OfficeClaimState {
     pieceKey: '',
     reasonCode: '',
     text: '',
+    here: false,
     returnable: { state: 'idle', lines: null },
     reasons: null,
     busy: false,
@@ -109,11 +112,12 @@ export function complaintBodyOf(order: Owner, state: Pick<OfficeClaimState, 'cha
 }
 
 /** The return as Returns' create takes it: ONE line of this order (an invoice line, else the order line and size), one piece. */
-export function returnBodyOf(order: Owner, line: ReturnableLine, state: Pick<OfficeClaimState, 'reasonCode' | 'text'>): NewReturnBody {
+export function returnBodyOf(order: Owner, line: ReturnableLine, state: Pick<OfficeClaimState, 'reasonCode' | 'text'> & { readonly here?: boolean }): NewReturnBody {
   return {
     companyId: order.companyId,
     partyId: order.partyId,
     salesOrderId: order.id,
+    ...(state.here ? { goodsHere: true } : {}),
     lines: [
       {
         ...(line.invoiceLineId ? { invoiceLineId: line.invoiceLineId } : { salesOrderLineId: line.salesOrderLineId, size: line.size }),

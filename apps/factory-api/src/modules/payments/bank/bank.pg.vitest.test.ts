@@ -53,6 +53,8 @@ const FINANCE: Permission[] = ['payments.view', 'payments.record', 'payments.voi
 const SESSIONS: Record<string, SessionContext> = {
   finance: office(FINANCE),
   viewer: office(['payments.view', 'payments.bank.view', 'money.price']),
+  /** Keeps the books: reads what waits before a month is locked. */
+  books: office(['payments.bank.view', 'accounting.view']),
   matcher: office(['payments.view', 'payments.bank.view', 'payments.bank.match', 'money.price']),
   blind: office(['payments.view', 'payments.bank.view']),
   /** Pays the suppliers; `payer` says too what the bank's lines are, `teller` only that an invoice is paid. */
@@ -649,6 +651,17 @@ describe("a supplier's invoice that the bank paid already", () => {
     expect(closed.accepted.filter((entry: Json) => entry.recorded)).toHaveLength(3)
     expect(closed.left).toEqual([expect.objectContaining({ number: 'T-ALL-117', why: 'CLOSED_MONTH' })])
     await undo(closed.accepted)
+    // A customer's line in that month: left out by the number it pays, and the others go in.
+    await admin('ALTER TABLE "BankLine" DISABLE TRIGGER USER')
+    await admin(`UPDATE "BankLine" SET "bookedOn" = $1::date, "valueOn" = $1::date WHERE "bankReference" = 'T-ALL-IN-0'`, [past])
+    await admin('ALTER TABLE "BankLine" ENABLE TRIGGER USER')
+    const both = await press()
+    expect(both.accepted.filter((entry: Json) => entry.recorded)).toHaveLength(2)
+    expect(both.left.map((entry: Json) => [entry.number, entry.why]).sort()).toEqual([[customers[0]!.number, 'CLOSED_MONTH'], ['T-ALL-117', 'CLOSED_MONTH']].sort())
+    await undo(both.accepted)
+    await admin('ALTER TABLE "BankLine" DISABLE TRIGGER USER')
+    await admin(`UPDATE "BankLine" SET "bookedOn" = $1::date, "valueOn" = $1::date WHERE "bankReference" = 'T-ALL-IN-0'`, [YESTERDAY])
+    await admin('ALTER TABLE "BankLine" ENABLE TRIGGER USER')
     const [alone] = (await again()).filter((match) => match.supplier !== null)
     await refused('both', 'POST', `/payments/bank/matches/${alone!.matchId}/accept`, { version: alone!.version }, 409)
     const why = await ok('both', 'POST', `/payments/bank/matches/${alone!.matchId}/accept`, { version: alone!.version, periodLockOverride: { reason: 'Made-up: it belongs there' } })
@@ -701,9 +714,13 @@ const row = (amount: string, words: string, reference: string) => `${dmy(YESTERD
     // The number on the tab is the number of the page.
     const tab = async () => (await ok('finance', 'GET', `/invoicing/numbers?companyId=${A.company}`)).waiting.bank as number
     expect(await tab()).toBe(before)
+    // And the number the month's lock says: a line that is put away waits for nobody there either.
+    const lock = async () => (await ok('books', 'GET', `/accounting/locks/waiting?companyId=${A.company}&month=2099-12`)).bankLines as number
+    expect(await lock()).toBe(before)
     await ok('finance', 'POST', URL, say([costs[0]!], 'BANK_COST'))
     expect(await counts()).toBe(before - 1)
     expect(await tab()).toBe(before - 1)
+    expect(await lock()).toBe(before - 1)
     expect(await lineOf(costs[0]!)).toMatchObject({ state: 'ASIDE', aside: { as: 'BANK_COST' }, accepted: null, suggestions: [] })
     expect(await idsOf('TO_MATCH')).not.toContain(costs[0])
     expect(await idsOf('ASIDE')).toEqual([costs[0]])

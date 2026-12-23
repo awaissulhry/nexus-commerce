@@ -1,4 +1,5 @@
 import type { CheckResult } from '../../core/overrides'
+import { withSaid } from './said'
 import { ROUTING_ISSUE_CODES } from '../routing/rules'
 import { sameMinutes } from '../routing/operations'
 import { decimalText } from '../units/units'
@@ -440,7 +441,7 @@ export const CHANGE_ORDER_RELEASE_CODES: ReadonlySet<string> = new Set(['CHANGE_
 /** The release's stops as the kit's checks (the first finding of each code; its words as today). */
 export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string }[]): CheckResult[] {
   const seen = new Map<string, CheckResult>()
-  for (const stop of stops) if (!seen.has(stop.code)) seen.set(stop.code, { code: stop.code, words: stop.message, overridable: RELEASE_OVERRIDABLE.has(stop.code) })
+  for (const stop of stops) if (!seen.has(stop.code)) seen.set(stop.code, withSaid({ code: stop.code, words: stop.message, overridable: RELEASE_OVERRIDABLE.has(stop.code) }))
   return [...seen.values()]
 }
 /**

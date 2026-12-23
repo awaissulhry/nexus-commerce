@@ -117,6 +117,7 @@
     "NOT_IN_A_BOX": "Some pieces are in no box yet.",
     "TOO_MANY": "The boxes hold more than there is.",
     "EMPTY_BOX": "A box is empty.",
+    "PHONE_BEGAN": "It is not packed yet.",
     "NOTHING_TO_DO": "It is packed already and has its paper.",
     "LEFT": "It left already.",
     "NOTE_RIGHT": "Its delivery note is made. Who may annul it takes it back.",

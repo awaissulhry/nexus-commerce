@@ -118,21 +118,21 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-189: suppliers' profile changes and documents to check.
     // B-W2b-307: + the approval engine's requests addressed to me (approvals.decide; every deciding template).
     // B-W2b-388: + my reminders that came back (home.view: every office person).
-    expect(tileKindsFor(roleActor('buyer'))).toEqual(['PO_PROPOSAL', 'PO_NOT_CONFIRMED', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN'])
+    expect(tileKindsFor(roleActor('buyer'))).toEqual(['PO_PROPOSAL', 'PO_NOT_CONFIRMED', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN', 'OUTSIDE_ASKS' /* a supplier or a workshop wrote */])
     expect(sourcesFor(roleActor('buyer'))).toContain('LOT_HOLD') // seen, never acted on
     // B-W2b-17: the NCR decisions that wait for an approval (quality.ncr.approve).
     // B-W2b-190: the order requests customers sent from the portal (orders.manage).
     // B-W2b-183: customers' change and cancel requests (orders.manage).
     // B-W2b-307: + change orders asked of me (product.changes.approve), inspection plan versions to approve, the engine's requests.
-    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'FINAL_INSPECTION' /* garments that wait for the final inspection of their order */, 'YES_AGAIN', 'PAPER_MISSING'])
+    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'FINAL_INSPECTION' /* garments that wait for the final inspection of their order */, 'YES_AGAIN', 'PAPER_MISSING', 'RETURN_TO_INSPECT' /* a customer's goods that are here */])
     // B-W2b-307: the production manager also approves SMV changes (product.smv.approve).
     // B-PR-26: + customers' requests it answers (production.brand.manage: urgent, pause, resume; sales.samples.manage: a sample round).
     // B-SA-044: + the work-order changes it may apply (workorders.manage).
     expect(tileKindsFor(roleActor('production_manager'))).toEqual(['WORK_ORDER_HELD', 'SCAN_CORRECTION', 'SCAN_REFUSAL', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'ORDER_CHANGE_REQUEST', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'WORK_ORDER_CHANGE', 'MACHINE_BROKEN', 'YES_AGAIN'])
     // B-W2b-F13b: + the delivery addresses customers added, to check (orders.manage).
     // B-W2b-385: + inquiries waiting for us over a working day (sales.inquiries.manage).
-    expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS', /* a worker's question no designer hears */ 'FLOOR_ASK', 'YES_AGAIN'])
-    expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN', /* a supplier's invoice that waits for one more yes */ 'SUPPLIER_INVOICE_YES', /* a customer late with their money */ 'CUSTOMER_LATE'])
+    expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS', /* a worker's question no designer hears */ 'FLOOR_ASK', 'YES_AGAIN'])
+    expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER', 'YES_AGAIN', /* the accountant asks */ 'OUTSIDE_ASKS', /* a supplier's invoice that waits for one more yes */ 'SUPPLIER_INVOICE_YES', /* a customer late with their money */ 'CUSTOMER_LATE', /* a supplier's invoice that needs work before anybody says yes */ 'SUPPLIER_INVOICES'])
     // Read-only keeps no task (tasks.manage is a write) and handles no alert; it still reads the notes that mention it.
     expect(tileKindsFor(roleActor('read_only'))).toEqual(['MENTION', 'REMINDER'])
   })
@@ -407,7 +407,7 @@ describe('the catalogue', () => {
     // B-W2b-307: a change order and an SMV change are decided in Products › Changes & versions, a plan version on the plan.
     // B-SA-044: a work-order change is applied or left as is on the work order (its band notice).
     // A yes that must be asked again is its asker's own, never an alert for everybody; it is asked on the record's page.
-    const OPEN_APPROVALS: readonly string[] = ['YES_AGAIN', 'NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK', /* answered beside its order, in We must pay */ 'SUPPLIER_INVOICE_YES']
+    const OPEN_APPROVALS: readonly string[] = ['YES_AGAIN', 'NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK', /* answered beside its order, in We must pay */ 'SUPPLIER_INVOICE_YES', 'DATA_ASKED']
     for (const kind of recordKinds) expect(KIND_RULES[kind].category, kind).toBe(KIND_RULES[kind].decide === 'REVIEW' || OPEN_APPROVALS.includes(kind) ? 'APPROVAL' : 'ALERT')
     // B-W2b-388: a reminder that came back is one of my own rows, as a task is.
     expect(PERSONAL_KINDS.map((kind) => KIND_RULES[kind].category)).toEqual(['TASK', 'MENTION', 'ALERT', 'TASK'])

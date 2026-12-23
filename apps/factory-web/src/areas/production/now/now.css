@@ -151,6 +151,11 @@
   list-style: none;
 }
 
+/* The question under a pressed place. */
+.fw-pn-choices [role='group'] {
+  margin-block: var(--nds-space-10) var(--nds-space-8);
+}
+
 .fw-pn-row {
   position: relative;
   display: grid;

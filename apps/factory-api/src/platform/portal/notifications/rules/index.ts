@@ -1,3 +1,4 @@
+import { ACCOUNTING_RULES } from './accounting'
 import { ADDRESS_RULES } from './addresses'
 import { ANSWER_RULES } from './answers' // owr-s3-asks
 import { CHANGE_REQUEST_RULES } from './change-requests'
@@ -9,6 +10,7 @@ import { PACKAGE_RULES } from './packages'
 import { PRODUCTION_RULES } from './production'
 // B-TH-011: a customer's requests (received, a question from us, declined; a catalogue order not accepted).
 import { REQUEST_NEWS_RULES } from './requests'
+import { RETURN_RULES } from './returns'
 import { TASK_RULES } from './tasks'
 import type { PartnerRule } from './types'
 
@@ -35,4 +37,8 @@ export const PARTNER_RULES: readonly PartnerRule[] = Object.freeze([
   ...HELD_ANSWER_RULES,
   // A customer's packages: our answer, on its way (instead of its shipment's own notice), arrived.
   ...PACKAGE_RULES,
+  // A customer's return: our yes with its day, our no, and what each piece gets after the check.
+  ...RETURN_RULES,
+  // A month was handed over: the company's accountant.
+  ...ACCOUNTING_RULES,
 ])

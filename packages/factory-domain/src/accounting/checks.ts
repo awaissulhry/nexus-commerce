@@ -19,6 +19,7 @@ import type { YearEndCountFacts } from './year-end'
  *   SHIPMENTS_INVOICED          every DDT of the month's shipped goods is billed by an issued invoice
  *   NO_INVOICE_REJECTED         no invoice of the month is REJECTED by SDI (it counts as never issued until sent again)
  *   INVOICES_AT_TAX_OFFICE      every invoice of the month went to the tax office (from here, or another way: a person or the accountant said so)
+ *   INVOICE_NUMBERS_WHOLE       no number is missing between one invoice of ours and the next (the law counts 1, 2, 3 without a hole)
  *   SUPPLIER_INVOICES_LOOKED_AT (purchases journal) somebody said yes or no to every supplier invoice of the month
  *   PAYMENTS_PLACED             every payment received in the month is placed on what it pays (or refunded)
  *   PLACEMENTS_WITHIN_PAYMENTS  no payment is placed (or refunded) beyond its amount
@@ -39,6 +40,7 @@ export const CHECK_CODES = [
   'SHIPMENTS_INVOICED',
   'NO_INVOICE_REJECTED',
   'INVOICES_AT_TAX_OFFICE',
+  'INVOICE_NUMBERS_WHOLE',
   'SUPPLIER_INVOICES_LOOKED_AT',
   'PAYMENTS_PLACED',
   'PLACEMENTS_WITHIN_PAYMENTS',
@@ -58,6 +60,7 @@ export const CHECK_TITLES: Readonly<Record<CheckCode, { readonly en: string; rea
   SHIPMENTS_INVOICED: { en: 'Every shipment invoiced', it: 'Ogni spedizione fatturata' },
   NO_INVOICE_REJECTED: { en: 'No invoice rejected at SDI', it: 'Nessuna fattura scartata dallo SDI' },
   INVOICES_AT_TAX_OFFICE: { en: 'Every invoice went to the tax office', it: 'Ogni fattura inviata all’Agenzia delle Entrate' },
+  INVOICE_NUMBERS_WHOLE: { en: 'No invoice number is missing', it: 'Nessun numero di fattura manca' },
   SUPPLIER_INVOICES_LOOKED_AT: { en: 'Every supplier invoice was looked at', it: 'Ogni fattura dei fornitori è stata guardata' },
   PAYMENTS_PLACED: { en: 'Payments placed', it: 'Incassi abbinati' },
   PLACEMENTS_WITHIN_PAYMENTS: { en: 'Placements never exceed payments', it: 'Abbinamenti entro gli incassi' },
@@ -152,6 +155,39 @@ export function atTaxOfficeCheck(unsent: readonly { readonly id: string; readonl
     unsent.map((invoice) => ({ recordType: 'Invoice', recordId: invoice.id, number: invoice.number, field: null })),
     'Every invoice of the month went to the tax office.',
     (count, names) => `${count} invoice(s) of the month did not go to the tax office: ${names}.`,
+  )
+}
+
+/** A series of our invoice numbers: the values its papers carry, with the day of each. */
+export interface NumberRun {
+  /** The first number the series gives (a paper booklet, or another program, had those before it). */
+  readonly startValue: number
+  readonly used: readonly { readonly value: number; readonly invoiceId: string; readonly day: BusinessDate }[]
+}
+export interface MissingNumber {
+  readonly value: number
+  /** The invoice with the next number: the hole is seen in its month. */
+  readonly next: string
+}
+
+/** The numbers missing before the papers of these days: each hole is said once, in the month of the invoice that comes after it. */
+export function missingNumbers(run: NumberRun, period: { readonly start: BusinessDate; readonly end: BusinessDate }): MissingNumber[] {
+  const missing: MissingNumber[] = []
+  let expected = run.startValue
+  for (const paper of [...run.used].sort((a, b) => a.value - b.value)) {
+    if (paper.day >= period.start && paper.day <= period.end) for (let value = expected; value < paper.value; value += 1) missing.push({ value, next: paper.invoiceId })
+    expected = Math.max(expected, paper.value + 1)
+  }
+  return missing
+}
+
+/** The tax office reads them 1, 2, 3: a number nobody used is asked for years later. */
+export function numbersWholeCheck(missing: readonly { readonly number: string; readonly nextInvoiceId: string }[]): CheckResult {
+  return result(
+    'INVOICE_NUMBERS_WHOLE',
+    missing.map((hole) => ({ recordType: 'Invoice', recordId: hole.nextInvoiceId, number: hole.number, field: null })),
+    'No number is missing between the invoices of the month.',
+    (count, names) => `${count} invoice number(s) are missing before the invoices of the month: ${names}. Say why: the accountant and the tax office ask.`,
   )
 }
 

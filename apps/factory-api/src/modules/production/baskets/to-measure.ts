@@ -10,8 +10,8 @@ import type { Reader } from '../scans/store'
  *
  *   to measure   the work order makes one unit for one rider (WorkOrder.kind MADE_TO_MEASURE), its cell names the rider's profile, or its line
  *                carries a measurement sheet of its own (a suit ordered in a size, with the sheet beside it), or the cell says "to measure"
- *   paper        the order's first print had the line's measurement sheet (it prints with the design when there is one), or a later print
- *                names that page. Else false: the worker looks for it and asks
+ *   paper        a print names the line's measurement sheet among its pages. A first print from before the kinds were kept (its pages say none):
+ *                the sheet was there when the line's page was printed. Else false: the worker looks for it and asks
  *
  * Read through the tenant's system view after the floor's own checks: the floor role reads no order, no print and no measurement sheet.
  */
@@ -36,7 +36,7 @@ export async function toMeasureOf(db: Reader, cellIds: readonly string[]): Promi
       if (print.salesOrderId !== orderOf.get(lineId)) return false
       const pages = (Array.isArray(print.pages) ? print.pages : []) as { salesOrderLineId?: string; kind?: string }[]
       if (pages.some((page) => page.salesOrderLineId === lineId && page.kind === 'MEASUREMENTS')) return true
-      return print.kind === 'FIRST' && pages.some((page) => page.salesOrderLineId === lineId) && sheets.some((sheet) => sheet.recordId === lineId && sheet.createdAt.getTime() <= print.createdAt.getTime())
+      return print.kind === 'FIRST' && pages.some((page) => page.salesOrderLineId === lineId && page.kind === undefined) && sheets.some((sheet) => sheet.recordId === lineId && sheet.createdAt.getTime() <= print.createdAt.getTime())
     })
   return new Map(rows.map((row) => [row.id, { paper: row.salesOrderLineId !== null && printed(row.salesOrderLineId) }]))
 }
@@ -51,10 +51,16 @@ export interface MeasuredPerson {
  * The record of measures a garment was fitted with, when that fitting asked for the repair this work order does; else null. Its alteration sheet
  * brings numbers of a body to every step of the work (sales/fittings/of-repair.ts), so no step says whose they are.
  */
-export async function fittedProfileOf(db: Reader, workOrderId: string): Promise<string | null> {
-  const repairs = await db.repairOrder.findMany({ where: { workOrderId }, select: { id: true } })
-  if (repairs.length === 0) return null
-  return (await db.fittingResult.findFirst({ where: { alterationRepairId: { in: repairs.map((repair) => repair.id) } }, select: { measurementProfileId: true } }))?.measurementProfileId ?? null
+export const fittedProfileOf = async (db: Reader, workOrderId: string): Promise<string | null> => (await fittedProfilesOf(db, [workOrderId])).get(workOrderId) ?? null
+
+/** The same for many work orders, by their ids; one that no fitting asked for is not in the map. */
+export async function fittedProfilesOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, string>> {
+  if (workOrderIds.length === 0) return new Map()
+  const repairs = await db.repairOrder.findMany({ where: { workOrderId: { in: [...new Set(workOrderIds)] } }, select: { id: true, workOrderId: true } })
+  if (repairs.length === 0) return new Map()
+  const orderOf = new Map(repairs.map((repair) => [repair.id, repair.workOrderId!]))
+  const fittings = await db.fittingResult.findMany({ where: { alterationRepairId: { in: [...orderOf.keys()] } }, select: { alterationRepairId: true, measurementProfileId: true } })
+  return new Map(fittings.map((fitting) => [orderOf.get(fitting.alterationRepairId!)!, fitting.measurementProfileId]))
 }
 
 /**

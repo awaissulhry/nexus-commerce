@@ -32,7 +32,7 @@ const SOLVER: Readonly<Record<string, Solver>> = {
   HOLDS: 'QUALITY',
   PRICE_YES_WAITS: 'DECIDER', PRICE_YES_NO: 'FINANCE',
   WORK_CENTRES: 'PRODUCTION', NO_WORK_CENTRE: 'PRODUCTION', MAKING_SITE: 'PRODUCTION', MAKING_SITE_INACTIVE: 'PRODUCTION', BASKETS: 'PRODUCTION',
-  CUSTOMER_ASKS: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', FIRST_YES_WAITS: 'OFFICE', REST_WITHOUT_YES: 'OFFICE', MEASUREMENTS: 'OFFICE', NO_START_SIZE: 'OFFICE', MEASURES_NOT_COMPARED: 'OFFICE', NO_MEASURE_COMPARED: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', SEVERAL_TO_MEASURE: 'OFFICE', SEVERAL_SHEETS: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
+  CUSTOMER_ASKS: 'OFFICE', DESIGN_WAITS: 'OFFICE', DESIGN_BEFORE: 'OFFICE', MADE_FOR: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', FIRST_YES_WAITS: 'OFFICE', REST_WITHOUT_YES: 'OFFICE', MEASUREMENTS: 'OFFICE', NO_START_SIZE: 'OFFICE', MEASURES_NOT_COMPARED: 'OFFICE', NO_MEASURE_COMPARED: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', SEVERAL_TO_MEASURE: 'OFFICE', SEVERAL_SHEETS: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
 }
 export const solverOf = (code: string): Solver => SOLVER[code] ?? 'PRODUCTS'
 /** A made-to-measure piece is no size of the product: its measures are looked for on the order. */
@@ -44,6 +44,8 @@ export interface MissingNames {
   readonly certificates?: readonly string[]
   /** false: the products have no released list of materials — nobody can say what is short, so never "nothing is missing". */
   readonly planned?: boolean
+  /** false: this person reads no money, so no price that is missing either (it stops no print). */
+  readonly readsMoney?: boolean
   /** How many materials the read of the stock names as short. */
   readonly short?: number
 }
@@ -65,7 +67,7 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
   if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
   if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
-  const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
+  const price: MissingRow[] = names.readsMoney !== false && open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
   // The customer's wish is read first.
   const place = (row: MissingRow): number => (row.code === 'CUSTOMER_ASKS' ? 0 : row.stops ? 1 : 2)
   return [...[...byCode.values()].sort((a, b) => place(a) - place(b)), ...price]

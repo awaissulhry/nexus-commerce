@@ -138,7 +138,7 @@
     "notYet": "Non ancora letto",
     "new": "Nuova spedizione",
     "keyNew": "Nuova spedizione",
-    "search": "Cerca numero, ordine, numero d'ordine del cliente, cliente o tracking",
+    "search": "Cerca numero, ordine, numero d'ordine del cliente, cliente o numero di tracciamento",
     "rowsLabel": "Righe",
     "tableLabel": "Spedizioni",
     "count_one": "{count} spedizione",

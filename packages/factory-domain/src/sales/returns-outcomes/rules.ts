@@ -133,7 +133,7 @@ export function sendBackHeld(line: SendBackLine): string | null {
   if (line.onDdt) return `Line ${line.seq} travels back with DDT ${line.onDdt} already.`
   if (line.disposition !== null && !goesBackUnchanged(line)) return `Line ${line.seq} is decided otherwise.`
   if (line.disposition === null && !line.graded) return `Line ${line.seq} is not inspected yet: grade it first.`
-  if (line.disposition === null && line.safety) return 'A protective garment returned for a defect goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
+  if (line.disposition === null && line.safety) return 'A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
   return null
 }
 

@@ -39,6 +39,7 @@ export function PasswordStepUp({ busy, error, onSubmit, onByCode, onClose }: { r
       }
     >
       <form
+        method="post"
         id={form}
         className="fw-pacc-form"
         noValidate
@@ -110,6 +111,7 @@ export function ChangePasswordDialog({ model, onSave, onClose }: { readonly mode
       }
     >
       <form
+        method="post"
         id={form}
         className="fw-pacc-form"
         noValidate

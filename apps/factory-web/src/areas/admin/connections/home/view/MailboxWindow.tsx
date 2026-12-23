@@ -154,6 +154,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
       act={{ words: t('connect.go'), onAct: () => actions?.onSubmit?.(), busy: model.busy }}
     >
       <form
+        method="post"
         className="fw-cnx-window"
         autoComplete="off"
         onSubmit={(event) => {

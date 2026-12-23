@@ -54,6 +54,7 @@
     "today": "Da fare oggi",
     "due": "Entro il {date}",
     "done": "Fatto. Ne siamo informati.",
+    "doneShort": "Fatto",
     "undo": "Annulla",
     "undoing": "Lo riprendiamo…",
     "empty": "Non vi aspetta nulla.",
@@ -67,7 +68,8 @@
     "prices_one": "{count} nuovo prezzo per il {year}",
     "prices_other": "{count} nuovi prezzi per il {year}",
     "pricesWhat": "La fabbrica aspetta il vostro sì.",
-    "deposit": "L’acconto è da pagare"
+    "deposit": "L’acconto è da pagare",
+    "goodsWhere": "Che cosa e dove"
   },
   "verb": {
     "APPROVE": "Approva",

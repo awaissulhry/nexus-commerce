@@ -142,7 +142,6 @@ const SAID: ReadonlyArray<readonly [RegExp, Words]> = [
   [/ is taken out already/, { en: 'This row is taken out already.', it: 'Questa riga è già stata tolta.' }],
   [/ is not taken out/, { en: 'This row is back already.', it: 'Questa riga è già al suo posto.' }],
   [/ is taken out: /, HELD.out],
-  [/ takes back the same: /, { en: 'Another row takes back the same item: change its pieces instead.', it: "Un'altra riga riporta lo stesso articolo: va cambiato il numero dei suoi pezzi." }],
   [/^At most \d+ lines on one return/, { en: 'This return has the most rows it can have.', it: 'Questo reso ha già il massimo di righe.' }],
   [/^This row has no currency yet/, { en: 'This row has no currency yet (nothing sold, no currency on the customer): it takes no amount.', it: 'Questa riga non ha ancora una valuta (nulla di venduto, nessuna valuta sul cliente): non prende un importo.' }],
 ]
@@ -172,11 +171,12 @@ export const needsReading = (error: unknown): boolean => isApiError(error) && (e
 function aboveSold(message: string): Words | null {
   const sold = /(\d+) sold/i.exec(message)?.[1]
   const taken = /(\d+) already on other returns/i.exec(message)?.[1]
+  const here = /(\d+) on other rows of this return/i.exec(message)?.[1]
   const max = /at most (\d+) can come back/i.exec(message)?.[1]
-  if (max === undefined) return /^Nothing of it can come back/i.test(message) ? { en: message, it: `Non ne può più tornare nulla${sold === undefined ? '' : ` (venduti: ${sold}${taken === undefined ? '' : `, già su altri resi: ${taken}`})`}.` } : null
+  if (max === undefined) return /^Nothing of it can come back/i.test(message) ? { en: message, it: `Non ne può più tornare nulla${sold === undefined ? '' : ` (venduti: ${sold}${taken === undefined ? '' : `, già su altri resi: ${taken}`}${here === undefined ? '' : `, in altre righe di questo reso: ${here}`})`}.` } : null
   return {
-    en: `At most ${max} can come back (sold: ${sold ?? '—'}${taken === undefined ? '' : `, on other returns already: ${taken}`}).`,
-    it: `Ne possono tornare al massimo ${max} (venduti: ${sold ?? '—'}${taken === undefined ? '' : `, già su altri resi: ${taken}`}).`,
+    en: `At most ${max} can come back (sold: ${sold ?? '—'}${taken === undefined ? '' : `, on other returns already: ${taken}`}${here === undefined ? '' : `, in other rows of this return: ${here}`}).`,
+    it: `Ne possono tornare al massimo ${max} (venduti: ${sold ?? '—'}${taken === undefined ? '' : `, già su altri resi: ${taken}`}${here === undefined ? '' : `, in altre righe di questo reso: ${here}`}).`,
   }
 }
 

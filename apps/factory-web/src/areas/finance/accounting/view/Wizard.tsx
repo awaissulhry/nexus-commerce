@@ -289,7 +289,8 @@ function CheckRows({ checks, answer, wizard, model, actions }: { checks: readonl
               {check.fixes.length > 0 && (
                 <ul className="fw-fac-fixes" aria-label={t('check.fixesLabel', { check: t(`check.${check.code}.title`) })}>
                   {check.fixes.map((fix) => {
-                    const label = fixLabel(fix)
+                    // A number that is missing has no record of its own: its link opens the invoice that comes after it.
+                    const label = check.code === 'INVOICE_NUMBERS_WHOLE' ? { key: 'fix.missingNumber', params: { number: fix.number ?? '' } } : fixLabel(fix)
                     // B-W2b-426: a key of the account mapping names its kind as the field.
                     const field = fix.recordType === 'AccountMapping' && fix.field ? { key: `mapping.kind.${fix.field}` } : fieldLabel(fix.field)
                     return (
@@ -645,7 +646,7 @@ function StepExport({ model, wizard, answer, actions }: { model: AccountingModel
         {done ? (
           <>
             <Banner tone="success" title={t('export.done', { number: done.number ?? '—', month, count: done.files.length })}>
-              {t('export.doneBody')}
+              {done.seenBy.length > 0 ? t('export.doneSeen', { names: new Intl.ListFormat(locale).format(done.seenBy) }) : t('export.doneBody')}
             </Banner>
             <ul className="fw-fac-files" aria-label={t('export.filesLabel', { number: done.number ?? '—' })}>
               {done.files.map((file) => {

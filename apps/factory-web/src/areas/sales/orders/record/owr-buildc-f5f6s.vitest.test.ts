@@ -165,7 +165,7 @@ describe('owr-buildc-f5f6s row 21: the empty mockup viewer (P ui.js:232-234)', (
     expect(where).toContain('const onAttach = actions?.files?.onAttachMockup')
     expect(where).toContain('const waitsMockup = onAttach ? (waitingLinesOf({ lines: order.lines, life: life.life }).find(noMockupOf) ??')
     expect(where).toContain(' attach={attach} />{send}</div>}') // the door that sends the design stands under it
-    expect(read('areas/sales/orders/record/view/overview/MockupPages.tsx')).toContain('return <MockupViewer key={mockupsOf(props.lines)} orderId={props.orderId} number={props.number} read={props.read} source={props.source} attach={props.attach ?? null} />')
+    expect(read('areas/sales/orders/record/view/overview/MockupPages.tsx')).toContain('return <MockupViewer key={mockupsOf(props.lines)} orderId={props.orderId} number={props.number} read={props.read} source={props.source} attach={props.attach ?? null} approved={props.approved === true} />')
   })
 
   it('the act is S2\'s (no second upload path): after it the order, its picture and its design pages read again', () => {

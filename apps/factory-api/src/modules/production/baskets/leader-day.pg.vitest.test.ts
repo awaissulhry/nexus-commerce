@@ -426,6 +426,69 @@ describe('the leader’s day: the read', () => {
     })
   })
 
+  it('who is named: also before the first basket is cut; a basket of nobody’s order names nobody; of two quality steps the leader is asked for each', async () => {
+    const [qc] = await admin<{ id: string; seq: number }>(`SELECT o.id::text AS id, o.seq FROM "WorkOrderOperation" o JOIN "WorkCentre" c ON c.id = o."workCentreId" WHERE o."workOrderId" = $1 AND c.kind = 'INSPECTION' ORDER BY o.seq LIMIT 1`, [A.wo1])
+    const [one, stock] = [await basket(), await basket()]
+    const [session, role, cell, earlier] = [newId(), newId(), newId(), newId()]
+    const copyOf = async (table: string, id: string, changes: Record<string, string>) => {
+      const columns = (await admin<{ name: string }>(`SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND is_generated = 'NEVER'`, [table])).map((row) => row.name)
+      await replica(`INSERT INTO "${table}" (${columns.map((name) => `"${name}"`).join(', ')}) SELECT ${columns.map((name) => changes[name] ?? `"${name}"`).join(', ')} FROM "${table}" WHERE id = $1`, [id])
+    }
+    const final = async (who: string) => (await call(who, 'GET', `/quality/final/work-orders/${A.wo1}`)).statusCode
+    const toName = async () => (await day()).toName as Json[]
+    const nameFor = async (body: Json) => ok('lead', 'POST', '/production/dispatch/assignments', { workerId: A.second, override: pass('NOT_QUALIFIED', 'PERSON_OTHER_TEAM'), ...body }, 201)
+    const takeBack = () => replica(`UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 6 WHERE "workerId" = $1`, [A.second])
+    SESSIONS.ownLead = floorAt(A.leadPhone, A.lead, [...LEAD_RIGHTS, 'quality.inspections.view'])
+    try {
+      await takeBack()
+      await replica(`UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1`, [orderId])
+      await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamB])
+      await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $5 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = 'floor_inspector'`, [role, A.tenant, A.siteA1, A.second, newId()])
+      await replica(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, A.leadPhone, A.second, randomBytes(32).toString('hex')])
+      // Nothing is cut yet: the order's own leader is not shut out of it, and reads who may check the cutting.
+      await only([], async () => {
+        expect([await final('ownLead'), await final('otherLead'), await final('checker')]).toEqual([200, 409, 409])
+        const [row] = await toName()
+        expect(row).toMatchObject({ kind: 'IN_LINE', uncut: true, bundleId: A.wo1, operationId: qc!.id, people: [{ key: A.second }] })
+        await nameFor({ workOrderOperationId: row!.operationId })
+        expect(await toName()).toEqual([])
+        expect((await call('checker', 'POST', '/quality/inprocess/checks', { kind: 'CUTTING', workOrderId: A.wo1, decision: { outcome: 'PASS', pieces: 1 } })).statusCode).toBe(201)
+        await takeBack()
+        expect(await final('checker')).toBe(409)
+      })
+      // The same work order also makes a garment for no restricted order: who has that basket is not named for the restricted one.
+      await copyOf('WorkOrderSize', (await admin<{ cell: string }>('SELECT "workOrderSizeId"::text AS cell FROM "Bundle" WHERE id = $1', [stock.id]))[0]!.cell, { id: `'${cell}'`, salesOrderLineId: 'NULL', size: "'99'" })
+      await replica('UPDATE "Bundle" SET "workOrderSizeId" = $2 WHERE id = $1', [stock.id, cell])
+      await only([one.id, stock.id], async () => {
+        await nameFor({ bundleIds: [stock.id] })
+        expect(await final('checker')).toBe(409)
+        expect(await toName()).toMatchObject([{ kind: 'IN_LINE' }])
+        await nameFor({ bundleIds: [one.id] })
+        expect(await final('checker')).toBe(200)
+        await takeBack()
+      })
+      // Two quality steps: named for the last one, the basket at the first is asked for.
+      await copyOf('WorkOrderOperation', qc!.id, { id: `'${earlier}'`, seq: String(Number(qc!.seq) - 1) })
+      await only([one.id], async () => {
+        await nameFor({ workOrderOperationId: qc!.id })
+        expect(await toName()).toEqual([])
+        await ok('lead', 'POST', '/production/baskets/move', { bundleIds: [one.id], toOperationId: earlier, kind: 'TAKEN_HERE', clientEventId: eventId() }, 201)
+        expect(await toName()).toMatchObject([{ kind: 'CHECK', bundleId: one.id, operationId: earlier }])
+        await nameFor({ workOrderOperationId: earlier })
+        expect(await toName()).toEqual([])
+        expect((await ok('checker', 'GET', `/production/baskets/${one.id}`)).restricted).toBeNull()
+      })
+    } finally {
+      await takeBack()
+      await replica(`UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1`, [orderId])
+      await replica('DELETE FROM "WorkerRole" WHERE id = $1', [role])
+      await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
+      await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamA])
+      await replica('UPDATE "Bundle" SET status = $2::"BundleStatus" WHERE id = ANY($1::uuid[])', [[one.id, stock.id], 'VOID'])
+      await replica('DELETE FROM "WorkOrderOperation" WHERE id = $1', [earlier])
+    }
+  })
+
   it('a person who is missing: their baskets are offered to the others, theirs alone', async () => {
     const mine = await basket()
     await give('lead', A.second, [mine.id])

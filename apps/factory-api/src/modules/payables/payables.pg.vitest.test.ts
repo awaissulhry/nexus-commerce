@@ -65,6 +65,12 @@ const SESSIONS: Record<string, SessionContext> = {
   accepter: office(A.tenant, [grant(['payables.view', 'payables.differences.accept', 'payables.approve', 'money.cost'])], ACCEPTER),
   /** The buyer: maps lines, accepts differences, never approves. */
   buyer: office(A.tenant, [grant(['payables.view', 'payables.manage', 'payables.differences.accept', 'money.cost', 'purchasing.view', 'purchasing.claims.manage'])]),
+  /** Looks after the books and Today: approves, sees no cost. */
+  desk: office(A.tenant, [grant(['payables.view', 'payables.approve', 'accounting.view', 'home.view'])]),
+  /** Keeps the books, and sees the invoices of one supplier only. */
+  oneSupplier: office(A.tenant, [grant(['accounting.view', 'home.view']), grant(['payables.view', 'payments.bank.view'], [A.P2])]),
+  /** Keeps the books, without the right to the supplier invoices. */
+  books: office(A.tenant, [grant(['accounting.view', 'home.view'])]),
   /** Reads without the cost grain: no amount, no price, no XML. */
   viewer: office(A.tenant, [grant(['payables.view'])]),
   /** Reaches the supplier P1 only. */
@@ -192,6 +198,19 @@ describe('the list and its tiles (design finance.payables "To handle")', () => {
     expect(await choices('clerk')).toContain(supplier)
     expect(await choices('otherSupplier')).toEqual([])
     expect(await numbers(`supplier:${supplier}`, 'otherSupplier')).toEqual([])
+  })
+  it('Today: one row with how many wait, for who approves them, without an amount; the month says it too, only to who may see them', async () => {
+    const { items } = await ok('desk', 'GET', '/home/today?kind=SUPPLIER_INVOICES')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ kind: 'SUPPLIER_INVOICES', record: { type: 'Company', id: A.company }, sentence: expect.stringMatching(/^1 supplier invoice of /) })
+    expect(JSON.stringify(items)).not.toContain('Total')
+    expect((await ok('books', 'GET', '/home/today?kind=SUPPLIER_INVOICES')).items).toEqual([])
+    const waiting = `/accounting/locks/waiting?companyId=${A.company}&month=${TODAY.slice(0, 7)}`
+    expect(await ok('desk', 'GET', waiting)).toMatchObject({ supplierInvoices: 1, bankLines: null })
+    expect(await ok('books', 'GET', waiting)).toMatchObject({ supplierInvoices: null, creditNotes: null, taxOfficePapers: null, bankLines: null })
+    // A paper nobody recorded names no supplier of ours: who sees one supplier gets no number of them, only of the invoices they see.
+    expect(await ok('desk', 'GET', waiting)).toMatchObject({ taxOfficePapers: 0 })
+    expect(await ok('oneSupplier', 'GET', waiting)).toMatchObject({ supplierInvoices: expect.any(Number), taxOfficePapers: null, bankLines: null })
   })
   it('walls: no floor, no other tenant', async () => {
     expect((await call('floor', 'GET', '/payables/invoices')).statusCode).toBe(403)
@@ -368,8 +387,12 @@ describe('typed from the PDF ("Add foreign invoice"), separation of duties', () 
     expect(duplicate.issues[0].path).toBe('refusal/DUPLICATE')
     let { invoice } = await ok('clerk', 'POST', '/payables/invoices', { companyId: A.company, partyId: FOREIGN, source: 'EMAIL', number: 'RE-2026-119', issueDate: TODAY, lines: [{ description: 'Versand', netAmount: 2_500, vatRatePct: '0', vatNature: 'N2.1', kind: 'CHARGE' }] }, 201)
     expect(invoice.matchStatus).toBe('NO_PO')
+    const toLookAt = async () => ((await ok('desk', 'GET', '/home/today?kind=SUPPLIER_INVOICES')).items as Json[]).map((item) => Number(/^\d+/.exec(item.sentence)![0])).reduce((sum, count) => sum + count, 0)
+    const ready = await toLookAt()
     ;({ invoice } = await ok('clerk', 'PATCH', url(invoice.id, `/lines/${invoice.lines[0].id}`), { version: invoice.version, netAmount: 2_600 }))
     expect(invoice.vatSummary[0].taxable).toBe(2_600)
+    // Its line says another amount than its total now: nobody can say yes to it, so Today's row takes it. No invoice that needs work is left out.
+    expect(await toLookAt()).toBe(ready + 1)
     ;({ invoice } = await ok('clerk', 'POST', url(invoice.id, '/void'), { version: invoice.version, reason: 'Sent twice by e-mail.' }))
     expect(invoice).toMatchObject({ status: 'VOIDED', voided: { reason: 'Sent twice by e-mail.' } })
     const locked = await refused('clerk', 'POST', '/payables/invoices', { companyId: A.company, partyId: FOREIGN, source: 'MANUAL', number: 'RE-2026-090', issueDate: '2026-09-10', receivedOn: '2026-09-15', lines: [{ description: 'Settembre', netAmount: 100, vatRatePct: '0', vatNature: 'N2.1' }] }, 409)
@@ -530,6 +553,11 @@ describe('what waits for a person, and the scheduler', () => {
     const recorded = pickup.recorded.find((row: Json) => row.number === 'NC-2026-0001')
     const { invoice } = await ok('clerk', 'GET', url(recorded.invoiceId))
     expect(invoice).toMatchObject({ kind: 'CREDIT_NOTE', docType: 'TD04', matchStatus: 'NO_PO', creditOf: { id: accounting.supplierInvoiceId, number: '2026/0412' } })
+    // A credit note is a credit note, and an invoice somebody said no to is decided: the month's lock counts neither among the invoices.
+    const waiting = await ok('desk', 'GET', `/accounting/locks/waiting?companyId=${A.company}&month=${TODAY.slice(0, 7)}`)
+    const stored = await admin<{ kind: string; count: string }>(`SELECT kind, count(*) FROM "SupplierInvoice" WHERE "companyId" = $1 AND status = 'RECEIVED' GROUP BY kind`, [A.company])
+    expect({ INVOICE: waiting.supplierInvoices, CREDIT_NOTE: waiting.creditNotes }).toEqual(Object.fromEntries(stored.map((row) => [row.kind, Number(row.count)])))
+    expect(waiting.creditNotes).toBeGreaterThan(0)
     const notAnInvoice = await refused('clerk', 'POST', url(accounting.supplierInvoiceId, '/settle-claim'), { version: 1, claimId: newId() }, 409)
     expect(notAnInvoice.issues[0].path).toBe('refusal/NOT_A_CREDIT_NOTE')
     const unknownClaim = await refused('buyer', 'POST', url(recorded.invoiceId, '/settle-claim'), { version: invoice.version, claimId: newId() }, 404)

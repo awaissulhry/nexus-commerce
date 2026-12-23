@@ -48,6 +48,8 @@ export const toPayContract = defineContract({
           inList: output({ id: id(), weekStart: businessDate(), /** Approved: it is paid there; a draft: paid by hand it leaves the list. */ approved: z.boolean() }).nullable(),
           /** The open credit notes that name it. With their yes they come off what is transferred. */
           creditNotes: z.array(output({ id: id(), number: z.string(), amount: money.cost(z.number().int()), /** Another one than the invoice's: it comes off nothing. */ currency: z.string(), hasYes: z.boolean(), /** false: it comes off no open invoice; it stands beside each one of its supplier until a person says which. */ named: z.boolean() })),
+          /** Claims of broken goods of its order, for a credit the supplier has not given yet: read before a yes and before it is paid. `gross`: with the VAT of those goods, null when it is not one rate. */
+          claims: z.array(output({ id: id(), number: z.string(), status: z.enum(['SENT', 'ACCEPTED']), net: money.cost(z.number().int().nullable()), gross: money.cost(z.number().int().nullable()) })),
           /** What is transferred now: `amount` less those with a yes. */
           transfer: money.cost(z.number().int()),
           /** The bank has a payment for it already: nobody pays it again without a word. `fits`: the same amount; `may`: this person says "it is this one". */

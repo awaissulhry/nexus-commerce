@@ -11,7 +11,7 @@ import { DayText, Money, useWords } from './parts'
  * The rows of what may come back (design rma.lines "Add lines by picking from the customer's invoiced lines", and New
  * return): per invoiced (or shipped, not invoiced) line what was sold and what is left, the pieces (refused at the field
  * above what is left, with the numbers), the reason from the RETURN list and the customer's words. Shared by New return
- * and the RMA's Add lines (B-W2b-16); `taken` marks the lines already on the RMA (their pieces change on the Lines tab).
+ * and the RMA's Add lines (B-W2b-16); `taken` marks the lines already on the RMA (one more of the same item is a line of its own).
  */
 export function ReturnLinePicker({
   lines,
@@ -46,7 +46,7 @@ export function ReturnLinePicker({
         const over = /^\d+$/.test(typed) && Number(typed) > line.left
         const late = outsideWindow(line, windowDays, today)
         const seq = taken?.[key]
-        const closed = line.left === 0 || seq !== undefined
+        const closed = line.left === 0
         return (
           <div key={key} className="fw-rr-pick-row">
             <span className="fw-q-cell">
@@ -66,7 +66,7 @@ export function ReturnLinePicker({
                 ) : null}
                 {line.ppe ? ` · ${t('newReturn.ppe')}` : ''}
               </span>
-              {seq !== undefined && <span className="fw-q-hint">{t('addLines.taken', { seq })}</span>}
+              {seq !== undefined && line.left > 0 && <span className="fw-q-hint">{t('addLines.taken', { seq })}</span>}
               {late !== null && <span className="fw-q-hint">{t('newReturn.outsideWindow', { days: late, window: windowDays ?? 0 })}</span>}
             </span>
             <Field label={t('newReturn.pieces')} error={over ? t('refusal.aboveSoldMax', { max: line.left, sold: line.sold }) : undefined}>
