@@ -15,14 +15,14 @@ export function SamePerson({ model, online, now = Date.now() }: { readonly model
   const fw = useFloorWords('floor-calls')
   const { question, closed, state } = model
   if (!question && !closed) return null
-  const held = !online ? t('same.offline') : state === 'busy' ? t('same.busy') : null
+  const held = question?.rang ? null : !online ? t('same.offline') : state === 'busy' ? t('same.busy') : null
   const ago = question ? agoOf(minutesSince(question.sentAt, now)) : null
   const place = question?.place ?? t('place.UNKNOWN')
   return (
     <section className="fw-call-same" aria-label={t('same.where')}>
       {question && ago ? (
         <>
-          <p className="fw-call-who">{t(question.samePlace ? 'same.fromHere' : question.place === null ? 'same.before' : 'same.from', { place, ago: ago.count === 0 ? t('now') : t(ago.key, { count: ago.count }) })}</p>
+          <p className="fw-call-who">{t(question.samePlace && !question.rang ? 'same.fromHere' : question.place === null ? 'same.before' : 'same.from', { place, ago: ago.count === 0 ? t('now') : t(ago.key, { count: ago.count }) })}</p>
           <p>{fw(question.samePlace ? 'same.one' : 'same.where')}</p>
           {question.somebodyThere || state === 'somebody' ? (
             <TaskLine tone="info" icon={<MapPin />}>

@@ -10,6 +10,7 @@ import { ApiError } from '../../../core/errors'
 import { PROVIDER_SLUGS } from '../../inbound/receive'
 import { isOwnServer } from '../../local/own-server'
 import { mailboxPaused } from '../../email-out/mailbox/connect'
+import { isAlarmAccount } from '../../notifications/push/transport'
 import type { AccountView, CallView, InboundView } from './contract'
 
 /**
@@ -264,6 +265,8 @@ export async function setAccountPaused(
     await mayManage(caller, client, row)
     return row
   })
+  // A person hurt rings through it, and nobody would know that it is silent until the next accident.
+  if (paused && isAlarmAccount(before)) throw new ConflictError('Calls for help on phones are never paused: a person who is hurt would ring nobody.')
   const from = paused ? 'ACTIVE' : 'PAUSED'
   const to = paused ? 'PAUSED' : 'ACTIVE'
   if (before.status !== from) throw new ConflictError(before.status === to ? `The connection is ${to.toLowerCase()} already.` : 'The connection is disabled.')

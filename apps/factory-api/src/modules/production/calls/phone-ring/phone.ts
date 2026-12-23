@@ -169,6 +169,7 @@ async function ringTest(caller: CommandCaller): Promise<PhoneTest> {
     message: { v: 1, ...testWordsOf(facts.locale), url: '/floor', tag: 'alarm-test', notificationId: null, again: true, shown: shownWordOf(vapid, { tenantId: context.tenantId, thing: 'PHONE', id: alarm.id }) },
     urgency: 'high',
     ttlSeconds: 60,
+    road: 'ALARM',
   })
   const now = serverClock.now()
   if (outcome === 'GONE') {

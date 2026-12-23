@@ -120,6 +120,7 @@
       "inbound": "Ricevuti"
     },
     "pause": {
+      "never": "Fa squillare i telefoni quando qualcuno si è fatto male. Non si sospende mai.",
       "action": "Sospendi",
       "title": "Sospendere {name}?",
       "go": "Sospendi il servizio",
@@ -333,6 +334,8 @@
       "listLabel": "Servizi",
       "reasonHint": "Resta nella cronologia di ogni servizio.",
       "left": {
+        "alarm_one": "1 servizio selezionato fa squillare i telefoni quando qualcuno si è fatto male: non si sospende mai, escluso.",
+        "alarm_other": "{count} servizi selezionati fanno squillare i telefoni quando qualcuno si è fatto male: non si sospendono mai, esclusi.",
         "notConnected_one": "1 servizio selezionato non è collegato: non c’è nulla da cambiare, escluso.",
         "notConnected_other": "{count} servizi selezionati non sono collegati: non c’è nulla da cambiare, esclusi.",
         "paused_one": "1 servizio selezionato è già sospeso: escluso.",
