@@ -210,7 +210,7 @@
     "type": "Tipo",
     "where": "Dove",
     "whereValue": "{station} · {line}",
-    "work": "Ordine di produzione",
+    "work": "Ordine di lavoro",
     "bundle": "Fascio {code}",
     "team": "Gruppo chiamato",
     "comingLabel": "Chi sta arrivando",

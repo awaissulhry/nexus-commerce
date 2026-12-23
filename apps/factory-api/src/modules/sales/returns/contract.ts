@@ -489,7 +489,7 @@ export const receiveContract = defineContract({
 
 export const gradeContract = defineContract({
   params: returnParams,
-  body: input({ version, lines: z.array(input({ lineId: id(), grade, cause: cause.nullish(), conditionNote: text(RETURN_LIMITS.conditionNote).nullish() })).min(1).max(RETURN_LIMITS.lines) }),
+  body: input({ version, lines: z.array(input({ lineId: id(), grade, cause: cause.nullish(), conditionNote: text(RETURN_LIMITS.conditionNote).nullish(), /** "No fault found" stands, whatever the note says (asked once). */ noFaultStands: z.boolean().optional() })).min(1).max(RETURN_LIMITS.lines) }),
   response: { 200: output({ return: dockView }) },
 })
 
@@ -603,6 +603,9 @@ export const amountCell = output({
   aboveValue: money.price(z.boolean()),
   brandAt: money.price(instant().nullable()),
   factoryAt: money.price(instant().nullable()),
+  /** The customer's door: what the credit notes that are out give back for the row (net), and their numbers. */
+  credited: money.price(z.number().int().nullable()).optional(),
+  creditNote: money.price(z.string().nullable()).optional(),
 })
 
 /** The sums of a case's rows (in the case's currency): the price grain. */
@@ -732,6 +735,8 @@ export const photoList = output({
       /** By whom: the customer's person or an office person by name; on the portal the factory is never a name. */
       removed: output({ at: instant(), by: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
       held: s4Words.nullable(),
+      /** The office: whose photo, who, and when it came (a worker's name never). The portal says none. */
+      from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: instant() }).optional(),
     }),
   ),
 })

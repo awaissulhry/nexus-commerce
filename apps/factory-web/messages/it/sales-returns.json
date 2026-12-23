@@ -194,7 +194,6 @@
       "which": "Riga {seq}: di’ prima quale capo è. Poi può andare a magazzino o essere accreditata.",
       "place": "Riga {seq}: di’ in quale posto va la merce.",
       "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crealo in Magazzino › Ubicazioni, o decidi in un altro modo.",
-      "look": "Riga {seq}: un capo di protezione. Valutalo «Nessun difetto», o di’ perché torna a magazzino.",
       "cause": "Riga {seq}: un capo di protezione. Di’ prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa.",
       "label": "Riga {seq}: di’ quale capo è. La matricola, il codice articolo o il codice a barre è sulla sua etichetta.",
       "unknown": "Riga {seq}: nessun nostro capo ha questo numero o codice. Guarda ancora l’etichetta.",
@@ -214,8 +213,8 @@
       "SECOND_QUALITY": "Questa sede non ha ancora un posto per la seconda scelta."
     },
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
-    "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambia la valutazione in «Nessun difetto», o di’ qui perché: le parole restano.",
     "none": "Decidi",
+    "quarantineNext": "La Qualità lo vede in Oggi e dice che cosa segue: è buono e torna al suo scaffale con un motivo, oppure si scarta. Fino ad allora nessuno può venderlo.",
     "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano.",
     "label": "Che cosa c’è sulla sua etichetta",
     "labelOf": "Riga {seq}: la matricola, il codice articolo o il codice a barre sull’etichetta del capo",
@@ -326,13 +325,17 @@
     "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
     "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra.",
     "causeAsked": "Un capo di protezione: di’ che cosa è stato trovato, anche «Nessun difetto». Senza, non torna sul mercato.",
-    "submitNone": "Valuta"
+    "submitNone": "Valuta",
+    "which": "Hai scelto «Nessun difetto» e hai scritto di un difetto: che cosa è giusto?",
+    "noFaultStands": "Nessun difetto: le mie parole restano",
+    "otherCause": "C’è un difetto: scelgo la causa",
+    "whichFirst": "Riga {seq}: di’ che cosa è giusto, la causa o le tue parole."
   },
   "held": {
-    "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
+    "rejectInstead": "Di’ di no con «Di’ di no…»: il cliente legge il perché.",
     "authoriseFirst": "Prima di’ di sì o di no al reso.",
     "cancelRepaired": "Riparata: il capo torna al cliente (rispediscilo).",
-    "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di produzione).",
+    "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di lavoro).",
     "checkAfterRepair": "Il controllo di sicurezza si fa dopo la riparazione.",
     "closeInstead": "La merce è arrivata: chiudi il reso invece di annullarlo.",
     "completeWorkOrder": "Prima completa l’ordine di lavoro {number}: la riparazione è finita quando lo è il suo ordine.",
@@ -1198,6 +1201,11 @@
     "number": "Foto {at}",
     "reading": "La foto si sta caricando…",
     "notShown": "Questa foto non si può mostrare qui. Aprila nell’elenco dei resi.",
-    "failed": "Le foto non si sono lette."
+    "failed": "Le foto non si sono lette.",
+    "whose": {
+      "CUSTOMER": "Del cliente, {day}",
+      "FACTORY": "Nostra, {day}"
+    },
+    "failedWhole": "Le foto di tutto il reso non si sono lette. Ricarica la pagina prima di rispondere."
   }
 }

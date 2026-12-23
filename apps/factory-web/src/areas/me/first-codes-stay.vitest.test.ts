@@ -105,20 +105,21 @@ const h = vi.hoisted(() => {
   }
   doc.defaultView = win
   Object.assign(globalThis, { window: win, document: doc, localStorage: win.localStorage, sessionStorage: win.sessionStorage, history: win.history, IS_REACT_ACT_ENVIRONMENT: true })
-  return { codes, written, container: () => new Node(1, 'DIV', doc), views: [] as unknown[], refresh: null as null | (() => void), navigated: [] as string[] }
+  return { codes, written, container: () => new Node(1, 'DIV', doc), views: [] as unknown[], refresh: null as null | (() => void), navigated: [] as string[], query: '', started: 0 }
 })
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: () => h.refresh?.(), replace: (href: string) => void h.navigated.push(href), push: (href: string) => void h.navigated.push(href) }),
   usePathname: () => '/w/DEMO/me',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(h.query),
 }))
 // The view draws nothing here: the probe keeps the model and the action door the page hands it (the real view is drawn below, as text).
 vi.mock('./view/MyProfileView', () => ({ MyProfileView: (props: unknown) => (h.views.push(props), null) }))
 vi.mock('../../lib/i18n/ds-parts', async (actual) => ({ ...(await actual<object>()), StepUpModal: () => null }))
 vi.mock('./me-api', async (actual) => ({
   ...(await actual<object>()),
-  startTotpSetup: async () => ({ ok: true, value: { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/Factory:alex?secret=JBSWY3DPEHPK3PXP' } }),
+  // Each start makes another key, as the server does.
+  startTotpSetup: async () => ((h.started += 1), { ok: true, value: { secret: `JBSWY3DPEHPK3PX${'PQRS'[h.started % 4]}`, otpauthUri: `otpauth://totp/Factory:alex?secret=JBSWY3DPEHPK3PX${'PQRS'[h.started % 4]}` } }),
   confirmTotp: async () => ({ ok: true, value: { recoveryCodes: h.codes } }),
 }))
 
@@ -161,6 +162,9 @@ afterEach(() => {
   root = null
   h.refresh = null
   h.views.length = 0
+  h.query = ''
+  h.started = 0
+  sessionStorage.removeItem('nexus-authenticator-setup')
   vi.unstubAllGlobals()
 })
 
@@ -207,5 +211,45 @@ describe('the first recovery codes stay until the person says "I have saved them
       expect(h.written.filter((line) => line.includes(code))).toEqual([])
       expect(h.navigated.filter((href) => href.includes(code))).toEqual([])
     }
+  })
+})
+
+describe('the set-up of the authenticator on the phone it is set up for', () => {
+  const open = async () => {
+    root = createRoot(h.container() as unknown as Element)
+    await act(async () => root!.render(office(WAITING, meOf(WAITING, 0))))
+    await settle()
+  }
+  const reload = async () => {
+    act(() => root?.unmount())
+    h.query = ''
+    await open()
+  }
+
+  it('a door that says "set it up" begins it: one press; the page opened without it waits', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('no network in this test')
+    })
+    h.query = 'setup=1'
+    await open()
+    expect([shown().model.authenticator.state, h.started]).toEqual(['setup', 1])
+    await press({ type: 'totp-cancel' })
+    await reload()
+    expect([shown().model.authenticator.state, h.started]).toEqual(['off', 1])
+  })
+
+  it('"Open in my app" took the phone away and the page is read again: the same key waits for its code, no new one; accepted, it is forgotten', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('no network in this test')
+    })
+    h.query = 'setup=1'
+    await open()
+    const first = shown().model.authenticator
+    await reload()
+    expect(shown().model.authenticator).toMatchObject({ ...first, resumed: true })
+    expect(h.started).toBe(1)
+    await press({ type: 'totp-confirm', code: '123456' })
+    expect(shown().model.authenticator.state).toBe('codes')
+    expect(sessionStorage.getItem('nexus-authenticator-setup')).toBeNull()
   })
 })

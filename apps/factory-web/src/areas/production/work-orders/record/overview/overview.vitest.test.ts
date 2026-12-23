@@ -199,7 +199,7 @@ describe('F-PR-05a — the screen (both languages) and PW-03', () => {
     expect(html).toContain(`/sales/customers/${CUSTOMER.id}`)
     expect(text).toContain('Moto Demo S.r.l.')
     expect(text).toContain('SO-DEMO-0042')
-    expect(text).toContain('PO PO-ESEMPIO-7')
+    expect(text).toContain('Their number PO-ESEMPIO-7')
     expect(text).not.toContain('% done') // owr-b-14 (14.1, pin moved): the size run says it (Finished "n of N")
     expect(text).toContain('Finished')
     expect(text).toMatch(/Report \d+ finished/)

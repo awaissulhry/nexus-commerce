@@ -115,7 +115,7 @@ const WORDS = {
     for: { CUSTOMER: 'Cliente', NOTIFIED_BODY: 'Organismo notificato', AUTHORITY: 'Autorità' },
     direction: { BACKWARD: 'All’indietro (fino al fornitore)', FORWARD: 'In avanti (fino al cliente)', BOTH: 'In entrambe le direzioni' },
     facts: { recipient: 'Richiesto da', audience: 'Per', reference: 'Riferimento', requestedOn: 'Richiesto il', start: 'Oggetto', direction: 'Direzione', asOf: 'Situazione al', madeAt: 'Redatto il', madeBy: 'Redatto da', note: 'Nota' },
-    kinds: { SUPPLIER: 'Fornitore', RECEIPT: 'Ricevimento', LOT: 'Lotto', HIDE: 'Pelle', SUBCONTRACT: 'Conto lavoro', WORK_ORDER: 'Ordine di produzione', CELL: 'Taglia', BUNDLE: 'Fascio', SERIAL: 'Matricola', SHIPMENT: 'Spedizione', CUSTOMER: 'Cliente', OTHER_CUSTOMERS: 'Altri clienti' } as Record<string, string>,
+    kinds: { SUPPLIER: 'Fornitore', RECEIPT: 'Ricevimento', LOT: 'Lotto', HIDE: 'Pelle', SUBCONTRACT: 'Conto lavoro', WORK_ORDER: 'Ordine di lavoro', CELL: 'Taglia', BUNDLE: 'Fascio', SERIAL: 'Matricola', SHIPMENT: 'Spedizione', CUSTOMER: 'Cliente', OTHER_CUSTOMERS: 'Altri clienti' } as Record<string, string>,
     reach: { EXACT: 'Certo', POSSIBLE: 'Possibile' },
     side: { BACKWARD: 'Indietro', FORWARD: 'Avanti', START: 'Partenza' } as Record<string, string>,
     columns: { level: 'Livello', code: 'Codice', reach: 'Collegamento', side: 'Lato', details: 'Dettagli', byAsOf: 'Entro la data' },
@@ -130,7 +130,7 @@ const WORDS = {
     noGaps: 'Nessuna lacuna nei dati registrati.',
     restricted: (count: number) => `${count} voci non sono mostrate a chi ha redatto il rapporto (permessi).`,
     closing: (made: string) =>
-      `Dati letti dal sistema il ${made}. "Certo": un collegamento registrato; "Possibile": i dati lo collegano solo all’intero ordine di produzione o alla taglia; un richiamo considera entrambi.`,
+      `Dati letti dal sistema il ${made}. "Certo": un collegamento registrato; "Possibile": i dati lo collegano solo all’intero ordine di lavoro o alla taglia; un richiamo considera entrambi.`,
     page: (n: number, of: number) => `Pagina ${n} di ${of}`,
     start: (kind: string, code: string) => `${kind} ${code}`,
     shipped: 'spedita',

@@ -348,8 +348,9 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + DATA_ASKED (people who asked for their own data and wait for an answer).
     // + OUTSIDE_ASKS (a question of the accountant, a supplier or a workshop).
     // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
+    // + GARMENT_ON_HOLD (finished garments in quarantine).
     // + RETURN_TURN, REPAIR_TURN (the next act of ours on a return whose goods are here, and on a repair).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(48)
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(49)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)

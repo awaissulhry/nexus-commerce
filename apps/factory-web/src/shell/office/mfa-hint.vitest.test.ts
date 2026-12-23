@@ -32,7 +32,7 @@ describe('the navigation while the role waits for two-factor (mfa-hint.ts)', () 
     expect(empty.areas).toEqual([])
     const waiting = navWithMfaHint(empty, WAITS)
     expect(waiting.areas).toEqual([expect.objectContaining({ id: MFA_HINT_ID, href: MFA_HINT_HREF, label: 'shell:nav.mfaHint.setup', phone: 'tab' })])
-    expect(MFA_HINT_HREF).toBe('/me#authenticator')
+    expect(MFA_HINT_HREF).toBe('/me?setup=1#authenticator')
     // Once: applied twice, still one row. On a phone it is the one tab.
     expect(navWithMfaHint(waiting, WAITS).areas).toHaveLength(1)
     // owr-b-3 (pin moved): the phone bar's four page tabs are none of hers, so her own `tab` area — this row — is the one tab, no place.
@@ -51,7 +51,7 @@ describe('the navigation while the role waits for two-factor (mfa-hint.ts)', () 
       const words = CATALOGUE[locale].shell?.['nav.mfaHint.setup'] as string
       expect(words.length, locale).toBeGreaterThan(10)
       expect(html, locale).toContain(words.replace(/'/g, '&#x27;'))
-      expect(html, locale).toContain('href="/w/DEMO/me#authenticator"')
+      expect(html, locale).toContain('href="/w/DEMO/me?setup=1#authenticator"')
       expect(html, locale).toContain('h10-dot action')
     }
     expect(render('en', 'authenticator-first')).toContain('Set up your authenticator app to see your work')

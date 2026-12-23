@@ -3,6 +3,7 @@ import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { INVOICE_STATUSES, PAYABLES_LIMITS } from '@nexus/factory-domain/payables/rules'
+import { KEPT_STATES } from '@nexus/factory-domain/payables/to-pay/claims'
 import { TO_PAY_PARTS, TO_PAY_STATES } from '@nexus/factory-domain/payables/to-pay/rules'
 
 /**
@@ -27,10 +28,32 @@ const base = {
   version: z.number().int(),
 }
 
+/** What was kept back for a claim when an invoice was paid, and is still open. `amount`: kept back; `open`: what is to pay, or (MORE) to come in. */
+export const keptBackRow = output({
+  claim: output({ id: id(), number: z.string() }),
+  invoice: output({ id: id(), number: z.string(), version: z.number().int() }),
+  supplier: output({ id: id(), name: z.string() }),
+  companyId: id(),
+  state: z.enum(KEPT_STATES),
+  amount: money.cost(z.number().int()),
+  open: money.cost(z.number().int()),
+  currency: z.string(),
+  since: businessDate(),
+  credit: output({ id: id(), number: z.string() }).nullable(),
+})
+/** POST /payables/claims/:claimId/kept-back: what stayed open is paid (or came in) on this day; `done: false` takes that word back. */
+export const keptBackContract = defineContract({
+  params: z.strictObject({ claimId: id() }),
+  body: input({ invoiceVersion: z.number().int().min(1), done: z.boolean(), paidOn: businessDate().optional(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), periodLockOverride: periodLockOverride.optional() }),
+  response: { 200: output({ done: z.boolean(), invoiceVersion: z.number().int() }) },
+})
+
 export const toPayContract = defineContract({
   querystring: input({ companyId: id().optional() }),
   response: {
     200: output({
+      /** Kept back for claims when an invoice was paid, and still open: said until it is settled. */
+      kept: z.array(keptBackRow),
       rows: z.array(
         output({
           ...base,
@@ -49,7 +72,7 @@ export const toPayContract = defineContract({
           /** The open credit notes that name it. With their yes they come off what is transferred. */
           creditNotes: z.array(output({ id: id(), number: z.string(), amount: money.cost(z.number().int()), /** Another one than the invoice's: it comes off nothing. */ currency: z.string(), hasYes: z.boolean(), /** false: it comes off no open invoice; it stands beside each one of its supplier until a person says which. */ named: z.boolean() })),
           /** Claims of broken goods of its order, for a credit the supplier has not given yet: read before a yes and before it is paid. `gross`: with the VAT of those goods, null when it is not one rate. */
-          claims: z.array(output({ id: id(), number: z.string(), status: z.enum(['SENT', 'ACCEPTED']), net: money.cost(z.number().int().nullable()), gross: money.cost(z.number().int().nullable()) })),
+          claims: z.array(output({ id: id(), number: z.string(), status: z.enum(['SENT', 'ACCEPTED']), net: money.cost(z.number().int().nullable()), gross: money.cost(z.number().int().nullable()), /** Its sum can be kept back from the payment now. */ keep: z.boolean(), /** A credit note of theirs that names no claim: say first which one it is for. */ creditHere: output({ id: id(), number: z.string() }).nullable() })),
           /** What is transferred now: `amount` less those with a yes. */
           transfer: money.cost(z.number().int()),
           /** The bank has a payment for it already: nobody pays it again without a word. `fits`: the same amount; `may`: this person says "it is this one". */
@@ -74,8 +97,9 @@ const items = z.array(input({ id: id(), version: z.number().int().min(1) })).min
 const refusal = output({ code: z.string(), message: z.string() })
 const row = { id: id(), status: z.enum(INVOICE_STATUSES).nullable(), version: z.number().int().nullable(), refusals: z.array(refusal) }
 
+const itemsPaid = z.array(input({ id: id(), version: z.number().int().min(1), /** Claims of broken goods the supplier said yes to: their sum is kept back now. */ lessClaims: z.array(id()).max(20).optional() })).min(1).max(PAYABLES_LIMITS.bulk)
 export const payManyContract = defineContract({
-  body: input({ items, paidOn: businessDate(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), /** Paid as they are although a credit note for one is open. */ whole: z.boolean().optional(), /** The bank has a payment for one already, and this is another one. */ bankOther: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
+  body: input({ items: itemsPaid, paidOn: businessDate(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), /** Paid as they are although a credit note for one is open. */ whole: z.boolean().optional(), /** The bank has a payment for one already, and this is another one. */ bankOther: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
   response: { 200: output({ results: z.array(output({ ...row, paid: z.boolean() })), paid: z.number().int(), refused: z.number().int() }) },
 })
 

@@ -28,7 +28,7 @@ describe('terms per company', () => {
     const who = { code: 'SEED-C1', company: 'Company A' }
     expect(poNumberProblem(false, null, who)).toBeNull()
     expect(poNumberProblem(true, ' PO-77 ', who)).toBeNull()
-    expect(poNumberProblem(true, '  ', who)).toBe("SEED-C1 needs its purchase order number on every order with Company A: type the customer's PO number (customer reference) before the order is confirmed.")
+    expect(poNumberProblem(true, '  ', who)).toBe("SEED-C1 wants its own order number on every order with Company A: type the customer's order number before the order is confirmed.")
   })
 })
 
@@ -36,8 +36,8 @@ describe('terms per company', () => {
 describe('FR-2 — the PO number stop in both languages', () => {
   it('Italian words with the customer and the company; "this company" when none is known', () => {
     expect(poNumberWords({ code: 'SEED-C1', company: 'Company A' })).toEqual({
-      en: "SEED-C1 needs its purchase order number on every order with Company A: type the customer's PO number (customer reference) before the order is confirmed.",
-      it: "SEED-C1 vuole il suo numero d'ordine d'acquisto (PO) su ogni ordine con Company A: scrivi il numero PO del cliente (Ordine del cliente) prima di confermare l'ordine.",
+      en: "SEED-C1 wants its own order number on every order with Company A: type the customer's order number before the order is confirmed.",
+      it: "SEED-C1 vuole il proprio numero d'ordine su ogni ordine con Company A: scrivi il numero d'ordine del cliente prima di confermare l'ordine.",
     })
     expect(poNumberWords({ code: 'SEED-C1', company: null })).toMatchObject({ en: expect.stringContaining('on every order with this company:'), it: expect.stringContaining('su ogni ordine con questa azienda:') })
     expect(poNumberProblem(true, null, { code: 'SEED-C1', company: null })).toBe(poNumberWords({ code: 'SEED-C1', company: null }).en)
@@ -50,5 +50,7 @@ describe('FR-2 — the PO number stop in both languages', () => {
     const none = poNumberProblem(true, '', { code: 'SEED-C1', company: null })!
     expect(poNumberIn(none, 'it')).toBe(poNumberWords({ code: 'SEED-C1', company: null }).it)
     expect(poNumberIn("The customer's PO number is needed.", 'it')).toBeNull()
+    // As orders kept it until 23 December 2026: still read back in the reader's language.
+    expect(poNumberIn("SEED-C1 needs its purchase order number on every order with Company A: type the customer's PO number (customer reference) before the order is confirmed.", 'it')).toBe(poNumberWords({ code: 'SEED-C1', company: 'Company A' }).it)
   })
 })

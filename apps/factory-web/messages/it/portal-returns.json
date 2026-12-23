@@ -103,6 +103,9 @@
   },
   "next": {
     "forYou": "Il vostro prossimo passo",
+    "undoing": "Annullo…",
+    "undo": "Annullate",
+    "sent": "Segnato come spedito.",
     "ours": "Cosa facciamo adesso"
   },
   "held": {
@@ -215,6 +218,9 @@
     "result": "Esito",
     "resultClosed": "Chiuso senza nota di credito né sostituzione.",
     "resultNone": "Ancora nulla.",
+    "repairSent": "Rispedito a voi il {date}",
+    "repairHere": "Riparazione: da noi",
+    "repairOpen": "Aprite la riparazione",
     "creditNotes": "Note di credito",
     "creditNote": "Nota di credito {number}",
     "issued": "Emessa il {date}",

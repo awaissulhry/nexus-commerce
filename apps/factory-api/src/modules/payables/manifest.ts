@@ -36,6 +36,7 @@ export const manifest = defineManifest({
   // To pay (./to-pay): what waits, for whom and why; several paid with one press, and a wrong "paid" taken back.
   'GET /payables/to-pay': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
+  'POST /payables/claims/:claimId/kept-back': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   'POST /payables/invoices/take-back': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   'GET /payables/sdi': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/sdi/pickup': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },

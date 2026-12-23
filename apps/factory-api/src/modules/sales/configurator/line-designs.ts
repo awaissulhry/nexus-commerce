@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { CONFIGURATOR_LIMITS } from '@nexus/factory-domain/sales/configurator/rules'
 import type { CommandTx } from '../../../core/command'
+import { currentPictures } from '../orders/floor-picture'
 
 /** The drawings of an order's lines, read only (./artwork.ts puts them there): a file with no other part of the app behind it, so that any read can ask. */
 
@@ -46,6 +47,8 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
     select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true, visibility: true, supersededAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
   })
+  // Where the newer version was deleted, the one before is the current one again.
+  const newest = await currentPictures(db, files.flatMap((file) => (file.supersededAt === null ? [] : [file.id])))
   for (const line of lines) {
     const upstream = new Set(upstreamOf(line))
     const mine = files.filter((file) => (file.recordType === 'SalesOrderLine' && file.recordId === line.id) || (file.recordType === 'QuoteLine' && upstream.has(file.recordId))).slice(0, CONFIGURATOR_LIMITS.artwork * 3)
@@ -60,7 +63,7 @@ export async function orderLinesArtwork(db: Reader, lines: readonly { readonly i
         createdAt: toUtcIso(file.createdAt),
         from: file.recordType === 'SalesOrderLine' && file.recordId === line.id ? ('LINE' as const) : ('QUOTE_LINE' as const),
         portal: file.visibility.includes('PARTNER'),
-        current: file.supersededAt === null,
+        current: file.supersededAt === null || newest.get(file.id) === file.id,
       })),
     )
   }

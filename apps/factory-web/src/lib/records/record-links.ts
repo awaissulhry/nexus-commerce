@@ -299,6 +299,8 @@ export const ATTENTION_PAGES: Readonly<Record<string, string>> = Object.freeze({
   REPAIR_TO_CHECK: '/sales/returns/repairs/[id]?tab=safety',
   // Returned goods that wait to be looked at: the return, where they are graded.
   RETURN_TO_INSPECT: '/sales/returns/[id]?tab=inspection',
+  // Finished garments in quarantine: the garment in the stock, among what is on hold, where it is moved to its shelf.
+  GARMENT_ON_HOLD: '/warehouse/stock?show=hold&item=[id]',
   // The next act on a return or a repair: decided line by line where the pieces stand; a repair's big button is that act.
   RETURN_TURN: '/sales/returns/[id]?tab=inspection',
   REPAIR_TURN: '/sales/returns/repairs/[id]',

@@ -299,6 +299,11 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'RETURN_TO_INSPECT.HERE_one': '{customer}, return {number}: {count} piece is here and waits to be looked at.',
   'RETURN_TO_INSPECT.HERE_other': '{customer}, return {number}: {count} pieces are here and wait to be looked at.',
   'RETURN_TO_INSPECT.blocks': 'The customer gets no answer before somebody looked at them.',
+  'GARMENT_ON_HOLD.WAITS_one': '{garment}: {count} piece in quarantine at {place}.',
+  'GARMENT_ON_HOLD.WAITS_other': '{garment}: {count} pieces in quarantine at {place}.',
+  'GARMENT_ON_HOLD.RETURNED_one': '{garment}: {count} piece in quarantine at {place} (return {returns}).',
+  'GARMENT_ON_HOLD.RETURNED_other': '{garment}: {count} pieces in quarantine at {place} (return {returns}).',
+  'GARMENT_ON_HOLD.blocks': 'Nobody can sell it. You say what comes next: it is good and goes to its shelf, with your reason, or it is scrapped.',
   'RETURN_TURN.DECIDE_one': '{customer}, return {number}: {count} piece was looked at. Decide what happens with it.',
   'RETURN_TURN.DECIDE_other': '{customer}, return {number}: {count} pieces were looked at. Decide what happens with them.',
   'RETURN_TURN.REPLACE_one': '{customer}, return {number}: {count} piece is to be replaced, and its new order is not made yet.',
@@ -400,6 +405,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.FLOOR_ASK.production_calls_answer': 'You are the designer on this order.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
   'why.RETURN_TO_INSPECT.sales_returns_inspect': 'You look at returned goods at this site, for this customer.',
+  'why.GARMENT_ON_HOLD.quality_lots_release': 'You say at this site when goods on hold are good.',
   'why.RETURN_TURN.sales_returns_decide': 'You decide what happens with returned goods.',
   'why.RETURN_TURN.shipping_ddt_issue': 'You write the transport documents at this site.',
   'why.REPAIR_TURN.sales_repairs_manage': 'You run the repairs.',
@@ -804,6 +810,11 @@ export const mailStoppedWords = (facts: { readonly state: 'SIGN_IN' | 'NO_ANSWER
 /** Returned goods that arrived and that nobody looked at yet; `number`: the customer's own ("#4"). */
 export const returnToInspectWords = (facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase('RETURN_TO_INSPECT.HERE', facts), blocks: phrase('RETURN_TO_INSPECT.blocks') })
 
+/** Finished garments of one size on a hold place; `returns`: the returns that brought them, null when none did (or the reader sees no returns). */
+export function garmentOnHoldWords(facts: { readonly garment: string; readonly count: number; readonly place: string; readonly returns: string | null }): RowWords {
+  const { returns, ...base } = facts
+  return { sentence: returns ? phrase('GARMENT_ON_HOLD.RETURNED', { ...base, returns }) : phrase('GARMENT_ON_HOLD.WAITS', base), blocks: phrase('GARMENT_ON_HOLD.blocks') }
+}
 /** The next act of ours on a return whose goods are here; `number`: the customer's own ("#4"), `count`: the pieces it is about. */
 export const returnTurnWords = (turn: 'DECIDE' | 'REPLACE' | 'REPAIR' | 'NOTE', facts: { readonly number: string; readonly customer: string; readonly count: number }): RowWords => ({ sentence: phrase(`RETURN_TURN.${turn}`, facts), blocks: phrase('RETURN_TURN.blocks') })
 

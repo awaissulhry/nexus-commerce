@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimWithVat, creditSettles } from './claims'
+import { claimWithVat, creditSettles, keptOpen, keptStateOf } from './claims'
 
 describe('a claim of broken goods beside the invoice', () => {
   it('is told with the VAT of its goods; two rates have no average', () => {
@@ -11,5 +11,12 @@ describe('a claim of broken goods beside the invoice', () => {
   })
   it('two sums settle each other within two cents', () => {
     expect([creditSettles(2_306, 2_304), creditSettles(2_306, 2_303)]).toEqual([true, false])
+  })
+  it('what was kept back: open until the credit note, or a person, settles it', () => {
+    const kept = (over: object = {}) => ({ amount: 2_306, credited: null, done: false, ...over })
+    const claim = { status: 'ACCEPTED', remedy: 'CREDIT', creditWaits: false }
+    expect([keptOpen(kept()), keptOpen(kept({ credited: 1_830 })), keptOpen(kept({ credited: 3_000 })), keptOpen(kept({ credited: 1_830, done: true }))]).toEqual([2_306, 476, -694, 0])
+    expect([keptStateOf(kept(), claim), keptStateOf(kept(), { ...claim, status: 'CLOSED', creditWaits: true }), keptStateOf(kept(), { ...claim, status: 'CLOSED' }), keptStateOf(kept(), { ...claim, remedy: 'REPLACEMENT' }), keptStateOf(kept(), { ...claim, status: 'REJECTED' })]).toEqual(['WAITS', 'CREDIT_WAITS', 'NO_CREDIT', 'NO_CREDIT', 'NO_CREDIT'])
+    expect([keptStateOf(kept({ credited: 2_305 }), claim), keptStateOf(kept({ credited: 1_830 }), claim), keptStateOf(kept({ credited: 3_000 }), claim), keptStateOf(kept({ done: true }), claim)]).toEqual([null, 'REST', 'MORE', null])
   })
 })

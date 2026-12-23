@@ -23,6 +23,7 @@ import {
   sameOf,
   sameOfRows,
   say,
+  factoryOf,
   sumOf,
   takeOf,
   theirColumn,
@@ -429,14 +430,15 @@ export function AmountValue({ side, line, ctx }: { side: 'brand' | 'factory'; li
   const { door, locale, t } = ctx
   const money = line.money
   if (money === null) return null
-  const amount = money[side]
+  const amount = side === 'factory' ? factoryOf(money) : money.brand
+  const note = side === 'factory' && money.factory === null && money.creditNote ? t('amount.creditNote', { number: money.creditNote }) : undefined
   const own = side === ownColumn(door)
   const above = own ? aboveValueWords(line, ctx) : null
   return (
     <span className="fw-prs-fprice">
       {above ? <CircleAlert size={13} className="fw-rgr-above" role="img" aria-label={above} /> : null}
       {own ? null : <Lock size={12} aria-hidden className="fw-prs-lockmark" />}
-      {amount !== null ? <span className="fw-prs-num">{amountText(amount, money.currency, locale)}</span> : side === 'factory' ? muted(t(own ? 'amount.set' : 'amount.follow')) : dash()}
+      {amount !== null ? <span className="fw-prs-num" title={note}>{amountText(amount, money.currency, locale)}</span> : side === 'factory' ? muted(t(own ? 'amount.set' : 'amount.follow')) : dash()}
     </span>
   )
 }
