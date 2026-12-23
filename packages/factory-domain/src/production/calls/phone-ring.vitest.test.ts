@@ -140,6 +140,16 @@ describe('what the caller may read of it', () => {
     expect(rangOf([phone('FAILED', 1, 50), phone('SENT', 50, 50)], alarm(50))).toMatchObject({ sent: 2, nobody: false })
   })
 
+  it('phones of people whose shift is over are said apart: in no other number, and never instead of "nobody has it"', () => {
+    const home = { ...phone('SENT', 50, 50, 51), phoneAlarmId: 'home' }
+    const past = new Set(['home'])
+    expect(rangOf([home], alarm(50), past)).toEqual({ sent: 0, shown: 0, office: 0, nobody: true, home: 1 })
+    expect(rangOf([home, phone('SENT', 50, 50)], alarm(50), past)).toEqual({ sent: 1, shown: 0, office: 0, nobody: false, home: 1 })
+    // They said that they are not in the factory, or it never went out to them: not counted at all.
+    expect(rangOf([{ ...home, awayAt: at(52) }, { ...home, lastSentAt: null, shownAt: null }], alarm(50), past)).toEqual({ sent: 0, shown: 0, office: 0, nobody: true })
+    expect(rangOf([home], alarm(50))).toEqual({ sent: 1, shown: 1, office: 0, nobody: false })
+  })
+
   it('a computer of the office is no phone of the floor: it is said, and that no phone there was reached', () => {
     expect(rangOf([phone('FAILED', null, 50), phone('SENT', 50, 50, 51, true)], alarm(50))).toEqual({ sent: 0, shown: 0, office: 1, nobody: false })
     expect(rangOf([phone('FAILED', null, 50), phone('FAILED', 1, 50, 2, true)], alarm(50))).toMatchObject({ office: 0, nobody: true })

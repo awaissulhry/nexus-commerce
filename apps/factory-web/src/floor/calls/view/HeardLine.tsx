@@ -24,6 +24,9 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
   const joined = phones !== null && phones.count > 0 && saysSentOnly(said)
   const line = joined ? null : said
   const to = joined ? sentToOf(call) : null
+  // Nobody at work has it, and only phones of people whose shift is over rang: that and what to do are one red line, and it stands first.
+  const onlyHome = line?.key === 'heard.nobody' && phones !== null && phones.home > 0
+  const nobodyHere = onlyHome && hurtSince !== null && !unanswered
   // The one thing a waiting person wants to read, so it is never below the fold.
   if (call.status === 'ON_THE_WAY' && comes !== undefined) {
     return (
@@ -33,7 +36,7 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
     )
   }
   if (!line && !phones && !unanswered) return null
-  const rang = phones ? (
+  const rang = phones && !onlyHome ? (
     <TaskLine tone={phones.tone} icon={phones.tone === 'danger' ? <BellOff /> : <BellRing />} alert={phones.tone === 'danger'}>
       {to ? `${t(to.key, { names: to.names, ...(to.count === undefined ? {} : { count: to.count }) })} ` : ''}
       {phones.count > 0 ? t(to && phones.key === 'heard.rung' ? 'heard.rungToo' : phones.key, { count: phones.count }) : fw(phones.key)}
@@ -47,18 +50,27 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
         <TaskLine tone="danger" icon={<PhoneCall />} alert>
           {emergency === null ? t('heard.unansweredAmbulance') : t('heard.unanswered', { number: emergency })}
         </TaskLine>
+      ) : nobodyHere ? (
+        <TaskLine tone="danger" icon={<PhoneCall />} alert>
+          {emergency === null ? t('heard.nobodyHereAmbulance') : t('heard.nobodyHere', { number: emergency })}
+        </TaskLine>
       ) : hurtSince !== null && (phones?.key === 'heard.noPhone' || phones?.key === 'heard.noFloorPhone') ? (
         // No phone of the floor was reached (a computer of the office may stand in an empty room): nobody waits half a minute to be told what to do.
         <TaskLine tone="danger" icon={<PhoneCall />} alert>
           {emergency === null ? t('heard.shoutAmbulance') : t('heard.shout', { number: emergency })}
         </TaskLine>
       ) : null}
-      {line ? (
+      {line && !nobodyHere ? (
         <TaskLine tone={line.tone} icon={line.tone === 'danger' ? <Megaphone /> : line.key === 'heard.seen' || line.key === 'heard.seenBy' ? <Eye /> : <Smartphone />} alert={line.tone === 'danger'}>
           {line.names ? t(line.key, { names: line.names, ...(line.count === undefined ? {} : { count: line.count }) }) : fw(line.key)}
         </TaskLine>
       ) : null}
       {rang}
+      {phones && phones.home > 0 ? (
+        <TaskLine tone="info" icon={<Smartphone />}>
+          {t('heard.home', { count: phones.home })}
+        </TaskLine>
+      ) : null}
     </>
   )
 }

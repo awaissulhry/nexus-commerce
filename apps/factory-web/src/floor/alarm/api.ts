@@ -34,8 +34,10 @@ export const testAlarm = (api: ApiClient): Promise<TaskOutcome<TurnedOn>> => flo
 export const readOpened = (api: ApiClient, callId: string): Promise<TaskOutcome<z.infer<typeof opened>>> => floorRead(api, `/production/calls/phone/opened/${encodeURIComponent(callId)}`, { schema: opened })
 
 /** A touched notice while its person is signed out by the site's idle minutes: the call as this phone alone may read it, with no name of anybody. */
-const alone = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, minutes: z.number(), mine: z.boolean(), here: z.boolean(), comers: z.array(z.object({ minutes: z.number(), here: z.boolean() })) }).nullable() })
+const alone = z.object({ call: z.object({ id: z.string(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place, minutes: z.number(), mine: z.boolean(), past: z.boolean().optional(), away: z.boolean().optional(), here: z.boolean(), comers: z.array(z.object({ minutes: z.number(), here: z.boolean() })) }).nullable() })
 export type ComerMove = 'ON_THE_WAY' | 'HERE' | 'NOT_COMING'
 export type AloneCall = NonNullable<z.infer<typeof alone>['call']>
+/** AWAY: after their shift, "I am not in the factory": this call rings no more on this phone. */
+export type AloneMove = ComerMove | 'AWAY'
 export const readAlone = (api: ApiClient, callId: string): Promise<TaskOutcome<z.infer<typeof alone>>> => floorRead(api, `/production/calls/phone/alone/${encodeURIComponent(callId)}`, { schema: alone })
-export const comeAlone = (api: ApiClient, callId: string, move: ComerMove): Promise<TaskOutcome<z.infer<typeof alone>>> => floorWrite(api, 'POST', `/production/calls/phone/alone/${encodeURIComponent(callId)}`, { body: { move }, schema: alone })
+export const comeAlone = (api: ApiClient, callId: string, move: AloneMove): Promise<TaskOutcome<z.infer<typeof alone>>> => floorWrite(api, 'POST', `/production/calls/phone/alone/${encodeURIComponent(callId)}`, { body: { move }, schema: alone })

@@ -529,7 +529,7 @@
       "less": "Un minuto in meno",
       "more": "Un minuto in più",
       "shiftEnds": "Orari di fine turno",
-      "shiftEndsHint": "Una sessione di reparto finisce al primo fine turno ad almeno 30 minuti dall'accesso (al massimo 12 ore).",
+      "shiftEndsHint": "Tutti vengono scollegati alla prima fine turno almeno 30 minuti dopo l’accesso (al massimo 12 ore). Dopo, il loro telefono suona solo se una persona si è fatta male, per due ore. Scrivi l’ora in cui va via l’ultima persona.",
       "noShifts": "Nessun fine turno: una sessione finisce dopo 12 ore.",
       "shiftEnd": "Fine turno {n}",
       "removeShift": "Togli il fine turno {time}",
