@@ -135,7 +135,7 @@ export default defineRoutes('files', manifest, async (app) => {
   app.get('/files/:fileId/versions', { schema: listVersionsContract }, async (request) => ({ versions: await listVersions(request, request.params.fileId) }))
   app.post('/files/:fileId/restore', { schema: restoreVersionContract }, async (request, reply) => {
     await refuseEndedRequestFile(request, request.params.fileId)
-    return reply.code(201).send({ file: await restoreVersion(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)) })
+    return reply.code(201).send({ file: await restoreVersion(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request), request.body?.override) })
   })
   // B-OF-010 / B-OF-011 (order files tab): delete a whole document with a reason; rename as a new version.
   // s3-files (N11; contract § 1): the office's Delete of an order's document removes it instead (every version and its copies on the order).

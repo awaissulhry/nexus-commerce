@@ -71,7 +71,7 @@ async function versionFacts(db: Reader, versionId: string): Promise<{ facts: Quo
       style: style ? `${style.code} ${style.name}` : line.styleId,
       colourwayId: line.colourwayId,
       colourway: colourway ? `${colourway.code} ${colourway.name}` : line.colourwayId,
-      revision: line.styleRevisionId && revisions.get(line.styleRevisionId) ? `Rev ${revisions.get(line.styleRevisionId)!.revision}` : null,
+      revision: line.styleRevisionId && revisions.get(line.styleRevisionId) ? `v${revisions.get(line.styleRevisionId)!.revision}` : null,
       description: line.description,
       note: line.note,
       quantity: line.quantity,

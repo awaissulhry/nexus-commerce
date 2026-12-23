@@ -150,7 +150,7 @@ export const invoiceSchema = z.object({
   lines: z.array(lineSchema),
   matches: z.array(matchSchema),
   tolerance: z.object({ basis: z.enum(MATCH_BASES), quantityTolerancePct: z.string(), priceTolerancePct: z.string(), decided: z.boolean(), words }),
-  approval: z.object({ approvedAt: z.string().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal) }),
+  approval: z.object({ approvedAt: z.string().nullable(), approvedBy: person.nullable(), note: z.string().nullable(), ready: z.boolean(), problems: z.array(refusal), /** It waits for a yes: whose, by name. */ whose: z.array(z.string()).nullable().optional() }),
   dispute: z.object({ at: z.string(), by: person.nullable(), reason: z.string() }).nullable(),
   payment: z.object({ dueDate: z.string().nullable(), paidOn: z.string().nullable(), paymentRef: z.string().nullable() }),
   voided: z.object({ at: z.string(), reason: z.string() }).nullable(),
@@ -352,7 +352,8 @@ export const matchAgain = (api: ApiClient, invoiceId: string, version: number, k
 export const nameInvoice = (api: ApiClient, invoiceId: string, version: number, creditOfId: string | null, key?: string) => write(api, 'POST', at(invoiceId, '/names'), { version, creditOfId }, key)
 export const acceptDifference = (api: ApiClient, invoiceId: string, matchId: string, version: number, note: string, key?: string) =>
   write(api, 'POST', at(invoiceId, `/matches/${seg(matchId)}/accept`), { version, note }, key)
-export const approveInvoice = (api: ApiClient, invoiceId: string, version: number, note: string | null, key?: string) => write(api, 'POST', at(invoiceId, '/approve'), { version, note }, key)
+export const approveInvoice = (api: ApiClient, invoiceId: string, version: number, note: string | null, key?: string, knowsSupplier = false) =>
+  write(api, 'POST', at(invoiceId, '/approve'), { version, note, ...(knowsSupplier ? { knowsSupplier } : {}) }, key)
 export const withdrawApproval = (api: ApiClient, invoiceId: string, version: number, reason: string, key?: string) => write(api, 'POST', at(invoiceId, '/withdraw-approval'), { version, reason }, key)
 export const disputeInvoice = (api: ApiClient, invoiceId: string, version: number, reason: string, key?: string) => write(api, 'POST', at(invoiceId, '/dispute'), { version, reason }, key)
 export const reopenInvoice = (api: ApiClient, invoiceId: string, version: number, reason: string | null, key?: string) =>

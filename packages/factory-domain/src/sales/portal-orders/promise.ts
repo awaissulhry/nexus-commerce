@@ -96,3 +96,51 @@ export function customerPromiseHistory(moves: readonly PromiseMove[], seqOf: (li
       }
     })
 }
+
+// ---- what the customer was told ------------------------------------------------------------------------------------------------
+
+/** One line of the order's history, oldest first: a state it reached, or a move of its day. */
+export type PromiseEvent = { readonly at: Date; readonly status: string } | { readonly at: Date; readonly move: PromiseMove }
+
+export interface SaidPromises {
+  /** The first day the customer was told: the one at our yes, else (never waited) the first typed. Null: none yet. */
+  readonly first: BusinessDate | null
+  /** The changes of a day it had been told. */
+  readonly moves: readonly PromiseMove[]
+}
+
+const WAITS = 'PENDING_APPROVAL'
+
+/**
+ * A day is told with our yes, and only then. While the order waits for it the office writes and moves days that nobody told the customer: they
+ * are in no answer, then or later. What it reads instead: the day at the yes, and every change after it; when a confirmed order went back to
+ * wait, the day it knew before against the one at the next yes. `current`: the order's day now.
+ */
+export function saidPromises(events: readonly PromiseEvent[], current: BusinessDate | null, firstTyped: BusinessDate | null): SaidPromises {
+  if (!events.some((event) => 'status' in event && event.status === WAITS)) return { first: firstTyped, moves: events.flatMap((event) => ('move' in event ? [event.move] : [])) }
+  // A day written together with the yes is the day of the yes: before it, at the same time.
+  const sorted = events.map((event, index) => ({ event, index })).sort((a, b) => a.event.at.getTime() - b.event.at.getTime() || Number('status' in a.event) - Number('status' in b.event) || a.index - b.index).map((entry) => entry.event)
+  const whole = sorted.flatMap((event) => ('move' in event && event.move.lineIds.length === 0 ? [event.move] : []))
+  let day = whole.length > 0 ? whole[0]!.from : current
+  const start = sorted.find((event): event is Extract<PromiseEvent, { readonly status: string }> => 'status' in event)
+  let waits = start?.status === WAITS
+  let told: BusinessDate | null = waits ? null : day
+  let first: BusinessDate | null = told
+  const moves: PromiseMove[] = []
+  for (const event of sorted) {
+    if ('move' in event) {
+      const { move } = event
+      if (move.lineIds.length === 0) day = move.to
+      if (waits) continue
+      moves.push(move)
+      if (move.lineIds.length === 0) told = move.to
+    } else if (event.status === WAITS) waits = true
+    else if (waits) {
+      waits = false
+      if (told !== null && day !== null && day !== told) moves.push({ at: event.at, from: told, to: day, lineIds: [], reason: null })
+      told = day
+    }
+    first ??= told
+  }
+  return waits ? { first: null, moves: [] } : { first, moves }
+}

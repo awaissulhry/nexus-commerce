@@ -133,11 +133,11 @@ export function planMaterials(
       if (line.colourwayId !== null && line.colourwayId !== cell.colourwayId) continue
       const colour = colourIn(line, cell.colourwayId)
       if (colour === undefined) {
-        gaps.push({ code: 'COLOURWAY_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: the colourway is not in the revision's BOM (${what} names no colour for it).` })
+        gaps.push({ code: 'COLOURWAY_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: the colourway is not in the version's BOM (${what} names no colour for it).` })
         continue
       }
       if (line.sizeDependent && !line.sizes.some((entry) => entry.size === cell.size)) {
-        gaps.push({ code: 'SIZE_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: size ${cell.size} is not in the revision's BOM (${what} has no quantity for it).` })
+        gaps.push({ code: 'SIZE_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: size ${cell.size} is not in the version's BOM (${what} has no quantity for it).` })
         continue
       }
       const units = unitsOf(line.itemId)

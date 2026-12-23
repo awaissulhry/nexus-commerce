@@ -271,7 +271,7 @@ describe('three boxes, three labels', () => {
     const later = [await pack(true), await pack(true)] as const
     await w.force(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-NEW' WHERE id = ANY ($1::uuid[])`, [later.map((box) => box.orderId)])
     expect(await labels(later[0].id)).toEqual(['here', 'due', 'over the old one on box 1'])
-    const leaves = { leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] } }
+    const leaves = { leaves: true, override: { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_SAID'] } }
     expect(await labels(later[1].id, leaves)).toEqual(['left', 'due', 'over the old one on box 1'])
     // It left with a label nobody called printed: the door asked, and somebody answered.
     expect(await labels((await pack(false)).id, { ...leaves, override: { ...leaves.override, codes: [...leaves.override.codes, 'BOX_LABEL_NOT_OUT'] } })).toEqual(['left', 'there'])
@@ -297,7 +297,7 @@ describe('three boxes, three labels', () => {
   })
 
   it('a box that was opened again after its label was made is packed by the office and stays, until the new label is on it', { timeout: SLOW }, async () => {
-    const override = { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] }
+    const override = { reason: 'Looked at.', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_SAID'] }
     const press = async (again: boolean) => {
       const order = await w.order(1)
       const box = await w.shipment(order, 1)

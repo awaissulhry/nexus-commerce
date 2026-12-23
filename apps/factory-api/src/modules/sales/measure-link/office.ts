@@ -370,7 +370,7 @@ export async function setPhotosDeleteAfter(request: FastifyRequest, profileId: s
   const profile = await request.withClient((client) => client.measurementProfile.findUnique({ where: { id: profileId }, select: PROFILE_COLUMNS }))
   if (!profile) throw notFound()
   mayRead(request, SALES_MEASUREMENTS_MANAGE, profile.partyId)
-  if (photosOf(profile).length === 0) throw new InvalidStateError('This revision has no photos to delete.')
+  if (photosOf(profile).length === 0) throw new InvalidStateError('This version has no photos to delete.')
   const day = new Date(body.deleteAfter)
   if (day.getTime() < profile.createdAt.getTime()) throw new ValidationError('A day after the measurements were sent.', [{ path: 'body/deleteAfter', message: 'A day after the measurements were sent.' }])
   const { result } = await commandOn(request.server, caller, { name: 'measureLink.photosDeleteAfter', idempotencyKey: idempotencyKeyFrom(request), input: { profileId, ...body } }, async (tools) => {

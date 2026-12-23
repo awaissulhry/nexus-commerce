@@ -269,13 +269,14 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   const asked = facts.quantity
   // owr-ov-d (BLOCKS D9): garments asked are judged against the rooms whatever the inspection's state (the INSPECTION check says that).
   const room = asked === null ? releasable(facts) : inspection ? Math.min(cellRoom, lotRoom) : 0
+  const over = asked === null ? null : overOf(asked, cellRoom, lotRoom, inspection)
   if (asked === null) {
     checks.push(room > 0 ? ok('QUANTITY', `${room} garment(s) of ${facts.cell.label} can be released from this inspection.`) : open('QUANTITY', quantityWords(facts.cell, cellRoom, lotRoom, inspection), quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else if (!Number.isInteger(asked) || asked < 1) {
     checks.push(open('QUANTITY', 'A release is of at least one garment.', 'Say how many garments to release.'))
-  } else if (inspection && asked <= lotRoom && asked > cellRoom) {
+  } else if (over) {
     // owr-ov-d (BLOCKS D11): overproduction above the cell's planned pieces, within the lot the inspection judged.
-    checks.push(open('QUANTITY', `${facts.cell.label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals). ${asked} asked: ${asked - cellRoom} above the planned pieces (overproduction).`, 'Release fewer garments, or release the overs with a reason.', RELEASE_OVER_CELL))
+    checks.push(open('QUANTITY', `${facts.cell.label} has ${over.left} garment(s) left to release (its pieces less what is released, less reversals). ${asked} asked: ${over.above} above the planned pieces (overproduction).`, 'Release fewer garments, or release the overs with a reason.', RELEASE_OVER_CELL))
   } else if (asked > room) {
     checks.push(open('QUANTITY', `${quantityWords(facts.cell, cellRoom, lotRoom, inspection)} ${asked} asked.`, quantityFix(facts.cell, cellRoom, lotRoom, inspection)))
   } else {
@@ -315,7 +316,7 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
   checks.push(
     facts.documents.length === 0
       ? ok('DOCUMENTS', 'The Declaration of Conformity and the user information are on file (or not needed).')
-      : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), "Put the signed DoC and leaflet of the style's revision on file (Compliance)."),
+      : open('DOCUMENTS', facts.documents.map((document) => document.message).join(' '), "Put the signed DoC and leaflet of the style's version on file (Compliance)."),
   )
   checks.push(
     facts.lotsOnHold.length === 0
@@ -358,23 +359,32 @@ export type QuantityWhy =
   | { readonly kind: 'NOTHING' }
   | { readonly kind: 'LOOKED'; readonly garments: number; readonly left: number }
   | { readonly kind: 'LOT'; readonly lot: number; readonly left: number }
+  /** Looked at and good, but more than was planned (overproduction): a reason passes it. */
+  | { readonly kind: 'OVER'; readonly left: number; readonly above: number }
 
-function whyOf(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): QuantityWhy {
+function whyOf(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): Exclude<QuantityWhy, { kind: 'OVER' }> {
   const before = releasedBefore(cell, lotRoom, inspection)
-  if (before) return { kind: 'BEFORE', ...before, left: lotRoom }
+  if (before) return { kind: 'BEFORE', ...before, left: Math.min(cellRoom, lotRoom) }
   if (cellRoom <= lotRoom) return { kind: 'CELL', left: cellRoom }
   const looked = inspection?.looked
   if (looked?.nothing) return { kind: 'NOTHING' }
   if (inspection && looked && looked.garments - looked.released < inspection.lotSize - inspection.releasedFrom) return { kind: 'LOOKED', garments: looked.garments, left: lotRoom }
   return { kind: 'LOT', lot: inspection?.lotSize ?? 0, left: lotRoom }
 }
-export const quantityWhy = (facts: Pick<ReleaseFacts, 'cell' | 'inspection'>): QuantityWhy =>
-  whyOf(facts.cell, Math.max(0, facts.cell.pieces - facts.cell.netReleased), facts.inspection ? lotRoomOf(facts.inspection, facts.cell) : 0, facts.inspection)
+/** Garments asked above the planned pieces of the size, within the lot the inspection judged; null: they are not. */
+const overOf = (asked: number, cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): Extract<QuantityWhy, { kind: 'OVER' }> | null =>
+  inspection && asked <= lotRoom && asked > cellRoom ? { kind: 'OVER', left: cellRoom, above: asked - cellRoom } : null
+
+export function quantityWhy(facts: Pick<ReleaseFacts, 'cell' | 'inspection' | 'quantity'>): QuantityWhy {
+  const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
+  const lotRoom = facts.inspection ? lotRoomOf(facts.inspection, facts.cell) : 0
+  return (facts.quantity === null ? null : overOf(facts.quantity, cellRoom, lotRoom, facts.inspection)) ?? whyOf(facts.cell, cellRoom, lotRoom, facts.inspection)
+}
 
 function quantityWords(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, inspection: ReleaseFacts['inspection']): string {
   const { label } = cell
   const why = whyOf(cell, cellRoom, lotRoom, inspection)
-  if (why.kind === 'BEFORE') return `${why.garments} garment(s) of ${label} were looked at, and ${why.released} are released already${why.release ? ` (${why.release})` : ''}: ${lotRoom} more can go. A garment is released once.`
+  if (why.kind === 'BEFORE') return `${why.garments} garment(s) of ${label} were looked at, and ${why.released} are released already${why.release ? ` (${why.release})` : ''}: ${why.left} more can go. A garment is released once.`
   if (why.kind === 'CELL') return `${label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals).`
   if (why.kind === 'NOTHING') return 'This inspection names no basket, so nobody can say which garments it looked at: it releases nothing.'
   if (why.kind === 'LOOKED') return `This inspection looked at ${why.garments} garment(s) of ${label}; ${lotRoom} of them are left to release.`

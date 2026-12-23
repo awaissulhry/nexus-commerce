@@ -36,9 +36,9 @@ export function gateViewOf(loaded: LoadedGate, gate: ReleaseGate, style: BomStyl
   const frozen = revision.status !== 'DRAFT'
   const effects = frozen
     ? [
-        `Revision ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'} for ${scopeWords(planned, scopeStyle)}.`,
+        `Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'} for ${scopeWords(planned, scopeStyle)}.`,
         ...(revision.status === 'RELEASED' && !sameScope(planned, asked) && facts.scope.problems.length === 0
-          ? [`A later release of revision ${revision.revision} releases it for ${scopeWords(asked, scopeStyle)}: work orders of the cells it adds can then be released.`]
+          ? [`A later release of version ${revision.revision} releases it for ${scopeWords(asked, scopeStyle)}: work orders of the cells it adds can then be released.`]
           : []),
       ]
     : effectsOf(facts)
@@ -117,7 +117,7 @@ function pathOf(finding: GateFinding): string {
 export function gateRefusal(revision: number, blockers: readonly GateFinding[]): DomainError {
   return new DomainError(
     'invalid_state',
-    `Revision ${revision} is not ready to release: ${blockers.length} problem(s) to fix first.`,
+    `Version ${revision} is not ready to release: ${blockers.length} problem(s) to fix first.`,
     blockers.map((finding) => ({ path: pathOf(finding), message: finding.message })),
   )
 }

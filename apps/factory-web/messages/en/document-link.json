@@ -24,14 +24,14 @@
   "row": {
     "ddt": "Delivery note {number}",
     "styled": "{kind} · {style}",
-    "revision": "{name} · revision {revision}",
+    "revision": "{name} · version {revision}",
     "file": "File shared by the sender"
   },
   "fact": {
     "file": "File",
     "shipment": "Shipment",
     "style": "Product",
-    "styleRevision": "{code} · {name} · revision {revision}",
+    "styleRevision": "{code} · {name} · version {revision}",
     "number": "Number",
     "date": "Date",
     "language": "Language"

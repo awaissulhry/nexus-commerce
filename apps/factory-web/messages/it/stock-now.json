@@ -147,7 +147,8 @@
       "hides": "Scrivi quante pelli sono arrivate di {thing}.",
       "bad": "Di {thing} ne risultano non buoni più di quanti sono arrivati. Cambia uno dei due numeri.",
       "more": "Di {thing} ne è arrivato più di quanto ordinato: di’ perché lo teniamo.",
-      "nothing": "Non è arrivato ancora nulla: scrivi quanti ne sono arrivati di almeno un articolo."
+      "nothing": "Non è arrivato ancora nulla: scrivi quanti ne sono arrivati di almeno un articolo.",
+      "did": "Di’ se {thing} è arrivato: scrivi le pelli, oppure “No, niente”."
     },
     "problem": {
       "lost": "Nessuna risposta. Forse è già a magazzino: guarda l’elenco prima di premere di nuovo.",
@@ -161,12 +162,11 @@
     }
   },
   "leather": {
-    "label": "Come si registrano le pelli",
-    "EACH": "Scrivi ogni pelle",
-    "EACHhint": "area e qualità, una riga ciascuna",
-    "LIST": "Prendi il loro elenco",
+    "EACH": "Sì, pelle per pelle",
+    "EACHhint": "scrivi ognuna: area e qualità",
+    "LIST": "Sì, ho il loro elenco",
     "LISThint": "incollalo, oppure un file",
-    "SUM": "Solo la somma",
+    "SUM": "Sì, solo la somma",
     "SUMhint": "{uom} in tutto, e quante pelli",
     "sumArea": "In tutto, {uom}",
     "sumHides": "Quante pelli",
@@ -183,7 +183,10 @@
     "remove": "Togli la pelle {number} dall’elenco",
     "another": "Un’altra pelle",
     "lot": "Il loro numero di lotto, se c’è",
-    "oneBatch": "Questo ordine chiede un solo bagno di tintura."
+    "oneBatch": "Questo ordine chiede un solo bagno di tintura.",
+    "did": "È arrivata?",
+    "NONE": "No, niente",
+    "NONEhint": "resta sull’ordine"
   },
   "bad": {
     "title": "Non buono: {thing}",
@@ -212,7 +215,6 @@
     "missing": "Mancano {quantity} {uom} {thing}.",
     "holdPlace": "il posto in attesa",
     "stays": "L’ordine resta aperto per ciò che manca.",
-    "leatherOpen": "Per {things} non è ancora scritto nulla.",
     "tell": "Come lo sa il fornitore?",
     "MAIL": "Avvisa {supplier}",
     "OUTSIDE": "Li ho avvisati io",
@@ -428,7 +430,18 @@
     },
     "away": "altri {quantity} fuori",
     "back": "Torna all’elenco",
-    "buyWhy": "Serve all’ordine {order} e manca."
+    "buyWhy": "Serve all’ordine {order} e manca.",
+    "buyerHas": "chi compra ce l’ha in elenco",
+    "askedBy": "{name} l’ha chiesto a chi compra",
+    "behind": {
+      "waits": "{quantity} sono qui e aspettano un controllo",
+      "comesOn": "{quantity} arrivano entro il {day}",
+      "late": "{quantity} sono ordinati e in ritardo",
+      "partLate": "di questi {quantity} sono in ritardo",
+      "written": "{quantity} sono su {order}, che non è ancora partito",
+      "waitsYes": "{quantity} sono su {order}, che aspetta un sì"
+    },
+    "openOrder": "Apri {order}"
   },
   "pane": {
     "from": "comprato da {name}",
@@ -437,7 +450,7 @@
     "here": "È qui",
     "there": "c’è",
     "needed": "serve",
-    "missing": "manca",
+    "missing": "manca per tutti gli ordini",
     "free": "libero",
     "notCounted": "Nessun ordine lo conta: nessuno registra quanto ne prende un capo. Vuoi saperlo prima che finisca? Premi “Ne vuoi sempre …” nel suo menu.",
     "needs": "L’ordine {order} ne ha bisogno il {day}.",

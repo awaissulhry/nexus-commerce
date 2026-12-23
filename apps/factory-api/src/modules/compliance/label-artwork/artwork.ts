@@ -103,7 +103,7 @@ export async function addArtwork(caller: CommandCaller, templateId: string, body
   assertMay(context, ARTWORK_MANAGE, template.companyId)
   const issues = noteProblems(body.note)
   if (issues.length > 0) throw new ValidationError('The artwork is not valid.', issues)
-  if (template.status === 'RETIRED') throw new InvalidStateError(`Label ${label(template)} is retired: it takes no new artwork. Add it to the label's current revision.`)
+  if (template.status === 'RETIRED') throw new InvalidStateError(`Label ${label(template)} is retired: it takes no new artwork. Add it to the label's current version.`)
   const note = body.note?.trim() || null
 
   return guarded(async () => {

@@ -41,7 +41,7 @@ export async function linkDraftInCommand(tools: CommandTools, changeOrder: Draft
   const order = await lockOrder(tools.tx, changeOrder.id)
   if (order.version !== changeOrder.version) throw new StaleVersionError('ChangeOrder', order.id, order.version, changeOrder.version)
   if (order.status !== 'DRAFT' || order.toRevisionId !== null || order.styleId !== draft.styleId) {
-    throw new ChangeRefusedError({ code: 'ORDER_NOT_DRAFT', message: `Change order ${order.number} already proposes a revision, or is no longer a draft: load it again.` })
+    throw new ChangeRefusedError({ code: 'ORDER_NOT_DRAFT', message: `Change order ${order.number} already proposes a version, or is no longer a draft: load it again.` })
   }
   await tools.tx.changeOrder.update({ where: { id: order.id }, data: { toRevisionId: draft.revisionId, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   tools.audit({ action: 'product.changes.startDraft', recordType: 'ChangeOrder', recordId: order.id, companyId: order.companyId, before: { toRevisionId: null }, after: { toRevisionId: draft.revisionId, revision: draft.revision } })

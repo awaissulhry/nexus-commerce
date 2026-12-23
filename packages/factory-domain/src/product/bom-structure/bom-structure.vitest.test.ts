@@ -85,7 +85,7 @@ describe('sub-assemblies (PRD-078, PRD-106)', () => {
     expect(subAssemblyProblems(line, liner())).toEqual([])
     expect(subAssemblyProblems(line, liner({ status: 'DRAFT' }))).toEqual([])
     expect(subAssemblyProblems(line, liner({ styleId: 'S-JKT' }))[0]!.message).toMatch(/never its own sub-assembly/)
-    expect(subAssemblyProblems(line, liner({ status: 'OBSOLETE' }))[0]!.message).toBe('Revision 1 of LNR-01 is obsolete: take its released revision (or its draft).')
+    expect(subAssemblyProblems(line, liner({ status: 'OBSOLETE' }))[0]!.message).toBe('Version 1 of LNR-01 is obsolete: take its released version (or its draft).')
     expect(subAssemblyProblems({ ...line, material: { code: 'LIN-200', kind: 'LINING', sourcing: 'BUY' } }, liner())[0]!.message).toMatch(/takes the COMPONENT we make/)
     expect(subAssemblyProblems({ ...line, uom: 'M' }, liner())[0]!.message).toMatch(/PCS, PAIR or SET/)
     expect(subAssemblyProblems({ ...line, customerSupplied: true }, liner())[0]!.message).toMatch(/sent by the customer/)
@@ -165,7 +165,7 @@ describe('the BOM check (PRD-087)', () => {
       ['ALTERNATE_BLOCKED', 'L30', 'alternates', 'A1'],
       ['SUB_ASSEMBLY_NOT_RELEASED', 'L40', 'subAssembly', null],
     ])
-    expect(check.blockers[2]!.message).toBe('Line 40 (CMP-500): it takes sub-assembly LNR-01 revision 1, which is a draft. Release LNR-01 revision 1 first, or take its released revision (no draft part under a released parent).')
+    expect(check.blockers[2]!.message).toBe('Line 40 (CMP-500): it takes sub-assembly LNR-01 version 1, which is a draft. Release LNR-01 version 1 first, or take its released version (no draft part under a released parent).')
     expect(check.warnings.map((item) => [item.code, item.cell.lineId])).toEqual([
       ['PPE_MATERIAL_NOT_APPROVED', 'L30'],
       ['ALTERNATE_ARCHIVED', 'L30'],

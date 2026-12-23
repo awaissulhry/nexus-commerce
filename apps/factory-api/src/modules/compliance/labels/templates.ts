@@ -275,7 +275,7 @@ export async function createTemplate(caller: CommandCaller, input: CreateInput, 
     const { result } = await labelCommand(caller, { name: 'compliance.labels.create', idempotencyKey, input }, async ({ tx, audit, emit, now }) => {
       await lockCode(tx, context.tenantId, code)
       const taken = await tx.labelTemplate.findFirst({ where: { code }, select: { revision: true }, orderBy: { revision: 'desc' } })
-      if (taken) throw new ConflictError(`Label ${code} exists already (revision ${taken.revision}): open it, or start a new revision of it.`)
+      if (taken) throw new ConflictError(`Label ${code} exists already (version ${taken.revision}): open it, or start a new version of it.`)
       const id = newId()
       const row = await tx.labelTemplate.create({
         data: { id, code, revision: 1, companyId, styleId: style?.id ?? null, status: 'DRAFT', ...columns(content), ...(source ? w2bColumns(source) : {}), createdAt: now, updatedAt: now, createdById: context.actorId },
@@ -287,7 +287,7 @@ export async function createTemplate(caller: CommandCaller, input: CreateInput, 
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`Label ${code} exists already: open it, or start a new revision of it.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`Label ${code} exists already: open it, or start a new version of it.`)
     throw error
   }
 }
@@ -405,7 +405,7 @@ export async function reviseTemplate(caller: CommandCaller, templateId: string, 
       await lockCode(tx, context.tenantId, source.code)
       const revisions = await tx.labelTemplate.findMany({ where: { code: source.code }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
       const draft = revisions.find((entry) => entry.status === 'DRAFT')
-      if (draft) throw new ConflictError(`Label ${source.code} has a draft already: revision ${draft.revision}. Edit it, or retire it first.`)
+      if (draft) throw new ConflictError(`Label ${source.code} has a draft already: version ${draft.revision}. Edit it, or retire it first.`)
       const revision = (revisions[0]?.revision ?? 0) + 1
       const id = newId()
       const row = await tx.labelTemplate.create({
@@ -418,7 +418,7 @@ export async function reviseTemplate(caller: CommandCaller, templateId: string, 
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`Label ${source.code} got a new revision meanwhile: open its newest revision.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`Label ${source.code} got a new version meanwhile: open its newest version.`)
     throw error
   }
 }

@@ -25,7 +25,7 @@ export const DEMO_FIELD_CUSTOMERS = [
 const RECORD_WORDS: Readonly<Record<RecordKey, [string, string, string, string]>> = {
   CUSTOMER: ['Party', 'Cliente', 'Customer', 'sales.customers'],
   SUPPLIER: ['Party', 'Fornitore', 'Supplier', 'purchasing.suppliers'],
-  QUOTE: ['Quote', 'Preventivo', 'Quote', 'sales.quotes'],
+  QUOTE: ['Quote', 'Offerta', 'Quote', 'sales.quotes'],
   ORDER: ['SalesOrder', 'Ordine', 'Order', 'sales.orders'],
   STYLE: ['Style', 'Modello', 'Style', 'products.styles'],
   MATERIAL: ['Item', 'Materiale', 'Material', 'products.materials'],

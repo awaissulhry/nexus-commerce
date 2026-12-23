@@ -184,7 +184,7 @@ describe('a subcontracted routing step (PRD-120)', () => {
     const bom = (await ok('engineer', 'GET', `/product/styles/${jacket}/revisions/${revision1}/bom`)).bom
     await ok('engineer', 'POST', `/product/styles/${jacket}/revisions/${revision1}/release`, { version: bom.revision.version })
     const frozen = await refused('engineer', 'PATCH', `${routingUrl(jacket, revision1)}/steps/${SEW}`, { version: bom.revision.version + 1, subcontract: null }, 409)
-    expect(frozen.message).toBe('Revision 1 is released: its routing is frozen. Copy it into a new draft to change it.')
+    expect(frozen.message).toBe('Version 1 is released: its routing is frozen. Copy it into a new draft to change it.')
     const copy = (await ok('engineer', 'POST', `/product/styles/${jacket}/revisions/${revision1}/copy`, { changeNote: 'Spring changes (made up).' }, 201)).bom
     const routing = await getRouting(jacket, copy.revision.id)
     expect(stepOf(routing, 'SEED-SEW-ASM').subcontract).toEqual({ supplier: { id: workshop, code: 'TERZ-CUCI', name: 'Lab Esempio' }, pricePerPiece: '4.5', transitDays: 8 })
@@ -208,7 +208,7 @@ describe('copying a style (PRD-011)', () => {
       { part: 'BOM', available: true, count: 3, reason: null, ...can },
       { part: 'ROUTING', available: true, count: 4, reason: null, ...can },
       { part: 'MEASUREMENTS', available: true, count: null, reason: null, ...can },
-      { part: 'LABELS', available: false, count: null, reason: 'Revision 1 has no garment label.', reasonCode: 'NO_LABEL', reasonFacts: facts({ revision: 1 }) },
+      { part: 'LABELS', available: false, count: null, reason: 'Version 1 has no garment label.', reasonCode: 'NO_LABEL', reasonFacts: facts({ revision: 1 }) },
       // B-W2b-236 (SY3:01): the pictures are copied now; this style has none.
       { part: 'PICTURES', available: false, count: 0, reason: 'SEED-JKT-01 has no pictures.', reasonCode: 'NO_PICTURES', reasonFacts: facts() },
       { part: 'OPTIONS', available: false, count: null, reason: 'Style options are copied once option groups arrive (W2b).', reasonCode: 'NOT_YET', reasonFacts: facts() },
@@ -255,7 +255,7 @@ describe('copying a style (PRD-011)', () => {
     })
     expect(copy.colourways.map((colourway: Json) => colourway.code)).toEqual(['BLK', 'RED'])
     expect(copy.skus.map((sku: Json) => sku.sku)).toContain('SEED-JKT-02-BLK-52')
-    expect(answer.revision).toMatchObject({ revision: 1, status: 'DRAFT', changeNote: 'Copied from SEED-JKT-01 revision 1.' })
+    expect(answer.revision).toMatchObject({ revision: 1, status: 'DRAFT', changeNote: 'Copied from SEED-JKT-01 version 1.' })
     expect(answer.copied).toEqual({ from: { styleId: jacket, code: 'SEED-JKT-01', revisionId: revision1, revision: 1 }, parts: ['BOM', 'ROUTING', 'MEASUREMENTS'], colourways: 2, bomLines: 3, routingSteps: 4, label: false, skus: 6 })
     expect(answer.notes).toEqual([])
     expect(answer.noteCodes).toEqual([])
@@ -345,11 +345,11 @@ describe('copying a style (PRD-011)', () => {
     expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-01', name: 'Clash' }, 409)).message).toBe('The style code SEED-JKT-01 is taken.')
     expect((await refused('stylesOnly', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['ROUTING'] }, 403)).message).toBe('Copying the routing needs the right to edit the routing over every company.')
     const label = await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['LABELS'] }, 409)
-    expect(label).toMatchObject({ code: 'invalid_state', issues: [{ path: 'body/parts/0', message: 'Revision 1 has no garment label.' }] })
+    expect(label).toMatchObject({ code: 'invalid_state', issues: [{ path: 'body/parts/0', message: 'Version 1 has no garment label.' }] })
     // B-W2b-236: PICTURES is a part now; a style without pictures refuses it at its place, as a BOM without lines.
     expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['PICTURES'] }, 409)).issues).toEqual([{ path: 'body/parts/0', message: 'SEED-JKT-01 has no pictures.' }])
     expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['OPTIONS'] }, 400)).code).toBe('validation_failed')
-    expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', fromRevisionId: newId() }, 404)).message).toBe('Revision not found.')
+    expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', fromRevisionId: newId() }, 404)).message).toBe('Version not found.')
     // A tenant-wide style is copied only by a role over every company; another tenant does not see it.
     expect((await refused('companyA', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X' }, 403)).code).toBe('forbidden')
     expect((await refused('otherTenant', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X' }, 404)).message).toBe('Style not found.')

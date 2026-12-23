@@ -79,7 +79,7 @@ async function subAssemblyIssues(tools: CommandTools, draft: LockedDraft, record
   const material = materials.get(record.itemId)
   const extras = (await readMaterialExtras(tx, [record.itemId])).get(record.itemId)
   const target = (await readTargets(tx, [subAssembly.revisionId], true)).get(subAssembly.revisionId)
-  if (!target || target.styleId !== subAssembly.styleId) return [{ path: `${at}/revisionId`, message: 'No such revision of that style.' }]
+  if (!target || target.styleId !== subAssembly.styleId) return [{ path: `${at}/revisionId`, message: 'No such version of that style.' }]
   if (!fits(target.companyId, draft.style.companyId)) return [{ path: `${at}/styleId`, message: `${target.code} belongs to another company than the style's.` }]
   if (!material || !extras) return [{ path: `${at}/styleId`, message: "The line's material cannot be read." }]
   const issues = subAssemblyProblems(
@@ -139,7 +139,7 @@ export async function changeStructure(caller: CommandCaller, styleId: string, re
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const records = await readStructure(tools.tx, revisionId)
     const unknown = body.lineIds.filter((id) => !records.some((record) => record.id === id))
-    if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this revision.`)
+    if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this version.`)
     const selected = new Set(body.lineIds)
     const parentLineId = body.parentLineId
     const planned = records.map((record) => (selected.has(record.id) && parentLineId !== undefined ? { ...record, parentLineId } : record))

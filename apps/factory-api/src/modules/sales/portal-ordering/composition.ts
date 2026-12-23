@@ -67,7 +67,7 @@ export async function compositionFor(db: FactoryClient, input: CompositionInput)
       language,
       groups: [{ colourways: [], parts: facts.composition.map((part) => ({ part: part.part, fibres: part.fibres.map((share) => ({ fibre: fibreIn(share.fibre, language), percent: share.percent })) })) }],
       animalOrigin: facts.animalOriginPhrase ? (animalOriginText(facts.layout, language)?.text ?? ANIMAL_ORIGIN_PHRASES.en ?? null) : null,
-      words: `As on the garment's label (revision ${found.revision}).`,
+      words: `As on the garment's label (version ${found.revision}).`,
     }
   }
   if (!found.lines) {
@@ -99,7 +99,7 @@ export async function compositionFor(db: FactoryClient, input: CompositionInput)
     language,
     groups: groups.map(({ colourways, parts }) => ({ colourways, parts })),
     animalOrigin: animal ? (ANIMAL_ORIGIN_PHRASES[language] ?? ANIMAL_ORIGIN_PHRASES.en ?? null) : null,
-    words: `From the materials of revision ${found.revision}${incomplete ? '; the fibres of some parts are not known yet' : ''}.`,
+    words: `From the materials of version ${found.revision}${incomplete ? '; the fibres of some parts are not known yet' : ''}.`,
   }
 }
 

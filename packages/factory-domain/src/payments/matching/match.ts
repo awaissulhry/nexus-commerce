@@ -322,7 +322,8 @@ export function suggest(line: LineFacts, facts: MatchFacts): Suggestion[] {
     depositRequestIds: candidate.items.filter((item) => item.kind === 'DEPOSIT_REQUEST').map((item) => item.id),
     paymentId: candidate.paymentId,
     supplierInvoiceId: candidate.supplierInvoiceId,
-    confidence: tied && points === top ? LOWER[confidence] : confidence,
+    // Another amount than the supplier's invoice asks is never sure, whatever the words say: a person looks at the two.
+    confidence: (tied && points === top) || (candidate.supplierInvoiceId !== null && !candidate.reasons.includes('AMOUNT_EQUAL') && confidence === 'HIGH') ? LOWER[confidence] : confidence,
     reasons: candidate.reasons,
     points,
   }))

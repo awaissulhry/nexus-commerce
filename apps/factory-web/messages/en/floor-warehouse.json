@@ -353,7 +353,7 @@
   "goesItself": "No answer yet. Stay on this page: it goes by itself when the network is back. The numbers wait until then.",
   "returns": {
     "title": "What comes back",
-    "scan": "Scan the paper in the box, or type what stands on it: Return #4",
+    "scan": "Scan the paper, or type: Return #4",
     "one": "Return {number}",
     "empty": "Nothing comes back now.",
     "all": "Show all",

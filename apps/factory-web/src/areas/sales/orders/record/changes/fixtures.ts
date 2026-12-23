@@ -195,7 +195,7 @@ const OC_CONFIRMATION: Confirmation = {
 type Blocker = Headline['waiting']['blockers'][number]
 const REVISED_ASKED: Blocker = { kind: 'APPROVAL', on: 'BRAND', words: { en: "Waiting for the customer's yes: Revised order", it: 'In attesa del sì del cliente: Ordine rivisto' }, since: '2026-11-16T10:22:00Z', ref: { type: 'ApprovalRequest', id: ASK_ID }, sub: null, due: '2026-11-16T16:00:00Z' /* 2 d late */ }
 const PORTAL_TASK: Blocker = { kind: 'PARTNER_TASK', on: 'BRAND', words: { en: "An open task on the customer's portal", it: 'Un compito aperto nel portale del cliente' }, since: '2026-11-15T09:00:00Z', ref: { type: 'PartnerTask', id: oc(804) }, sub: null, due: '2026-11-23T16:00:00Z', task: { kind: 'RECONFIRM_ORDER', label: 'Re-confirm the revised order SO-2026-0088' } }
-const REFUSED_REVISION: Blocker = { kind: 'REVISION_REFUSED', on: 'US', words: { en: 'The customer said no to revision 4', it: 'Il cliente ha detto no alla revisione 4' }, since: '2026-11-17T15:10:00Z', ref: { type: 'SalesOrderAmendment', id: oc(4) }, sub: null }
+const REFUSED_REVISION: Blocker = { kind: 'REVISION_REFUSED', on: 'US', words: { en: 'The customer said no to version 4', it: 'Il cliente ha detto no alla versione 4' }, since: '2026-11-17T15:10:00Z', ref: { type: 'SalesOrderAmendment', id: oc(4) }, sub: null }
 /** Still to do under revision 4 (B-OC-006): the work-order change (a planner's), the workshop told with it (B-OC-007), a new date. */
 const ocStill = (planner: boolean): StillRow[] => [
   { kind: 'WORK_ORDER_CHANGE', ref: { type: 'WorkOrderChange', id: WOC_WAITS.id, number: RELEASED.number }, words: { en: `${RELEASED.number}: make 52 2 → 0`, it: `${RELEASED.number}: produci 52 2 → 0` }, since: '2026-11-16T10:21:00Z', waitingOn: 'PLANNER', mayAct: planner, requestId: null, amendmentId: oc(4), revision: 4 },
@@ -261,15 +261,15 @@ const answered: Order = { ...production, reapprovalNeededAt: null }
 
 const F_OC_T1: DesignCase<ChangesCase>[] = [
   // Waiting (10-design §3)
-  { id: 'oc-waiting-sales', label: 'F-OC T.1 · Sales · Waiting: on us (the request, the agreed counter-offer, the problem → Production); on Moto Demo the revised order asked (by 16/11, 2 d late), the counter-offer that lapses 20/11, a portal task; Still to do under Revision 4 — the work-order change waits for a planner (the workshop told with it), a new date (Production ›), scrap, Mark done, the style', model: ocCase('sales', changed) },
+  { id: 'oc-waiting-sales', label: 'F-OC T.1 · Sales · Waiting: on us (the request, the agreed counter-offer, the problem → Production); on Moto Demo the revised order asked (by 16/11, 2 d late), the counter-offer that lapses 20/11, a portal task; Still to do under Version 4 — the work-order change waits for a planner (the workshop told with it), a new date (Production ›), scrap, Mark done, the style', model: ocCase('sales', changed) },
   { id: 'oc-waiting-planner', label: 'F-OC T.1 · Planner · Waiting: Decide… on the work-order change (their turn), the others in words', model: ocCase('planner', changed) },
-  { id: 'oc-waiting-refused', label: 'F-OC T.1 · Sales · L11: Moto Demo said no to revision 4 — Waiting on us "Open ›"; What changed: Customer said no, their words, Restore as before…', model: ocCase('sales', changed, { decision: 'REFUSED' }) },
+  { id: 'oc-waiting-refused', label: 'F-OC T.1 · Sales · L11: Moto Demo said no to version 4 — Waiting on us "Open ›"; What changed: Customer said no, their words, Restore as before…', model: ocCase('sales', changed, { decision: 'REFUSED' }) },
   // What changed (10-design §5)
-  { id: 'oc-history-owner', label: 'F-OC T.1 · Owner · What changed: revision 4 waits for their yes; the request done as revision 3 with its work-order change (told); revision 2 priced (fee + extra deposit, our yes, their yes by link); the PO; applied on a draft (the floor not told), declined, stale, a new draft made; lines closed / reopened; a pause on "a work order" and its lift; a style change released; 3 confirmations, 2 sends', model: ocCase('owner', changed) },
+  { id: 'oc-history-owner', label: 'F-OC T.1 · Owner · What changed: version 4 waits for their yes; the request done as version 3 with its work-order change (told); version 2 priced (fee + extra deposit, our yes, their yes by link); the PO; applied on a draft (the floor not told), declined, stale, a new draft made; lines closed / reopened; a pause on "a work order" and its lift; a style change released; 3 confirmations, 2 sends', model: ocCase('owner', changed) },
   { id: 'oc-history-sales', label: 'F-OC T.1 · Sales · the same without money: "Priced change", no fee, no amount', model: ocCase('sales', changed) },
   { id: 'oc-history-manager', label: 'F-OC T.1 · Production manager · What changed and Waiting without money; who decides in words', model: ocCase('manager', changed) },
   // The revision's yes (B-OC-011, B-OC-013, L5)
-  { id: 'oc-yes-not-asked', label: 'F-OC T.1 · Sales · revision 4 never asked: Ask Moto Demo… on its row and in the Customer’s agreement', model: ocCase('sales', changed, { decision: 'NOT_ASKED' }) },
+  { id: 'oc-yes-not-asked', label: 'F-OC T.1 · Sales · version 4 never asked: Ask Moto Demo… on its row and in the Customer’s agreement', model: ocCase('sales', changed, { decision: 'NOT_ASKED' }) },
   { id: 'oc-yes-accepted', label: 'F-OC T.1 · Owner · Customer said yes in the portal (their words, who, when); the order waits for nobody', model: ocCase('owner', answered, { decision: 'ACCEPTED' }) },
   { id: 'oc-yes-expired', label: 'F-OC T.1 · Sales · No answer in time: Restore as before… offered (B-OC-013) and Ask Moto Demo… again', model: ocCase('sales', changed, { decision: 'EXPIRED' }) },
   // The customer's agreement (10-design §6)
@@ -280,7 +280,7 @@ const F_OC_T1: DesignCase<ChangesCase>[] = [
   { id: 'oc-freeze-cancelled', label: 'F-OC T.1 · Sales · A cancelled order: nothing changes or is sent; What changed: Cancelled (told)', model: ocCase('sales', order('CANCELLED', { actions: [] }), { decision: 'ACCEPTED', read: QUIET_READ, told: [CANCELLED_TOLD, ...OC_TOLD] }) },
   { id: 'oc-freeze-partly-shipped', label: 'F-OC T.1 · Sales · Partly shipped: goods have left — no door to the lines', model: ocCase('sales', order('PARTLY_SHIPPED'), { decision: 'ACCEPTED' }) },
   { id: 'oc-freeze-first-yes', label: 'F-OC T.1 · Sales · Waiting for its first yes: nothing to change yet', model: ocCase('sales', order('CONFIRMED', { status: 'PENDING_APPROVAL' }), { decision: 'ACCEPTED' }) },
-  { id: 'oc-freeze-old-approval', label: 'F-OC T.1 · Sales · Our approval of revision 4 waits: Change the lines › held, "See it ↑"', model: ocCase('sales', changed, { changes: changesOf(rev4('NOT_ASKED', { yes: { state: 'WAITING', taskId: oc(930), reason: null } }), true, { waitingForYes: { taskId: oc(930), since: '2026-11-16T10:21:00Z' } }) }) },
+  { id: 'oc-freeze-old-approval', label: 'F-OC T.1 · Sales · Our approval of version 4 waits: Change the lines › held, "See it ↑"', model: ocCase('sales', changed, { changes: changesOf(rev4('NOT_ASKED', { yes: { state: 'WAITING', taskId: oc(930), reason: null } }), true, { waitingForYes: { taskId: oc(930), since: '2026-11-16T10:21:00Z' } }) }) },
   { id: 'oc-freeze-all-open', label: 'F-OC T.1 · Sales · On the floor, every part still open: each part "Can change" (the address checked when the customer asks)', model: ocCase('sales', answered, { decision: 'ACCEPTED', freeze: FREEZE_OPEN }) },
   // Read-only (every section, no door)
   { id: 'oc-read-only', label: 'F-OC T.1 · Read-only · the whole tab with no act: no Decide…, Answer…, Ask…, Restore…, Change the lines › or Send', model: ocCase('readOnly', changed) },
@@ -293,11 +293,11 @@ export const designScreen = defineDesignScreen<ChangesCase>({
   view: ChangesDesign,
   cases: [
     // B-CP-011 (the money wall, Owner O1): the ONE "Seen as Sales" case here — no net without the price grain; the Owner's shows it.
-    { id: 'list', label: 'Seen as Sales · Two amendments: one changed the lines (its net only for people who see prices), one the customer PO', model: view('sales'), note: '“Before → after” opens the frozen snapshot of that revision.' }, // B-CP-011
+    { id: 'list', label: 'Seen as Sales · Two amendments: one changed the lines (its net only for people who see prices), one the customer PO', model: view('sales'), note: '“Before → after” opens the frozen snapshot of that version.' }, // B-CP-011
     { id: 'owner', label: 'Owner · The same amendments', model: view('owner') },
     { id: 'manager', label: 'Production manager · No money: lines and pieces only', model: view('manager') },
-    { id: 'compare', label: 'Owner · Before → after of revision 1 (VersionCompare): sizes, unit price and net per line', model: view('owner', { dialog: { kind: 'compare', amendmentId: AMENDMENTS.amendments[0]!.id } }) }, // B-CP-011
-    { id: 'compare-header', label: 'Sales · Before → after of revision 2: only the customer PO changed', model: view('sales', { dialog: { kind: 'compare', amendmentId: AMENDMENTS.amendments[1]!.id } }) },
+    { id: 'compare', label: 'Owner · Before → after of version 1 (VersionCompare): sizes, unit price and net per line', model: view('owner', { dialog: { kind: 'compare', amendmentId: AMENDMENTS.amendments[0]!.id } }) }, // B-CP-011
+    { id: 'compare-header', label: 'Sales · Before → after of version 2: only the customer PO changed', model: view('sales', { dialog: { kind: 'compare', amendmentId: AMENDMENTS.amendments[1]!.id } }) },
     { id: 'compare-manager', label: 'Production manager · Before → after without prices (sizes only)', model: view('manager', { dialog: { kind: 'compare', amendmentId: AMENDMENTS.amendments[0]!.id } }) },
     // F-OC-303: the window opens while its snapshots are read (never an empty window), and says it when they cannot be read.
     { id: 'compare-reading', label: 'Owner · Before → after while the change is read', model: view('owner', { amendments: { value: null, problem: null }, dialog: { kind: 'compare', amendmentId: AMENDMENTS.amendments[0]!.id } }) },

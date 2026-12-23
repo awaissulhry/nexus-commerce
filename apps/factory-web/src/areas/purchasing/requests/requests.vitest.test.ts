@@ -242,7 +242,7 @@ describe('the calls, as the API takes them', () => {
             ? { orders: [], lines: [] }
             : url.includes('/set-aside')
               ? { runId: 'r', decision: 'IGNORED', lines: [] }
-              : { asOf: '2026-10-30T08:00:00.000Z', requests: OPEN_ROWS, matching: 7, nextCursor: null }
+              : { asOf: '2026-10-30T08:00:00.000Z', requests: OPEN_ROWS, matching: 7, nextCursor: null, counted: [] }
         return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
       },
     })

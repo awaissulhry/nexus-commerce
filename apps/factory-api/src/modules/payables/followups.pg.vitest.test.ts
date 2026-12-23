@@ -61,6 +61,8 @@ const SESSIONS: Record<string, SessionContext> = {
   approver: office(['payables.view', 'payables.approve', 'money.cost'], APPROVER),
   /** The one person the LISTED rule names. */
   listed: office(['payables.view', 'payables.approve', 'money.cost'], LISTED),
+  /** Adds a supplier too. */
+  adder: office(['payables.view', 'payables.manage', 'money.cost', 'parties.view', 'parties.manage']),
   /** Reads without the settings permission. */
   viewer: office(['payables.view']),
   /** gh-c WS-PY-1: the finance rights and files.read, limited to one party (the seeds' supplier P2). */
@@ -260,6 +262,48 @@ describe('the SDI inbox (Z8:06)', () => {
     expect(pickup.recorded.map((row: Json) => row.number)).toEqual(['UNK-2026-1'])
     const { items } = await ok('finance', 'GET', `/payables/sdi/inbox?companyId=${A.company}`)
     expect(items.find((row: Json) => row.id === itemId)).toMatchObject({ status: 'RECORDED', recorded: { supplierInvoiceId: pickup.recorded[0].invoiceId, supplierInvoiceFileId: null } })
+  })
+})
+
+describe('the first invoice of a supplier nobody typed in yet', () => {
+  const list = (session: string) => ok(session, 'GET', `/payables/new-suppliers?companyId=${A.company}`)
+  const add = (session: string, row: Json, status = 200) => (status === 200 ? ok(session, 'POST', `/payables/new-suppliers/${row.itemId}/add`, { version: row.version }) : refused(session, 'POST', `/payables/new-suppliers/${row.itemId}/add`, { version: row.version }, status))
+
+  it('is said with who sends it, its number and its amount; who may not add a supplier reads whom to ask', async () => {
+    deliver({ number: 'NEW-2026-1', supplierVat: '00000006064', lines: [{ description: 'Aghi', quantity: '2', unitPrice: '25.00' }] })
+    await ok('finance', 'POST', '/payables/sdi/pickup', { companyId: A.company })
+    const seen = await list('adder')
+    expect(seen).toMatchObject({ may: true, who: [], rows: [{ sender: { name: 'Conceria Fittizia S.r.l.', taxNumber: 'IT00000006064' }, known: null, invoices: [{ number: 'NEW-2026-1', kind: 'INVOICE', amount: 6100, currency: 'EUR' }] }] })
+    expect(await list('finance')).toMatchObject({ may: false, rows: [{ itemId: seen.rows[0].itemId }] })
+    // Without the cost grain no amount travels; a person of one supplier reads nothing of the others.
+    expect(JSON.stringify(await list('viewer'))).not.toMatch(/6100|"amount"/)
+    expect(await list('limited')).toEqual({ rows: [], may: false, who: [] })
+    expect((await add('finance', seen.rows[0], 403)).code).toBe('forbidden')
+  })
+
+  it('one press: they are a supplier with what the file says of them, and the invoice is in, by nobody of the office', async () => {
+    const [row] = (await list('adder')).rows
+    const added = await add('adder', row)
+    expect(added).toMatchObject({ supplier: { name: 'Conceria Fittizia S.r.l.', created: true }, invoices: [{ number: 'NEW-2026-1' }], waits: null })
+    const [party] = await admin(`SELECT p.roles::text AS roles, p.status::text AS status, t."vatNumber" AS vat, a.city FROM "Party" p JOIN "PartyTaxIdentity" t ON t."partyId" = p.id LEFT JOIN "PartyAddress" a ON a."partyId" = p.id WHERE p.id = $1`, [added.supplier.id])
+    expect(party).toMatchObject({ roles: '{SUPPLIER}', status: 'ACTIVE', vat: 'IT00000006064', city: expect.any(String) })
+    const { rows } = await ok('adder', 'GET', `/payables/to-pay?companyId=${A.company}`)
+    expect(rows.find((entry: Json) => entry.id === added.invoices[0].id)).toMatchObject({ supplier: { id: added.supplier.id }, mine: false })
+    expect((await list('adder')).rows).toEqual([])
+    // Pressed by two people at the same moment: the second one hears that it is done.
+    expect((await add('adder', row, 409)).message).toContain('does not wait')
+  })
+
+  it('who is a customer already becomes a supplier too, never a second record', async () => {
+    const party = newId()
+    await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, status, country, currency) VALUES ($1, $2, NULL, 'IT-CUST', 'ORGANISATION', 'Pelletteria Fittizia S.r.l.', '{CUSTOMER}', 'ACTIVE', 'IT', 'EUR')`, [party, A.tenant])
+    await admin(`INSERT INTO "PartyTaxIdentity" (id, "tenantId", "partyId", country, "taxMode", "vatNumber", "validFrom") VALUES ($1, $2, $3, 'IT', 'IT_B2B', $4, '2020-01-01')`, [newId(), A.tenant, party, 'IT00000007070'])
+    deliver({ number: 'NEW-2026-2', supplierVat: '00000007070', lines: [{ description: 'Colla', quantity: '1', unitPrice: '12.00' }] })
+    await ok('finance', 'POST', '/payables/sdi/pickup', { companyId: A.company })
+    const [row] = (await list('adder')).rows
+    expect(row.known).toEqual({ id: party, name: 'Pelletteria Fittizia S.r.l.' })
+    expect(await add('adder', row)).toMatchObject({ supplier: { id: party, created: false }, invoices: [{ number: 'NEW-2026-2' }] })
+    expect((await admin(`SELECT roles::text AS roles, "supplierStatus"::text AS supplier FROM "Party" WHERE id = $1`, [party]))[0]).toEqual({ roles: '{CUSTOMER,SUPPLIER}', supplier: 'APPROVED' })
   })
 })
 

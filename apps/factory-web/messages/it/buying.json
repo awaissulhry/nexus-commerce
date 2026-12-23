@@ -237,8 +237,8 @@
     "warning": {
       "NO_SITE_one": "{count} riga d’ordine non ha uno stabilimento di produzione e l’azienda ne ha più d’uno.",
       "NO_SITE_other": "{count} righe d’ordine non hanno uno stabilimento di produzione e l’azienda ne ha più d’uno.",
-      "NO_RELEASED_BOM_one": "{count} riga d’ordine è di un modello senza revisione rilasciata: rilascia la sua distinta.",
-      "NO_RELEASED_BOM_other": "{count} righe d’ordine sono di modelli senza revisione rilasciata: rilascia le loro distinte.",
+      "NO_RELEASED_BOM_one": "{count} riga d’ordine è di un modello senza versione rilasciata: rilascia la sua distinta.",
+      "NO_RELEASED_BOM_other": "{count} righe d’ordine sono di modelli senza versione rilasciata: rilascia le loro distinte.",
       "NO_SIZE_one": "{count} riga d’ordine non ha una taglia.",
       "NO_SIZE_other": "{count} righe d’ordine non hanno una taglia.",
       "NO_DATE_one": "{count} riga d’ordine non ha una data di consegna: pianificata come se servisse ora.",
@@ -378,7 +378,8 @@
       "supplierBlocked": "Il fornitore è bloccato o archiviato: scegline un altro approvato.",
       "planChanged": "Un piano più recente ha sostituito questo: la pagina mostra ora l’ultimo piano.",
       "lineChanged": "La riga è cambiata nel frattempo (decisa da un’altra persona): è stata riletta.",
-      "needsSupplier": "Scegli un fornitore per ogni riga che non lo ha."
+      "needsSupplier": "Scegli un fornitore per ogni riga che non lo ha.",
+      "nothingToBuy": "Nulla da comprare: è qui, è in arrivo, oppure è già su un ordine."
     },
     "draft": {
       "title": "Bozze d’ordine d’acquisto",
@@ -608,7 +609,7 @@
         "title": "Nessun ordine corrisponde a questi filtri",
         "body": "Togli la ricerca o scegli un’altra vista."
       },
-      "revision": "revisione {revision}",
+      "revision": "versione {revision}",
       "confirmedFor": "confermato per il {date}",
       "noConfirmedDate": "nessuna data confermata",
       "rowMenu": "Azioni per {number}"
@@ -691,7 +692,7 @@
       "forbidden": "Il tuo ruolo non può vedere questo ordine.",
       "backToList": "Torna all’elenco",
       "tabsLabel": "Parti dell’ordine",
-      "revision": "revisione {revision}",
+      "revision": "versione {revision}",
       "sampleOrder": "Ordine di campionatura",
       "sampleFor": "Per lo sviluppo di {style}: non conta nella spesa di produzione",
       "sampleForRound": "Per {style}, giro di campionatura {round}: non conta nella spesa di produzione",
@@ -1054,8 +1055,8 @@
     },
     "override": {
       "send": "Invia l'ordine",
-      "change": "Avvia la revisione successiva",
-      "CHANGE_AFTER_GOODS": "Contro questo ordine è già arrivata merce: la revisione successiva cambia solo la parte aperta; le righe ricevute restano come sono.",
+      "change": "Avvia la versione successiva",
+      "CHANGE_AFTER_GOODS": "Contro questo ordine è già arrivata merce: la versione successiva cambia solo la parte aperta; le righe ricevute restano come sono.",
       "LINE_NOT_PRICED": "Una riga non ha prezzo: l'ordine parte così e il prezzo segue (la fattura del fornitore si abbina dopo).",
       "REQUESTED_DATE_PAST": "La data di consegna richiesta è nel passato: l'ordine parte così com'è.",
       "NEED_DATE_PAST": "La data di fabbisogno di una riga è nel passato: l'ordine parte così com'è.",

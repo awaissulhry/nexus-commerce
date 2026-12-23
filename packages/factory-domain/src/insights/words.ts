@@ -31,12 +31,12 @@ export interface RowWords {
 
 /** The English words of the codes a phrase may list (the web's catalogue has `today.w.code.<param>.<code>`). */
 export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
-  checks: { REVISION: 'revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate', WORK_CENTRES: 'work centres', BOM: 'bill of materials', CELLS: 'cells', MATERIAL: 'material', BATCH_NUMBER: 'batch number series' },
+  checks: { REVISION: 'version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate', WORK_CENTRES: 'work centres', BOM: 'bill of materials', CELLS: 'cells', MATERIAL: 'material', BATCH_NUMBER: 'batch number series' },
   reasons: { MARGIN_FLOOR: 'margin under the floor', DISCOUNT_LIMIT: 'discount over the limit', AMOUNT_LIMIT: 'amount over the limit', SPECIAL_ITEM: 'a special item' },
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
   privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
-  complianceChecks: { REVISION: 'no released revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
+  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
     DMARC_FAIL: 'we could not prove who sent it',
@@ -107,6 +107,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_SDI.ERROR.blocks': 'The customer has no valid invoice yet.',
   'INVOICE_SDI.NOT_DELIVERABLE': 'SDI could not deliver invoice {number} to {customer}, and no courtesy copy went out.',
   'INVOICE_SDI.NOT_DELIVERABLE.blocks': 'The customer finds it only in their tax area until they get a copy.',
+  'INVOICE_SDI.NOT_SENT': 'Nobody sent invoice {number} for {customer} to the tax office. Send it by {deadlineDate}.',
+  'INVOICE_SDI.NOT_SENT_LATE': 'Nobody sent invoice {number} for {customer} to the tax office. It was due on {deadlineDate}: send it now.',
+  'INVOICE_SDI.NOT_SENT.blocks': 'The customer has no valid invoice yet.',
   'INVOICE_SDI.FILES_PENDING': 'Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.',
   'INVOICE_SDI.FILES_PENDING.blocks': 'It cannot go to SDI without its XML.',
 
@@ -295,7 +298,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.box.pieces': 'Pieces in the box: {pieces}.',
   'PAPER_MISSING.box.more': 'Pieces in the box: {pieces}. More packed boxes that wait for it: {more}.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
-  'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
+  'CHANGE_ORDER.blocks': 'Its new version is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
   'SMV_CHANGE.blocks': 'Routings, piece rates and costs keep the current minutes until a second person approves it.',
   'PLAN_VERSION.SUBMITTED': 'Inspection plan {code} version {number} waits for your approval.',
@@ -333,7 +336,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.STYLE_COMPLIANCE.compliance_declarations_manage': "You file the styles' Declarations of Conformity and leaflets.",
   'why.STYLE_COMPLIANCE.compliance_certificates_manage': 'You keep the type-examination certificates.',
   'why.STYLE_COMPLIANCE.compliance_labels_manage': 'You keep the garment label templates.',
-  'why.STYLE_COMPLIANCE.product_bom_release': 'You release style revisions.',
+  'why.STYLE_COMPLIANCE.product_bom_release': 'You release the versions of a product.',
   'why.MAIL_TO_SORT.email_triage': "You sort this company's received mail.",
   'why.NCR_DECISION.quality_ncr_approve': "You approve NCR decisions at this site, and someone else decided it.",
   'why.PORTAL_ORDER_REQUEST.orders_manage': "You take this customer's orders.",
@@ -360,6 +363,14 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
+  'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
+  'SUPPLIER_INVOICE_YES.blocks': 'Nobody pays it before that.',
+  'why.SUPPLIER_INVOICE_YES.payables_approve': 'You may say yes to what we pay.',
+  'CUSTOMER_LATE.ONE': '{customer} is {days} days late with invoice {number}.',
+  'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
+  'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
+  'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
@@ -431,16 +442,18 @@ export function lotHoldWords(facts: { readonly code: string; readonly item: stri
     : { sentence: phrase(facts.crViFail ? 'LOT_HOLD.BLOCKED_CR_VI' : 'LOT_HOLD.BLOCKED', base), blocks: phrase('LOT_HOLD.BLOCKED.blocks') }
 }
 
-export type SdiAttentionState = 'REJECTED' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
+export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
 
-export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null }): RowWords {
+export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
   const base = { number: facts.number, customer: facts.customer }
   const sentence =
     facts.state === 'REJECTED'
       ? facts.deadline
         ? phrase('INVOICE_SDI.REJECTED', { ...base, deadlineDate: facts.deadline })
         : phrase('INVOICE_SDI.REJECTED_NO_DATE', base)
-      : phrase(`INVOICE_SDI.${facts.state}`, base)
+      : facts.state === 'NOT_SENT'
+        ? phrase(facts.late ? 'INVOICE_SDI.NOT_SENT_LATE' : 'INVOICE_SDI.NOT_SENT', { ...base, deadlineDate: facts.deadline ?? '' })
+        : phrase(`INVOICE_SDI.${facts.state}`, base)
   return { sentence, blocks: phrase(`INVOICE_SDI.${facts.state}.blocks`) }
 }
 
@@ -541,7 +554,7 @@ export function poConfirmationWords(facts: { readonly number: string; readonly s
 }
 
 export function quoteAnswerWords(facts: { readonly number: string; readonly revision: number; readonly customer: string }): string {
-  return `Quote ${facts.number} (revision ${facts.revision}) you sent to ${facts.customer} is not answered yet.`
+  return `Quote ${facts.number} (version ${facts.revision}) you sent to ${facts.customer} is not answered yet.`
 }
 
 /** B-W2b-189: a supplier's change of its profile waiting for the buyer, in words: "one address, the website" (B-W2b-F15: the website says itself). */
@@ -623,6 +636,18 @@ export function customerRequestWords(facts: {
 export function deliveryAddressWords(facts: { readonly customer: string; readonly address: string }): RowWords {
   return { sentence: phrase('DELIVERY_ADDRESS.WAITING', { customer: facts.customer, address: facts.address }), blocks: phrase('DELIVERY_ADDRESS.blocks') }
 }
+
+/** A customer late with one invoice or several, by the oldest: no amount in it. */
+export const customerLateWords = (facts: { readonly customer: string; readonly number: string; readonly days: number; readonly count: number }): RowWords => ({
+  sentence: facts.count === 1 ? phrase('CUSTOMER_LATE.ONE', { customer: facts.customer, number: facts.number, days: facts.days }) : phrase('CUSTOMER_LATE.MANY', { customer: facts.customer, count: facts.count, days: facts.days }),
+  blocks: phrase('CUSTOMER_LATE.blocks'),
+})
+
+/** A supplier's invoice that waits for the reader's yes; `first`: who said the first of two yeses. */
+export const supplierInvoiceYesWords = (facts: { readonly number: string; readonly supplier: string; readonly first: string | null }): RowWords => ({
+  sentence: facts.first ? phrase('SUPPLIER_INVOICE_YES.SECOND', { number: facts.number, supplier: facts.supplier, first: facts.first }) : phrase('SUPPLIER_INVOICE_YES.WAITING', { number: facts.number, supplier: facts.supplier }),
+  blocks: phrase('SUPPLIER_INVOICE_YES.blocks'),
+})
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
 export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {

@@ -30,6 +30,8 @@ export const manifest = defineManifest({
   'POST /payables/invoices/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/withdraw-approval': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
+  // The bank's line it is accepted with asks payments.bank.match too, inside the command.
+  'POST /payables/invoices/:invoiceId/pay-from-bank': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
   // To pay (./to-pay): what waits, for whom and why; several paid with one press, and a wrong "paid" taken back.
   'GET /payables/to-pay': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/pay': { audiences: ['office'], permission: 'payables.pay', scope: 'record' },
@@ -39,6 +41,8 @@ export const manifest = defineManifest({
   // B-W2b-21 (Z8:03, Z8:06): the payables settings (settings.ts) and the SDI inbox of deliveries the pickup could not record (inbox.ts).
   'GET /payables/settings': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'PUT /payables/settings': { audiences: ['office'], permission: 'payables.settings', scope: 'record' },
+  'GET /payables/new-suppliers': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'POST /payables/new-suppliers/:itemId/add': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'GET /payables/sdi/inbox': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/sdi/inbox/:itemId/dismiss': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'POST /payables/sdi/inbox/:itemId/reopen': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },

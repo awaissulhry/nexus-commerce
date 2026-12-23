@@ -13,6 +13,7 @@ import { livePlanOf, purchaseFactsOf, type LivePlan } from './service'
  *
  *   missingFor(db, site, { orderIds, workOrderIds }, live?)   one answer for each id asked, its materials the missing ones first
  *   stockNeedsOf(live)                                        the same plan by material: for orders, missing, free (the rows of Stock)
+ *   ./cover coversOf(live, lying)                             what stands behind a missing thing, and what is still to buy
  *
  * Computed now from the site's live plan (./service livePlanOf: a reservation, a delivery or a purchase order of a minute ago counts), read
  * only. Pass your own client, and the live plan when you hold one: it is one netting of the site, however many orders are asked. No permission

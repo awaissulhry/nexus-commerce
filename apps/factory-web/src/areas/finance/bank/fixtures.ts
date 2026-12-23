@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
-import { ACCOUNTS, bankModel, CUSTOMERS, F1_ANSWER, F2_ANSWER, FIGURES, inShell, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, OPEN_ITEMS, PARTIES, PLAN, STATEMENT, TO_MATCH, uid, withoutPrice, type Role } from './demo/fixtures'
+import { ACCOUNTS, bankModel, CUSTOMERS, F1_ANSWER, F2_ANSWER, FIGURES, inShell, L_ASIDE, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, OPEN_ITEMS, PARTIES, PLAN, STATEMENT, TO_MATCH, uid, withoutPrice, type Role } from './demo/fixtures'
 import { draftOf, EMPTY_ADDRESS, emptyFigures, mappingOf } from './model'
 import { MATCH_IDLE } from './view/MatchPanel'
 import { BankView, type BankModel } from './view/BankView'
@@ -35,7 +35,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'write-off', label: 'Write off the difference ticked (Bank charges)', model: open(L_SURE, { match: { ...MATCH_IDLE, writeOff: { on: true, reason: 'BANK_CHARGES', note: '' } } }) },
     { id: 'two-suggestions', label: 'A line with two suggestions: Medium and Low (the same amount), the Low one chosen', model: open(L_TWO, { match: { ...MATCH_IDLE, picked: L_TWO.suggestions[1]!.id } }) },
     { id: 'money-out', label: 'Money out: its supplier invoice by number; Choose another held (money out)', model: open(L_OUT) },
-    { id: 'no-suggestion', label: 'Bank charges: no suggestion; Leave unmatched held with why', model: open(L_FEES) },
+    { id: 'no-suggestion', label: 'Bank charges: no suggestion; put away with one press', model: open(L_FEES) },
+    { id: 'aside', label: 'Put away: a cost of the bank, with who and when, and the way back', model: open(L_ASIDE, { address: { ...EMPTY_ADDRESS, view: 'ASIDE', line: L_ASIDE.id }, lines: { rows: [L_ASIDE], problem: null, slow: false, more: false } }) },
     { id: 'stale', label: 'Its only suggestion was paid meanwhile (stale)', model: open(L_STALE) },
     { id: 'matched', label: 'Matched view: a matched line open — its payment (⌘-click: the Payment record) and Take back', model: open(L_MATCHED, { address: { ...EMPTY_ADDRESS, view: 'MATCHED', line: L_MATCHED.id }, lines: { rows: [L_MATCHED], problem: null, slow: false, more: false } }) },
     { id: 'accepted', label: 'Just accepted: the payment recorded (open its record)', model: open(L_TWO, { match: { ...MATCH_IDLE, accepted: { lineId: L_TWO.id, paymentId: uid('5959', 77), recorded: true } } }) },
@@ -108,6 +109,7 @@ export const reviewScreen = defineDesignScreen<Case>({
   holdsPage: true,
   cases: [
     { id: 'ready', label: 'Two sure matches to accept (one records its payment)', model: at('finance', { review: { entries: [{ line: L_SURE, match: L_SURE.suggestions[0]! }, { line: L_TWO, match: { ...L_TWO.suggestions[0]!, confidence: 'HIGH' } }], more: false, phase: 'ready', problems: null } }) },
+    { id: 'supplier', label: 'A customer’s payment and a supplier’s invoice: the summary says how many it pays', model: at('finance', { review: { entries: [{ line: L_SURE, match: L_SURE.suggestions[0]! }, { line: L_OUT, match: { ...L_OUT.suggestions[0]!, confidence: 'HIGH', supplierInvoice: { number: '2026/0412', status: 'APPROVED', beside: 'FITS' } } }], more: false, phase: 'ready', problems: null } }) },
     { id: 'more', label: 'More than 50 wait: the first 50 (said in the summary)', model: at('finance', { review: { entries: [{ line: L_SURE, match: L_SURE.suggestions[0]! }], more: true, phase: 'ready', problems: null } }) },
     { id: 'saving', label: 'Accepting', model: at('finance', { review: { entries: [{ line: L_SURE, match: L_SURE.suggestions[0]! }], more: false, phase: 'saving', problems: null } }) },
     { id: 'done', label: 'Done: accepted', model: at('finance', { review: { entries: [{ line: L_SURE, match: L_SURE.suggestions[0]! }], more: false, phase: 'done', problems: null } }) },

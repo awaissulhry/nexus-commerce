@@ -231,7 +231,7 @@ describe('the pattern pieces of a draft revision (PRD-219, MES-055)', () => {
     pieces = (await ok('maker', 'POST', url, { version: pieces.revision.version, name: 'Spare 2' }, 201)).pieces
     pieces = (await ok('maker', 'POST', `${url}/remove`, { version: pieces.revision.version, pieceIds: [id('Spare 1'), pieceNamed(pieces, 'Spare 2').id] })).pieces
     expect(names(pieces).map(([, name]) => name)).toEqual(['Body lining', 'Sleeve', 'Front left panel'])
-    expect((await refused('maker', 'POST', `${url}/remove`, { version: pieces.revision.version, pieceIds: [newId()] }, 404)).message).toBe('1 pattern piece(s) are not of this revision.')
+    expect((await refused('maker', 'POST', `${url}/remove`, { version: pieces.revision.version, pieceIds: [newId()] }, 404)).message).toBe('1 pattern piece(s) are not of this version.')
   })
 
   it('holds the BOM: a line a piece is cut from is not removed, and a graded line does not turn into a material that is not leather (409 in words)', async () => {
@@ -257,7 +257,7 @@ describe('frozen with the release, copied with the revision and with the style',
     expect(pieces).toMatchObject({ editable: false, issues: [] })
     expect(pieces.pieces).toHaveLength(3)
     const refusal = await refused('maker', 'POST', piecesUrl(jacket, revision1), { version: pieces.revision.version, name: 'Late piece' }, 409)
-    expect(refusal.message).toBe('Revision 1 is released: its pattern pieces are frozen. Change them in a new draft revision.')
+    expect(refusal.message).toBe('Version 1 is released: its pattern pieces are frozen. Change them in a new draft version.')
   })
 
   it('copies them into the next draft with the new lines; a grade retired since is left off and named in the audit row', async () => {

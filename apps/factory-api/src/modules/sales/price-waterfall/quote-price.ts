@@ -275,7 +275,7 @@ export async function planLinePrice(db: Reader, ctx: PriceContext, version: Vers
     if (listPrice === null || !fromList?.entry) throw new DomainError('conflict', "No price list prices this style and colourway on the quote's day: start from the price its cost suggests, or type one with its reason.", [{ path: 'body/start', message: 'No list price.' }])
     start = { kind: 'LIST', unitPrice: listPrice, source: { type: 'PriceListEntry', id: fromList.entry.id }, label: fromList.priced.steps[0]?.label || 'List price' }
   } else if (body.start === 'SUGGESTED') {
-    if (line.styleRevisionId === null) throw new DomainError('conflict', 'The style has no revision to cost the line from: no price can be suggested.', [{ path: 'body/start', message: 'No revision.' }])
+    if (line.styleRevisionId === null) throw new DomainError('conflict', 'The style has no version to cost the line from: no price can be suggested.', [{ path: 'body/start', message: 'No version.' }])
     // B-W2b-420 (KS3:01): no margin asked → the approved cost sheet's target price where one exists.
     const target = body.marginPct === undefined ? ctx.targets.get(line.id) : undefined
     const fromSheet = target ? suggestedFromTarget(target, { currency: version.currency, unitCost: line.costAmount === null ? null : decimal(line.unitCost), onBasis: listed.onBasis }) : null

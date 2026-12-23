@@ -48,7 +48,7 @@ export const RULE_BIG = rule(1, {
 })
 export const RULE_GROWS = rule(2, {
   name: 'A sent order that grows by more than 1,000',
-  sentence: words('Purchase order: revision over 1 and value added since the last send over 1000 → Finance', "Ordine d'acquisto: revisione oltre 1 e valore aggiunto dall'ultimo invio oltre 1000 → Finanza"),
+  sentence: words('Purchase order: version over 1 and value added since the last send over 1000 → Finance', "Ordine d'acquisto: versione oltre 1 e valore aggiunto dall'ultimo invio oltre 1000 → Finanza"),
   dueHours: 8,
 })
 export const RULE_PROSPECT = rule(3, {

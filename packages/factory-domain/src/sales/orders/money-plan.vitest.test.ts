@@ -56,6 +56,7 @@ describe('the hand changes read back from the audit (planByHand)', () => {
       depositRequestIds: ['r1', 'r2'],
       replacements: [{ from: 'r1', to: 'r2' }],
       why: null,
+      insteadOf: [],
     })
     expect(planByHandMarkOf({ act: 'ACCEPT_SHORT', depositRequestIds: ['r1'], why: 'BANK_CHARGES' })).toMatchObject({ act: 'ACCEPT_SHORT', milestoneIds: [], why: 'BANK_CHARGES' })
     expect(planByHandMarkOf({ act: 'SOMETHING_ELSE', milestoneIds: ['s1'] })).toBeNull()

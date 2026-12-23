@@ -90,7 +90,7 @@ const CONCESSION = page({
 const CONCESSION_READ = { [id(20)]: { src: STANDARD, problem: false }, [id(21)]: { src: ACTUAL, problem: false } }
 
 const REVISED = page({
-  request: { kind: 'REVISED_ORDER', words: { it: 'SO-2026-0042 · revisione 2', en: 'SO-2026-0042 · revision 2' }, question: 'Abbiamo aggiornato l’ordine come richiesto: confermate la nuova versione?', dueAt: '2026-11-14T17:00:00.000Z' },
+  request: { kind: 'REVISED_ORDER', words: { it: 'SO-2026-0042 · versione 2', en: 'SO-2026-0042 · version 2' }, question: 'Abbiamo aggiornato l’ordine come richiesto: confermate la nuova versione?', dueAt: '2026-11-14T17:00:00.000Z' },
   may: { answer: true, withChanges: false, held: null },
   files: [],
   content: {
@@ -181,7 +181,7 @@ export const designScreen = defineDesignScreen<ApproveViewModel>({
     { id: 'viewer', label: 'A photo full size', model: model({ open: id(1) }), note: 'Previous held at the first file; Next, ← →, Mark the photo; Esc gives the focus back.' },
     { id: 'proof', label: 'Design proof · PDF with zoom and a picture', model: model({ page: PROOF, files: PROOF_READ }), note: 'The proof right in the page (zoom), what to check, the placement picture beside.' },
     { id: 'concession', label: 'Concession · the two photos side by side', model: model({ page: CONCESSION, files: CONCESSION_READ }), note: 'The deviation, what we propose, standard and actual side by side.' },
-    { id: 'revised-order', label: 'Revised order · line by line, old → new', model: model({ page: REVISED, files: {} }), note: 'Only Approve and Refuse (a change is a new revision); sizes, unit price and line amount old → new; the totals; the note that the earlier acceptance ends.' },
+    { id: 'revised-order', label: 'Revised order · line by line, old → new', model: model({ page: REVISED, files: {} }), note: 'Only Approve and Refuse (a change is a new version); sizes, unit price and line amount old → new; the totals; the note that the earlier acceptance ends.' },
     { id: 'signature', label: 'Signature · a document to sign', model: model({ page: SIGNATURE, files: { [id(40)]: { src: DVR_PDF, problem: false } } }) },
     { id: 'choose-first', label: 'Refused by the page: no answer chosen', model: model({ problem: 'decision.problem.choose', field: 'decision' }), note: 'Signing without a choice says so at the choices; the focus goes there.' },
     { id: 'refuse-why', label: 'Refused by the page: a refusal without a reason', model: model({ decision: 'REFUSED', problem: 'decision.problem.why', field: 'comment' }), note: 'The reason is needed: the comment field says so and takes the focus.' },

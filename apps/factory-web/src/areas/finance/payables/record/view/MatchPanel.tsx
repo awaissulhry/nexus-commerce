@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { Check, RefreshCw } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
+import { useUnitWords } from '../../../../../lib/record-sections/Kit'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, decimal, money, unitPrice } from '../../../_shared/model'
@@ -41,7 +42,8 @@ export function MatchPanel({
 }) {
   const t = useT(PAYABLES_NAMESPACE)
   const locale = useLocale()
-  const qty = (value: string | null, unit: string) => (value === null ? '—' : `${decimal(value, locale)} ${unit}`)
+  const words = useUnitWords()
+  const qty = (value: string | null, unit: string) => (value === null ? '—' : `${decimal(value, locale)} ${words(unit)}`)
   const times = (value: string | null, unit: string, price: string | undefined) =>
     cost && price !== undefined ? t('match.times', { quantity: qty(value, unit), price: unitPrice(price, currency, locale) }) : qty(value, unit)
   return (

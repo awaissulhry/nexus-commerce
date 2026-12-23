@@ -332,7 +332,7 @@ describe('mail to partners goes out under the branding\'s sender name', () => {
   it('the From line and the signature name the brand; without one, the identity\'s own name', async () => {
     await stepUp(h, owner, ownerSecret)
     expect((await put(owner, `/branding/${companyA}`, { ...EMPTY, senderDisplayName: 'Esempio Moto Ordini', version: 3 })).status).toBe(200)
-    const sent = await owner.post(`/threads/Quote/${quote}/emails`, { to: ['buyer@example.com'], subject: 'Preventivo', body: 'Buongiorno, ecco il preventivo.' })
+    const sent = await owner.post(`/threads/Quote/${quote}/emails`, { to: ['buyer@example.com'], subject: 'Offerta', body: 'Buongiorno, ecco l\'offerta.' })
     expect(sent.status, JSON.stringify(sent.body)).toBe(201)
     const outboundId = sent.body.email.id
     const row = await first(`SELECT "fromName", "fromAddress" FROM "EmailOutbound" WHERE id = $1`, [outboundId])

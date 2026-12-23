@@ -206,8 +206,8 @@ describe('every design case of the PO list and studio draws in both languages wi
     const html = (screen: DesignScreen<unknown>, id: string, locale: 'it' | 'en') => render(screen, screen.cases.find((item) => item.id === id)!.model, locale)
     const record = recordScreen as unknown as DesignScreen<unknown>
     const list = listScreen as unknown as DesignScreen<unknown>
-    expect(html(record, 'w2a-revision-draft', 'en')).toContain('Revision 2 draft — the supplier sees it after you send it')
-    expect(html(record, 'w2a-revision-draft', 'it')).toContain('Bozza della revisione 2')
+    expect(html(record, 'w2a-revision-draft', 'en')).toContain('Version 2 draft — the supplier sees it after you send it')
+    expect(html(record, 'w2a-revision-draft', 'it')).toContain('Bozza della versione 2')
     expect(html(record, 'w2a-revisions', 'en')).toContain('Quantity: 420 ft² → 560 ft²')
     expect(html(record, 'w2a-revisions', 'en')).toContain('Net: € 1,920 → € 2,352')
     expect(html(record, 'w2a-revisions-no-cost', 'en')).not.toContain('€')
@@ -215,7 +215,7 @@ describe('every design case of the PO list and studio draws in both languages wi
     expect(html(record, 'w2a-cancel-confirmed', 'en')).toContain('cancelling ends a contract')
     expect(html(record, 'w2a-cancel-confirmed', 'en')).toContain('WO-2026-0221')
     expect(html(record, 'w2a-close-short', 'it')).toContain('Chiudi 1 riga a saldo')
-    expect(html(record, 'w2a-send-revision', 'en')).toContain('The supplier reads what changed in revision 2')
+    expect(html(record, 'w2a-send-revision', 'en')).toContain('The supplier reads what changed in version 2')
     expect(html(list, 'w2a-send-many', 'en')).toContain('Send 2 orders')
     expect(html(list, 'w2a-tiles-unknown', 'en')).toContain('Due this week')
   })

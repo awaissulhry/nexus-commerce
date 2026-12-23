@@ -333,14 +333,14 @@ export const BLOCKER_WORDS: Readonly<Record<BlockerKind, Words>> = Object.freeze
   NONCONFORMANCE: { it: 'Una non conformità aperta', en: 'An open nonconformance' },
   NO_MOVE: { it: 'Fermo di produzione', en: 'Production hold' },
   // B-OC-002 (L11): a revision the customer said no to (its number, when read: blockerWordsOf).
-  REVISION_REFUSED: { it: 'Il cliente ha detto no a una revisione · decidi: ripristina o cambia di nuovo', en: 'The customer said no to a revision · decide: restore or change again' },
+  REVISION_REFUSED: { it: 'Il cliente ha detto no a una versione · decidi: ripristina o cambia di nuovo', en: 'The customer said no to a version · decide: restore or change again' },
 })
 
 // ── B-OC-002 (order changes tab, lead settle L11): a revision the customer said no to, by its number ──
 /** "The customer said no to revision 2 · decide: restore or change again" (never what changed, never an amount). */
 export const revisionRefusedWords = (revision: number): Words => ({
-  it: `Il cliente ha detto no alla revisione ${revision} · decidi: ripristina o cambia di nuovo`,
-  en: `The customer said no to revision ${revision} · decide: restore or change again`,
+  it: `Il cliente ha detto no alla versione ${revision} · decidi: ripristina o cambia di nuovo`,
+  en: `The customer said no to version ${revision} · decide: restore or change again`,
 })
 // ── end B-OC-002 ──
 

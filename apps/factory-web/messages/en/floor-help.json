@@ -174,7 +174,8 @@
   "noNetwork": {
     "title": "No network now",
     "noAnswer": "The office does not answer now",
-    "body": "Press the red button: the call goes out by itself when the network is back. Call out loud too."
+    "body": "Press the red button: the call goes out by itself when the network is back. Call out loud too.",
+    "saved": "Your work is saved on this device."
   },
   "six": {
     "title": "What is wrong?",

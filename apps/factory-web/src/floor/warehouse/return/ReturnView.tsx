@@ -37,6 +37,9 @@ export interface ReturnViewModel {
   readonly scanHeld?: boolean
 }
 
+/** "#4" reads "#4" also inside words that run from right to left. */
+const inOrder = (number: string, locale: string): string => (locale === 'ur' ? `\u2066${number}\u2069` : number)
+
 export type ReturnAction =
   | { readonly type: 'code'; readonly code: string }
   | { readonly type: 'open'; readonly id: string }
@@ -59,7 +62,7 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
           <span className="fw-wh-undo-words">
             <Check aria-hidden="true" />
             <span>
-              <strong>{t('returns.isHere', { number: done.number })}</strong>
+              <strong>{t('returns.isHere', { number: inOrder(done.number, locale) })}</strong>
               {!model.online ? <small>{t('undo.needsNetwork')}</small> : null}
             </span>
           </span>
@@ -99,7 +102,7 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
             {model.problem}
           </p>
         ) : null}
-        {done ? <DonePart done={done} /> : null}
+        {done ? <DonePart done={done} locale={locale} /> : null}
         {!done && model.state === 'loading' ? <FloorState tone="info" icon={<PackageOpen />} title={t('loading')} busy /> : null}
         {!done && model.state === 'offline' ? <FloorState tone="warning" icon={<CloudOff />} title={t('returns.offline')} /> : null}
         {!done && model.state === 'notFound' ? <FloorState tone="warning" icon={<CircleAlert />} title={t('returns.notFound')} /> : null}
@@ -117,7 +120,7 @@ export function ReturnView({ model, camera, onAction, onFrame }: { readonly mode
           <>
             <section className="fw-wh-head">
               <div className="fw-wh-head-line">
-                <h1>{t('returns.one', { number: dock.customerNumber ?? dock.number })}</h1>
+                <h1>{t('returns.one', { number: inOrder(dock.customerNumber ?? dock.number, locale) })}</h1>
                 <PackageOpen aria-hidden="true" />
               </div>
               <p className="fw-wh-sub">
@@ -186,7 +189,7 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
                 icon={<PackageOpen />}
                 tone="blue"
                 rtl={locale === 'ur'}
-                title={`${t('returns.one', { number: row.number })} · ${t('pieces', { count: row.pieces })}`}
+                title={`${t('returns.one', { number: inOrder(row.number, locale) })} · ${t('pieces', { count: row.pieces })}`}
                 sub={[row.first, row.things > 1 ? `+${row.things - 1}` : null, row.customerRef].filter(Boolean).join(' · ')}
                 warn={row.late && row.due ? t('returns.late', { day: floorDate(`${row.due}T12:00:00.000Z`, { locale }) }) : null}
                 onOpen={() => onAction({ type: 'open', id: row.id })}
@@ -231,7 +234,7 @@ function PieceRow({ row, counts, locale, onAction }: { readonly row: ReturnRow; 
   )
 }
 
-function DonePart({ done }: { readonly done: Here }) {
+function DonePart({ done, locale }: { readonly done: Here; readonly locale: string }) {
   const t = useT(WAREHOUSE_NS)
   return (
     <>
@@ -241,7 +244,7 @@ function DonePart({ done }: { readonly done: Here }) {
         </span>
         <span className="fw-wh-words">
           <strong>{t('returns.piecesHere', { count: done.pieces })}</strong>
-          <span className="fw-wh-sub">{t('returns.one', { number: done.number })}</span>
+          <span className="fw-wh-sub">{t('returns.one', { number: inOrder(done.number, locale) })}</span>
         </span>
       </section>
       <p className="fw-wh-note">

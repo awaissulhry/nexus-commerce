@@ -56,6 +56,7 @@ import {
   phraseFor,
   phraseOk,
   phraseState,
+  nextMonth,
   recentMonths,
   reExportHeld,
   REFUSAL_CODES,
@@ -141,6 +142,16 @@ describe('the address', () => {
       ['2026-09', 'soft', 'EXP-2026-0003'],
       ['2026-08', 'hard', 'EXP-2026-0001'],
     ])
+  })
+
+  it('the next month to export is picked: the one after the last exported, once it has ended', () => {
+    const years = [PERIODS_2025, PERIODS_2026]
+    expect(nextMonth('2026-11-03', years)).toBe('2026-10')
+    // October has not ended yet, and September is exported: nothing to pick.
+    expect(nextMonth('2026-10-30', years)).toBeNull()
+    expect(nextMonth('2026-11-03', [null, null])).toBeNull()
+    // Nothing exported yet: the month before this one.
+    expect(nextMonth('2026-11-03', [{ ...PERIODS_2026, months: [] }])).toBe('2026-10')
   })
 })
 

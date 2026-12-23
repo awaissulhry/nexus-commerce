@@ -353,7 +353,7 @@
   "goesItself": "Ancora nessuna risposta. Resta su questa pagina: parte da solo quando torna la rete. Fino ad allora i numeri restano fermi.",
   "returns": {
     "title": "Cosa torna",
-    "scan": "Scansiona il foglio nella scatola, o scrivi cosa c’è sopra: Reso #4",
+    "scan": "Scansiona il foglio o scrivi: Reso #4",
     "one": "Reso {number}",
     "empty": "Ora non torna niente.",
     "all": "Mostra tutti",

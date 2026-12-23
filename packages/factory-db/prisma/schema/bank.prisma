@@ -243,6 +243,12 @@ model BankStatement {
   @@index([tenantId, bankAccountId, periodEnd])
 }
 
+/// Why a bank line is put away: a cost of the bank itself, or money that is no invoice of ours (a salary, a tax, a transfer between own accounts).
+enum BankLineAsideKind {
+  BANK_COST
+  NOT_OURS
+}
+
 /// One movement of a bank statement (FIN-130; design finance.bank "Line: date, amount, reference text, payer"): money in
 /// (above 0) or out (below 0), as the bank booked it. Never changed or deleted; a line imported twice into the same account
 /// is refused by its fingerprint.
@@ -278,6 +284,7 @@ model BankLine {
 
   statement BankStatement @relation(fields: [tenantId, companyId, bankAccountId, statementId], references: [tenantId, companyId, bankAccountId, id], onDelete: Restrict, onUpdate: Restrict)
   matches   BankMatch[]
+  asides    BankLineAside[]
 
   // A duplicate is refused: a line is imported once per account.
   @@unique([tenantId, bankAccountId, fingerprint])
@@ -285,6 +292,27 @@ model BankLine {
   @@unique([tenantId, companyId, id])
   @@index([tenantId, statementId])
   @@index([tenantId, companyId, bookedOn])
+}
+
+/// A person put a line of the bank away: it matches nothing of ours, and nobody has to look at it again. Nothing is booked by it, and the
+/// line itself stays as the bank said it. Taken back: the line is to match again.
+model BankLineAside {
+  id          String            @id @db.Uuid
+  tenantId    String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId   String            @db.Uuid
+  bankLineId  String            @db.Uuid
+  kind        BankLineAsideKind
+  putAwayAt   DateTime          @db.Timestamptz(3)
+  putAwayById String            @db.Uuid
+  /// Set once, together: when it was taken back and by whom.
+  backAt      DateTime?         @db.Timestamptz(3)
+  backById    String?           @db.Uuid
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+
+  bankLine BankLine @relation(fields: [tenantId, companyId, bankLineId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One that stands per line: a partial unique index of the guards migration.
+  @@index([tenantId, bankLineId])
 }
 
 /// What a bank line is for (FIN-132, FIN-117; design finance.bank "Match bank lines"): a suggestion with how sure and why,

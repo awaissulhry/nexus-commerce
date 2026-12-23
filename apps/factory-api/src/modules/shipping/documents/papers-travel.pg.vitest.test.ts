@@ -147,7 +147,7 @@ describe('owr-ov-d1 (BLOCKS D15): "The papers travel" — PPE papers not on file
   it('without the right: a stop as before (check/…), no number used; with it, a warning that asks the reason (override/…)', async () => {
     const before = await ddtNumbers()
     const stop = await refused('warehouse', 'POST', `/shipping/shipments/${sh2()}/ddt`, { ship: true, override: { reason: REASON, codes: [PAPERS] } }, 409)
-    expect(stop).toMatchObject({ code: 'conflict', issues: [{ path: `check/${PAPERS}`, message: expect.stringMatching(/^The EU Declaration of Conformity is not on file for SEED-JKT-03 revision 1/) }] })
+    expect(stop).toMatchObject({ code: 'conflict', issues: [{ path: `check/${PAPERS}`, message: expect.stringMatching(/^The EU Declaration of Conformity is not on file for SEED-JKT-03 version 1/) }] })
     const warned = await refused('lead', 'POST', `/shipping/shipments/${sh2()}/ddt`, { ship: true }, 409)
     expect(warned).toMatchObject({ code: 'conflict', message: stop.message, issues: [{ path: `override/${PAPERS}`, message: stop.message }] })
     // A reason under three characters is no reason (the kit's contract: 400), another code: still refused.

@@ -62,12 +62,12 @@ import { carriedRequestsOf, carriedWhere } from '../orders/design-records' // ow
 import {
   dayOf,
   dayOrNull,
-  movesSaid,
+  promiseSaidOf,
   saidPromise,
   draftRequests,
   firstRelease,
   hasLeft,
-  lastPromiseMoves,
+  promisesSaid,
   namesOf,
   orderHistory,
   orderSubjects,
@@ -283,7 +283,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const asked = await waitingForTheYes(client, read.orders)
     const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [...asked] })
     return {
-      moved: await lastPromiseMoves(client, read.orders.map((order) => order.id), since),
+      said: await promisesSaid(client, read.orders),
       matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
       // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
       shared: shares(await shareLevelOf(client, reader.session.partyId), 'progress'),
@@ -309,7 +309,8 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const shipments = read.shipments.filter((row) => row.salesOrderIds.includes(order.id))
     const status = statusOfOrder(order, shipments, handStepOf(order.status, read.standing.get(order.id))) // N16
     const promiseDate = saidPromise(order.status, order.promiseDate)
-    const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
+    const said = tenant.said(order)
+    const originalPromiseDate = said.first
     return {
       sortKey: dayOrNull(order.promiseDate) ?? '9999-12-31',
       styles: lines.map((line) => line.styleId),
@@ -329,7 +330,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
         promiseDate,
         originalPromiseDate,
         promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
-        movedLately: tenant.moved.has(order.id),
+        movedLately: said.moves.some((move) => move.at >= since),
         requestedDate: dayOrNull(order.requestedDate),
         // Next round 2026-12-18 (PR-2's leftover): the goods only — a fee line is no piece (the order page's totals: orderProgress `fees`).
         pieces: sumPieces(lines.filter((line) => line.kind !== 'FEE').map((line) => pieces.get(line.id)!)),
@@ -554,7 +555,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     return at ? businessDate(at) : null
   }
   const promiseDate = saidPromise(order.status, order.promiseDate)
-  const originalPromiseDate = saidPromise(order.status, order.originalPromiseDate)
+  const said = promiseSaidOf(order, tenant.history)
+  const originalPromiseDate = said.first
   const milestones = milestonesOf({
     status,
     requestedOn: read.sent ? businessDate(read.sent) : dayOf(order.orderDate),
@@ -672,7 +674,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       neverBilled: asMoney('price', tenant.money?.neverBilled ?? null), // next round Q1 = A: what was cancelled (pieces, credited charges), under the agreed total
     },
     milestones,
-    promiseHistory: customerPromiseHistory(movesSaid(order.status, tenant.history), (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
+    promiseHistory: customerPromiseHistory(said.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
     deposits: read.deposits.map((row) => ({ id: row.id, kind: row.kind, status: row.status, amount: asMoney('price', row.amount), currency: row.currency, dueDate: dayOf(row.dueDate), paidAt: row.paidAt ? toUtcIso(row.paidAt) : null, /* B-OM-005 */ paidAmount: asMoney('price', tenant.money?.paidOn.get(row.id) ?? 0) })),
     lines,
     pieces: { ordered: progress.totals.ordered, shipped: progress.totals.shipped, open: progress.totals.toShip, closedShort: progress.totals.closedShort },

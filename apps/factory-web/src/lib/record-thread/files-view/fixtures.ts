@@ -89,7 +89,7 @@ const c = (over: Partial<FilesViewModel> = {}): FilesViewCaseModel => ({ view: v
 // ---- B-TH-231: "Use on another record…" — records of the same customer or none (made up); a copy naming its source; a sheet locked.
 const TARGETS = offeredTargets(
   [
-    { recordType: 'Quote', recordId: id(301), number: 'QT-2026-0088', title: `${BRAND_ALPHA.tradeName} winter jackets`, subtitle: 'Revision 2', area: 'sales', partyId: PARTY.id },
+    { recordType: 'Quote', recordId: id(301), number: 'QT-2026-0088', title: `${BRAND_ALPHA.tradeName} winter jackets`, subtitle: 'Version 2', area: 'sales', partyId: PARTY.id },
     { recordType: 'Inquiry', recordId: id(302), number: 'INQ-2026-0041', title: `${BRAND_ALPHA.tradeName} AX-100 reorder`, subtitle: null, area: 'sales', partyId: PARTY.id },
     { recordType: 'Style', recordId: id(303), number: 'AX-100', title: 'Touring jacket AX-100 (our block)', subtitle: null, area: 'products', partyId: null },
   ],

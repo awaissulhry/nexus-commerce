@@ -36,7 +36,7 @@
     "crviFix": "Record the test result",
     "crviFixHeld": "Only quality may record a test result",
     "label": "The label template is active",
-    "labelOk": "LBL-JK100 revision 2.",
+    "labelOk": "LBL-JK100 version 2.",
     "four": "A second person releases",
     "override": "Release under a concession, for this work order only, for at most 7 days.",
     "overrideWho": "Plant manager",

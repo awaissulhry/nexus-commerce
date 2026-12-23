@@ -5,7 +5,7 @@
     "close": "Close",
     "cancel": "Cancel",
     "clearFilters": "Clear filters",
-    "rev": "rev. {revision}",
+    "rev": "version {revision}",
     "loading": "Loading…"
   },
   "access": {
@@ -56,9 +56,9 @@
     "notTranslation": "Only a translation is checked.",
     "checkedAlready": "This translation is checked already.",
     "noGaps": "No language missing.",
-    "noOriginal": "No generated draft of this revision to translate from: make one first.",
+    "noOriginal": "No generated draft of this version to translate from: make one first.",
     "noneTranslatable": "None of the chosen rows can be translated now.",
-    "currentRevision": "This is the style's current revision.",
+    "currentRevision": "This is the style's current version.",
     "chooseStyle": "Choose the style.",
     "previewing": "Reading what the records give…",
     "previewFailed": "The preview could not be read.",
@@ -89,7 +89,7 @@
     },
     "supersededIn30Days": {
       "label": "Superseded in 30 days",
-      "hint": "Replaced by a newer revision this month"
+      "hint": "Replaced by a newer version this month"
     },
     "batchesShippedWithoutVersion": {
       "label": "Batches shipped without a recorded version",
@@ -98,11 +98,11 @@
   },
   "coverage": {
     "title": "Language coverage",
-    "note": "Each PPE style's current revision: DoC and user information against the languages the markets you sell in need (Rules & markets).",
+    "note": "Each PPE style's current version: DoC and user information against the languages the markets you sell in need (Rules & markets).",
     "gapsOnly": "Only what is missing",
     "failed": "The language coverage could not be read",
-    "legend": "Issued r3 = signed and in force for revision 3 · Draft = generated or waiting for its PDF · In translation = words still to type · Checked = translation checked, still a draft · Missing = a market needs it · Not needed = no market asks for it.",
-    "styleRev": "{name} · rev. {revision}",
+    "legend": "Issued v3 = signed and in force for version 3 · Draft = generated or waiting for its PDF · In translation = words still to type · Checked = translation checked, still a draft · Missing = a market needs it · Not needed = no market asks for it.",
+    "styleRev": "{name} · version {revision}",
     "cellLabel": "{style}, {kind}, {language}: {state}",
     "addLabel": "Add {language} to {style}",
     "col": {
@@ -123,7 +123,7 @@
   },
   "cell": {
     "ISSUED": "Issued",
-    "ISSUED_rev": "Issued r{revision}",
+    "ISSUED_rev": "Issued v{revision}",
     "DRAFT": "Draft",
     "IN_TRANSLATION": "In translation",
     "CHECKED": "Checked (draft)",
@@ -172,7 +172,7 @@
     "rowMenu": "Actions for {number}",
     "open": "Open",
     "pdf": "PDF in a new tab",
-    "newRevision": "New revision",
+    "newRevision": "New version",
     "translate": "Translate…",
     "copyAddress": "Copy public address",
     "batchesCount_one": "{count} batch · {shipments} DDT",
@@ -192,7 +192,7 @@
       "kind": "Kind",
       "language": "Language",
       "number": "Number",
-      "revision": "Revision",
+      "revision": "Version",
       "status": "Status",
       "origin": "Origin",
       "translation": "Translation",
@@ -233,7 +233,7 @@
   },
   "code": {
     "NOT_PPE": "The style is not PPE: it needs no declaration.",
-    "NO_REVISION": "The style has no revision to declare.",
+    "NO_REVISION": "The style has no version to declare.",
     "NO_MAKER": "No manufacturer's name and address: set the economic operator (Rules & markets) or the company's address.",
     "NO_CERTIFICATE": "No valid EU type-examination certificate covers this style (category II and III need one).",
     "PHRASE_MISSING": "A fixed sentence is missing in this language: add it to the phrase library (Rules & markets › Phrases).",
@@ -258,7 +258,7 @@
     "filled": "{what}: {value}",
     "open": "Open the record",
     "STYLE": "From the style",
-    "STYLE_REVISION": "From the style revision",
+    "STYLE_REVISION": "From the style version",
     "OPERATOR": "From the economic operators",
     "PARTY": "From the brand's registered address",
     "COMPANY": "From the company",
@@ -290,7 +290,7 @@
     "gaps_other": "{count} missing languages started as translations.",
     "recorded_one": "{count} batch record kept for 10 years.",
     "recorded_other": "{count} batch records kept for 10 years.",
-    "recordedSkipped": "{count} recorded; {skipped} could not be (a superseded revision's batch).",
+    "recordedSkipped": "{count} recorded; {skipped} could not be (a superseded version's batch).",
     "addressCopied": "Public address copied: {text}",
     "copied": "Copied: {text}",
     "copyFailed": "The browser did not copy it. The text: {text}",
@@ -308,7 +308,7 @@
     "draftNote": "What you make here is a draft until a PPE consultant checks its text. The signed PDF is the one that counts.",
     "style": "Style",
     "noStyles": "No PPE style in production yet.",
-    "styleHint": "PPE styles; the draft is made for the style's current revision.",
+    "styleHint": "PPE styles; the draft is made for the style's current version.",
     "chooseStyle": "Choose a style",
     "kind": "Kind",
     "original": "Original language",
@@ -326,7 +326,7 @@
     "companyHint": "The style is every company's: the declaration names the company that makes it.",
     "previewWaits": "Choose the style and the original's language: the preview shows what each point will hold and where it comes from.",
     "previewFailed": "The preview could not be read",
-    "previewTitle": "What the records give ({language}, revision {revision})",
+    "previewTitle": "What the records give ({language}, version {revision})",
     "openExisting": "Open it",
     "fact": {
       "maker": "Manufacturer",
@@ -404,12 +404,12 @@
   },
   "refusal": {
     "NOT_PPE": "The style is not PPE.",
-    "NO_REVISION": "The style has no revision to declare.",
+    "NO_REVISION": "The style has no version to declare.",
     "NO_MAKER": "No manufacturer's name and address.",
     "NO_CERTIFICATE": "No valid certificate covers this style.",
     "PHRASE_MISSING": "A fixed sentence is missing in this language (phrase library).",
-    "EXISTS": "A generated draft of this revision and language exists already.",
-    "WITHDRAWN": "A generated draft of this revision and language was withdrawn: the next revision gets its own.",
+    "EXISTS": "A generated draft of this version and language exists already.",
+    "WITHDRAWN": "A generated draft of this version and language was withdrawn: the next version gets its own.",
     "TAKEN": "A document in this language exists already: open it.",
     "SOURCE_LANGUAGE": "That is the original's language.",
     "NOTHING_TO_ADD": "Every language asked is there already.",
@@ -482,13 +482,13 @@
     "warnings_one": "{count} thing to check",
     "warnings_other": "{count} things to check",
     "language": "Summary in {language}; the buyer reads {wanted}.",
-    "styleFacts_one": "Revision {revision} · {category} · {count} garment",
-    "styleFacts_other": "Revision {revision} · {category} · {count} garments",
+    "styleFacts_one": "Version {revision} · {category} · {count} garment",
+    "styleFacts_other": "Version {revision} · {category} · {count} garments",
     "documents": "Documents in the pack",
     "col": {
       "document": "Document",
       "language": "Language",
-      "revision": "Revision",
+      "revision": "Version",
       "issued": "Issued",
       "file": "File",
       "path": "In the ZIP",
@@ -647,7 +647,7 @@
   },
   "packs": {
     "title": "Language packs per market",
-    "sub": "Per market: the user-information languages it needs and their state for this revision.",
+    "sub": "Per market: the user-information languages it needs and their state for this version.",
     "col": {
       "market": "Market",
       "languages": "Languages",
@@ -660,12 +660,12 @@
   },
   "batches": {
     "title": "Versions by batch",
-    "sub": "Which revision went with which batch and which shipment. Kept 10 years.",
+    "sub": "Which version went with which batch and which shipment. Kept 10 years.",
     "noneTitle": "No batch recorded yet",
-    "none": "When a shipment carries this style, recording what travelled names the signed revision for each batch.",
-    "revision_one": "Revision {revision} · {count} batch",
-    "revision_other": "Revision {revision} · {count} batches",
-    "noDocuments": "No signed document of this revision.",
+    "none": "When a shipment carries this style, recording what travelled names the signed version for each batch.",
+    "revision_one": "Version {revision} · {count} batch",
+    "revision_other": "Version {revision} · {count} batches",
+    "noDocuments": "No signed document of this version.",
     "batch": "Batch {number}",
     "recorded": "recorded {date}",
     "ddt": "DDT {number}",
@@ -692,12 +692,12 @@
     "openPack": "Open the pack"
   },
   "issue": {
-    "title": "Issue revision {revision}",
-    "do": "Issue revision {revision}",
+    "title": "Issue version {revision}",
+    "do": "Issue version {revision}",
     "gateTitle": "Not issued here: a generated document stays a draft",
     "gateBody": "A PPE consultant checks each text once. Until then print or export this draft, have it signed, and upload the signed PDF on the product: that upload issues the declaration.",
     "review": "Review before signing",
-    "freeze": "When the signed PDF of revision {revision} is uploaded, batches already shipped keep their recorded version; new batches carry revision {revision}.",
+    "freeze": "When the signed PDF of version {revision} is uploaded, batches already shipped keep their recorded version; new batches carry version {revision}.",
     "signedBody": "The signed PDF on the style is the declaration in force. A new version is uploaded there.",
     "check": {
       "points_one": "Every Annex IX point is present ({count}).",
@@ -720,7 +720,7 @@
     "body": "A withdrawn draft stays on record and can no longer be changed. Batches already shipped keep the signed version recorded with them.",
     "translations_one": "Its {count} draft translation is withdrawn with it.",
     "translations_other": "Its {count} draft translations are withdrawn with it.",
-    "revision": "Revision {revision} in {language} cannot get a new generated draft: the next revision gets its own.",
+    "revision": "Version {revision} in {language} cannot get a new generated draft: the next version gets its own.",
     "reason": "Why"
   },
   "checkDialog": {
@@ -752,7 +752,7 @@
     "loading": "Reading the declarations…",
     "retry": "Try again",
     "notPpe": "Not PPE: no declaration needed.",
-    "intro": "Revision {revision}, in each language the markets need. What the app makes stays a draft until a PPE consultant checks the text.",
+    "intro": "Version {revision}, in each language the markets need. What the app makes stays a draft until a PPE consultant checks the text.",
     "none": "No market needs a language for this style yet.",
     "col": {
       "language": "Language"

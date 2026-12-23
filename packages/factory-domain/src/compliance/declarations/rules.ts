@@ -199,7 +199,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   const product = productName(style, language)
 
   if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no Declaration of Conformity.` })
-  if (!facts.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no revision to declare.` })
+  if (!facts.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no version to declare.` })
   if (!facts.maker) {
     blocking.push({
       code: 'NO_MAKER',
@@ -473,7 +473,7 @@ export function sourceWords(value: Source, names: Readonly<Record<string, string
     case 'STYLE':
       return named ? `from style ${named}` : 'from the style'
     case 'STYLE_REVISION':
-      return named ? `from revision ${named}` : 'from the style revision'
+      return named ? `from version ${named}` : 'from the style version'
     case 'OPERATOR':
       return 'from the economic operators (Rules & markets)'
     case 'PARTY':
@@ -515,7 +515,7 @@ export const startingState = (points: readonly AnnexPoint[]): TranslationState =
 export function translationRefusal(input: { readonly originalLanguage: string; readonly language: string; readonly taken: readonly string[] }): { code: string; message: string } | null {
   if (!LANGUAGE.test(input.language)) return { code: 'LANGUAGE', message: `"${input.language}" is not a language code (ISO 639: "de").` }
   if (input.language === input.originalLanguage) return { code: 'SOURCE_LANGUAGE', message: `The original is in ${input.language}.` }
-  if (input.taken.includes(input.language)) return { code: 'TAKEN', message: `This revision already has a generated DoC in ${input.language}: open it.` }
+  if (input.taken.includes(input.language)) return { code: 'TAKEN', message: `This version already has a generated DoC in ${input.language}: open it.` }
   return null
 }
 

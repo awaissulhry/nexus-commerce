@@ -97,7 +97,7 @@ export const bomImporter = defineImporter({
   label: 'BOM lines',
   description: "Lines of styles' draft BOMs, by style and place: materials, quantities per garment and per size, wastage and colours.",
   columns: {
-    style: { label: 'Style', aliases: ['modello', 'codice modello', 'style code', 'codice stile'], required: true, type: cell.code({ upper: true, max: 24 }), description: 'The style code: the line goes into its draft revision.' },
+    style: { label: 'Style', aliases: ['modello', 'codice modello', 'style code', 'codice stile'], required: true, type: cell.code({ upper: true, max: 24 }), description: 'The style code: the line goes into its draft version.' },
     seq: { label: 'Seq', aliases: ['posizione', 'pos', 'sequenza', 'place', 'n'], required: true, type: cell.integer({ min: 1, max: MAX_SEQ }), description: 'The line\'s place in the BOM (10, 20, 30 …).' },
     material: { label: 'Material', aliases: ['materiale', 'codice materiale', 'material code', 'item'], type: cell.code({ upper: true, max: 40 }), description: 'Needed for a new line.' },
     placement: { label: 'Placement', aliases: ['posizionamento', 'parte', 'collocazione'], type: cell.text({ max: 120 }) },

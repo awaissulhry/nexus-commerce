@@ -65,7 +65,7 @@
     "error": "Non è stato possibile caricare ciò che aspetti.",
     "empty": {
       "title": "Non stai aspettando nessuno.",
-      "body": "Ciò che chiedi o invii — approvazioni, ordini d'acquisto, preventivi, e-mail, link — compare qui finché non riceve risposta."
+      "body": "Ciò che chiedi o invii — approvazioni, ordini d'acquisto, offerte, e-mail, link — compare qui finché non riceve risposta."
     },
     "kind": {
       "APPROVAL_REQUEST": "Approvazione di {record}",
@@ -77,7 +77,7 @@
     "tag": {
       "APPROVAL_REQUEST": "Approvazione",
       "PO_CONFIRMATION": "Ordine d'acquisto",
-      "QUOTE_ANSWER": "Preventivo",
+      "QUOTE_ANSWER": "Offerta",
       "MESSAGE_REPLY": "Nessuna risposta in 3 giorni lavorativi",
       "LINK_UNOPENED": "Link"
     },

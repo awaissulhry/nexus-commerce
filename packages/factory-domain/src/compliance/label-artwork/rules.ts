@@ -59,7 +59,7 @@ export function artworkRefusal(act: ArtworkAct, version: ArtworkFact, facts: { r
   const name = `Artwork v${version.versionNo}`
   if (act === 'APPROVE') {
     if (version.status !== 'DRAFT') return `${name} is ${version.status.toLowerCase()}: only a draft is approved. Add a new version instead.`
-    if (facts.templateRetired) return `The label revision of ${name} is retired: it takes no approved artwork.`
+    if (facts.templateRetired) return `The label version of ${name} is retired: it takes no approved artwork.`
     if (version.authorId === null) return `${name} has no known author, so nobody can be its second person: add it again as a new version.`
     if (version.authorId === facts.actorId) return `${name} is yours: a second person approves it (PRD-347).`
     return null

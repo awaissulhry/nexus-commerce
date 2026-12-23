@@ -13,7 +13,7 @@ export const PLANNING_LEATHER_DEFINITIONS = definePermissions('planning', {
   'leather.manage': {
     risk: 'write',
     description:
-      "Change a style's cutting loss to what its cuts show (written into the style's draft revision: the plan run and new quotes use it once that revision is released, a released order never changes), or dismiss the proposal with a reason.",
+      "Change a style's cutting loss to what its cuts show (written into the style's draft version: the plan run and new quotes use it once that version is released, a released order never changes), or dismiss the proposal with a reason.",
   },
 })
 

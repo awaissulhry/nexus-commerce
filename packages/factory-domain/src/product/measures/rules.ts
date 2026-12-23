@@ -402,7 +402,7 @@ export function toleranceWords(nominal: string, minus: string, plus: string, uom
 /** Why a spec of a revision cannot be written now (null: it can), in words: the revision a draft, the spec not archived or approved. */
 export function specEditRefusal(revision: { readonly revision: number; readonly status: string }, spec: { readonly status: SpecStatus } | null, styleStatus: string): string | null {
   if (styleStatus === 'ARCHIVED') return 'The style is archived: its measurement spec does not change.'
-  if (revision.status !== 'DRAFT') return `Revision ${revision.revision} is ${revision.status.toLowerCase()} and frozen: its measurement spec changes only in a new revision (start one from it).`
+  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()} and frozen: its measurement spec changes only in a new version (start one from it).`
   if (spec?.status === 'APPROVED') return 'The measurement spec is approved: reopen it to change it.'
   if (spec?.status === 'ARCHIVED') return 'This measurement spec is archived: it never changes.'
   return null

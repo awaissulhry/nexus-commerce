@@ -136,7 +136,7 @@ describe('in the supplier’s words', () => {
       [
         'Dear Mario Rossi,',
         '',
-        'please find attached revision PO-2026-0007 rev. 2 of our purchase order, which replaces PO-2026-0007. Please confirm it again.',
+        'please find attached version PO-2026-0007 rev. 2 of our purchase order, which replaces PO-2026-0007. Please confirm it again.',
         '',
         'What changed:',
         '- Order: delivery terms EXW Seedville → DAP Plant A1',

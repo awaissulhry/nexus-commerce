@@ -521,9 +521,13 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   prefix `fw-bn-`): To buy = `/purchasing/requests`, Ordered = `/purchasing/orders` (`?show=`), Bad deliveries = `/purchasing/claims`, Suppliers =
   `/purchasing/suppliers`. `Doors.tsx`: an address with any other question (a filter, a saved view, `?open=`, `?list=all`) opens the long list of before.
   `order/use-order-window.tsx` = THE "Order from …" window for every page that orders (one press, server-held Undo, WhatsApp beside the app);
+  A thing nobody sold us yet goes through `openNew(wanted)`: the supplier is picked and the window opens with the thing in it.
+  Each thing is ticked once and opens with one line (`model.ts usualTicks`, `linesOf`): what the app counted, else what somebody asked for with the number the orders still miss.
   `ask/use-ask-person.tsx` = "Tell the buyer…", "Ask Sales…" (a task for a colleague who may); `always/use-always.tsx` = "You want 20 always".
 - `src/areas/warehouse/stock-now/` — Stock as one page with tabs (catalogue `stock-now` read by `useStockWords()`, layout of `buying-now.css` + `fw-sn-`):
-  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list), Deliveries = `/warehouse/receipts` (`?show=`,
+  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list; `?item=` alone opens the row that misses it, with `&buy=1` the order window too. What is
+  missing says its `cover` (`_shared/buying/cover.ts`: here and waiting for its check, on its way, on an order that did not go yet, still to buy; the same answer on To buy,
+  Today and in the order window); a button to buy or to ask stands only for the rest, `now/model.ts stillToAsk`, else the order somebody wrote opens), Deliveries = `/warehouse/receipts` (`?show=`,
   `?came=<purchase order>` opens "It came…"), Counts = `/warehouse/counts`, History = `/warehouse/moves` (`?thing=&of=&at=` one material). `Doors.tsx`: any
   other question in the address opens the long list of before (`_shared/stay-long.ts` keeps it when its last filter goes). Windows for every page that
   shows a material: `now/use-give.tsx`, `use-move.tsx`, `use-count.tsx`, `use-act-back.tsx`, `deliveries/use-came.tsx` (= "It came…"),
@@ -1086,3 +1090,5 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `tsconfig.json` has `noUncheckedIndexedAccess: false`: tsc checks the DS source this app compiles, and the DS is not
   written for it. `vitest.config.ts` compiles the DS's JSX (`oxc`), as the Commerce web's does.
 - Environment only as `process.env.FACTORY_…` (`scripts/factory/check-env-loader.mjs`).
+  `FACTORY_FLOOR_NO_NETWORK_PAGE=off` (read per request, no build) takes the floor's one stored page (`src/floor/no-network`) off every device at its next
+  load; its worker stays for the alarm and hears no request any more.

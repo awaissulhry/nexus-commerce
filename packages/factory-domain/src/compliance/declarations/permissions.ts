@@ -25,7 +25,7 @@ export const DECLARATIONS_DEFINITIONS = definePermissions('compliance', {
   'declarations.generate': {
     risk: 'write',
     description:
-      "Make a generated EU Declaration of Conformity draft of a style revision from its records (every Annex IX point with its source), refresh it, type a point's words, start its translations from the phrase library and type their words, withdraw a draft. A generated DoC stays a draft until a PPE consultant has checked the texts.",
+      "Make a generated EU Declaration of Conformity draft of a style version from its records (every Annex IX point with its source), refresh it, type a point's words, start its translations from the phrase library and type their words, withdraw a draft. A generated DoC stays a draft until a PPE consultant has checked the texts.",
   },
   'declarations.check': {
     risk: 'write',
