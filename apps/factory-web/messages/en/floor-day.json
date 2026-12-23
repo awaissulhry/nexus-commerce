@@ -159,6 +159,7 @@
     "title_line": "{code}: who of Quality?",
     "why_line": "A restricted order: name who checks it today, on the line too.",
     "window": "Who checks {code} today",
-    "who": "Who checks it?"
+    "who": "Who checks it?",
+    "why_away": "A restricted order: who you named is not signed in now. Name somebody who is here."
   }
 }

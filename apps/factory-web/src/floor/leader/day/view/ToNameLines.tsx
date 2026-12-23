@@ -20,7 +20,7 @@ export function ToNameLines({ rows, onName }: { readonly rows: readonly ToName[]
           </span>
           <span className="fw-dy-item-text">
             <b>{t(row.kind === 'IN_LINE' ? 'toName.title_line' : 'toName.title', { code: nameOfRow(row) })}</b>
-            <span>{t(row.people.length === 0 ? 'toName.nobody' : row.kind === 'IN_LINE' ? 'toName.why_line' : 'toName.why')}</span>
+            <span>{t(row.people.length === 0 ? 'toName.nobody' : row.away ? 'toName.why_away' : row.kind === 'IN_LINE' ? 'toName.why_line' : 'toName.why')}</span>
           </span>
           {row.people.length > 0 ? (
             <FloorButton size="md" variant="secondary" onClick={() => onName(row)}>

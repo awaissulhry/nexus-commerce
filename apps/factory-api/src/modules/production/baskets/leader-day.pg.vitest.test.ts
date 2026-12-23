@@ -402,6 +402,22 @@ describe('the leader’s day: the read', () => {
         expect((await day()).toName).toEqual([])
         expect((await ok('checker', 'GET', `/production/baskets/${one.id}`)).restricted).toBeNull()
 
+        // Who was named goes home. Alone, nobody else could be named: no row. With somebody else of Quality here the row comes back, for them.
+        await replica('UPDATE "FloorSession" SET "endedAt" = now() WHERE id = $1', [session])
+        expect((await day()).toName).toEqual([])
+        const [chen, otherSession, otherRole] = [newId(), newId(), newId()]
+        await replica(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", locale) VALUES ($1, $2, $3, $4, 'Chen Made-up', 'it')`, [chen, A.tenant, A.companyA, A.siteA1])
+        await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $5 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = 'floor_inspector'`, [otherRole, A.tenant, A.siteA1, chen, newId()])
+        await replica(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`, [otherSession, A.tenant, A.siteA1, A.leadPhone, chen, randomBytes(32).toString('hex')])
+        expect((await day()).toName).toEqual([{ kind: 'CHECK', away: true, bundleId: one.id, code: one.code, operationId: qc!.id, people: [{ key: chen, name: expect.stringContaining('Chen') }] }])
+        // They still may, when they come back: a name is for the day.
+        expect((await ok('checker', 'GET', `/production/baskets/${one.id}`)).restricted).toBeNull()
+        await replica('DELETE FROM "WorkerRole" WHERE id = $1', [otherRole])
+        await replica('DELETE FROM "FloorSession" WHERE id = $1', [otherSession])
+        await replica('DELETE FROM "Worker" WHERE id = $1', [chen])
+        await replica('UPDATE "FloorSession" SET "endedAt" = NULL WHERE id = $1', [session])
+        expect((await day()).toName).toEqual([])
+
         // Taken back whole: closed again, the check that was made too.
         const { id, version } = (given.json() as Json).assignment
         const back = await call('lead', 'POST', `/production/dispatch/assignments/${id}/withdraw`, { version })
@@ -412,6 +428,20 @@ describe('the leader’s day: the read', () => {
         expect(after.onlyNamed).toBe(1)
         expect(after.checks.map((row: Json) => row.id)).not.toContain(checkId)
         expect((await ok('checker', 'GET', '/quality/queue')).onlyNamed).toBe(1)
+        // An order no team has: any leader hands it out, so the leader reads its row and names somebody, with no question about their team.
+        const teams = (await admin<{ id: string }>('SELECT id::text AS id FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId])).map((row) => row.id)
+        await replica('UPDATE "OrderTeam" SET "endedAt" = now() WHERE id = ANY($1::uuid[])', [teams])
+        try {
+          expect((await day()).toName).toMatchObject([{ kind: 'CHECK', bundleId: one.id, people: [{ key: A.second }] }])
+          const nobodys = await name(qc!.id)
+          expect(nobodys.statusCode, nobodys.body).toBe(201)
+          expect((await day()).toName).toEqual([])
+          expect((await said('checker', 'GET', `/quality/final/work-orders/${A.wo1}`)).statusCode).toBe(200)
+          const made = (nobodys.json() as Json).assignment
+          expect((await call('lead', 'POST', `/production/dispatch/assignments/${made.id}/withdraw`, { version: made.version })).statusCode).toBeLessThan(300)
+        } finally {
+          await replica('UPDATE "OrderTeam" SET "endedAt" = NULL WHERE id = ANY($1::uuid[])', [teams])
+        }
         // Another team's restricted order: its quality step is given to nobody, also while no basket stands there.
         const [team] = await admin<{ id: string; teamId: string }>('SELECT id::text AS id, "teamId"::text AS "teamId" FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL LIMIT 1', [orderId])
         await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE id = $1', [team!.id, A.teamB])

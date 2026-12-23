@@ -28,7 +28,7 @@ import { giveDaysOf, givenSince, givesToday, type GivenSince } from '../dispatch
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
 import { leaderDay } from './leader-day'
-import { atTheCheck, namedChecks, uncutOf } from './named-checks'
+import { atTheCheck, namedChecks, RESTRICTED_WITHOUT_TEAM, uncutOf } from './named-checks'
 import { workDayOf } from './work-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import { handoversOf } from './handovers'
@@ -172,8 +172,10 @@ export async function teamHome(caller: CommandCaller) {
     // After midnight what the night shift was given before it still stands, under what was given since (dispatch/gives.ts giveDays).
     const gives = await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now))
     const givenTo = givenRowsOf(gives, placed)
-    // The team's own restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts).
-    const restricted = own.filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
+    // The restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts). The team's own; and those of an order no team has,
+    // which no leader's list shows (the office names its team): here too only the code is said, so that its checks can be named meanwhile.
+    const teamless = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: RESTRICTED_WITHOUT_TEAM } } } } }, now)
+    const restricted = [...own, ...teamless.facts].filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
     // Of them, those at the final check: at the step, or past it with its order's inspection or its release waiting, or taken past it by hand.
     const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.orderCheck !== null || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])
     const toName = await namedChecks(db, { tenantId: context.tenantId, siteId: context.siteId, baskets: [...restricted, ...(await uncutOf(db, { siteId: context.siteId, teamId: team.id }))], checkHere, gives, namesWorkers: subject === 'WORKER', now })
