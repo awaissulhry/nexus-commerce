@@ -38,6 +38,8 @@ function world(status: 'OPEN' | 'APPROVED') {
     },
     approvalRequest: { findMany: async ({ where }: { where: { status?: unknown; recordId?: unknown } }) => asks.filter((ask) => matches(where.status, ask.status) && matches(where.recordId, ask.recordId)) },
     auditLog: { findMany: async ({ where }: { where: { action: unknown } }) => audits.filter((row) => matches(where.action, row.action)) },
+    style: { findMany: async ({ where }: { where: { id: unknown } }) => [{ id: 'S', code: 'MADE-UP', name: 'Made-up suit' }].filter((row) => matches(where.id, row.id)) },
+    colourway: { findMany: async ({ where }: { where: { id: unknown } }) => [{ id: 'C', code: 'RED', name: 'Red' }].filter((row) => matches(where.id, row.id)) },
   }
   const db = new Proxy(tables, { get: (known, name) => known[name as string] ?? { findMany: async () => [], findUnique: async () => null } })
   const tools = { tx: db, now: new Date('2026-12-17T10:00:00Z'), audit: (row: (typeof audits)[number]) => audits.push(row) } as unknown as CommandTools
@@ -53,10 +55,10 @@ describe('what a yes is a yes to', () => {
     expect((await acceptedChangeFees(db, ['order-1'])).map((fee) => [fee.revision, fee.feeAmount])).toEqual([[1, 2500]])
   })
 
-  it('asked before this rule: the page shows its own version as it did, and the yes to it never bills an earlier fee', async () => {
+  it('asked before this rule: the page shows its own version with the price of its line and no earlier fee, and the yes to it never bills one', async () => {
     const { db } = world('APPROVED')
     const page = await REACCEPTANCE_ADAPTER.content(db, REQUEST, 'en')
-    expect([page.priceFacts, page.revisedOrder!.diff.lines.map((line) => [line.piecesBefore, line.piecesAfter, line.priceChanged])]).toEqual([[], [[8, 8, true]]])
+    expect([page.priceFacts, page.revisedOrder!.diff.lines.map((line) => [line.piecesBefore, line.piecesAfter, line.priceChanged])]).toEqual([[{ label: 'Made-up suit · Red', value: '8 × €120.00' }], [[8, 8, true]]])
     expect(await acceptedChangeFees(db, ['order-1'])).toEqual([])
   })
 
@@ -73,7 +75,8 @@ describe('what a yes is a yes to', () => {
     const page = await REACCEPTANCE_ADAPTER.content(db, REQUEST, 'en')
     expect(page.revisedOrder!.reason).toBe('One more, cut on its own.')
     expect(JSON.stringify(page)).not.toMatch(/pay late|Prices sheet/)
-    expect(page.priceFacts!.map((fact) => fact.label)).toEqual(['Change fee'])
+    // A yes to it is a yes to every price: the line's, and the fee of the change its page names.
+    expect(page.priceFacts!.map((fact) => fact.label)).toEqual(['Made-up suit · Red', 'Change fee'])
     // The whole difference since the last yes: 10 pieces at 100 → 8 at 120.
     expect(page.revisedOrder!.diff.lines.map((line) => [line.piecesBefore, line.piecesAfter, line.priceChanged])).toEqual([[10, 8, true]])
   })
