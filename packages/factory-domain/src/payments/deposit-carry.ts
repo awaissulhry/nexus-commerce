@@ -55,6 +55,12 @@ export interface CarryStep {
   readonly invoiceId: string
 }
 
+/**
+ * The order in which deposits that hold money go onto one invoice: order by order, as each order first comes (`rows` oldest first), and in
+ * each order the oldest first. The worker moves them so; the paper of an invoice of several orders says it in the same order.
+ */
+export const inCarryOrder = <T extends { readonly orderId: string | null }>(rows: readonly T[]): T[] => [...new Set(rows.map((row) => row.orderId))].flatMap((orderId) => rows.filter((row) => row.orderId === orderId))
+
 /** Why the request's money cannot be carried at all (null: it can), in words. */
 export function carryRequestProblem(request: CarryRequest): string | null {
   const order = request.orderNumber ? `order ${request.orderNumber}` : 'its order'
