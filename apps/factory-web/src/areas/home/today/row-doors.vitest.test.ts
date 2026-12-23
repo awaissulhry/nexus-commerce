@@ -12,7 +12,7 @@ import type { TodayItem } from './model'
  * menu (a record stands under its list's row), never the panels of a record and never a page that says "you may not".
  */
 const RECORD: Readonly<Partial<Record<AttentionKind, string>>> = {
-  ORDER_PROMISE: 'SalesOrder', WORK_ORDER_HELD: 'WorkOrder', LOT_HOLD: 'Lot', INVOICE_SDI: 'Invoice', QUOTE_APPROVAL: 'Quote', PO_PROPOSAL: 'PurchaseOrder', PO_NOT_CONFIRMED: 'PurchaseOrder',
+  ORDER_PROMISE: 'SalesOrder', WORK_ORDER_HELD: 'WorkOrder', LOT_HOLD: 'Lot', INVOICE_SDI: 'Invoice', CUSTOMER_LATE: 'Invoice', SUPPLIER_INVOICE_YES: 'SupplierInvoice', QUOTE_APPROVAL: 'Quote', PO_PROPOSAL: 'PurchaseOrder', PO_NOT_CONFIRMED: 'PurchaseOrder',
   SCAN_CORRECTION: 'ScanCorrectionRequest', SCAN_REFUSAL: 'FloorScanRefusal', INVOICE_TO_ISSUE: 'Party', REGISTER_DUTY: 'PpeRegisterEntry', PRIVACY_DUTY: 'Company', STYLE_COMPLIANCE: 'Style', MAIL_TO_SORT: 'InboundEmail',
   NCR_DECISION: 'Nonconformance', PORTAL_ORDER_REQUEST: 'PortalOrderRequest', ORDER_CHANGE_REQUEST: 'SalesOrder', SUPPLIER_CHANGE: 'Party', SUPPLIER_DOCUMENT: 'Party', DELIVERY_ADDRESS: 'Party', CHANGE_ORDER: 'ChangeOrder',
   SMV_CHANGE: 'OperationTimeVersion', PLAN_VERSION: 'InspectionPlan', APPROVAL_TASK: 'ApprovalTask', INQUIRY_WAITING: 'Inquiry', SHIPMENT_AT_RISK: 'Shipment', WORK_ORDER_CHANGE: 'WorkOrder', DESIGNER_WAITS: 'SalesOrder',
