@@ -41,3 +41,11 @@ describe('the one team an order goes to at the print', () => {
     expect(startBodyOf({ ...preview, onlyTeam: null }, NO_ANSWERS, true)).toEqual({ version: preview.version })
   })
 })
+
+describe('a prepared work order that makes another order too', () => {
+  it('is named before the press, in one line; else nothing is said', () => {
+    expect(draw('divided')).toContain('WO-2026-00012 also makes another order. Only this order starts; the other one stays prepared.')
+    expect(draw('divided', 'it')).toContain('WO-2026-00012 fa anche un altro ordine.')
+    expect(draw('ready')).not.toContain('also makes another order')
+  })
+})

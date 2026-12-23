@@ -275,6 +275,10 @@ describe('the order in which Today is read', () => {
     const first = (items: TodayItem[]) => inReadingOrder(show({ rows: [held], items })).now.map((entry) => [said(entry.first), entry.first.of === 'need' && entry.first.urgent === true, entry.more.length])
     expect(first([again])).toEqual([['yesAgain', true, 0]])
     expect(first([changed])).toEqual([['yesAgain', false, 0]])
+    // A colleague who may not take the request back can press nothing: behind the line. Who may, has it in front.
+    const of = (takeBack: boolean) => inReadingOrder(show({ rows: [{ ...held, waitsFor: { ...waits, changed: { by: 'Seed Anna', mine: false, takeBack } } } as SheetRowRead] }))
+    expect([of(false).now.length, of(false).others.length]).toEqual([0, 1])
+    expect([of(true).now.length, of(true).others.length]).toEqual([1, 0])
     // Another thing that must be asked again keeps its own row.
     expect(show({ rows: [held], items: [item('YES_AGAIN', { type: 'PurchaseOrder', id: 'p1', label: 'SEED-PO-1' }, {}, 'HIGH')] }).map((entry) => said(entry.first))).toEqual(['yesAgain', 'YES_AGAIN'])
   })

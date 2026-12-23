@@ -60,23 +60,23 @@ async function whoMaySend(db: Db, tenantId: string, companyId: string, partyId: 
 }
 
 export interface MailNames {
-  readonly goesOn: readonly { readonly messageId: string; readonly companyId: string }[]
-  readonly companies: readonly { readonly id: string; readonly name: string; readonly from: string | null; readonly mayWrite: boolean; readonly who: readonly string[] }[]
+  readonly goesOn: { messageId: string; companyId: string }[]
+  readonly companies: { id: string; name: string; from: string | null; mayWrite: boolean; who: string[] }[]
 }
-export const NO_NAMES: MailNames = Object.freeze({ goesOn: [], companies: [] })
+export const noNames = (): MailNames => ({ goesOn: [], companies: [] })
 
 /** What the page says before the press: the companies a mail of this conversation can go from (this page's first), and where each answer goes on. */
 export async function mailNamesOf(db: Db, context: OfficeContext, conversation: { readonly threadId: string | null; readonly partyId: string | null }, now: Date): Promise<MailNames> {
   const goes = conversation.threadId === null ? new Map<string, string>() : await goesOnIn(db, conversation.threadId)
   const ids = [...new Set([...(context.companyId ? [context.companyId] : []), ...goes.values()])]
-  if (ids.length === 0) return NO_NAMES
+  if (ids.length === 0) return noNames()
   const [companies, senders] = await Promise.all([
     db.company.findMany({ where: { id: { in: ids } }, select: { id: true, legalName: true, tradeName: true } }),
     db.emailIdentity.findMany({ where: { companyId: { in: ids }, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { companyId: true, fromAddress: true, status: true, verificationStatus: true, dkimStatus: true } }),
   ])
   const from = new Map(senders.filter((sender) => identityReady(sender)).map((sender) => [sender.companyId, sender.fromAddress]))
   const actor = actorOf(context)
-  const said = []
+  const said: MailNames['companies'] = []
   for (const id of ids) {
     const company = companies.find((row) => row.id === id)
     if (!company) continue

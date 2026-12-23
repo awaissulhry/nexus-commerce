@@ -10,6 +10,7 @@ import { standingKey } from '@nexus/factory-domain/production/scans/rules'
 import { readEdits, readMoves } from '../baskets/store'
 import { workingCalendarFor } from '../../../platform/calendars/service'
 import { activeHoldsOf } from '../../quality/holds/checks'
+import { standingOfParts } from './flow'
 import { readCellLabels, type BundleRow, type CellLabel, type Reader } from './store'
 
 /**
@@ -165,12 +166,15 @@ export async function trackBundles(db: Reader, bundles: readonly BundleRow[], no
   const limits = await stuckLimitsOf(db, siteIds)
   const movesOf = await readMoves(db, bundleIds)
   const editsOf = await readEdits(db, bundleIds)
+  const partsOf = await standingOfParts(db, bundles)
 
   const rows = bundles.flatMap((bundle) => {
     const workOrder = workOrders.get(bundle.workOrderId)
     if (!workOrder) return []
     const own = scans.filter((scan) => scan.bundleId === bundle.id)
-    const standing = standingOf(own)
+    // A part that was split off was through what its basket was through; by its own reports alone it would stand at the first step.
+    const ofPart = partsOf.get(bundle.id)
+    const standing = ofPart ? new Set([...ofPart.values()].map((scan) => scan.workOrderOperationId)) : standingOf(own)
     const lastScan = own.at(-1) ?? null
     const send = sends.find((row) => row.bundleId === bundle.id && orders.has(row.subcontractOrderId) && !back.has(`${row.subcontractOrderId}|${row.bundleId}`))
     const holdIds = [...bundleHolds.filter((hold) => hold.subjectIds.includes(bundle.id)), ...orderHolds.filter((hold) => hold.subjectIds.includes(workOrder.id))].map((hold) => hold.id)
@@ -178,7 +182,7 @@ export async function trackBundles(db: Reader, bundles: readonly BundleRow[], no
     // owb-fl2: the basket's own route, and its place from a hand move (with neither: the work order's operations, as before).
     const ops = basketRoute(operations.filter((operation) => operation.workOrderId === workOrder.id), editsOf.get(bundle.id) ?? [])
     const handMoves = movesOf.get(bundle.id) ?? []
-    const basket = handMoves.length > 0 ? basketPlace(ops, standingTimesOf(own, bundle.id), bundle.id, handMoves) : null
+    const basket = handMoves.length > 0 ? basketPlace(ops, ofPart ?? standingTimesOf(own, bundle.id), bundle.id, handMoves) : null
     const place = placeOf({
       status: bundle.status,
       createdAt: bundle.createdAt,

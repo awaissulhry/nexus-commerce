@@ -175,7 +175,7 @@
       "lines_other": "righe {lines}",
       "short": "servono {needed}, qui ce ne sono {there}, mancano {missing}.",
       "notCounted": "servono {needed}. Nessuno lo ha ancora contato qui.",
-      "nobodyCounts": "Non contati per gli ordini: {things}. Guarda se ce n’è abbastanza. Per contarne uno, scrivi sulla sua pagina quanti ne vuoi sempre.",
+      "nobodyCounts": "Non contati per gli ordini: {things}. Guarda se ce n’è abbastanza. Per contarne uno, scrivi quanti ne vuoi sempre: sulla sua pagina, sotto Giacenza.",
       "comes": "Arriva il {day}.",
       "notOrdered": "Non è tutto ordinato.",
       "more_one": "Mostra {count} altro",
@@ -195,7 +195,8 @@
       "inCharge": "{name} (responsabile)",
       "none": "Nessuna squadra ha ancora questo ordine: ogni squadra può prenderlo."
     },
-    "actStart": "Inizia il lavoro"
+    "actStart": "Inizia il lavoro",
+    "divided": "{numbers} fa anche un altro ordine. Parte solo questo ordine; l’altro resta preparato."
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",

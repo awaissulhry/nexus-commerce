@@ -90,7 +90,6 @@ const SHORT: NonNullable<PrintStartViewModel['materials']> = {
     { itemId: 'i-1', itemColourId: 'c-1', name: 'Seed cowhide', colour: 'Black', uom: 'M2', needed: '9.0000', there: '5.5000', missing: '3.5000', toOrder: '0.0000', comesOn: '2026-12-28', counted: true, lines: [1, 2] },
     { itemId: 'i-2', itemColourId: null, name: 'Seed zip', colour: null, uom: 'PCS', needed: '12.0000', there: '0.0000', missing: '12.0000', toOrder: '12.0000', comesOn: null, counted: false, lines: [1] },
   ],
-  notCounted: [],
 }
 const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 
@@ -103,6 +102,7 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'design-before', label: 'The yes was for the picture before', model: model({ ...PREVIEW, designBefore: true }), note: 'A warning: it never stops the print.' },
     { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
     { id: 'only-team', label: 'No team yet: it goes to the site\'s only team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }), note: 'Said before the press; one press leaves the order without a team.' },
+    { id: 'divided', label: 'A prepared work order makes another order too', model: model({ ...PREVIEW, dividedFrom: ['WO-2026-00012'] }) },
     { id: 'only-team-left', label: 'The person left it without a team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }, NO_ANSWERS, { leaveNoTeam: true }) },
     { id: 'warn', label: 'A material is missing: by name, one tick', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: SHORT }), note: 'The act waits for the tick.' },
     { id: 'left-out', label: 'A piece does not start; the product is not finished', model: model({ ...PREVIEW, problems: [LATER, DRAFT, GATE], refused: true }), note: 'In red, before the press; each with who solves it.' },

@@ -674,12 +674,12 @@ describe('one prepared work order that makes two orders', () => {
   const cellOf = async (id: string, not: string | null = null) => (await admin<{ line: string; size: string; quantity: number }>(`SELECT s."lineId"::text AS line, s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 AND s.size IS DISTINCT FROM $2 ORDER BY l.seq, s.id LIMIT 1`, [id, not]))[0]!
   const made = (id: string) => admin<{ id: string; status: string; size: string; quantity: number; from: string | null }>(`SELECT w.id::text AS id, w.status::text AS status, c.size, c.quantity, w."splitFromId"::text AS "from" FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND w.status <> 'CANCELLED' ORDER BY w.number, c.size`, [id])
   /** One draft for a size of each, as the plan makes it; the other order's customer has a wish that nobody answered. */
-  async function shared(mine: string, other: string): Promise<{ draft: string; otherCell: Json }> {
+  async function shared(mine: string, other: string, wish = true): Promise<{ draft: string; number: string; otherCell: Json }> {
     const own = await cellOf(mine)
     const theirs = await cellOf(other, own.size)
     const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { lines: [own, theirs].map((cell) => ({ salesOrderLineId: cell.line, sizes: [{ size: cell.size, quantity: cell.quantity }] })) }, 201)
-    await force(`INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status) SELECT $2, "tenantId", "companyId", "partyId", id, 'CANCEL', 'OPEN' FROM "SalesOrder" WHERE id = $1`, [other, newId()])
-    return { draft: workOrder.id, otherCell: theirs }
+    if (wish) await force(`INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status) SELECT $2, "tenantId", "companyId", "partyId", id, 'CANCEL', 'OPEN' FROM "SalesOrder" WHERE id = $1`, [other, newId()])
+    return { draft: workOrder.id, number: workOrder.number, otherCell: theirs }
   }
   const untouched = async (other: string, draft: string, cell: Json) => {
     expect(await made(other)).toEqual([{ id: draft, status: 'DRAFT', size: cell.size, quantity: cell.quantity, from: null }])
@@ -697,10 +697,10 @@ describe('one prepared work order that makes two orders', () => {
 
   it('"Print and start" starts its own order only: the other one stays prepared as it was, and both histories say it', async () => {
     const [mine, other] = [await order(), await order()]
-    const { draft, otherCell } = await shared(mine, other)
+    const { draft, number, otherCell } = await shared(mine, other)
     const all = await piecesOf(mine)
-    // Looking writes nothing: the draft is whole.
-    await ok('sales', 'GET', `/production/orders/${mine}/print-start`)
+    // The window says it before the press. Looking writes nothing: the draft is whole.
+    expect((await ok('sales', 'GET', `/production/orders/${mine}/print-start`)).dividedFrom).toEqual([number])
     expect((await made(mine)).map((row) => row.id)).toEqual([draft])
 
     const print = await go('sales', `/production/orders/${mine}/print-and-start`)
@@ -716,6 +716,33 @@ describe('one prepared work order that makes two orders', () => {
     expect(await paths('sales', `/production/orders/${other}/print-and-start`, {})).toContain('problem/CUSTOMER_ASKS')
     expect(await ok('sales', 'POST', `/production/orders/${mine}/print-start/take-back`, { printId: print.printId })).toMatchObject({ baskets: print.baskets })
     await untouched(other, draft, otherCell)
+  })
+
+  it('on hold: no print starts any of it, and it is not divided', async () => {
+    const [mine, other] = [await order(), await order()]
+    const { draft, otherCell } = await shared(mine, other)
+    await force(`UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'DRAFT', "heldAt" = now(), "holdReason" = 'Made-up: the customer asked to wait' WHERE id = $1`, [draft])
+    const before = await made(mine)
+    const url = `/production/orders/${mine}/print-and-start`
+    const first = await call('sales', 'POST', url, {})
+    expect(first.statusCode, first.body).toBe(409)
+    const codes = [...new Set(((first.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path.split('/').at(-1)!))]
+    expect(codes).toContain('HOLDS')
+    // Nor with a reason for everything it says.
+    expect((await call('sales', 'POST', url, { materialReason: 'Made-up: now', override: { reason: 'Made-up: now', codes } })).statusCode).toBe(409)
+    expect(await made(mine)).toEqual(before)
+    expect(await made(other)).toEqual([{ id: draft, status: 'ON_HOLD', size: otherCell.size, quantity: otherCell.quantity, from: null }])
+  })
+
+  it('two people print the two orders at the same moment: both start, each piece once, and no work order makes both', async () => {
+    const [mine, other] = [await order(), await order()]
+    await shared(mine, other, false)
+    const all = [await piecesOf(mine), await piecesOf(other)]
+    await Promise.all([mine, other].map((id) => go('sales', `/production/orders/${id}/print-and-start`)))
+    const [own, theirs] = [await made(mine), await made(other)]
+    expect([...own, ...theirs].every((row) => row.status === 'RELEASED')).toBe(true)
+    expect([own, theirs].map((rows) => rows.reduce((sum, row) => sum + row.quantity, 0))).toEqual(all)
+    expect(own.filter((row) => theirs.some((one) => one.id === row.id))).toEqual([])
   })
 
   it('"Make the rest" the same', async () => {

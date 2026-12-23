@@ -146,7 +146,7 @@ function NotCountedNote({ notCounted, prefix }: { readonly notCounted: NotCounte
         {notCounted.things.slice(0, NAMED).map((thing, index) => (
           <Fragment key={thing.id}>
             {index > 0 ? ', ' : null}
-            <Link className="fw-bn-link" href={`${prefix}/products/materials/${thing.id}`}>
+            <Link className="fw-bn-link" href={`${prefix}/products/materials/${thing.id}?tab=stock`}>
               {thing.name}
             </Link>
           </Fragment>

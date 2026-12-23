@@ -906,46 +906,83 @@ describe('the W2b-4 golden flow: a style from concept to release with a change o
     await settle()
   })
 
-  it('F04 every bundle through every operation; at packing the instruction opens before Start (seen once), then the report: the packing rule opens the final inspection with no inspector', async () => {
+  /** One basket reported at one operation, at its own station. */
+  const reported = (bundle: Json, kind: string, status = 201): Promise<Json> => {
+    const op = (G.wo2.spec.operations as Json[]).find((entry) => entry.scanRequired && entry.workCentreKind === kind)!
+    const clientScanId = `gf4-scan-${kind}-${status}-${bundle.code}`
+    return ok(G.tablets[kind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, status, { 'idempotency-key': clientScanId })
+  }
+
+  /** The packing step of a basket, ticked. */
+  const ticked = (bundle: Json): Promise<Json> => {
+    const op = (G.wo2.spec.operations as Json[]).find((entry) => entry.scanRequired && entry.workCentreKind === 'PACKING')!
+    const tick = `gf4-tick-${bundle.code}`
+    return ok(G.tablets.PACKING, 'POST', '/production/checklists/tick', { clientEventId: tick, bundleId: bundle.id, workOrderOperationId: op.id, stepCode: 'LABEL_CHECK' }, 201, { 'idempotency-key': tick })
+  }
+  const FINAL_CHECKS = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED', 'HANGTAGS', 'USER_INFORMATION', 'PACKAGING']
+
+  it('F04 cut and sewn, a basket waits for the final inspection of its order; the first one passes and is packed: the instruction opens before Start (seen once), its step holds Finish; the packing rule opens the final inspection of the baskets that still wait, with no inspector', async () => {
     const operations = (G.wo2.spec.operations as Json[]).filter((op) => op.scanRequired).sort((a, b) => a.seq - b.seq)
     expect(operations.map((op) => op.workCentreKind)).toEqual(['CUTTING', 'SEWING', 'INSPECTION', 'PACKING'])
-    let n = 0
-    let acknowledged = false
-    for (const bundle of G.bundles as Json[]) {
-      for (const op of operations) {
-        const device = G.tablets[op.workCentreKind] as Browser
-        if (op.workCentreKind === 'PACKING') {
-          const before = await ok(device, 'GET', `/production/instructions/floor/operation?code=${encodeURIComponent(bundle.code)}&workOrderOperationId=${op.id}`)
-          expect(before.instruction).toMatchObject({ id: G.instruction.id, version: { id: G.instructionVersion } })
-          if (!acknowledged) {
-            acknowledged = true
-            // Before Start: the new instruction opens (FIRST), is read and seen once; after Seen it no longer waits.
-            expect(before.acknowledgement).toEqual({ due: 'FIRST', seenAt: null })
-            const clientEventId = `gf4-seen-${bundle.code}`
-            await ok(device, 'POST', '/production/instructions/floor/seen', { clientEventId, versionId: G.instructionVersion }, 201, { 'idempotency-key': clientEventId })
-            const after = await ok(device, 'GET', `/production/instructions/floor/operation?code=${encodeURIComponent(bundle.code)}&workOrderOperationId=${op.id}`)
-            expect(after.acknowledgement).toMatchObject({ due: null })
-            // REFUSAL: the instruction's required step holds Finish until it is ticked.
-            const early = `gf4-early-${bundle.code}`
-            expect(refusalOf(await ok(device, 'POST', '/production/scans', { clientScanId: early, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 409, { 'idempotency-key': early }))).toBe('refusal/CHECKLIST_OPEN')
-          } else {
-            expect(before.acknowledgement).toMatchObject({ due: null })
-          }
-          const tick = `gf4-tick-${bundle.code}`
-          await ok(device, 'POST', '/production/checklists/tick', { clientEventId: tick, bundleId: bundle.id, workOrderOperationId: op.id, stepCode: 'LABEL_CHECK' }, 201, { 'idempotency-key': tick })
-        }
-        const clientScanId = `gf4-scan-${++n}-${bundle.code}`
-        const scan = await ok(device, 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 201, { 'idempotency-key': clientScanId })
-        expect(scan.scan.goodQuantity).toBe(bundle.quantity)
-      }
-    }
+    const [bundle, ...others] = G.bundles as [Json, ...Json[]]
+    for (const kind of ['CUTTING', 'SEWING']) expect((await reported(bundle, kind)).scan.goodQuantity).toBe(bundle.quantity)
+    expect(refusalOf(await reported(bundle, 'INSPECTION', 409))).toBe('refusal/WAITS_INSPECTION')
+    // The second inspector (who made none of the garments) looks at the first basket and lets it go.
+    const first = (await ok(P.inspector2, 'POST', '/quality/inspections', { workOrderId: G.wo2.id, lotSize: bundle.quantity, sampleSize: bundle.quantity, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)).inspection
+    keep(first.id)
+    await stepped(w, P.inspector2)
+    const passed = (await ok(P.inspector2, 'POST', `/quality/inspections/${first.id}/decide`, { version: first.version, result: 'PASS', checklist: FINAL_CHECKS.map((code) => ({ code, ok: true })) })).inspection
+    expect(passed.status).toBe('PASSED')
+    for (const other of others) for (const kind of ['CUTTING', 'SEWING']) expect((await reported(other, kind)).scan.goodQuantity).toBe(other.quantity)
     await settle()
-    const opened = await admin<{ id: string; inspectorUserId: string | null; inspectorWorkerId: string | null; openedByTriggerId: string | null; status: string }>(w, `SELECT id, "inspectorUserId", "inspectorWorkerId", "openedByTriggerId", status::text FROM "Inspection" WHERE "workOrderId" = $1`, [G.wo2.id])
-    expect(opened).toEqual([expect.objectContaining({ openedByTriggerId: G.packingRule.id, inspectorUserId: null, inspectorWorkerId: null, status: 'OPEN' })])
+
+    const device = G.tablets.PACKING as Browser
+    const op = operations.find((entry) => entry.workCentreKind === 'PACKING')!
+    const read = () => ok(device, 'GET', `/production/instructions/floor/operation?code=${encodeURIComponent(bundle.code)}&workOrderOperationId=${op.id}`)
+    const before = await read()
+    expect(before.instruction).toMatchObject({ id: G.instruction.id, version: { id: G.instructionVersion } })
+    // Before Start: the new instruction opens (FIRST), is read and seen once; after Seen it no longer waits.
+    expect(before.acknowledgement).toEqual({ due: 'FIRST', seenAt: null })
+    const clientEventId = `gf4-seen-${bundle.code}`
+    await ok(device, 'POST', '/production/instructions/floor/seen', { clientEventId, versionId: G.instructionVersion }, 201, { 'idempotency-key': clientEventId })
+    expect((await read()).acknowledgement).toMatchObject({ due: null })
+    // REFUSAL: the instruction's required step holds Finish until it is ticked.
+    expect(refusalOf(await reported(bundle, 'PACKING', 409))).toBe('refusal/CHECKLIST_OPEN')
+    await ticked(bundle)
+    expect((await reported(bundle, 'PACKING')).scan.goodQuantity).toBe(bundle.quantity)
+    await settle()
+    const opened = (await admin<{ id: string; inspectorUserId: string | null; inspectorWorkerId: string | null; openedByTriggerId: string | null; status: string; lotSize: number }>(w, `SELECT id, "inspectorUserId", "inspectorWorkerId", "openedByTriggerId", status::text, "lotSize" FROM "Inspection" WHERE "workOrderId" = $1`, [G.wo2.id])).filter((row) => row.id !== first.id)
+    expect(opened).toEqual([expect.objectContaining({ openedByTriggerId: G.packingRule.id, inspectorUserId: null, inspectorWorkerId: null, status: 'OPEN', lotSize: others.reduce((sum, other) => sum + other.quantity, 0) })])
     G.finalInspection = opened[0]!.id
     keep(G.finalInspection)
     const acks = await ok(P.manager, 'GET', `/production/instructions/${G.instruction.id}/acknowledgements`)
     expect(JSON.stringify(acks)).toMatch(/"seen":1/)
+  })
+
+  it('F04b an inspector takes the inspection the rule opened and passes it: the other baskets are packed, the instruction is not shown again; all garments finished', async () => {
+    const open = ((await ok(P.inspector2, 'GET', `/quality/inspections?workOrderId=${G.wo2.id}&status=OPEN`)).inspections as Json[]).find((row) => row.id === G.finalInspection)!
+    await ok(P.inspector2, 'POST', '/quality/inspections/assign', { inspections: [{ id: open.id, version: open.version }], assigneeId: P.inspector2.id })
+    const base = `/quality/inspections/${G.finalInspection}`
+    let sheet = await ok(P.inspector2, 'GET', `${base}/sheet`)
+    // The plan's own checks, on each piece of the sample: the CE mark, and the chest measured (58 cm, 1 cm more or less).
+    const sample = (G.bundles as Json[]).slice(1).flatMap((bundle) => Array.from({ length: bundle.quantity as number }, () => (G.wo2.cells as Json[]).find((cell) => cell.id === bundle.workOrderSizeId)?.size as string)).slice(0, sheet.inspection.sampleSize ?? sheet.plan?.sampleSize)
+    sheet = await ok(P.inspector2, 'PUT', `${base}/results`, { version: sheet.inspection.version, results: sample.map((_, n) => ({ checkCode: 'CE_MARK', sampleIndex: n + 1, outcome: 'PASS' })) })
+    sheet = await ok(P.inspector2, 'PUT', `${base}/measurements`, { version: sheet.inspection.version, measurements: sample.map((size, n) => ({ checkCode: 'CHEST', size, sampleIndex: n + 1, measured: '58.1' })) })
+    sheet = await ok(P.inspector2, 'POST', `${base}/count`, { version: sheet.inspection.version, inspected: sample.length })
+    sheet = await ok(P.inspector2, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: [G.wo2.batchNumber] })
+    await stepped(w, P.inspector2)
+    const decided = (await ok(P.inspector2, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' })).inspection
+    expect(decided.status).toBe('PASSED')
+    await settle()
+    const op = (G.wo2.spec.operations as Json[]).find((entry) => entry.scanRequired && entry.workCentreKind === 'PACKING')!
+    for (const bundle of (G.bundles as Json[]).slice(1)) {
+      const shown = await ok(G.tablets.PACKING, 'GET', `/production/instructions/floor/operation?code=${encodeURIComponent(bundle.code)}&workOrderOperationId=${op.id}`)
+      expect(shown.acknowledgement).toMatchObject({ due: null })
+      await ticked(bundle)
+      expect((await reported(bundle, 'PACKING')).scan.goodQuantity).toBe(bundle.quantity)
+    }
+    await settle()
+    expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo2.id}/wip`)).toMatchObject({ allFinished: true })
   })
 
   it('F05 the label artwork approved by a second inspector (not its author); the garment labels printed; a torn one logged and reprinted: the labels reconcile', async () => {

@@ -136,7 +136,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           {noList ? <p>{f('bp.noList')}</p> : null}
         </Banner>
       ) : null}
-      {materials?.notCounted?.length ? <p className="fw-stop-lead">{t('start.material.nobodyCounts', { things: materials.notCounted.map((thing) => thing.name).join(', ') })}</p> : null}
+      {materials?.notCounted?.length ? <p className="fw-print-mu">{t('start.material.nobodyCounts', { things: materials.notCounted.map((thing) => thing.name).join(', ') })}</p> : null}
     </>
   )
 }
