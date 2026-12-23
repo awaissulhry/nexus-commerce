@@ -44,7 +44,7 @@ import { DepthDialogs } from '../../depth/view/DepthDialogs'
 import { policyHeld, printHeld } from '../../depth/model'
 import { CreditWithoutReturnSection, DepthNotices, depthFacts, FeeSection, LineDepth } from '../../depth/view/DepthParts'
 import { AddLinesModal } from './AddLinesModal'
-import { CustomerSaid, NoteAndWish } from './CustomerSaid'
+import { askedByCustomer, CustomerSaid, NoteAndWish } from './CustomerSaid'
 // F-CP-160: the money wall's words (a credit-only line is a price holder's decision).
 import { BLIND_PRICE_KEY } from '../../../_shared/blind-price'
 import { RmaDialogs } from './RmaDialogs'
@@ -422,6 +422,7 @@ function InspectionTab({ model, actions }: { model: RmaModel; actions?: RmaActio
           </Button>
         </span>
       </div>
+      {drafted.length > 0 && <Banner tone="info" title={t('decide.stays')} />}
       {model.dialogProblem && model.dialog === null && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
       {received.map((line) => (
         <InspectionLine key={line.id} line={line} model={model} actions={actions} decideHeld={decideHeld} inspectHeld={inspectHeld} />
@@ -444,7 +445,9 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
     : draft.disposition
       ? effectOf({ disposition: draft.disposition, goodsOutcome: preview?.goodsOutcome ?? outcome, creditAmount: preview?.creditAmount ?? null, place: preview?.place?.code ?? null })
       : []
-  const repairNeeded = decided && line.followUp === 'REPAIR_ORDER'
+  // One repair for each piece: made ones stand here with their number, and the button stays only while a piece has none.
+  const made = (model.repairs.items ?? []).filter((repair) => repair.returnLineId === line.id && repair.stage !== 'CANCELLED')
+  const repairNeeded = decided && line.followUp === 'REPAIR_ORDER' && made.length < line.receivedQuantity
   const sizes = model.depth?.outcomes.value?.lines.find((entry) => entry.id === line.id)?.exchange.sizes ?? []
   const repairHeld = !can.repairsManage ? t('held.right.repairsManage') : model.offline ? t('held.offline') : null
   return (
@@ -468,7 +471,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
       }
     >
       <div className="fw-q-stack">
-        <CustomerSaid line={line} />
+        <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
         {line.safety && <Banner tone="warning" title={t('inspect.safety')} />}
         <KeyValue
           columns={3}
@@ -493,7 +496,20 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                 </>
               ) : null}
             </p>
-            <p className="fw-q-hint">{effect.map((words) => say(t, words)).join('; ')}</p>
+            {made.length > 0 ? (
+              <ul className="fw-q-lines">
+                {made.map((repair) => (
+                  <li key={repair.id}>
+                    <Link className="fw-q-link fw-q-code" href={repairHref(model.prefix, repair.id)}>
+                      {repair.number}
+                    </Link>{' '}
+                    <RepairStagePill stage={repair.stage} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="fw-q-hint">{effect.map((words) => say(t, words)).join('; ')}</p>
+            )}
             {line.stock.length > 0 && <p className="fw-q-hint">{t('inspect.stockMoved', { place: line.stock.map((move) => move.locationCode ?? '—').join(', '), quantity: line.stock[0]!.quantity })}</p>}
           </div>
         ) : decideHeld && decideHeld.key.startsWith('held.right') ? (

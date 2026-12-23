@@ -152,6 +152,8 @@ export async function today(caller: CommandCaller, query: TodayQuery) {
             ]
           : []),
       ],
+      // The alerts stand behind one line of a page: it says how many of them are urgent. Where a person was hurt is a row by itself (`first`).
+      urgentAlerts: mine.filter((item) => item.category === 'ALERT' && item.severity === 'HIGH' && !FIRST_KINDS.has(item.kind)).length,
       byKind: counts.byKind.map((entry) => ({ ...entry, complete: answers.find((answer) => answer.kind === entry.kind)?.complete ?? true })),
     },
     total: shown.length,

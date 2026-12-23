@@ -124,11 +124,15 @@ export interface NextFacts {
   readonly release?: boolean
   /** The pieces that are ready stand on a shipment that did not leave yet: its number, and whether its box is packed. */
   readonly shipment?: { readonly number: string; readonly packed: boolean } | null
+  /** A draft of our own (absent: the customer's): is something ordered on it yet. */
+  readonly draft?: 'EMPTY' | 'FILLED'
   /** Some pieces left and others are still here: what those wait for — a shipment of theirs, or the work. */
   readonly here?: 'READY' | 'MAKING' | null
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
+  // A draft of our own waits for us: its lines first, then the Confirm.
+  if (life === 'DRAFT' && next.draft) return next.draft === 'EMPTY' ? 'next.fillLines' : 'next.confirmOurs'
   // gh-s1-walk2-order (E19, S5's walk 2; adds to E7): printed and started, the order is still CONFIRMED until its released work order
   // moves it (the API's sales.ordersFollowWorkOrders on workorder.released) — the box said "Print and start the work" beside "Printed ✓".
   if (life === 'CONFIRMED' && next.printed) return 'next.printed'

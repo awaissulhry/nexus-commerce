@@ -13,7 +13,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import { StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, officeLineWarningsOf, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft, saysNothing } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
@@ -33,6 +33,7 @@ import type { StyleDraftDraft } from '../../inquiries/model'
 import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr-s2-ov1c (BLOCKS A3): Make order's landing
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
+import { useNewCustomer } from '../../customers/new-brand/use-new-customer'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
 import { RefusedBack } from './RefusedBack'
@@ -260,6 +261,18 @@ function OfficeDraftContainer() {
     setLoad('loading')
     void read()
   }, [draftId, read])
+  // A customer who is not in the list is made here, and the order goes on with them.
+  const newcomer = useNewCustomer(companyId, {
+    made: (customer) => {
+      setCustomers((now) => ({ ...now, rows: [...now.rows.filter((row) => row.id !== customer.id), { id: customer.id, label: customer.name }] }))
+      setPartyId(customer.id)
+      setStyles(null)
+    },
+    takenBack: (id) => {
+      setCustomers((now) => ({ ...now, rows: now.rows.filter((row) => row.id !== id) }))
+      setPartyId((now) => (now === id ? null : now))
+    },
+  })
   // The start: the company's customers (as New request picks them).
   useEffect(() => {
     // od-fx8 W-08: a reader (no orders.manage) starts no draft: no customer is read (its start says so in words).
@@ -684,9 +697,11 @@ function OfficeDraftContainer() {
     const mayConfirm = office ? office.may.confirm ?? manages : null
     if (mayConfirm === null) return // the office read is not in yet: wait for it
     arrivedConfirm.current = true
-    if (mayConfirm) confirmOrder.actions.onOpen?.()
     const next = new URLSearchParams(window.location.search)
     next.delete('confirm')
+    // Nothing is ordered on it yet: its lines, not a window that can only say no.
+    if (saysNothing(productRowsOf(record.request))) next.set('tab', 'lines')
+    else if (mayConfirm) confirmOrder.actions.onOpen?.()
     router.replace(`${window.location.pathname}${next.toString() ? `?${next.toString()}` : ''}`, { scroll: false })
   }, [confirmAsked, load, record, office, manages, confirmOrder.actions, router])
   // ---- end owb-of6
@@ -960,6 +975,7 @@ function OfficeDraftContainer() {
             : null,
       }}
       actions={{
+        ...(newcomer.open ? { onNewCustomer: newcomer.open } : {}),
         onCustomer: (id) => {
           setPartyId(id || null)
           setStyles(null)
@@ -1088,6 +1104,7 @@ function OfficeDraftContainer() {
   const usedIds = (record?.request.ownColumns?.used ?? []).map((column) => column.id)
   return (
     <>
+      {newcomer.window}
       {/* owr-s1-r5-3: "Decide for <customer>…" on the design's row reads the design and the band again once done (as the confirmed order's). */}
       <CustomerOverrideProvider
         onDone={() => {

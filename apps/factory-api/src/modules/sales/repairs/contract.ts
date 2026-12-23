@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { DDT_REASONS } from '@nexus/factory-domain/documents/model'
+import { DDT_REASONS, DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
   HAND_MOVES,
@@ -109,7 +109,7 @@ export const repairView = output({
   /** What the customer's page shows of the repair's texts now; `asSent`: they asked for it themselves and keep reading what they sent. */
   customerReads: output({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }),
   /** An alteration that a fitting asked for: what the fitting found, only for people who may read measures (`words` null: not for the reader). */
-  fitting: output({ profileId: id(), fittedAt: instant(), words: z.string().nullable() }).nullable(),
+  fitting: output({ profileId: id(), fittedAt: instant(), words: z.string().nullable(), points: z.array(output({ name: z.string(), change: z.string() })), notes: z.string().nullable() }).nullable(),
   createdAt: instant(),
   createdById: id().nullable(),
   version: z.number().int(),
@@ -163,6 +163,8 @@ export const listContract = defineContract({
           style: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
           size: z.string().nullable(),
           problem: z.string(),
+          /** The return's line it repairs (null: by hand or from a complaint). */
+          returnLineId: id().nullable(),
           source: z.enum(['RETURN', 'COMPLAINT', 'HAND']),
           returnNumber: z.string().nullable(),
           complaintNumber: z.string().nullable(),
@@ -284,6 +286,9 @@ export const headerContract = defineContract({
   }),
   response: { 200: withWarnings },
 })
+
+/** The sheet for whoever sews, a PDF (application/pdf): the points to change of the fitting, and `words` written for the sheet. */
+export const alterationSheetContract = defineContract({ params: repairParams, body: input({ language: z.enum(DOCUMENT_LANGUAGES).optional(), words: text(1000).optional() }), response: {} })
 
 export const receiveContract = defineContract({
   params: repairParams,

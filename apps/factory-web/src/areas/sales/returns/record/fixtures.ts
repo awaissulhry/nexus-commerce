@@ -3,7 +3,7 @@ import { STEP_UP_CLOSED } from '../../../quality/_shared/hooks'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { BLANK_CHECKLIST, BLANK_DDT, BLANK_REPAIR, receiptDraftOf, type DecisionDraft } from '../model'
 import { canFor, CREDIT_NOTES, inShell, ME, NOW, PEOPLE, PREFIX, REASONS, REPAIR_FAILED, REPAIR_PASSED, REPAIR_RECEIVED, REPAIR_REPAIRED, REPAIR_REWORK, REPAIR_SCRAPPED, REPAIR_REWORK_ORDERED, REPAIR_ROWS, REPAIR_SHIPPED, RETURNABLE, RMA_AUTHORISED, RMA_INSPECTED, RMA_RECEIVED, TODAY, type RoleCase } from '../demo/fixtures'
-import type { RepairModel, RmaModel } from '../view-model'
+import { gradeDraftOf, type RepairModel, type RmaModel } from '../view-model'
 import { RepairRecordView } from '../repair/view/RepairRecordView'
 import { RmaRecordView } from './view/RmaRecordView'
 // ---- B-TH-259: the record's made-up docked thread (RecordFrame beside every tab) ----
@@ -208,7 +208,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
       label: 'As Sales worker: a replacement — decided as before',
       model: { kind: 'rma', role: 'sales', model: rmaModel('sales', { can: SALES_NO_PRICE, rma: { ...RMA_RECEIVED, lines: [RMA_RECEIVED.lines[0]!, { ...RMA_RECEIVED.lines[1]!, grade: 'LIKE_NEW', cause: 'NO_FAULT', suggestedOutcome: 'RESTOCK' }] }, tab: 'inspection', decisions: { [RMA_RECEIVED.lines[1]!.id]: { disposition: 'REPLACE', outcome: 'RESTOCK', credit: '' } } }) },
     },
-    { id: 'rma-grade', label: 'Grade 1 line (office inspection)', model: { kind: 'rma', role: 'inspector', model: rmaModel('inspector', { rma: RMA_RECEIVED, tab: 'inspection', dialog: { kind: 'grade', lines: RMA_RECEIVED.lines.map((line) => ({ id: line.id, grade: '', cause: '', note: '' })) } }) } },
+    { id: 'rma-grade', label: 'Grade 1 line (office inspection)', model: { kind: 'rma', role: 'inspector', model: rmaModel('inspector', { rma: RMA_RECEIVED, tab: 'inspection', dialog: { kind: 'grade', lines: RMA_RECEIVED.lines.map((line) => gradeDraftOf({ id: line.id, grade: null, cause: null, conditionNote: null })) } }) } },
     { id: 'rma-decided', label: 'Inspected: decided lines with their stock moves; Make replacement order', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_INSPECTED, tab: 'inspection' }) } },
     { id: 'rma-credit', label: 'Replacement & credit: the credit note draft and its SDI state, the repairs; nothing left to credit (Make it in Finance held)', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_INSPECTED, tab: 'credit' }) } },
     {

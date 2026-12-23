@@ -16,6 +16,8 @@ export interface MyQueue {
   /** There are more than these: the door to the whole list. */
   readonly more: boolean
   readonly alerts: number
+  /** So many of them are urgent: the line says it, so nothing red hides behind a quiet word. */
+  readonly urgent: number
 }
 
 export const queueOf = (answers: readonly Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'>[]): MyQueue => {
@@ -29,6 +31,7 @@ export const queueOf = (answers: readonly Pick<TodayAnswer, 'items' | 'nextCurso
     more: answers.some((answer) => answer.nextCursor !== null),
     // What stands above as a row is not counted a second time.
     alerts: Math.max(0, ...answers.map((answer) => (answer.counts.tiles.find((tile) => tile.tile === 'ALERT')?.count ?? 0) - answer.first.length)),
+    urgent: Math.max(0, ...answers.map((answer) => answer.counts.urgentAlerts ?? 0)),
   }
 }
 

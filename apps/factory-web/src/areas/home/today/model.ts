@@ -120,6 +120,8 @@ export const todaySchema = z.object({
   counts: z.object({
     total: z.number().int(),
     now: z.number().int(),
+    /** Of the alerts, those that are urgent. */
+    urgentAlerts: z.number().int().optional(),
     // W2a: TASK and MENTION are categories the API may count too; the screen draws the tiles it knows.
     tiles: z.array(z.object({ tile: z.enum(['ALL', ...ROW_CATEGORIES, 'DUE_TODAY', 'OVERDUE']), count: z.number().int(), complete: z.boolean() })),
     byKind: z.array(z.object({ kind: z.string(), label: z.string(), count: z.number().int(), complete: z.boolean() })),

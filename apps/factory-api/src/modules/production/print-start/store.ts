@@ -15,7 +15,7 @@ import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
-import { noMeasuresWords, PRICE_YES_WORDS, severalSheetsWords, severalToMeasureWords, sheetsOnOrderWords, type ExtraProblem, type ProblemParams } from '@nexus/factory-domain/production/print-start/checks'
+import { certificateLaterWords, noMeasuresWords, PRICE_YES_WORDS, severalSheetsWords, severalToMeasureWords, sheetsOnOrderWords, type ExtraProblem, type ProblemParams } from '@nexus/factory-domain/production/print-start/checks'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
@@ -23,6 +23,8 @@ import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sal
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { countryOf } from '../../compliance/gates/facts'
+import { certificatesMissing } from '../../sales/confirm/ahead'
 
 export { STANDING_PRINT } from './standing'
 
@@ -286,6 +288,16 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
     const rest = fact ? piecesToFollow(fact) : 0
     return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest), params: { line: line.seq, count: rest } }] : []
   })
+}
+
+/** The products of the lines that this print leaves out whole (no size is known yet) that lack the certificate the law asks for: no reason to stop, and nobody else would say it. */
+export async function certificatesLater(db: Parameters<typeof certificatesMissing>[0], order: Pick<PrintOrder, 'id' | 'companyId'>, lines: readonly PrintLine[], now: Date): Promise<ExtraProblem[]> {
+  const facts = await readOrderLines(db, lines.map((line) => line.id))
+  const left = lines.filter((line) => { const fact = facts.get(line.id); return fact !== undefined && piecesToFollow(fact) > 0 && fact.sizes.length === 0 })
+  if (left.length === 0) return []
+  const { shipTo } = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { shipTo: true } })
+  const missing = await certificatesMissing(db, { id: order.id, companyId: order.companyId, destination: countryOf(shipTo as Parameters<typeof countryOf>[0]) }, left.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: [] })), now)
+  return missing.map(({ style }) => { const said = certificateLaterWords(style.name); return { code: 'CERTIFICATE_LATER' as const, workOrderNumber: null, product: { id: style.id, code: style.code }, words: said.en, said } })
 }
 
 /**

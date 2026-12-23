@@ -21,7 +21,13 @@ describe('"Needs you" counts everything only this person can solve', () => {
     const mine = queueOf([answer([item('a', 'APPROVAL'), item('x', 'ALERT')], 4), answer([item('t', 'TASK'), item('a', 'APPROVAL')], 4), answer([item('m', 'MENTION')], 0, 'next')])
     expect(mine.items.map((row) => row.key)).toEqual(['a', 't', 'm'])
     expect([mine.alerts, mine.more]).toEqual([4, true])
-    expect(queueOf([answer([])])).toEqual({ items: [], first: new Set(), more: false, alerts: 0 })
+    expect(queueOf([answer([])])).toEqual({ items: [], first: new Set(), more: false, alerts: 0, urgent: 0 })
+  })
+
+  it('the line of the alerts says how many of them are urgent: nothing red hides behind a quiet word', () => {
+    const red = (urgentAlerts: number) => ({ ...answer([], 20), counts: { ...answer([], 20).counts, urgentAlerts } })
+    expect(queueOf([red(10), red(10), answer([], 20)])).toMatchObject({ alerts: 20, urgent: 10 })
+    expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain("mine.value.urgent > 0 ? <strong className=\"fw-onow-red\">, {t('orders.moreUrgent', { count: mine.value.urgent })}</strong>")
   })
 
   it('a yes that must be asked again is a row of who asked, never an alert for everybody', () => {
