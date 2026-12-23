@@ -151,9 +151,10 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
   const files = await db.storedFile.findMany({ where: { id: { in: [invoice.xmlFileId, invoice.pdfFileId].filter((value): value is string => value !== null) } }, select: FILE_REF })
   const fileOf = (id: string | null) => (id === null ? null : (files.find((file) => file.id === id) ?? null))
   const creditOf = invoice.creditOfId ? await db.supplierInvoice.findUnique({ where: { id: invoice.creditOfId }, select: { id: true, number: true, issueDate: true, status: true, paidOn: true, paymentRef: true } }) : null
-  const credits = await db.supplierInvoice.findMany({ where: { creditOfId: invoice.id }, select: { id: true, number: true, issueDate: true, status: true, grossTotal: true, withholdingAmount: true }, orderBy: { issueDate: 'asc' } })
+  const credits = await db.supplierInvoice.findMany({ where: { creditOfId: invoice.id }, select: { id: true, number: true, issueDate: true, status: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true }, orderBy: { issueDate: 'asc' } })
+  const wentWith = await settledWithInvoice(db, [invoice], credits.filter((row) => row.status === 'PAID'))
   const transfer = invoice.kind !== 'INVOICE' || invoice.status === 'VOIDED' ? null : invoice.status === 'PAID' ? await wentOutFor(db, invoice) : transferOf(invoice, (await openCreditsOf(db, [invoice.id])).get(invoice.id) ?? [])
-  const settled = invoice.kind !== 'CREDIT_NOTE' || invoice.status !== 'PAID' ? null : settledWithInvoice(invoice, creditOf) ? ('WITH_INVOICE' as const) : ('ALONE' as const)
+  const settled = invoice.kind !== 'CREDIT_NOTE' || invoice.status !== 'PAID' ? null : creditOf && (await settledWithInvoice(db, [creditOf], [invoice])).has(invoice.id) ? ('WITH_INVOICE' as const) : ('ALONE' as const)
   // B-W2b-21: the file of several invoices it came in (a lotto), and the claim a credit note settles.
   const sdiFile = invoice.sdiFileId ? await db.supplierInvoiceFile.findUnique({ where: { id: invoice.sdiFileId }, select: { id: true, sdiIdentifier: true, sdiFileName: true, invoiceCount: true, xmlFileId: true } }) : null
   const claim = invoice.claimId ? await db.supplierClaim.findUnique({ where: { id: invoice.claimId }, select: { id: true, number: true, status: true } }) : null
@@ -252,7 +253,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     vatSummary: asMoney('cost', vatRows(invoice.vatSummary)),
     paymentTerms: termsOf(invoice.paymentTerms),
     creditOf: creditOf ? { id: creditOf.id, number: creditOf.number, issueDate: dayOf(creditOf.issueDate)! } : null,
-    credits: credits.map((row) => ({ id: row.id, number: row.number, issueDate: dayOf(row.issueDate)!, status: row.status as InvoiceStatus, amount: asMoney('cost', Math.abs(payableOf(row))) })),
+    credits: credits.map((row) => ({ id: row.id, number: row.number, issueDate: dayOf(row.issueDate)!, status: row.status as InvoiceStatus, amount: asMoney('cost', Math.abs(payableOf(row))), wentWith: wentWith.has(row.id) })),
     transfer: asMoney('cost', transfer),
     settled,
     sdiFile: sdiFile ? { id: sdiFile.id, sdiIdentifier: sdiFile.sdiIdentifier, fileName: sdiFile.sdiFileName, invoiceCount: sdiFile.invoiceCount, bodyIndex: invoice.sdiBodyIndex ?? 1, xmlFileId: sdiFile.xmlFileId } : null,

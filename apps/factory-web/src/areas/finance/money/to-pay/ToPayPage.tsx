@@ -14,8 +14,8 @@ import { dayInstant, money, readProblem, romeToday } from '../../_shared/model'
 import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, pickUpNow, withdrawApproval, type SupplierInvoice } from '../../payables/api'
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
-import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow } from './api'
-import { bankAsks, bankWords, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
+import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow, sayKeptDone, type KeptRow } from './api'
+import { bankAsks, bankWords, keepsOf, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
 
@@ -59,6 +59,8 @@ function Container() {
   const [whole, setWhole] = useState(false)
   // The bank has a payment for one of the picked already, and this is another one.
   const [bankOther, setBankOther] = useState(false)
+  /** Kept back now for claims of broken goods the supplier said yes to. */
+  const [lessClaims, setLessClaims] = useState(false)
   // "It is this one" in a month that is closed: it goes in with a reason.
   const [bankLock, setBankLock] = useState<{ id: string; reason: string } | null>(null)
   const [lock, setLock] = useState<{ asked: boolean; reason: string }>({ asked: false, reason: '' })
@@ -129,7 +131,9 @@ function Container() {
     setLock({ asked: false, reason: '' })
     setRefused(null)
   }
-  const out = (of: readonly ToPayRow[]) => of.map((row) => ({ currency: row.currency, amount: goesOut(row, whole) }))
+  const keeps = keepsOf(picked, whole)
+  const keptFrom = (row: ToPayRow) => (lessClaims ? (keeps.get(row.id) ?? []) : [])
+  const out = (of: readonly ToPayRow[]) => of.map((row) => ({ currency: row.currency, amount: goesOut(row, whole, keptFrom(row)) }))
   const total = (of: readonly ToPayRow[]) => sumsOf(out(of))?.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') ?? ''
 
   /** What suppliers sent us through the tax office comes in now, and the page says how many. */
@@ -178,7 +182,7 @@ function Container() {
     setBusy('pay')
     setRefused(null)
     try {
-      const answer = await sayPaid(api, { items: picked.map((row) => ({ id: row.id, version: row.version })), paidOn: day, ...(words.trim() ? { paymentRef: words.trim() } : {}), ...(whole ? { whole } : {}), ...(bankOther ? { bankOther } : {}), ...(lock.asked ? { periodLockOverride: { reason: lock.reason.trim() } } : {}) }, key.current)
+      const answer = await sayPaid(api, { items: picked.map((row) => ({ id: row.id, version: row.version, ...(keptFrom(row).length > 0 ? { lessClaims: keptFrom(row).map((claim) => claim.id) } : {}) })), paidOn: day, ...(words.trim() ? { paymentRef: words.trim() } : {}), ...(whole ? { whole } : {}), ...(bankOther ? { bankOther } : {}), ...(lock.asked ? { periodLockOverride: { reason: lock.reason.trim() } } : {}) }, key.current)
       const no = refusedOf(answer, picked)
       const went = answer.results.filter((entry) => entry.paid)
       const softly = no.length > 0 && no.every((entry) => entry.code === 'SOFT_LOCKED')
@@ -188,6 +192,7 @@ function Container() {
       if (went.length > 0) {
         setWords('')
         setWhole(false)
+        setLessClaims(false)
         setBankOther(false)
         setTicked(new Set(answer.results.filter((entry) => !entry.paid).map((entry) => entry.id)))
         const paidRows = picked.filter((row) => went.some((entry) => entry.id === row.id))
@@ -245,6 +250,30 @@ function Container() {
     }
   }
 
+  /** What was kept back is settled today: we paid it after all, or theirs came in. */
+  const keptDone = async (row: KeptRow) => {
+    if (busy) return
+    setBusy(`kept:${row.claim.id}`)
+    setRefused(null)
+    try {
+      const said = await sayKeptDone(api, row.claim.id, { invoiceVersion: row.invoice.version, done: true, paidOn: today }, newIdempotencyKey())
+      doneWithUndo({
+        message: t(row.state === 'MORE' ? 'kept.doneIn' : 'kept.donePaid', { number: row.claim.number, supplier: row.supplier.name }),
+        undo: async (undoKey) => {
+          await sayKeptDone(api, row.claim.id, { invoiceVersion: said.invoiceVersion, done: false }, undoKey)
+        },
+        undone: t('kept.undone'),
+        refusal: () => t('pay.no.KEPT_CHANGED'),
+        onAnswer: () => void read(),
+      })
+    } catch (error) {
+      setRefused([{ number: row.invoice.number, supplier: row.supplier.name, code: refusalCode(error) }])
+    } finally {
+      await read()
+      setBusy(null)
+    }
+  }
+
   const copy = async () => {
     // The money goes at the bank, before anybody says "paid" here: what would be refused then is asked now.
     const ask = whole ? [] : picked.flatMap((row) => (creditsAsk(row) ? [{ number: row.number, supplier: row.supplier.name, code: creditsAsk(row)! }] : []))
@@ -255,7 +284,7 @@ function Container() {
     try {
       const accounts = new Map<string, string>()
       if (can.account) for (const row of picked) if (row.account && !accounts.has(row.account.id)) accounts.set(row.account.id, await guard('stepUp.sentence.account', () => wholeAccount(api, row.supplier.id, row.account!.id)))
-      await navigator.clipboard.writeText(bankWords(picked.map((row) => ({ ...row, amount: goesOut(row, whole) })), accounts, { to: t('copy.to'), account: t('copy.account'), amount: t('copy.amount'), words: t('copy.words'), unknown: t('copy.unknown'), money: (amount, currency) => money(amount, currency, locale) }))
+      await navigator.clipboard.writeText(bankWords(picked.map((row) => ({ ...row, amount: goesOut(row, whole, keptFrom(row)) })), accounts, { to: t('copy.to'), account: t('copy.account'), amount: t('copy.amount'), words: t('copy.words'), unknown: t('copy.unknown'), money: (amount, currency) => money(amount, currency, locale) }))
       const missing = picked.filter((row) => !row.account).length
       toast(t(missing > 0 ? 'copy.doneMissing' : can.account ? 'copy.done' : 'copy.doneCovered', { count: missing }), missing > 0 ? 'warning' : 'success')
     } catch (error) {
@@ -304,7 +333,8 @@ function Container() {
     }
   }
   const row = pick ? (rows.find((entry) => entry.id === pick) ?? null) : null
-  const model: ToPayModel = { newcomers, prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, bankOther: picked.some(bankAsks) ? bankOther : null, bankLock, back, stepUp }
+  const asked = picked.flatMap((row) => (keeps.get(row.id) ?? []).map((claim) => ({ number: claim.number, currency: row.currency, amount: claim.gross ?? undefined })))
+  const model: ToPayModel = { newcomers, prefix, can, today, list, pick, ticked, day, words, lock, busy, refused, sums: sumsOf(out(picked)), whole: creditsWaiting(picked) ? whole : null, lessClaims: asked.length > 0 ? { on: lessClaims, sums: sumsOf(asked) ?? [], numbers: asked.map((claim) => claim.number) } : null, bankOther: picked.some(bankAsks) ? bankOther : null, bankLock, back, stepUp }
   return (
     <ToPayView
       model={model}
@@ -362,6 +392,11 @@ function Container() {
           change()
           setWhole(value)
         },
+        onLessClaims: (on) => {
+          change()
+          setLessClaims(on)
+        },
+        onKeptDone: (row) => void keptDone(row),
         onBankOther: (value) => {
           change()
           setBankOther(value)
