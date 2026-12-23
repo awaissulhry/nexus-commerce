@@ -1,5 +1,5 @@
 import { ACCOUNTING_EXPORT } from '../accounting/permissions'
-import { SALES_RETURNS_INSPECT, SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
+import { SALES_RETURNS_DECIDE, SALES_RETURNS_INSPECT, SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -28,16 +28,17 @@ import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE, WORKORDERS_VIEW } from '../production/work-orders/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
+import { INVENTORY_STOCK_VIEW } from '../inventory/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
-import { SALES_REPAIRS_CHECK, SALES_REPAIRS_VIEW } from '../sales/repairs/permissions'
+import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP, SALES_REPAIRS_VIEW } from '../sales/repairs/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
 // B-W2b-385 (NT1:02): an inquiry waiting for us over a working day.
 import { SALES_INQUIRIES_MANAGE, SALES_INQUIRIES_VIEW } from '../sales/inquiries/permissions'
 // B-W2b-386: shipments at risk of missing their promise.
-import { SHIPPING_MANAGE, SHIPPING_VIEW } from '../shipping/permissions'
+import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '../shipping/permissions'
 import { PARTIES_VIEW } from '../parties/permissions'
 import { SUPPLIER_CHANGES_DECIDE, SUPPLIER_DOCUMENTS_REVIEW } from '../purchasing/portal-profile/permissions'
 import { Dec } from '../tax/decimal'
@@ -167,6 +168,11 @@ export const ATTENTION_KINDS = [
   'OUTSIDE_ASKS',
   // Goods of a customer's return are here and nobody looked at them yet: for whoever grades them, until every piece has its grade.
   'RETURN_TO_INSPECT',
+  // Finished garments on a hold place, until Quality said what comes next: for who says that stock is good.
+  'GARMENT_ON_HOLD',
+  // A return or a repair that waits for the next act of ours: for whoever may do that act, until it is done.
+  'RETURN_TURN',
+  'REPAIR_TURN',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
@@ -589,6 +595,37 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [SALES_RETURNS_INSPECT],
     decide: 'OPEN',
     live: ['return.received', 'return.received_back', 'return.graded', 'return.status_changed'],
+  }),
+  // A finished garment on a hold place (modules/insights/sources/garments-on-hold.ts): opened where the stock is moved.
+  GARMENT_ON_HOLD: rule({
+    kind: 'GARMENT_ON_HOLD',
+    category: 'ALERT',
+    label: 'Finished garments in quarantine',
+    view: INVENTORY_STOCK_VIEW,
+    act: [QUALITY_LOTS_RELEASE],
+    decide: 'OPEN',
+    live: ['return.decided', 'inventory.moved', 'inventory.count_applied', 'inventory.written_off'],
+  }),
+  // The next act of ours on a return whose goods are here (modules/insights/sources/return-turns.ts): decide what was looked at, order the
+  // replacement, make the repair, write the note of what goes back as it came. Each to whoever may do it.
+  RETURN_TURN: rule({
+    kind: 'RETURN_TURN',
+    category: 'ALERT',
+    label: 'Returns that wait for you',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_DECIDE, SHIPPING_DDT_ISSUE],
+    decide: 'OPEN',
+    live: ['return.received', 'return.received_back', 'return.graded', 'return.decided', 'return.replacement_ordered', 'return.status_changed', 'repair.created', 'repair.stage_changed', 'ddt.source_issued', 'ddt.source_cancelled'],
+  }),
+  // The next act of ours on a repair (factory-domain sales/repairs/turn; its safety check is REPAIR_TO_CHECK).
+  REPAIR_TURN: rule({
+    kind: 'REPAIR_TURN',
+    category: 'ALERT',
+    label: 'Repairs that wait for you',
+    view: SALES_REPAIRS_VIEW,
+    act: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE, WORKORDERS_RELEASE, SALES_REPAIRS_SHIP],
+    decide: 'OPEN',
+    live: ['repair.created', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.sent', 'repair_estimate.answered', 'repair_estimate.withdrawn', 'workorder.created', 'workorder.released', 'workorder.status_changed'],
   }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({

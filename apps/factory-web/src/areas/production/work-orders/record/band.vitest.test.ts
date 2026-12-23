@@ -222,7 +222,7 @@ describe('owr-b-12 (12.4; BASE look B-9) — the work order band on ONE row: the
     expect(ref).toMatch(/href="[^"]*\/sales\/customers\/[^"]+"/)
     const text = textOf(ref)
     expect(text).toContain('Moto Demo S.r.l. · SO-DEMO-0042')
-    expect(text).toContain('PO PO-ESEMPIO-7')
+    expect(text).toContain('Their number PO-ESEMPIO-7')
     const manager = bandOf(page(caseOf('band-code')).html)
     const plain = manager.slice(manager.indexOf('class="fw-rcf-dref"'), manager.indexOf('class="fw-rcf-dchips"'))
     expect(textOf(plain)).toContain('ALPHA · SO-DEMO-0042')

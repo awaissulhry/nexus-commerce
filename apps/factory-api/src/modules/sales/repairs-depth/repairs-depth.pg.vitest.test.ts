@@ -111,7 +111,7 @@ async function sendPhoto(announce: () => Promise<{ status: number; body: Json }>
   return announced.body.file.id as string
 }
 
-const REPAIRS: Permission[] = ['home.view', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'sales.returns.view', 'sales.returns.manage', 'quality.complaints.view', 'files.read', 'files.upload', 'files.manage']
+const REPAIRS: Permission[] = ['home.view', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'sales.returns.view', 'sales.returns.manage', 'quality.complaints.view', 'files.read', 'files.upload', 'files.manage', 'tasks.manage', 'threads.read', 'threads.post']
 
 beforeAll(async () => {
   h = await startHarness('repairs_depth')
@@ -227,6 +227,18 @@ describe('a repair request from the portal with damage photos (SAL-384, SAL-385,
 
 describe('the estimate from parts and labour, accepted before work starts (SAL-387)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   let view: Json
+
+  it('who sees no prices asks who does: named by the right and the prices, and the task opens the repair', async () => {
+    const { people } = await ok(blind, `/purchasing/who-may?act=REPAIR_PRICE&companyId=${companyA}`)
+    const names = (people as Json[]).map((person) => person.name as string)
+    expect(names.some((name) => name.startsWith('rita'))).toBe(true)
+    expect(names.some((name) => name.startsWith('bruno'))).toBe(false)
+    const rita = (people as Json[]).find((person) => (person.name as string).startsWith('rita'))!
+    const made = await done(await post(blind, '/tasks', { title: `Please write the estimate of ${asked.number}.`, description: null, assigneeId: rita.id, record: { type: 'RepairOrder', id: asked.id } }), 201)
+    expect(made.task).toMatchObject({ assignee: { id: rita.id } })
+    // Nobody here sends garments back.
+    expect((await ok(blind, `/purchasing/who-may?act=REPAIR_SEND&companyId=${companyA}`)).people.map((person: Json) => person.id)).not.toContain(rita.id)
+  })
 
   it('drafts an estimate with a part and a labour line (prices by grain), sends it and estimates the repair', async () => {
     const repair = (await ok(desk, `/sales/repairs/${asked.id}`)).repair
@@ -470,7 +482,7 @@ describe('a repaired garment: its safety check stands on Today, and its customer
   const mails = (email: string) => h.ses.mails.filter((mail) => mail.to[0] === email).map((mail) => textOf(mail.raw)).filter((text) => text.includes('on its way back to you') || text.includes('in viaggio verso di voi'))
   let ddtId = ''
   const sent = async (to = 'SHIPPED') => {
-    const event = { eventId: newId(), type: 'repair.stage_changed', tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
+    const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
     await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
   }
 
@@ -528,6 +540,31 @@ describe('a repaired garment: its safety check stands on Today, and its customer
     // Their bell says it in words.
     const bell = (await ok(browsers.buyer, '/portal/notifications')).items as Json[]
     expect(JSON.stringify(bell)).toContain('on its way back to you with Made-up Courier')
+  })
+
+  it('taken back after they were told: the same people hear once that it has not left yet; its next leaving is news again', async () => {
+    const back = async () => {
+      const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'SHIPPED', to: 'REPAIRED', workOrderId: null, ddtId, partyId: P1 } } as never
+      await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    }
+    const notSent = async () => (await admin<{ userId: string }>(`SELECT "userId" FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'portal.repair.not_sent'`, [asked.id])).length
+    // Gone again already when the news is made: nobody hears "not yet".
+    await back()
+    expect(await notSent()).toBe(0)
+    await put(`stage = 'REPAIRED', "shippedAt" = NULL`)
+    await back()
+    await back()
+    expect(await notSent()).toBe(2)
+    const bell = JSON.stringify((await ok(browsers.buyer, '/portal/notifications')).items)
+    expect(bell).toContain('it has not left us yet. We tell you when it does.')
+    // An older sending is not told in the place of the one that stands.
+    const before = (await news()).length
+    await put(`stage = 'SHIPPED', "shippedAt" = now() + interval '1 hour'`)
+    await sent()
+    expect((await news()).length).toBe(before)
+    await put(`"shippedAt" = now() - interval '1 minute'`)
+    await sent()
+    expect((await news()).length).toBe(before + 2)
   })
 
   it('without the portal, or without the right to read returns there, nobody hears it, and the office’s window knows which', async () => {

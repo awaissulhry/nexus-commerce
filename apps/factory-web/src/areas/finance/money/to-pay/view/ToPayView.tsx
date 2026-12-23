@@ -16,8 +16,8 @@ import { dayInstant, money } from '../../../_shared/model'
 import { claimWords } from '../../../payables/claims/words'
 import type { PayablesCan } from '../../../payables/model'
 import { TakeBackWindow } from '../../came-in/view/TakeBackWindow'
-import type { NewSupplierRow, NewSuppliers, PaidRow, ToPay, ToPayRow } from '../api'
-import { actOf, bankAsks, isLate, nothingThisWeek, partsOf, payable, refusedKey, STATE_TONE } from '../model'
+import type { KeptRow, NewSupplierRow, NewSuppliers, PaidRow, ToPay, ToPayRow } from '../api'
+import { actOf, bankAsks, isLate, keptAsks, nothingThisWeek, partsOf, payable, refusedKey, STATE_TONE } from '../model'
 import '../../../_shared/finance.css'
 import '../to-pay.css'
 
@@ -34,6 +34,8 @@ export interface ToPayModel {
   readonly words: string
   /** A credit note of a picked one is still open: pay it whole? null: nothing to ask. */
   readonly whole: boolean | null
+  /** Claims the supplier said yes to: keep their sum back now, or pay all and take the credit note off when it is here. null: nothing to ask. */
+  readonly lessClaims?: { readonly on: boolean; readonly sums: readonly { readonly currency: string; readonly amount: number }[]; readonly numbers: readonly string[] } | null
   /** The bank has a payment for a picked one already: this is another one. null: nothing to ask. */
   readonly bankOther?: boolean | null
   /** "It is this one" in a closed month: why it goes in all the same. */
@@ -58,6 +60,8 @@ export interface ToPayActions {
   onDay?: (day: string) => void
   onWords?: (words: string) => void
   onWhole?: (whole: boolean) => void
+  onLessClaims?: (on: boolean) => void
+  onKeptDone?: (row: KeptRow) => void
   onBankOther?: (other: boolean) => void
   onFromBank?: (row: ToPayRow, lockReason?: string) => void
   onBankLock?: (next: { id: string; reason: string } | null) => void
@@ -110,6 +114,7 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
       {list.value && nothingThisWeek(list.value) && (model.newcomers?.rows.length ?? 0) === 0 && (
         <EmptyState title={t('pay.empty')} description={list.value.nextDue ? t('pay.emptyNext', { day: formatDate(dayInstant(list.value.nextDue), { locale }) }) : t('pay.emptyNone')} />
       )}
+      {list.value && <KeptBack rows={list.value.kept.filter(keptAsks)} title={t('kept.title')} model={model} actions={actions} />}
       {parts.map((part) => {
         // What the bank has a payment for already is ticked by hand only.
         const tickable = can.pay ? part.rows.filter((row) => payable(row) && !bankAsks(row)) : []
@@ -132,6 +137,7 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
           </section>
         )
       })}
+      {list.value && <KeptBack rows={list.value.kept.filter((row) => !keptAsks(row))} title={t('kept.titleWaits')} model={model} actions={actions} />}
       {list.value && list.value.credits > 0 && (
         <p className="fw-fin-hint fw-mtp-pad">
           <Link className="fw-fin-link" href={old}>
@@ -219,6 +225,60 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
   )
 }
 
+/** Kept back for a claim when an invoice was paid, and still open: what it is, and one press once the money moved. */
+function KeptBack({ rows, title, model, actions }: { readonly rows: readonly KeptRow[]; readonly title: string; readonly model: ToPayModel; readonly actions?: ToPayActions }) {
+  const t = useT('finance-money')
+  const locale = useLocale()
+  if (rows.length === 0) return null
+  return (
+    <section aria-label={title}>
+      <div className="fw-mtp-part">
+        <h2>
+          {title} · {rows.length}
+        </h2>
+      </div>
+      <ul className="fw-mtp-rows">
+        {rows.map((row) => {
+          const facts = { claim: row.claim.number, invoice: row.invoice.number, credit: row.credit?.number ?? '', day: formatDate(dayInstant(row.since), { locale }) }
+          return (
+            <li key={row.claim.id} className="fw-mtp-row is-kept">
+              <span className="fw-mtp-tick" />
+              <span className="fw-mtp-who">
+                <b className="fw-fin-ellipsis">{row.supplier.name}</b>
+                <span className="fw-mtp-for">{t(`kept.${row.state}`, facts)}</span>
+                <span className="fw-fin-hint fw-mtp-for">
+                  {row.amount === undefined ? t('kept.sincePlain', facts) : t('kept.since', { ...facts, amount: money(row.amount, row.currency, locale) })}{' · '}
+                  <Link className="fw-fin-link" href={`${model.prefix}/purchasing/claims/${row.claim.id}`}>
+                    {row.claim.number}
+                  </Link>
+                  {' · '}
+                  <Link className="fw-fin-link" href={`${model.prefix}/finance/payables/${row.invoice.id}`}>
+                    {t('row.number', { number: row.invoice.number })}
+                  </Link>
+                </span>
+              </span>
+              {row.open !== undefined && <b className="fw-mtp-amount">{money(row.open, row.currency, locale)}</b>}
+              <span className="fw-mtp-act">
+                {row.state === 'CREDIT_WAITS' && row.credit ? (
+                  <Link className="fw-fin-link" href={`${model.prefix}/finance/payables/${row.credit.id}`}>
+                    {t('kept.openCredit', { number: row.credit.number })}
+                  </Link>
+                ) : (
+                  model.can.pay && (
+                    <Button size="sm" variant={keptAsks(row) ? undefined : 'quiet'} heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `kept:${row.claim.id}` || undefined} onClick={() => actions?.onKeptDone?.(row)}>
+                      <Check size={14} aria-hidden /> {t(row.state === 'MORE' ? 'kept.cameIn' : row.state === 'WAITS' ? 'kept.paidAfterAll' : 'kept.paid')}
+                    </Button>
+                  )
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 const orderHref = (prefix: string, order: ToPayRow['orders'][number]) => (order.kind === 'PURCHASE' ? `${prefix}/purchasing/orders/${order.id}` : `${prefix}/purchasing/subcontract/${order.id}`)
 
 function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: ToPayModel; readonly actions?: ToPayActions }) {
@@ -276,6 +336,14 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
         {row.claims.map((claim) => (
           <span key={claim.id} className="fw-mtp-bank-line">
             <PackageX size={14} aria-hidden /> {claimWords(claim, row.currency, locale, t)}
+            {claim.creditHere && claim.status === 'ACCEPTED' && (
+              <>
+                {' '}
+                <Link className="fw-fin-link" href={`${model.prefix}/finance/payables/${claim.creditHere.id}`}>
+                  {t('claims.creditHere', { number: claim.creditHere.number })}
+                </Link>
+              </>
+            )}
           </span>
         ))}
         {row.bankSays && <BankSays row={row} says={row.bankSays} model={model} actions={actions} />}
@@ -394,6 +462,13 @@ function Bar({ model, actions }: { readonly model: ToPayModel; readonly actions?
         <Input value={model.words} onChange={(event) => actions?.onWords?.(event.target.value)} aria-label={t('bar.words')} placeholder={t('bar.words')} maxLength={120} autoComplete="off" />
       </span>
       {model.bankOther !== null && model.bankOther !== undefined && <Checkbox checked={model.bankOther} label={t('bar.bankOther')} onChange={(event) => actions?.onBankOther?.(event.target.checked)} />}
+      {model.lessClaims && (
+        <Checkbox
+          checked={model.lessClaims.on}
+          label={t('claims.less', { count: model.lessClaims.numbers.length, numbers: model.lessClaims.numbers.join(', '), amount: model.lessClaims.sums.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') })}
+          onChange={(event) => actions?.onLessClaims?.(event.target.checked)}
+        />
+      )}
       {model.whole !== null && <Checkbox checked={model.whole} label={t('bar.whole')} onChange={(event) => actions?.onWhole?.(event.target.checked)} />}
       {model.lock.asked && (
         <Field label={t('in.lock.label')} hint={t('in.lock.hint')}>

@@ -7,7 +7,8 @@ import { Button, Select } from '@nexus/ui/primitives'
 import Link from 'next/link'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { InvoiceClaims } from '../api'
-import { claimSum, claimWords, type ClaimSum } from '../words'
+import { money } from '../../../_shared/model'
+import { claimSum, claimWords, keptWords, type ClaimSum } from '../words'
 
 export interface ClaimsNoteModel {
   readonly prefix: string
@@ -25,7 +26,7 @@ export interface ClaimsNoteModel {
 export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteModel; readonly onSettle?: (claimId: string) => void }) {
   const t = useT('finance-payables')
   const locale = useLocale()
-  const { beside, mayBeFor, may } = model.claims
+  const { beside, mayBeFor, kept, may } = model.claims
   const [picked, setPicked] = useState<string | null>(null)
   const sum = (claim: ClaimSum) => claimSum(claim, model.currency, locale, t)
   const link = (claim: { readonly id: string; readonly number: string }) => (
@@ -34,7 +35,22 @@ export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteMode
     </Link>
   )
   if (model.kind === 'INVOICE') {
-    if (beside.length === 0) return null
+    if (beside.length === 0 && kept.length === 0) return null
+    if (beside.length === 0)
+      return (
+        <Banner tone="info" title={t('claims.keptTitle')}>
+          <ul className="fw-fpy-list">
+            {kept.map((row) => (
+              <li key={row.claim.id}>
+                {row.amount === undefined ? t('claims.keptForPlain', { number: row.claim.number }) : t('claims.keptFor', { number: row.claim.number, amount: money(row.amount, row.currency, locale) })} {link(row.claim)}{' '}
+                <Link className="fw-fin-link" href={`${model.prefix}/finance/payables`}>
+                  {t('claims.keptWhere')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Banner>
+      )
     return (
       <Banner tone="warning" title={t('claims.title')}>
         <ul className="fw-fpy-list">
@@ -63,7 +79,7 @@ export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteMode
     >
       <div className="fw-fpy-stack">
         <span>
-          {[t(first.fits ? 'claims.fits' : 'claims.differs', { amount: sum(first) ?? '—' }), first.sameThing ? t('claims.sameOrder') : null, may ? t('claims.closes') : t('claims.askWho')].filter(Boolean).join(' ')} {link(first)}
+          {[first.kept ? keptWords(first.kept, model.currency, locale, t) : t(first.fits ? 'claims.fits' : 'claims.differs', { amount: sum(first) ?? '—' }), first.sameThing && !first.kept ? t('claims.sameOrder') : null, may ? t('claims.closes') : t('claims.askWho')].filter(Boolean).join(' ')} {link(first)}
         </span>
         {may && mayBeFor.length > 1 && (
           <Select size="sm" aria-label={t('claims.which')} value={first.id} onChange={(event) => setPicked(event.target.value)}>

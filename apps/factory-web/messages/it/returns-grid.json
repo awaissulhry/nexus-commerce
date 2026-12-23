@@ -189,6 +189,7 @@
   },
   "amount": {
     "follow": "in arrivo",
+    "creditNote": "Nota di credito {number}",
     "set": "da indicare",
     "worth": "La riga vale {amount}.",
     "theirs": {

@@ -234,6 +234,23 @@ describe('one press sends what was looked at, and only that', { timeout: SLOW_TE
     expect(await next(), 'no old one comes back').toBeNull()
   })
 
+  it('handed over, and then a newer version of the file: the office looks at that one and sends it, and nothing waits any more; the newer one deleted: the first goes', async () => {
+    const [first, newer] = [await stored('Made-up suit.jpg'), await stored('Made-up suit v2.jpg')]
+    await handsOver(designer, [first])
+    const replaced = (at: string | null) => planted(h, [{ sql: `UPDATE "StoredFile" SET "supersededAt" = $2 WHERE id = $1`, values: [first, at] }, { sql: `UPDATE "StoredFile" SET "seriesId" = $2, "versionNo" = 2 WHERE id = $1`, values: [newer, first] }])
+    await replaced(h.clock.now().toISOString())
+    expect(await next()).toEqual([newer])
+    const [waiting] = (await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes.filter((one: Json) => one.state === 'WAITS')
+    expect(waiting.design.fileId).toBe(newer)
+    expect((await ok(sales.get('/design-desk'))).asked.find((row: Json) => row.id === R.order)?.send ?? { pictureFileId: newer }).toMatchObject({ pictureFileId: newer })
+    await sends([newer])
+    expect([await stateOf(first), await next()]).toEqual(['SENT', null])
+    expect(await pictureOf()).toBe(newer)
+    // The newer one is gone: the version before is the one there is, and it can go to the customer.
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET status = 'DELETED', "deletedAt" = $2 WHERE id = $1`, values: [newer, h.clock.now()] }])
+    await sends([first])
+  })
+
   it('the customer says no and the designer hands over the next one: every page of the office sends the new one, never the refused one', async () => {
     const refused = await stored('Made-up refused.jpg')
     await handsOver(designer, [refused])

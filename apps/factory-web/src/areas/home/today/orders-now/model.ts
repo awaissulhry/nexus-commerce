@@ -1,5 +1,5 @@
 import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/orders/list/office-sheet/api'
-import { TILES, boardHrefOf, tileTermOf } from '../../../sales/orders/list/office-sheet/map'
+import { TILES, pageOf, problemsOf, tileDoorOf, tileTermOf } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
 import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
 import type { MailNow } from '../../../../lib/mail-now/context'
@@ -29,12 +29,16 @@ export function sheetHrefOf(prefix: string, filter: SheetFilter, f = ''): string
 }
 
 /**
- * The six tiles as Today draws them: the sheet's own tiles and doors (one map, `office-sheet/map.ts` TILES). owr-s5-f1011 (plan-S2 F11 row
- * 44; prototype office.js:47 `officeKpis('today')`, the same tiles): `board` — a reader of work orders (workorders.view) — and the
- * "Problems" tile opens the Baskets board, as on the sheet. Video fix PR-1 (O1): "Late" opens All with `promised:late`, as on the sheet.
+ * The six tiles as Today draws them: the sheet's own tiles and doors (one map, `office-sheet/map.ts` TILES), so "Problems" and "Late" open exactly
+ * the orders they counted; one problem opens itself (`rows`: the orders Today has read). `seesWork`: the reader may see the work (workorders.view).
  */
-export function todayTilesOf(tiles: SheetTiles, prefix: string, board = false): Array<{ readonly id: keyof SheetTiles; readonly count: number; readonly tone: (typeof TILES)[number]['tone']; readonly href: string; readonly filter: SheetFilter }> {
-  return TILES.map((tile) => ({ id: tile.id, count: tiles[tile.id], tone: tile.tone, filter: tile.filter, href: board && tile.board ? boardHrefOf(prefix) : sheetHrefOf(prefix, tile.filter, tileTermOf('', tile.bar)) }))
+export function todayTilesOf(tiles: SheetTiles, prefix: string, seesWork = false, rows: readonly SheetRowRead[] = []): Array<{ readonly id: keyof SheetTiles; readonly count: number; readonly tone: (typeof TILES)[number]['tone']; readonly href: string; readonly filter: SheetFilter }> {
+  const only = seesWork && tiles.problems === 1 ? rows.find((row) => problemsOf(row) > 0) : undefined
+  return TILES.map((tile) => {
+    const door = tileDoorOf(tile, seesWork)
+    const href = tile.id === 'problems' && only ? pageOf(prefix, only, 'production') : sheetHrefOf(prefix, door.filter, tileTermOf('', door.bar))
+    return { id: tile.id, count: tiles[tile.id], tone: tile.tone, filter: door.filter, href }
+  })
 }
 
 /** "The factory now": the pieces of the orders in production in each fixed department (by the order's stage); null: none in production. */
@@ -193,7 +197,10 @@ export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketP
       if (kind) out.push({ kind, row })
       if (row.measuresToReview) out.push({ kind: 'measures', row })
     } else if (row.life === 'CONFIRMED') out.push({ kind: 'print', row })
-    else if (row.life === 'READY_TO_SHIP') out.push({ kind: 'ship', row })
+    else if (row.life === 'READY_TO_SHIP') {
+      // On a shipment already: how it goes was chosen, and the warehouse has it.
+      if (!row.news.shipChosen) out.push({ kind: 'ship', row })
+    }
     else if (row.life === 'AT_OUR_WAREHOUSE') out.push({ kind: row.news.label === 'RECEIVED' ? 'labelHere' : 'labelWaits', row })
     const design = row.news.design === null ? null : DESIGN_NEED[row.news.design]
     if (DESIGN_STILL.has(row.life) && design) out.push({ kind: design, row })
@@ -209,12 +216,12 @@ export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketP
 /** A need's own key (a list key): its kind and its basket, else its order. */
 export const needKeyOf = (need: Need): string => `${need.kind}:${need.basket ? `basket:${need.basket.bundleId}` : `${need.row?.kind ?? ''}:${need.row?.id ?? ''}`}`
 
-/** The page a need opens: its order's row page; a basket whose row is not here, its order's page; no order at all, the baskets board. */
+/** The page a need opens: its order's row page; a basket whose row is not here, its order's page; no order at all, the baskets with a problem on the board. */
 export function needHrefOf(prefix: string, need: Need): string {
   // Its credit is checked again in a window: it is open on arrival (sales/orders/record/credit-again-door.ts).
   if (need.row) return `${rowHrefOf(prefix, need.row)}${need.kind === 'creditAgain' ? '?credit=again' : ''}`
   if (need.basket?.salesOrderId) return `${prefix}/sales/orders/${encodeURIComponent(need.basket.salesOrderId)}`
-  return `${prefix}/production/baskets`
+  return `${prefix}/production/baskets?f=${encodeURIComponent('mark:PROBLEM')}`
 }
 
 /**

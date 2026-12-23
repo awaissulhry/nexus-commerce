@@ -218,7 +218,7 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
 
   it('a busy brand: one sentence, in English and in Italian', () => {
     const answer = termsAnswer(facts())
-    expect(sentence(answer, 'en')).toBe('Net 30 end of month · 30 % deposit · PO number required · 4 requirements · e-invoices by SDI code.')
+    expect(sentence(answer, 'en')).toBe("Net 30 end of month · 30 % deposit · customer's order number required · 4 requirements · e-invoices by SDI code.")
     const it_ = termsAnswer({ ...facts(), inForce: termsInForce({ commercial: own(), companies: { tenantWide: false, companies: [entry(A, row({ poNumberRequired: true }), own())] }, companyId: A.id, typed: null }, 'it') })
     expect(sentence(it_, 'it')).toBe("Netto 30 fine mese · acconto 30 % · numero d'ordine del cliente obbligatorio · 4 requisiti · fatture elettroniche via codice SDI.")
     expect(answer.chips).toEqual([])
@@ -244,9 +244,9 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
       ['waitPo', 'warning', 'party-commercial', 1, null],
       ['noIdentity', 'info', 'party-identity', 0, null],
     ])
-    expect(answer.chips.map((chip) => said1(chip.label, 'en'))).toEqual(['On hold: data missing', '1 accepted quote waits for the hold', '1 accepted quote waits for a PO number', 'No tax details yet: add them before the first invoice'])
+    expect(answer.chips.map((chip) => said1(chip.label, 'en'))).toEqual(['On hold: data missing', '1 accepted quote waits for the hold', "1 accepted quote waits for the customer's order number", 'No tax details yet: add them before the first invoice'])
     const reasonIt = said1(said('sales-customers-depth:reason.DATA_MISSING'), 'it').toLocaleLowerCase('it-IT')
-    expect(answer.chips.map((chip) => said1(chip.label, 'it'))).toEqual([`In blocco: ${reasonIt}`, '1 offerta accettata attende lo sblocco', "1 offerta accettata attende il numero d'ordine", 'Ancora nessun dato fiscale: aggiungilo prima della prima fattura'])
+    expect(answer.chips.map((chip) => said1(chip.label, 'it'))).toEqual([`In blocco: ${reasonIt}`, '1 offerta accettata attende lo sblocco', "1 offerta accettata attende il numero d'ordine del cliente", 'Ancora nessun dato fiscale: aggiungilo prima della prima fattura'])
     expect(answer.tone).toBe('danger')
   })
 
@@ -279,7 +279,7 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
     const failed = termsAnswer(facts({ multi: true, companiesFailed: true, inForce: termsInForce({ commercial: own(), companies: null, companyId: A.id, typed: null }, 'en'), holds: holds.inForce, waiting: holds.waiting }))
     expect(failed.fallback && said1(failed.fallback, 'en')).toBe("The terms with each company could not be read: these are the customer's own terms.")
     expect(failed.chips.some((chip) => chip.id === 'waitPo')).toBe(false)
-    expect(sentence(failed, 'en')).not.toContain('PO number required')
+    expect(sentence(failed, 'en')).not.toContain("customer's order number required")
   })
 })
 
@@ -542,7 +542,7 @@ describe('the calls (W1.2): methods, paths, bodies, one Idempotency-Key per atte
     expect(lines).toEqual([
       ['info', `Payment terms: ${DEP30.name} → the customer's Net 30 end of month`],
       ['info', 'Deposit: 40 % → 30 %'],
-      ['warning', "The PO number rule goes too: orders with Seed Company A will no longer need the customer's PO number."],
+      ['warning', "The rule for the customer's order number goes too: orders with Seed Company A will no longer need it."],
       ['info', 'Open quotes and orders keep their own.'],
     ])
   })

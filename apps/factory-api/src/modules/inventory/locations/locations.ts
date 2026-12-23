@@ -283,12 +283,12 @@ async function holdsStock(tx: Pick<CommandTx, 'stockMove'>, locationId: string, 
 }
 
 /**
- * A hold place is the only hold of what lies there without a lot: made a shelf, all of it would be free at once, by nobody's word. Refused
+ * A hold place is the only hold of what lies there without a lot, finished garments too: made a shelf, all of it would be free at once, by nobody's word. Refused
  * while such goods lie there; every way to another kind asks it (the page, the import).
  */
 export async function keepsItsHold(tx: Pick<CommandTx, 'stockMove'>, place: { readonly id: string; readonly code: string; readonly kind: string }, to: string | undefined): Promise<void> {
   if (place.kind !== 'QUARANTINE' || to === undefined || to === 'QUARANTINE') return
-  if (!(await holdsStock(tx, place.id, { lotId: null, item: { is: { kind: { not: 'FINISHED' } } } }))) return
+  if (!(await holdsStock(tx, place.id, { lotId: null }))) return
   const message = `${place.code} is a hold place, and goods without a lot lie there: they would be free at once. Quality says first what they are, or they go to another hold place.`
   throw new DomainError('conflict', message, [{ path: 'refusal/HOLD_GOODS_THERE', message }])
 }

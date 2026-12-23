@@ -62,6 +62,8 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     const warehouse = readRow({ id: 'w1', life: 'AT_OUR_WAREHOUSE', news: { ...PRODUCTION_ROW.news, problems: 0, label: 'RECEIVED' } })
     expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
+    // How it ships was chosen: every piece is on a shipment, and the warehouse has it.
+    expect(needsOf([readRow({ id: 'r2', life: 'READY_TO_SHIP', news: { ...PRODUCTION_ROW.news, problems: 0, design: null, shipChosen: true } })])).toEqual([])
     // Somebody else must say yes first (credit, a price): never "Confirm the order", which its page does not offer.
     const kindsOf = (over: Partial<Parameters<typeof readRow>[0]>) => needsOf([readRow({ id: 's2', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null }, ...over })]).map((need) => need.kind)
     const waits = { what: 'YES' as const, asked: true, changed: null, role: null, people: [] as string[] }
@@ -167,7 +169,7 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
     expect(needs.every((need) => need.problems === undefined)).toBe(true)
     expect(needHrefOf('/w/demo', needs[1]!)).toBe('/w/demo/sales/orders/order-1')
     expect(needHrefOf('/w/demo', needs[2]!)).toBe('/w/demo/sales/orders/order-9')
-    expect(needHrefOf('/w/demo', needs[3]!)).toBe('/w/demo/production/baskets')
+    expect(needHrefOf('/w/demo', needs[3]!)).toBe('/w/demo/production/baskets?f=mark%3APROBLEM')
     // The credit is checked again in a window, open on arrival; a yes that is asked again opens the order.
     expect(needHrefOf('/w/demo', { ...needs[1]!, kind: 'creditAgain' })).toBe('/w/demo/sales/orders/order-1?credit=again')
     expect(needHrefOf('/w/demo', { ...needs[1]!, kind: 'yesAgain' })).toBe('/w/demo/sales/orders/order-1')

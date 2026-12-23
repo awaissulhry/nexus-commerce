@@ -87,7 +87,7 @@ export async function adjust(caller: CommandCaller, body: AdjustInput, idempoten
     ...(body.reasonCode ? { reasonCode: body.reasonCode } : {}),
     cost: body.unitCost ? { method: 'MANUAL', unitCost: body.unitCost } : null,
   }
-  const options = { key: keyFor('inventory.adjust', idempotencyKey), issuePath: () => 'body', periodLockOverride: body.periodLockOverride, postingDate: body.postingDate }
+  const options = { key: keyFor('inventory.adjust', idempotencyKey), issuePath: () => 'body', byHand: true, periodLockOverride: body.periodLockOverride, postingDate: body.postingDate }
   // B-W2b-314: `asking` (the second run): the adjustment was worth more than the warehouse rules' value: ask for a yes instead.
   const run = (asking: AdjustmentAboveLimit | null) =>
     command(caller, { name: 'inventory.adjust', idempotencyKey, input: body }, async (tools): Promise<{ move: MoveView } | { waiting: WaitingAdjustmentView }> => {
@@ -145,6 +145,7 @@ export async function transfer(caller: CommandCaller, body: TransferInput, idemp
       const [move] = await postMoves(tools, [draft], {
         key: keyFor('inventory.transfer', idempotencyKey),
         issuePath: () => 'body',
+        byHand: true,
         periodLockOverride: body.periodLockOverride,
         postingDate: body.postingDate,
         // owr-ov-f (F33): the office may pass a blocked place with a reason; the floor is refused as before.
@@ -220,7 +221,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
   }
   const draft: MoveDraft = { ...reversalOf({ ...original, quantity: original.quantity.toString(), baseQuantity: original.baseQuantity.toString() }, body.note), uom: original.uom }
   const { result } = await command(caller, { name: 'inventory.reverse', idempotencyKey, input: { moveId, ...body } }, async (tools) => {
-    const [move] = await postMoves(tools, [draft], { key: keyFor('inventory.reverse', idempotencyKey), issuePath: () => 'body', periodLockOverride: body.periodLockOverride, postingDate: body.postingDate })
+    const [move] = await postMoves(tools, [draft], { key: keyFor('inventory.reverse', idempotencyKey), issuePath: () => 'body', byHand: true, periodLockOverride: body.periodLockOverride, postingDate: body.postingDate })
     const reopenedHide = original.reason === 'SCRAP' && original.hideId ? await reopenScrappedHide(tools, { hideId: original.hideId, companyId: original.companyId, siteId: original.siteId }, body.note) : null
     return { move: view(move!), reversed: original.id, ...(reopenedHide ? { reopenedHide } : {}) }
   })
@@ -290,7 +291,7 @@ export async function postCount(caller: CommandCaller, body: CountInput, idempot
       note: body.note,
       reference: body.reference ?? null,
     }))
-    const moves = drafts.length > 0 ? await postMoves(tools, drafts, { key: keyFor('inventory.count', idempotencyKey), issuePath: (index) => `body/lines/${booked[index]!.index}`, periodLockOverride: body.periodLockOverride, postingDate: body.postingDate }) : []
+    const moves = drafts.length > 0 ? await postMoves(tools, drafts, { key: keyFor('inventory.count', idempotencyKey), byHand: true, issuePath: (index) => `body/lines/${booked[index]!.index}`, periodLockOverride: body.periodLockOverride, postingDate: body.postingDate }) : []
     if (moves.length === 0) {
       tools.audit({ action: 'inventory.count', recordType: 'Location', recordId: body.locationId, companyId: site.companyId, siteId: site.id, after: { counted: lines.length, differences: 0 }, reason: body.note })
     }

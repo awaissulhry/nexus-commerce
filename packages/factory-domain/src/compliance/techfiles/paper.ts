@@ -126,7 +126,7 @@ const WORDS = {
     testedBy: 'Eseguita da',
     report: 'Rapporto n.',
     due: 'da fare',
-    workOrder: 'Ordine di produzione',
+    workOrder: 'Ordine di lavoro',
     inspection: 'Controllo',
     decided: 'Deciso il',
     released: 'Capi rilasciati',

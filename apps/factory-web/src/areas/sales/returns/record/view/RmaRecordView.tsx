@@ -549,6 +549,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                 </>
               ) : null}
             </p>
+            {line.goodsOutcome === 'QUARANTINE' && <p className="fw-q-hint">{t('decide.quarantineNext')}</p>}
             {made.length > 0 ? (
               <ul className="fw-q-lines">
                 {made.map((repair) => (
@@ -627,6 +628,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
             {model.decisionPreviewing ? <Spinner size={12} /> : null} {effect.map((words) => say(t, words)).join('; ')}
           </p>
         )}
+        {!decided && draft.disposition === 'REPLACE' && line.kind === 'FREE' && <p className="fw-q-hint">{t('decide.replaceFree')}</p>}
         {!decided && draft.disposition === 'REPAIR' && <p className="fw-q-hint">{t('decide.repairNext')}</p>}
         {model.depth && <LineDepth lineId={line.id} model={model} depthModel={model.depth} actions={actions} />}
         {/* B-W2b-368: a Remake decided or drafted — the unit, its revision, Make the remake order. */}

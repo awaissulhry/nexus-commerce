@@ -196,6 +196,9 @@ export async function rowValueOf(db: Reader, line: Pick<AmountLine, 'id' | 'retu
 
 /** A row's money cell (both doors' grid and the answer of an amount write): every field the price grain in its contract. */
 export interface AmountCell {
+  /** What our credit notes that are out give back for the row (net), and the number of the last one: the customer's door only. */
+  readonly credited?: number | null
+  readonly creditNote?: string | null
   readonly currency: string | null
   /** What all the pieces the row was asked for are worth (net, minor units); null: a free row, or no price known. */
   readonly lineValue: number | null

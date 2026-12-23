@@ -142,7 +142,7 @@ describe('F-CP-114: the window\'s states', () => {
   })
   it('typing: a row per line — Line, Pieces, Our unit price, the customer\'s price as, Without VAT — the PO file and the order total', () => {
     const text = textOf(draw('edit'))
-    for (const words of ['Where it comes from', "From the customer's PO", 'Typed by us', 'PO file', 'Brand Alpha PO 4471.pdf', 'Line', 'Pieces', 'Our unit price', "Customer's price as", 'Without VAT', 'Unit price', 'Line total', "Customer's total for the whole order (optional)", 'Note']) expect(text, words).toContain(words)
+    for (const words of ['Where it comes from', "From the customer's order", 'Typed by us', 'PO file', 'Brand Alpha PO 4471.pdf', 'Line', 'Pieces', 'Our unit price', "Customer's price as", 'Without VAT', 'Unit price', 'Line total', "Customer's total for the whole order (optional)", 'Note']) expect(text, words).toContain(words)
     expect(text).toContain('1 · JKT-01 Rider jacket · Black')
     expect(text).toContain('From the portal')
     expect(text).toContain('€ 92')
