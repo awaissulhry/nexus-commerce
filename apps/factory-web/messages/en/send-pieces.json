@@ -113,7 +113,8 @@
     "arrived_one": "{count} piece arrived.",
     "arrived_other": "{count} pieces arrived.",
     "notArrived_one": "{count} piece is on its way again.",
-    "notArrived_other": "{count} pieces are on their way again."
+    "notArrived_other": "{count} pieces are on their way again.",
+    "over": "If an old label is on the box, put the new paper over it."
   },
   "card": {
     "left": "{left} of {all} are still there",
@@ -126,7 +127,9 @@
     "isBack": "taken back",
     "arrived": "It arrived",
     "notArrived": "It did not arrive",
-    "arrivedAt": "arrived {at}"
+    "arrivedAt": "arrived {at}",
+    "labelMissing": "No label on the box yet",
+    "labelPrint": "Print its label"
   },
   "back": {
     "title_one": "Take {count} piece back?",

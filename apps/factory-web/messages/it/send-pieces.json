@@ -113,7 +113,8 @@
     "arrived_one": "{count} capo è arrivato.",
     "arrived_other": "{count} capi sono arrivati.",
     "notArrived_one": "{count} capo è di nuovo in viaggio.",
-    "notArrived_other": "{count} capi sono di nuovo in viaggio."
+    "notArrived_other": "{count} capi sono di nuovo in viaggio.",
+    "over": "Se sulla scatola c'è una vecchia etichetta, mettici sopra il nuovo foglio."
   },
   "card": {
     "left": "{left} su {all} sono ancora qui",
@@ -126,7 +127,9 @@
     "isBack": "ripresa",
     "arrived": "È arrivato",
     "notArrived": "Non è arrivato",
-    "arrivedAt": "arrivato {at}"
+    "arrivedAt": "arrivato {at}",
+    "labelMissing": "La scatola non ha ancora l’etichetta",
+    "labelPrint": "Stampa la sua etichetta"
   },
   "back": {
     "title_one": "Riprendere {count} capo?",

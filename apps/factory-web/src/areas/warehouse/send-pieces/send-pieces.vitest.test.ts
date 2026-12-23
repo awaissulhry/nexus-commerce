@@ -137,6 +137,9 @@ describe('its words', () => {
     const part = { id: 'p', seq: 1, pieces: 1, goods: [{ name: 'Rider suit', colour: 'black', size: '50', quantity: 1, serials: [] }], to: { ...shop, name: 'Made-up Rider' }, transportBy: 'CARRIER' as const, carrierName: 'Seed Courier', trackingNumber: 'SEED-1', note: { id: 'n', number: '15/2026', live: true }, sentAt: '2026-12-22T10:00:00.000Z', takenBackAt: null, back: null }
     const list = draw(createElement(SentPiecesView, { facts: facts({ left: 2, parts: [part, { ...part, id: 'q', takenBackAt: '2026-12-22T11:00:00.000Z', note: { ...part.note, live: false } }] }) }))
     for (const words of ['2 of 3 are still there', 'Rider suit black, 50', 'Made-up Rider, Milano', 'Seed Courier SEED-1', 'note 15/2026', 'taken back', 'Send pieces…']) expect(list).toContain(words)
+    // Its label is not on paper yet: red, with its own button.
+    const bare = draw(createElement(SentPiecesView, { facts: facts({ left: 2, parts: [{ ...part, labelMissing: true }] }) }))
+    expect([bare.includes('No label on the box yet'), bare.includes('Print its label'), list.includes('No label on the box yet')]).toEqual([true, true, false])
     const came = draw(createElement(SentPiecesView, { facts: facts({ left: 2, parts: [{ ...part, arrivedAt: '2026-12-22T12:00:00.000Z', package: { id: 'pack-7', seq: 7 } }] }) }))
     expect([list.split('It arrived').length - 1, came.includes('It arrived'), came.includes('Package 7'), came.includes('arrived 22')]).toEqual([1, false, true, true])
     // Not ours to show: a shipment that goes through no warehouse, or one on its way with nothing sent.

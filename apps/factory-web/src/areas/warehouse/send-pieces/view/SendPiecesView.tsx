@@ -44,8 +44,6 @@ const WAYS: readonly TransportBy[] = ['CARRIER', 'SENDER', 'RECIPIENT']
 export function SendPiecesView({ model, actions }: { readonly model: SendPiecesModel; readonly actions: SendPiecesActions }): ReactElement {
   const t = useT(PIECES_NS)
   const { facts, draft } = model
-  const pack = facts && draft ? packageOf(facts, draft) : null
-  const paper = facts?.note || model.file !== null || pack?.ownLabel?.came === true
   return (
     <WindowShell
       open
@@ -55,7 +53,7 @@ export function SendPiecesView({ model, actions }: { readonly model: SendPiecesM
       title={facts?.warehouse ? t('title', { warehouse: facts.warehouse.name }) : t('titleShort')}
       subtitle={facts ? t('sub', { number: facts.shipment.number, pieces: t('pieces', { count: facts.left }) }) : undefined}
       closeHeld={model.busy ? t('held.busy') : null}
-      act={{ words: t(paper ? 'act.print' : 'act.send'), onAct: () => actions.onSend?.(), held: !facts || !draft ? t('held.reading') : model.held ? t(model.held) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
+      act={{ words: t('act.print'), onAct: () => actions.onSend?.(), held: !facts || !draft ? t('held.reading') : model.held ? t(model.held) : null, busy: model.busy, icon: <Printer size={14} aria-hidden /> }}
       more={facts?.note ? <span className="fw-pww-foot">{t('foot')}</span> : undefined}
     >
       <div className="fw-pww">

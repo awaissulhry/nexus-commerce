@@ -86,6 +86,15 @@ export function sendOnBody(leg: Pick<Leg, 'version'>, overrides: readonly OrderW
   return { version: leg.version, carrier: null, trackingNumber: null, ...(overrides.length > 0 ? { overrides: [...overrides] } : {}) }
 }
 
+/** Whether "Send on" opens the new labels as a PDF: boxes need one, and the warehouse has no printer that makes them by itself. */
+export const opensNewLabels = (leg: Pick<Leg, 'newLabel'>): boolean => leg.newLabel != null && leg.newLabel.missing.length > 0 && !leg.newLabel.prints
+
+/** What the message says of them: put the new paper over the old one, or which boxes have none yet. */
+export function newLabelSaid(boxes: number, missing: readonly { readonly seq: number }[]): Said | null {
+  if (boxes === 0) return null
+  return missing.length === 0 ? { key: 'leg.newLabel.over', params: { count: boxes } } : { key: 'leg.newLabel.missing', params: { count: missing.length, boxes: missing.map((box) => box.seq).join(', ') } }
+}
+
 /** What the read says is still open about it: a payment, a price that waits for a second yes, pieces without a price. */
 export const legAsks = (leg: Pick<Leg, 'paymentDue' | 'leavingAsks'>): readonly OrderWarningKind[] => leg.leavingAsks ?? (leg.paymentDue ? ['PAYMENT_DUE_AT_SHIP'] : [])
 

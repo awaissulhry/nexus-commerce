@@ -191,6 +191,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   person (what, to whom, who brings it; one press, one PDF, Undo), opened from Shipping › In our warehouse and from the shipment; `SentPieces`, the
   shipment's card of what is still there and what left, each with its paper, "It arrived" and "Take back…". Pieces a customer's package waits for (`packageId`, or picked at the
   top of the window) come with their address and courier; without a package only the free ones go. The package's card opens it with "Send pieces…".
+  "Send on" (`orders/record/shipments/legs/LegActWindow.tsx`) brings each box a new label with the customer's address in the same press: from the warehouse's printer, else as one
+  PDF in the tab the press opens; the message says "Put the new paper over the old one", and a box that has none stands in red with "Print the new label" (Shipping, the shipment).
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
   `door.ts` + `DoorWindow.tsx` = the ONE window of what is asked before goods leave (papers of the law, labels, who fetched them, a payment, a price; each line with its

@@ -98,6 +98,15 @@
         "body": "La merce verso il cliente viaggia con un documento di trasporto (DDT) di vendita. Emettilo in Magazzino, poi inoltrala.",
         "link": "Apri i suoi documenti in Magazzino"
       }
+    },
+    "newLabel": {
+      "over_one": "Metti il nuovo foglio sopra quello vecchio.",
+      "over_other": "Metti i {count} fogli nuovi sopra quelli vecchi, ognuno sulla sua scatola.",
+      "missing_one": "La nuova etichetta della scatola {boxes} non è stata stampata: stampala prima che la scatola parta.",
+      "missing_other": "Le nuove etichette delle scatole {boxes} non sono state stampate: stampale prima che le scatole partano.",
+      "tag_one": "La scatola {boxes} non ha la nuova etichetta",
+      "tag_other": "Le scatole {boxes} non hanno la nuova etichetta",
+      "print": "Stampa la nuova etichetta"
     }
   },
   "warning": {

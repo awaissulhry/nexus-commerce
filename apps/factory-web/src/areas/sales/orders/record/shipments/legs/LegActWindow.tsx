@@ -9,13 +9,14 @@ import { companyPrefix } from '../../../../../../lib/session/session'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { Passed } from '../../../../../warehouse/leaving/door'
 import { useDoor } from '../../../../../warehouse/leaving/use-door'
+import { openPdfWhenMade } from '../../../../../warehouse/box-labels/open-pdf'
 import { BorderPapers } from '../../../../../warehouse/papers-needed/BorderPapers'
 import { countryName } from '../../../../../warehouse/papers-needed/model'
 import { getShipment } from '../../../../../warehouse/shipments/api'
 import { readProblem, writeProblem } from '../../../../../warehouse/shipments/model'
 import { shipmentHref, shipmentTabHref } from '../view/hrefs'
-import { forwardShipment, markArrived, type Leg } from './api'
-import { doneKeyOf, legRefusalOf, legsForAct, overridesSeen, pressPathOf, sendOnBody, shipRightsOf, type LegAct } from './model'
+import { forwardShipment, markArrived, newLabelsPdf, type Forwarded, type Leg } from './api'
+import { doneKeyOf, legRefusalOf, legsForAct, newLabelSaid, opensNewLabels, overridesSeen, pressPathOf, sendOnBody, shipRightsOf, type LegAct } from './model'
 import { useOrderLegs } from './use-legs'
 import { LegActView, type LegActViewModel } from './view/LegActView'
 
@@ -120,6 +121,26 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
 
   // Asked at once (no window drawn): closing the question closes the act.
   const door = useDoor({ busy, act: t('leg.sendOn.act'), onDismiss: () => (drawn ? undefined : onClose()) })
+  /** What became of the new box labels of this press. */
+  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[] } | null>(null)
+  // It goes on, and each box gets its new label in the same press: from the warehouse's printer, else as one PDF in the tab this press opens.
+  const sendOn = async (target: Leg, body: Parameters<typeof forwardShipment>[2]) => {
+    let answer: Forwarded | null = null
+    const forward = async () => (answer = await forwardShipment(api, target.shipmentId, body))
+    if (opensNewLabels(target)) {
+      try {
+        await openPdfWhenMade(async () => (await forward(), newLabelsPdf(api, target.shipmentId)), 'labels.pdf')
+        sent.current = { boxes: target.newLabel!.boxes, missing: [] }
+      } catch (error) {
+        // Not sent on: the question or the words of the refusal. Sent on without its paper: the boxes are said, and stand in red.
+        if (!answer) throw error
+        sent.current = { boxes: target.newLabel!.boxes, missing: target.newLabel!.missing }
+      }
+      return
+    }
+    await forward()
+    sent.current = (answer as Forwarded | null)?.newLabels ?? null
+  }
   const run = async (target: Leg, overrides: readonly OrderWarningKind[], passed: Passed = {}) => {
     if (busy) return
     setBusy(true)
@@ -128,10 +149,12 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     const all = [...new Set([...overrides, ...(passed.overrides ?? [])])]
     try {
       if (act === 'ARRIVED') await markArrived(api, target.shipmentId, target.version)
-      else await forwardShipment(api, target.shipmentId, { ...sendOnBody(target, all), ...(passed.override ? { override: passed.override } : {}) })
+      else await sendOn(target, { ...sendOnBody(target, all), ...(passed.override ? { override: passed.override } : {}) })
       // To another state of the EU: what is to keep from now on is said with it.
       const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
-      toast(abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), 'success')
+      const label = act === 'SEND_ON' && sent.current ? newLabelSaid(sent.current.boxes, sent.current.missing) : null
+      const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null].filter(Boolean).join(' ')
+      toast(words, label?.key === 'leg.newLabel.missing' ? 'danger' : 'success')
       onDone?.()
       onClose()
     } catch (error) {
