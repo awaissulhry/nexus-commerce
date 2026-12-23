@@ -56,6 +56,7 @@ import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
 import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-print (N11)
 import { officeWaitsReader, orderWaitsOf, waitCountsView, waitsOfKind } from './waits' // s3-page (N14); next round B2: waitsOfKind
 import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
+import { officeStartedIds } from '../portal-ordering/requests'
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -152,6 +153,7 @@ const ORDER_ROW = {
 
 const REQUEST_ROW = {
   id: true,
+  createdById: true,
   number: true,
   version: true,
   companyId: true,
@@ -302,6 +304,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const requestRows = page.flatMap((entry) => (entry.kind === 'REQUEST' ? [entry.row] : []))
   const orderFacts = await orderFactsOf(client, context, actor, own, orderRows, today)
   const requestFacts = await requestFactsOf(client, actor, requestRows, today)
+  const startedByUs = await officeStartedIds(client, requestRows.map((row) => row.createdById))
   const floor = await floorSaysOf(client, orderRows.map((row) => row.id))
   const scopes = unique(page.map((entry) => `${entry.row.partyId}|${entry.row.companyId}`))
   const onHold = new Set<string>()
@@ -361,6 +364,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
         beingPacked: facts.beingPacked,
+        partly: facts.partly,
+        ours: false,
         factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
@@ -413,6 +418,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       byHand: null, // N16: a Draft or Sent order has no step by hand
       factStatus: null,
       beingPacked: false, // nothing of it is made yet
+      partly: null,
+      ours: row.createdById !== null && startedByUs.has(row.createdById),
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
@@ -470,6 +477,8 @@ interface OrderFacts {
   /** N16: the facts' own life while a hand step stands (the row's chip says "set by hand"); null: the life is the facts'. */
   readonly factsLife: OrderLife | null
   readonly beingPacked: boolean
+  /** Some of its pieces left, the others are still here. */
+  readonly partly: { readonly shipped: number; readonly of: number } | null
   readonly printed: boolean
   readonly pieces: number
   readonly label: 'RECEIVED' | 'WAITS' | null
@@ -539,7 +548,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     }
     // N16: the life SHOWN — a standing hand step's own word — and the facts' life beside it.
     const hand = handStepOf(row.status as SalesOrderStatus, standing.get(row.id))
-    const factsLifeOf = orderLifeOf({ order: lifeFacts }).life
+    const factsSaid = orderLifeOf({ order: lifeFacts })
+    const factsLifeOf = factsSaid.life
     const life = hand ? orderLifeOf({ order: { ...lifeFacts, handStep: hand } }).life : factsLifeOf
     const ownChanges: OpenChange[] = changes
       .filter((change) => change.orderId === row.id)
@@ -556,6 +566,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
       life,
       factsLife: hand ? factsLifeOf : null,
       beingPacked: packing.has(row.id),
+      partly: !hand && factsSaid.note?.kind === 'PARTLY_SHIPPED' ? { shipped: factsSaid.note.shipped, of: factsSaid.note.total } : null,
       printed: printed.has(row.id),
       pieces,
       label: atWarehouse.length === 0 ? null : atWarehouse.every((leg) => leg.customerLabelFileId !== null) ? 'RECEIVED' : 'WAITS',

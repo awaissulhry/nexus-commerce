@@ -48,10 +48,16 @@ describe('BA-1 the band of a Sent order', () => {
     // owr-s2-fl2 (full list row 7): + `withDesigner` (the sheet's "With the designer", designer-helps.ts designerFollowed).
     // owr-s2-f1 (finish audit row 1): + `customerOnHold` (the Draft / Sent band's "Customer on hold" flag, holds.ts holdsInForce).
     // owr-s1-r5-3: + send (what "Send the design for approval" sends: the request's own picture and its customer's language).
-    expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'party', 'people', 'picture', 'send', 'subject', 'version', 'withDesigner'])
+    expect(Object.keys(answer).sort()).toEqual(['customerOnHold', 'id', 'life', 'may', 'number', 'open', 'ours', 'party', 'people', 'picture', 'send', 'subject', 'version', 'withDesigner'])
     expect(JSON.stringify(answer.people)).not.toMatch(/price|amount|total|cost/i)
     expect(answer).toMatchObject({ id: w.ids.rq1, number: 'SEED-RQ-0001', life: 'SENT', party: { id: w.ids.p1, name: 'Seed Racing' }, may: { confirm: true, picture: true } })
     expect([...keysIn(answer)].filter((key) => MONEY_KEY.test(key))).toEqual([])
+    // Ours when a person of the office started it: then it waits for us, not for the customer.
+    const startedBy = async (userId: string | null) => {
+      await w.planted([{ sql: 'UPDATE "PortalOrderRequest" SET "createdById" = $2 WHERE id = $1', values: [w.ids.rq1, userId] }])
+      return (await band('sales')).json().ours as boolean
+    }
+    expect([await startedBy(w.people.designer), await startedBy(null)]).toEqual([true, false])
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE')`, values: [newId(), w.tenant, w.ids.rq1, w.people.designer] }])
     const designer = await band('designer')
     expect(designer.statusCode, designer.body.slice(0, 300)).toBe(200)

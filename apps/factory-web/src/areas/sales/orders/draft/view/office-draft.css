@@ -36,3 +36,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* It only hears what is typed: the picker lies in its field as if this were not there. */
+.fw-od-pick {
+  display: contents;
+}
