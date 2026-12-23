@@ -7,6 +7,7 @@ import { labelsDue, readBench } from '../cartons/store'
 import { shipmentMarkTemplate } from '../cartons/template'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
+import { newLabelsOf } from '../warehouse-leg/new-labels'
 import { boxesPrintedAfterLeaving, markLabelsDue, storedMarkValues } from './store'
 
 /**
@@ -24,6 +25,11 @@ async function dueOf(db: CommandTx, shipment: ShipmentHeader) {
   if (!editable(shipment) && shipment.status !== 'SHIPPED') return []
   const due = labelsDue(await readBench(db, shipment.id), { status: shipment.status, office: true })
   if (editable(shipment)) return due
+  // In our own warehouse, before they go on: the boxes whose label still says our address.
+  if ((await db.shipmentWarehouseLeg.count({ where: { shipmentId: shipment.id, arrivedAt: { not: null } } })) > 0) {
+    const fresh = ((await newLabelsOf(db, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good).map((box) => box.id)
+    return (await readBench(db, shipment.id)).parcels.filter((parcel) => fresh.includes(parcel.id))
+  }
   const left = due.filter((parcel) => parcel.cartonNumber === null)
   const printed = left.length === 0 ? new Set<string>() : await boxesPrintedAfterLeaving(db, shipment.id)
   return left.filter((parcel) => !printed.has(parcel.id))

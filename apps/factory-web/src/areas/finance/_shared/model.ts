@@ -394,6 +394,8 @@ export const CHECK_CODES = [
   'DEPOSIT_NOT_OFF',
   'DEPOSIT_TWICE',
   'VAT_DIFFERS',
+  'VAT_CHANGED',
+  'VAT_ZERO_HOME',
   'TERMS_DIFFER',
   'PRICE_ZERO',
   'DEPOSIT_MISSING',
@@ -449,7 +451,7 @@ export const namedProblems = (error: unknown): { code: string; path: string; mes
 
 /** A failed check as words and where to fix it (never the API's English). */
 export function checkOf(problem: { code: string; path: string }): { key: string; fix: CheckFix } {
-  const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site')]
+  const named = NAMED_CHECKS[problem.path.replace(/^override\/BANK_MISSING$/, 'company/bank').replace(/^override\/GOODS_START$/, 'shipment/site').replace(/^override\/NO_TAX_NUMBER$/, 'party/taxIdentity/vatNumber')]
   if (named) return named
   const code = (CHECK_CODES as readonly string[]).includes(problem.code) ? problem.code : 'OTHER'
   const path = problem.path

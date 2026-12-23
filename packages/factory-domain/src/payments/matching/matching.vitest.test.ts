@@ -67,6 +67,15 @@ describe('suggestions with how sure and why', () => {
     expect(suggest(line(25000, { bankReference: 'TRN TEST 0001' }), facts())[0]).toMatchObject({ paymentId: 'PAY1', invoiceIds: [], reasons: ['AMOUNT_EQUAL', 'NUMBER_IN_REFERENCE'] })
   })
 
+  it('a deposit by the number its customer gave the order: beside another sign only, for a PO is a word anybody may write', () => {
+    const deposit = (ownNumber: string | null) => facts({ items: [{ kind: 'DEPOSIT_REQUEST', id: 'D9', partyId: 'P1', number: 'SO-0009', ownNumber, currency: 'EUR', open: 30000, date: '2026-10-05' }] })
+    const paid = (amount: number, more: object = {}) => suggest(line(amount, { referenceText: 'Deposit, order PO-7731', ...more }), deposit('PO-7731'))
+    expect(paid(30000)[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['AMOUNT_EQUAL', 'NUMBER_IN_REFERENCE'] })
+    expect(paid(12000, { counterpartyIban: PAYER })[0]).toMatchObject({ depositRequestIds: ['D9'], reasons: ['NUMBER_IN_REFERENCE', 'IBAN_KNOWN'] })
+    expect(paid(12000)).toEqual([])
+    expect(suggest(line(12000, { referenceText: 'Deposit, order PO-7731' }), deposit(null))).toEqual([])
+  })
+
   it('we know who paid, not what: LOW with the oldest item; an amount alone says nothing when many share it', () => {
     expect(suggest(line(5000, { counterpartyIban: PAYER }), facts())[0]).toMatchObject({ partyId: 'P1', invoiceIds: ['I1'], confidence: 'LOW', reasons: ['IBAN_KNOWN'] })
     const many = facts({ items: [1, 2, 3, 4].map((n) => ({ kind: 'INVOICE' as const, id: `X${n}`, partyId: 'P2', number: `FT-2026-0010${n}`, currency: 'EUR', open: 9900, date: '2026-10-01' })) })

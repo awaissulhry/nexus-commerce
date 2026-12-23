@@ -7,7 +7,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { CustomerFacts } from '../api'
-import { comesOver } from '../model'
+import { comesAsLot, comesOver } from '../model'
 import { useStockWords } from '../../words'
 
 export interface CustomerState {
@@ -76,13 +76,13 @@ export function CustomerWindow({ state, held, short, asked, onCame, onNext, onPr
                     <tr key={`${line.item.id}-${line.colour?.id ?? ''}-${line.uom}`}>
                       <td>
                         <b>{thing}</b>
-                        {line.item.tracking === 'LOT' ? null : <span className="fw-bn-hint">{t('customer.noLot')}</span>}
+                        {comesAsLot(line.item.tracking) ? null : <span className="fw-bn-hint">{t('customer.noLot')}</span>}
                       </td>
                       <td className="fw-bn-num" data-label={t('came.col.due')}>
                         {quantity(line.open, locale)} {t(`uom.${line.uom}`)}
                       </td>
                       <td className="fw-bn-num" data-label={t('came.col.came')}>
-                        <Input size="sm" inputMode="decimal" className="fw-sn-number" disabled={line.item.tracking !== 'LOT'} aria-label={t('came.howManyOf', { thing })} value={state.came[index] ?? ''} onChange={(event) => onCame(index, event.target.value)} />
+                        <Input size="sm" inputMode="decimal" className="fw-sn-number" disabled={!comesAsLot(line.item.tracking)} aria-label={t('came.howManyOf', { thing })} value={state.came[index] ?? ''} onChange={(event) => onCame(index, event.target.value)} />
                       </td>
                     </tr>
                   )

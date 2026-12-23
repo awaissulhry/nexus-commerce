@@ -48,6 +48,7 @@ import {
 } from './model'
 import { designScreen as poScreen } from './po-tab/fixtures'
 import { designScreen as recordScreen } from './record/fixtures'
+import { billsFor, mayName } from './record/record-model'
 import { maskIban } from './record/view/RecordTabs'
 import { designScreen as xmlScreen } from './xml/fixtures'
 
@@ -365,6 +366,15 @@ describe('B-TH-268: the supplier invoice on RecordFrame — Lines · Match · Ap
     const view = readFileSync(new URL('./record/view/SupplierInvoiceView.tsx', import.meta.url), 'utf8')
     expect(view).not.toContain('RecordPanelsView')
     expect(view).toContain("keys: [{ keys: ['A'], label: t('keys.approve') }]")
+  })
+
+  it('an open credit note says which invoice it is for: of its own currency, those still to pay', () => {
+    const states = ['RECEIVED', 'DISPUTED', 'APPROVED', 'PAID', 'VOIDED'] as const
+    expect(states.map((status) => mayName({ kind: 'CREDIT_NOTE', status }))).toEqual([true, true, true, false, false])
+    expect(mayName({ kind: 'INVOICE', status: 'RECEIVED' })).toBe(false)
+    const bill = (id: string, more: object = {}) => ({ id, kind: 'INVOICE', currency: 'EUR', status: 'APPROVED', ...more }) as never
+    const rows = [bill('open'), bill('other', { currency: 'PKR' }), bill('paid', { status: 'PAID' }), bill('note', { kind: 'CREDIT_NOTE' }), bill('was', { status: 'PAID' })]
+    expect(billsFor({ currency: 'EUR', creditOf: { id: 'was', number: 'W', issueDate: '2026-11-01' } }, rows).map((row) => row.id)).toEqual(['open', 'was'])
   })
 
   it('no thread without threads.read, and none while the invoice is read or out of reach', () => {

@@ -101,9 +101,10 @@ describe('the invoice of a company outside Italy', () => {
 
   it('names each missing thing by its field', () => {
     expect(sellerOf({ ...company, fiscalCode: null, address: null, country: 'PK' }).issues.map((issue) => issue.path)).toEqual(['company/taxNumber', 'company/address'])
-    expect(billToOf({ ...customer, identity: null }).issues.map((issue) => issue.path)).toEqual(['party/taxIdentity/vatNumber'])
-    expect(billToOf({ ...customer, identity: { ...customer.identity, vatNumber: null } }).issues.map((issue) => issue.path)).toEqual(['party/taxIdentity/vatNumber'])
-    // A person needs none.
+    // A small shop may have no tax number: a person says so at the invoice. A person needs none.
+    for (const identity of [null, { ...customer.identity, vatNumber: null }]) expect(billToOf({ ...customer, identity })).toMatchObject({ billTo: { kind: 'PLAIN', taxNumber: null }, issues: [], noNumber: true })
+    expect(billToOf(customer).noNumber).toBeUndefined()
+    expect(billToOf({ ...customer, identity: null, abroad: { business: false } }).noNumber).toBeUndefined()
     expect(billToOf({ ...customer, identity: null, abroad: { business: false } }).billTo).toMatchObject({ kind: 'PLAIN', taxNumber: null })
     expect((sellerOf(company).seller as AbroadSeller).kind).toBe('ABROAD')
   })

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS, MAILBOX_PROBLEMS, MAILBOX_SERVICES, type MailboxService } from '@nexus/factory-domain/email/mailbox'
+import { RETURN_REASONS } from '@nexus/factory-domain/email/returned'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { deliveryMailSchema } from '../delivery/api'
 
@@ -29,6 +30,8 @@ export const mailboxSchema = z.object({
       testedAt: z.string().nullable(),
       lastSentAt: z.string().nullable(),
       problem: z.object({ code: z.enum(MAILBOX_PROBLEMS), since: z.string() }).nullable(),
+      /** Mails that came back: can the app look for them here, does it, when was the last look, how many in 30 days. */
+      returned: z.object({ possible: z.boolean(), on: z.boolean(), problem: z.enum(MAILBOX_PROBLEMS).nullable(), lookedAt: z.string().nullable(), found: z.number() }),
     })
     .nullable(),
   queue: z
@@ -54,6 +57,8 @@ export interface MailboxInput {
   readonly port?: number
   /** The mailbox the window was opened for (null: none). */
   readonly was?: string | null
+  /** "Look for mails that came back". */
+  readonly returned?: boolean
 }
 
 export const readMailbox = (api: ApiClient): Promise<MailboxState> => api.get('/integrations/mailbox', { schema: mailboxSchema })
@@ -62,6 +67,10 @@ export const testMailbox = (api: ApiClient): Promise<Tried> => api.post('/integr
 export const disconnectMailbox = (api: ApiClient, version: number) => api.post('/integrations/mailbox/disconnect', { body: { version }, schema: z.object({ notSent: z.number(), state: mailboxSchema }), idempotencyKey: newIdempotencyKey() })
 export const setDailyLimit = (api: ApiClient, body: { readonly version: number; readonly dailyLimit: number }): Promise<MailboxState> =>
   api.request('PUT', '/integrations/mailbox/limit', { body, schema: z.object({ state: mailboxSchema }), idempotencyKey: newIdempotencyKey() }).then((answer) => answer.state)
+
+/** "Look for mails that came back": on asks for a fresh code, off is one press. */
+export const setReturned = (api: ApiClient, body: { readonly version: number; readonly on: boolean }): Promise<MailboxState> =>
+  api.request('PUT', '/integrations/mailbox/returned', { body, schema: z.object({ state: mailboxSchema }), idempotencyKey: newIdempotencyKey() }).then((answer) => answer.state)
 
 // ---- what was made while no mail could go -----------------------------------------------------------------------------------------
 
@@ -107,7 +116,7 @@ export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> 
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------
 
-const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable(), moved: z.array(z.object({ from: z.string(), to: z.string() })), anew: z.boolean() })
+const notGoneMail = deliveryMailSchema.extend({ back: z.enum(RETURN_REASONS).nullable(), blocked: z.boolean(), code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK', 'BLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable(), moved: z.array(z.object({ from: z.string(), to: z.string() })), anew: z.boolean() })
 export type NotGoneMail = z.infer<typeof notGoneMail>
 const notGonePage = z.object({ mails: z.array(notGoneMail), nextBefore: z.string().nullable(), notGone: z.number(), blocked: z.number() })
 export type NotGonePage = z.infer<typeof notGonePage>
@@ -115,6 +124,8 @@ export type NotGonePage = z.infer<typeof notGonePage>
 export const readNotGone = (api: ApiClient, before: string | null = null): Promise<NotGonePage> => api.get('/email/delivery', { query: { notGone: 'true', before: before ?? undefined, limit: 30 }, schema: notGonePage })
 export const sendAgain = (api: ApiClient, mailId: string, said: { readonly twice?: boolean; readonly newAddresses?: readonly string[] } = {}) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/again`, { body: said, schema: z.object({ id: z.string(), from: z.string() }), idempotencyKey: newIdempotencyKey() })
 /** "Do not send": a mail that waits never leaves. */
+/** "Block this address" of a mail that came back: no mail goes there any more. */
+export const blockAddress = (api: ApiClient, mailId: string) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/block`, { body: {}, schema: z.object({ id: z.string(), blocked: z.number() }), idempotencyKey: newIdempotencyKey() })
 export const stopMail = (api: ApiClient, mailId: string) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/stop`, { body: {}, schema: z.object({ id: z.string() }), idempotencyKey: newIdempotencyKey() })
 
 /** One harmless look at a connection: it answers or it does not (POST …/test; nothing is sent). */

@@ -8,8 +8,9 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import type { ApprovalRead } from '../home/api'
 import { waitingApprovalSchema } from '../waiting/api'
 import { AskFacts } from './AskFacts'
-import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, pressesOf, saidOf, saidOfHolds, secondsOf, sendKeyOf, stepsOf, ticked, waitsForFacts, worded, writing, type Ask } from './model'
+import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, pressesOf, saidOf, saidOfHolds, secondsOf, sendKeyOf, stepsOf, ticked, waitsForFacts, waitsForFiles, worded, writing, type Ask, type Sight } from './model'
 import type { WaitingHold } from './api'
+import { sightOf } from './use-files'
 import { answerWordsOf } from './words'
 import { AnswerStrip } from './view/AnswerStrip'
 
@@ -59,6 +60,23 @@ describe('a yes counts only for what is on the screen', () => {
     for (const state of ['reading', 'failed', 'read'] as const) expect(waitsForFacts([design], state), state).toBeNull()
     expect(waitsForFacts([ask(6, { files: [] })], 'reading'), 'a design without a file shows nothing by itself').toBe('window.reading')
     expect(waitsForFacts([design, sample], 'reading')).toBeNull()
+  })
+  it('only one with ONE picture stands with others: more pictures, a PDF or another file is asked alone, all of it drawn', () => {
+    const more = ask(5, { files: [...files, { id: 'b', originalName: 'back.png', contentType: 'image/png' }] })
+    const pdf = ask(6, { files: [{ id: 'p', originalName: 'sheet.pdf', contentType: 'application/pdf' }] })
+    expect(steps([more, design, pdf, sample, price])).toEqual([['ask-1', 'ask-2'], ['ask-5'], ['ask-6'], ['ask-4']])
+  })
+  it('a yes rests while a file of it loads, could not be opened, or was not opened yet; what to change never waits; a yes names only what was seen', () => {
+    const more = ask(5, { files: [...files, { id: 'b', originalName: 'back.png', contentType: 'image/png' }] })
+    const sight = (back: Sight) => (file: { readonly id: string }): Sight => (file.id === 'b' ? back : 'seen')
+    expect([waitsForFiles([more], {}, sight('loading')), waitsForFiles([more], {}, sight('failed')), waitsForFiles([more], {}, sight('other')), waitsForFiles([more], {}, sight('seen'))]).toEqual(['window.reading', 'window.notSeen', 'window.openFirst', null])
+    expect(waitsForFiles([more], worded({}, 'ask-5', 'The back is wrong.'), sight('failed'))).toBeNull()
+    expect(waitsForFiles([design, more], {}, sight('failed')), 'beside others it can lose its tick').toBe('window.notSeenOf')
+    expect(waitsForFiles([design, more], ticked({}, 'ask-5'), sight('failed')), 'its tick taken off, the others go').toBeNull()
+    expect(answersOf([more], {}, sight('failed'))[0]!.files).toEqual(['f'])
+    // What the page has of a file, as a yes asks it: nothing yet is still loading.
+    const states = { picture: { state: 'picture', url: 'blob:1' }, pdf: { state: 'pdf', bytes: new Uint8Array() }, opened: { state: 'opened' }, error: { state: 'error' }, other: { state: 'other' }, loading: { state: 'loading' }, none: null } as const
+    expect(Object.values(states).map((state) => sightOf({ of: () => state })(files[0]!))).toEqual(['seen', 'seen', 'seen', 'failed', 'other', 'loading', 'loading'])
   })
 })
 

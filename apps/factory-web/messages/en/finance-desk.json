@@ -331,6 +331,8 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
+    "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",
     "file": "the e-invoice file",
     "name": "Tax office",
     "none": "No connection to the tax office. Your bookkeeper sends the e-invoice file: you find it on the invoice.",

@@ -224,7 +224,7 @@ type ItemRow = {
   standardCost?: Prisma.Decimal | null
 }
 // owr-ov-f (BLOCKS F22, F40): the chromium VI test — a lot without its PASS is never issued under concession.
-const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true, requiresCrViTest: true, crViStatus: true } as const
+const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } as const
 const HIDE_SELECT = { id: true, siteId: true, lotId: true, itemId: true, code: true, state: true } as const
 // B-W2b-289: its kind and block too.
 const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, blockedAt: true, blockReason: true, blockedUntil: true } as const
@@ -551,7 +551,7 @@ function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readon
   // Sized before (postMoves): the unit and the base quantity are set.
   const uom = move.uom ?? item.baseUom
   const baseQuantity = move.baseQuantity ?? move.quantity
-  const problems: Issue[] = moveProblems({ ...move, uom, baseQuantity, item: { tracking: item.tracking, baseUom: item.baseUom } })
+  const problems: Issue[] = moveProblems({ ...move, uom, baseQuantity, lotOwned: move.lotId ? facts.lots.get(move.lotId)?.ownerPartyId != null : false, item: { tracking: item.tracking, baseUom: item.baseUom } })
 
   if (move.itemColourId && facts.colours.get(move.itemColourId)?.itemId !== move.itemId) problems.push({ path: 'itemColourId', message: 'Not a colour of this item.' })
   const lot = move.lotId ? facts.lots.get(move.lotId) : undefined

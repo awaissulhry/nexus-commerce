@@ -43,7 +43,7 @@ export function MediaWindow({ open, busy, failed, onPhoto, onVoice, onClose }: M
     if (isOpen) openedAt.current = Date.now()
   }, [isOpen])
   return (
-    <Modal open={open !== null} onClose={onClose} title={open?.title} size="md" sheet className="fw-floor-dialog" labels={labels} closeHeld={busy ? t('media.busy') : null}>
+    <Modal help={false} open={open !== null} onClose={onClose} title={open?.title} size="md" sheet className="fw-floor-dialog" labels={labels} closeHeld={busy ? t('media.busy') : null}>
       {open ? (
         <div className="fw-h2-window">
           {busy ? (

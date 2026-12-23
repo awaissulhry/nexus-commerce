@@ -346,6 +346,16 @@ export interface LinkDocument {
   readonly availableAt: string
   /** A delivery note that was annulled: whoever has the link sees that it is not valid any more. */
   readonly annulled: boolean
+  /** A paper of the product that was wrong and was taken back on that day: it travelled with goods, so it stays, marked. */
+  readonly replacedOn: string | null
+}
+
+/** A paper of the product that was taken back, by the content of its file. */
+export interface ReplacedPaper extends Pick<ShipmentDocument, 'style' | 'language'> {
+  readonly sha256: string
+  readonly kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'
+  /** YYYY-MM-DD. */
+  readonly on: string
 }
 
 const ORDER: Readonly<Record<LinkDocumentKind, number>> = { DDT: 0, DECLARATION_OF_CONFORMITY: 1, USER_INFORMATION: 2, OTHER: 3 }
@@ -356,7 +366,7 @@ export function documentTitle(document: Pick<ShipmentDocument, 'kind' | 'number'
   const details = `${style ? `, ${style}` : ''}${document.language ? ` (${document.language})` : ''}`
   switch (document.kind) {
     case 'DDT':
-      return `DDT ${document.number ?? ''}`.trim()
+      return `${locale === 'it' ? 'DDT' : 'Delivery note'} ${document.number ?? ''}`.trim()
     case 'PACKING_LIST':
       return `${locale === 'it' ? 'Distinta colli' : 'Packing list'} ${document.number ?? ''}`.trim()
     case 'DECLARATION_OF_CONFORMITY':
@@ -369,21 +379,23 @@ export function documentTitle(document: Pick<ShipmentDocument, 'kind' | 'number'
 /**
  * What a link lists: EXACTLY the files given (the shipment's files shared with the link's party, read in the link's own
  * scope), each named after the document it copies (same SHA-256), else OTHER with its file name. DDT first, then the
- * DoCs, the leaflets, the others; by title. An annulled DDT (`annulled`) comes last, marked.
+ * DoCs, the leaflets, the others; by title. An annulled DDT (`annulled`) and a paper that was taken back (`replaced`) come last, marked.
  */
-export function linkDocuments(shared: readonly SharedFile[], documents: readonly ShipmentDocument[], annulled: readonly { readonly sha256: string; readonly number: string; readonly date: string }[] = []): LinkDocument[] {
+export function linkDocuments(shared: readonly SharedFile[], documents: readonly ShipmentDocument[], annulled: readonly { readonly sha256: string; readonly number: string; readonly date: string }[] = [], replaced: readonly ReplacedPaper[] = []): LinkDocument[] {
   return shared
     .map((file): LinkDocument => {
       const match = documents.find((document) => document.byLink && document.source !== null && document.source.sha256 === file.sha256) ?? null
       // A note that was annulled since it was shared: named as what it was, and marked. The valid one always wins.
       const old = match ? null : (annulled.find((note) => note.sha256 === file.sha256) ?? null)
-      const kind: LinkDocumentKind = old ? 'DDT' : match ? (match.kind as Exclude<ShipmentDocumentKind, 'PACKING_LIST'>) : 'OTHER'
+      const wrong = match || old ? null : (replaced.find((paper) => paper.sha256 === file.sha256) ?? null)
+      const named = match ?? wrong
+      const kind: LinkDocumentKind = old ? 'DDT' : wrong ? wrong.kind : match ? (match.kind as Exclude<ShipmentDocumentKind, 'PACKING_LIST'>) : 'OTHER'
       return {
         fileId: file.id,
         kind,
-        title: match ? documentTitle(match) : old ? documentTitle({ kind: 'DDT', number: old.number, style: null, language: null }) : file.originalName,
-        style: match?.style ? { code: match.style.code, name: match.style.name, revision: match.style.revision } : null,
-        language: match?.language ?? null,
+        title: match ? documentTitle(match) : wrong ? documentTitle({ kind: wrong.kind, number: null, style: wrong.style, language: wrong.language }) : old ? documentTitle({ kind: 'DDT', number: old.number, style: null, language: null }) : file.originalName,
+        style: named?.style ? { code: named.style.code, name: named.style.name, revision: named.style.revision } : null,
+        language: named?.language ?? null,
         number: match?.number ?? old?.number ?? null,
         date: match?.date ?? old?.date ?? null,
         originalName: file.originalName,
@@ -392,9 +404,10 @@ export function linkDocuments(shared: readonly SharedFile[], documents: readonly
         sha256: file.sha256,
         availableAt: file.availableAt,
         annulled: old !== null,
+        replacedOn: wrong?.on ?? null,
       }
     })
-    .sort((a, b) => Number(a.annulled) - Number(b.annulled) || ORDER[a.kind] - ORDER[b.kind] || a.title.localeCompare(b.title) || a.fileId.localeCompare(b.fileId))
+    .sort((a, b) => Number(a.annulled || a.replacedOn !== null) - Number(b.annulled || b.replacedOn !== null) || ORDER[a.kind] - ORDER[b.kind] || a.title.localeCompare(b.title) || a.fileId.localeCompare(b.fileId))
 }
 
 // ---- who gets the link, and a new one -------------------------------------------------------------------------------------

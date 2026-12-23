@@ -107,7 +107,9 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
     expect(source('./steps/view/StepsWindowView.tsx')).toContain('<ChooseWords name={basketNameOf(basket.code)}')
     expect(source('./steps/view/StepsWindowView.tsx')).toContain('<bdi className="fw-bk-code">{name}</bdi>')
     expect(source('./steps/view/StepsWindowView.tsx')).toContain('{head.label ?? basketNameOf(head.code)}')
-    expect(source('../leader/view/parts.tsx').match(/basketNameOf\(look\.code\)/g)).toHaveLength(2)
+    // The leader's row and the Give card draw the name and the size in one part.
+    expect(source('../leader/view/parts.tsx').match(/basketNameOf\(look\.code\)/g)).toHaveLength(1)
+    expect(source('../leader/view/parts.tsx').match(/<RowCode look=\{look\}/g)).toHaveLength(2)
     // S5 N25 (pin moved): Who has what and Give to… draw PersonChips; the person window names each basket too.
     expect(source('../leader/view/parts.tsx')).toContain('<bdi>{basketNameOf(one.code)}</bdi>')
     expect(source('../leader/person/view/PersonSheetView.tsx')).toContain('const code = basketNameOf(basket.code)')

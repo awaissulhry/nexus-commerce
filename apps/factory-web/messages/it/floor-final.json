@@ -12,6 +12,19 @@
   "offline": {
     "held": "Collaudi e rilasci prendono subito il numero dall'ufficio: aspettano la rete."
   },
+  "picks": {
+    "taken": "Lo guarda un altro collaudo. Finisci o annulla prima quello.",
+    "allTaken": "Un altro collaudo guarda già tutti i cesti che aspettano qui. Finisci o annulla prima quello.",
+    "none": "Nessun cesto di questo ordine aspetta al controllo qualità. Questo collaudo registra quello che vedi e non rilascia nulla.",
+    "open": "in un altro collaudo",
+    "title": "Quali cesti controlli?",
+    "lead": "Tocca un cesto per toglierlo. Solo questi vanno avanti se passano.",
+    "garments_one": "{count} capo",
+    "garments_other": "{count} capi",
+    "past_one": "{count} capo già andato avanti",
+    "past_other": "{count} capi già andati avanti",
+    "looks": "Controlli:"
+  },
   "pick": {
     "scan": "Scansiona il foglio di lavorazione",
     "hint": "Oppure scegli qui sotto un ordine di lavoro con capi finiti.",
@@ -88,6 +101,8 @@
     "customer": "I capi di questo cliente chiedono sempre una seconda persona: li rilascia un altro collaudatore."
   },
   "gate": {
+    "next_one": "Controlla il prossimo cesto ({count} in attesa)",
+    "next_other": "Controlla i prossimi cesti ({count} in attesa)",
     "cells": "Colore e taglia",
     "start": "Inizia il collaudo",
     "continue": "Continua il collaudo",

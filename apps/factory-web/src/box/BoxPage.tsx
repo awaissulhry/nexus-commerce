@@ -12,7 +12,8 @@ import { BoxPageView, BoxUnavailableView } from './view/BoxPageView'
 /**
  * The box page's presses: the boxes as the API answers them; a refusal, or a session that ended, reads the page again.
  *
- * Opened by the QR on the box, by a person who receives the goods: the scan says "Received" by itself, once, with Undo right there. Then
+ * Opened by the QR on the box, by a person who receives the goods: the box marks itself, once, with Undo right there; the last one, which ends
+ * the delivery, waits for their press. Then
  * the address forgets the scan, so a reload, Back or a tab left open never marks it a second time (after an Undo least of all).
  */
 export function BoxPage({ data }: { data: BoxPageData }) {

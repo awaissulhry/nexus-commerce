@@ -29,9 +29,9 @@ export const paidRefusal = (paper: PaidFacts | undefined): PaidRefusal | null =>
 
 type NamedOrder = { readonly customerSeq?: number | null; readonly customerRef?: string | null } | null
 
-/** An order as its customer writes it in a transfer: its own number, else its PO. Never a number of the factory's own series. */
+/** An order as its customer writes it in a transfer: its PO, else its own number. Never a number of the factory's own series. */
 export function orderReference(order: NamedOrder, locale: 'it' | 'en'): string {
-  const own = customerNumberOf('ORDER', order?.customerSeq)?.seq.toString() ?? order?.customerRef?.trim() ?? ''
+  const own = order?.customerRef?.trim() || (customerNumberOf('ORDER', order?.customerSeq)?.seq.toString() ?? '')
   return own === '' ? '' : locale === 'it' ? `Ordine ${own}` : `Order ${own}`
 }
 

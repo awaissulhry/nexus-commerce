@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -7,7 +8,7 @@ import { LEG_ARRIVED_ACTION, LEG_FORWARDED_ACTION, LEG_LABEL_ACTION } from '@nex
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { SHIPPING_MANAGE, SHIPPING_PLAN, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
-import { collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
+import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { PART_WORDS, wholeHeld } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { legMayOf, legProblems, legStateOf, NO_LABEL_WARNING } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 // owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" — a warning in the act's audit row, never a stop.
@@ -117,7 +118,9 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     await holdPackages(tools, current.partyId)
     const waits = leg.forwardedAt === null ? wholeHeld(await piecesAskedOf(tools.tx, current.id)) : null
     if (waits) partRefused(waits)
-    // The customer fetches the box there: who takes it, as at the factory's own door.
+    // The customer fetches the box there: who takes it, as at the factory's own door, with the same words that are allowed.
+    const typed = body.collectedBy ? collectionProblems({ collectedByName: body.collectedBy.name || undefined, vehiclePlate: body.collectedBy.plate || undefined }) : []
+    if (typed.length > 0) throw new ValidationError(typed[0]!.message, typed.map((problem) => ({ ...problem, path: problem.path.replace('body/', 'body/collectedBy/').replace('collectedByName', 'name').replace('vehiclePlate', 'plate') })))
     const fetched = (await tools.tx.packageLine.count({ where: { warehouseShipmentId: current.id, boxPieces: false, takenOutAt: null, package: { state: 'CONFIRMED', courier: 'COLLECTS' } } })) > 0
     const taker = body.collectedBy ? { name: collectorOf(body.collectedBy.name), plate: body.collectedBy.plate ? plateOf(body.collectedBy.plate) : null } : null
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
@@ -125,19 +128,20 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
     // The same question as at the factory's door (../leaving/door.ts), asked again here: a paper may have been taken back since, and the
     // market is the customer's now, not our warehouse's. The label on the box says our warehouse: a new one goes over it, printed by this press.
+    const to = await customerAddressOf(tools.tx, current)
     const { warnings: passed } = await askAtTheDoor(tools, current, {
       toOurWarehouse: false,
       law: { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) },
       boxLabels: body.printsLabels !== true,
       more: fetched && !taker?.name ? [{ code: COLLECTION_INCOMPLETE, words: PART_WORDS.WHO_TAKES.en, said: PART_WORDS.WHO_TAKES, overridable: true }] : [],
-      to: await customerAddressOf(tools.tx, current),
+      to,
       override: body.override,
       overrides: body.overrides,
     })
     const withoutLabel = leg.customerLabelFileId === null
     await tools.tx.shipmentWarehouseLeg.update({
       where: { id: leg.id },
-      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, version: { increment: 1 } },
+      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, collectedByName: taker?.name || null, vehiclePlate: taker?.name ? taker.plate : null, ...(to !== null && typeof to === 'object' ? { sentTo: to as Prisma.InputJsonObject } : {}), version: { increment: 1 } },
       select: { id: true },
     })
     tools.audit({
@@ -152,7 +156,8 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
         forwardedWithoutLabel: withoutLabel,
         customerLabelFileId: leg.customerLabelFileId,
         ddt: live?.number ?? null,
-        ...(taker?.name ? { collectedBy: taker } : {}),
+        // Who took it stands on the leg, here only that a name was kept.
+        ...(taker?.name ? { collectedByName: true, vehiclePlate: taker.plate !== null } : {}),
         carrier,
         trackingNumber,
         // Sent on without the customer's label: allowed, with this warning in the history (design `sendOn`).
@@ -241,7 +246,10 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
     const wanted = await askedPiecesOf(client, shipments.map((shipment) => shipment.id))
     const asks = new Map<string, OrderWarningKind[]>()
     for (const shipment of shipments) if (legs.has(shipment.id)) asks.set(shipment.id, await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false }))
-    const labels = await newLabelsOf(client, shipments)
+    // Only while they are on the road: once the customer has them nobody can put a paper on them.
+    const labels = await newLabelsOf(client, shipments.filter((shipment) => shipment.status === 'SHIPPED'))
+    // Who fetched a whole box there. The office's alone: the shared read of a leg (./store.ts) leaves it out.
+    const takers = new Map((await client.shipmentWarehouseLeg.findMany({ where: { shipmentId: { in: shipments.map((shipment) => shipment.id) }, collectedByName: { not: null } }, select: { shipmentId: true, collectedByName: true, vehiclePlate: true } })).map((leg) => [leg.shipmentId, { name: leg.collectedByName!, plate: leg.vehiclePlate }]))
     const printing = await printsLabelsAt(client, [...legs.values()].map((leg) => leg.warehouseSiteId))
     const borders = await bordersOf(client, shipments.flatMap((shipment) => { const leg = legs.get(shipment.id); return leg?.arrivedAt && leg.forwardedAt === null ? [{ shipmentId: shipment.id, warehouseSiteId: leg.warehouseSiteId, salesOrderId: shipment.salesOrderId }] : [] }))
     return {
@@ -259,6 +267,7 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             arrivedAt: leg.arrivedAt ? iso(leg.arrivedAt) : null,
             forwardedAt: leg.forwardedAt ? iso(leg.forwardedAt) : null,
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
+            takenBy: takers.get(shipment.id) ?? null,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
             paymentDue: asks.get(shipment.id)?.includes('PAYMENT_DUE_AT_SHIP') ?? false, // owr-s3-4 (B3)
             leavingAsks: asks.get(shipment.id) ?? [],

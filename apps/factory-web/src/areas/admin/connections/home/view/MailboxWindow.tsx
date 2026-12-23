@@ -1,18 +1,18 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, HelpCircle, Mail, Pause, Unplug } from 'lucide-react'
+import { CheckCircle2, HelpCircle, Mail, MailX, Pause, Unplug } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { SelectableCardGroup } from '@nexus/ui/components/SelectableCard/index'
-import { Button, Input, Select } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { MAILBOX_PORTS, MAILBOX_SERVICES, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
 import { PasswordInput, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import '../../../../sales/customers/new-brand/new-brand.css'
 import type { MailboxState, Tried } from '../api'
-import { NS, otherAddress, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
+import { canAskReturned, NS, otherAddress, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
 import { AppPasswordSteps } from './AppPasswordSteps'
 import { timeOf } from './ConnectionsHomeView'
 import '../home.css'
@@ -49,6 +49,8 @@ export interface MailboxWindowModel {
   readonly now: string
   /** How many things waited for a mailbox (said when it works). */
   readonly waited: number
+  /** Asked once, when a mailbox was connected without the tick: shall the app look for mails that came back? */
+  readonly asksReturned: boolean
 }
 
 export interface MailboxWindowActions {
@@ -57,7 +59,24 @@ export interface MailboxWindowActions {
   readonly onCode?: (code: string) => void
   readonly onSubmit?: () => void
   readonly onWaited?: () => void
+  /** "Yes, look for these letters only." */
+  readonly onReturned?: () => void
   readonly onClose?: () => void
+}
+
+/** What the app reads in the mailbox and what it never does, and that the key could open more: said wherever somebody may say yes to it. */
+function WhatItReads() {
+  const t = useT(NS)
+  return (
+    <div className="fw-cnx-reads">
+      <ul className="fw-cnx-list">
+        {(['only', 'takes', 'never', 'then'] as const).map((line) => (
+          <li key={line}>{t(`returned.${line}`)}</li>
+        ))}
+      </ul>
+      <p className="fw-cnx-sub">{t('returned.key')}</p>
+    </div>
+  )
 }
 
 /** What the mail service said, and what to do about it. */
@@ -97,6 +116,26 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           {model.only === 'KEY' && model.mode !== 'FAKE' && draft.service === 'GMAIL' && <p>{t('done.oldKey')}</p>}
           {model.waited > 0 && <p>{t('done.waited', { count: model.waited })}</p>}
         </div>
+        {model.asksReturned && (
+          <div className="fw-cnx-window">
+            {done.state.mailbox?.returned.on ? (
+              <p role="status">{t('returned.on')}</p>
+            ) : (
+              <div className="fw-cnx-ask">
+                <span className="fw-cnx-service">
+                  <MailX size={18} aria-hidden />
+                  <span className="fw-cnx-cell">
+                    <b>{t('done.ask')}</b>
+                    <span className="fw-cnx-sub">{t('done.askLine')}</span>
+                  </span>
+                </span>
+                <Button type="button" size="sm" disabled={model.busy} onClick={() => actions?.onReturned?.()}>
+                  {t('done.askYes')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </WindowShell>
     )
   }
@@ -182,6 +221,12 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
             {model.help && <AppPasswordSteps />}
           </div>
         )}
+        {model.only !== 'KEY' && canAskReturned(draft, model.mode) && (
+          <div className="fw-cnx-reads">
+            <Checkbox checked={draft.returned} onChange={(event) => set({ returned: event.target.checked })} label={t('connect.returned')} />
+            {draft.returned ? <WhatItReads /> : <span className="fw-cnx-sub">{t('connect.returnedLine')}</span>}
+          </div>
+        )}
         {model.mode !== 'LIVE' && <p className="fw-cnx-sub">{t(`connect.practice.${model.mode}`)}</p>}
         {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
         {/* Enter in a field does the act too. */}
@@ -225,6 +270,20 @@ export function DisconnectWindow({ model, actions }: { readonly model: Disconnec
           {model.waiting > 0 && <li>{t('disconnect.waiting', { count: model.waiting })}</li>}
         </ul>
         <p className="fw-cnx-sub">{t('disconnect.back')}</p>
+        {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
+      </div>
+    </WindowShell>
+  )
+}
+
+/** "Let the app look for mails that came back": what it may do and what it never does stands before the press. */
+export function ReturnedWindow({ model, actions }: { readonly model: Omit<DisconnectModel, 'waiting'>; readonly actions?: Pick<MailboxWindowActions, 'onCode' | 'onSubmit' | 'onClose'> }) {
+  const t = useT(NS)
+  return (
+    <WindowShell open onClose={() => actions?.onClose?.()} title={t('returned.title')} subtitle={model.address} icon={MailX} tone="blue" act={{ words: t('returned.go'), busy: model.busy, onAct: () => actions?.onSubmit?.() }}>
+      <div className="fw-cnx-window">
+        {model.refused && <Banner tone="danger" title={model.refused} />}
+        <WhatItReads />
         {model.asksCode && <CodeAsked model={model} onCode={actions?.onCode} />}
       </div>
     </WindowShell>

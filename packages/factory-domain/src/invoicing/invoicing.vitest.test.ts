@@ -366,6 +366,13 @@ describe('the checks before issue, in plain words', () => {
     expect(issueProblems(facts({ vies: { state: 'EXPIRED', message: 'The last valid check is older than 30 days.' } }))[0]).toMatchObject({ code: 'NO_VIES_PROOF', path: 'party/vies' })
     expect(issueProblems(facts({ stored: { ...totals, grossTotal: 1, netTotal: 1 } })).map((problem) => problem.code)).toEqual(['TOTALS'])
   })
+  it('VAT 0 for a business of the EU stops once the customer is none by its details of today; a credit note repeats its invoice', () => {
+    const now = (taxMode: 'IT_B2B' | 'EXTRA_EU') => facts({ taxMode, vies: { state: 'NOT_APPLICABLE', message: '' } })
+    expect((['IT_B2B', 'EXTRA_EU'] as const).map((mode) => issueProblems(now(mode)).map((problem) => problem.code))).toEqual([['VAT_CHANGED'], ['VAT_CHANGED']])
+    expect(issueStops(issueProblems(now('IT_B2B'))).stops).toHaveLength(1)
+    expect(issueProblems({ ...now('IT_B2B'), docType: 'TD04' }).map((problem) => problem.code)).not.toContain('VAT_CHANGED')
+    expect(issueProblems({ ...now('EXTRA_EU'), lineNatures: ['N3.1'] })).toEqual([])
+  })
   it('owr-ov-d1 (BLOCKS D54): a blocked customer is a warning passed with a reason, never a stop; an archived one still stops', () => {
     const blocked = issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } }))
     expect(issueStops(blocked)).toEqual({

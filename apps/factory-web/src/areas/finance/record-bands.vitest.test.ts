@@ -147,7 +147,7 @@ describe('owr-b-6a — the supplier invoice: the design band, its parts in order
     expect(inOrder(factsOf(typedBody), ['Source', 'Match', 'No PO', 'Kind'])).toBe(true)
     for (const word of ['Issued', value.company.name]) expect(textOf(band), word).not.toContain(word)
     const tabs = readFileSync(new URL('./payables/record/view/RecordTabs.tsx', import.meta.url), 'utf8')
-    expect(tabs).toContain('<InvoiceFacts invoice={invoice} model={model} />')
+    expect(tabs).toContain('<InvoiceFacts invoice={invoice} model={model} actions={actions} />')
     expect(tabs).toMatch(/t\('record\.creditOf', \{ number: invoice\.creditOf\.number \}\)/)
     for (const lang of ['en', 'it']) {
       const words = JSON.parse(readFileSync(new URL(`../../../messages/${lang}/finance-payables.json`, import.meta.url), 'utf8')) as { record: Record<string, unknown> }

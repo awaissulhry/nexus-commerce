@@ -150,6 +150,9 @@
   },
   "place": {
     "title": "Where are you?",
+    "still": "Still at {name}?",
+    "yes": "Yes, {name}",
+    "other": "Or somewhere else:",
     "lead": "Your call is sent. Tap your place, so that they find you.",
     "notSaid": "Not said yet",
     "done": "Your place is on the call.",
@@ -171,6 +174,7 @@
     "material": "Material is missing",
     "piece": "A piece is bad",
     "design": "Design not clear",
+    "basket": "About a basket: scan it",
     "leader": "I need my leader",
     "other": "Other: say it",
     "more": "More",
@@ -187,6 +191,7 @@
       "known": "Maintenance knows it"
     },
     "told": "{machine} is reported",
+    "notYet": "{machine}: not reported yet",
     "toldBody": "Maintenance has the report. The machine shows as stopped.",
     "savedBody": "No network: the report waits here and goes when the network is back.",
     "sending": "Sending the report…",

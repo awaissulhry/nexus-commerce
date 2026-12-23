@@ -530,6 +530,40 @@ describe('an order in several colours: a first piece speaks for its own', () => 
     expect((await rowOf(id)).firsts).toEqual([])
     expect((await workOf(id)).reduce((sum, row) => sum + row.pieces, 0)).toBe(await piecesOf(id))
   })
+
+  it('one colour is started and the first piece of the other left the house: a new version reaches what waits, with its picked way; what was started keeps its own', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const lines = await linesOf(id)
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
+    const [waits] = await admin<{ line: string; style: string; colour: string; version: string }>(`SELECT l.id::text AS line, l."styleId"::text AS style, l."colourwayId"::text AS colour, l."styleRevisionId"::text AS version FROM "SalesOrderLine" l JOIN "FirstPiece" f ON f."salesOrderLineId" = l.id WHERE f.id = $1`, [piece.id])
+    const mine = lines.filter((line) => line.colour === waits!.colour).map((line) => line.id)
+    const others = lines.filter((line) => line.colour !== waits!.colour).map((line) => line.id)
+    const versionsOf = async (ids: readonly string[]) => (await admin<{ v: string }>(`SELECT DISTINCT "styleRevisionId"::text AS v FROM "SalesOrderLine" WHERE id = ANY($1::uuid[])`, [ids])).map((row) => row.v)
+    // Sales picked a way of the product for the line that waits.
+    const way = newId()
+    await force(`INSERT INTO "StyleRoute" ("id", "tenantId", "companyId", "styleId", "revisionId", "name", "kind", "seq", "updatedAt") SELECT $1, "tenantId", "companyId", id, $3, 'Made-up way', 'MODEL', 1, now() FROM "Style" WHERE id = $2`, [way, waits!.style, waits!.version])
+    await force(`INSERT INTO "SalesOrderLineRoute" ("id", "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "styleRouteId", "pickedAt", "updatedAt") SELECT $2, "tenantId", "companyId", "partyId", "orderId", id, $3, now(), now() FROM "SalesOrderLine" WHERE id = $1`, [mine[0], newId(), way])
+    await go(`/production/orders/${id}/print-and-start`)
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
+
+    const url = `/product/styles/${waits!.style}`
+    const [used] = await admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'RELEASED'`, [waits!.style])
+    const material = ((await ok('manager', 'GET', `${url}/revisions/${used!.id}/bom`)).bom.lines as Json[]).find((line) => !line.sizeDependent)!
+    const answer = await ok('manager', 'POST', `${url}/save-and-use`, { revisionId: used!.id, version: used!.version, materials: { change: [{ lineId: material.id, qty: String(Number(material.qty) + 1) }] } })
+    expect((answer.ordersStayed as Json[]).find((one) => one.id === id)).toBeUndefined()
+    expect(await versionsOf(mine)).toEqual([answer.version.id])
+    expect(await versionsOf(others)).toEqual([used!.id])
+    // Its way is the one of the same name, of the new version.
+    expect(await admin(`SELECT r."revisionId"::text AS v, r.name FROM "SalesOrderLineRoute" p JOIN "StyleRoute" r ON r.id = p."styleRouteId" WHERE p."salesOrderLineId" = $1`, [mine[0]])).toEqual([{ v: answer.version.id, name: 'Made-up way' }])
+    // The database holds the same line: what was started takes no other version, also when somebody asks it directly.
+    await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE id = $1`, [others[0], answer.version.id])).rejects.toThrow(/its lines change only/)
+    await expect(admin(`UPDATE "SalesOrderLine" SET "description" = 'Made-up' WHERE id = $1`, [mine[0]])).rejects.toThrow(/its lines change only/)
+
+    await go(`/production/orders/${id}/make-the-rest`, { withoutYes: true }, ['MATERIAL', 'REST_WITHOUT_YES'])
+    expect((await admin<{ v: string }>(`SELECT DISTINCT w."styleRevisionId"::text AS v FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE c."salesOrderLineId" = ANY($1::uuid[]) AND w.id <> (SELECT "workOrderId" FROM "FirstPiece" WHERE id = $2)`, [mine, piece.id])).map((row) => row.v)).toEqual([answer.version.id])
+    await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE id = $1`, [mine[0], used!.id])).rejects.toThrow(/its lines change only/)
+  })
 })
 
 describe('who hears what the customer says', () => {

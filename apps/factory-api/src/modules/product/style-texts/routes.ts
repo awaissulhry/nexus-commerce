@@ -1,8 +1,8 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { putTextContract, readPrivateLabelContract, readTextsContract, removeTextContract, setPrivateLabelContract } from './contract'
+import { putTextContract, readPrivateLabelContract, readTextsContract, removeTextContract, setEveryCustomerContract, setPrivateLabelContract } from './contract'
 import { manifest } from './manifest'
-import { readPrivateLabel, setPrivateLabel } from './private-label'
+import { readPrivateLabel, setEveryCustomer, setPrivateLabel } from './private-label'
 import { putText, readTexts, removeText } from './texts'
 
 /**
@@ -19,6 +19,9 @@ export default defineRoutes('product.style-texts', manifest, async (app) => {
     texts: await removeText(request, request.params.styleId, request.params.language, request.body, idempotencyKeyFrom(request)),
   }))
   app.get('/product/styles/:styleId/private-label', { schema: readPrivateLabelContract }, async (request) => ({ privateLabel: await readPrivateLabel(request, request.params.styleId) }))
+  app.put('/product/styles/:styleId/for-every-customer', { schema: setEveryCustomerContract }, async (request) => ({
+    privateLabel: await setEveryCustomer(request, request.params.styleId, request.body, idempotencyKeyFrom(request)),
+  }))
   app.put('/product/styles/:styleId/private-label', { schema: setPrivateLabelContract }, async (request) => ({
     privateLabel: await setPrivateLabel(request, request.params.styleId, request.body, idempotencyKeyFrom(request)),
   }))

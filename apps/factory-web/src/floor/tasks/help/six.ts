@@ -1,3 +1,4 @@
+import { PIECE_CALLS } from '@nexus/factory-domain/production/calls/rules'
 import type { DepartmentTone } from '../../../lib/department/model'
 
 /**
@@ -13,17 +14,22 @@ export type Picture = (typeof PICTURES)[number]
 const CODES: Readonly<Record<Picture, { readonly alone: readonly string[]; readonly basket: readonly string[] }>> = Object.freeze({
   machine: { alone: ['MACHINE', 'MAINTENANCE'], basket: ['MACHINE', 'MAINTENANCE'] },
   material: { alone: ['MATERIAL'], basket: ['MATERIAL'] },
-  piece: { alone: ['DAMAGED', 'QUALITY'], basket: ['DAMAGED', 'QUALITY'] },
+  piece: { alone: PIECE_CALLS, basket: PIECE_CALLS },
   design: { alone: ['UNCLEAR'], basket: ['ASK_UNCLEAR', 'UNCLEAR'] },
   leader: { alone: ['TEAM_LEADER'], basket: ['TEAM_LEADER'] },
   other: { alone: ['ASK_OTHER'], basket: ['ASK_OTHER'] },
 })
+
+/** Whether a call says "a piece is bad". */
+export const isPieceCall = (code: string): boolean => CODES.piece.basket.includes(code)
 
 /**
  * Calls that need no row under "More": those a picture stands for, the red page's own, the locked basket's ask (its lock sends it), and the
  * asks about one basket's logo or patch where there is no basket.
  */
 const STOOD_FOR = new Set(['SAFETY', 'ASK_ACCESS', ...Object.values(CODES).flatMap((codes) => [...codes.alone, ...codes.basket])])
+/** A picture that says nothing without its basket: which piece, which design. */
+const NEEDS_A_BASKET: ReadonlySet<Picture> = new Set(['piece', 'design'])
 const ABOUT_A_BASKET = new Set(['ASK_LOGO', 'ASK_PATCH', 'ASK_TO_PATCH', 'PAPER'])
 
 /** Each picture's colour (never alone: it has its icon and its words). */
@@ -43,10 +49,15 @@ export interface HelpOffer<Type extends CallOffer> {
   readonly six: readonly PictureTile<Type>[]
   /** The site's other calls, each with its own name. */
   readonly more: readonly Type[]
+  /** No basket in hand: the pictures that ask about one stand behind one tile, which scans it first. */
+  readonly aboutBasket: boolean
 }
 
-/** What the window shows at this site. `machines`: this person can say which machine it is, so its picture stands without a call too. */
-export function helpOffer<Type extends CallOffer>(types: readonly Type[], input: { readonly onBasket: boolean; readonly machines?: boolean }): HelpOffer<Type> {
+/**
+ * What the window shows at this site. `machines`: this person can say which machine it is, so its picture stands without a call too. `baskets`:
+ * this device scans baskets, so what is about one waits for it.
+ */
+export function helpOffer<Type extends CallOffer>(types: readonly Type[], input: { readonly onBasket: boolean; readonly machines?: boolean; readonly baskets?: boolean }): HelpOffer<Type> {
   const find = (codes: readonly string[]): Type | null => {
     for (const code of codes) {
       const type = types.find((entry) => entry.code === code)
@@ -54,11 +65,13 @@ export function helpOffer<Type extends CallOffer>(types: readonly Type[], input:
     }
     return null
   }
-  const six = PICTURES.flatMap((picture) => {
+  const behind = !input.onBasket && input.baskets === true
+  const pictures = PICTURES.flatMap((picture) => {
     const type = find(CODES[picture][input.onBasket ? 'basket' : 'alone'])
     return type || (picture === 'machine' && input.machines) ? [{ picture, type }] : []
   })
-  return { six, more: types.filter((type) => !STOOD_FOR.has(type.code) && (input.onBasket || !ABOUT_A_BASKET.has(type.code))) }
+  const six = behind ? pictures.filter((tile) => !NEEDS_A_BASKET.has(tile.picture)) : pictures
+  return { six, aboutBasket: six.length < pictures.length, more: types.filter((type) => !STOOD_FOR.has(type.code) && (input.onBasket || !ABOUT_A_BASKET.has(type.code))) }
 }
 
 /** "Other: say it": the call goes first, then the voice note is asked. */

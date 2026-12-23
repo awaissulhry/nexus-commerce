@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { CheckCircle2, Clock3, Gauge, Reply, Send } from 'lucide-react'
+import { CheckCircle2, Clock3, Gauge, MailX, Reply, Send } from 'lucide-react'
 import { Card, Disclosure, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
@@ -29,6 +29,8 @@ export interface MailCardActions {
   readonly onWaited?: () => void
   readonly onLimit?: (dailyLimit: number) => void
   readonly onDisconnect?: () => void
+  /** "Look for mails that came back": on opens its window, off is this press. */
+  readonly onReturned?: (on: boolean) => void
 }
 
 export function MailCard({ model, actions }: { readonly model: MailCardModel; readonly actions?: MailCardActions }) {
@@ -45,6 +47,8 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
     day.current?.focus()
   }, [raised])
   if (!mailbox || !queue) return null
+  const { returned } = mailbox
+  const looks = !returned.on ? 'off' : returned.problem ? 'stopped' : 'on'
   const first = firstNames(waitedNames(model.waited))
   const waited = waitedCount(model.waited)
   const time = (at: string) => timeOf(at, model.now, locale)
@@ -108,9 +112,24 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
           <span className="fw-cnx-cell">
             <b>{t('card.answers')}</b>
             <span className="fw-cnx-sub">{t('card.answersLine', { address: mailbox.address })}</span>
-            <span className="fw-cnx-sub">{t('card.cameBackLine')}</span>
+            {!returned.possible && <span className="fw-cnx-sub">{t('card.cameBackLine')}</span>}
           </span>
         </div>
+        {returned.possible && (
+          <div className="fw-cnx-row">
+            <MailX size={18} aria-hidden />
+            <span className="fw-cnx-cell">
+              <b>{t(`card.returned.${looks}`)}</b>
+              <span className="fw-cnx-sub">{looks === 'stopped' && returned.problem !== 'WRONG_PASSWORD' && returned.problem !== 'KEY_LOST' ? t('card.returned.noLine') : looks !== 'on' ? t(`card.returned.${looks}Line`) : returned.lookedAt ? t('card.returned.looked', { at: time(returned.lookedAt), count: returned.found }) : t('card.returned.notYet')}</span>
+              {looks === 'on' && <span className="fw-cnx-sub">{t(mailbox.mode === 'FAKE' ? 'card.returned.practice' : 'card.returned.only')}</span>}
+            </span>
+            {canManage && (
+              <Button size="sm" disabled={model.busy} onClick={() => actions?.onReturned?.(looks !== 'on')}>
+                {t(`card.returned.${looks}Act`)}
+              </Button>
+            )}
+          </div>
+        )}
         <Disclosure summary={t('technician.title')}>
           <Technician key={queue.dailyLimit} state={model.state} busy={model.busy} onLimit={actions?.onLimit} onDisconnect={actions?.onDisconnect} />
         </Disclosure>

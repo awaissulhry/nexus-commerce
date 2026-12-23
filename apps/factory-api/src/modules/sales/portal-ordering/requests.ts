@@ -1374,7 +1374,8 @@ export async function takeTodaysPrices(writer: DraftWriter, requestId: string, v
     for (const line of catalogueLines(await readLines(tools.tx, [row.id]))) { // B-CP-005: catalogue lines only
       const now = prices.get(line.id) ?? null // owr-s4-1: by line (a leather is per line)
       const before = priceOrNull(line.unitPriceShown)
-      if (now === null || (before !== null && Number(before) === Number(now))) continue
+      // One that is there no more goes too: the price comes later.
+      if (before === null ? now === null : now !== null && Number(before) === Number(now)) continue
       await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { unitPriceShown: now, version: { increment: 1 } }, select: { id: true } })
       changed.push({ lineId: line.id, before, after: now })
     }

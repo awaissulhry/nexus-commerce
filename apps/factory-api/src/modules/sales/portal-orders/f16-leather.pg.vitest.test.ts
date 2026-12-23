@@ -7,7 +7,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../../packages/factory-db/seed/agreed-prices'
-import { customerOfferOf } from '../portal-ordering/catalogue'
+import { customerOfferOf, readCatalogue } from '../portal-ordering/catalogue'
 import { ownWithoutList } from '../portal-ordering/no-list'
 import { seed as seedTwoBrands, type TwoBrandsSeed } from '../../../../../../packages/factory-db/seed/two-brands'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
@@ -395,6 +395,65 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       await label(B.partyId)
     }
     expect(JSON.stringify(await sheet())).not.toContain(brands.styleId)
+  })
+
+  it('ticked "For every customer": every customer finds it and may ask for it, with the price to follow, and reads nothing of who ordered it; taken away, what is ordered stays', async () => {
+    const set = (sql: string, values: unknown[]) => withGuardsOff(() => h.db.admin.query(sql, values))
+    const of = async (partyId: string) => h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => (await readCatalogue(client, { companyId: companyA, partyId, day: today() })).styles.get(brands.styleId) ?? null)
+    const list = async () => ((await ok('buyer', 'GET', '/portal/catalogue')).styles as Json[]).find((row) => row.id === brands.styleId && !row.worksOnIt) ?? null
+    const was = await one<{ brand: string | null; status: string }>('SELECT "brandPartyId"::text AS brand, status::text FROM "Style" WHERE id = $1', [brands.styleId])
+    // Made-up: the product is made in one size (the seed gives it none).
+    const size = (await one<{ size: string }>('SELECT sizes[1] AS size FROM "Style" WHERE id = $1', [brands.styleId])).size
+    const variant = newId()
+    await admin('INSERT INTO "Variant" (id, "tenantId", "styleId", "colourwayId", size, sku) VALUES ($1, $2, $3, $4, $5, $6)', [variant, T, brands.styleId, S.blkB2, size, 'SEED-F16-EVERY'])
+    // Another customer ordered it, nobody labelled it, no list names it for this customer.
+    await set(`UPDATE "Style" SET "brandPartyId" = NULL, status = 'ACTIVE' WHERE id = $1`, [brands.styleId])
+    try {
+      expect(await list(), 'not ticked: not found').toBeNull()
+      await set('UPDATE "Style" SET "forEveryCustomer" = true WHERE id = $1', [brands.styleId])
+      const seen = await list()
+      expect(seen).not.toBeNull()
+      expect(seen).toMatchObject({ ownLabel: false, agreed: null })
+      expect((await of(P1))!.colourways.some((colour) => colour.available && colour.price === null), 'it can be asked; no list and no agreed price: no price is said').toBe(true)
+      // Nothing of the customer who ordered it, in no answer of this customer.
+      const other = await one<{ code: string; name: string }>('SELECT code, "legalName" AS name FROM "Party" WHERE id = $1', [B.partyId])
+      const answers = JSON.stringify([await ok('buyer', 'GET', '/portal/catalogue'), await ok('buyer', 'GET', `/portal/catalogue/${brands.styleId}`)])
+      for (const secret of [B.partyId, other.code, other.name, B.orderId]) expect(answers, secret).not.toContain(secret)
+      // Ordered while it was ticked; taken away: found no more, and the order keeps its line.
+      const draft = await draftWith('Made-up order of a product for everybody', 'PO-F16-EVERY', [{ styleId: brands.styleId, colourwayId: S.blkB2, size }])
+      const line = async () => ((await ok('buyer', 'GET', base(draft.id))).request.lines as Json[])[0]!
+      expect((await line()).problems).toEqual([])
+      await set('UPDATE "Style" SET "forEveryCustomer" = false WHERE id = $1', [brands.styleId])
+      expect(await list()).toBeNull()
+      expect((await line()).style.id).toBe(brands.styleId)
+      // A brand's own product is never everybody's, whatever stands in the row: the door asks it too.
+      await set('UPDATE "Style" SET "forEveryCustomer" = false, "brandPartyId" = $2 WHERE id = $1', [brands.styleId, B.partyId])
+      expect(await of(P1)).toBeNull()
+    } finally {
+      await set('UPDATE "Style" SET "forEveryCustomer" = false, "brandPartyId" = $2, status = $3::"StyleStatus" WHERE id = $1', [brands.styleId, was.brand, was.status])
+    }
+  })
+
+  it('their own row of the sheet may always be asked: a price for next year only, of a product nobody labelled', async () => {
+    const year = Number(today().slice(0, 4)) + 1
+    const ref = { styleId: brands.styleId, materialValueId: B_HIDES.ostrich }
+    const label = (partyId: string | null) => withGuardsOff(() => h.db.admin.query('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [brands.styleId, partyId]))
+    await label(null)
+    try {
+      const steps = ((await ok('owner', 'GET', `/pricing/agreed?year=${year}&partyId=${P1}`)).sheets[0].steps as Json[])
+      const given = await browsers.owner.send('PUT', '/pricing/agreed/cells', { year, partyId: P1, ref, stepId: steps[0]!.id, price: '310', version: null })
+      expect(given.status, JSON.stringify(given.body)).toBeLessThan(300)
+      const sheet = (await ok('buyer', 'GET', `/portal/pricing/agreed?year=${year}`)).sheet
+      expect((sheet.rows as Json[]).some((row) => row.styleId === brands.styleId)).toBe(true)
+      expect((sheet.choices as Json[]).some((choice) => choice.styleId === brands.styleId)).toBe(true)
+      // With others in one ask: one row of it stops nothing.
+      const own = (sheet.rows as Json[]).find((row) => row.styleId !== brands.styleId && row.materialValueId !== null)
+      const cells = [ref, ...(own ? [{ styleId: own.styleId, materialValueId: own.materialValueId }] : [])].map((cell) => ({ ref: cell, stepId: (sheet.steps as Json[]).at(-1)!.id }))
+      const asked = await browsers.buyer.post('/portal/pricing/agreed/asks', { year, cells })
+      expect(asked.status, JSON.stringify(asked.body)).toBe(200)
+    } finally {
+      await label(B.partyId)
+    }
   })
 
   it('S6: the portal order page\'s lines carry `material: { name }` or null — the name only, never its id', async () => {

@@ -156,6 +156,10 @@ export function UserRecord({ userId }: { userId: string }) {
               setLinkShown({ code: answer.code, expiresAt: answer.expiresAt })
               return true
             }
+            if (answer.codeGone) {
+              setDialogProblem('user.signInLink.codeGone')
+              return false
+            }
             if (answer.delivery === 'sent' || answer.delivery === 'already_sent') {
               setDialog(null)
               setNotice({ key: 'user.done.signInLink', tone: 'success', params: { email: user.email } })

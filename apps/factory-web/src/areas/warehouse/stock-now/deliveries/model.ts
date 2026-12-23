@@ -237,6 +237,8 @@ export function hidesFromList(text: string, grades: readonly string[], comma: bo
   return { hides: read.hides.map((hide) => newHide({ supplierCode: hide.supplierCode ?? '', area: typed(hide.area, comma), grade: hide.grade && grades.includes(hide.grade) ? hide.grade : null })), skipped: read.skipped }
 }
 
+/** What a customer gives is kept as a lot of theirs, also of a thing we keep without lots; leather kept hide by hide comes on its own page. */
+export const comesAsLot = (tracking: string): boolean => tracking === 'LOT' || tracking === 'NONE'
 /** Less than is still due of something was typed (nothing, or not whole): then a person may say that this is all. */
 export const comesShort = (lines: readonly { readonly open: string }[], came: readonly string[]): boolean =>
   lines.some((line, index) => compareDecimals(numberOf(came[index] ?? '') ?? '0', line.open) < 0)

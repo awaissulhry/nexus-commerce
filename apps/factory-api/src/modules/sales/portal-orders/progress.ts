@@ -4,6 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROGRESS_REFRESH_SECONDS, PROGRESS_STAGE_WORDS, PROGRESS_STAGES, progressOf, type ProgressView, type StageCount } from '@nexus/factory-domain/sales/portal-orders/progress'
 import { scanProgressOf } from '../../production/scans/progress'
 import { partnerOrder, portalReader, type PortalReader } from './access'
+import { mostAtOnce } from '@nexus/factory-domain/production-brand/board'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { namesOf, readLines, shareLevelOf, type PortalLine, type Reader } from './store'
 // B-OP-044 (order page N6, lines-derived): an order's shipments through their lines.
@@ -35,6 +36,8 @@ const KEPT_MAX = 2000
 export interface ProgressAnswer {
   readonly computedAt: Date
   readonly view: ProgressView
+  /** The same as the customer reads it: its counts never go back. */
+  readonly shown: ProgressView
   // B-SA-030: the cells the view was folded from (the office's order read takes each work order's own share from them).
   readonly cells: CellCounts
 }
@@ -72,6 +75,8 @@ export interface CellCount {
   readonly sewn: number | null
   /** Released by quality less the releases taken back. */
   readonly inspected: number
+  /** The most that was released at one time: what the customer reads (a piece that goes back to be mended stays counted). */
+  readonly inspectedMost: number
 }
 
 /** What one read of an order's cells finds: every own cell, and what its packed, shipped or delivered shipments carry. */
@@ -93,10 +98,10 @@ export async function readCellCounts(db: Reader, orderId: string, lines: readonl
   const scanned = new Map<string, { bundled: number; sewn: number | null }>()
   for (const workOrder of workOrders) for (const [cellId, figures] of await scanProgressOf(db, workOrder)) scanned.set(cellId, figures)
   const cellIds = cells.map((cell) => cell.id)
-  const released = cellIds.length > 0 ? await db.qualityRelease.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds } }, _sum: { quantity: true } }) : []
-  const reversed = cellIds.length > 0 ? await db.qualityReleaseReversal.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: cellIds } }, _sum: { quantity: true } }) : []
-  const releasedOf = new Map(released.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
-  const reversedOf = new Map(reversed.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
+  const released = cellIds.length > 0 ? await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } }) : []
+  const reversed = cellIds.length > 0 ? await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } }) : []
+  const changesOf = new Map<string, { readonly at: number; readonly quantity: number }[]>()
+  for (const [rows, sign] of [[released, 1], [reversed, -1]] as const) for (const row of rows) changesOf.set(row.workOrderSizeId, [...(changesOf.get(row.workOrderSizeId) ?? []), { at: row.createdAt.getTime(), quantity: sign * row.quantity }])
   // B-OP-044 (order page N6): the shipments made for it or carrying its garments; only this order's own pieces count.
   const shipments = await db.shipment.findMany({ where: { ...shipmentsOfOrderWhere(orderId), status: { in: [...PACKED_OR_LATER] } }, select: { id: true } })
   const packed = shipments.length > 0 ? await db.shipmentLine.groupBy({ by: ['salesOrderLineId', 'size'], where: { shipmentId: { in: shipments.map((row) => row.id) }, salesOrderLine: { orderId } }, _sum: { quantity: true } }) : []
@@ -117,7 +122,8 @@ export async function readCellCounts(db: Reader, orderId: string, lines: readonl
           quantity: cell.quantity,
           cut: figures ? figures.bundled : null,
           sewn: figures ? figures.sewn : null,
-          inspected: (releasedOf.get(cell.id) ?? 0) - (reversedOf.get(cell.id) ?? 0),
+          inspected: (changesOf.get(cell.id) ?? []).reduce((sum, change) => sum + change.quantity, 0),
+          inspectedMost: mostAtOnce(changesOf.get(cell.id) ?? []),
         },
       ]
     }),
@@ -126,13 +132,13 @@ export async function readCellCounts(db: Reader, orderId: string, lines: readonl
 }
 
 /** The counts per line and size folded from the cells (what the portal has always answered). */
-export function stageCountsOf(lines: readonly ProgressLine[], read: CellCounts): StageCount[] {
+export function stageCountsOf(lines: readonly ProgressLine[], read: CellCounts, reader: 'office' | 'customer' = 'office'): StageCount[] {
   // Every size starts at nothing cut, inspected or packed (a line without a work order yet shows 0, not "unknown"); sewn has
   // a figure only where the floor scans the sewing.
   const counts: StageCount[] = lines.flatMap((line) =>
     (line.sizes.length > 0 ? line.sizes.map((entry) => entry.size as string | null) : [null]).map((size): StageCount => ({ lineId: line.id, size, cut: 0, sewn: null, inspected: 0, packed: 0 })),
   )
-  for (const cell of read.cells) counts.push({ lineId: cell.lineId, size: cell.size, cut: cell.cut, sewn: cell.sewn, inspected: cell.inspected, packed: null })
+  for (const cell of read.cells) counts.push({ lineId: cell.lineId, size: cell.size, cut: cell.cut, sewn: cell.sewn, inspected: reader === 'customer' ? cell.inspectedMost : cell.inspected, packed: null })
   for (const row of read.packed) counts.push({ lineId: row.lineId, size: row.size, cut: null, sewn: null, inspected: null, packed: row.quantity })
   return counts
 }
@@ -148,14 +154,8 @@ export async function orderProgressFor(key: string, now: Date, lines: readonly P
   const known = kept.get(key)
   if (known && now.getTime() - known.computedAt.getTime() < PROGRESS_REFRESH_SECONDS * 1000 && now.getTime() >= known.computedAt.getTime()) return known
   const cells = await read()
-  const answer: ProgressAnswer = {
-    computedAt: now,
-    view: progressOf(
-      lines.map((line) => ({ id: line.id, seq: line.seq, quantity: line.quantity, sizes: line.sizes.map(({ size, quantity }) => ({ size, quantity })) })),
-      stageCountsOf(lines, cells),
-    ),
-    cells,
-  }
+  const asked = lines.map((line) => ({ id: line.id, seq: line.seq, quantity: line.quantity, sizes: line.sizes.map(({ size, quantity }) => ({ size, quantity })) }))
+  const answer: ProgressAnswer = { computedAt: now, view: progressOf(asked, stageCountsOf(lines, cells)), shown: progressOf(asked, stageCountsOf(lines, cells, 'customer')), cells }
   kept.delete(key)
   kept.set(key, answer)
   while (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!)
@@ -185,13 +185,13 @@ export async function orderProgressView(app: FastifyInstance, request: FastifyRe
     asOf: toUtcIso(answer.computedAt),
     refreshSeconds: PROGRESS_REFRESH_SECONDS,
     stages: PROGRESS_STAGES.map((key) => ({ key, words: PROGRESS_STAGE_WORDS[key] })),
-    lines: answer.view.lines.map((view) => {
+    lines: answer.shown.lines.map((view) => {
       const line = lineOf.get(view.lineId)
       const style = line ? names.styles.get(line.styleId) : undefined
       const colourway = line ? names.colourways.get(line.colourwayId) : undefined
       return { ...view, sizes: [...view.sizes], style: style ? { code: style.code, name: style.name } : null, colourway: colourway ? { code: colourway.code, name: colourway.name } : null }
     }),
-    whole: answer.view.whole,
-    percent: answer.view.percent,
+    whole: answer.shown.whole,
+    percent: answer.shown.percent,
   }
 }

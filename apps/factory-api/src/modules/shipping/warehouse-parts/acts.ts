@@ -261,7 +261,8 @@ async function settleArrival(tools: CommandTools, context: OfficeContext, curren
   if (current.status !== 'DELIVERED') return
   const said = await tx.trackingEvent.findFirst({ where: { shipmentId: current.id, parcelId: null, status: 'DELIVERED' }, orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }], select: { carrierStatusCode: true, createdById: true, recordedAt: true } })
   const ownPress = said !== null && said.createdById === actorIdOf(tools) && tools.now.getTime() - said.recordedAt.getTime() <= LAST_BOX_UNDO_MS
-  if (said?.carrierStatusCode !== ALL_PIECES_ARRIVED_CODE || (!ownPress && !mayOn(context, SHIPPING_DELIVERY_UNDO, part))) partRefused('OVER')
+  if (said?.carrierStatusCode !== ALL_PIECES_ARRIVED_CODE) partRefused('OVER')
+  if (!ownPress && !mayOn(context, SHIPPING_DELIVERY_UNDO, part)) partRefused('ASK_BACK')
   if (deliveryUndoStops(await deliveryUndoFactsOf(tx, current)).length > 0) partRefused('OVER')
   const reason = 'A piece of it did not arrive.'
   const back = deliveryUndoCheck(current.number, current.status)

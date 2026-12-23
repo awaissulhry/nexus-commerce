@@ -42,6 +42,18 @@ const helpTakeAnswer = output({
 })
 export type HelpTakeAnswer = z.infer<typeof helpTakeAnswer>
 
+/**
+ * "Help this team today": the worker says once that they help the team of this basket today, and every basket of that team in their department
+ * opens as their own until the day ends or they take it back (`stop`). One line in the log; no person is given anything.
+ *
+ *   POST /production/baskets/:bundleId/help-team   floor.work at the device's site, the take's own rules (./help-take.ts)
+ *   POST /production/baskets/help-team/stop        takes it back
+ */
+const helpTeamBody = input({ clientEventId: z.string().regex(CLIENT_SCAN_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.') })
+const helpTeamAnswer = output({ team: output({ id: id(), name: z.string() }).nullable() })
+export const helpTeamContract = defineContract({ params: input({ bundleId: id() }), body: helpTeamBody, response: { 200: helpTeamAnswer } })
+export const helpTeamStopContract = defineContract({ body: helpTeamBody, response: { 200: helpTeamAnswer } })
+
 export const helpTakeContract = defineContract({
   params: input({ bundleId: id() }),
   body: helpTakeBody,

@@ -9,7 +9,7 @@ import { issuedInvoiceOf } from '../invoice-files'
 import { draftChecks } from '../issue'
 import { lookAtIssue } from '../paper-facts'
 import { officeContextOf, readLines } from '../store'
-import { taxOfficeOf } from '../tax-office'
+import { depositsUnsentOf, taxOfficeOf } from '../tax-office'
 import { draftOfGoods, goodsPlan, type GoodsInput } from './ask'
 import { invoiceContacts, mailHindrance, depositMoneyOf } from './mail'
 
@@ -40,6 +40,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
     const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
     const contacts = await invoiceContacts(tx, invoice.buyerPartyId)
     const money = await depositMoneyOf(tx, invoice)
+    const taxOffice = await taxOfficeOf(tx, invoice.companyId)
     const paper = (invoice.billTo as { address?: unknown } | null)?.address ? await issuedInvoiceOf(tx, invoice.id, { draftAs: { number: checks.numberPreview ?? '—', issueDate: checks.issueDate } }) : null
     const language = paper ? paperLanguageOf(paper.language) : 'it'
     const due = (invoice.paymentTerms as { installments?: readonly { dueDate?: string }[] } | null)?.installments?.find((entry) => typeof entry.dueDate === 'string')?.dueDate ?? null
@@ -61,7 +62,8 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
       problems: checks.problems.map((problem) => ({ code: problem.code, path: problem.path, message: problem.message })),
       ready: issueStops(checks.problems).stops.length === 0,
       mail: { contacts, problem: await mailHindrance(tx, context, invoice, contacts) },
-      taxOffice: await taxOfficeOf(tx, invoice.companyId),
+      taxOffice,
+      depositsUnsent: taxOffice === 'linked' || taxOffice === 'practice' ? (await depositsUnsentOf(tx, invoice.id)).map((deposit) => deposit.number) : [],
       importVatIn: await importVatOf(tx, lines, (invoice.billTo as { address?: { country?: string } } | null)?.address?.country ?? null),
       paper: asMoney('price', paper ? { document: JSON.parse(JSON.stringify(invoiceCopyOf(paper.issued, language))) as Record<string, unknown>, language, lookId: await lookAtIssue(tx, invoice) } : null),
     }

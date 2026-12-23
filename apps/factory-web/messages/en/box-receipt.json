@@ -70,7 +70,9 @@
     "inside_other": "pieces inside",
     "whole": "Open the whole shipment",
     "alsoIn": "Another company has a box with this code too:",
-    "byScan": "Your scan marked it."
+    "byScan": "Marked now.",
+    "picture": "Picture of the order",
+    "last": "This is the last box of the shipment."
   },
   "notFound": {
     "title": "Not found",

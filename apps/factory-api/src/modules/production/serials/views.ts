@@ -18,7 +18,7 @@ import {
   labelFacts,
   labelSize,
   labelWorkOrder,
-  languagesOf,
+  forWhomOf,
   mayLabel,
   officeOf,
   printDay,
@@ -96,7 +96,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
   const context = workerOf(caller)
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
   const garments = await caller.withClient((client) => readCells(client, header.id))
-  const languages = await languagesOf(caller, garments)
+  const forWhom = await forWhomOf(caller, header, garments)
   const floorReady = context.audience === 'floor' ? await floorReadyRefusal(caller, header.siteId) : null
   const date = printDay(serverClock.now())
   // Its measures are read as the tenant's system: the floor's own role may not see them.
@@ -117,7 +117,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
           : gate.outcome === 'not_required'
             ? (gate.message ?? 'No certificate is needed for this style.')
             : gate.reasons.map((reason) => reason.message).join(' ')
-      const label = blocked || !header.labelTemplateId ? null : await renderCell(db, header, cell, identification, date, languages)
+      const label = blocked || !header.labelTemplateId ? null : await renderCell(db, header, cell, identification, date, forWhom)
       const refusal = label ? gateRefusal(cell, label) : null
       if (label && cell.cellId === query.cellId) preview = labelView(label)
       cells.push({

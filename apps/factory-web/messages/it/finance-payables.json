@@ -274,7 +274,9 @@
       "error": {
         "title": "Non è stato possibile caricare la fattura"
       }
-    }
+    },
+    "names": "Scegli per quale fattura è",
+    "namesOther": "Cambia"
   },
   "tab": {
     "lines": "Righe",
@@ -443,6 +445,16 @@
       "add": "Aggiungi riga",
       "problemQuantity": "La quantità è un numero sopra 0 (fino a 4 decimali).",
       "problemPrice": "Il prezzo unitario è un numero sopra 0 (fino a 6 decimali)."
+    },
+    "names": {
+      "title": "Per quale fattura è {number}?",
+      "body": "Si toglie da quello che paghiamo per quella fattura. Si può cambiare finché non è saldata.",
+      "invoice": "Fattura di questo fornitore",
+      "noInvoice": "Ancora nessuna",
+      "reading": "Lettura…",
+      "none": "Nessuna fattura di questo fornitore in questa valuta è aperta.",
+      "confirm": "Salva",
+      "same": "Prima scegli un’altra fattura."
     }
   },
   "pay": {
@@ -470,7 +482,9 @@
     "lineSaved": "Riga salvata.",
     "lineAdded": "Riga aggiunta.",
     "matched": "Abbinata di nuovo.",
-    "firstApproved": "Prima approvazione data. Il totale supera l'importo che richiede due persone: ora la approva una seconda persona."
+    "firstApproved": "Prima approvazione data. Il totale supera l'importo che richiede due persone: ora la approva una seconda persona.",
+    "named": "È per la fattura {number}: si toglie da quello che paghiamo.",
+    "namedNone": "Ora non è per nessuna fattura."
   },
   "refusal": {
     "NOT_RECEIVED": "Si approva solo una fattura ricevuta.",

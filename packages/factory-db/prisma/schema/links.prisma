@@ -148,7 +148,9 @@ enum LinkPurpose {
 }
 
 /// The evidence of one open or answer of a link (ported from the old app's acceptance evidence, EPQ.5: typed name,
-/// server time, hashed client address, user agent): written by the link session in the command of the use.
+/// server time, hashed client address, user agent): written by the link session in the command of the use. No row changes or goes; only the
+/// address and the browser are emptied, when the time of a switched-on keeping rule (RetentionRule for LinkEvidence) is over, through the one
+/// door factory_link_proof_emptied.
 /// @append-only
 model LinkEvidence {
   id         String             @id @db.Uuid

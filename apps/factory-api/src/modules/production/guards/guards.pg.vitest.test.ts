@@ -402,6 +402,18 @@ describe("STRICT holds in W1's words; a team leader overrides with their PIN and
     expect(response.json().override).toBeNull()
     expect(await flagRows(response.json().scan.id, 'production.scanGuardOverridden')).toEqual([])
   })
+
+  it('the PIN on the Done of a basket that came back: it moves on, no scan is written, and the answer names the move', async () => {
+    const bundle = BN.strict[1]!
+    const [op] = await admin<{ id: string; workOrderId: string }>('SELECT o.id, o."workOrderId" FROM "WorkOrderOperation" o JOIN "Bundle" b ON b."workOrderId" = o."workOrderId" WHERE b.id = $1 AND o.seq = 20', [bundle.id])
+    await admin(`INSERT INTO "BasketMove" (id, "tenantId", "siteId", "workOrderId", "bundleId", "toOperationId", kind, reason, "groupId", "userId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'BACK', 'REDO', $7, $8, now())`, [newId(), A.tenant, A.siteA1, op!.workOrderId, bundle.id, op!.id, newId(), A.supervisor])
+    const scans = () => counts('SELECT count(*)::int AS n FROM "OperationScan" WHERE "bundleId" = $1', [bundle.id])
+    const before = await scans()
+    const response = await override('sew1', scanBody(bundle, 5, { workOrderOperationId: op!.id }), { workerId: A.leadA1, pin: LEAD_PIN }, 'OTHER', { note: 'Checked by hand' })
+    expect(response.statusCode, response.body).toBe(201)
+    expect(response.json()).toMatchObject({ scan: null, moved: true, countAsked: false, movedGroupId: expect.any(String), override: null })
+    expect(await scans()).toBe(before)
+  })
 })
 
 // ---- MES-097 ------------------------------------------------------------------------------------------------------------------------
