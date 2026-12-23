@@ -334,7 +334,8 @@
         "productReport": "È arrivata la segnalazione di sicurezza {record}: valutala",
         "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità",
         "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
-        "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}"
+        "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}",
+        "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione"
       },
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"

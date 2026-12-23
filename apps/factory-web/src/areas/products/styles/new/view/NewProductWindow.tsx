@@ -25,6 +25,8 @@ export interface NewProductModel {
   readonly customers: readonly { readonly id: string; readonly name: string }[] | null
   /** EMPTY: the factory's size lists; null: they are being read. */
   readonly lists: readonly SizeList[] | null
+  /** EMPTY: its kinds or its size lists are on their way: the button shows that it works, a press would find nothing to make it with. */
+  readonly reading?: boolean
   readonly busy: boolean
   /** Why "Make it" waits, in words; said when it is pressed, at its own field. */
   readonly held: string | null
@@ -58,7 +60,7 @@ export function NewProductWindow({ model, actions }: { readonly model: NewProduc
       subtitle={form.way === 'DESIGN' && offer ? t('waiting', { count: waiting }) : t('line')}
       closeHeld={model.busy ? t('busy') : null}
       more={<span className="fw-np-foot">{footOf(form, offer, t)}</span>}
-      act={{ words: t('make'), onAct: actions.onMake, busy: model.busy, icon: <Check size={14} /> }}
+      act={{ words: t('make'), onAct: actions.onMake, busy: model.busy || model.reading === true, icon: <Check size={14} /> }}
     >
       <div className="fw-np">
         <div className="fw-np-ways" role="radiogroup" aria-label={t('ways')}>

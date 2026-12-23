@@ -596,6 +596,8 @@ describe('a shipment packed only in the office (box labels, 2026-12-22): its box
     await print('packer', 409)
     const { jobs } = await print('warehouse', 201)
     expect(await zplOf(jobs[0].jobId)).toMatch(/\^FDBox\^FS[^]*\^FD1\^FS[^]*\^FDof 1\^FS/)
+    // Nobody chose the product's name for this customer: every stranger on the way reads a box.
+    expect(await zplOf(jobs[0].jobId)).not.toMatch(/JKT|jacket|giacca/i)
     expect(await parcelRow()).toEqual({ cartonNumber: null, cartonCount: null, marksPrintedAt: expect.any(Date) })
     expect(await due()).toEqual([])
     expect((await ok('packer', 'GET', `${url()}/cartons`)).cartons[0]).toMatchObject({ closed: false, marksPrintedBefore: true })
