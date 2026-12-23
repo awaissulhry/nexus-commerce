@@ -83,6 +83,8 @@ export interface BeforePrint {
   /** The checks are still read, or could not be: said, so a short list is never taken for the whole one. */
   readonly checks: 'reading' | 'failed' | 'read'
   readonly stops: number
+  /** The pages of a check this person may open; absent: none. */
+  readonly doors?: CheckDoors
 }
 /** The print is this person's next step: nothing stops it, as far as the checks say. */
 export const printIsNext = (before: Pick<BeforePrint, 'checks' | 'stops'> | null | undefined): boolean => !before || (before.stops === 0 && before.checks !== 'reading')
@@ -93,10 +95,19 @@ export const saysWhatIsMissing = (order: Pick<Order, 'status' | 'chain'>): boole
 /** Where the solver works, under the company's prefix; null: on this page. */
 export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE: '/warehouse', COMPLIANCE: '/compliance', PRODUCTS: '/products', PRODUCTION: '/production', FINANCE: '/finance', SALES: null, QUALITY: '/quality/holds', DECIDER: '/home/approvals', OFFICE: null }
 
-/** Where goods that wait are checked: their lot, the list of the lots that wait when they are several, the checks when they have no lot. */
-export const checkHrefOf = (rows: readonly { readonly waitsIn: readonly { readonly id: string }[] }[]): string => {
-  const lots = [...new Set(rows.flatMap((row) => row.waitsIn.map((lot) => lot.id)))]
-  return lots.length === 0 ? '/quality/inspections' : lots.length === 1 ? `/compliance/tests/${encodeURIComponent(lots[0]!)}` : '/compliance/tests?view=waiting'
+/** Which pages of a check this person may open: the lots, the inspections. Who prints often may open neither. */
+export interface CheckDoors {
+  readonly lots: boolean
+  readonly inspections: boolean
+}
+export const NO_DOORS: CheckDoors = Object.freeze({ lots: false, inspections: false })
+export const checkDoorsOf = (permissions: readonly string[]): CheckDoors => ({ lots: permissions.includes('quality.lots.view'), inspections: permissions.includes('quality.inspections.view') })
+/** Where goods that wait are checked: their lot, the lots in quarantine when they are several, the inspections when they have no lot; null: not this person's page. */
+export function checkHrefOf(rows: readonly { readonly waitsIn: readonly string[] }[], doors: CheckDoors): string | null {
+  const lots = [...new Set(rows.flatMap((row) => row.waitsIn))]
+  if (lots.length === 0) return doors.inspections ? '/quality/inspections' : null
+  if (!doors.lots) return null
+  return lots.length === 1 ? `/compliance/tests/${encodeURIComponent(lots[0]!)}` : '/compliance/tests?view=quarantine'
 }
 
 /** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */

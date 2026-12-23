@@ -114,7 +114,7 @@ export const materialsSchema = z.object({
       lines: z.array(z.number()),
       /** Of what is missing: here for this order, and only its check is missing; `waitsIn` its lots, the oldest first. */
       waits: z.string().default('0'),
-      waitsIn: z.array(z.object({ id: z.string(), code: z.string() })).default([]),
+      waitsIn: z.array(z.string()).default([]),
     }),
   ),
   notCounted: z.array(z.object({ id: z.string(), name: z.string() })),

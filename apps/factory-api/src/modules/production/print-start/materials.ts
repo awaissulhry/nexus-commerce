@@ -1,3 +1,4 @@
+import { restComesOn } from '@nexus/factory-domain/production/print-start/material'
 import { PRINT_START_ORDER_STATUSES } from '@nexus/factory-domain/production/print-start/prints'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -65,20 +66,13 @@ export async function materialsAtPrint(caller: CommandCaller, orderId: string) {
 
 interface Waiting {
   readonly waits: string
-  readonly waitsIn: { readonly id: string; readonly code: string }[]
+  readonly waitsIn: string[]
   /** Something of it is still to buy, or stands on an order that did not go. */
   readonly open: boolean
 }
 const keyOf = (itemId: string, itemColourId: string | null): string => `${itemId}|${itemColourId ?? ''}`
 const oldestFirst = (lots: readonly NonNullable<Lying['lot']>[]): Waiting['waitsIn'] =>
-  [...new Map(lots.map((lot) => [lot.id, lot])).values()].sort((a, b) => (a.receivedAt ?? '').localeCompare(b.receivedAt ?? '') || a.code.localeCompare(b.code)).map(({ id, code }) => ({ id, code }))
-
-/** The day the rest of it is here: what waits for its check came already, so the plan (which does not count it) has no day for the whole. */
-const restComesOn = (row: MissingRow, waiting: Waiting): string | null => {
-  if (!new Dec(waiting.waits).gt(0)) return row.comesOn
-  const days = row.arrivals.map((arrival) => arrival.day)
-  return waiting.open || days.length === 0 || days.includes(null) ? null : (days as string[]).sort().at(-1)!
-}
+  [...new Map(lots.map((lot) => [lot.id, lot])).values()].sort((a, b) => (a.receivedAt ?? '').localeCompare(b.receivedAt ?? '') || a.code.localeCompare(b.code)).map((lot) => lot.id)
 
 const shown = (row: MissingRow, counted: boolean, lines: number[], waiting: Waiting) => ({
   itemId: row.item.id,

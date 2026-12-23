@@ -97,7 +97,7 @@ const SHORT: NonNullable<PrintStartViewModel['materials']> = {
 export const WAITS: NonNullable<PrintStartViewModel['materials']> = {
   ...SHORT,
   notCounted: [],
-  missing: [{ ...SHORT.missing[0]!, there: '0.0000', missing: '9.0000', comesOn: null, waits: '9.0000', waitsIn: [{ id: 'lot-1', code: 'DEMO-LOT-1' }] }],
+  missing: [{ ...SHORT.missing[0]!, there: '0.0000', missing: '9.0000', comesOn: null, waits: '9.0000', waitsIn: ['lot-1'] }],
 }
 const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 
@@ -118,7 +118,7 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'divided', label: 'A prepared work order makes another order too', model: model({ ...PREVIEW, dividedFrom: ['WO-2026-00012'] }) },
     { id: 'only-team-left', label: 'The person left it without a team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }, NO_ANSWERS, { leaveNoTeam: true }) },
     { id: 'warn', label: 'A material is missing: by name, one tick', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: SHORT }), note: 'The act waits for the tick.' },
-    { id: 'waits', label: 'A material is here and waits for its check: Quality solves it', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: WAITS }), note: 'The act waits for the tick.' },
+    { id: 'waits', label: 'A material is here and waits for its check: Quality solves it', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: WAITS, doors: { lots: true, inspections: true } }), note: 'The act waits for the tick.' },
     { id: 'left-out', label: 'A piece does not start; the product is not finished', model: model({ ...PREVIEW, problems: [LATER, DRAFT, GATE], refused: true }), note: 'In red, before the press; each with who solves it.' },
     { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },

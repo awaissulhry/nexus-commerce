@@ -1585,7 +1585,7 @@ describe('Today asks the buyer for a material only while it is still to buy', ()
     const first = before.orders.find((order: Json) => order.id !== last)!.id as string
     const atPrint = async (order: string) => ((await ok('sales', 'GET', `/production/orders/${order}/print-start/materials`)).missing as Json[]).find((entry) => entry.itemId === lining && entry.itemColourId === grey)!
     const early = await atPrint(first)
-    expect(early).toMatchObject({ waits: early.missing, waitsIn: [{ id: lot, code: 'T-PRINT-TURN' }], comesOn: null })
+    expect(early).toMatchObject({ waits: early.missing, waitsIn: [lot], comesOn: null })
     const late = await atPrint(last)
     expect(Number(late.waits)).toBeLessThan(Number(late.missing))
     expect(await waits('100000')).toBeUndefined()

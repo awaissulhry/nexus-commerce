@@ -31,6 +31,10 @@ describe('the print window names what is missing', () => {
     expect(textOf(html)).not.toMatch(/0 m² is here|is missing\.|It comes on|Not all of it is ordered|Warehouse/)
     expect(html).toContain('/w/DEMO/compliance/tests/lot-1')
     expect(textOf(body('waits', 'it'))).toContain('0 m² pronti, 9 m² già qui, in attesa del controllo della Qualità. Apri il controllo')
+    // Who may not open lots reads the same, without a way that would refuse them.
+    const none = body('waits', 'en', { doors: undefined })
+    expect(textOf(none)).toContain('9 m² is here and waits for Quality’s check.')
+    expect(none).not.toMatch(/Open the check|compliance\/tests/)
     // A part of it waits: the rest is missing, and says when it comes.
     const [row] = modelOf('waits').materials!.missing
     const part = textOf(body('waits', 'en', { materials: { ...modelOf('waits').materials!, missing: [{ ...row!, waits: '4.0000', comesOn: '2026-12-28' }] } }))
@@ -111,12 +115,16 @@ describe('the card "Before it can print" says the same', () => {
 describe('goods that wait for their check, on the order’s own page', () => {
   it('Quality solves it, and the way goes to that lot; several lots: the list of those that wait', () => {
     const materials = modelOf('waits').materials!
-    const card = (missing: typeof materials.missing) =>
-      render(createElement(BeforePrintView, { rows: missingRowsOf({ state: 'READY', problems: modelOf('waits').preview!.problems }, [], { short: missing.length, materialSolver: materialSolverOf(missing) }), prefix: '/w/DEMO', materials: { ...materials, missing } }))
+    const card = (missing: typeof materials.missing, doors = { lots: true, inspections: true }) =>
+      render(createElement(BeforePrintView, { rows: missingRowsOf({ state: 'READY', problems: modelOf('waits').preview!.problems }, [], { short: missing.length, materialSolver: materialSolverOf(missing) }), prefix: '/w/DEMO', materials: { ...materials, missing }, doors }))
     expect(textOf(card(materials.missing))).toContain('Who solves it: Quality')
     expect(card(materials.missing)).toContain('href="/w/DEMO/compliance/tests/lot-1">Quality')
     const [row] = materials.missing
-    expect(card([{ ...row!, waitsIn: [{ id: 'lot-1', code: 'A' }, { id: 'lot-2', code: 'B' }] }])).toContain('/w/DEMO/compliance/tests?view=waiting')
+    expect(card([{ ...row!, waitsIn: ['lot-1', 'lot-2'] }])).toContain('/w/DEMO/compliance/tests?view=quarantine')
+    expect(card([{ ...row!, waitsIn: [] }])).toContain('/w/DEMO/quality/inspections')
+    const shut = card(materials.missing, { lots: false, inspections: false })
+    expect(textOf(shut)).toContain('Who solves it: Quality')
+    expect(shut).not.toContain('/compliance/tests')
     expect(textOf(card([{ ...row!, waits: '4.0000' }]))).toContain('Who solves it: Warehouse')
   })
 })
