@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_SWITCHES, CHAT_WAIT_GIVE_UP_MS, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
 import { command, type CommandCaller } from '../../../core/command'
 import { readOfficeOrderFiles } from '../../../modules/sales/orders/order-files'
 import { useServerClock } from '../../../core/time'
@@ -10,7 +10,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
-import { listFiles, storeGeneratedFile } from '../../files/files'
+import { getFile, listFiles, storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
 import { fanOut } from '../../notifications/fan-out'
@@ -342,6 +342,27 @@ describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(await howMany('Made-up: gone already.')).toBe(1)
   })
 
+  it('the worker was away for long, it goes at the first try and the word that it went fails once: it is not called "not sent" either', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: late, but there.' }, `wait-${newId()}`)
+    later(CHAT_WAIT_MS + CHAT_WAIT_GIVE_UP_MS + 1)
+    let failed = false
+    const once = shaky(() => false)
+    const caller: CommandCaller = {
+      factoryContext: once.factoryContext,
+      withClient: async (work) => {
+        if (!failed && (await howMany('Made-up: late, but there.')) === 1) {
+          failed = true
+          throw new Error('the database is away')
+        }
+        return once.withClient(work)
+      },
+    }
+    expect(await sendDue(caller, waiting.id)).toBe('SENT')
+    expect(failed).toBe(true)
+    expect((await rowOf(waiting.id))?.state).toBe('SENT')
+    expect(await howMany('Made-up: late, but there.')).toBe(1)
+  })
+
   it('a customer’s message the same: the sweep sends it as their own post', async () => {
     const pressed = await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: from our side.' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })
     const { waiting } = pressed.body as { waiting: { id: string } }
@@ -635,6 +656,10 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
       expect(answer.status, path).toBe(200)
       expect(JSON.stringify(answer.body), path).not.toContain(mine.id)
     }
+    // By its id it opens for its writer alone: not for the colleague, not for the office.
+    for (const path of [`/files/${mine.id}`, `/files/${mine.id}/preview`]) expect((await colleague.get(path)).status, path).toBe(404)
+    await expect(getFile(owner(), mine.id)).rejects.toMatchObject({ code: 'not_found' })
+    expect((await buyer.get(`/files/${mine.id}`)).status).toBe(200)
     await act(waiting.id, 'undo')
     expect(await inList()).toBe(false)
     expect((await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.status).toBe('DELETED')

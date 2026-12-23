@@ -275,6 +275,11 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   if (isMeasurementSheet(row) && !(await opensMeasurementSheets(caller, row))) throw new NotFoundError('File not found.')
   // fix-wall-1: by id (the file, its download, preview and versions) the same 404 as a wrong id for a walled file outside the office.
   if (!office && (await walledForOutside(caller, [row.id])).has(row.id)) throw new NotFoundError('File not found.')
+  // What somebody of the customer has not sent yet opens for its writer alone, by its id too (the same 404).
+  if ((office || context.audience === 'partner') && row.visibility.includes('PARTNER')) {
+    const tenant = office ? caller : tenantSystemOf(caller, context.tenantId)
+    if (!tenant || (await tenant.withClient((client) => unsentPortalFiles(client, [row.id], office ? null : context.actorId))).size > 0) throw new NotFoundError('File not found.')
+  }
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
   if (!mayOpenPriced(row, seesPricesOf(context))) throw new NotFoundError('File not found.')

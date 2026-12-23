@@ -205,10 +205,16 @@ async function remindWriter(writer: CommandCaller, record: RecordRef, messageId:
 const waitKey = (waitId: string): string => `chat-wait-${waitId}`
 
 /** The message this one became, by the receipt of its own key; null: it did not go yet. */
-async function wentAlready(system: CommandCaller, row: Row): Promise<{ readonly id: string } | null> {
+async function messageOf(system: CommandCaller, row: Row): Promise<string | null> {
   const receipt = await system.withClient((client) => client.idempotencyReceipt.findFirst({ where: { scope: row.fromPortal ? POST_ACTION : REPLY_COMMAND, key: waitKey(row.id) }, select: { response: true } }))
   const id = (receipt?.response as { result?: { message?: { id?: unknown } } } | null | undefined)?.result?.message?.id // as core/command.ts keeps an answer
-  if (typeof id !== 'string') return null
+  return typeof id === 'string' ? id : null
+}
+
+/** Taken up again after it went: what may be missing is done, and it is that message. */
+async function wentAlready(system: CommandCaller, row: Row): Promise<{ readonly id: string } | null> {
+  const id = await messageOf(system, row)
+  if (id === null) return null
   // What comes after the message may be missing: the writer's reminder (its own key makes it one).
   const { remindInDays } = extraShape.parse(row.extra)
   const now = serverClock.now()
@@ -253,21 +259,27 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
   const record = { type: row.recordType, id: row.recordId }
   // The office's files are shown to the customer with the message; the customer's own are both sides' already.
   const shown = { shownFor: row.id, record, partyId: row.partyId, fileIds: row.fromPortal ? [] : row.attachmentFileIds }
-  try {
-    // Taken up again: it may be a message already (it went, and the server went down before this row said so). Then no check of today can say it did not go.
-    const message = (row.state === 'GOING' ? await wentAlready(system, row) : null) ?? (row.fromPortal ? await postAsPerson(row, record, options.person) : await postAsWriter(system, row, record, shown, now))
-    await command(system, { name: 'threads.chatWaitSent', input: { waitId, messageId: message.id } }, async (tools) => {
-      await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId: message.id, ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
-      tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'SENT', messageId: message.id } })
+  const sentAs = async (messageId: string): Promise<'SENT'> => {
+    await command(system, { name: 'threads.chatWaitSent', input: { waitId, messageId } }, async (tools) => {
+      await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId, ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
+      tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'SENT', messageId } })
       return { sent: true }
     })
     return 'SENT'
+  }
+  try {
+    // Taken up again: it may be a message already (it went, and the server went down before this row said so). Then no check of today can say it did not go.
+    const message = (row.state === 'GOING' ? await wentAlready(system, row) : null) ?? (row.fromPortal ? await postAsPerson(row, record, options.person) : await postAsWriter(system, row, record, shown, now))
+    return await sentAs(message.id)
   } catch (error) {
     const refused = error instanceof DomainError
     if (!refused && now.getTime() - row.goesAt.getTime() < CHAT_WAIT_GIVE_UP_MS) {
       await letGo(system, row, version).catch(() => undefined)
       throw error // nobody's refusal: it is tried again
     }
+    // Never "not sent" for what went: the message can be there, and only what comes after it failed.
+    const went = await messageOf(system, row)
+    if (went !== null) return sentAs(went)
     // A refusal; or it failed for so long that it never goes: said to its writer, not tried for ever.
     const problem = refused ? chatWaitProblemOf({ code: error.code, paths: (error.issues ?? []).map((issue) => issue.path) }) : 'OTHER'
     await command(system, { name: 'threads.chatWaitFailed', input: { waitId, problem } }, async (tools) => {
