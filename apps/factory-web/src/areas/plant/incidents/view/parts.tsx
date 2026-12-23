@@ -1,19 +1,19 @@
 'use client'
 
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ShieldOff } from 'lucide-react'
 import { Card, EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { FilingState, IncidentKind, IncidentSeverity, IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
-import { Countdown, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { PHOTO_KIT_NAMESPACE } from '../../../../lib/ds-words/photo-capture'
 import type { Countdown as CountdownValue } from '../api'
-import { deadlineTone, FILING_TONE, KIND_TONE, SEVERITY_TONE, spanWords, STATUS_TONE } from '../model'
+import { deadlineTone, FILING_TONE, KIND_TONE, leftAfter, SEVERITY_TONE, spanWords, STATUS_TONE } from '../model'
 // owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 
@@ -87,8 +87,8 @@ export function DesignClock({ children }: { children?: ReactNode }) {
 }
 
 /**
- * A deadline in words: "due in 9 h" counting down live (the DS Countdown from its dueAt), "late by 3 h" once past (from the
- * read's minutes, then "now" from the countdown when it passes on screen). Never colour alone: the words carry it.
+ * A deadline in words: "due in 9 h" counting down live in full hours, the same number as on Today (leftAfter), "late by 3 h" once past (from the
+ * read's minutes, then "now" when it passes on screen). Never colour alone: the words carry it.
  */
 export function DeadlineText({ countdown, onDone, prefix }: { countdown: CountdownValue; onDone?: () => void; prefix?: string }) {
   const t = useWords()
@@ -105,9 +105,39 @@ export function DeadlineText({ countdown, onDone, prefix }: { countdown: Countdo
   return (
     <span className={deadlineTone(countdown) === 'danger' ? 'fw-inc-late' : 'fw-inc-due'}>
       {lead}
-      <Countdown to={countdown.dueAt} label={(left) => t('deadline.dueIn', { left })} doneLabel={t('deadline.dueNow')} onDone={onDone} />
+      <TimeLeft countdown={countdown} onDone={onDone} />
     </span>
   )
+}
+
+/** What is left, counted on while the page is open; at the end once `onDone`. */
+function TimeLeft({ countdown: { dueAt, minutesLeft }, onDone }: { countdown: CountdownValue; onDone?: (() => void) | undefined }) {
+  const t = useWords()
+  const [passed, setPassed] = useState(0)
+  const done = useRef(onDone)
+  done.current = onDone
+  useEffect(() => {
+    const start = Date.now()
+    let told = false
+    const count = () => {
+      const now = Date.now() - start
+      setPassed(now)
+      if (told || !leftAfter({ dueAt, minutesLeft }, now).late) return
+      told = true
+      done.current?.()
+    }
+    count()
+    const timer = setInterval(count, 15_000)
+    // A window that slept counts at once when it is looked at again.
+    document.addEventListener('visibilitychange', count)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', count)
+    }
+  }, [dueAt, minutesLeft])
+  const left = leftAfter({ dueAt, minutesLeft }, passed)
+  const span = spanWords(left.minutesLeft * 60_000)
+  return <span className="nds-countdown">{left.late ? t('deadline.dueNow') : t('deadline.dueIn', { left: t(span.key, span.params) })}</span>
 }
 
 /** The INAIL rule's law (D.Lgs. 81/2008 art. 18 c.1 r) as the DS LawRef with our plain words. */

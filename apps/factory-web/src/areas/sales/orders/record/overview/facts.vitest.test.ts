@@ -126,8 +126,8 @@ describe('F-OO-209: Order facts drawn', () => {
       expect(html).toContain(locale === 'en' ? 'title="Set when the order was made; it does not change."' : 'title="Fissato quando l&#x27;ordine è stato creato; non cambia."')
       const text = textOf(html)
       for (const words of locale === 'en'
-        ? ['Order facts', 'Customer PO', 'PO-ESEMPIO-88', 'Ship to', 'Brand Alpha · Via Esempio 1 · 59100 Prato', 'Priority', 'High', 'Season', 'FW27 · Fall-Winter 2027', 'Payment · currency', 'Bonifico 30 gg d.f. · EUR', 'Language · tax mode', 'Italian · Italian business', 'Incoterm', 'EXW · Ex Works · Prato · Ship as ready', 'Made', '28/10/2026 by Sara Vendite · changed 29/10/2026']
-        : ["Dati dell'ordine", 'Ordine del cliente', 'Spedire a', 'Priorità', 'Alta', 'Stagione', 'Pagamento · valuta', 'Lingua · regime fiscale', 'Italiano · Impresa italiana', 'EXW · Franco fabbrica · Prato · Spedizione appena pronto', 'Creato', '28/10/2026 da Sara Vendite · modificato il 29/10/2026'])
+        ? ['Order facts', "Customer's order number", 'PO-ESEMPIO-88', 'Ship to', 'Brand Alpha · Via Esempio 1 · 59100 Prato', 'Priority', 'High', 'Season', 'FW27 · Fall-Winter 2027', 'Payment · currency', 'Bonifico 30 gg d.f. · EUR', 'Language · tax mode', 'Italian · Italian business', 'Incoterm', 'EXW · Ex Works · Prato · Ship as ready', 'Made', '28/10/2026 by Sara Vendite · changed 29/10/2026']
+        : ["Dati dell'ordine", "Numero d'ordine del cliente", 'Spedire a', 'Priorità', 'Alta', 'Stagione', 'Pagamento · valuta', 'Lingua · regime fiscale', 'Italiano · Impresa italiana', 'EXW · Franco fabbrica · Prato · Spedizione appena pronto', 'Creato', '28/10/2026 da Sara Vendite · modificato il 29/10/2026'])
         expect(text, `${locale}: ${words}`).toContain(words)
       expect(html).not.toMatch(/\bfacts\.[a-zA-Z.]+|\boverview\.facts\.[a-zA-Z.]+|\bterms\.[a-zA-Z.]+|\bincoterm\.[A-Z]+/)
     }

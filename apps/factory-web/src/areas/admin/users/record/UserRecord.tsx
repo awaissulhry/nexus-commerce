@@ -8,7 +8,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { PartnerOrganisation } from '../partners/organisation/PartnerOrganisation'
 import { UserSessions } from './sessions/UserSessions'
-import { changeUser, endAssignment, giveRole, listAssignments, listCompanies, listRoles, listUsers, signInLink, type Assignment, type Role, type User } from '../../shared/api'
+import { changeUser, endAssignment, giveRole, listAssignments, listCompanies, listRoles, listUsers, signInLink, type Assignment, type Role, type StillShows, type User } from '../../shared/api'
 import { runBulk } from '../../shared/bulk'
 import { bulkNotice } from '../../shared/reach'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice, type ScopeOption } from '../../shared/model'
@@ -194,9 +194,11 @@ export function UserRecord({ userId }: { userId: string }) {
           setBusy(true)
           setDialogProblem(null)
           try {
-            const result = await runBulk(rows, (assignment) => guard('stepUp.sentence.endRole', () => endAssignment(api, assignment.id, { version: assignment.version, ...(reason ? { reason } : {}) })))
+            // What the last of them leaves is what is left.
+            let still: StillShows | null = null
+            const result = await runBulk(rows, (assignment) => guard('stepUp.sentence.endRole', () => endAssignment(api, assignment.id, { version: assignment.version, ...(reason ? { reason } : {}) })).then((ended) => { still = ended.stillShows }))
             setDialog(null)
-            setNotice(bulkNotice(result, 'user.bulk.done.end', (assignment) => assignment.roleName))
+            setNotice({ ...bulkNotice(result, 'user.bulk.done.end', (assignment) => assignment.roleName), still })
             return true
           } catch (error) {
             if (!isStepUpCancelled(error)) setDialogProblem(problemKey(error))

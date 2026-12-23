@@ -3,6 +3,7 @@ import { addressBar, olderWindow, termOfAddress, withOlder, withoutField } from 
 import { tileOn } from '../_shared/bar-tile'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import {
+  countdownOf,
   BODY_PARTS,
   INAIL_RULE,
   INCIDENT_KINDS,
@@ -175,6 +176,15 @@ export function spanWords(ms: number): { key: string; params: Record<string, num
   const hours = Math.floor(minutes / 60)
   if (hours < 48) return { key: 'time.hours', params: { hours } }
   return { key: 'time.days', params: { days: Math.floor(hours / 24), hours: hours % 24 } }
+}
+
+/**
+ * What is left of a deadline `passed` milliseconds after the read: counted by the server's own function (countdownOf, full minutes and full hours), as
+ * Today counts it. So one deadline has one number, and it never says more time than there is. The start is the server's, not this computer's clock.
+ */
+export const leftAfter = (read: { readonly dueAt: string; readonly minutesLeft: number }, passed: number) => {
+  const dueAt = new Date(read.dueAt)
+  return countdownOf(dueAt, new Date(dueAt.getTime() - read.minutesLeft * 60_000 + passed))
 }
 
 /** A deadline's tone: late danger, under 24 h danger, else warning (a filing due is never neutral). */

@@ -240,6 +240,10 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(design.pictureWords).toBeNull()
     expect(await admin('SELECT f."originalName" AS name FROM "StyleImage" i JOIN "StoredFile" f ON f.id = i."fileId" WHERE i."styleId" = $1', [design.styleId])).toEqual([{ name: 'made-up-front.png' }])
     expect((await call('aBuyer', 'POST', '/portal/catalogue/designs', { name: 'Made-up jacket of a sheet', kind: 'suit', pictureFileId: sheet.id })).status).toBe(400)
+    // One that shows prices: not for who sees none, and it says no more than for a file that is not there.
+    await admin('UPDATE "StoredFile" SET priced = true WHERE id = $1', [picture.id])
+    expect((await call('aDesigner', 'POST', '/portal/catalogue/designs', { name: 'Made-up jacket with prices', kind: 'suit', pictureFileId: picture.id })).status).toBe(400)
+    await admin('UPDATE "StoredFile" SET priced = false WHERE id = $1', [picture.id])
     const [{ scale, version }] = (await admin<{ scale: string; version: number }>('SELECT s."sizeScaleId" AS scale, r.version FROM "Style" s, "PortalOrderRequest" r WHERE s.id = $1 AND r.id = $2', [G.style, draft.id])) as [{ scale: string; version: number }]
     const office = officeWith(['orders.view', 'threads.read', 'files.read', 'files.upload', 'product.styles.view', 'product.styles.manage'])
     const body = { version, code: 'MADE-UP-PIC-1', productType: 'JACKET' as const, sizeScaleId: scale, sizes: ['50'], baseSize: '50', ppeCategory: 'NOT_PPE' as const }
