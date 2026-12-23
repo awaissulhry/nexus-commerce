@@ -3,14 +3,14 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { activationPlan, changedRows, compareEntries, endProblems, entryKey, entryProblems, listPriceText, PRICE_LIST_LIMITS, validityProblems, type EntryInput } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { actorOf } from '../../../core/context'
 import { styleBrandWhere } from '../../product/styles/store'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../quotes/store'
-import { assertMayChangeList, claimVersion, copyVersionParts, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, priceOf, readListFor, refuseDatedKeys, seenPrices, VERSION_COLUMNS, versionFactsOf, versionsOf, versionViewOf, type ListRow } from './store'
+import { assertMayChange, claimVersion, copyVersionParts, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, priceOf, readListFor, refuseDatedKeys, seenPrices, VERSION_COLUMNS, versionFactsOf, versionsOf, versionViewOf, type ListRow } from './store'
 
 /**
  * A price list's versions and prices (B-W2a-19; SAL-165; design record "Price list": Prices — autosave per cell, draft
@@ -40,9 +40,8 @@ async function versionAnswer(tools: CommandTools, list: ListRow, versionId: stri
 }
 
 async function assertListWritable(caller: CommandCaller, listId: string): Promise<ListRow> {
-  const context = officeContextOf(caller)
   const list = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, list.companyId)
+  await assertMayChange(caller, list)
   return list
 }
 

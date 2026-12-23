@@ -3,14 +3,15 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { inForceOn, listPriceText, listStateOf, listTiles, marginPctOf, type ChainLevel, type PriceListKind, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { mayWrite } from '../../product/materials/store'
 import { costLine, type SheetCache } from '../quotes/pricing'
 import { rulesInForce, settingsRowsFor } from '../quotes/rules'
@@ -120,6 +121,50 @@ export async function readListFor(caller: CommandCaller, listId: string): Promis
 /** The caller may change lists of this company (every company: a grant over every company), else 403. */
 export function assertMayChangeList(context: OfficeContext, permission: Permission, companyId: string | null): void {
   if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? 'A price list of every company is changed only by a role over every company.' : undefined)
+}
+
+/** Whether their right to keep the price lists of this company (null: of every company) is over every customer. */
+export const keepsEveryList = (actor: Actor, companyId: string | null): boolean =>
+  grantsFor(actor, PRICE_LISTS_MANAGE).some((grant) => grant.parties === 'all' && (grant.companies === 'all' || (companyId !== null && grant.companies.includes(companyId))))
+
+export const NOT_THEIR_LIST = "You change the price lists of your own customers. A person who keeps every customer's lists changes this one."
+
+/** The customers priced from one of these lists: by default, by their terms of one company, or given to them today or from a later day. */
+async function customersPricedFrom(db: Reader, listIds: readonly string[]): Promise<string[]> {
+  if (listIds.length === 0) return []
+  const list = { priceListId: { in: [...listIds] } }
+  const today = dayValue(businessDate(serverClock.now()))
+  const rows = await db.party.findMany({ where: { OR: [list, { companyTerms: { some: list } }, { priceListAssignments: { some: { ...list, OR: [{ validTo: null }, { validTo: { gte: today } }] } } }] }, select: { id: true } })
+  return rows.map((row) => row.id)
+}
+
+/**
+ * Whether they change this list, where the right to keep lists reaches its company. Who is kept to some customers changes a list that prices
+ * only customers of theirs, and one they made that nobody has yet; never the usual list of the house, nor a list that prices somebody else as
+ * well, itself or through a list that falls back to it.
+ */
+export async function changesList(db: Reader, actor: Actor, listId: string): Promise<boolean> {
+  const list = await db.priceList.findUnique({ where: { id: listId }, select: { id: true, companyId: true, kind: true, createdById: true } })
+  if (!list) return false
+  if (keepsEveryList(actor, list.companyId)) return true
+  if (list.kind === 'BASE') return false
+  const over: string[] = []
+  for (let step = [list.id]; step.length > 0; ) {
+    const next = await db.priceList.findMany({ where: { baseListId: { in: step }, id: { notIn: [list.id, ...over] } }, select: { id: true, kind: true } })
+    if (next.some((row) => row.kind === 'BASE')) return false
+    step = next.map((row) => row.id)
+    over.push(...step)
+  }
+  const [own, others] = [await customersPricedFrom(db, [list.id]), await customersPricedFrom(db, over)]
+  if (own.length === 0 && (actor.userId === undefined || list.createdById !== actor.userId)) return false
+  return [...own, ...others].every((partyId) => can(actor, PRICE_LISTS_MANAGE, { ...(list.companyId === null ? {} : { companyId: list.companyId }), partyId }))
+}
+
+/** The caller may change this list (its company, then its customers: `changesList`), else 403 in words. */
+export async function assertMayChange(caller: CommandCaller, list: Pick<ListRow, 'id' | 'companyId'>): Promise<void> {
+  const context = officeContextOf(caller)
+  assertMayChangeList(context, PRICE_LISTS_MANAGE, list.companyId)
+  if (!(await caller.withClient((client) => changesList(client, actorOf(context), list.id)))) throw new ForbiddenError(NOT_THEIR_LIST)
 }
 
 /** Locks the list's row for the rest of the command: every write to a list, its versions or its prices takes it first. */

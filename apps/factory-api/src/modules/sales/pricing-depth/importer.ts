@@ -11,7 +11,7 @@ import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter, ImportScope, WriteRow } from '../../../platform/imports/registry'
 import { mayWrite } from '../../product/materials/store'
-import { dayText, dayValue, ENTRY_COLUMNS, lockList, priceListWall, priceOf, type EntryRow } from '../pricelists/store'
+import { changesList, dayText, dayValue, ENTRY_COLUMNS, lockList, NOT_THEIR_LIST, priceListWall, priceOf, type EntryRow } from '../pricelists/store'
 import { styleBrandWhere } from '../../product/styles/store'
 import { BREAK_COLUMNS } from './store'
 // B-W2b-380 (XF6:04): the version's own row (style *) and a style's size surcharges.
@@ -230,9 +230,13 @@ export const priceListImportAdapter = Object.freeze({
 
   async check(client, rows: readonly CheckRow[], scope, actor) {
     const facts = await factsOf(client, rows.map((row) => row.key), actor)
+    // A list they see and do not change (the one of the house, one that prices somebody else too) is not changed by a sheet either.
+    const kept = new Set<string>()
+    for (const list of facts.lists.values()) if (!(await changesList(client, actor, list.id))) kept.add(list.code)
     const earlier: DatedEntry[] = []
     return rows.map((row) => {
       const resolved = resolve(facts, row.key, scope)
+      if (kept.has(keyText(row.key).list)) return [{ column: 'list', message: NOT_THEIR_LIST }]
       if (!resolved.ok) return resolved.issues
       if (resolved.kind === 'VERSION') return versionRowIssues(row.values)
       const own = rowIssues(resolved, row.values)

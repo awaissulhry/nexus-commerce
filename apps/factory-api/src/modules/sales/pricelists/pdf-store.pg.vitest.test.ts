@@ -155,6 +155,26 @@ describe('the price list PDF kept for mail (XF6:01)', () => {
     expect(await outbox('price_list.pdf_sent')).toEqual([expect.objectContaining({ listId, versionId: draftId, pdfVersion: 3, partyId: p1, outboundId: sent.outboundId })])
   })
 
+  it('a kept PDF opens to who sees its list on the page; its conversation and its history only to who has every customer', async () => {
+    const p4 = seedUuid(NS, 'party:P4')
+    const keptTo = (party: string, without: readonly string[] = []) => ({ audience: 'office', tenantId: T, actorId: PEOPLE.owner, grants: grantsOf('owner', without).map((grant) => ({ ...grant, parties: [party] })) }) as SessionContext
+    Object.assign(SESSIONS, { onlyP1: keptTo(p1), onlyP4: keptTo(p4), noLists: { ...keptTo(p1), grants: grantsOf('owner', ['pricelists.view', 'pricelists.manage']) } })
+    const { id } = (await one<{ id: string }>(`SELECT "fileId" AS id FROM "GeneratedDocument" WHERE "recordId" = $1 AND kind = 'PRICE_LIST' AND version = 3`, [draftId]))
+    const list = `/files?recordType=PriceListVersion&recordId=${draftId}`
+    for (const who of ['owner', 'onlyP1']) {
+      expect((await ok(who, 'GET', `/files/${id}`)).file.id).toBe(id)
+      await ok(who, 'GET', `/files/${id}/download`)
+      expect((await ok(who, 'GET', list)).files.length).toBeGreaterThan(0)
+    }
+    for (const who of ['onlyP4', 'noLists']) {
+      for (const url of [`/files/${id}`, `/files/${id}/download`, `/files/${id}/versions`]) expect((await no(who, 'GET', url, undefined, 404)).message, url).toBe((await no(who, 'GET', url.replace(id, newId()), undefined, 404)).message)
+      expect((await ok(who, 'GET', list)).files).toEqual([])
+    }
+    // A list is priced for many: what people write on it, and who changed what, is for a person who has every customer.
+    await ok('owner', 'GET', `/threads/PriceList/${listId}`)
+    for (const who of ['onlyP1', 'onlyP4']) await no(who, 'GET', `/threads/PriceList/${listId}`, undefined, 404)
+  })
+
   it('refused in words: no price grain, no right to change it, no address, an incomplete letterhead', async () => {
     // B-CP-011: the Sales role is the one without the price grain now: no PDF, read, kept or sent.
     expect((await no('sales', 'GET', pdfUrl(), undefined, 403)).message).toBe("A price list's PDF holds its prices: your role does not see prices.")

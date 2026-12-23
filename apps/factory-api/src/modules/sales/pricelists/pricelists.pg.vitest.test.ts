@@ -89,6 +89,7 @@ SESSIONS.keeperP4 = keptTo(P4, ['parties.view', 'parties.manage', 'pricelists.vi
 const WIDE: readonly Permission[] = ['parties.view', 'pricelists.view', 'pricelists.manage', 'money.price', 'product.styles.view', 'files.read']
 SESSIONS.wideP1 = keptTo(P1, WIDE)
 SESSIONS.wideP4 = keptTo(P4, WIDE)
+const NOT_THEIRS = "You change the price lists of your own customers. A person who keeps every customer's lists changes this one."
 SESSIONS.partner = { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: P1, grants: [{ permissions: ['parties.view', 'pricelists.view', 'paymentterms.view', 'money.price'], companies: 'all', sites: 'all', parties: [P1] }] }
 
 type Json = Record<string, any>
@@ -371,10 +372,12 @@ describe("the customer's commercial terms (SAL-012)", () => {
     expect([await read('owner'), await read('wideP1')]).toEqual([whole, whole])
     expect(await read('wideP4')).toEqual({ page: 0, breaks: 0, surcharges: 0, file: false, compared: 0, counted: 0, listed: 0 })
     // Nor is it theirs to price: as a product nobody has.
-    const price = (styleId: string) => refused('wideP4', 'PUT', `${at}/versions/${draft.id}/entries`, { version: priced.version.version, entries: [{ styleId, colourwayId: null, unitPrice: '1' }] }, 400)
+    const theirList = (await ok('wideP4', 'POST', '/sales/price-lists', { companyId: companyA, code: 'PL-WIDE4', name: 'Made-up', kind: 'CONTRACT' }, 201)).list
+    const price = (styleId: string) => refused('wideP4', 'PUT', `/sales/price-lists/${theirList.id}/versions/${theirList.versions[0].id}/entries`, { version: theirList.versions[0].version, entries: [{ styleId, colourwayId: null, unitPrice: '1' }] }, 400)
     expect((await price(jacket)).issues).toEqual((await price(newId())).issues)
     const version = (await ok('owner', 'GET', at)).list.version
-    expect((await refused('wideP4', 'POST', `${at}/archive`, { version }, 409)).message).not.toContain('PL-P1')
+    expect((await refused('wideP4', 'POST', `${at}/archive`, { version }, 403)).message).toBe(NOT_THEIRS)
+    await ok('wideP4', 'POST', `/sales/price-lists/${theirList.id}/archive`, { version: theirList.version })
 
     // A minimum of a list is for who sees that list.
     const minimum = (priceListId: string) => ({ companyId: companyA, priceListId, productType: 'JACKET', minQuantity: 10, per: 'ORDER', action: 'WARN' })
@@ -403,6 +406,71 @@ describe("the customer's commercial terms (SAL-012)", () => {
     }
     await ok('owner', 'DELETE', `/sales/minimums/${made.id}?version=${made.version}`)
     await ok('owner', 'DELETE', `${at}/versions/${draft.id}?version=${priced.version.version}`)
+  })
+
+  it('who is kept to some customers changes the lists that price only theirs, and one they made; never the one of the house, nor one that others share', async () => {
+    const read = async (id: string) => (await ok('owner', 'GET', `/sales/price-lists/${id}`)).list as Json
+    const note = async (session: string, id: string, status = 200) => call(session, 'PATCH', `/sales/price-lists/${id}`, { version: (await read(id)).version, note: `Made-up ${newId()}` }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.json() as Json))
+    const no = async (id: string, session = 'keeperP4') => expect((await note(session, id, 403)).error.message).toBe(NOT_THEIRS)
+    const give = (partyId: string, listId: string | null) => admin('UPDATE "Party" SET "priceListId" = $2 WHERE id = $1', [partyId, listId])
+    const made = async (session: string, code: string, more: Json = {}) => (await ok(session, 'POST', '/sales/price-lists', { companyId: companyA, code, name: 'Made-up', kind: 'CONTRACT', ...more }, 201)).list as Json
+    // The list of the house, each way to change it; and a new list of the house is not theirs to make.
+    await no(lists.BASE.id)
+    const base = await read(lists.BASE.id)
+    expect((await refused('keeperP4', 'POST', `/sales/price-lists/${base.id}/versions`, {}, 403)).message).toBe(NOT_THEIRS)
+    expect((await refused('keeperP4', 'POST', `/sales/price-lists/${base.id}/archive`, { version: base.version }, 403)).message).toBe(NOT_THEIRS)
+    expect((await refused('keeperP4', 'PUT', `/sales/price-lists/${base.id}/versions/${base.versions[0].id}/size-surcharges`, { version: base.versions[0].version, surcharges: [{ styleId: null, size: '58', amount: '1', pct: null }] }, 403)).message).toBe(NOT_THEIRS)
+    expect((await refused('keeperP4', 'POST', '/sales/price-lists', { companyId: companyB, code: 'PL-HOUSE-4', name: 'Made-up', kind: 'BASE' }, 403)).message).toBe(NOT_THEIRS)
+    // One they made is theirs while nobody has it, and stays theirs with their own customer; another person's is not, while nobody has it.
+    const own = await made('keeperP4', 'PL-OWN4')
+    await note('keeperP4', own.id)
+    const other = await made('owner', 'PL-OTHER')
+    await no(other.id)
+    try {
+      await give(P4, own.id)
+      await note('keeperP4', own.id)
+      // Another customer gets it too: it is not only theirs any more.
+      const before = (await read(lists.P1.id)).id
+      await give(P1, own.id)
+      await no(own.id)
+      await note('owner', own.id)
+      await give(P1, before)
+      await note('keeperP4', own.id)
+      // A list of somebody else falls back to it: its prices are theirs too.
+      await ok('owner', 'PATCH', `/sales/price-lists/${other.id}`, { version: (await read(other.id)).version, baseListId: own.id })
+      await note('keeperP4', own.id)
+      await give(P1, other.id)
+      await no(own.id)
+      await give(P1, before)
+      // In a sheet of prices: the same words, at the list.
+      const row = (list: string) => ({ key: { list, style: '*', colourway: '*', validFrom: '-' }, values: {} }) as unknown as CheckRow
+      const told = (session: string) => database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => priceListImportAdapter.check!(client as never, [row('PL-BASE'), row('PL-OWN4')], { companyId: companyA }, actorOf(SESSIONS[session] as never)))
+      const [house, theirs] = await told('keeperP4')
+      expect(house).toEqual([{ column: 'list', message: NOT_THEIRS }])
+      expect(theirs!.map((issue) => issue.message)).not.toContain(NOT_THEIRS)
+      expect((await told('owner')).flat().map((issue) => issue.message)).not.toContain(NOT_THEIRS)
+      // The minimum quantities: of a list as the list, of no list as the one of the house.
+      const minimum = (listId: string | null) => ({ companyId: companyA, priceListId: listId, productType: 'JACKET', minQuantity: 7, per: 'ORDER', action: 'WARN' })
+      const rule = async (listId: string | null) => (await ok('owner', 'POST', '/sales/minimums', minimum(listId), 201)).minimum as Json
+      const [everybodys, p1s, p4s] = [await rule(null), await rule(lists.P1.id), await rule(own.id)]
+      const seen = (await ok('keeperP4', 'GET', '/sales/minimums')).minimums.map((entry: Json) => entry.id)
+      expect([everybodys, p1s, p4s].map((entry) => seen.includes(entry.id))).toEqual([true, false, true])
+      expect((await refused('keeperP4', 'GET', `/sales/minimums/${p1s.id}`, undefined, 404)).message).toBe((await refused('keeperP4', 'GET', `/sales/minimums/${newId()}`, undefined, 404)).message)
+      await refused('keeperP4', 'PATCH', `/sales/minimums/${p1s.id}`, { version: p1s.version, minQuantity: 8 }, 404)
+      expect((await refused('keeperP4', 'PATCH', `/sales/minimums/${everybodys.id}`, { version: everybodys.version, minQuantity: 8 }, 403)).message).toBe(NOT_THEIRS)
+      expect((await refused('keeperP4', 'POST', '/sales/minimums', { ...minimum(null), per: 'LINE' }, 403)).message).toBe(NOT_THEIRS)
+      const changed = (await ok('keeperP4', 'PATCH', `/sales/minimums/${p4s.id}`, { version: p4s.version, minQuantity: 8 })).minimum
+      expect(changed.minQuantity).toBe(8)
+      // Moved to a list that is not theirs, or onto everybody: refused as well.
+      const same = async (priceListId: string) => (await refused('keeperP4', 'PATCH', `/sales/minimums/${p4s.id}`, { version: changed.version, priceListId }, 400)).issues
+      expect(await same(lists.P1.id)).toEqual(await same(newId()))
+      for (const priceListId of [null, lists.BASE.id]) expect((await refused('keeperP4', 'PATCH', `/sales/minimums/${p4s.id}`, { version: changed.version, priceListId }, 403)).message).toBe(NOT_THEIRS)
+      for (const entry of [everybodys, p1s, p4s]) await admin('DELETE FROM "MoqRule" WHERE id = $1', [entry.id])
+    } finally {
+      await give(P1, lists.P1.id)
+      await give(P4, null)
+      await admin(`UPDATE "PriceList" SET status = 'ARCHIVED', "baseListId" = NULL WHERE id = ANY($1)`, [[own.id, other.id]])
+    }
   })
 
   it('N33: the filter bar — whose list it is inside the reader\'s own customers, the state per row, the tiles without the state', async () => {

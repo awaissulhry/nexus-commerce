@@ -9,7 +9,7 @@ import { StaleVersionError, command, type CommandCaller, type CommandTools, type
 import { NothingChanged as Unchanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
-import { assertMayChangeList, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, mayOnList, priceOf, readListFor, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
+import { assertMayChange, claimVersion, dayText, dayValue, ENTRY_COLUMNS, entriesViewOf, lockList, mayOnList, priceOf, readListFor, VERSION_COLUMNS, versionViewOf, type ListRow } from '../pricelists/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { getVersion } from '../pricelists/versions'
 import { assertDraft, assertListActive, BREAK_COLUMNS, invalid, readVersionFor, rulesViewOf, SURCHARGE_COLUMNS, surchargeViewOf } from './store'
@@ -39,7 +39,7 @@ const actorIdOf =(tools: Pick<CommandTools, 'context'>): string | null => (tools
 
 async function writableList(caller: CommandCaller, listId: string): Promise<ListRow> {
   const list = await readListFor(caller, listId)
-  assertMayChangeList(officeContextOf(caller), PRICE_LISTS_MANAGE, list.companyId)
+  await assertMayChange(caller, list)
   return list
 }
 
