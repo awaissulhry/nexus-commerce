@@ -126,12 +126,13 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
 }
 
 /** Inside a command, before the requests are read: nobody else buys the same things meanwhile. */
-export async function lockRequests(tools: CommandTools, tenantId: string, requests: readonly { readonly kind: RequestKind; readonly id: string }[]): Promise<void> {
+export async function lockRequests(tools: CommandTools, tenantId: string, requests: readonly { readonly kind: RequestKind; readonly id: string }[], byHand: readonly { readonly siteId: string; readonly itemId: string; readonly itemColourId: string | null }[] = []): Promise<void> {
   const { tx } = tools
   // A reorder row is a position, not a row: one lock per site, item and colour, taken in a fixed order, before it is read.
   const ruleIds = requests.filter((request) => request.kind === 'REORDER').map((request) => request.id)
   const rules = ruleIds.length === 0 ? [] : await tx.itemPlanning.findMany({ where: { id: { in: ruleIds } }, select: { siteId: true, itemId: true, itemColourId: true } })
-  for (const lock of [...new Set(rules.map((rule) => `${rule.siteId}|${rule.itemId}|${rule.itemColourId ?? '-'}`))].sort()) {
+  // A thing ordered by hand takes the same lock, so two buyers of one thing come one after the other.
+  for (const lock of [...new Set([...rules, ...byHand].map((rule) => `${rule.siteId}|${rule.itemId}|${rule.itemColourId ?? '-'}`))].sort()) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.reorder-buy', ${tenantId}::uuid, ${lock}::text), 0))`
   }
   // B-W2b-332: a request asked in the office is a row: held for this command before it is read (in a fixed order).

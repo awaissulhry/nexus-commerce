@@ -615,7 +615,13 @@
     "photosTitle": "Foto per il fornitore",
     "recipients": "Destinatari",
     "refused": {
-      "photos": "Una delle foto non può andare al fornitore: non si apre, o insieme sono troppo grandi. Togline una.",
+      "photo": {
+        "NOT_HERE": "La foto {n} non è più nel reclamo, o è ancora in controllo: togli la spunta, o aspetta un momento.",
+        "OTHER_CUSTOMER": "La foto {n} viene dalla scheda di un cliente: non va a un fornitore. Togli la spunta.",
+        "SHOWS_PRICES": "La foto {n} mostra dei prezzi: non va a un fornitore. Togli la spunta.",
+        "NOT_OPEN": "La foto {n} non si apre: togli la spunta, o scattala di nuovo.",
+        "TOO_BIG": "Con la foto {n} le foto sono troppo grandi insieme: togline una."
+      },
       "mail": "Un destinatario non è stato accettato (senza e-mail, o non del fornitore): controlla i destinatari."
     },
     "remedyHint": "Un reclamo inviato chiede una nota di credito o una sostituzione.",
@@ -724,7 +730,7 @@
     "discrepancyPhotos": "Foto delle difformità del ricevimento ({count})",
     "discrepancyPhotosLabel": "Foto delle difformità del ricevimento",
     "fromDiscrepancy": "Difformità {seq}",
-    "photosHint": "Le foto restano in ufficio: la lettera dice quante sono; il fornitore le riceve su richiesta.",
+    "photosHint": "Quando invii il reclamo spunti le foto che il fornitore vede (al massimo cinque); le altre restano in ufficio. La lettera dice quante sono.",
     "noPhotos": "Ancora nessuna foto.",
     "photoAlt": "{label}, foto {n}",
     "openPhoto": "Apri la foto {n} a piena grandezza",
