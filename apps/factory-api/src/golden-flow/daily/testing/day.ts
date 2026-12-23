@@ -193,7 +193,7 @@ const W2A_LISTS: ReadonlyArray<readonly [string, readonly string[]]> = [
   // B-W2b-394: the capture address's match and the team inboxes' routing, inquiries from an inquiry address, a bounce's task.
   ['W2B_394_HANDLERS', ['mailRouteHandler', 'inquiryFromAddressHandler', 'bounceTaskHandler', 'notSentTaskHandler', 'confirmationMailHandler', 'instantMailHandler', 'resumeOnReplyHandler', /* th-backend-g step 2 */ 'requestReceiptHandler']],
   // B-W2b-398: the customer notice (its site switch), tracking problems, the carrier's proof of delivery, used return labels.
-  ['W2B_398_HANDLERS', ['customerNoticeHandler', 'takenBackNoticeHandler', 'trackingProblemsHandler', 'carrierPodHandler', 'returnLabelsUsedHandler', 'paperCameHandler']],
+  ['W2B_398_HANDLERS', ['customerNoticeHandler', 'takenBackNoticeHandler', 'trackingProblemsHandler', 'carrierPodHandler', 'returnLabelsUsedHandler', 'paperCameHandler', 'fullBoxHandler']],
   // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back → its cost of goods sold.
   ['W2B_407_HANDLERS', ['ppvHandlers', 'costOfSalesHandlers']],
   // B-W2b-428: an order, a shipment, a scan, a cost entry or a receipt → that company's facts of the day rebuilt (quiet 5 minutes).
