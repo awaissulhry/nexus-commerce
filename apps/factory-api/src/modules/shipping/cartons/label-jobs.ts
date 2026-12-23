@@ -93,7 +93,7 @@ export function labelWord(labels: readonly LabelMade[], now: NonNullable<LabelMa
 export async function labelsMade(db: CommandTx, shipment: { readonly id: string; readonly number: string }, boxIds: readonly string[]): Promise<ReadonlyMap<string, readonly LabelMade[]>> {
   if (boxIds.length === 0) return new Map()
   const jobs = ownLabelJobs(
-    await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { id: true, recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, sentAt: true } }),
+    await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { id: true, recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, sentAt: true, reprintOfId: true } }),
     shipment.number,
   )
   const acts = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] } }, select: { action: true, at: true, after: true } })
@@ -102,6 +102,11 @@ export async function labelsMade(db: CommandTx, shipment: { readonly id: string;
     return (after?.cartons ?? []).map((carton, index) => ({ pdf: act.action === 'shipping.marksPdf', at: act.at, parcelId: carton.parcelId, says: carton.says ? { mark: carton.says, of: carton.of ?? null } : null, jobId: after?.jobs?.[index] ?? null }))
   })
   const saysOf = new Map(made.flatMap((one) => (one.jobId && one.says ? [[one.jobId, one.says] as const] : [])))
+  // A label printed again with a reason is a copy: it says what the one it names says, however many times.
+  for (const job of [...jobs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    const copied = job.reprintOfId === null ? undefined : saysOf.get(job.reprintOfId)
+    if (copied && !saysOf.has(job.id)) saysOf.set(job.id, copied)
+  }
   // What was printed is long: read only for the boxes with a print from before the marks were kept.
   const unmarked = new Set(jobs.filter((job) => !saysOf.has(job.id)).map((job) => job.recordId))
   const zpl = new Map(unmarked.size === 0 ? [] : (await db.printJob.findMany({ where: { id: { in: jobs.filter((job) => unmarked.has(job.recordId)).map((job) => job.id) } }, select: { id: true, zpl: true } })).map((job) => [job.id, job.zpl] as const))

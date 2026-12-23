@@ -17,6 +17,8 @@ import { isGoodsLine, isIssueList, MAX_TEXT, priceBasisOf, priceText, sizeGrid, 
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { lockOrderLines } from '../../production/work-orders/store'
+import { movedLabelsDue } from '../../shipping/mark-values/store'
+import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import type { SheetCache } from '../quotes/pricing'
 import { storedVat, treatmentOfStored } from '../quotes/store'
 import { mayOn, officeContextOf } from './access' // owr-s2-9: + mayOn (G2's button state)
@@ -993,6 +995,8 @@ export async function amendInCommand(
     },
     select: { id: true },
   })
+  // The customer's own order number stands on the box labels: one that is printed is not true any more.
+  if ((plan.before.header.customerRef ?? null) !== (plan.header.customerRef ?? null)) await movedLabelsDue(tx, shipmentsOfOrderWhere(order.id), 'CUSTOMER_ORDER')
   const revision = nextRevision((await tx.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
   const amendmentId = newId()
   // B-W2b-309: the priced parts and fee and the extra deposit the row names (append-only: named at insert). B-OP-010: no yes.
