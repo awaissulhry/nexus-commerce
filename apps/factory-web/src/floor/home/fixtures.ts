@@ -39,7 +39,7 @@ const open = (state: OpenItem['state'], extra: Partial<OpenItem> = {}): OpenItem
 // Two people call while a window is open. Made-up people.
 const calling = (id: string, hurt: boolean, by: string, name: string): CallForMe => ({
   id, status: 'SENT', type: { code: hurt ? 'SAFETY' : 'TEAM_LEADER', kind: hurt ? 'OTHER' : 'SUPERVISOR', labelIt: hurt ? 'Sicurezza' : 'Capo squadra', labelEn: hurt ? 'Safety' : 'Team leader', labelI18n: {} }, group: hurt ? null : 'PROBLEM', hurt,
-  place: { told: 'STATION', name, maybe: null }, basket: null, note: null, by, device: null, sentAt: '2026-10-29T09:12:00.000Z', escalated: false, mine: false, here: false, comers: [], rung: 0, again: false, before: null, closed: null,
+  place: { told: 'STATION', name, maybe: null }, basket: null, note: null, by, device: null, sentAt: '2026-10-29T09:12:00.000Z', escalated: false, mine: false, here: false, comers: [], rung: 0, again: false, before: null, closed: null, emergency: null,
 })
 const TWO_CALLS: NonNullable<FrameModel['calls']> = { list: [calling('call-2', false, 'Bea Demo', 'SEW-02'), calling('call-1', true, 'Carlo Demo', 'CUT-02')], sent: {}, cards: {}, number: '112', unsent: null }
 
