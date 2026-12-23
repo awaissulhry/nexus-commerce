@@ -2,12 +2,12 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { owedAmong } from '@nexus/factory-domain/production/serials/owed'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { labelJobKind } from '@nexus/factory-domain/shipping/reprint/rules'
-import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck } from '@nexus/factory-domain/shipping/leaving/door'
+import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer, type DoorBox } from '@nexus/factory-domain/shipping/leaving/door'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { shipmentGate } from '../../compliance/gates/at-steps'
 import { labelsOwedOn } from '../../production/serials/owed'
-import { boxesWithoutPaper } from '../cartons/label-jobs'
+import { boxesWithOldLabel, boxesWithoutPaper } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
 import { lawPapersChecks } from '../documents/law'
 import type { ShipmentHeader } from '../store'
@@ -54,31 +54,41 @@ export async function labelsOwedAtDoor(tx: CommandTx, shipmentId: string, pieces
   return { owed: sum(each.map((line) => line.owed)), toLook: sum(each.map((line) => line.toLook)) }
 }
 
+type LabelBox = { readonly id: string; readonly seq: number; readonly cartonNumber: number | null; readonly marksPrintedAt: Date | null }
+const numberOn = (box: LabelBox): number => box.cartonNumber ?? box.seq
+
 /**
- * The boxes whose printed label is not true any more: printed on a printer or as a PDF, and due again since. Out of our own warehouse the label
- * says that warehouse: every box needs a new one (../warehouse-leg/new-labels).
+ * The boxes the door asks about: those whose label is due again (printed on a printer or as a PDF, and not true since), those whose new label was
+ * sent while the old one is on them, and those whose only label never came out. Out of our own warehouse the label says that warehouse: every box
+ * needs a new one (../warehouse-leg/new-labels).
  */
-async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, onward: boolean, now: Date): Promise<{ seq: number; printedBefore: boolean; neverCame: boolean }[]> {
+async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, onward: boolean, now: Date): Promise<DoorBox[]> {
+  const asked = async (due: readonly LabelBox[], sent: readonly LabelBox[], silent: readonly LabelBox[]): Promise<DoorBox[]> => {
+    const old = await boxesWithOldLabel(tx, shipment, sent.map((box) => box.id))
+    return [
+      ...(await printedBefore(tx, shipment, due)),
+      ...sent.filter((box) => old.has(box.id)).map((box) => ({ seq: numberOn(box), printedBefore: true, newSent: true })),
+      ...silent.filter((box) => !old.has(box.id)).map((box) => ({ seq: numberOn(box), printedBefore: true, neverCame: true })),
+    ]
+  }
   if (onward) {
-    const missing = ((await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good)
-    const never = missing.filter((box) => box.notOut)
-    return [...(await printedBefore(tx, shipment, missing.filter((box) => !box.notOut))), ...never.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: true, neverCame: true }))]
+    const boxes = (await newLabelsOf(tx, [shipment])).get(shipment.id) ?? []
+    return asked(boxes.filter((box) => !box.good && !box.notOut), boxes.filter((box) => box.good || box.notOut), boxes.filter((box) => box.notOut))
   }
   const bench = await readBench(tx, shipment.id)
   const due = labelsDue(bench, { status: shipment.status, office: true })
-  // Printed, true, and still not on paper: the printer is off, or it failed.
-  const never = (await boxesWithoutPaper(tx, shipment.number, bench.parcels, now)).filter((box) => !due.some((entry) => entry.id === box.id))
-  return [...(await printedBefore(tx, shipment, due)), ...never.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: true, neverCame: true }))]
+  const sent = bench.parcels.filter((box) => box.marksPrintedAt !== null && !due.some((entry) => entry.id === box.id))
+  return asked(due, sent, await boxesWithoutPaper(tx, shipment.number, sent, now))
 }
 
 /** Which of these boxes had a label once: on a printer, or as a PDF. */
-async function printedBefore(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, due: readonly { readonly id: string; readonly seq: number; readonly cartonNumber: number | null; readonly marksPrintedAt: Date | null }[]): Promise<{ seq: number; printedBefore: boolean; neverCame: boolean }[]> {
+async function printedBefore(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, due: readonly LabelBox[]): Promise<DoorBox[]> {
   if (due.length === 0) return []
   const jobs = await tx.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: due.map((box) => box.id) }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true, scanId: true, labelKind: true } })
   const pdfs = await tx.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: 'shipping.marksPdf' }, select: { after: true } })
   // A courier's label is a print of the box too, and no label of ours.
   const printed = new Set([...jobs.filter((job) => labelJobKind(job, shipment.number) === 'MARKS').map((job) => job.recordId), ...pdfs.flatMap((row) => ((row.after as { cartons?: readonly { parcelId: string }[] } | null)?.cartons ?? []).map((carton) => carton.parcelId))])
-  return due.map((box) => ({ seq: box.cartonNumber ?? box.seq, printedBefore: box.marksPrintedAt !== null || printed.has(box.id), neverCame: false }))
+  return due.map((box) => ({ seq: numberOn(box), printedBefore: box.marksPrintedAt !== null || printed.has(box.id) }))
 }
 
 /**
@@ -94,16 +104,18 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
   await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   const { owed, toLook } = await labelsOwedAtDoor(tx, shipment.id, door.pieces)
   const labels = labelsOwedCheck(owed, toLook)
-  const boxes = door.boxLabels ? boxLabelsCheck(await boxesToPrintAgain(tx, shipment, door.to !== undefined, tools.now)) : []
+  const boxes = door.boxLabels ? await boxesToPrintAgain(tx, shipment, door.to !== undefined, tools.now) : []
+  // A reason about something else passes no old label: that has answers of its own.
+  const override = withBoxAnswer(door.override, boxes)
   const stops = inDoorOrder([
     ...(await lawPapersChecks(tx, shipment.id, { ...door.law, styleIds })),
     ...(labels ? [labels] : []),
-    ...boxes,
+    ...boxLabelsCheck(boxes),
     ...(door.more ?? []),
   ])
   const warnings = await leavingWarningsOf(tx, shipment, { toOurWarehouse: door.toOurWarehouse, ...(door.pieces ? { lineIds: door.pieces.map((piece) => piece.shipmentLineId) } : {}) })
-  const refusal = doorRefusal({ stops, warnings }, door)
+  const refusal = doorRefusal({ stops, warnings }, { override, overrides: door.overrides })
   if (refusal) throw refusal
-  const passed = await passChecks(tools, stops, door.override)
+  const passed = await passChecks(tools, stops, override)
   return { warnings, passed }
 }
