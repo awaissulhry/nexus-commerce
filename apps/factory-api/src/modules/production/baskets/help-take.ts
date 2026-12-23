@@ -12,7 +12,8 @@ import { serverClock } from '../../../core/time'
 import { assertPersonDecides } from '../../people/privacy/decide'
 import { refuse } from '../calls/access'
 import { assertNameable, checkPerson, emitChange } from '../dispatch/assignments'
-import { assignmentsOf, dayColumn, lockDay, workerOf } from '../dispatch/store'
+import { giveDays, givesToday } from '../dispatch/gives'
+import { dayColumn, lockDay, workerOf } from '../dispatch/store'
 import { floorOf, scanWorkOrder, systemView } from '../scans/access'
 // S5 N26: who had which basket (the office's history), written in the take's own command.
 import { trackActs } from '../history/track'
@@ -106,6 +107,8 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
   if (!facts.workerTeam || !basketTeam || facts.workerTeam === basketTeam) refuse(HELP_TAKE_REFUSALS.NOT_OTHER_TEAM)
   if (facts.scanSubject !== 'WORKER') refuse(HELP_TAKE_REFUSALS.NAMES_NO_WORKERS)
   const operationId = facts.operationId!
+  // After midnight in a night shift what was given in its evening still stands (dispatch/gives.ts giveDays).
+  const days = await giveDays(caller, workOrder.siteId, now)
 
   const deviceTime = body.occurredAt ? parseInstant(body.occurredAt) : null
   const place = { id: bundle.id, companyId: workOrder.companyId, siteId: workOrder.siteId }
@@ -115,17 +118,17 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
     async (tools): Promise<HelpTakeAnswer> => {
       const { tx } = tools
       const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
-      await lockDay(tx, context.tenantId, workOrder.siteId, facts.day)
+      for (const one of days) await lockDay(tx, context.tenantId, workOrder.siteId, one)
       // Given to this worker today already (the read's `given` fact): nothing new, the act still records that it ran. S5 N25: a give of
       // another day opens nothing now (dispatch/gives.ts), so it is taken anew today.
-      const given = await tx.dispatchAssignment.findFirst({ where: { workerId: context.actorId, workDate: dayColumn(facts.day), bundleIds: { has: bundle.id } }, select: { id: true } })
+      const given = await tx.dispatchAssignment.findFirst({ where: { workerId: context.actorId, workDate: { in: days.map((one) => dayColumn(one)) }, bundleIds: { has: bundle.id } }, select: { id: true } })
       if (given) {
         auditUnchanged(tools, HELP_TAKE_ACTION, [place], { bundleId: bundle.id, already: true })
         return { bundleId: bundle.id, code: bundle.code, already: true }
       }
       const worker = await workerOf(tx, context.actorId)
       assertNameable(worker, workOrder.siteId)
-      const rows = await assignmentsOf(tx, workOrder.siteId, facts.day)
+      const rows = await givesToday(tx as unknown as Reader, workOrder.siteId, days)
       if (rows.some((row) => row.workOrderOperationId === operationId && row.bundleIds.includes(bundle.id) && row.workerId !== null && row.workerId !== worker.id)) refuse(HELP_TAKE_REFUSALS.TAKEN)
       // The person check of the step, as a give runs it: a hold refuses in its words; owr-s5-ov-c1 (C47): a warning takes the reason sent
       // (none: OVERRIDE_REASON_NEEDED, the phone asks it), as Give to… — before, `null` here refused every warning.
