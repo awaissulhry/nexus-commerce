@@ -157,7 +157,7 @@ describe('what a call for a hurt person leaves behind', () => {
     await ok('helper', 'POST', `/production/calls/${helped}/here`, {})
     await ok('phone', 'POST', `/production/calls/station/${helped}/cancel`, {})
     expect(await hurtCallClosed(system(), { callId: helped })).toBe(true)
-    expect(await waiting('safety_officer', helped)).toMatchObject({ takenBack: true, calledOff: false, closedByNobody: false })
+    expect(await waiting('safety_officer', helped)).toMatchObject({ takenBack: true, calledOff: false, stillOpen: false })
 
     const onTheirWay = await hurt('phone')
     await ok('helper', 'POST', `/production/calls/${onTheirWay}/on-the-way`, {})
