@@ -63,7 +63,7 @@ function pieceOf(pieces: readonly PieceRecord[], pieceId: string): PieceRecord {
 
 function piecesOf(pieces: readonly PieceRecord[], pieceIds: readonly string[]): PieceRecord[] {
   const unknown = pieceIds.filter((id) => !pieces.some((piece) => piece.id === id))
-  if (unknown.length > 0) throw new NotFoundError(`${unknown.length} pattern piece(s) are not of this revision.`)
+  if (unknown.length > 0) throw new NotFoundError(`${unknown.length} pattern piece(s) are not of this version.`)
   if (new Set(pieceIds).size !== pieceIds.length) throw invalid([{ path: 'body/pieceIds', message: 'Each piece once.' }])
   return pieceIds.map((id) => pieces.find((piece) => piece.id === id)!)
 }
@@ -78,7 +78,7 @@ export async function addPiece(caller: CommandCaller, styleId: string, revisionI
   const { result } = await command(caller, { name: 'product.pieces.add', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
     const draft = await lockDraft(tools, styleId, revisionId, version)
     const loaded = await loadInTx(tools, draft, styleId)
-    if (loaded.pieces.length >= MAX_PIECES) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', message: `A revision has at most ${MAX_PIECES} pattern pieces.` }])
+    if (loaded.pieces.length >= MAX_PIECES) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', message: `A version has at most ${MAX_PIECES} pattern pieces.` }])
     const seq = nextPieceSeq(loaded.pieces)
     if (seq > MAX_PIECE_SEQ) throw new ValidationError('The pattern piece list is full.', [{ path: 'body', message: 'Reorder the pieces first: their places ran out.' }])
     const plan = planPiece(null, change, worldOf(loaded), seq)

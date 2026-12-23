@@ -151,6 +151,8 @@ export interface StoredMilestone {
   readonly requestPaid?: MinorUnits | undefined
   /** B-OM-015 (order money tab R1): set by hand (a money plan act named it; read from the audit): an OPEN one stays when remade. */
   readonly byHand?: boolean | undefined
+  /** It asks the money of a waived step: its amount stays, and the terms' own part of its kind is still to be shared. */
+  readonly ofWaive?: boolean | undefined
 }
 
 // ---- a before-shipping step's deposit request (B-W2a-F2) ------------------------------------------------------------
@@ -204,7 +206,7 @@ export function remadeSchedule(existing: readonly StoredMilestone[], input: Omit
   const open = live.filter((step) => !stepStays(step))
   // A waived advance is not paid, only not asked before: its money is still owed, so the steps that are left ask it.
   const covered = kept.reduce((total, step) => total + (step.status === 'WAIVED' ? 0 : step.amount), 0)
-  const settledKinds = new Set(kept.map((step) => step.kind))
+  const settledKinds = new Set(kept.filter((step) => !step.ofWaive).map((step) => step.kind))
   const later = laterInstalments(input.instalments).filter((item) => !settledKinds.has(MILESTONE_OF[item.from]))
   const nextSeq = Math.max(0, ...existing.map((step) => step.seq)) + 10
   const planned = share(Math.max(0, input.gross - covered), input.gross, later, input.promiseDate, nextSeq)

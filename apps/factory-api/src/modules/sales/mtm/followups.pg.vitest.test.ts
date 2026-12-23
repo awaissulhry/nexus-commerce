@@ -226,7 +226,7 @@ describe('a W1 work order takes a made-to-measure unit (XF1:01)', { timeout: SLO
   it('the release check reads the confirmed revision; it holds a unit whose measures wait, and while made-to-measure is off', async () => {
     const cells = async () => (await ok('owner', 'GET', `/production/work-orders/${unitWorkOrder}/release-check`)).checks.find((check: Json) => check.code === 'CELLS')
     const cellId = (await one<{ id: string }>(`SELECT id FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [unitWorkOrder])).id
-    expect(await cells()).toMatchObject({ state: 'OK', message: expect.stringContaining(`for ${RIDER}, JACKET revision 1), the measures confirmed by the factory review.`) })
+    expect(await cells()).toMatchObject({ state: 'OK', message: expect.stringContaining(`for ${RIDER}, JACKET version 1), the measures confirmed by the factory review.`) })
     // Test data past its guards: the confirmed review put back to waiting for this one check.
     await force(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'WAITING' WHERE id = $1`, [rev1])
     expect(await cells()).toMatchObject({ state: 'BLOCKED', problems: [{ path: `cells/${cellId}/measures`, message: expect.stringContaining('wait for the factory review') }] })

@@ -24,7 +24,7 @@ import { readArtwork } from './store'
 
 export const LABEL_ARTWORK_CHECK_KEYS = ['label.artwork', 'label.reconciliation'] as const
 
-const NO_LABEL: CheckResult = { state: 'MISSING', message: 'No garment label template is set, so its artwork is not known.', fix: 'set one on the style revision (Products › Labels).', facts: { code: 'artwork.noLabel' }, evidence: null }
+const NO_LABEL: CheckResult = { state: 'MISSING', message: 'No garment label template is set, so its artwork is not known.', fix: 'set one on the style version (Products › Labels).', facts: { code: 'artwork.noLabel' }, evidence: null }
 
 plugGateCheck(['label.artwork'], { kinds: ['LABEL'], market: false, who: 'COMPLIANCE', fix: 'labels' }, async (context) => {
   const templateId = context.labelTemplateId

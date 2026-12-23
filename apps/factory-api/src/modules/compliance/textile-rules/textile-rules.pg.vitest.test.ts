@@ -246,7 +246,7 @@ describe('the eco jacket: leather words, the 80 % rule and Made in Italy switche
       ['SHELL', [{ fibre: 'polyurethane', annex: true, percent: '100', names: { en: 'polyurethane' } }]],
       ['LINING', [{ fibre: 'polyamide', annex: true, percent: '100', names: { en: 'polyamide', it: 'poliammide' } }]],
     ])
-    expect(resultOf(checks, 'composition').words).toBe('Revision 1 names no label yet: the BOM gives outer fabric 100 % polyurethane; lining 100 % polyamide.')
+    expect(resultOf(checks, 'composition').words).toBe('Version 1 names no label yet: the BOM gives outer fabric 100 % polyurethane; lining 100 % polyamide.')
     expect(checks.origin).toMatchObject({ madeInItaly: 'NOT_ALLOWED', fullMadeInItaly: 'NOT_ALLOWED', styleOrigin: 'IT' })
     expect(checks.origin.steps[1]).toMatchObject({ seq: 20, where: 'WORKSHOP', country: 'RO', makesUp: true, places: [{ code: 'TEST-WS-RO', name: 'Test Workshop S.r.l.', country: 'RO' }] })
     expect(resultOf(checks, 'madeInItaly').findings).toEqual(
@@ -273,7 +273,7 @@ describe("the customer's catalogue before purchase (PRD-341)", () => {
       language: 'it',
       groups: [{ colourways: ['BLK', 'RED'], parts: [{ part: 'fodera', fibres: [{ fibre: 'poliestere', percent: '100' }] }] }],
       animalOrigin: 'Contiene parti non tessili di origine animale',
-      words: 'From the materials of revision 1.',
+      words: 'From the materials of version 1.',
     })
 
     // Revision 2 names the active label: the label's words, in English.
@@ -289,7 +289,7 @@ describe("the customer's catalogue before purchase (PRD-341)", () => {
       language: 'en',
       groups: [{ colourways: [], parts: [{ part: 'lining', fibres: [{ fibre: 'polyester', percent: '100' }] }] }],
       animalOrigin: 'Contains non-textile parts of animal origin',
-      words: "As on the garment's label (revision 2).",
+      words: "As on the garment's label (version 2).",
     })
   })
 

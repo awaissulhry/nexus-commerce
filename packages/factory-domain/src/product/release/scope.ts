@@ -154,14 +154,14 @@ export function widenProblems(released: ReleaseScope, next: ReleaseScope, style:
   const narrows = (old: readonly string[], wanted: readonly string[]) => (old.length === 0 ? wanted.length > 0 : wanted.length > 0 && old.some((value) => !wanted.includes(value)))
   if (narrows(released.colourwayIds, next.colourwayIds)) {
     const dropped = released.colourwayIds.length === 0 ? 'every colourway' : released.colourwayIds.filter((id) => !next.colourwayIds.includes(id)).map((id) => codeOf(style, id)).join(', ')
-    problems.push(problem('SCOPE_NARROWS', 'colourwayIds', `Revision ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`))
+    problems.push(problem('SCOPE_NARROWS', 'colourwayIds', `Version ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`))
   }
   if (narrows(released.sizes, next.sizes)) {
     const dropped = released.sizes.length === 0 ? 'every size' : sizeWords(released.sizes.filter((size) => !next.sizes.includes(size)), style.sizes)
-    problems.push(problem('SCOPE_NARROWS', 'sizes', `Revision ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`))
+    problems.push(problem('SCOPE_NARROWS', 'sizes', `Version ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`))
   }
   if (problems.length === 0 && sameScope(released, next)) {
-    problems.push(problem('SCOPE_NOT_WIDER', 'scope', `Revision ${revision} is released for ${now} already: add a colourway or a size, or release it for all of them.`))
+    problems.push(problem('SCOPE_NOT_WIDER', 'scope', `Version ${revision} is released for ${now} already: add a colourway or a size, or release it for all of them.`))
   }
   return problems
 }

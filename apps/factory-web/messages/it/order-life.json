@@ -14,7 +14,7 @@
     "PARTLY_SHIPPED": "{shipped} di {total} spediti",
     "CANCELLED": "Annullato",
     "REFUSED": "Rifiutato",
-    "QUOTE": "Un preventivo",
+    "QUOTE": "Un'offerta",
     "WAITS_FOR_APPROVAL": "In attesa di approvazione",
     "WAITS_FOR_PRINT": "Confermato: attende la stampa",
     "PRINTED": "Stampato",

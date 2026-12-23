@@ -11,7 +11,7 @@ export default defineKpi({
   period: 'MONTH',
   drill: { kind: 'LIST', api: '/insights/kpis/drills/margin', query: {} },
   words: {
-    nameIt: "Margine preventivato sullo spedito",
+    nameIt: "Margine a offerta sullo spedito",
     nameEn: "Quoted margin on shipments",
     definitionIt:
       "Il margine all'ordine (imponibile meno costo all'ordine) dei capi partiti nel periodo, sul loro imponibile. Contano i capi con il costo del venduto registrato alla spedizione e un costo all'ordine, gli stessi del margine effettivo: i due si confrontano. Per ordine, cliente e modello nel dettaglio.",

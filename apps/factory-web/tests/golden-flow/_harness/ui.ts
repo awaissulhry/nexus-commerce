@@ -288,6 +288,8 @@ export async function openRecordChat(page: Page): Promise<Locator> {
   const frame = page.locator('.fw-rcf.is-panel').first()
   await expect(frame).toBeVisible({ timeout: 60_000 })
   const card = recordChatCard(page)
+  // An address that names a conversation opens the chat by itself, a moment after the page stands: a press in that moment would close it again.
+  if (new URL(page.url()).searchParams.has('thread')) await card.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
   if ((await card.count()) > 0) return card
   const band = page.locator('.fw-rcf-hdr, .fw-rcf-dband').getByRole('button', { name: new RegExp(`^${escapeText(FRAME('thread.button'))}`) }).first()
   if ((await band.count()) > 0) await band.click()

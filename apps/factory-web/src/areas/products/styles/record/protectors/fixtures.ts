@@ -53,7 +53,7 @@ export function demoProtectors(options: { revision?: Revision; empty?: boolean; 
   const rev = options.revision ?? REVISIONS[0]!
   const draft = rev.status === 'DRAFT'
   const placements = options.empty ? [] : options.agree ? PLACEMENTS.map((entry) => (entry.pocket === 'SHOULDER' ? { ...entry, sizes: [] } : entry)) : PLACEMENTS
-  const refusal = !draft ? `Revision ${rev.revision} is ${rev.status.toLowerCase()}: its protector placement is frozen.` : options.rule ? 'Style DEMO-JKT-01 is discontinued: nothing of it changes in this state.' : null
+  const refusal = !draft ? `Version ${rev.revision} is ${rev.status.toLowerCase()}: its protector placement is frozen.` : options.rule ? 'Style DEMO-JKT-01 is discontinued: nothing of it changes in this state.' : null
   return {
     revision: { id: rev.id, styleId: STYLE_ID, revision: rev.revision, status: rev.status, changeNote: rev.changeNote, plannedHideYieldPct: '82', labelTemplateId: rev.labelTemplateId, releasedAt: rev.releasedAt, releasedById: rev.releasedById, version: rev.version, createdAt: rev.createdAt, updatedAt: rev.updatedAt },
     style: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo', companyId: null, status: 'ACTIVE', sizes: SIZES },

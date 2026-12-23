@@ -92,7 +92,7 @@
       "note": "Consegna {n}: la nota è troppo lunga.",
       "sum": "Le consegne fanno {total}; la riga è {quantity}.",
       "ended": "La riga è annullata o chiusa con saldo: le sue consegne non cambiano più.",
-      "sent": "L’ordine è stato inviato: i giorni chiesti cambiano solo con una nuova revisione (Modifica)."
+      "sent": "L’ordine è stato inviato: i giorni chiesti cambiano solo con una nuova versione (Modifica)."
     },
     "refused": {
       "day": "Il giorno di una consegna è stato rifiutato: è passato o coincide con un’altra.",
@@ -243,7 +243,7 @@
       "count": "Rotoli: un numero intero da 1 a 9999.",
       "length": "Lunghezza: metri sopra 0 (due decimali).",
       "width": "Altezza: centimetri sopra 0 (due decimali).",
-      "sent": "L’ordine è stato inviato: le righe cambiano solo con una nuova revisione."
+      "sent": "L’ordine è stato inviato: le righe cambiano solo con una nuova versione."
     },
     "refused": {
       "rolls": "I rotoli sono stati rifiutati: controlla numero, lunghezza e altezza.",

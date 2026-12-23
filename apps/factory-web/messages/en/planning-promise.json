@@ -358,7 +358,7 @@
   },
   "warning": {
     "NO_RELEASED_BOM": "The style has no released bill of materials: material is not counted.",
-    "REVISION_NOT_RELEASED": "The revision is not released yet.",
+    "REVISION_NOT_RELEASED": "The version is not released yet.",
     "NO_ROUTING": "No routing: the make lead time of the items stands in.",
     "NO_LEAD_TIME": "A material has no lead time on record: counted from today.",
     "NO_MAKE_LEAD_TIME": "An item has no make lead time on record.",

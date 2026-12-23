@@ -66,6 +66,23 @@ describe("a before-shipping step's deposit request (B-W2a-F2)", () => {
   })
 })
 
+describe('a step that asks the money of a waived one', () => {
+  const PARTS = [{ sharePct: '30', from: 'ORDER' }, { sharePct: '40', from: 'BEFORE_SHIPPING' }, { sharePct: '30', from: 'INVOICE' }].map((part) => ({ ...DEP30[0]!, ...part })) as typeof DEP30
+  const waived: StoredMilestone = { id: 'dep', seq: 10, kind: 'DEPOSIT', status: 'WAIVED', amount: 30_000, dueDate: '2026-11-01', depositRequestId: 'd1' }
+  const ship: StoredMilestone = { id: 'ship', seq: 20, kind: 'BEFORE_SHIPPING', status: 'OPEN', amount: 40_000, dueDate: '2026-12-15', depositRequestId: 'd2', requestPaid: 0 }
+  const bill: StoredMilestone = { id: 'bill', seq: 30, kind: 'ON_INVOICE', status: 'OPEN', amount: 30_000, dueDate: null, depositRequestId: null }
+  const instead: StoredMilestone = { id: 'instead', seq: 40, kind: 'ON_INVOICE', status: 'OPEN', amount: 30_000, dueDate: null, depositRequestId: null, byHand: true, ofWaive: true }
+
+  it('stays as it is, and the invoice keeps its own part when the order grows: it is not moved before shipping', () => {
+    const grown = remadeSchedule([waived, ship, bill, instead], { gross: 110_000, instalments: PARTS, promiseDate: '2026-12-20' })
+    expect(grown.cancel).toEqual(['ship', 'bill'])
+    expect(grown.insert.map((step) => [step.kind, step.amount])).toEqual([['BEFORE_SHIPPING', 45_714], ['ON_INVOICE', 34_286]])
+    expect(grown.insert.reduce((sum, step) => sum + step.amount, 0) + instead.amount).toBe(110_000)
+    // One a person set by hand for another reason is the invoice's part, as agreed.
+    expect(remadeSchedule([waived, ship, { ...instead, ofWaive: false }], { gross: 110_000, instalments: PARTS, promiseDate: '2026-12-20' }).insert.map((step) => [step.kind, step.amount])).toEqual([['BEFORE_SHIPPING', 80_000]])
+  })
+})
+
 // ── B-OM-015 (order money tab R1): a step set by hand stays when the schedule is made again ──
 describe('B-OM-015: the remake keeps a step set by hand', () => {
   it('an open balance moved by hand stays as agreed after an amendment; the rest of the new gross falls due on the invoice', () => {

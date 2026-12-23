@@ -87,7 +87,7 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     const id = await copyRevisionInCommand(tools, styleId, sourceId, body, changeOrder)
     return bomViewInTx(tools.tx, styleId, id)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.')
     throw error
   })
   return result
@@ -99,7 +99,7 @@ export async function copyRevisionInCommand(tools: CommandTools, styleId: string
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const source = await findRevision(tx, styleId, sourceId)
-    if (source.status === 'DRAFT') throw new InvalidStateError(`Revision ${source.revision} is a draft: change it in place; only a frozen revision is copied.`)
+    if (source.status === 'DRAFT') throw new InvalidStateError(`Version ${source.revision} is a draft: change it in place; only a frozen version is copied.`)
     const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
     const refusal = newRevisionRefusal(locked.status, revisions)
     if (refusal) throw new ConflictError(refusal)

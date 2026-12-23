@@ -87,7 +87,7 @@ export async function changeSupply(caller: CommandCaller, styleId: string, revis
       const draft = await lockDraft(tools, styleId, revisionId, body.version)
       const lines = await readDepthLines(tools.tx, revisionId)
       const unknown = body.lineIds.filter((id) => !lines.some((line) => line.id === id))
-      if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this revision.`)
+      if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this version.`)
       const planned = body.lineIds.map((id, index) => {
         const line = lines.find((entry) => entry.id === id)!
         return { line, next: nextOf(line, body), at: `body/lineIds/${index}` }

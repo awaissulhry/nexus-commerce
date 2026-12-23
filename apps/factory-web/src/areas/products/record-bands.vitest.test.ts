@@ -397,7 +397,7 @@ describe('owr-b-22a — what left each band is in the page’s body (B3), said o
     const round = ready(model).round as { kind: string; roundNo: number; party: { code: string; name: string } | null }
     const kind = word('products-samples', `kind.${round.kind}`)
     const roundWords = fill('products-samples', 'round.label', { kind, n: round.roundNo })
-    for (const gone of [kind, roundWords, 'Made from revision', word('products-samples', 'row.internal')]) expect(chipText(html), gone).not.toContain(gone)
+    for (const gone of [kind, roundWords, 'Made from version', word('products-samples', 'row.internal')]) expect(chipText(html), gone).not.toContain(gone)
     if (round.party) expect(chipText(html)).not.toContain(round.party.name)
     expect(inBody(html, roundWords)).toBe(true) // the Request tab's Kind fact
     if (round.party) expect(inBody(html, `${round.party.code} · ${round.party.name}`)).toBe(true) // its For fact

@@ -49,7 +49,7 @@ export const designScreen = defineDesignScreen<TemplateRecordModel>({
   title: 'Measurement template › Where used: styles and open orders',
   view: TemplateRecordView,
   cases: [
-    { id: 'lists', label: 'Where used: the counts, the three styles measured with it, the two open orders it serves (units, revisions, riders)', model: base },
+    { id: 'lists', label: 'Where used: the counts, the three styles measured with it, the two open orders it serves (units, versions, riders)', model: base },
     { id: 'no-orders-right', label: 'A role that reads no orders: the styles, the orders held with why', model: { ...base, can: canOf('developer'), whereUsed: { value: { ...VALUE, orders: null }, problem: null } } },
     { id: 'no-riders', label: 'A reader of orders without measurements: the units without the rider', model: { ...base, can: canOf('sales'), whereUsed: { value: { ...VALUE, orders: VALUE.orders!.map((order) => ({ ...order, units: order.units.map((unit) => ({ ...unit, rider: null })) })) }, problem: null } } },
     { id: 'none', label: 'No style and no open order yet', model: { ...base, template: { status: 'ready', value: { ...SUIT, styles: { measured: 0, madeToMeasure: 0 }, profiles: 0 } }, whereUsed: { value: { ...VALUE, styles: [], orders: [] }, problem: null } } },

@@ -53,10 +53,12 @@ export type LineBeside = (typeof LINE_BESIDE)[number]
 export const lineBeside = (paid: number, asks: { readonly transfer: number; readonly whole: number }): LineBeside => (bankFits(paid, asks) ? 'FITS' : paid > asks.whole ? 'MORE' : 'LESS')
 
 /**
- * What an accepted line of the bank does to the supplier's invoice it names: PAID (with it); PAID_BEFORE (it was paid already); WAITS_YES
- * (nobody said yes to it yet); AMOUNT (the bank moved another amount); NO_RIGHT (this person matches lines and does not pay suppliers).
+ * What an accepted line of the bank does to the supplier's invoice it names: PAID (with it); PAID_BEFORE (it was said paid already, about that
+ * day); PAID_TWICE (it was said paid on quite another day, or another line of the bank paid it: did the supplier get it twice?); WAITS_YES (nobody
+ * said yes to it yet); IN_LIST (it stands in the payment list of a week that has its yes: said paid there); AMOUNT (the bank moved another
+ * amount); NO_RIGHT (this person matches lines and does not pay suppliers).
  */
-export const LINE_PAYS = ['PAID', 'PAID_BEFORE', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT'] as const
+export const LINE_PAYS = ['PAID', 'PAID_BEFORE', 'PAID_TWICE', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT'] as const
 export type LinePays = (typeof LINE_PAYS)[number]
 
 /**
@@ -68,3 +70,11 @@ export const bankFits = (paid: number, invoice: { readonly transfer: number; rea
 /** The order of a part: the day it is to pay first, one without a day last, then its number. */
 export const byDueDay = (a: { readonly dueDate: string | null; readonly number: string }, b: { readonly dueDate: string | null; readonly number: string }): number =>
   a.dueDate === b.dueDate ? a.number.localeCompare(b.number, 'en') : a.dueDate === null ? 1 : b.dueDate === null ? -1 : a.dueDate < b.dueDate ? -1 : 1
+
+/** Said paid by hand and seen by the bank within so many days: the same payment. */
+const SAME_PAYMENT_DAYS = 7
+export const samePayment = (saidOn: string, bankOn: string): boolean => Math.abs(Date.parse(`${saidOn}T00:00:00Z`) - Date.parse(`${bankOn}T00:00:00Z`)) <= SAME_PAYMENT_DAYS * 86_400_000
+
+/** Why a supplier's line is left out of "accept all": the customers' money of the same press goes in all the same. */
+export const LINE_LEFT = ['CLOSED_MONTH', 'AMOUNT'] as const
+export type LineLeft = (typeof LINE_LEFT)[number]

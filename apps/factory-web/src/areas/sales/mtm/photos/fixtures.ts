@@ -90,7 +90,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
   title: 'Rider profile › Photos taken in the office and at fittings (made-to-measure)',
   view: PhotosDesign,
   cases: [
-    { id: 'office', label: 'Photos: by link (revision 2), in the office (revisions 3 and 2) and at a fitting, each with its delete date', model: shown(), note: 'Revision 3: front (deleted 90 days after shipping), side (a day), back not arrived yet. Revision 2: a detail deleted within the hour.' },
+    { id: 'office', label: 'Photos: by link (version 2), in the office (versions 3 and 2) and at a fitting, each with its delete date', model: shown(), note: 'Version 3: front (deleted 90 days after shipping), side (a day), back not arrived yet. Version 2: a detail deleted within the hour.' },
     { id: 'upload', label: 'Add a photo: held until a photo is picked', model: shown({ dialog: { kind: 'upload', target: { kind: 'profile', id: REV3.id }, view: 'FRONT', file: null, deleteOn: '', busy: false, notice: null } }) },
     { id: 'upload-picked', label: 'Add a photo: the side, a photo picked, deleted on a day given', model: shown({ dialog: { kind: 'upload', target: { kind: 'profile', id: REV3.id }, view: 'SIDE', file: demoFile(), deleteOn: '2027-02-15', busy: false, notice: null } }) },
     { id: 'upload-refused', label: 'Add a photo: refused in words (twelve photos already)', model: shown({ dialog: { kind: 'upload', target: { kind: 'profile', id: REV3.id }, view: 'BACK', file: demoFile(), deleteOn: '', busy: false, notice: { key: 'photo.upload.full', tone: 'danger' } } }) },
@@ -99,7 +99,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'open', label: 'A photo opened (its stripped copy, the opening recorded)', model: shown({ dialog: { kind: 'open', photo: PHOTOS.revisions[0]!.photos[0]!, src: PHOTO_SRC, problem: null } }) },
     { id: 'added', label: 'A photo added (the receipt)', model: shown({ notice: { key: 'photo.upload.done', tone: 'success' } }) },
     { id: 'off', label: 'Made-to-measure off for JACKET (as built): Add held, said with where it starts', model: shown({ photos: OFF }, { loaded: { status: 'ready', record: RECORD_OFF } }) },
-    { id: 'production', label: 'Production manager: adds no photo to a revision (held why), dates fitting photos', model: shown({ photos: { ...PHOTOS, may: { upload: false, uploadFitting: true, date: false, dateFitting: true } } }, {}, 'production') },
+    { id: 'production', label: 'Production manager: adds no photo to a version (held why), dates fitting photos', model: shown({ photos: { ...PHOTOS, may: { upload: false, uploadFitting: true, date: false, dateFitting: true } } }, {}, 'production') },
     { id: 'empty', label: 'No photo taken in the office yet', model: shown({ photos: EMPTY }) },
     { id: 'reading', label: 'Reading the photos', model: shown({ photos: null }) },
     { id: 'failed', label: 'The read failed (Try again)', model: shown({ photos: null, problem: 'problem.unavailable' }) },

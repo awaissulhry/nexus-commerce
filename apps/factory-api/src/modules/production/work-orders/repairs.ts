@@ -125,8 +125,8 @@ async function repairRevision(db: Reader, styleId: string, asked: string | undef
   const chosen = asked ?? line.styleRevisionId ?? null
   if (!chosen) return readReleasedRevision(db, styleId)
   const revision = await db.styleRevision.findUnique({ where: { id: chosen }, select: REVISION_COLUMNS })
-  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a revision of the style.', [{ path: 'body/styleRevisionId', message: "Expected a revision of the garment's style." }])
-  if (revision.status === 'OBSOLETE') throw new ValidationError(`Revision ${revision.revision} is OBSOLETE.`, [{ path: 'body/styleRevisionId', message: 'Expected the RELEASED revision (or a DRAFT one, released before the work order).' }])
+  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a version of the style.', [{ path: 'body/styleRevisionId', message: "Expected a version of the garment's style." }])
+  if (revision.status === 'OBSOLETE') throw new ValidationError(`Version ${revision.revision} is OBSOLETE.`, [{ path: 'body/styleRevisionId', message: 'Expected the RELEASED version (or a DRAFT one, released before the work order).' }])
   return revision
 }
 
@@ -203,7 +203,7 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
     if (site.kind !== 'PLANT' || site.status !== 'ACTIVE') throw new InvalidStateError(`Repair ${current.number}'s site ${site.code} is not an active plant: a work order is made at a plant.`)
     const style = await tx.style.findUniqueOrThrow({ where: { id: line.styleId }, select: STYLE_COLUMNS })
     const revision = await repairRevision(tx, style.id, body.styleRevisionId, line)
-    if (!revision) throw new InvalidStateError(`Style ${style.code} has no released revision: release one (Product › Styles) before its repair work order.`)
+    if (!revision) throw new InvalidStateError(`Style ${style.code} has no released version: release one (Product › Styles) before its repair work order.`)
     const operations = await plannedSteps(tx, revision, site.id, body.routingSeqs)
     if (!(await hasSeries(tx, site.companyId, 'WORK_ORDER'))) {
       throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
@@ -279,12 +279,12 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
 
 export async function setRepairSteps(caller: CommandCaller, workOrderId: string, body: { readonly version?: number | undefined; readonly routingSeqs: readonly number[] }, idempotencyKey?: string): Promise<{ workOrder: WorkOrderView }> {
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
-  if (workOrder.kind !== 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} is a ${workOrder.kind === 'SIZE_GRID' ? 'size run' : workOrder.kind === 'SAMPLE' ? 'sample work order' : 'made-to-measure unit'}: it takes its revision's whole routing at the release; only a repair chooses its steps.`)
+  if (workOrder.kind !== 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} is a ${workOrder.kind === 'SIZE_GRID' ? 'size run' : workOrder.kind === 'SAMPLE' ? 'sample work order' : 'made-to-measure unit'}: it takes its version's whole routing at the release; only a repair chooses its steps.`)
   return onWorkOrder(caller, workOrder, { name: 'workorders.setRepairSteps', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, async (tools) => {
     const { tx } = tools
     const current = await lockedStatus(tx, workOrder.id, ['DRAFT'], 'its steps change')
     const revision = current.styleRevisionId ? await tx.styleRevision.findUnique({ where: { id: current.styleRevisionId }, select: REVISION_COLUMNS }) : null
-    if (!revision) throw new InvalidStateError(`Work order ${current.number} names no revision.`)
+    if (!revision) throw new InvalidStateError(`Work order ${current.number} names no version.`)
     const operations = await plannedSteps(tx, revision, current.siteId, body.routingSeqs)
     const before = await tx.workOrderOperation.findMany({ where: { workOrderId: current.id }, select: { routingSeq: true }, orderBy: { seq: 'asc' } })
     // B-W2a-F3: a step that stays keeps its operation's row (the planning board's bars that book it stay); a step left
@@ -324,7 +324,7 @@ export async function repairOptions(caller: CommandCaller, repairOrderId: string
     const garmentProblems = hidden ? [HIDDEN_LINE_WORDS.en] : line ? repairLineProblems(repairFacts(repair), line, size, 'repair').map((problem) => problem.message) : garment ? ['The sales order line the garment was sold on is not found.'] : [NO_GARMENT_WORDS]
     const styleId = hidden ? null : (line?.styleId ?? repair.styleId)
     const revision = styleId && line ? await repairRevision(client, styleId, undefined, line) : styleId ? await readReleasedRevision(client, styleId) : null
-    if (!revision && !hidden) blockers.push(styleId ? 'The style has no released revision: release one (Product › Styles) first.' : 'The repair names no style and no sold line: name the sales order line the garment was sold on.')
+    if (!revision && !hidden) blockers.push(styleId ? 'The style has no released version: release one (Product › Styles) first.' : 'The repair names no style and no sold line: name the sales order line the garment was sold on.')
     const site = await client.site.findUniqueOrThrow({ where: { id: repair.siteId }, select: SITE_COLUMNS })
     if (site.kind !== 'PLANT' || site.status !== 'ACTIVE') blockers.push(`Site ${site.code} is not an active plant: a work order is made at a plant.`)
     if (!(await hasSeries(client, repair.companyId, 'WORK_ORDER'))) blockers.push('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')

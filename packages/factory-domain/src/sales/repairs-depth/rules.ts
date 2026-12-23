@@ -226,7 +226,7 @@ export function draftHeld(facts: { readonly repairNumber: string; readonly stage
 /** Lines and terms change only while the estimate is a draft (from sending on, it is what the customer saw). */
 export function editHeld(facts: Pick<EstimateFacts, 'repairNumber' | 'revision' | 'status' | 'stage'>): string | null {
   if (isFinalRepair(facts.stage)) return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate changes no more.`
-  if (facts.status !== 'DRAFT') return `${label(facts)} is ${statusWord(facts.status)}: it changes no more (make a new revision to change it).`
+  if (facts.status !== 'DRAFT') return `${label(facts)} is ${statusWord(facts.status)}: it changes no more (make a new version to change it).`
   return null
 }
 
@@ -245,7 +245,7 @@ export function answerHeld(facts: EstimateFacts): string | null {
   if (isFinalRepair(facts.stage)) return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate is no longer answered.`
   if (facts.status !== 'SENT') return facts.status === 'DRAFT' ? `${label(facts)} is not sent yet.` : `${label(facts)} is ${statusWord(facts.status)} already.`
   if (facts.stage !== 'ESTIMATED') return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate's answer is no longer asked.`
-  if (facts.validUntil !== null && facts.validUntil < facts.today) return `${label(facts)} was valid until ${facts.validUntil}: send a new revision.`
+  if (facts.validUntil !== null && facts.validUntil < facts.today) return `${label(facts)} was valid until ${facts.validUntil}: send a new version.`
   return null
 }
 
@@ -282,7 +282,7 @@ export type EstimateAction = (typeof ESTIMATE_ACTIONS)[number]
 /** Each action on an estimate: allowed, or held with the same words its route answers. */
 export function estimateActions(facts: EstimateFacts & { readonly newest: boolean }): { action: EstimateAction; allowed: boolean; held: string | null }[] {
   const state = (action: EstimateAction, held: string | null) => ({ action, allowed: held === null, held })
-  const revise = !facts.newest ? `${label(facts)} is an older revision.` : draftHeld({ repairNumber: facts.repairNumber, stage: facts.stage, live: LIVE_ESTIMATE.includes(facts.status) ? { revision: facts.revision, status: facts.status } : null, replaces: true })
+  const revise = !facts.newest ? `${label(facts)} is an older version.` : draftHeld({ repairNumber: facts.repairNumber, stage: facts.stage, live: LIVE_ESTIMATE.includes(facts.status) ? { revision: facts.revision, status: facts.status } : null, replaces: true })
   return [state('edit', editHeld(facts)), state('send', sendHeld(facts)), state('answer', answerHeld(facts)), state('withdraw', withdrawHeld(facts)), state('revise', revise)]
 }
 

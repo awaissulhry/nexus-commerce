@@ -254,7 +254,7 @@ export function routingIssues(steps: readonly StepData[], operations: ReadonlyMa
 
 /** Why the routing of this revision cannot be changed now (a 409), or null. */
 export function editRefusal(revision: { readonly revision: number; readonly status: RevisionStatus }, styleStatus: StyleStatus): string | null {
-  if (revision.status !== 'DRAFT') return `Revision ${revision.revision} is ${revision.status.toLowerCase()}: its routing is frozen. Copy it into a new draft to change it.`
+  if (revision.status !== 'DRAFT') return `Version ${revision.revision} is ${revision.status.toLowerCase()}: its routing is frozen. Copy it into a new draft to change it.`
   if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before changing its routing.'
   return null
 }
@@ -262,7 +262,7 @@ export function editRefusal(revision: { readonly revision: number; readonly stat
 /** Why steps cannot be copied from this revision, or null: only a released routing is copied into another style's draft. */
 export function copySourceRefusal(source: { readonly revision: number; readonly status: RevisionStatus }, sameRevision: boolean): string | null {
   if (sameRevision) return 'A routing is not copied into itself.'
-  if (source.status !== 'RELEASED') return `Revision ${source.revision} is ${source.status.toLowerCase()}: steps are copied only from a released routing.`
+  if (source.status !== 'RELEASED') return `Version ${source.revision} is ${source.status.toLowerCase()}: steps are copied only from a released routing.`
   return null
 }
 

@@ -58,7 +58,7 @@ function draftView(extra: Partial<PatternFilesView> = {}): PatternFilesView {
 }
 
 function releasedView(): PatternFilesView {
-  const frozen = 'Revision 2 is released: its pattern files are its specification and do not change.'
+  const frozen = 'Version 2 is released: its pattern files are its specification and do not change.'
   return {
     ...draftView(),
     revision: RELEASED,
@@ -76,11 +76,11 @@ const files = (patternFiles: PatternsModel, role: 'owner' | 'production' | 'sale
 
 export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   screen: 'SCR-304-patterns',
-  title: 'Style studio: Files & patterns › Pattern files per revision and size range',
+  title: 'Style studio: Files & patterns › Pattern files per version and size range',
   view: StyleDesign,
   cases: [
-    { id: 'owner', label: 'Pattern files of draft revision 3', model: files(ready()), note: 'The DXF pattern is in its second version (the files platform’s series); the marker is for 46–50; the CAD drawing is a PDF.' },
-    { id: 'released', label: 'Released revision 2: the pattern frozen, a marker added', model: files(ready(releasedView()), 'owner', { revisionId: REV.r2 }), note: 'Remove N and ⋯ say why a frozen row does not change; a new marker can still be added.' },
+    { id: 'owner', label: 'Pattern files of draft version 3', model: files(ready()), note: 'The DXF pattern is in its second version (the files platform’s series); the marker is for 46–50; the CAD drawing is a PDF.' },
+    { id: 'released', label: 'Released version 2: the pattern frozen, a marker added', model: files(ready(releasedView()), 'owner', { revisionId: REV.r2 }), note: 'Remove N and ⋯ say why a frozen row does not change; a new marker can still be added.' },
     { id: 'add', label: 'Add a pattern file (DXF sent in parts)', model: files(ready(draftView(), { dialog: { kind: 'add' } })) },
     { id: 'add-sending', label: 'Add: sending the file', model: files(ready(draftView(), { dialog: { kind: 'add' }, sending: { state: 'sending', problem: null } })) },
     { id: 'add-type', label: 'Add: a native file refused in words', model: files(ready(draftView(), { notice: { key: 'patterns.add.wrongType', tone: 'danger' } })) },
@@ -95,6 +95,6 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'empty', label: 'No pattern files yet', model: files(ready(draftView({ files: [] }))) },
     { id: 'loading', label: 'Loading', model: files({ ...NO_PATTERNS, part: { status: 'loading' } }) },
     { id: 'error', label: 'The pattern files could not be read', model: files({ ...NO_PATTERNS, part: { status: 'error', problem: 'patterns.problem.read' } }) },
-    { id: 'no-revision', label: 'No revision yet', model: files({ ...NO_PATTERNS, part: { status: 'idle' } }, 'owner', { revisionId: null }), note: `The tab of a style without revisions (${REVISIONS.length} demo revisions otherwise).` },
+    { id: 'no-revision', label: 'No version yet', model: files({ ...NO_PATTERNS, part: { status: 'idle' } }, 'owner', { revisionId: null }), note: `The tab of a style without versions (${REVISIONS.length} demo versions otherwise).` },
   ],
 })

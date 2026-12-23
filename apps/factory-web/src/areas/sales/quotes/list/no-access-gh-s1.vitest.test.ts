@@ -25,6 +25,6 @@ describe('gh-s1-quotes-held: the Quotes page of a role that may not see quotes',
 
   it('its words, en and it', () => {
     expect(read('../../../../../messages/en/sales.json')).toContain('"noAccess": "You don\'t have access to quotes",')
-    expect(read('../../../../../messages/it/sales.json')).toContain('"noAccess": "Non hai accesso ai preventivi",')
+    expect(read('../../../../../messages/it/sales.json')).toContain('"noAccess": "Non hai accesso alle offerte",')
   })
 })

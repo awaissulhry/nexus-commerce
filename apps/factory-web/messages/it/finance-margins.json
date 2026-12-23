@@ -25,23 +25,23 @@
     "unknown_one": "Il costo di {count} ordine non si può ancora dire",
     "unknown_other": "Il costo di {count} ordini non si può ancora dire",
     "floor": "Ordini sotto il margine minimo",
-    "lost": "Margine perso dal preventivo",
-    "lostHint": "Margine a preventivo meno il margine attuale (i guadagni compensano le perdite)",
+    "lost": "Margine perso dall'offerta",
+    "lostHint": "Margine a offerta meno il margine attuale (i guadagni compensano le perdite)",
     "orders": "Ordini",
     "ordersHint": "Con questi filtri (non annullati)",
     "provisional": "I costi sono provvisori finché il commercialista non sceglie il metodo di costo.",
     "currencies": "Gli ordini in vista sono in più valute: scegli una società per vedere i totali."
   },
   "list": {
-    "title": "Margine per ordine, dal preventivo all'effettivo",
-    "hint": "Il margine di ogni ordine come a preventivo, come stimato ora e come si chiude.",
+    "title": "Margine per ordine, dall'offerta all'effettivo",
+    "hint": "Il margine di ogni ordine come a offerta, come stimato ora e come si chiude.",
     "fileTitle": "Margini",
     "search": "Cerca un ordine o un riferimento cliente",
     "count_one": "{count} ordine",
     "count_other": "{count} ordini",
     "more": "Mostra altri",
     "slow": "Ancora in caricamento…",
-    "failed": "Impossibile caricare il margine per ordine, dal preventivo all'effettivo",
+    "failed": "Impossibile caricare il margine per ordine, dall'offerta all'effettivo",
     "clearFilters": "Togli la ricerca",
     "noMatch": {
       "title": "Nessuna riga corrisponde a questi filtri",
@@ -49,7 +49,7 @@
     },
     "empty": {
       "title": "Ancora nessun ordine",
-      "body": "Un ordine compare qui quando è confermato, con il suo margine a preventivo."
+      "body": "Un ordine compare qui quando è confermato, con il suo margine a offerta."
     }
   },
   "bulk": {
@@ -60,16 +60,16 @@
     "order": "Ordine",
     "customer": "Cliente",
     "value": "Valore",
-    "quotedCost": "Costo a preventivo",
+    "quotedCost": "Costo a offerta",
     "estimateCost": "Costo stimato ora",
     "actualCost": "Costo effettivo finora",
-    "margin": "Margine % preventivo → ora",
+    "margin": "Margine % offerta → ora",
     "actualPct": "Finora %",
     "state": "Stato"
   },
   "row": {
     "noRef": "Nessun riferimento cliente",
-    "change": "{amount} dal preventivo",
+    "change": "{amount} dall'offerta",
     "provisional": "Provvisorio"
   },
   "stage": {
@@ -114,23 +114,23 @@
     "noOrders": "Aprire un ordine richiede il permesso «{right}»."
   },
   "strip": {
-    "quoted": "Margine a preventivo",
-    "quotedHint": "Le righe come vendute, al costo del preventivo",
-    "noQuotedCost": "Una riga non ha un costo a preventivo",
+    "quoted": "Margine a offerta",
+    "quotedHint": "Le righe come vendute, al costo dell'offerta",
+    "noQuotedCost": "Una riga non ha un costo a offerta",
     "estimate": "Stima attuale",
     "estimateHint": "Dagli ordini di lavoro che lo producono",
-    "points": "{points} punti dal preventivo",
+    "points": "{points} punti dall'offerta",
     "actual": "Effettivo finora",
     "actualFinal": "Il costo definitivo",
     "actualOpen": "Risulta alto finché il lavoro è aperto",
     "actualNone": "Ancora nessun costo registrato",
     "difference": "Differenza",
-    "differenceHint": "Margine attuale meno il margine a preventivo"
+    "differenceHint": "Margine attuale meno il margine a offerta"
   },
   "meter": {
-    "label": "Margine attuale {now} contro {quoted} a preventivo",
-    "noQuoted": "Margine attuale {now} (nessun margine a preventivo da confrontare)",
-    "quotedMark": "A preventivo {quoted}"
+    "label": "Margine attuale {now} contro {quoted} a offerta",
+    "noQuoted": "Margine attuale {now} (nessun margine a offerta da confrontare)",
+    "quotedMark": "A offerta {quoted}"
   },
   "bridge": {
     "title": "Dal prezzo al margine",
@@ -157,8 +157,8 @@
   "waterfall": {
     "title": "Dove è andato il margine",
     "noGrain": "Dove è andato il margine richiede la visibilità su margini e costi: mostra importi di costo.",
-    "none": "Non ancora determinabile: il costo a preventivo o attuale non è noto.",
-    "QUOTED": "Margine a preventivo",
+    "none": "Non ancora determinabile: il costo a offerta o attuale non è noto.",
+    "QUOTED": "Margine a offerta",
     "NOW": "Margine attuale",
     "reason": {
       "PRICE": "Prezzo",
@@ -178,7 +178,7 @@
     "net": "Netto",
     "estimate": "Costo stimato",
     "actual": "Costo effettivo",
-    "quotedPct": "Preventivo %",
+    "quotedPct": "Offerta %",
     "marginPct": "Margine % attuale",
     "pieces": "{count} pezzi · {closed} chiusi a saldo",
     "piecesOnly": "{count} pezzi"
@@ -195,7 +195,7 @@
   },
   "shares": {
     "title": "Ordini di lavoro dietro il costo",
-    "none": "Nessun ordine di lavoro lo produce ancora: il costo è quello del preventivo.",
+    "none": "Nessun ordine di lavoro lo produce ancora: il costo è quello dell'offerta.",
     "workOrder": "Ordine di lavoro",
     "pieces": "Pezzi per questo ordine",
     "plan": "La stima si basa su",
@@ -209,7 +209,7 @@
   "plan": {
     "STANDARD": "Standard congelati",
     "ESTIMATE": "Stima al rilascio",
-    "QUOTED": "Il costo del preventivo",
+    "QUOTED": "Il costo dell'offerta",
     "ACTUAL": "Il suo effettivo"
   },
   "problem": {
@@ -228,10 +228,10 @@
     "orderDate": "Data ordine",
     "status": "Stato",
     "value": "Valore",
-    "quotedCost": "Costo a preventivo",
+    "quotedCost": "Costo a offerta",
     "estimateCost": "Costo stimato ora",
     "actualCost": "Costo effettivo finora",
-    "quotedMarginPct": "Margine % a preventivo",
+    "quotedMarginPct": "Margine % a offerta",
     "estimateMarginPct": "Margine % attuale",
     "actualMarginPct": "Margine % finora",
     "floor": "Margine minimo",

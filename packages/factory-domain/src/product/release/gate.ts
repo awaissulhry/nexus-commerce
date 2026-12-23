@@ -356,8 +356,8 @@ function labelItem(revision: number, label: GateFacts['label']): GateItem {
   const check = labelCheck({ revision }, label.named ? label.template : null)
   if (check.state === 'OK') return item('LABEL', 'OK', check.message)
   const frozen = label.named
-    ? ' It is frozen with the revision: activate it before the first work order (the work-order release asks for it).'
-    : ` Once released, revision ${revision} never names one, so no work order of it can be released (the work-order release asks for it).`
+    ? ' It is frozen with the version: activate it before the first work order (the work-order release asks for it).'
+    : ` Once released, version ${revision} never names one, so no work order of it can be released (the work-order release asks for it).`
   return item('LABEL', 'WARNING', `${check.message}${frozen}`, [
     finding(label.named ? 'LABEL_NOT_ACTIVE' : 'LABEL_MISSING', 'WARNING', `${check.message}${frozen}`, { recordId: label.template?.id ?? null, field: 'labelTemplateId' }),
   ])
@@ -383,8 +383,8 @@ function certificateItem(certificate: GateCertificate): GateItem {
 function measurementsItem(revision: number, spec: GateFacts['spec']): GateItem {
   if (spec?.status === 'APPROVED') return item('MEASUREMENTS', 'OK', 'The measurement spec is approved: samples, the release and the final inspection measure against it.')
   const words = spec
-    ? `The measurement spec of revision ${revision} is not approved yet: once released it stays a draft, and the final inspection measures sizes only against an approved spec. Approve it in Sizes & measurements first.`
-    : `Revision ${revision} has no measurement spec: once released it never has one, and the final inspection has no size spec to measure against. Start one in Sizes & measurements.`
+    ? `The measurement spec of version ${revision} is not approved yet: once released it stays a draft, and the final inspection measures sizes only against an approved spec. Approve it in Sizes & measurements first.`
+    : `Version ${revision} has no measurement spec: once released it never has one, and the final inspection has no size spec to measure against. Start one in Sizes & measurements.`
   return item('MEASUREMENTS', 'WARNING', words, [finding(spec ? 'SPEC_NOT_APPROVED' : 'SPEC_MISSING', 'WARNING', words, { recordId: spec?.id ?? null })])
 }
 
@@ -490,9 +490,9 @@ function changeOrdersItem(orders: GateFacts['changeOrders']): GateItem {
     findings.push(finding(proposing.refusal.code === 'NOT_APPROVED' ? 'CHANGE_ORDER_NOT_APPROVED' : 'CHANGE_ORDER_NOT_EFFECTIVE', 'BLOCKER', proposing.refusal.message, { recordId: proposing.id }))
   }
   for (const order of orders.others) {
-    const proposes = order.toRevision === null ? 'proposes no revision yet' : `proposes revision ${order.toRevision}`
+    const proposes = order.toRevision === null ? 'proposes no version yet' : `proposes version ${order.toRevision}`
     findings.push(
-      finding('CHANGE_ORDER_OPEN', 'WARNING', `Change order ${order.number} (${order.status.toLowerCase()}) is open on this style and ${proposes}: releasing this revision outside it leaves it to be decided again.`, {
+      finding('CHANGE_ORDER_OPEN', 'WARNING', `Change order ${order.number} (${order.status.toLowerCase()}) is open on this style and ${proposes}: releasing this version outside it leaves it to be decided again.`, {
         recordId: order.id,
       }),
     )
@@ -513,21 +513,21 @@ function scopeItem(scope: GateFacts['scope']): GateItem {
     )
   }
   if (isWhole(scope.asked)) return item('SCOPE', 'OK', 'It is released for every colourway and size.')
-  return item('SCOPE', 'OK', `It is released for ${scope.words}${scope.waiting ? `; ${scope.waiting} wait for a later release of this revision` : ''}.`)
+  return item('SCOPE', 'OK', `It is released for ${scope.words}${scope.waiting ? `; ${scope.waiting} wait for a later release of this version` : ''}.`)
 }
 
 function driftItem(drift: GateDrift | null): GateItem {
-  if (!drift) return item('DRIFT', 'NOT_REQUIRED', 'This is the first release: no quote or order is on an older revision.')
+  if (!drift) return item('DRIFT', 'NOT_REQUIRED', 'This is the first release: no quote or order is on an older version.')
   if (drift.openQuotes === null && drift.openOrders === null) return item('DRIFT', 'NOT_REQUIRED', 'Open quotes and orders are not in your role.')
   const findings: GateFinding[] = []
   if ((drift.openQuotes ?? 0) > 0) {
-    findings.push(finding('OPEN_QUOTES', 'WARNING', `${plural(drift.openQuotes!, 'open quote')} ${drift.openQuotes === 1 ? 'was' : 'were'} costed from revision ${drift.previous} and keep${drift.openQuotes === 1 ? 's' : ''} ${drift.openQuotes === 1 ? 'its' : 'their'} price.`))
+    findings.push(finding('OPEN_QUOTES', 'WARNING', `${plural(drift.openQuotes!, 'open quote')} ${drift.openQuotes === 1 ? 'was' : 'were'} costed from version ${drift.previous} and keep${drift.openQuotes === 1 ? 's' : ''} ${drift.openQuotes === 1 ? 'its' : 'their'} price.`))
   }
   if ((drift.openOrders ?? 0) > 0) {
-    findings.push(finding('OPEN_ORDERS', 'WARNING', `${plural(drift.openOrders!, 'open order')} ${drift.openOrders === 1 ? 'was' : 'were'} taken on revision ${drift.previous}.`))
+    findings.push(finding('OPEN_ORDERS', 'WARNING', `${plural(drift.openOrders!, 'open order')} ${drift.openOrders === 1 ? 'was' : 'were'} taken on version ${drift.previous}.`))
   }
-  if (findings.length === 0) return item('DRIFT', 'OK', `No open quote or order is on revision ${drift.previous}.`)
-  return item('DRIFT', 'WARNING', `Quotes and orders on revision ${drift.previous} stay on it (Versions & changes › Orders on older revisions).`, findings)
+  if (findings.length === 0) return item('DRIFT', 'OK', `No open quote or order is on version ${drift.previous}.`)
+  return item('DRIFT', 'WARNING', `Quotes and orders on version ${drift.previous} stay on it (Versions & changes › Orders on older versions).`, findings)
 }
 
 // ---- the gate ----------------------------------------------------------------------------------------------------------------
@@ -607,18 +607,18 @@ export function effectsOf(facts: Pick<GateFacts, 'revision' | 'styleStatus' | 'd
   const n = facts.revision.revision
   const words: string[] = []
   if (!facts.drift) {
-    words.push(`Revision ${n} becomes the style's current revision: every new work order uses it.`)
+    words.push(`Version ${n} becomes the style's current version: every new work order uses it.`)
     if (facts.styleStatus === 'DRAFT') words.push('The style becomes active: it can be sold.')
   } else {
     const p = facts.drift.previous
-    words.push(`Revision ${n} becomes the one every new work order uses. Revision ${p} becomes obsolete.`)
-    if ((facts.drift.workOrdersInProgress ?? 0) > 0) words.push(`${plural(facts.drift.workOrdersInProgress!, 'work order')} in progress keep${facts.drift.workOrdersInProgress === 1 ? 's' : ''} revision ${p}.`)
-    if ((facts.drift.draftWorkOrders ?? 0) > 0) words.push(`${plural(facts.drift.draftWorkOrders!, 'draft work order')} on revision ${p} take${facts.drift.draftWorkOrders === 1 ? 's' : ''} revision ${n} before ${facts.drift.draftWorkOrders === 1 ? 'its' : 'their'} release.`)
-    if ((facts.drift.openQuotes ?? 0) > 0) words.push(`${plural(facts.drift.openQuotes!, 'open quote')} ${facts.drift.openQuotes === 1 ? 'was' : 'were'} costed from revision ${p} and keep${facts.drift.openQuotes === 1 ? 's' : ''} ${facts.drift.openQuotes === 1 ? 'its' : 'their'} price.`)
-    if ((facts.drift.openOrders ?? 0) > 0) words.push(`${plural(facts.drift.openOrders!, 'open order')} ${facts.drift.openOrders === 1 ? 'was' : 'were'} taken on revision ${p}.`)
+    words.push(`Version ${n} becomes the one every new work order uses. Version ${p} becomes obsolete.`)
+    if ((facts.drift.workOrdersInProgress ?? 0) > 0) words.push(`${plural(facts.drift.workOrdersInProgress!, 'work order')} in progress keep${facts.drift.workOrdersInProgress === 1 ? 's' : ''} version ${p}.`)
+    if ((facts.drift.draftWorkOrders ?? 0) > 0) words.push(`${plural(facts.drift.draftWorkOrders!, 'draft work order')} on version ${p} take${facts.drift.draftWorkOrders === 1 ? 's' : ''} version ${n} before ${facts.drift.draftWorkOrders === 1 ? 'its' : 'their'} release.`)
+    if ((facts.drift.openQuotes ?? 0) > 0) words.push(`${plural(facts.drift.openQuotes!, 'open quote')} ${facts.drift.openQuotes === 1 ? 'was' : 'were'} costed from version ${p} and keep${facts.drift.openQuotes === 1 ? 's' : ''} ${facts.drift.openQuotes === 1 ? 'its' : 'their'} price.`)
+    if ((facts.drift.openOrders ?? 0) > 0) words.push(`${plural(facts.drift.openOrders!, 'open order')} ${facts.drift.openOrders === 1 ? 'was' : 'were'} taken on version ${p}.`)
   }
   if (!isWhole(facts.scope.asked) && facts.scope.problems.length === 0) {
-    words.push(`It is released for ${facts.scope.words}${facts.scope.waiting ? `; ${facts.scope.waiting} wait for a later release of revision ${n}` : ''}.`)
+    words.push(`It is released for ${facts.scope.words}${facts.scope.waiting ? `; ${facts.scope.waiting} wait for a later release of version ${n}` : ''}.`)
   }
   return words
 }

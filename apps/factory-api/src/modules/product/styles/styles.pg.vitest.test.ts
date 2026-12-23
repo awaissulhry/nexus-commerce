@@ -410,7 +410,7 @@ describe('revisions (A1 §2.5)', () => {
   it('starts a DRAFT revision shell, one at a time', async () => {
     const created = (await ok('maker', 'POST', `/product/styles/${jacket.id}/revisions`, { changeNote: 'First specification' }, 201)).revision
     expect(created).toMatchObject({ revision: 1, status: 'DRAFT', changeNote: 'First specification', releasedAt: null, version: 1, createdById: IDS.maker })
-    expect((await refused('maker', 'POST', `/product/styles/${jacket.id}/revisions`, {}, 409)).message).toBe('Revision 1 is still a draft: change it, or release or abandon it, before starting another.')
+    expect((await refused('maker', 'POST', `/product/styles/${jacket.id}/revisions`, {}, 409)).message).toBe('Version 1 is still a draft: change it, or release or abandon it, before starting another.')
     expect((await ok('viewer', 'GET', `/product/styles/${jacket.id}/revisions`)).revisions.map((entry: Json) => [entry.revision, entry.status])).toEqual([[1, 'DRAFT']])
     const style = (await ok('viewer', 'GET', `/product/styles/${jacket.id}`)).style
     expect(style).toMatchObject({ revisionState: 'DRAFT', completeness: { colourways: true, sizeRange: true, baseSize: true, skus: true, releasedRevision: false } })
@@ -470,7 +470,7 @@ describe('lists, archive, idempotency and the walls', () => {
     expect((await ok('viewer', 'GET', '/product/styles?q=GT-VST-01&status=ALL')).styles).toHaveLength(1)
     expect((await refused('maker', 'PATCH', `/product/styles/${vest.id}`, { version: archived.version, name: 'x' }, 409)).code).toBe('invalid_state')
     expect((await refused('maker', 'POST', `/product/styles/${vest.id}/colourways`, { code: 'X', name: 'x' }, 409)).code).toBe('invalid_state')
-    expect((await refused('maker', 'POST', `/product/styles/${vest.id}/revisions`, {}, 409)).message).toBe('This style is archived: reactivate it before starting a revision.')
+    expect((await refused('maker', 'POST', `/product/styles/${vest.id}/revisions`, {}, 409)).message).toBe('This style is archived: reactivate it before starting a version.')
     const back = (await ok('maker', 'POST', `/product/styles/${vest.id}/reactivate`, { version: archived.version })).style
     expect(back).toMatchObject({ status: 'DRAFT', version: archived.version + 1 })
     expect((await refused('maker', 'POST', `/product/styles/${vest.id}/reactivate`, { version: back.version }, 409)).code).toBe('invalid_state')

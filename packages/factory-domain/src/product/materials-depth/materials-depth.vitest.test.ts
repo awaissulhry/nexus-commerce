@@ -86,7 +86,7 @@ describe('the approval (PRD-035)', () => {
   it('says what a block reaches', () => {
     expect(approvalConsequences('APPROVED', { draftRevisions: 2, releasedRevisions: 1, openWorkOrders: 3 })).toEqual([])
     const words = approvalConsequences('BLOCKED', { draftRevisions: 2, releasedRevisions: 1, openWorkOrders: 3 })
-    expect(words).toEqual(['No new BOM line takes it.', expect.stringContaining('2 draft revision(s)'), expect.stringContaining('their 3 open work order(s) go on')])
+    expect(words).toEqual(['No new BOM line takes it.', expect.stringContaining('2 draft version(s)'), expect.stringContaining('their 3 open work order(s) go on')])
   })
 
   it('is declared: the permission (production manager and quality), the event', () => {

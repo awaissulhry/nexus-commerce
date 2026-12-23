@@ -54,7 +54,7 @@ function SendPartsPreview({ model }: { model: SendPartsCase }) {
   })
 }
 
-const filled = 'Gentile Anna Esempio,\nin allegato il preventivo Q-2026-0142 con i campioni richiesti.\nResto a disposizione.\n\nLucia Esempio'
+const filled = 'Gentile Anna Esempio,\nin allegato l\'offerta Q-2026-0142 con i campioni richiesti.\nResto a disposizione.\n\nLucia Esempio'
 
 export const designScreen = defineDesignScreen<SendPartsCase>({
   screen: 'SCR-635',
@@ -66,7 +66,7 @@ export const designScreen = defineDesignScreen<SendPartsCase>({
     { id: 'differs', label: "The contact reads English, the quote is in Italian: Send waits with why", model: make(lang({ picked: 'en', recipient: { language: 'en', source: 'CONTACT', notOffered: null } }), ready()), note: 'The preview shows the English version of the same quote; the Fix link opens Terms, where the quote’s language is set.' },
     { id: 'picked-document', label: 'The person picked the quote’s language: Send goes, the contact’s language still said', model: make(lang({ picked: 'it', recipient: { language: 'en', source: 'CONTACT', notOffered: null } }), ready()) },
     { id: 'not-offered', label: 'A contact who reads German: English is preselected, said so', model: make(lang({ picked: 'en', documentLanguage: 'en', recipient: { language: 'en', source: 'CONTACT', notOffered: 'de' } }), ready({ replies: [{ id: 'r4', name: 'Offer with samples', shared: true }] }), both(() => ({ language: 'en', fields: { cc: '', subject: 'Quote Q-2026-0142 v1', message: '' } })) ) },
-    { id: 'filled', label: 'A template picked: the message filled, one value missing, Put back', model: make(lang(), ready({ pickedId: 'r1', missing: ['quote.validUntil'], previous: 'Ciao Anna, ecco il preventivo.' }), both(() => ({ fields: { cc: '', subject: 'Preventivo Q-2026-0142 v1', message: filled } }))) },
+    { id: 'filled', label: 'A template picked: the message filled, one value missing, Put back', model: make(lang(), ready({ pickedId: 'r1', missing: ['quote.validUntil'], previous: 'Ciao Anna, ecco l\'offerta.' }), both(() => ({ fields: { cc: '', subject: 'Offerta Q-2026-0142 v1', message: filled } }))) },
     { id: 'no-templates', label: 'No message template in that language yet', model: make(lang(), ready({ replies: [] })) },
     { id: 'reading', label: "Reading the contact's language and the templates", model: make(lang({ status: 'loading', recipient: null }), { ...NO_TEMPLATES, status: 'loading' }) },
     { id: 'failed', label: "The contact's language and the templates could not be read", model: make(lang({ status: 'failed', recipient: null }), { ...NO_TEMPLATES, status: 'failed' }) },

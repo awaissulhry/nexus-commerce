@@ -76,7 +76,7 @@ const ROWS: TaskRow[] = [
     progress: { done: 1, total: 3 },
     version: 4,
   }),
-  task(2, { title: 'Verificare il margine del preventivo Q-2026-0142', record: QUOTE, dueDate: '2026-10-29', dueTime: '16:00', due: { date: '2026-10-29', days: 0, word: 'TODAY' }, tile: 'TODAY', version: 2 }),
+  task(2, { title: 'Verificare il margine dell\'offerta Q-2026-0142', record: QUOTE, dueDate: '2026-10-29', dueTime: '16:00', due: { date: '2026-10-29', days: 0, word: 'TODAY' }, tile: 'TODAY', version: 2 }),
   task(3, { title: 'Sollecitare la conferma del PO-2026-0031', record: PO, dueDate: '2026-11-02', due: { date: '2026-11-02', days: 4, word: 'SOON' }, tile: 'THIS_WEEK', snoozedUntil: at(30, 7), snoozed: true, version: 3 }),
   task(4, { title: 'Preparare la lista delle taglie per il campionario', tile: 'NO_DATE' }),
   task(5, { title: 'Aggiornare il listino accessori', record: null, dueDate: '2026-11-20', due: { date: '2026-11-20', days: 22, word: null }, tile: null, createdBy: CARLO, assignedBy: CARLO, assignedAt: at(25, 9) }),
