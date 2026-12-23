@@ -122,36 +122,64 @@ describe('the siren', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
-  it('of a page nobody has touched tries again on each beat: a key that the page swallowed starts it too', async () => {
-    vi.useFakeTimers()
-    let touched = false
-    let notes = 0
+  /**
+   * A browser's sound on a page nobody has touched: it refuses no `resume()`, it keeps every one of them waiting and settles them together at
+   * the first touch.
+   */
+  function browser() {
+    const seen = { notes: 0, asked: 0, touch: () => undefined as void }
     class Sound {
       state = 'suspended'
       currentTime = 0
       destination = {}
-      resume = async () => {
-        if (!touched) throw new Error('nobody touched the page')
-        this.state = 'running'
+      onstatechange: (() => void) | null = null
+      private waiting: (() => void)[] = []
+      constructor() {
+        seen.touch = () => {
+          this.state = 'running'
+          for (const settle of this.waiting.splice(0)) settle()
+          this.onstatechange?.()
+        }
+      }
+      resume = () => {
+        seen.asked += 1
+        return this.state === 'running' ? Promise.resolve() : new Promise<void>((settle) => this.waiting.push(settle))
       }
       close = async () => undefined
       createGain = () => ({ gain: { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined }, connect: (to: unknown) => to })
-      createOscillator = () => ({ type: '', frequency: { value: 0 }, connect: (to: unknown) => to, start: () => void (notes += 1), stop: () => undefined })
+      createOscillator = () => ({ type: '', frequency: { value: 0 }, connect: (to: unknown) => to, start: () => void (seen.notes += 1), stop: () => undefined })
     }
+    vi.useFakeTimers()
     vi.stubGlobal('window', { AudioContext: Sound, setInterval, clearInterval, addEventListener: () => undefined, removeEventListener: () => undefined })
+    return seen
+  }
+
+  it('of a page nobody has touched for ten minutes begins at the first touch with one siren, not with one for each beat it waited', async () => {
+    const sound = browser()
     const silent: boolean[] = []
     const stop = startSiren((is) => silent.push(is))
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(notes).toBe(0)
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(sound.notes).toBe(0)
+    expect(sound.asked).toBeGreaterThan(100)
     expect(silent.at(-1)).toBe(true)
     // The browser counts a press as a touch, whoever stops its event.
-    touched = true
-    await vi.advanceTimersByTimeAsync(1_500)
-    expect(notes).toBeGreaterThan(0)
+    sound.touch()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sound.notes).toBe(2)
     expect(silent.at(-1)).toBe(false)
     stop()
-    const then = notes
+  })
+
+  it('goes on with two notes on each beat, and is quiet once it is stopped', async () => {
+    const sound = browser()
+    const stop = startSiren(() => undefined)
+    sound.touch()
+    await vi.advanceTimersByTimeAsync(0)
+    const first = sound.notes
+    await vi.advanceTimersByTimeAsync(1_400 * 3)
+    expect(sound.notes - first).toBe(6)
+    stop()
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(notes).toBe(then)
+    expect(sound.notes - first).toBe(6)
   })
 })
