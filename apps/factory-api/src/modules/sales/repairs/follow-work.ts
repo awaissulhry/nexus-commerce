@@ -9,31 +9,45 @@ import { workOrderOf } from './store'
 
 /**
  * The repair follows its work, so nobody presses the same twice: its work order started (the first scan, or the office) → "in repair"; its work order
- * complete → "repaired". Each once for one work order (its key names both), as the system, by the rules of the hand (stages.ts moveRepair): what a hand may
- * not do now, this leaves as it is: the garment is not here yet, the customer has not answered the estimate, somebody moved it already, or it went back into
- * repair after this work order.
+ * complete → "repaired". As the system, by the rules of the hand (stages.ts moveRepair). What a hand may not do now stays as it is and is looked at again when
+ * the garment arrives or the customer says yes to the estimate: work can begin before both. Each move is made once for one work order: a repair that somebody
+ * put back into repair is moved by its next work order, never again by the old one.
  */
-const BY_WORK: Readonly<Record<string, readonly HandMove[]>> = Object.freeze({ IN_PROGRESS: ['IN_REPAIR'], COMPLETED: ['IN_REPAIR', 'REPAIRED'] })
+const BY_WORK: Readonly<Record<string, readonly HandMove[]>> = Object.freeze({ IN_PROGRESS: ['IN_REPAIR'], COMPLETED: ['IN_REPAIR', 'REPAIRED'], CLOSED: ['IN_REPAIR', 'REPAIRED'] })
+const NAME = 'repairs.followWork'
 
-export async function repairFollowsWork(caller: CommandCaller, workOrderId: string, status: string, causationId?: string): Promise<RepairStage[]> {
+/** Nothing to move now: the command leaves nothing behind, so the next event asks again. */
+class NotNow extends Error {}
+
+/** `cause`: what happened (the event's id): the same one twice moves nothing twice. */
+export async function repairFollowsWork(caller: CommandCaller, of: { readonly workOrderId: string } | { readonly repairId: string }, cause: string): Promise<RepairStage[]> {
+  const where = 'repairId' in of ? { id: of.repairId } : { workOrderId: of.workOrderId }
+  const seen = await caller.withClient(async (db) => {
+    const repair = await db.repairOrder.findFirst({ where, select: { id: true, workOrderId: true } })
+    return repair?.workOrderId ? { repairId: repair.id, workOrder: await db.workOrder.findUnique({ where: { id: repair.workOrderId }, select: { id: true, number: true, status: true } }) } : null
+  })
+  if (!seen?.workOrder) return []
+  const { repairId, workOrder } = seen
   const moved: RepairStage[] = []
-  for (const to of BY_WORK[status] ?? []) {
-    const seen = await caller.withClient((db) => db.repairOrder.findFirst({ where: { workOrderId }, select: { id: true } }))
-    if (!seen) return moved
+  for (const to of BY_WORK[workOrder.status] ?? []) {
     try {
-      const { result, replayed } = await command(caller, { name: 'repairs.followWork', idempotencyKey: `repair-follows:${workOrderId}:${to}`, input: { workOrderId, to }, ...(causationId ? { causationId } : {}) }, async (tools) => {
-        const repair = await lockRepair(tools, seen.id, undefined)
-        const workOrder = await workOrderOf(tools.tx, repair)
-        if (repair.workOrderId !== workOrderId || stageMoveProblems(to, { number: repair.number, stage: repair.stage as RepairStage, workOrder: workOrder.live }).length > 0 || (await estimateHoldInCommand(tools.tx, repair, to))) return { moved: false }
+      const { replayed } = await command(caller, { name: NAME, idempotencyKey: `repair-follows:${cause}:${to}`, input: { repairId, workOrderId: workOrder.id, to }, causationId: cause }, async (tools) => {
+        const repair = await lockRepair(tools, repairId, undefined)
+        const now = await workOrderOf(tools.tx, repair)
+        if (now.any?.id !== workOrder.id || stageMoveProblems(to, { number: repair.number, stage: repair.stage as RepairStage, workOrder: now.live }).length > 0) throw new NotNow()
+        if (await estimateHoldInCommand(tools.tx, repair, to)) throw new NotNow()
+        const before = await tools.tx.auditLog.findFirst({ where: { action: NAME, recordType: 'RepairOrder', recordId: repair.id, AND: [{ after: { path: ['stage'], equals: to } }, { after: { path: ['workOrder'], equals: workOrder.number } }] }, select: { id: true } })
+        if (before) throw new NotNow()
         await moveStageInCommand(tools, repair, to, {
           data: to === 'REPAIRED' ? { repairedAt: tools.now } : {},
           note: null,
-          audit: { workOrder: workOrder.any?.number ?? null, workOrderStatus: workOrder.any?.status ?? null, byWork: true, ...(to === 'REPAIRED' ? { repairedAt: toUtcIso(tools.now) } : {}) },
+          audit: { workOrder: workOrder.number, workOrderStatus: now.any.status, byWork: true, ...(to === 'REPAIRED' ? { repairedAt: toUtcIso(tools.now) } : {}) },
         })
-        return { moved: true }
+        return { to }
       })
-      if (result.moved && !replayed) moved.push(to)
+      if (!replayed) moved.push(to)
     } catch (error) {
+      if (error instanceof NotNow) continue
       // Sent back or cancelled meanwhile: it changes no more.
       if (error instanceof InvalidStateError) return moved
       throw error
@@ -42,14 +56,19 @@ export async function repairFollowsWork(caller: CommandCaller, workOrderId: stri
   return moved
 }
 
+/** The stages from which work that began already goes on: the garment is here, the customer said yes. */
+const GOES_ON: readonly string[] = Object.freeze(['RECEIVED', 'APPROVED'])
+
 /** Listed in background.ts HANDLERS for the worker. */
 export function repairFollowsHandler(): EventHandler {
   return defineHandler({
     name: 'sales.repairFollowsWork',
-    events: ['workorder.status_changed'],
+    events: ['workorder.status_changed', 'repair.stage_changed'],
     async handle(event, { caller }) {
-      const payload = event.payload as { workOrderId: string; to: string }
-      await repairFollowsWork(caller, payload.workOrderId, payload.to, event.eventId)
+      const payload = event.payload as { workOrderId: string | null; repairId?: string; to: string }
+      if (event.type === 'repair.stage_changed') {
+        if (payload.repairId && GOES_ON.includes(payload.to)) await repairFollowsWork(caller, { repairId: payload.repairId }, event.eventId)
+      } else if (payload.workOrderId) await repairFollowsWork(caller, { workOrderId: payload.workOrderId }, event.eventId)
     },
   })
 }

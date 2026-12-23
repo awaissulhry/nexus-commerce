@@ -33,7 +33,7 @@ let seeded: ReturnsSeed
 const ns = 'repair-basket'
 const idOf = (key: string) => seedUuid(ns, key)
 const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), siteA1: idOf('site:A1'), operator: idOf('worker:A1:operator'), phone: newId(), session: newId() }
-const OFFICE: Permission[] = ['workorders.view', 'workorders.manage', 'workorders.release', 'production.finish', 'production.bundles.view', 'orders.view', 'sales.repairs.view', 'sales.repairs.manage', 'production.print.start']
+const OFFICE: Permission[] = ['workorders.view', 'workorders.manage', 'workorders.release', 'production.finish', 'production.bundles.view', 'orders.view', 'sales.repairs.view', 'sales.repairs.manage', 'sales.repairs.receive', 'production.print.start']
 const SESSIONS: Record<string, SessionContext> = {
   planner: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: OFFICE, companies: 'all', sites: 'all', parties: 'all' }] },
   sewer: { audience: 'floor', tenantId: A.tenant, actorId: A.operator, siteId: A.siteA1, deviceId: A.phone, grants: [{ permissions: ['floor.work', 'production.scan'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] },
@@ -154,6 +154,30 @@ describe('a repair is on the floor', () => {
     await ok('planner', 'POST', `/sales/repairs/${seeded.repairId}/stage`, { version: repair.version, to: 'IN_REPAIR', note: 'Test: the seam opened again' })
     await workerRuns()
     expect((await repairRow()).stage).toBe('IN_REPAIR')
+  })
+
+  it('the work begins before anybody pressed "Receive": a "not now" is not kept, the repair goes on when the garment is said to be here', async () => {
+    const id = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "RepairOrder" SELECT (jsonb_populate_record(r, jsonb_build_object('id', $1::text, 'number', 'T-REP-EARLY', 'stage', 'AWAITING_GOODS', 'receivedAt', NULL, 'repairedAt', NULL, 'workOrderId', NULL, 'returnLineId', NULL, 'complaintId', NULL, 'serial', NULL, 'garmentSerial', NULL, 'inboundDdtNumber', NULL, 'inboundDdtDate', NULL, 'version', 1))).* FROM "RepairOrder" r WHERE r.id = $2`, [id, seeded.repairId])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const stage = async () => (await admin<{ stage: string }>(`SELECT stage::text AS stage FROM "RepairOrder" WHERE id = $1`, [id]))[0]!.stage
+    const [cell] = await admin<{ line: string; size: string }>(`SELECT "salesOrderLineId"::text AS line, size FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [workOrder.id])
+    const early = (await ok('planner', 'POST', '/production/work-orders/repairs', { repairOrderId: id, routingSeqs: [20], salesOrderLineId: cell!.line, size: cell!.size }, 201)).workOrder
+    const released = (await ok('planner', 'POST', `/production/work-orders/${early.id}/release`, {})).workOrder
+    const [own] = await admin<{ code: string }>(`SELECT code FROM "Bundle" WHERE "workOrderId" = $1`, [early.id])
+    await done(own!.code, released.spec.operations[0].id)
+    await workerRuns()
+    expect(await stage()).toBe('AWAITING_GOODS')
+    await ok('planner', 'POST', `/sales/repairs/${id}/receive`, { version: (await ok('planner', 'GET', `/sales/repairs/${id}`)).repair.version })
+    await workerRuns()
+    expect(await stage()).toBe('IN_REPAIR')
+    await ok('planner', 'POST', `/production/work-orders/${early.id}/complete`, {})
+    await workerRuns()
+    expect(await stage()).toBe('REPAIRED')
   })
 
   it('back in repair it gets a new work order and a new basket, through the steps that were chosen and no others', async () => {
