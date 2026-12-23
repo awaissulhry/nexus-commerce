@@ -397,7 +397,8 @@
     "let": "Le email possono andare di nuovo a {address}.",
     "sent_one": "1 è in viaggio.",
     "sent_other": "{count} sono in viaggio.",
-    "sentSome": "{gone} di {count} sono in viaggio. Le altre non sono partite: restano nell’elenco."
+    "sentSome": "{gone} di {count} sono in viaggio. Le altre non sono partite: restano nell’elenco.",
+    "blocked": "A questo indirizzo non va più posta."
   },
   "card": {
     "title": "Posta da {address}",
@@ -497,11 +498,13 @@
     "more": "Mostra altre",
     "waits": "Aspetta",
     "empty": "Tutte le email sono partite",
-    "emptyLine": "Una email che non parte appare qui, con il motivo. Non vediamo le email che tornano indietro: guarda nella tua casella."
+    "emptyLine": "Una email che non parte appare qui, con il motivo. Non vediamo le email che tornano indietro: guarda nella tua casella.",
+    "block": "Blocca questo indirizzo"
   },
   "why": {
     "back": {
       "WRONG_ADDRESS": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
+      "WRONG_NOT_BLOCKED": "È tornata indietro: un server di posta dice che l’indirizzo non funziona. Non è bloccato. Chiedi a loro.",
       "FULL": "È tornata indietro: la casella di là è piena. Mandala di nuovo più tardi, o chiama.",
       "REFUSED": "È tornata indietro: il loro server di posta non l’ha presa. Contattali in un altro modo."
     },

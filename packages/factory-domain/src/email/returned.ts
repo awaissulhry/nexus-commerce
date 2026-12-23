@@ -10,8 +10,8 @@ import { isAddress, normalizeAddress } from './rules'
  */
 
 /** Where a mailbox can be read with the key it has. Microsoft takes no password for reading; another service's reading server is not known. */
-export const RETURN_SERVERS: Readonly<Partial<Record<MailboxService, { readonly host: string; readonly port: 993 }>>> = Object.freeze({
-  GMAIL: { host: 'imap.gmail.com', port: 993 },
+export const RETURN_SERVERS: Readonly<Partial<Record<MailboxService, { readonly host: string; readonly port: 993; /** Its own mail server's address, and the name under which it writes down what it checked. */ readonly own: { readonly domain: string; readonly checks: string } }>>> = Object.freeze({
+  GMAIL: { host: 'imap.gmail.com', port: 993, own: { domain: 'googlemail.com', checks: 'mx.google.com' } },
 })
 export const canLookForReturned = (service: MailboxService): boolean => RETURN_SERVERS[service] !== undefined
 
@@ -22,6 +22,18 @@ export function isReturnWriter(from: string): boolean {
   const address = /<([^<>]+)>\s*$/.exec(from.trim())?.[1] ?? from.trim()
   const local = address.slice(0, Math.max(0, address.lastIndexOf('@'))).trim().toLowerCase()
   return (RETURN_WRITERS as readonly string[]).includes(local)
+}
+
+/**
+ * Did the mail service itself write this letter? Its own address stands in From, and its own check (the first Authentication-Results, which it
+ * writes on top of whatever came with the letter) says that this is true. Everybody can write "mailer-daemon@…": such a letter blocks nobody.
+ */
+export function isOwnWriter(head: string, own: { readonly domain: string; readonly checks: string }): boolean {
+  const from = fieldOf(head, 'from')
+  const checked = fieldOf(head, 'authentication-results').toLowerCase()
+  const domain = (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).split('@').at(-1)!.trim().toLowerCase()
+  const passed = checked.split(';').some((part) => /(?:^|\s)dmarc=pass\b/.test(part) && part.includes(`header.from=${own.domain}`))
+  return isReturnWriter(from) && domain === own.domain && checked.startsWith(`${own.checks};`) && passed
 }
 
 /** The oldest letter asked for. */
@@ -67,8 +79,6 @@ export interface ReturnedAddress {
 }
 
 export interface ReturnReport {
-  /** The Message-IDs the report itself names. */
-  readonly mailIds: readonly string[]
   /** The addresses it did not arrive at, for good. */
   readonly failed: readonly ReturnedAddress[]
   /** "I try again for some days": nothing has come back. */
@@ -88,10 +98,16 @@ function fieldsOf(text: string): Map<string, string[]> {
 }
 
 const IDS = /<[^<>\s]{3,250}>/g
-/** The Message-IDs in some lines of a letter's head. */
-export function mailIdsIn(head: string, names: readonly string[] = ['in-reply-to', 'references', 'message-id', 'x-google-original-message-id', 'x-original-message-id']): string[] {
-  const fields = fieldsOf(head)
-  return [...new Set(names.flatMap((name) => fields.get(name) ?? []).flatMap((value) => value.match(IDS) ?? []))].slice(0, 30)
+/**
+ * The ONE mail a letter is about: the number of the mail inside it (`inside`: a few lines of that mail's head), when it is there; else the mail
+ * the letter answers; else the last of the conversation. Never "one of them": a conversation may begin with a mail of ours and go on with one
+ * that somebody wrote by hand, and that one is not ours.
+ */
+export function returnedMailId(head: string, inside: string | null): string | null {
+  const last = (text: string, name: string): string | null => fieldOf(text, name).match(IDS)?.at(-1) ?? null
+  // Google keeps the number we gave beside its own, when it gave the mail another one.
+  const within = inside === null ? null : (last(inside, 'x-google-original-message-id') ?? last(inside, 'message-id'))
+  return within ?? last(head, 'in-reply-to') ?? last(head, 'references')
 }
 
 /** The value of one field of a letter's head, or ''. */
@@ -126,5 +142,5 @@ export function readReturnReport(text: string): ReturnReport {
       if (address && !failed.has(address)) failed.set(address, { address, code })
     }
   }
-  return { mailIds: mailIdsIn(groups[0] ?? ''), failed: [...failed.values()], later }
+  return { failed: [...failed.values()], later }
 }

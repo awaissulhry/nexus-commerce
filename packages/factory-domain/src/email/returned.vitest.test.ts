@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { canLookForReturned, isReturnWriter, mailIdsIn, readReturnReport, returnedNote, returnedWhyOf, returnReasonOf } from './returned'
+import { canLookForReturned, isOwnWriter, isReturnWriter, readReturnReport, RETURN_SERVERS, returnedMailId, returnedNote, returnedWhyOf, returnReasonOf } from './returned'
 
 /** The report as Google writes it (made up: the names, the numbers and the addresses). */
 const report = (address: string, status: string, diagnostic: string, action = 'failed') =>
   ['Reporting-MTA: dns; mail.example', 'Received-From-MTA: dns; orders@seed-a.example', 'Arrival-Date: Tue, 22 Dec 2026 10:00:00 -0800 (PST)', 'X-Original-Message-ID: <01a29fae-cb76-72b9-a5f5-4d7981ba163c@seed-a.example>', '', `Final-Recipient: rfc822; ${address}`, `Action: ${action}`, `Status: ${status}`, 'Remote-MTA: dns; mx.customer.example. (192.0.2.7, the server for the domain', ' customer.example.)', `Diagnostic-Code: smtp; ${diagnostic}`, 'Last-Attempt-Date: Tue, 22 Dec 2026 10:00:01 -0800 (PST)', ''].join('\r\n')
 
 describe('the report of a mail that came back', () => {
-  it('says which mail, which address and which code, and nothing else', () => {
+  it('says which address and which code, and nothing else', () => {
     expect(readReturnReport(report('Nobody@Customer.example', '5.1.1', '550-5.1.1 The email account that you tried to reach does not exist. Please try'))).toEqual({
-      mailIds: ['<01a29fae-cb76-72b9-a5f5-4d7981ba163c@seed-a.example>'],
       failed: [{ address: 'nobody@customer.example', code: '5.1.1' }],
       later: 0,
     })
@@ -62,8 +61,29 @@ describe('the letter', () => {
     for (const from of ['"mailer-daemon" <ada@customer.example>', 'ada@customer.example', 'mailer-daemon.ada@customer.example', '', 'mailer-daemon']) expect(isReturnWriter(from), from).toBe(false)
   })
 
-  it('names our mail in its head, folded or not', () => {
-    expect(mailIdsIn('In-Reply-To: <a1@seed-a.example>\r\nReferences: <b2@seed-a.example>\r\n <a1@seed-a.example>\r\nSubject: <c3@seed-a.example>\r\n')).toEqual(['<a1@seed-a.example>', '<b2@seed-a.example>'])
+  it('is about ONE mail: the one inside, else the one it answers, else the last of the conversation', () => {
+    const chain = 'References: <ours@seed-a.example>\r\n <by-hand@mail.example>\r\nSubject: <c3@seed-a.example>\r\n'
+    expect(returnedMailId(chain, null)).toBe('<by-hand@mail.example>')
+    expect(returnedMailId(`In-Reply-To: <by-hand@mail.example>\r\nReferences: <by-hand@mail.example> <ours@seed-a.example>\r\n`, null)).toBe('<by-hand@mail.example>')
+    // What is inside decides alone, also when the head says something else.
+    expect(returnedMailId('In-Reply-To: <ours@seed-a.example>\r\n', 'Message-ID: <by-hand@mail.example>\r\n')).toBe('<by-hand@mail.example>')
+    expect(returnedMailId(chain, 'Message-ID: <new@mail.example>\r\nX-Google-Original-Message-ID: <ours@seed-a.example>\r\n')).toBe('<ours@seed-a.example>')
+    expect([returnedMailId(chain, ''), returnedMailId('Subject: x\r\n', null)]).toEqual(['<by-hand@mail.example>', null])
+  })
+
+  it('is the mail service’s own only when its own check on top of the letter says so', () => {
+    const { own } = RETURN_SERVERS.GMAIL!
+    const GOOD = 'From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nAuthentication-Results: mx.google.com;\r\n dkim=pass header.i=@googlemail.com;\r\n dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=googlemail.com\r\n'
+    expect(isOwnWriter(GOOD, own)).toBe(true)
+    for (const [why, head] of Object.entries({
+      'another server': GOOD.replace('mailer-daemon@googlemail.com', 'mailer-daemon@customer.example'),
+      'no check': 'From: <mailer-daemon@googlemail.com>\r\n',
+      'the check failed': GOOD.replace('dmarc=pass', 'dmarc=fail'),
+      'a check of another name': GOOD.replace('header.from=googlemail.com', 'header.from=customer.example'),
+      'a check that came with the letter, under the real one': `From: <mailer-daemon@googlemail.com>\r\nAuthentication-Results: mx.google.com; dmarc=fail header.from=googlemail.com\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=googlemail.com\r\n`,
+      'written by somebody else': GOOD.replace('mx.google.com;', 'mx.customer.example;'),
+      'a person there': GOOD.replace('mailer-daemon@googlemail.com', 'ada@googlemail.com'),
+    })) expect(isOwnWriter(head, own), why).toBe(false)
   })
 
   it('can be asked for where the key opens the reading door too', () => {

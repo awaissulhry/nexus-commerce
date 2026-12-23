@@ -116,7 +116,7 @@ export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> 
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------
 
-const notGoneMail = deliveryMailSchema.extend({ back: z.enum(RETURN_REASONS).nullable(), code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable(), moved: z.array(z.object({ from: z.string(), to: z.string() })), anew: z.boolean() })
+const notGoneMail = deliveryMailSchema.extend({ back: z.enum(RETURN_REASONS).nullable(), blocked: z.boolean(), code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK', 'BLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable(), moved: z.array(z.object({ from: z.string(), to: z.string() })), anew: z.boolean() })
 export type NotGoneMail = z.infer<typeof notGoneMail>
 const notGonePage = z.object({ mails: z.array(notGoneMail), nextBefore: z.string().nullable(), notGone: z.number(), blocked: z.number() })
 export type NotGonePage = z.infer<typeof notGonePage>
@@ -124,6 +124,8 @@ export type NotGonePage = z.infer<typeof notGonePage>
 export const readNotGone = (api: ApiClient, before: string | null = null): Promise<NotGonePage> => api.get('/email/delivery', { query: { notGone: 'true', before: before ?? undefined, limit: 30 }, schema: notGonePage })
 export const sendAgain = (api: ApiClient, mailId: string, said: { readonly twice?: boolean; readonly newAddresses?: readonly string[] } = {}) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/again`, { body: said, schema: z.object({ id: z.string(), from: z.string() }), idempotencyKey: newIdempotencyKey() })
 /** "Do not send": a mail that waits never leaves. */
+/** "Block this address" of a mail that came back: no mail goes there any more. */
+export const blockAddress = (api: ApiClient, mailId: string) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/block`, { body: {}, schema: z.object({ id: z.string(), blocked: z.number() }), idempotencyKey: newIdempotencyKey() })
 export const stopMail = (api: ApiClient, mailId: string) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/stop`, { body: {}, schema: z.object({ id: z.string() }), idempotencyKey: newIdempotencyKey() })
 
 /** One harmless look at a connection: it answers or it does not (POST …/test; nothing is sent). */

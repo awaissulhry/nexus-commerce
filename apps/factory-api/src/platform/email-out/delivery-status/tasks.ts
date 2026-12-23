@@ -54,7 +54,7 @@ export async function bounceTask(caller: CommandCaller, tenantId: string, outbou
   const taskId = bounceTaskIdOf(outboundId, hard)
   const { result } = await command(caller, { name: 'email.bounceTask', input: { outboundId, kind }, ...(options.causationId ? { causationId: options.causationId } : {}) }, async (tools) => {
     const { tx, now } = tools
-    const mail = await tx.emailOutbound.findUnique({ where: { id: outboundId }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, subject: true, createdById: true } })
+    const mail = await tx.emailOutbound.findUnique({ where: { id: outboundId }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, subject: true, createdById: true, to: true, cc: true, bcc: true } })
     const skip = (why: string): null => {
       tools.audit({ action: 'email.bounceTaskSkipped', recordType: 'EmailOutbound', recordId: outboundId, companyId: mail?.companyId ?? null, after: { why, taskId } })
       return null
@@ -66,7 +66,8 @@ export async function bounceTask(caller: CommandCaller, tenantId: string, outbou
     if (!scope || label === null) return skip('NO_RECORD')
     const assigneeId = mail.createdById && (await mayBeAssigned(tx, tenantId, mail.createdById, scope, true, now, mail.recordType)) ? mail.createdById : null
     const locale = assigneeId ? (await tx.user.findUnique({ where: { id: assigneeId }, select: { locale: true } }))?.locale : null
-    const words = bounceTaskWords(locale, { kind, subject: mail.subject, record: label })
+    const blocked = !hard || (await tx.suppression.count({ where: { address: { in: [...mail.to, ...mail.cc, ...mail.bcc].map((address) => address.toLowerCase()) }, liftedAt: null } })) > 0
+    const words = bounceTaskWords(locale, { kind, subject: mail.subject, record: label, blocked })
     const where = { companyId: scope.companyId ?? null, siteId: scope.siteId ?? null }
     await tx.task.create({
       data: {

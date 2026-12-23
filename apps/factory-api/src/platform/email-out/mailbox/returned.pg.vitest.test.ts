@@ -89,6 +89,8 @@ beforeAll(async () => {
   await stepUp(h, owner, ownerCode)
   const made = await owner.post('/integrations/mailbox/connect', { service: 'GMAIL', address: ADDRESS, password: KEY, returned: true })
   expect(made.body.problem, JSON.stringify(made.body)).toBeNull()
+  // This file writes more mails in a minute than one mailbox may send.
+  await rows(`UPDATE "IntegrationAccount" SET "rateLimitBurst" = 200, "rateLimitPerMinute" = 6000 WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [a.id])
 }, 180_000)
 
 afterEach(() => {
@@ -126,10 +128,11 @@ describe('a mail that came back', () => {
     // The page: the list says why, the quote no longer says "sent".
     const list = (await owner.get('/email/delivery?notGone=true')).body
     expect(list.mails.map((entry: Json) => [entry.id, entry.status, entry.back])).toEqual([[mail.id, 'BOUNCED', 'WRONG_ADDRESS']])
+    expect(list.mails[0]).toMatchObject({ blocked: true, again: null })
     expect((await state()).returned).toMatchObject({ on: true, lookedAt: expect.any(String), found: 1 })
 
     // Counts only, in the log and in the ledger; and nowhere a word, a subject, a name of a private letter.
-    expect(logged).toEqual([JSON.stringify([{ tenantId: a.id, letters: 4, ours: 1, strangers: 1, others: 2, wrong: 1, full: 0, refused: 0, later: 0, notOurs: 0 }, 'looked for mails that came back'])])
+    expect(logged).toEqual([JSON.stringify([{ tenantId: a.id, letters: 4, ours: 1, strangers: 1, others: 2, wrong: 1, blocked: 1, full: 0, refused: 0, later: 0, notOurs: 0 }, 'looked for mails that came back'])])
     const [call] = await rows(`SELECT status, "requestSummary" AS asked, "responseSummary" AS got, error FROM "IntegrationCall" WHERE operation = 'mail.returned'`)
     expect(call).toMatchObject({ status: 'SUCCEEDED', error: null })
     expect(JSON.stringify(call!.got)).toBe(JSON.stringify({ ours: 1, others: 2, letters: 4, strangers: 1 }))
@@ -210,6 +213,50 @@ describe('a mail that came back', () => {
     // B did not ask for it when it connected: nobody looks into its mailbox.
     expect((await state(ownerB)).returned).toMatchObject({ possible: true, on: false })
     expect(await rows(`SELECT 1 FROM "IntegrationCall" WHERE operation = 'mail.returned' AND "tenantId" = $1`, [b.id])).toEqual([])
+  })
+})
+
+describe('whose word it is', () => {
+  it('ONE number decides: a mail written by hand in a conversation that ours began came back, and ours stays sent', async () => {
+    const mail = await sent(['hugo@customer.example'])
+    const chain = `In-Reply-To: <by-hand-2@seed-a.example>\nReferences: ${mail.emailMessageId}\n <by-hand-2@seed-a.example>\n`
+    mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: '<by-hand-2@seed-a.example>', address: 'hugo@customer.example', head: chain, inside: SECRET })), letter(returnedLetter({ mailId: '<by-hand-2@seed-a.example>', address: 'hugo@customer.example', head: chain, within: 'nothing' }))])
+    const [first, second] = [mailbox.first + mailbox.letters.length - 2, mailbox.first + mailbox.letters.length - 1]
+    await look()
+    expect([mailbox.opened.get(first)?.includes('2'), mailbox.opened.get(second)?.includes('2')]).toEqual([false, false])
+    expect(await mailOf(mail.id)).toMatchObject({ status: 'SENT', bounceKind: null, lastError: null })
+    expect(await rows(`SELECT 1 FROM "Suppression" WHERE address = 'hugo@customer.example'`)).toEqual([])
+  })
+
+  it('another mail server blocks nobody by itself: the mail came back, the sender hears it, and a person blocks with one press', async () => {
+    const mail = await sent(['ines@customer.example', 'jan@customer.example'])
+    mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: mail.emailMessageId, address: 'ines@customer.example', from: 'MAILER-DAEMON@customer.example' }))])
+    await look()
+    expect(await mailOf(mail.id)).toMatchObject({ status: 'BOUNCED', lastError: 'came back 5.1.1' })
+    const blocks = () => rows(`SELECT s.address, s.reason, u.email AS by FROM "Suppression" s LEFT JOIN "User" u ON u.id = s."createdById" WHERE s.address IN ('ines@customer.example', 'jan@customer.example')`)
+    expect(await blocks()).toEqual([])
+    expect((await tasksOf(mail.id)).filter((task) => /^Mail (came back|tornata indietro)/.test(task.title))).toHaveLength(1)
+    const inList = async (browser = owner) => (await browser.get('/email/delivery?notGone=true')).body.mails.find((entry: Json) => entry.id === mail.id)
+    expect(await inList()).toMatchObject({ back: 'WRONG_ADDRESS', blocked: false, again: 'BLOCK' })
+
+    // Another factory does not know this mail.
+    expect((await ownerB.post(`/email/delivery/${mail.id}/block`, {})).status).toBe(404)
+    const pressed = await owner.post(`/email/delivery/${mail.id}/block`, {})
+    expect([pressed.status, pressed.body.blocked], JSON.stringify(pressed.body)).toEqual([200, 1])
+    // Only the address the letter named, and the block says who did it.
+    expect(await blocks()).toEqual([{ address: 'ines@customer.example', reason: 'MANUAL', by: 'olga.owner@back-a.example.com' }])
+    expect(await inList()).toMatchObject({ blocked: true, again: null })
+    expect((await owner.post(`/email/delivery/${mail.id}/block`, {})).body.blocked).toBe(0)
+  })
+
+  it('no letter blocks one of our own office people, also not the mail service’s own', async () => {
+    const mail = await sent(['sara.sales@back-a.example.com'])
+    mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: mail.emailMessageId, address: 'Sara.Sales@back-a.example.com' }))])
+    await look()
+    expect((await mailOf(mail.id)).status).toBe('BOUNCED')
+    expect(await rows(`SELECT 1 FROM "Suppression" WHERE address ILIKE 'sara.sales@%'`)).toEqual([])
+    expect((await owner.get('/email/delivery?notGone=true')).body.mails.find((entry: Json) => entry.id === mail.id)).toMatchObject({ blocked: false, again: null })
+    expect((await owner.post(`/email/delivery/${mail.id}/block`, {})).body.blocked).toBe(0)
   })
 })
 

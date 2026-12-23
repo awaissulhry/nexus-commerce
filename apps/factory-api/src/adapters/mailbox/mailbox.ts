@@ -110,7 +110,9 @@ export function mailboxAdapter(options: MailboxAdapterOptions = {}): MailboxAdap
     if (!password) throw refusal('WRONG_PASSWORD', 'no key is kept for this mailbox', true)
     try {
       const letters = await lookForReturned({
-        ...server,
+        host: server.host,
+        port: server.port,
+        own: server.own,
         login: { user: settings.data.address, password },
         ask,
         signal: AbortSignal.any([call.signal, AbortSignal.timeout(options.visitMs ?? RETURNED_VISIT_MS)]),
@@ -158,7 +160,7 @@ export function fakeMailbox(ses: FakeSes): MailboxAdapter {
       await signIn(call, null)
       const reports = (await ask.sentLately()).flatMap(({ mailId, addresses }) => {
         const failed = addresses.flatMap((address) => (address.startsWith('wrong') ? [{ address, code: '5.1.1' }] : address.startsWith('full') ? [{ address, code: '5.2.2' }] : []))
-        return failed.length > 0 ? [{ ids: [mailId], report: { mailIds: [mailId], failed, later: 0 } }] : []
+        return failed.length > 0 ? [{ mailId, own: true, report: { failed, later: 0 } }] : []
       })
       const letters: ReturnedLetters = { reports, letters: reports.length, strangers: 0, others: 0, at: { validity: 1, uid: 0 } }
       call.answer({ response: countsOf(letters) })

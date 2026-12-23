@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { RETURN_SERVERS } from '@nexus/factory-domain/email/returned'
 import type { ReturnedAsk } from '../../platform/email-out/port'
 import { LETTERS_A_LOOK, lookForReturned, type ImapVisit } from './imap'
 import { MadeUpMailbox, returnedLetter, type MadeUpLetter } from './testing'
@@ -31,10 +32,9 @@ afterAll(() => mailbox.stop())
 beforeEach(() => mailbox.reset(PRIVATE))
 
 const road = () => mailbox.road({ open: () => Promise.reject(new Error('not this way')), secure: async (socket) => socket })
-const asked: string[][] = []
-const ask = (more: Partial<ReturnedAsk> = {}): ReturnedAsk => ({ since: SINCE, after: null, ours: async (ids) => (asked.push([...ids]), ids.includes(OURS)), sentLately: () => Promise.reject(new Error('only the practice mailbox asks this')), ...more })
+const ask = (more: Partial<ReturnedAsk> = {}): ReturnedAsk => ({ since: SINCE, after: null, ours: async (id) => id === OURS, sentLately: () => Promise.reject(new Error('only the practice mailbox asks this')), ...more })
 const look = (more: Partial<ReturnedAsk> = {}, visit: Partial<ImapVisit> = {}) =>
-  lookForReturned({ host: 'imap.mail.example', port: 993, login: { user: 'orders@seed-a.example', password: 'abcdefghijklmnop' }, ask: ask(more), signal: AbortSignal.timeout(5_000), open: (signal) => road().open({ host: 'imap.mail.example', port: 993 }, true, signal), ...visit })
+  lookForReturned({ host: 'imap.mail.example', port: 993, login: { user: 'orders@seed-a.example', password: 'abcdefghijklmnop' }, own: RETURN_SERVERS.GMAIL!.own, ask: ask(more), signal: AbortSignal.timeout(5_000), open: (signal) => road().open({ host: 'imap.mail.example', port: 993 }, true, signal), ...visit })
 
 describe('a mailbox full of private letters', () => {
   it('is asked for letters of a mail server only; no letter of a person is opened, not even its subject', async () => {
@@ -56,9 +56,9 @@ describe('a mailbox full of private letters', () => {
   it('gives the report of our mail, and of it no word and no subject', async () => {
     mailbox.reset([...PRIVATE, { at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example', words: SECRET, inside: SECRET }) }])
     const found = await look()
-    expect(found).toMatchObject({ letters: 3, strangers: 0, others: 2, reports: [{ ids: [OURS], report: { failed: [{ address: 'nobody@customer.example', code: '5.1.1' }] } }] })
+    expect(found).toMatchObject({ letters: 3, strangers: 0, others: 2, reports: [{ mailId: OURS, own: true, report: { failed: [{ address: 'nobody@customer.example', code: '5.1.1' }] } }] })
     expect(JSON.stringify(found)).not.toContain(SECRET)
-    expect(mailbox.opened.get(105)).toEqual(['HEADER.FIELDS (FROM CONTENT-TYPE IN-REPLY-TO REFERENCES)', '2.MIME', '3.MIME', '2'])
+    expect(mailbox.opened.get(105)).toEqual(['HEADER.FIELDS (FROM CONTENT-TYPE IN-REPLY-TO REFERENCES)', '2.MIME', '3.MIME', '3.HEADER.FIELDS (MESSAGE-ID X-GOOGLE-ORIGINAL-MESSAGE-ID)', 'HEADER.FIELDS (FROM AUTHENTICATION-RESULTS)', '2'])
     expect(mailbox.wrong).toEqual([])
   })
 
@@ -70,10 +70,43 @@ describe('a mailbox full of private letters', () => {
 })
 
 describe('a letter about our mail', () => {
-  it('is known by the number of the mail inside, when its own head names none', async () => {
-    mailbox.reset([{ at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example', named: false, from: 'postmaster@customer.example' }) }])
-    expect((await look()).reports).toMatchObject([{ ids: [OURS], report: { failed: [{ code: '5.1.1' }] } }])
-    expect(mailbox.opened.get(101)).toContain('3.HEADER.FIELDS (MESSAGE-ID X-GOOGLE-ORIGINAL-MESSAGE-ID)')
+  it('is known by the ONE mail that came back: a mail written by hand in a conversation that ours began is not ours', async () => {
+    // Somebody answers by hand in Gmail, and that answer comes back: its conversation names our mail, its own number is another one.
+    const chain = `In-Reply-To: ${THEIRS}\nReferences: ${OURS}\n ${THEIRS}\n`
+    const cases = {
+      'the mail inside is theirs': returnedLetter({ mailId: THEIRS, address: 'nobody@customer.example', head: chain, inside: SECRET }),
+      'the head says ours, the mail inside is theirs': returnedLetter({ mailId: THEIRS, address: 'nobody@customer.example', head: `In-Reply-To: ${OURS}\n`, inside: SECRET }),
+      'nothing inside, it answers theirs': returnedLetter({ mailId: THEIRS, address: 'nobody@customer.example', head: chain, within: 'nothing' }),
+      'nothing inside, the last of the conversation is theirs': returnedLetter({ mailId: THEIRS, address: 'nobody@customer.example', head: `References: ${OURS} ${THEIRS}\n`, within: 'nothing' }),
+    }
+    for (const [why, raw] of Object.entries(cases)) {
+      mailbox.reset([{ at: at(1), raw }])
+      expect(await look(), why).toMatchObject({ reports: [], letters: 1, strangers: 1 })
+      expect(mailbox.opened.get(101), why).not.toContain('2')
+    }
+  })
+
+  it('is known without the mail inside too, and by the number we gave when Google gave another one', async () => {
+    mailbox.reset([{ at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example', head: `References: ${THEIRS} ${OURS}\n`, within: 'nothing' }) }, { at: at(1), raw: returnedLetter({ mailId: `<new-1@mail.example>\nX-Google-Original-Message-ID: ${OURS}`, address: 'nobody@customer.example', named: false }) }])
+    expect((await look()).reports).toMatchObject([{ mailId: OURS, own: true }, { mailId: OURS, own: true }])
+  })
+
+  it('says whether Google itself wrote it: anybody can call himself a mail server', async () => {
+    mailbox.reset([
+      { at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example', from: 'postmaster@customer.example' }) },
+      { at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example', from: 'Mail Delivery Subsystem <mailer-daemon@googlemail.com>' }) }, // the name, without Google's own check
+      { at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example' }) },
+    ])
+    expect((await look()).reports.map((report) => report.own)).toEqual([false, false, true])
+  })
+
+  it('at which the mail service says "later" is not lost: the look ends before it, and the next one begins with it', async () => {
+    mailbox.reset([1, 2, 3].map(() => ({ at: at(1), raw: returnedLetter({ mailId: OURS, address: 'nobody@customer.example' }) })))
+    mailbox.noAt = 102
+    const first = await look()
+    expect([first.letters, first.reports.length, first.at.uid]).toEqual([1, 1, 101])
+    mailbox.noAt = null
+    expect((await look({ after: first.at })).letters).toBe(2)
   })
 
   it('is looked at once: the next look begins after it, and a mailbox numbered anew begins again', async () => {
