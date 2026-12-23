@@ -331,7 +331,7 @@ describe('a photo of the office goes with a mail as it goes in the chat', () => 
       server: h.app,
       id: newId(),
       factoryContext: { audience: 'partner', tenantId: tenant.id, actorId: newId(), partyId: party, requestId: newId(), grants: [{ permissions: ['files.read'], companies: 'all', sites: 'all', parties: [party] }] },
-      withClient(work: (client: never) => Promise<unknown>) {
+      withClient(this: { readonly factoryContext: unknown }, work: (client: never) => Promise<unknown>) {
         return callerFor(h.database, this.factoryContext as never).withClient(work as never)
       },
     } as unknown as CommandCaller
