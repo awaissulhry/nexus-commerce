@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { ItemRef, LotCounts, Named, PastStockRow, QualityStatus, ReservedKey, StockRow } from '../../_shared/stock/api'
-import { canFor, COLOURS, inShell, ITEMS, LOCATIONS, LOTS, named, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, stockRow, TIME_ZONE, uid, WORK_ORDERS, type RoleCase } from '../../_shared/stock/fixtures'
+import { canFor, COLOURS, inShell, ITEMS, LOCATIONS, LOTS, named, NOW, PREFIX, ROLE_PERMISSIONS, SITE, SITE_SOUTH, stockRow, uid, WORK_ORDERS, type RoleCase } from '../../_shared/stock/fixtures'
 import { blankDraft, type AdjustDialogModel, type AdjustTarget } from './adjust/model'
 import type { HoldPreview } from './daily/api'
 import type { HoldDialogModel } from './daily/dialog-model'
@@ -12,6 +12,7 @@ import { StockView } from './view/StockView'
 // B-W2b-327: why is it this number, In transit, Below minimum, Move…, the approval banner, the posting day, waiting for a yes.
 import { LOW_ROWS, PLACES as DEPTH_PLACES, POSTING_HARD, POSTING_OK, POSTING_SOFT, POSTING_TOO_FAR, RULES, TRANSIT_ROW, WAITING, WHY_GAP, WHY_LINING } from './depth/demo/fixtures'
 import { approvalNoticeOf, movePlan, moveTargets, type MoveDialogModel } from './depth/model'
+import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * SCR-060 — Stock (design warehouse.stock) with made-up data only: a released nappa lot in two places (hides one by
@@ -109,7 +110,7 @@ function page(role: RoleCase, over: Partial<StockPageModel> = {}, address: Parti
       live: 'live',
       updates: 0,
       dismissed: [],
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       notice: null,
       adjust: null,
       // B-W2b-327: the places with their kinds and blocks (bin A1 is being counted), the materials below their minimum.

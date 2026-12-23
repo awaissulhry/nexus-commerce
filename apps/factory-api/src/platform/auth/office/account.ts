@@ -63,13 +63,15 @@ function freshCodeOrThrow(auth: OfficeAuth, session: ReturnType<typeof officeSes
   if (until === null || until.getTime() <= auth.clock.now().getTime()) throw new StepUpRequiredError()
 }
 
-const COMPANY_VIEW = { id: true, code: true, legalName: true, tradeName: true, country: true, address: true } as const
-const companyView = (company: { id: string; code: string; legalName: string; tradeName: string | null; country: string; address: unknown }) => ({
+const COMPANY_VIEW = { id: true, code: true, legalName: true, tradeName: true, country: true, address: true, timezone: true } as const
+const companyView = (company: { id: string; code: string; legalName: string; tradeName: string | null; country: string; address: unknown; timezone: string }) => ({
   id: company.id,
   code: company.code,
   name: company.tradeName ?? company.legalName,
   /** The country its papers are made in: what the pages ask of a customer follows it. */
   country: countryOfCompany({ country: company.country, address: company.address as { country?: string | null } | null }),
+  /** Its clock (IANA): the pages show and take every time on it. */
+  timeZone: company.timezone,
 })
 
 /** The active companies a person's live roles reach (any role: two-factor not yet proved still lists them). */

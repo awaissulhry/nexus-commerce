@@ -8,11 +8,12 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { MachineStatus } from '../../../_shared/api'
-import { ageWords, TIME_ZONE } from '../../../_shared/model'
+import { ageWords } from '../../../_shared/model'
 import { MachinePill, useWords, type Loaded } from '../../../_shared/parts'
 import type { HistoryAnswer } from '../api'
 import { addDays, historyOf, STATUS_ORDER, STATUS_TONE } from '../model'
 import { useDepthWords, useSay } from '../parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 export const WEEK_DAYS = 7
 
@@ -46,7 +47,7 @@ export function StatusTab({
   const say = useSay()
   const locale = useLocale()
   const ds = useDsWords()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const thisWeek = addDays(today, -((new Date(`${today}T00:00:00.000Z`).getUTCDay() + 6) % 7))
   const head = (
     <div className="fw-md-head">
@@ -101,7 +102,7 @@ export function StatusTab({
     )
   }
   const answer = loaded.value
-  const { days, minutes } = historyOf(answer, week, WEEK_DAYS, TIME_ZONE)
+  const { days, minutes } = historyOf(answer, week, WEEK_DAYS, pageTimeZone())
   const shown = STATUS_ORDER.filter((status) => (minutes[status] ?? 0) > 0)
   const drawn = days.filter((day) => day.spans.length > 0)
   return (
@@ -143,7 +144,7 @@ export function StatusTab({
                     },
                   ]}
                   locale={locale === 'it' ? 'it-IT' : 'en-GB'}
-                  timeZone={TIME_ZONE}
+                  timeZone={pageTimeZone()}
                   tickHours={3}
                   labels={ds.dayStrip}
                 />

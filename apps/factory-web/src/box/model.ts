@@ -12,6 +12,8 @@ export interface BoxPageData {
   readonly number: string
   readonly seq: number
   readonly boxes: Boxes
+  /** The clock of the company it is read in: the page has no frame that says it, and the server draws it. */
+  readonly timeZone?: string | undefined
   /** The portal: whose it is, as its pages are drawn, and the order whose picture stands beside the box. */
   readonly brand: BrandingTokens | null
   readonly orderId: string | null
@@ -45,8 +47,9 @@ export const forgetScan = (page: { readonly history: Pick<History, 'replaceState
   page.setTimeout(() => page.history.replaceState(null, '', boxHref(code)))
 }
 
-export const officeBoxData = (code: string, read: OfficeBox): BoxPageData => ({
+export const officeBoxData = (code: string, read: OfficeBox, timeZone?: string): BoxPageData => ({
   door: 'office',
+  timeZone,
   code,
   number: read.number,
   seq: read.seq,
@@ -59,7 +62,8 @@ export const officeBoxData = (code: string, read: OfficeBox): BoxPageData => ({
   scanned: false,
 })
 
-export const portalBoxData = (code: string, read: PortalBox, party: string, scanned = false, brand: BrandingTokens | null = null): BoxPageData => ({
+export const portalBoxData = (code: string, read: PortalBox, party: string, scanned = false, brand: BrandingTokens | null = null, timeZone?: string): BoxPageData => ({
+  timeZone,
   brand,
   orderId: read.orderId,
   door: 'portal',

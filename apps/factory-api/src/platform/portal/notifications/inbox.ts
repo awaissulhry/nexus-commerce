@@ -6,7 +6,9 @@ import { recordsInGroup } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
 import { partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
 import { portalSessionOf, type PortalSession } from '../../auth/portal/authenticator'
+import { companyZone } from '../../../core/zones'
 import { portalOf } from '../../auth/portal/service'
+import { systemCallerOf } from '../../files/files'
 import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
@@ -75,6 +77,8 @@ export async function listMine(request: FastifyRequest, query: { readonly unread
   const last = shown.at(-1)?.at(-1)
   const code = await partyCode(request, session)
   const company = session.company.name
+  // A partner's session reads no company: its clock is asked as the tenant's system.
+  const zone = await systemCallerOf(request)(session.tenantId).withClient((client) => companyZone(client, session.company.id))
   return {
     asOf: toUtcIso(now),
     ...(await unreadOf(request, session)),
@@ -86,7 +90,7 @@ export async function listMine(request: FastifyRequest, query: { readonly unread
         eventType: row.eventType,
         record: { type: row.recordType, id: row.recordId, label: row.recordLabel },
         messageKey: row.messageKey,
-        sentence: { it: partnerSentence(row, 'it', company), en: partnerSentence(row, 'en', company) },
+        sentence: { it: partnerSentence(row, 'it', company, zone), en: partnerSentence(row, 'en', company, zone) },
         link: portalRecordPath(code, row.recordType, row.recordId, row.anchor),
         read: group.every((member) => member.readAt !== null),
         createdAt: toUtcIso(row.createdAt),

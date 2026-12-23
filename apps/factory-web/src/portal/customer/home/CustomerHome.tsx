@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import type { ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError } from '../../../lib/api/errors'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { WithMessages } from '../../../record-panels/i18n'
 import { pageBuilt } from '../../shell/nav/portal-nav'
@@ -26,6 +25,7 @@ import { HomePackages } from '../packages/HomePackages'
 import { CustomerHomeView } from './view/CustomerHomeView'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import { useHomeWords } from './words'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** What the page Orders draws first, brought while Home is read. */
 const ORDERS_LISTS = ['portal-orders', 'lists', 'order-draft', 'portal-ordering', 'portal-order-acts', 'request-compose', 'portal-order-page', 'portal-production', 'list-filters', 'change-log'] as const
@@ -295,7 +295,7 @@ function HomeContainer() {
   const start = seesOrders && !preview && orders.state === 'ready' && isFirstDay(orders.value) && waitingState === 'ready' && waitingRows.length === 0 && waits.looks.length === 0 ? { newOrderHref, peopleHref: can('portal.colleagues.manage') && pageBuilt('people') ? `${prefix}/people` : null } : null
 
   // On the first day the first door is the first order: no second button for it.
-  usePortalBand(homeBandOf({ t, name: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName, hour: hourIn(new Date(), DEFAULT_TIME_ZONE), ordersKey: ordersBuilt, newOrder: newOrderHref && !start ? { href: newOrderHref, icon: <Plus size={16} aria-hidden /> } : null }))
+  usePortalBand(homeBandOf({ t, name: frame.me.user.displayName.split(' ')[0] || frame.me.user.displayName, hour: hourIn(new Date(), pageTimeZone()), ordersKey: ordersBuilt, newOrder: newOrderHref && !start ? { href: newOrderHref, icon: <Plus size={16} aria-hidden /> } : null }))
 
   return (
     <>

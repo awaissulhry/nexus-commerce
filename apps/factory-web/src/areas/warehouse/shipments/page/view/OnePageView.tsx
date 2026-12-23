@@ -12,6 +12,7 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { PartReading } from '../../../../../lib/record-sections/Kit'
 import type { Shipment } from '../../api'
 import { boxesOf, eventsOf, PAGE_NS, stepsOf, type PageNote } from '../model'
+import { ClockNote } from '../../../../../lib/clock-note/ClockNote'
 import '../shipment-page.css'
 
 /**
@@ -65,6 +66,8 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
           </li>
         ))}
       </ol>
+
+      <ClockNote from={shipment.leavesFrom} to={text('country') || null} />
 
       {model.pieces}
 

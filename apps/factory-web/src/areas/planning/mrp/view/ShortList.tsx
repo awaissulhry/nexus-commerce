@@ -7,7 +7,7 @@ import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, rowVerbHeld, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { DEFAULT_TIME_ZONE, formatDate } from '../../../../lib/i18n/format'
+import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayAt, quantity, todayIn } from '../../../_shared/buying/model'
 import type { Shortage } from '../api'
@@ -15,6 +15,7 @@ import { buyLinesOf, fixHeld, MRP_NAMESPACE, shortageAskKey, shortageId, visible
 // N33: its own filter bar (`?f2=`).
 import { MRP_SHORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * Short on open work orders (design planning.mrp sec:short-wo; B-W2a-70 on GET /planning/shortages of B-W2a-22): open
@@ -35,7 +36,7 @@ export function ShortList({ model, actions, tools, search }: { model: PlanModel;
   const lines = plan?.lines ?? []
   const q = model.q.trim()
   const term = model.f2 ?? ''
-  const today = model.today ?? todayIn(DEFAULT_TIME_ZONE)
+  const today = model.today ?? todayIn(SERVER_DAY_ZONE)
   const every = loaded.status === 'ready' ? loaded.value.rows : null
   const rows = useMemo(() => every && visibleShortages(every, q, term, today), [every, q, term, today])
   const bar = listFilter(MRP_SHORT_FILTERS, {

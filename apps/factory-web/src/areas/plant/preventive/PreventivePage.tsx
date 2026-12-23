@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
@@ -11,6 +10,7 @@ import { listWindow, monthWindow, PLANS_BAR, preventiveAddressOf, preventiveAddr
 import { usePreventiveDialogs } from './use-dialogs'
 import type { PageNotice, Paged, Read } from './view-model'
 import { PreventivePageView } from './view/PreventivePageView'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/preventive` (SCR-266; B-W2b-142 on B-W2b-124's API; design plant.preventive): the four reads — the
@@ -32,7 +32,7 @@ export function PreventivePage() {
   const can = useMemo(() => preventiveCan(session.permissions), [session.permissions])
   const address = useMemo(() => preventiveAddressOf(params), [params])
   const siteId = scope.siteId
-  const [localToday] = useState(() => todayIn(DEFAULT_TIME_ZONE))
+  const [localToday] = useState(() => todayIn(SERVER_DAY_ZONE))
 
   const [counts, setCounts] = useState<Read<CountsAnswer>>({ status: 'loading' })
   const [calendar, setCalendar] = useState<Read<CalendarAnswer>>({ status: 'loading' })

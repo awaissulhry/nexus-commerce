@@ -9,13 +9,14 @@ import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { liveMatches } from '../../quality/_shared/hooks'
 import { whatYouSee } from '../_shared/api'
-import { csvText, TIME_ZONE, todayIn } from '../_shared/model'
+import { csvText, todayIn } from '../_shared/model'
 import type { SightState } from '../_shared/parts'
 import { decide, getOperation, getOperations, getOverview, getReview, getTrend, type Operations, type OperationRow, type Overview, type ReviewEntry, type ReviewQueue, type Trend } from './api'
 import { efficiencyAddressOf, efficiencyAddressText, efficiencyCan, efficiencyProblem, LAYOUT_KEY, linesCsvRows, operationLabel, operationsRange, privacyFirst, REVIEW_BAR, reviewUnder, sectionSpecs, type DecisionChoice, type EfficiencyAddress, type EfficiencyProblem } from './model'
 import { usePersonDialog } from './use-person'
 import { useReviewDetail } from './use-review'
 import { EfficiencyView, type BulkState, type CsvWords, type EfficiencyNotice, type OperationPop, type Read } from './view/EfficiencyView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 const SCANS = ['production.scan_recorded']
 const DECISIONS = ['standard_review.decided']
@@ -252,7 +253,7 @@ export function EfficiencyPage() {
         layout,
         specs,
         arranging,
-        timeZone: TIME_ZONE,
+        timeZone: pageTimeZone(),
         detail: address.open ? { ...detail.state, ids: queue ? reviewUnder(queue.queue, REVIEW_BAR.term(address), todayIn()).map((row) => row.routingOperationId) : [], id: address.open } : null,
         person: person.state,
       }}

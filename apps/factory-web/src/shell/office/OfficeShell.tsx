@@ -52,6 +52,7 @@ import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 import { readsLists } from '../../lib/i18n/program-lists'
 import { DoorMark } from '../../lib/door-mark/DoorMark'
 import { personToneOf } from '../../lib/people-picture/model'
+import { setPageTimeZone } from '../../lib/i18n/clock'
 
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
@@ -99,6 +100,8 @@ interface OfficeShellProps {
 }
 
 function OfficeShellInside({ session, company, site: initialSite = null, children }: OfficeShellProps) {
+  // Before anything under it draws: every time of this company's pages is on its clock.
+  setPageTimeZone(session.company?.timeZone)
   const router = useRouter()
   const pathname = usePathname() ?? `/w/${company}`
   const search = useSearchParams()

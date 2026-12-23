@@ -66,6 +66,7 @@ import {
   type MachineRow,
   type RequestRow,
 } from '../store'
+import { siteZone } from '../../../core/zones'
 
 /**
  * Machine requests (B-W2a-35; QHS-178; Owner answer H1; design plant.requests SCR-148, floor.machine SCR-179):
@@ -92,7 +93,8 @@ import {
  * commit too). Nobody is named in a list but office users; a worker's name only inside one record, in the office.
  */
 
-const localTime = (at: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }).format(at)
+/** "09 Nov, 13:15" on the plant's clock. */
+const localTime = (at: Date, timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }).format(at)
 
 async function machineAnswer(tx: CommandTx, context: PlantContext, machineId: string) {
   const [view] = await machineViews(tx, [(await readMachine(tx, context, machineId))!], context)
@@ -214,8 +216,9 @@ export async function reportInCommand(tools: CommandTools, context: PlantContext
   const to = statusAfterReport({ status: machine.status as MachineStatus, unsafe, down: input.down })
   if (to) {
     const words = symptom?.labelEn ?? description
+    const reported = localTime(reportedAt, await siteZone(tx, machine.siteId))
     await moveMachine(tools, machine, to, {
-      reason: to === 'DO_NOT_USE' ? unsafeReason(words, localTime(reportedAt)) : `Down: ${words ?? 'a problem was reported'} (reported ${localTime(reportedAt)}).`.slice(0, 500),
+      reason: to === 'DO_NOT_USE' ? unsafeReason(words, reported) : `Down: ${words ?? 'a problem was reported'} (reported ${reported}).`.slice(0, 500),
       cause: 'REPORT',
       recordType: 'MaintenanceRequest',
       recordId: id,

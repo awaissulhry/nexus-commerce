@@ -36,8 +36,8 @@ import {
 import { allocationWarningsOf, NO_RECONCILE, offeredCandidates, orderProblem, ordersCanOf, orderTabOf, ORDERS_NAMESPACE, reconcileBody, type ReconcileDraft } from '../model'
 import { CutOrderRecordView, type CutOrderRecordModel, type OrderDialog } from './view/CutOrderRecordView'
 import { changeLayPlies } from '../api' // owr-s5-gh-plies (S5-05)
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 const LIVE_TYPES = /^(cut_order|cut_ticket|ply_run|lay|cut_consumption)\./
 
 /**
@@ -185,7 +185,7 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
   const value: Record_ | null = record.value
   // owr-ov-c5c6-web (C61): the rolls a quality concession passes are offered to who may pass it (with their plies).
   const offered = useMemo(() => (candidates.value ? { ...candidates, value: offeredCandidates(candidates.value, can) } : candidates), [candidates, can])
-  const model: CutOrderRecordModel = { prefix, can, tab, timeZone: TIME_ZONE, record, recon, dialog, candidates: offered, printers, reconcile, shown, busy, problem, notice, customerNames: session.permissions.includes('parties.view') }
+  const model: CutOrderRecordModel = { prefix, can, tab, timeZone: pageTimeZone(), record, recon, dialog, candidates: offered, printers, reconcile, shown, busy, problem, notice, customerNames: session.permissions.includes('parties.view') }
 
   return (
     <>

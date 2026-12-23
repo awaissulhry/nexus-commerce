@@ -7,12 +7,11 @@ import { ROLE_LAW } from '@nexus/factory-domain/safety/organisation/rules'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { formatDateTime } from '../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Organisation } from '../../api'
 import { chartGroups, missingPlaces } from '../../model'
 import { SAFETY_NAMESPACES, useDay, useWords } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../calendar.css'
 
 /** SCR-267-org-print — the organisation chart for the notice board: one view model, nothing fetched. */
@@ -41,8 +40,8 @@ export function OrganisationPrintView({ model }: { model: OrganisationPrintModel
 
 function Print({ model }: { model: OrganisationPrintModel }) {
   const t = useWords()
-  const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = useDay()
   const answer = model.organisation.value
   const waiting = model.canView && !answer && !model.organisation.problem
@@ -53,7 +52,7 @@ function Print({ model }: { model: OrganisationPrintModel }) {
     <PrintView
       title={t('orgPrint.title')}
       meta={[model.company, model.site ?? t('orgPrint.allSites')]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={[{ label: t('orgPrint.asOf'), value: day(model.today) }]}
       printHeld={waiting ? t('common.stillLoading') : null}

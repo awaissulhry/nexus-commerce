@@ -1,8 +1,9 @@
-import { DEFAULT_TIME_ZONE, formatDateTime, formatTime } from '../../../lib/i18n/format'
+import { formatDateTime, formatTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { PortalBand } from '../../shell/frame'
 import { copyHref, type OrderChip, type OrderPage } from './api'
 import { recordHref, stateTone, type RecordTab } from './model'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * The frame's band of each supplier page (design portal.supplier.home h, portal.supplier.orders h, rec "Purchase order"):
@@ -88,7 +89,7 @@ export function orderBandOf(input: {
       ...(answering ? [{ id: 'decline', label: t('band.decline'), disabled: input.confirmHeld !== null, description: input.confirmHeld ?? undefined, onSelect: () => input.onDecline?.() }] : []),
       ...(page.changes ? [{ id: 'changes', label: t('changes.title', { version: page.changes.revision }), onSelect: () => input.onVersion?.(page.changes!.revision) }] : []),
       // B-TH-277: the order as sent (price-free PDF, a new tab) — the Documents tab's first file; Lines' facts link it too.
-      { id: 'pdf', label: t('band.pdf'), description: page.order.sentAt ? t('docs.sentOn', { at: formatDateTime(page.order.sentAt, { locale, timeZone: DEFAULT_TIME_ZONE }) }) : undefined, href: copyHref(page.order.id, locale), target: '_blank' as const },
+      { id: 'pdf', label: t('band.pdf'), description: page.order.sentAt ? t('docs.sentOn', { at: formatDateTime(page.order.sentAt, { locale, timeZone: pageTimeZone() }) }) : undefined, href: copyHref(page.order.id, locale), target: '_blank' as const },
     ],
     tabs: {
       label: t('tabs.label'),

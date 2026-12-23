@@ -1,10 +1,11 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
-import { at, COLOURS, inShell, MATERIALS, PREFIX, ROLES, SITE, SITE_SOUTH, SUPPLIERS, TIME_ZONE, uid, type Role } from '../../_shared/buying/fixtures'
+import { at, COLOURS, inShell, MATERIALS, PREFIX, ROLES, SITE, SITE_SOUTH, SUPPLIERS, uid, type Role } from '../../_shared/buying/fixtures'
 import { phrase } from '../../_shared/buying/model'
 import type { BuyRequest, ConvertPreview, Converted, RequestCounts, RequestDetail } from './api'
 import { NO_FILTERS, requestsCan, type DraftModel, type Filters, type RejectModel, type RequestsModel } from './model'
 import { RequestsView } from './view/RequestsView'
+import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * SCR-236 — Requests to buy (design purchasing.requests) with made-up data only: an invented company ("Officina Demo"),
@@ -338,7 +339,7 @@ function base(role: Role, over: Partial<RequestsModel> = {}): RequestsModel {
     detail: null,
     draft: null,
     reject: null,
-    timeZone: TIME_ZONE,
+    timeZone: DEFAULT_TIME_ZONE,
     ...over,
     rows: can.cost ? rows : { ...rows, items: rows.items?.map(withoutCost) ?? null },
   }

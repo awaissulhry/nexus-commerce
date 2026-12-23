@@ -83,10 +83,10 @@ describe("a request's news in the customer's language (B-TH-011)", () => {
   // th2-backend step 7 (threads plan §0.5, counts do not leak): the customer's own number only, never the office's series.
   it('names the customer’s own number only — never the office number, never an office person', () => {
     const notice = (messageKey: string, yourSeq: number | null) => ({ messageKey, recordLabel: yourSeq === null ? '—' : `#${yourSeq}`, params: { yourKind: 'REQUEST', yourSeq } }) as never
-    expect(partnerSentence(notice('portal.request.received', 7), 'en', 'Seed A')).toBe('We received your request 7')
-    expect(partnerSentence(notice('portal.request.need_info', 7), 'it', 'Seed A')).toBe('Ci serve qualcosa da voi per la vostra richiesta 7')
-    expect(partnerSentence(notice('portal.request.declined', 7), 'it', 'Seed A')).toBe('La vostra richiesta 7 non è stata accettata')
-    for (const key of ['portal.request.received', 'portal.request.need_info', 'portal.request.declined']) expect(partnerSentence(notice(key, 7), 'en', 'Seed A')).not.toMatch(/INQ-/)
+    expect(partnerSentence(notice('portal.request.received', 7), 'en', 'Seed A', 'Europe/Rome')).toBe('We received your request 7')
+    expect(partnerSentence(notice('portal.request.need_info', 7), 'it', 'Seed A', 'Europe/Rome')).toBe('Ci serve qualcosa da voi per la vostra richiesta 7')
+    expect(partnerSentence(notice('portal.request.declined', 7), 'it', 'Seed A', 'Europe/Rome')).toBe('La vostra richiesta 7 non è stata accettata')
+    for (const key of ['portal.request.received', 'portal.request.need_info', 'portal.request.declined']) expect(partnerSentence(notice(key, 7), 'en', 'Seed A', 'Europe/Rome')).not.toMatch(/INQ-/)
   })
 })
 

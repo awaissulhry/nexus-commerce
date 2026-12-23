@@ -13,7 +13,6 @@ import type { OverrideWarning } from '../../../lib/window-shell/override'
  */
 
 export const STOCK_NAMESPACES = ['stock', 'lists'] as const
-export const TIME_ZONE = 'Europe/Rome'
 
 // ---- abilities -------------------------------------------------------------------------------------------------------------
 

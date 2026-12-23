@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canFor, inShell, NOW, PREFIX, SITE, SITE_SOUTH, TIME_ZONE, type RoleCase } from '../../../_shared/stock/fixtures'
+import { canFor, inShell, NOW, PREFIX, SITE, SITE_SOUTH, type RoleCase } from '../../../_shared/stock/fixtures'
 import { CHECKLIST_OPEN, LOT_COUNTS, LOT_ROWS } from '../demo/fixtures'
 import { dailyFor } from '../demo/daily/fixtures'
 import { FIND_SEVERAL } from '../demo/trace/fixtures'
@@ -10,6 +10,7 @@ import { defaultLotView, type LotsListModel, type LotView } from '../model'
 import { LotsListView } from './view/LotsListView'
 // B-W2b-320: the Lifecycle column, the Depleted and Documents expiring views, the documents tile (made-up).
 import { DEPTH_COUNTS, factsFor } from '../depth/demo/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-201 — Lots & traceability (Warehouse › Main) with made-up data only: released, quarantined, Cr VI failed (blocked),
@@ -43,7 +44,7 @@ function listCase(role: RoleCase, over: Partial<LotsListModel> = {}, view?: LotV
       asOf: NOW,
       live: 'live',
       updates: 0,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       daily: dailyFor(role),
       release: null,
       find: null,

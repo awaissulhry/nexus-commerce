@@ -7,6 +7,7 @@ import type { HoldFact } from '@nexus/factory-domain/production/work-orders/bloc
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTx } from '../../core/command'
 import { orderEndedWords, words, type RecordAdapter } from './adapter'
+import { companyZone } from '../../core/zones'
 
 /**
  * The design proof of a made-to-measure unit (B-W2b-184; SAL-294 "design proof sign-off"; design links.approve "Design
@@ -95,7 +96,8 @@ export async function proofHoldFacts(db: Client, workOrderId: string): Promise<H
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { recordId: true, status: true, dueAt: true, createdAt: true, answeredAt: true },
   })
-  const lines = await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, seq: true, order: { select: { number: true } } } })
+  const lines = await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, seq: true, order: { select: { number: true, companyId: true } } } })
+  const timeZone = await companyZone(db, lines[0]?.order.companyId)
   const facts: HoldFact[] = []
   for (const line of lines) {
     const latest = requests.find((request) => request.recordId === line.id)
@@ -103,7 +105,7 @@ export async function proofHoldFacts(db: Client, workOrderId: string): Promise<H
     const which = `the design proof of ${line.order.number} line ${line.seq}`
     const reason =
       latest.status === 'OPEN'
-        ? `${which} waits for the customer's approval (answer by ${shortDayOf(latest.dueAt, 'en')})`
+        ? `${which} waits for the customer's approval (answer by ${shortDayOf(latest.dueAt, 'en', timeZone)})`
         : latest.status === 'REFUSED'
           ? `${which} was refused by the customer: send a new proof`
           : `${which} expired without an answer: ask the customer again`

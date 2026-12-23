@@ -10,7 +10,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { linesFromFloor, linesFromTree, listEmployees, listTeams, type Ref, type SiteLine } from '../_shared/api'
-import { csvText, TIME_ZONE, todayIn } from '../_shared/model'
+import { csvText, todayIn } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
 import { addManualEntry, approveEntry, readAbsenceCodes, readEntry, readSight, rejectEntry, reopenEntry, type AbsenceCode, type EntryRecord } from './api'
 import {
@@ -42,6 +42,7 @@ import type { Loaded } from '../_shared/parts'
 import type { AttendanceActions, AttendanceModel, EntryState, PageDialog, TeamRef } from './view-model'
 import { AttendanceView } from './view/AttendanceView'
 import { readsLists } from '../../../lib/i18n/program-lists'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 readsLists('attendance')
 
@@ -65,7 +66,7 @@ export function AttendancePage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => attendanceCan(session.permissions), [session.permissions])
   const address = useMemo(() => attendanceAddressOf(params), [params])
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
   const month = address.month ?? monthOfDay(today)
   const siteId = scope.siteId
   const companyId = session.company?.id ?? null

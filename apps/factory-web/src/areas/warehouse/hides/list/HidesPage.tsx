@@ -8,7 +8,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
 import { listHides, listLocations, stockOverview, type HideRow, type HidesPage as HidesAnswer } from '../../../_shared/stock/api'
-import { csvOf, readProblem, stockCan, TIME_ZONE } from '../../../_shared/stock/model'
+import { csvOf, readProblem, stockCan } from '../../../_shared/stock/model'
 import { listHolds } from '../../stock/daily/api'
 import { demandLabel, holdsBySubject } from '../../stock/daily/model'
 import { useReserve } from '../../stock/daily/useReserve'
@@ -26,6 +26,7 @@ import { usePrintTags } from '../print/usePrintTags'
 import { listRemnants, remnantRecord, type RemnantsPage } from '../remnants/api'
 import type { RemnantsListModel } from '../remnants/view/RemnantsList'
 import { HidesListView } from './view/HidesListView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/hides` (SCR-200): the view (`?view=`, or the API's own `?state=` `?quality=` `?inStock=`), the
@@ -243,7 +244,7 @@ function HidesContainer() {
     dashboard.refresh()
     void loadRemnants(null)
   }, [load, dashboard, loadRemnants])
-  const reserve = useReserve(api, { workOrders: daily.workOrders, timeZone: TIME_ZONE }, afterWrite)
+  const reserve = useReserve(api, { workOrders: daily.workOrders, timeZone: pageTimeZone() }, afterWrite)
   const writeOff = useWriteOff(api, { withCost: daily.cost, canPhoto: daily.filesUpload, canNcr: daily.ncrRaise, prefix }, afterWrite)
   const find = useFindHides(
     api,
@@ -334,7 +335,7 @@ function HidesContainer() {
     asOf,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     print: print.dialog,
     daily,
     holds,
@@ -346,7 +347,7 @@ function HidesContainer() {
     move: move.model,
     canTransfer: session.permissions.includes('inventory.transfer'),
     remnantTotals,
-    remnants: view === 'remnants' ? { prefix, timeZone: TIME_ZONE, rows: remnantRows, totals: remnantViewTotals, minimum: remnantMinimum, open: remnantOpen } : null,
+    remnants: view === 'remnants' ? { prefix, timeZone: pageTimeZone(), rows: remnantRows, totals: remnantViewTotals, minimum: remnantMinimum, open: remnantOpen } : null,
     photos: filesRead ? photos.state : null,
     lightbox: photos.lightbox,
   }

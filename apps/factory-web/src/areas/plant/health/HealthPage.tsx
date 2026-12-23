@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { DEFAULT_TIME_ZONE, formatDate } from '../../../lib/i18n/format'
+import { formatDate } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -61,6 +61,7 @@ import {
 } from './model'
 import type { BookDialogState, DueState, JudgementDialogState, JudgementsState, JudgementWindowState, PageNotice, PlanDialogState, PlanVisitsState, Read, Shown, VisitWindowState, WhoLookedState } from './view-model'
 import { HealthView } from './view/HealthView'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /** Own writes echo back as live events: for this long they do not count as "updates" (the page re-read already). */
 const QUIET_MS = 4000
@@ -117,7 +118,7 @@ export function HealthPage() {
   const keys = useRef({ book: newIdempotencyKey(), judge: newIdempotencyKey(), plan: newIdempotencyKey(), visit: newIdempotencyKey(), judgement: newIdempotencyKey(), planEdit: newIdempotencyKey() })
 
   const frameReady = frame.status === 'ready'
-  const today = frame.status === 'ready' ? frame.value.today : todayIn(DEFAULT_TIME_ZONE)
+  const today = frame.status === 'ready' ? frame.value.today : todayIn(SERVER_DAY_ZONE)
   // N33: a filter reads the due list again (each reading is recorded), never the rows on screen only.
   const { status: dueStatus, f, f2, jstate: judgementFilter } = address
   const visitQuery = useMemo(() => visitQueryOf({ status: dueStatus, f }, siteId), [dueStatus, f, siteId])

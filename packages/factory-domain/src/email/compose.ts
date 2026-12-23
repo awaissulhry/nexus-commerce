@@ -1,6 +1,7 @@
 import { mailLink, mailPage as page, mailText as paragraph, mailWords } from './page'
 import { escapeHtml, footerOf, safeUrl, type CompanyLegal } from './footer'
 import type { Locale, TemplateKey } from './rules'
+import { clockOf } from '../documents/model'
 
 /**
  * What a mail says (features PLT-139, COL-024): the plain text and the safe HTML of each template, in Italian and
@@ -53,7 +54,7 @@ export interface ComposeContext {
   readonly company: CompanyLegal
   /** The company's privacy notice (footer.ts privacyNoticeUrl). */
   readonly privacyUrl: string
-  /** The time zone the expiry of a link is written in. Default Europe/Rome. */
+  /** The time zone the expiry of a link is written in. Default: the company's clock. */
   readonly timeZone?: string
 }
 
@@ -95,8 +96,8 @@ const TEXT = {
   },
 } as const
 
-/** A time as the reader's notation writes it, in the business time zone: `31/10/2026, 10:00 (ora italiana)`; another zone by its name. */
-export function formatExpiry(instant: Date, locale: Locale, timeZone = 'Europe/Rome'): string {
+/** A time as the reader's notation writes it, on the clock of the company that writes (always named): `31/10/2026, 10:00 (ora italiana)`; another zone by its name. */
+export function formatExpiry(instant: Date, locale: Locale, timeZone: string): string {
   const formatted = new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, dateStyle: 'short', timeStyle: 'short' }).format(instant)
   return `${formatted} (${timeZone === 'Europe/Rome' ? (locale === 'it' ? 'ora italiana' : 'Italian time') : timeZone})`
 }
@@ -124,7 +125,7 @@ export function compose(input: ComposeInput, context: ComposeContext): Composed 
 
   const link = safeUrl(input.link)
   if (!link) throw new Error('A sign-in mail needs an http(s) link.')
-  const expires = words.expires(formatExpiry(input.expiresAt, context.locale, context.timeZone))
+  const expires = words.expires(formatExpiry(input.expiresAt, context.locale, context.timeZone ?? clockOf(context.company)))
   const hello = words.hello(input.recipientName)
   if (input.template === 'auth.invitation') {
     const invited = words.invited(input.inviterName, input.tenantName)

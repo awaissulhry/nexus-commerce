@@ -9,6 +9,7 @@ import { yearRange } from '../calendars/kinds'
 import { ownCalendarOf, siteToday } from '../calendars/model'
 import { calendarPrintHeld, readProblem, settingsCan } from '../model'
 import { CalendarPrintView, type CalendarPrintModel, type LaneDays } from './view/CalendarPrintView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/planning/settings/calendar-print?site=&year=` (SCR-124-print): the site's year read once — its days
@@ -25,7 +26,7 @@ export function CalendarPrint() {
   const [site, setSite] = useState<PlanningSite | null>(null)
   const [load, setLoad] = useState<CalendarPrintModel['load']>({ status: 'loading' })
   const printedAt = useMemo(() => new Date().toISOString(), [])
-  const year = Number.isInteger(yearParam) && yearParam >= 2000 && yearParam <= 2100 ? yearParam : Number(siteToday(site?.timeZone ?? 'Europe/Rome').slice(0, 4))
+  const year = Number.isInteger(yearParam) && yearParam >= 2000 && yearParam <= 2100 ? yearParam : Number(siteToday(site?.timeZone ?? pageTimeZone()).slice(0, 4))
 
   // gh-s4 (glitch hunt SW-4): without planning.view the print says "forbidden" at once and asks nothing.
   const held = calendarPrintHeld(settingsCan(session.permissions))

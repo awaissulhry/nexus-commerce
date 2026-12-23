@@ -7,7 +7,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { archiveLocation, moveLocation, stockOverview, type Uom } from '../../../_shared/stock/api'
-import { csvOf, readProblem, TIME_ZONE, unitTotals } from '../../../_shared/stock/model'
+import { csvOf, readProblem, unitTotals } from '../../../_shared/stock/model'
 import { StockMessages } from '../../../_shared/stock/parts'
 import { chosenSite, CSV_COLUMNS, listAddressOf, listQuery, LOCATIONS_NAMESPACES, locationsCan, locationWriteProblem, showsArchived, type ListAddress, type PlaceRow } from '../model'
 import { LocationsView, type LocationsListModel } from './view/LocationsView'
@@ -17,6 +17,7 @@ import { blockProblemOf } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
 import { wallOf } from '../../stock/daily/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/locations` (SCR-065): reads this company's sites with their places (`GET /inventory/locations`,
@@ -152,11 +153,11 @@ function Container() {
     asOf,
     live,
     updates,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     notice,
     defaults,
     print: print.model,
-    today: wallOf(Date.now(), TIME_ZONE).day,
+    today: wallOf(Date.now(), SERVER_DAY_ZONE).day,
     parties,
     permissions: session.permissions,
   }

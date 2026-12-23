@@ -1,5 +1,6 @@
 import type { CardMessage } from '../card/model'
-import { dayOf, THREAD_TIME_ZONE } from '../parts/time'
+import { pageTimeZone } from '../../i18n/clock'
+import { dayOf } from '../parts/time'
 import { runPlace, type RunMessage, type RunPlace } from './runs'
 
 /**
@@ -174,7 +175,7 @@ export const byTime = <T extends { at: string; id: string }>(a: T, b: T): number
 
 /** The rows of the feed, oldest first (pt-w1 W1.3: of the host's own messages, office or partner). */
 export function feedRows<M extends FeedRowMessage = CardMessage>(input: FeedRowsInput<M>): FeedRow<M>[] {
-  const timeZone = input.timeZone ?? THREAD_TIME_ZONE
+  const timeZone = input.timeZone ?? pageTimeZone()
   const firstNewId = input.firstNewId ?? null
   const newCount = input.newCount ?? 0
   const sorted = [...input.messages].sort(byTime)

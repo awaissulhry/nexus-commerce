@@ -6,6 +6,7 @@ import { useOfficeApi } from '../../../lib/session/context'
 import { askMyData, myData, myPackageLink } from './api'
 import { anyCollecting, myProblem, type MyDataModel } from './model'
 import { MyDataView } from './view/MyDataView'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** While a package is being collected and the dialog is open, my requests are read again this often (no live stream: they are mine). */
 const POLL_MS = 4000
@@ -78,7 +79,7 @@ export function MyData() {
 
   return (
     <MyDataView
-      model={{ open, read, busy, downloading, problem, done, timeZone: 'Europe/Rome' }}
+      model={{ open, read, busy, downloading, problem, done, timeZone: pageTimeZone() }}
       actions={{
         onOpen: () => {
           setDone(null)

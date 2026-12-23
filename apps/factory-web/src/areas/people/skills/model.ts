@@ -15,7 +15,6 @@ import type { CourseRef, DueCellValue } from './training/api'
  */
 
 export const SKILLS_NAMESPACES = ['people-skills', 'people-training', 'people', 'lists'] as const
-export const TIME_ZONE = 'Europe/Rome'
 export { SKILL_LEVELS }
 
 // ---- rights ------------------------------------------------------------------------------------------------------------------

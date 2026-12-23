@@ -21,15 +21,15 @@ const source = (path: string): string => readFileSync(new URL(path, import.meta.
 
 /** Each page's own printed line, as it stands with the attribute (file → the element's opening and the time it holds). */
 const PRINTED_LINES: readonly (readonly [string, string])[] = [
-  ['./employees/print/view/StaffPrintView.tsx', `<p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>`],
-  ['./shifts/print/view/RosterPrintView.tsx', `<p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { company: model.company, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>`],
-  ['./skills/print/view/MatrixPrintView.tsx', `<p suppressHydrationWarning>{t('print.by', { name: model.person, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }) })}</p>`],
-  ['./piecerates/sheet/view/RateSheetView.tsx', `<p className="fw-pr8-hint" suppressHydrationWarning>\n            {model.company} · {t('sheet.printed', { when: formatDateTime(model.printedAt, { locale, timeZone: TIME_ZONE }) })}`],
-  ['../plant/jobs/sheet/view/JobSheetView.tsx', `<p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>`],
-  ['../plant/machines/tags/view/TagsView.tsx', `<p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>`],
-  ['../plant/ppe/card/view/CardTabView.tsx', `<p className="fw-ppe-muted" suppressHydrationWarning>{t('card.printed', { at: when(model.at), person: model.person })}</p>`],
-  ['../plant/requests/print/view/RequestsPrintView.tsx', `<p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>`],
-  ['../quality/holds/tag/view/HoldTagsView.tsx', `<p className="fw-q-hint" suppressHydrationWarning>{t('tag.meta', { at: formatDateTime(model.at, { locale }), person: model.person })}</p>`],
+  ['./employees/print/view/StaffPrintView.tsx', `<p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>`],
+  ['./shifts/print/view/RosterPrintView.tsx', `<p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { company: model.company, at: printed(model.at), person: model.person })}</p>`],
+  ['./skills/print/view/MatrixPrintView.tsx', `<p suppressHydrationWarning>{t('print.by', { name: model.person, at: printed(model.at) })}</p>`],
+  ['./piecerates/sheet/view/RateSheetView.tsx', `<p className="fw-pr8-hint" suppressHydrationWarning>\n            {model.company} · {t('sheet.printed', { when: printed(model.printedAt) })}`],
+  ['../plant/jobs/sheet/view/JobSheetView.tsx', `<p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>`],
+  ['../plant/machines/tags/view/TagsView.tsx', `<p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>`],
+  ['../plant/ppe/card/view/CardTabView.tsx', `<p className="fw-ppe-muted" suppressHydrationWarning>{t('card.printed', { at: printed(model.at), person: model.person })}</p>`],
+  ['../plant/requests/print/view/RequestsPrintView.tsx', `<p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>`],
+  ['../quality/holds/tag/view/HoldTagsView.tsx', `<p className="fw-q-hint" suppressHydrationWarning>{t('tag.meta', { at: printed(model.at), person: model.person })}</p>`],
 ]
 
 describe('owr-gh-s2-hydration — a print page’s own printed time never throws #418', () => {
@@ -40,7 +40,7 @@ describe('owr-gh-s2-hydration — a print page’s own printed time never throws
   it('every own printed line of these pages carries it (none left without)', () => {
     for (const [file] of PRINTED_LINES) {
       const lines = source(file).split('\n')
-      const timed = lines.flatMap((text, index) => (/formatDateTime\(model\.(at|printedAt)\b|when\(model\.at\)/.test(text) ? [index] : []))
+      const timed = lines.flatMap((text, index) => (/\b(?:printed|formatDateTime|when)\(model\.(?:at|printedAt)\b/.test(text) ? [index] : []))
       expect(timed.length, file).toBeGreaterThan(0)
       for (const index of timed) {
         // The time sits on the same line as its <p …> (or one line under it: the rate sheet's two-line <p>).

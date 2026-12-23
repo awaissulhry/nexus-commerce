@@ -11,7 +11,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { isStepUpCancelled, useStepUp } from '../../quality/_shared/hooks'
 import { linesFromFloor, linesFromTree, whatYouSee } from '../_shared/api'
-import { TIME_ZONE, todayIn } from '../_shared/model'
+import { todayIn } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
 import * as call from './api'
 import {
@@ -45,6 +45,7 @@ import {
   type Words,
 } from './model'
 import type { PieceActions, PieceDialog, PieceModel, PreconditionsDraft, Read } from './view-model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 const LOADING = { status: 'loading' } as const
 
@@ -95,7 +96,7 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
   const companyId = session.company?.id ?? null
   const can = useMemo(() => pieceCan(session.permissions), [session.permissions])
   const address = useMemo(() => pieceAddressOf(params), [params])
-  const today = todayIn(TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
   const siteId = scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)
 
   const go = useCallback(

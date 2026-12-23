@@ -25,7 +25,6 @@ import {
   returnAnswer,
   ROWS,
   SEND_CHECK,
-  TIME_ZONE,
   withoutCost,
   ZERO_COUNTS,
   type RoleCase,
@@ -35,6 +34,7 @@ import { ClaimRecordView } from '../record/view/ClaimRecordView'
 import { ClaimsListView } from './view/ClaimsListView'
 // ---- B-TH-263: the claim's docked thread in the design cases (RecordFrame beside every tab; its own supplier, made-up) ----
 import { designDockedThread } from '../../../_shared/record-frame/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-131 — Returns & claims to suppliers (design purchasing.claims) with made-up data only: the tiles (open, waiting
@@ -59,7 +59,7 @@ function listCase(role: RoleCase, over: Partial<ClaimsListModel> = {}): Case {
   return {
     kind: 'list',
     role,
-    list: { prefix: PREFIX, can, view: 'open', filters: NO_FILTERS, chips: { receipt: null }, counts: COUNTS, countsProblem: null, asOf: NOW, live: 'live', updates: 0, notice: null, ret: null, timeZone: TIME_ZONE, ...over, rows: shown },
+    list: { prefix: PREFIX, can, view: 'open', filters: NO_FILTERS, chips: { receipt: null }, counts: COUNTS, countsProblem: null, asOf: NOW, live: 'live', updates: 0, notice: null, ret: null, timeZone: DEFAULT_TIME_ZONE, ...over, rows: shown },
   }
 }
 
@@ -101,7 +101,7 @@ function recordCase(role: RoleCase, value: Claim, over: Partial<ClaimRecordModel
       formProblem: null,
       saving: false,
       reasons: ready(REASON_LIST),
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       ...over,
     },
   }

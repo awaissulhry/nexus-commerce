@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { saveBytes } from '../../orders/hooks'
 import { downloadProduction, markUrgency, saveUrgentOrder, undoUrgency, type ProductionList, type ProductionRow, type UndoAnswer, type UrgencyAnswer } from '../api'
@@ -41,6 +40,7 @@ import {
   type ReviewKind,
   type RowResult,
 } from './model'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * The windows and files of the acts on orders in production, for one order or for the ticked ones (the board's card, a row, the band over
@@ -90,7 +90,7 @@ interface ReviewState {
 }
 
 /** Today in the site's zone (`YYYY-MM-DD`): the earliest need-by date, and the zip's day. */
-const todayInZone = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const todayInZone = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 /** One key per thing sent on one channel: the same body again (a retry) is the same request; anything else a new one. */
 function useKeySlot(): { readonly keyFor: (body: unknown) => string; readonly reset: () => void } {

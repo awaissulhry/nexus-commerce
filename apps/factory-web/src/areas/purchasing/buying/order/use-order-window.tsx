@@ -6,7 +6,6 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { whatsappHref, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
@@ -20,6 +19,7 @@ import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, ord
 import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -85,7 +85,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const read = useRef(0)
   const now = useRef(state)
   now.current = state
-  const today = todayIn(DEFAULT_TIME_ZONE)
+  const today = todayIn(SERVER_DAY_ZONE)
 
   const change = useCallback((next: (current: OrderWindowState) => OrderWindowState) => setState((current) => (current ? next(current) : current)), [])
 

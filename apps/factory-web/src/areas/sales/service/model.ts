@@ -22,6 +22,7 @@ import {
 } from '@nexus/factory-domain/sales/service/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody, Moved, OpenBody, Person, RepairBody, WarrantyCheck } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Warranty & service (SCR-217 the list, SCR-413 the case; B-W2b-353 on B-W2b-345's API), pure: who may do what, the page's
@@ -32,7 +33,6 @@ import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody,
  */
 
 export const NS = 'sales-service'
-export const TIME_ZONE = 'Europe/Rome'
 
 /** A phrase of the catalogue: its key and parameters (a parameter that is itself a key is said in words first). */
 export interface Phrase {
@@ -46,7 +46,7 @@ export interface Notice extends Phrase {
   readonly lines?: readonly Phrase[]
 }
 
-export const todayOf = (now: string | Date): string => businessDate(typeof now === 'string' ? new Date(now) : now, TIME_ZONE)
+export const todayOf = (now: string | Date): string => businessDate(typeof now === 'string' ? new Date(now) : now, SERVER_DAY_ZONE)
 
 // ---- who may do what ------------------------------------------------------------------------------------------------------
 

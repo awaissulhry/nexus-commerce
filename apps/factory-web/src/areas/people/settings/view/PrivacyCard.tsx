@@ -15,8 +15,9 @@ import { takesBodyBasis } from '@nexus/factory-domain/people/privacy/purposes'
 import { ITALIAN_BASES, LETTER_BASIS, letterDayOf, letterReference } from '@nexus/factory-domain/production/settings/monitoring'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { CompanyPrivacy, GatePurpose, MonitoringBasis, PurposeView, SitePrivacy } from '../api'
-import { basisCanCoverLeads, gateReasonHeld, MAX_GROUP, MIN_GROUP, noteWords, privacyDirty, privacyHeld, privacyWidens, TIME_ZONE, type PrivacyDraft } from '../model'
+import { basisCanCoverLeads, gateReasonHeld, MAX_GROUP, MIN_GROUP, noteWords, privacyDirty, privacyHeld, privacyWidens, type PrivacyDraft } from '../model'
 import { CardHead, SectionState, useRoleName, useSaid, useSettingsWords, type Section, type SettingsModel, type SettingsProblem } from './SettingsView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 export type GateDialog =
   | { kind: 'on'; site: SitePrivacy['site']; purpose: GatePurpose; siteBasis: SitePrivacy['siteBasis']; inItaly: boolean; basisKind: MonitoringBasis | ''; reference: string; coversLeads: boolean; leads: boolean; reason: string; busy: boolean; problem: SettingsProblem | null }
@@ -137,7 +138,7 @@ function SiteGates({ site, model, actions }: { site: SitePrivacy; model: Setting
   const locale = useLocale()
   const basisText = useBasisText()
   const manage = model.can.managePrivacy
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const day = (text: string | null | undefined) => (text ? formatDate(text.length === 10 ? `${text}T12:00:00Z` : text, place) : undefined)
   const production = `${model.prefix}/production/settings?site=${encodeURIComponent(site.site.id)}`
   const privacy = `${model.prefix}/admin/privacy`

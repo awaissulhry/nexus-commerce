@@ -75,11 +75,9 @@ export function newerVersionOf(file: VersionFacts, series: readonly VersionFacts
   return { versionNo: current?.versionNo ?? null, replacedAt: file.supersededAt, sharedFileId: current && shared.has(current.id) ? current.id : null }
 }
 
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Rome' })
-
-/** The banner's words (English; the page has its own catalogue): "Version 4 replaced this one on 12 Nov 2026." */
-export function newerVersionWords(newer: NewerVersion): string {
-  const when = DAY.format(newer.replacedAt)
+/** The banner's words on the sender's clock (English; the page has its own catalogue): "Version 4 replaced this one on 12 Nov 2026." */
+export function newerVersionWords(newer: NewerVersion, timeZone: string): string {
+  const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(newer.replacedAt)
   const which = newer.versionNo === null ? 'A newer version' : `Version ${newer.versionNo}`
   return `${which} replaced this one on ${when}.${newer.sharedFileId ? ' It is in this list too.' : ' Ask the sender for it.'}`
 }

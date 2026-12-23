@@ -9,7 +9,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
 import { hideRecord, readLedger, stockOverview, type HideRecord as HideRecordValue, type HideRow } from '../../../_shared/stock/api'
-import { readProblem, stockCan, TIME_ZONE } from '../../../_shared/stock/model'
+import { readProblem, stockCan } from '../../../_shared/stock/model'
 import { listHolds } from '../../stock/daily/api'
 import { holdsBySubject } from '../../stock/daily/model'
 import { useReserve } from '../../stock/daily/useReserve'
@@ -23,6 +23,7 @@ import { useHidePhotos } from '../photos/use-hide-photos'
 import { gradingCan } from './grading/grading-model'
 import { useGrading } from './grading/use-grading'
 import { HideRecordView } from './view/HideRecordView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The hide record container (`/w/<company>/warehouse/hides/<hideId>?tab=overview|cuts|moves`, SCR-200-record): reads the
@@ -139,7 +140,7 @@ function HideRecordContainer({ hideId }: { hideId: string }) {
   const unitWord = useCallback((uom: HideRow['areaUom']) => t(`stock:uom.${uom}`), [t])
   const hidesOf = useCallback(() => (hideRef.current ? [hideRef.current] : []), [])
   const print = usePrintTags(api, locale, unitWord, hidesOf)
-  const reserve = useReserve(api, { workOrders: daily.workOrders, timeZone: TIME_ZONE }, () => void load())
+  const reserve = useReserve(api, { workOrders: daily.workOrders, timeZone: pageTimeZone() }, () => void load())
   const writeOff = useWriteOff(api, { withCost: daily.cost, canPhoto: daily.filesUpload, canNcr: daily.ncrRaise, prefix }, () => void load())
 
   const openScrap = useCallback(async () => {
@@ -165,7 +166,7 @@ function HideRecordContainer({ hideId }: { hideId: string }) {
         tab,
         record,
         moves,
-        timeZone: TIME_ZONE,
+        timeZone: pageTimeZone(),
         print: print.dialog,
         daily,
         holds,

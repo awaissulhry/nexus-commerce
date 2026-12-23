@@ -1,10 +1,11 @@
 'use client'
 
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react'
-import { DEFAULT_TIME_ZONE, formatDate, formatDateTime, formatTime } from '../i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 import { useLocale, useT } from '../i18n/provider'
 import { pieces } from './model'
+import { pageTimeZone } from '../i18n/clock'
 
 /**
  * The words of the ONE draft order (THE SIMPLE ORDER START, od-w1.1): the part's own catalogue `messages/<locale>/order-draft.json`
@@ -62,7 +63,7 @@ export interface DraftWords {
 }
 
 /** A calendar day (`YYYY-MM-DD`, read at noon UTC) or an instant's day in the site's zone, in the page's language. */
-export const dayWriter = (locale: Locale) => (iso: string) => (iso.length === 10 ? formatDate(`${iso}T12:00:00Z`, { locale, timeZone: 'UTC' }) : formatDate(iso, { locale, timeZone: DEFAULT_TIME_ZONE }))
+export const dayWriter = (locale: Locale) => (iso: string) => (iso.length === 10 ? formatDate(`${iso}T12:00:00Z`, { locale, timeZone: 'UTC' }) : formatDate(iso, { locale, timeZone: pageTimeZone() }))
 
 /** The words of one door: a key with an office voice reads `office.<key>` in the office. */
 export function draftWordsFor(own: DraftWords['t'], locale: Locale, door: DraftDoor): DraftWords {
@@ -72,8 +73,8 @@ export function draftWordsFor(own: DraftWords['t'], locale: Locale, door: DraftD
     locale,
     door,
     day: dayWriter(locale),
-    at: (iso) => formatDateTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
-    time: (iso) => formatTime(iso, { locale, timeZone: DEFAULT_TIME_ZONE }),
+    at: (iso) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
+    time: (iso) => formatTime(iso, { locale, timeZone: pageTimeZone() }),
     pieces: (n) => pieces(n, locale),
   }
 }
