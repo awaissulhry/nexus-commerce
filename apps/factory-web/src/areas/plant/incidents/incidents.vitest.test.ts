@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { BODY_PARTS, FILING_STATES, INCIDENT_KINDS, INCIDENT_REFUSALS, INJURY_NATURES, UNNAMED_COLLEAGUE } from '@nexus/factory-domain/safety/incidents/rules'
 import { createApiClient } from '../../../lib/api/client'
+import { countdownOf } from '@nexus/factory-domain/safety/incidents/rules'
+import { inailDeadlineWords } from '@nexus/factory-domain/insights/words'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
@@ -44,6 +46,7 @@ import {
   readProblemOf,
   reportBody,
   reportHeld,
+  leftAfter,
   spanWords,
   tileActive,
   tilePress,
@@ -80,6 +83,22 @@ describe('incidents: the address and the tiles', () => {
     expect(tileActive('hazardsOpen', at('rows=HAZARD&status=OPEN&q=x'))).toBe(true)
     expect(tileActive('openIncidents', at('rows=HAZARD&status=OPEN'))).toBe(false)
     expect(tilePress('hazardsOpen', at('rows=HAZARD&status=OPEN'))).toEqual({ view: 'current', f: '' })
+  })
+
+  it('one deadline has one number: the page counts the hours as Today does, down to full hours, also while it stays open', () => {
+    const due = new Date('2026-11-05T10:00:00.000Z')
+    const at = (before: number) => new Date(due.getTime() - before * 60_000)
+    // Read with 20 hours and 53 minutes left: "20 hours" there and here, not 21.
+    const read = countdownOf(due, at(20 * 60 + 53))
+    const today = (minutesLeft: number) => inailDeadlineWords({ number: 'SEED-INC-1', dueAt: 'x', minutesLeft }).sentence.params.count
+    expect(spanWords(leftAfter(read, 0).minutesLeft * 60_000)).toEqual({ key: 'time.hours', params: { hours: 20 } })
+    for (let minutes = 60; minutes < 48 * 60; minutes += 7) {
+      const { minutesLeft } = countdownOf(due, at(minutes))
+      expect(spanWords(leftAfter({ dueAt: due.toISOString(), minutesLeft }, 0).minutesLeft * 60_000).params.hours, String(minutes)).toBe(today(minutesLeft))
+    }
+    // An hour later on the same open page, then past the end: the server's start, not this computer's clock.
+    expect(leftAfter(read, 54 * 60_000)).toMatchObject({ hoursLeft: 19, late: false })
+    expect(leftAfter(read, 21 * 3_600_000).late).toBe(true)
   })
 
   it('a span in words: minutes, hours, days and hours', () => {
