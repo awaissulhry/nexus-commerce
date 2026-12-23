@@ -239,7 +239,8 @@ async function approvalsThatWait(
   const gates = orderIds.length === 0 ? [] : await db.orderGate.findMany({ where: { salesOrderId: { in: orderIds }, ...GATE_WAITS, sampleRoundId: { not: null } }, select: { salesOrderId: true, sampleRoundId: true, sampleRound: { select: { approvalRequestId: true } } } })
   // A sample two orders wait for counts once: on the order its question names, or, when that one is not read here, on this one.
   const named = new Map<string, string>()
-  for (const partyId of gates.length === 0 ? [] : new Set(orders.map((order) => order.partyId))) for (const [roundId, order] of await ordersOfRounds(db, partyId, [...new Set(gates.map((gate) => gate.sampleRoundId!))])) named.set(roundId, order.id)
+  const partyOf = new Map(orders.map((order) => [order.id, order.partyId]))
+  for (const partyId of new Set(gates.map((gate) => partyOf.get(gate.salesOrderId)!))) for (const [roundId, order] of await ordersOfRounds(db, partyId, [...new Set(gates.filter((gate) => partyOf.get(gate.salesOrderId) === partyId).map((gate) => gate.sampleRoundId!))])) named.set(roundId, order.id)
   const orderOfRound = new Map(gates.flatMap((gate) => (gate.sampleRound?.approvalRequestId ? [[gate.sampleRound.approvalRequestId, orderIds.find((id) => id === named.get(gate.sampleRoundId!)) ?? gate.salesOrderId] as const] : [])))
   const revisions = orderIds.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { revision: 'desc' }] })
   const orderOfRevision = new Map(revisions.map((row) => [row.id, row.orderId]))
