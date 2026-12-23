@@ -147,7 +147,7 @@ import { sweepDeletedCron } from './platform/files/gone'
 // B-W2b-162: partner people whose access ends within 7 days are told once (PLT-022).
 import { accessEndingCron } from './platform/auth/partners/access-ending'
 // B-W2b-167: partner notifications (fan-out + instant mails), the partner summaries, the partner task reminders.
-import { partnerInstantMailHandler, partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
+import { paperMailNotGoneHandler, partnerInstantMailHandler, partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
 // B-W2b-185: paying online (the PAY_INVOICE requests; after a payment ended: TD02, receipt, cancel at the provider).
 import { onlinePaymentHandlers } from './modules/payments/online/follow-up'
 // B-W2b-170: the tracking page's link mailed when the goods leave.
@@ -319,7 +319,7 @@ const W2B_125_HANDLERS: readonly EventHandler[] = incidentHandlers()
 const W2B_135_HANDLERS: readonly EventHandler[] = healthHandlers()
 const W2B_160_HANDLERS: readonly EventHandler[] = [stripPicturesHandler()]
 // B-W2b-167: an event that concerns a partner → its people's notifications (and the mails they get as it happens).
-const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
+const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* an invoice's own mail that did not go: its news by mail after all */ paperMailNotGoneHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
 // B-W2b-185: paying online.
 const W2B_185_HANDLERS: readonly EventHandler[] = onlinePaymentHandlers()
 // B-W2b-170: shipment.status_changed → SHIPPED mails the customer's orders contacts the branded tracking page.
