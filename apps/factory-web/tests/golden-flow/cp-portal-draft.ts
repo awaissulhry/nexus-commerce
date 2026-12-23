@@ -58,7 +58,7 @@ async function keyOn(control: Locator, key: 'Enter' | 'Space' = 'Enter'): Promis
 }
 /**
  * F-CP-158 follow-up (cp-fx10): Tab from where the page left the focus until `control` holds it — the keyboard's own way to a control
- * (fails when Tab never reaches it). `key`: Shift+Tab goes back (the lines grid between: Tab would walk all its cells).
+ * (fails when Tab never reaches it). `key`: Shift+Tab goes back.
  */
 async function tabTo(control: Locator, most = 80, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> {
   await control.waitFor({ state: 'visible', timeout: 60_000 })
@@ -173,13 +173,20 @@ export default defineStage({
       await seen(add, 60_000)
       await expect.poll(async () => emptyRowsSaid(grid), { timeout: 60_000, message: 'the grid’s foot counts its empty rows' }).not.toBeNull()
       const emptyBefore = (await emptyRowsSaid(grid))!
+      // The window opens inside the first row's product list. Who only passes with Tab chooses nothing: Send is a few presses away, and forty of
+      // them make no draft and no line.
+      await tabTo(sendOf(page), 12)
+      for (let press = 0; press < 40; press += 1) await page.keyboard.press('Tab')
+      await page.waitForTimeout(1_500) // a draft made on a press would be there by now
+      expect(page.url(), 'Tab alone starts no draft').not.toMatch(/[?&]draft=/)
+      expect(await draftsOfAlpha(), 'Tab alone starts no draft').toEqual(before)
       await tabTo(add)
       await page.keyboard.press('Enter')
       await expect.poll(async () => emptyRowsSaid(grid), { timeout: 60_000, message: '"Add lines" draws more empty rows' }).toBeGreaterThan(emptyBefore)
       await page.waitForTimeout(1_500) // a draft made on the press would be there by now
       expect(page.url(), '"Add lines" alone starts no draft').not.toMatch(/[?&]draft=/)
       expect(await draftsOfAlpha(), '"Add lines" alone starts no draft').toEqual(before)
-      await tabTo(subject, 80, 'Shift+Tab') // back from the grid's bar to the mail part (forward, Tab would walk every cell of the grid)
+      await tabTo(subject, 80, 'Shift+Tab') // back from the grid's bar to the mail part
       await page.keyboard.type(DRAFT_WORDS) // the first input: it makes the draft
       await expect(page).toHaveURL(/[?&]draft=[0-9a-f-]{36}/, { timeout: 60_000 })
       const id = new URL(page.url()).searchParams.get('draft')!
