@@ -901,6 +901,8 @@
       "withSubject": "La bozza “{subject}” viene fatta per questo cliente.",
       "search": "Trova un cliente…",
       "none": "Nessun cliente trovato.",
+      "noneAsk": "Nessun cliente trovato. Lo crea chi può aggiungere clienti: chiedetelo a loro.",
+      "new": "Nuovo cliente “{name}”…",
       "started": "La bozza per {customer} è fatta. È sotto “Bozze”.",
       "chosen": "Cliente",
       "start": "Inizia l'ordine",

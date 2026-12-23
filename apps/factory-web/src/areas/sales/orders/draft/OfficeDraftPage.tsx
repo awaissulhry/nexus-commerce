@@ -33,6 +33,7 @@ import type { StyleDraftDraft } from '../../inquiries/model'
 import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr-s2-ov1c (BLOCKS A3): Make order's landing
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
+import { useNewCustomer } from '../../customers/new-brand/use-new-customer'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
 import { RefusedBack } from './RefusedBack'
@@ -260,6 +261,12 @@ function OfficeDraftContainer() {
     setLoad('loading')
     void read()
   }, [draftId, read])
+  // A customer who is not in the list is made here, and the order goes on with them.
+  const newcomer = useNewCustomer((customer) => {
+    setCustomers((now) => ({ ...now, rows: [...now.rows.filter((row) => row.id !== customer.id), { id: customer.id, label: customer.name }] }))
+    setPartyId(customer.id)
+    setStyles(null)
+  })
   // The start: the company's customers (as New request picks them).
   useEffect(() => {
     // od-fx8 W-08: a reader (no orders.manage) starts no draft: no customer is read (its start says so in words).
@@ -960,6 +967,7 @@ function OfficeDraftContainer() {
             : null,
       }}
       actions={{
+        ...(newcomer.open ? { onNewCustomer: newcomer.open } : {}),
         onCustomer: (id) => {
           setPartyId(id || null)
           setStyles(null)
@@ -1088,6 +1096,7 @@ function OfficeDraftContainer() {
   const usedIds = (record?.request.ownColumns?.used ?? []).map((column) => column.id)
   return (
     <>
+      {newcomer.window}
       {/* owr-s1-r5-3: "Decide for <customer>…" on the design's row reads the design and the band again once done (as the confirmed order's). */}
       <CustomerOverrideProvider
         onDone={() => {

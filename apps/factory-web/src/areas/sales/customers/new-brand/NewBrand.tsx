@@ -33,6 +33,10 @@ export interface NewBrandProps {
   readonly onClose: () => void
   /** Something was made or undone: the page reads again. */
   readonly onChanged?: () => void
+  /** What the person typed already where they looked for the customer. */
+  readonly name?: string
+  /** The new customer, once its window (and the link of its first person) is closed: the page goes on with it. */
+  readonly onMade?: (customer: { readonly id: string; readonly name: string }) => void
 }
 
 export function NewBrand(props: NewBrandProps) {
@@ -45,7 +49,7 @@ export function NewBrand(props: NewBrandProps) {
 
 const LOOK_AFTER_MS = 350
 
-function Window({ open, onClose, onChanged }: NewBrandProps) {
+function Window({ open, onClose, onChanged, name: typed = '', onMade }: NewBrandProps) {
   const t = useT(NS)
   const access = useT('portal-access')
   const api = useOfficeApi()
@@ -76,7 +80,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
   // ---- opened: blank, and what a login still misses. `companyId` of a several-company factory: that company's rules.
   useEffect(() => {
     if (!open) return
-    setDraft(blankDraft(null, own))
+    setDraft({ ...blankDraft(null, own), name: typed.trim() })
     setLook(null)
     setTried(false)
     setRefused(null)
@@ -172,6 +176,8 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
     })
   }
 
+  const goOn = () => made.current && onMade?.({ id: made.current.party.id, name: made.current.party.name })
+
   const submit = async () => {
     setTried(true)
     setRefused(null)
@@ -200,7 +206,10 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
       onChanged?.()
       const link = linkOf(answer, draft)
       if (link) setGive(link)
-      else said(answer, false)
+      else {
+        said(answer, false)
+        goOn()
+      }
     } catch (error) {
       if (isApiError(error) && error.kind === 'step_up') {
         setReady((now) => (now ? { ...now, codeUntil: null } : now))
@@ -243,10 +252,12 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
           setGive(null)
           onChanged?.()
           if (made.current) said(made.current, false)
+          goOn()
         }}
         onDone={() => {
           setGive(null)
           if (made.current) said(made.current, true)
+          goOn()
         }}
       />
       <PortalStepUp model={stepUp} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} />

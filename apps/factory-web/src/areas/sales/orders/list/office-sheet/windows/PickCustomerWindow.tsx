@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Search, Users } from 'lucide-react'
+import { Search, UserPlus, Users } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Banner, KeyValue } from '@nexus/ui/components'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useOfficeApi } from '../../../../../../lib/session/context'
 import { useT } from '../../../../../../lib/i18n/provider'
+import { useNewCustomer } from '../../../../customers/new-brand/use-new-customer'
 import { findCustomers, type PartyRow } from '../../../../quotes/api'
 import type { SheetColumnId } from '../../../../../../lib/orders-sheet/model'
 import { NS } from '../map'
@@ -55,6 +56,8 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
     }
   }, [api, q, companyId, t, searching])
 
+  // A new customer calls: made in their own window, then chosen here; "Start the order" is the press that makes the draft.
+  const newcomer = useNewCustomer((customer) => void readChosenCustomer(api, customer.id, new AbortController().signal).then((read) => read && setChosen(read)))
   const start = async (customer: PartyRow) => {
     setBusy(true)
     setProblem(null)
@@ -86,7 +89,9 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
     )
 
   return (
-    <Modal open onClose={onClose} size="md" icon={Users} tone="blue" title={t('office.pick.title')} subtitle={seed.column === 'what' && seed.value ? t('office.pick.withSubject', { subject: seed.value }) : t('office.pick.subtitle')} footer={footer}>
+    <>
+    {newcomer.window}
+    <Modal open={!newcomer.isOpen} onClose={onClose} size="md" icon={Users} tone="blue" title={t('office.pick.title')} subtitle={seed.column === 'what' && seed.value ? t('office.pick.withSubject', { subject: seed.value }) : t('office.pick.subtitle')} footer={footer}>
       {problem && <Banner tone="danger" title={problem} />}
       {chosen.state === 'reading' ? (
         <p className="fw-osp-muted">{t('office.reading')}</p>
@@ -98,9 +103,9 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
           <Input autoFocus value={q} onChange={(event) => setQ(event.target.value)} leadingIcon={<Search size={14} aria-hidden />} placeholder={t('office.pick.search')} aria-label={t('office.pick.search')} />
           {found === null ? (
             <p className="fw-osp-muted">{t('office.reading')}</p>
-          ) : found.length === 0 ? (
-            <p className="fw-osp-muted">{t('office.pick.none')}</p>
           ) : (
+            <>
+            {found.length === 0 ? <p className="fw-osp-muted" role="status">{t(newcomer.open ? 'office.pick.none' : 'office.pick.noneAsk')}</p> : null}
             <ul className="fw-osp-pick">
               {found.map((row) => (
                 <li key={row.id}>
@@ -110,10 +115,21 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
                   </button>
                 </li>
               ))}
+              {newcomer.open && q.trim() !== '' ? (
+                <li>
+                  <button type="button" className="fw-osp-pick-row" disabled={busy} onClick={() => newcomer.open?.(q.trim())}>
+                    <span className="fw-osp-strong">
+                      <UserPlus size={14} aria-hidden /> {t('office.pick.new', { name: q.trim() })}
+                    </span>
+                  </button>
+                </li>
+              ) : null}
             </ul>
+            </>
           )}
         </>
       )}
     </Modal>
+    </>
   )
 }
