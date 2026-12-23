@@ -275,6 +275,27 @@ describe('owr-s2-1 the portal sheet\'s new facts', { timeout: SLOW_TEST_TIMEOUT_
       }
       await print(own)
       expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      // A first piece of one line, made to ask the customer: only their yes settles the design.
+      const [piece, last] = [newId(), own.at(-1)!]
+      const says = (state: string) => planted([{ sql: `UPDATE "FirstPiece" SET state = $2::"FirstPieceState", "answeredAt" = $3 WHERE id = $1`, values: [piece, state, state === 'MAKING' ? null : h.clock.now()] }])
+      await planted([{ sql: `INSERT INTO "FirstPiece" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", size, "siteId", "workOrderId", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, $3, 'M', w."siteId", w.id, now() FROM "SalesOrder" o, "WorkOrder" w WHERE o.id = $2 AND w.id = $4`, values: [piece, A.so, last.lineId, last.id] }])
+      expect([await design(), await listed(), await office()]).toEqual(['HELP', true, true])
+      await says('CHANGE')
+      expect(await design()).toBe('HELP')
+      await says('SAID_YES')
+      expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      await planted([{ sql: `DELETE FROM "FirstPiece" WHERE id = $1`, values: [piece] }])
+      // Printed, given to the designer after it, printed again after that: settled again. A draft of a second work order says nothing yet.
+      const day = (hours: number) => new Date(h.clock.now().getTime() - hours * 3_600_000)
+      const [between, second, secondSize] = [newId(), newId(), newId()]
+      const [oldest] = await admin<{ id: string }>(`SELECT id FROM "AuditLog" WHERE "tenantId" = $1 ORDER BY at LIMIT 1`, [T])
+      await planted([copy('AuditLog', oldest!.id, { id: between, at: day(0.5).toISOString(), action: 'orders.designer.give', recordType: 'SalesOrder', recordId: A.so, before: null, after: { userId: OFFICE.designer } })])
+      expect(await design()).toBe('HELP')
+      await planted([copy('WorkOrder', wo!.id, { id: second, number: 'MADE-UP-SECOND', batchNumber: null, status: 'DRAFT', releasedAt: null, startedAt: null, kind: 'SIZE_GRID' }), copy('WorkOrderSize', size!.id, { id: secondSize, workOrderId: second, salesOrderLineId: last.lineId })])
+      expect(await design()).toBe('HELP')
+      await planted([{ sql: `UPDATE "WorkOrder" SET status = 'RELEASED', "releasedAt" = $2 WHERE id = $1`, values: [second, day(0.25)] }])
+      expect([await design(), await office()]).toEqual([null, false])
+      await planted([{ sql: `DELETE FROM "AuditLog" WHERE id = $1`, values: [between] }, { sql: `DELETE FROM "WorkOrderSize" WHERE id = $1`, values: [secondSize] }, { sql: `DELETE FROM "WorkOrder" WHERE id = $1`, values: [second] }])
       // The customer asks for help after that: it is said, not lost.
       const [asked, given] = [newId(), newId()]
       const [mark] = await admin<{ id: string }>(`SELECT id FROM "AuditLog" WHERE "tenantId" = $1 ORDER BY at LIMIT 1`, [T])
@@ -284,7 +305,10 @@ describe('owr-s2-1 the portal sheet\'s new facts', { timeout: SLOW_TEST_TIMEOUT_
       // The office gives its graphics to the designer after that: they help again.
       await planted([copy('AuditLog', mark!.id, { id: given, at: new Date(h.clock.now().getTime() + 1_000).toISOString(), action: 'orders.designer.give', recordType: 'SalesOrder', recordId: A.so, before: null, after: { userId: OFFICE.designer } })])
       expect([await design(), await listed(), await office()]).toEqual(['HELP', true, true])
-      // It left: nothing is left to draw.
+      // All of it is made: nothing is left to draw, whoever has the graphics.
+      await planted([{ sql: `UPDATE "SalesOrder" SET status = 'READY' WHERE id = $1`, values: [A.so] }])
+      expect([await design(), await listed(), await office()]).toEqual([null, false, false])
+      // And when it left.
       await planted([{ sql: `UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, values: [A.so] }])
       expect([await design(), await listed(), await office()]).toEqual([null, false, false])
       await planted([{ sql: `DELETE FROM "AuditLog" WHERE id = $1`, values: [asked] }, { sql: `DELETE FROM "AuditLog" WHERE id = $1`, values: [given] }])

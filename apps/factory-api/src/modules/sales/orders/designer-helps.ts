@@ -19,7 +19,7 @@ export const GRAPHICS_HELP_GIVEN = 'orders.designer.give'
  *   approved   an order whose NEWEST design approval (PROOF or ARTWORK on the order or one of its lines, withdrawn ones aside) is
  *              APPROVED or APPROVED_WITH_CHANGES: the design is done, so nobody "helps" any more (the office sheet's
  *              `design !== 'APPROVED'`).
- *   settled    an order whose garments are all printed and in work, or that left: nobody draws for it any more, so nobody "helps", until
+ *   settled    an order whose garments are all printed and in work, all made, or that left: nobody draws for it any more, so nobody "helps", until
  *              the office gives its graphics to somebody again after that (designSettledOf).
  *
  * Read with the caller's client in the TENANT's scope, for records the caller already walled (the portal: its party's own rows,
@@ -60,30 +60,36 @@ export async function designersOn(client: Client, record: { readonly partyId: st
   })
 }
 
-/** The states of an order that left whole: there is nothing left to draw. */
-const LEFT = ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const
+/** The states of an order whose garments are all made, or that left: there is nothing left to draw. */
+const MADE_OR_LEFT = ['READY', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const
 
 /**
  * Of these orders, the ones whose design is settled, and since when: every garment line of it stands on a printed work order (set at the
- * release, "Print and start"; a repair makes no design), or the order left (null: whatever was given before says nothing any more). One line
- * that is not printed keeps the order open: its design may still be drawn.
+ * release, "Print and start"; a repair makes no design), or all of it is made or left (null: whatever was given before says nothing any
+ * more). The newest print of a line counts. A first piece is made to ask the customer: it settles its line from their yes on, never before.
+ * One line that is not printed keeps the order open: its design may still be drawn.
  */
 export async function designSettledOf(client: Client, orderIds: readonly string[]): Promise<Map<string, Date | null>> {
   const out = new Map<string, Date | null>()
   const ids = unique(orderIds)
   if (ids.length === 0) return out
   const orders = await client.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, lines: { where: { kind: { not: 'FEE' }, closedShortAt: null }, select: { id: true } } } })
-  const lineIds = orders.flatMap((order) => order.lines.map((line) => line.id))
-  const printed = lineIds.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { is: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' }, releasedAt: { not: null } } } }, select: { salesOrderLineId: true, workOrder: { select: { releasedAt: true } } } })
-  const since = new Map<string, Date>()
-  for (const row of printed) {
-    const [lineId, at] = [row.salesOrderLineId, row.workOrder.releasedAt]
-    const known = lineId ? since.get(lineId) : undefined
-    if (lineId && at && (!known || at < known)) since.set(lineId, at)
+  const printed = await client.workOrderSize.findMany({
+    where: {
+      salesOrderLine: { is: { orderId: { in: ids } } },
+      workOrder: { is: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' }, releasedAt: { not: null }, OR: [{ firstPieces: { none: {} } }, { firstPieces: { some: { state: 'SAID_YES' } } }] } },
+    },
+    select: { salesOrderLineId: true, workOrder: { select: { releasedAt: true, firstPieces: { where: { state: 'SAID_YES' }, select: { answeredAt: true } } } } },
+  })
+  const since = new Map<string, number>()
+  for (const { salesOrderLineId: lineId, workOrder } of printed) {
+    if (!lineId || !workOrder.releasedAt) continue
+    const at = Math.max(workOrder.releasedAt.getTime(), ...workOrder.firstPieces.map((piece) => piece.answeredAt?.getTime() ?? 0))
+    since.set(lineId, Math.max(at, since.get(lineId) ?? 0))
   }
   for (const order of orders) {
-    if ((LEFT as readonly string[]).includes(order.status)) out.set(order.id, null)
-    else if (order.lines.length > 0 && order.lines.every((line) => since.has(line.id))) out.set(order.id, new Date(Math.max(...order.lines.map((line) => since.get(line.id)!.getTime()))))
+    if ((MADE_OR_LEFT as readonly string[]).includes(order.status)) out.set(order.id, null)
+    else if (order.lines.length > 0 && order.lines.every((line) => since.has(line.id))) out.set(order.id, new Date(Math.max(...order.lines.map((line) => since.get(line.id)!))))
   }
   return out
 }

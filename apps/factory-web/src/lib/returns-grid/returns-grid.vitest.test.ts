@@ -159,6 +159,11 @@ describe('s4 N28 — Same? in session 2’s words, on both doors', () => {
     expect(sumOf([credited])).toEqual({ currency: 'EUR', brand: 48_000, factory: 44_000 })
     // It is no offer to take.
     expect(takeOf('portal', credited)).toBeNull()
+    // The count above the sheet says the same as the row.
+    const read = (lines: SheetLine[]): SheetRead => ({ ...PORTAL_READ, cases: [{ ...PORTAL_READ.cases[0]!, lines }] })
+    const one = words('portal')('toolbar.differ', { count: 1 })
+    expect(textOf(render(page(read([credited]))))).toContain(one)
+    expect(textOf(render(page(read([withMoney(credited, { ...credited.money!, credited: 48_000 })]))))).not.toContain(one)
   })
 
   it('the factory named one amount and the note gives another: both are said; the same one is said once', () => {
