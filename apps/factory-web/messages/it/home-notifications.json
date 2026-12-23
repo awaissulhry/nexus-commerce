@@ -395,13 +395,13 @@
         "changed": "{actor} ha cambiato il conto bancario di {record} ({time}): {what}. Da ora i clienti pagano su quello nuovo. Non va bene? Rimettilo subito a posto",
         "removed": "{actor} ha tolto il conto bancario di {record} ({time}): {what}. Non va bene? Riscrivilo subito",
         "details": "{actor} ha cambiato l'intestatario o la banca del conto di {record} ({time}): {what}. Il numero è lo stesso. Non va bene? Rimettilo subito a posto",
-        "byYou": "Il conto bancario di {record} è cambiato a tuo nome ({time}): {what}. Non sei stato tu? Rimetti subito il conto, poi cambia la password, e chiama un titolare: sono avvisati",
+        "byYou": "Il conto bancario di {record} è cambiato a tuo nome ({time}): {what}. Non sei stato tu? Rimetti subito il conto, poi cambia la password e chiama un titolare: i titolari sono già avvisati",
         "byYouAlone": "Il conto bancario di {record} è cambiato a tuo nome ({time}): {what}. Non sei stato tu? Rimetti subito il conto, poi cambia la password",
         "added": "{actor} ha aggiunto un conto bancario a {record} ({time}): {what}. Da ora le fatture possono riportarlo. Non lo conosci? Non inviare fatture con quel conto e chiedi subito a {actor}",
-        "addedByYou": "A {record} è stato aggiunto un conto bancario a tuo nome ({time}): {what}. Non sei stato tu? Cambia subito la password e chiama un titolare: sono avvisati",
+        "addedByYou": "A {record} è stato aggiunto un conto bancario a tuo nome ({time}): {what}. Non sei stato tu? Cambia subito la password e chiama un titolare: i titolari sono già avvisati",
         "addedByYouAlone": "A {record} è stato aggiunto un conto bancario a tuo nome ({time}): {what}. Non sei stato tu? Cambia subito la password",
         "onPapers": "{actor} ha messo in uso documenti di {record} con un altro conto bancario ({time}): {what}. I clienti possono pagare lì. Non va bene? Ritira subito quell’aspetto",
-        "onPapersByYou": "Documenti di {record} con un altro conto bancario sono in uso a tuo nome ({time}): {what}. Non sei stato tu? Ritira subito quell’aspetto, poi cambia la password, e chiama un titolare: sono avvisati",
+        "onPapersByYou": "Documenti di {record} con un altro conto bancario sono in uso a tuo nome ({time}): {what}. Non sei stato tu? Ritira subito quell’aspetto, poi cambia la password e chiama un titolare: i titolari sono già avvisati",
         "onPapersByYouAlone": "Documenti di {record} con un altro conto bancario sono in uso a tuo nome ({time}): {what}. Non sei stato tu? Ritira subito quell’aspetto, poi cambia la password"
       },
       "money": {
