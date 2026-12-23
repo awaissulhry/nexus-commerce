@@ -15,7 +15,8 @@
     "more_other": "+{count} more"
   },
   "list": {
-    "newHint": "a name and a kind"
+    "newHint": "a name and a kind",
+    "newHintSizes": "a name, a kind and a size list"
   },
   "new": {
     "title": "New product",

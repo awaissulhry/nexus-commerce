@@ -7,6 +7,7 @@ import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { legalGateFor, legalGateReader, requireLegalGate } from '../../../modules/people/privacy/gate'
+import { leadsOf } from '../../../modules/production/baskets/need-to-know'
 import { basketPlacesOf } from '../../../modules/production/baskets/board-store'
 import { orderFactsOf } from '../../../modules/production/baskets/store'
 import { giveDays, givenToday } from '../../../modules/production/dispatch/gives'
@@ -23,7 +24,7 @@ import { bridgeTitleOnFloor, type FloorChatKey } from './rules'
  *                (legalGateReader), which reads nothing else with it
  *   everybody    the room of the device's own site (FloorRoom: one per site, made by the office; ensureFloorRoom)
  *   a basket     a basket of the device's own site (another site's, another tenant's or an unknown id reads as an unknown chat:
- *                404 "Chat not found."); a basket of a `floorRestricted` order only for the team leader (floor.lead) and the
+ *                404 "Chat not found."); a basket of a `floorRestricted` order only for the leader of its team (baskets/need-to-know.ts) and the
  *                people given it TODAY — "need to know", the basket read's rule (modules/production/baskets/read.ts `given`;
  *                S5 N25: a give of another day opens neither the basket nor its chat)
  *   a bridge     session 5 N23 (Owner round 2026-12-17, Q1 = A): a chat with one brand that the office opened with the floor
@@ -131,14 +132,14 @@ export async function openToday(caller: CommandCaller, context: FloorContext, bu
 }
 
 /**
- * The basket of a chat key, as this device may reach it: its own site, and a restricted order's basket only for the team leader and
+ * The basket of a chat key, as this device may reach it: its own site, and a restricted order's basket only for the leader of its team and
  * the people given it today; else 404 "Chat not found." (never a word that it exists).
  */
 export async function chatBasketOf(caller: CommandCaller, context: FloorContext, bundleId: string): Promise<ChatBasket> {
   const bundle = await caller.withClient((db) => db.bundle.findUnique({ where: { id: bundleId }, select: BUNDLE }))
   if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(CHAT_NOT_FOUND)
   const facts = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId }))
-  if (facts.floorRestricted && !isLead(context) && !(await openToday(caller, context, bundle))) throw new NotFoundError(CHAT_NOT_FOUND)
+  if (facts.floorRestricted && !(await leadsOf(caller, context))(facts.teams) && !(await openToday(caller, context, bundle))) throw new NotFoundError(CHAT_NOT_FOUND)
   return {
     id: bundle.id,
     code: bundle.code,

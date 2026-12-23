@@ -443,7 +443,7 @@ export function FloorFinal() {
   }
 
   const runRelease = async (release: Extract<Stage, { kind: 'release' }>) => {
-    const inspectionId = loaded?.final.inspectionId
+    const inspectionId = loaded?.final.cells.find((entry) => entry.workOrderSizeId === release.cellId)?.inspectionId ?? loaded?.final.inspectionId
     if (!inspectionId || !loaded) return
     setBusy(true)
     setNotice(null)

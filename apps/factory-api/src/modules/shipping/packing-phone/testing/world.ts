@@ -63,8 +63,8 @@ export interface World {
   order(pieces: number, options?: { readonly bundleSize?: number; readonly passed?: number }): Promise<Order>
   pass(order: Order, count: number): Promise<void>
   papers(order: Order): Promise<void>
-  /** The rights of the session `hands`, a worker of the site. */
-  hands(permissions: readonly Permission[]): void
+  /** The rights of the session `hands`, a worker of the site; `as`: who they are (Pia, or the leader of another team). */
+  hands(permissions: readonly Permission[], as?: 'pia' | 'otherLead'): void
   shipment(order: Order, quantity: number): Promise<Json>
   close(): Promise<void>
 }
@@ -288,7 +288,7 @@ export async function packingWorld(ns: string, see?: (route: RouteOptions) => vo
     order,
     pass,
     papers,
-    hands: (permissions) => void (sessions.hands = floor(A.operatorA1, A.sew1, [...permissions])),
+    hands: (permissions, as = 'pia') => void (sessions.hands = floor(as === 'pia' ? A.operatorA1 : A.otherLead, A.sew1, [...permissions])),
     shipment,
     async close() {
       await app.close()

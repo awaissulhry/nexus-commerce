@@ -441,10 +441,19 @@ function readOnce<Db extends Reader>(db: Db): Db {
   })
 }
 
+/** The cells each of these checks looked at, by its baskets; one that names no basket says nothing of which, and is left out. */
+async function cellsLookedAt(db: Reader, rows: readonly { readonly id: string; readonly bundleId: string | null; readonly lotBaskets: unknown }[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const baskets = new Map(rows.map((row) => [row.id, row.bundleId ? [row.bundleId] : lotBasketsOf(row.lotBaskets).map((entry) => entry.bundleId)]))
+  const cellOf = new Map((await db.bundle.findMany({ where: { id: { in: [...new Set([...baskets.values()].flat())] } }, select: { id: true, workOrderSizeId: true } })).map((row) => [row.id, row.workOrderSizeId]))
+  return new Map([...baskets].filter(([, ids]) => ids.length > 0).map(([id, ids]) => [id, new Set(ids.flatMap((one) => cellOf.get(one) ?? []))]))
+}
+
 /**
  * GET /quality/final/work-orders/:id (office and floor): what the bench and the record show before a release. The cells are read against ONE
  * passed check. A check of ONE basket speaks of its own basket: asked for by name (`inspectionId`) it is answered for itself, with that
  * basket's cell alone, whatever was checked after it. A check of a lot: the newest passed one of a lot; none of a lot: the newest of all.
+ * Asked for none (the floor's page of the order): each size in a basket of its own can have a check of its own, so a cell the newest one did not look at
+ * is read against the newest that did, and says which (`cells[].inspectionId`): the release names that one.
  */
 export async function workOrderFinal(caller: CommandCaller, workOrderId: string, query: { readonly inspectionId?: string | undefined } = {}) {
   const context = inspectorOf(caller)
@@ -471,6 +480,9 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   const [newestInspector] = newestPassed ? await inspectorsOf([newestPassed]) : [null]
   const askedBasket = asked?.bundleId
   const askedCell = askedBasket ? (await caller.withClient((db) => db.bundle.findUnique({ where: { id: askedBasket }, select: { workOrderSizeId: true } })))?.workOrderSizeId : undefined
+  const looked = asked || passed.length < 2 ? null : await caller.withClient((db) => cellsLookedAt(db, passed))
+  const signedBy = looked ? await inspectorsOf(passed) : []
+  const signerOfCheck = new Map<string, Identity>(passed.flatMap((row, index) => (signedBy[index] ? [[row.id, signedBy[index]] as const] : [])))
   // B-W2a-75: the holds the bench shows (the NCR's number: the floor's role reads no NCR, so as the tenant's system).
   const holds = await (context.audience === 'office' ? caller : asTenantSystem(caller)).withClient((client) => benchHolds(client, header.id))
   return caller.withClient(async (client) => {
@@ -479,13 +491,19 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
     const docs = documents ?? (await documentBlockers(db, header))
     const rule = await ruleInForce(db, context.tenantId, header.companyId)
     const makers = await makersOf(db, header.id)
+    const gateOf = (cellId: string) => ({ tenantId: context.tenantId, header, cellId, numbersOf: asked && asked.status !== 'PASSED' ? asked : null, quantity: null, serialIds: [], releaser: viewer, documents: docs, certificates, today: today(), makers })
     const cellViews = []
     for (const cell of cells) {
       if (askedCell !== undefined && cell.id !== askedCell) continue
-      const gate = await cellGate(db, { tenantId: context.tenantId, header, cellId: cell.id, inspection: newestPassed, numbersOf: asked && asked.status !== 'PASSED' ? asked : null, quantity: null, serialIds: [], releaser: viewer, inspector: newestInspector ?? null, documents: docs, certificates, today: today(), makers })
+      const own = looked && newestPassed && looked.get(newestPassed.id)?.has(cell.id) === false ? passed.filter((row) => looked.get(row.id)?.has(cell.id)) : []
+      // Of several that looked at it, the newest with garments of it left; none left: the newest.
+      const lefts = own.length < 2 ? [] : await Promise.all(own.map(async (row) => releasable((await cellGate(db, { ...gateOf(cell.id), inspection: row, inspector: signerOfCheck.get(row.id) ?? null })).facts)))
+      const inspection = own[Math.max(0, lefts.findIndex((garments) => garments > 0))] ?? newestPassed
+      const gate = await cellGate(db, { ...gateOf(cell.id), inspection, inspector: inspection === newestPassed ? (newestInspector ?? null) : (signerOfCheck.get(inspection!.id) ?? null) })
       const counts = (await releasedPerCell(db, [cell.id])).get(cell.id)!
       cellViews.push({
         workOrderSizeId: cell.id,
+        inspectionId: inspection?.id ?? null,
         colourwayCode: cell.colourwayCode,
         size: cell.size,
         pieces: cell.quantity,

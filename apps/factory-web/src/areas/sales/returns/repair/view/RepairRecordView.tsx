@@ -13,7 +13,7 @@ import { Section, StepUpDialog } from '../../../../quality/_shared/parts'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { POINT_RESULTS, REPAIR_KINDS, type PointResult, type RepairAction, type RepairKind } from '../../api'
-import { askInstead, draftOrderOf, CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
+import { askInstead, orderAct, CHECK_POINTS, checklistProblems, checklistResult, isScrapped, nextRepairAct, onlyOffice, ownerName, repairHref, repairStep, returnHref, type CheckPoint, type Words } from '../../model'
 import type { IntakeDraft, RepairActions, RepairModel, RepairTab } from '../../view-model'
 import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, SafetyTag, say, useDayWords, useWords } from '../../view/parts'
 import { workHeldWords } from '../../estimate/model'
@@ -68,7 +68,7 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
   const priced = newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null
   const next = nextRepairAct(repair, priced)
   const ask = askInstead(repair, priced, can)
-  const draft = can.workOrdersManage ? draftOrderOf(repair, priced) : null
+  const order = can.workOrdersManage ? orderAct(repair, priced) : null
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
     const reason = held(action)
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
@@ -114,9 +114,9 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
             <Button size="sm" variant="primary" onClick={() => actions?.onAsk?.(ask)}>
               {t(`ask.${ask}`)}
             </Button>
-          ) : draft ? (
-            <Link className="nds-btn sm primary" href={`${prefix}/production/work-orders/${encodeURIComponent(draft)}`}>
-              {t('repair.action.releaseOrder')}
+          ) : order ? (
+            <Link className="nds-btn sm primary" href={`${prefix}/production/work-orders/${encodeURIComponent(order.id)}`}>
+              {t(`repair.action.${order.act}`)}
             </Link>
           ) : next === 'safetyCheck' ? (
             <Link className="nds-btn sm primary" href={`${base}?tab=safety`}>

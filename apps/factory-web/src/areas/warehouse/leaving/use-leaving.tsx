@@ -19,7 +19,7 @@ import { finishPack, papersOf, readPack } from '../pack-window/api'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
-import { nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
+import { nextDraft, passedOf, takerOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
 import { useNoteLate } from './use-note-late'
 import { lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
@@ -199,8 +199,9 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
         let version = await versionNow(api, draft, row.id, row.version)
         let whoReason: string | null = null
         if (stops.some((stop) => stop.code === WHO_TOOK)) {
-          const plate = plateOf(draft.who.plate)
-          const kept = await recordCollection(api, row.id, { version, collectedByName: draft.who.name.trim(), vehiclePlate: plate || null }, newIdempotencyKey())
+          const taker = takerOf(draft, item)
+          const plate = plateOf(taker.plate)
+          const kept = await recordCollection(api, row.id, { version, collectedByName: taker.name.trim(), vehiclePlate: plate || null }, newIdempotencyKey())
           version = kept.shipment.version
           if (kept.missing.length > 0) whoReason = t('took.reason')
         }

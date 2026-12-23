@@ -97,6 +97,15 @@ describe('the box of an order that is only for named people', () => {
     expect(leaks(answer.text)).toEqual([])
   })
 
+  it('an order that no team has opens for every leader, as its baskets do: somebody has to hand it out', async () => {
+    const teams = (await w.admin<{ id: string }>('SELECT id::text AS id FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [order.orderId])).map((row) => row.id)
+    await w.force('UPDATE "OrderTeam" SET "endedAt" = now() WHERE id = ANY($1::uuid[])', [teams])
+    const [leader, packer] = [await w.call('otherLead', 'GET', `/floor/packing/${box.id}`), await w.call('pia', 'GET', `/floor/packing/${box.id}`)]
+    await w.force('UPDATE "OrderTeam" SET "endedAt" = NULL WHERE id = ANY($1::uuid[])', [teams])
+    expect(leaks(leader.text)).toEqual(expect.arrayContaining(['the product', 'the colour']))
+    expect(leaks(packer.text)).toEqual([])
+  })
+
   it('named for the order today they read it; not any more, and a press that is sent again says no more than a new one', { timeout: SLOW }, async () => {
     const give = await nameToday(w.ids.omar, order)
     const named = await w.call('omar', 'GET', `/floor/packing/${box.id}`)

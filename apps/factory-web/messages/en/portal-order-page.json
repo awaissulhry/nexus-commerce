@@ -26,6 +26,33 @@
       "started": "The factory works on the design already. To change a line, write to the factory in the chat.",
       "open": "Open the order"
     },
+    "offer": {
+      "PREPARED": {
+        "head": "The factory makes you an offer",
+        "next": "It comes by e-mail. Nothing to do now."
+      },
+      "SENT": {
+        "head": "The factory sent you its offer",
+        "next": "It waits for your yes or no: the link is in the e-mail.",
+        "nextUntil": "It waits for your yes or no until {day}: the link is in the e-mail."
+      },
+      "ACCEPTED": {
+        "head": "You said yes to the offer",
+        "next": "The factory makes your order of it."
+      },
+      "DECLINED": {
+        "head": "You said no to the offer",
+        "next": "Write to the factory if you want another one."
+      },
+      "EXPIRED": {
+        "head": "The offer has ended",
+        "next": "Write to the factory if you want a new one."
+      },
+      "TAKEN_BACK": {
+        "head": "The factory took its offer back",
+        "next": "Write to the factory: they tell you what comes next."
+      }
+    },
     "look": {
       "draft": "Draft",
       "nextDraft": "Send it to the factory when you are ready."
@@ -156,6 +183,20 @@
     "notAsked_other": "{count} lines were not asked: their cells say why."
   },
   "money": {
+    "offer": {
+      "waits": {
+        "price": "The price stands in the offer.",
+        "plan": "The payment plan starts with your yes."
+      },
+      "yes": {
+        "price": "The price stands in the offer.",
+        "plan": "The payment plan starts with your order."
+      },
+      "over": {
+        "price": "No price stands now.",
+        "plan": "The payment plan starts with a price."
+      }
+    },
     "totals": "Totals",
     "order": "Order total",
     "vatLater": "VAT comes with the invoice",

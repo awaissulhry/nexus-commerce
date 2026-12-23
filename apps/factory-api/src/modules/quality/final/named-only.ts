@@ -3,8 +3,8 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { leadsOf } from '../../production/baskets/need-to-know'
 import { orderTeamsOf } from '../../production/baskets/store'
-import { leaderTeam } from '../../production/baskets/team'
 import { giveDays, givesToday } from '../../production/dispatch/gives'
 import { systemView } from '../../production/scans/access'
 import { scanSubjectFor } from '../../production/settings/subject'
@@ -44,13 +44,6 @@ async function restrictedOrdersOf(db: Reader, workOrderIds: readonly string[]): 
   return out
 }
 
-/** Those of these orders that the team this person leads today has, or has a share of: also before the first basket is cut. */
-async function ledOrders(db: Reader, floor: FloorContext, orderIds: readonly string[]): Promise<ReadonlySet<string>> {
-  const team = await leaderTeam(db, floor, serverClock.now())
-  if (team === null) return new Set()
-  return new Set([...(await orderTeamsOf(db, orderIds))].filter(([, teams]) => teams.some((one) => one.teamId === team.id)).map(([orderId]) => orderId))
-}
-
 /** The restricted orders these gives name their person for: a basket names its own order, a whole step every order its work order makes for. */
 async function namedOrdersOf(db: Reader, gives: readonly { readonly workOrderId: string | null; readonly bundleIds: readonly string[] }[]): Promise<ReadonlySet<string>> {
   const whole = gives.filter((row) => row.bundleIds.length === 0).flatMap((row) => row.workOrderId ?? [])
@@ -87,8 +80,10 @@ export async function closedOrders(caller: CommandCaller, floor: FloorContext, s
 async function closedAmong(caller: CommandCaller, floor: FloorContext, restrictedIds: readonly string[]): Promise<ReadonlySet<string>> {
   const asked = [...new Set(restrictedIds)]
   if (asked.length === 0) return new Set()
-  const led = holds(actorOf(floor), 'floor.lead') ? await systemView(caller).withClient((db: Reader) => ledOrders(db, floor, asked)) : new Set<string>()
-  const left = asked.filter((order) => !led.has(order))
+  // Who leads an order is said in one place, for its baskets, its boxes and its checks (production/baskets/need-to-know.ts).
+  const leads = await leadsOf(caller, floor)
+  const teams = holds(actorOf(floor), 'floor.lead') ? await systemView(caller).withClient((db: Reader) => orderTeamsOf(db, asked)) : new Map()
+  const left = asked.filter((order) => !leads(teams.get(order) ?? []))
   if (left.length === 0 || (await caller.withClient((db: Reader) => scanSubjectFor(db, floor.siteId))) !== 'WORKER') return new Set()
   const days = await giveDays(caller, floor.siteId, serverClock.now())
   const given = await caller.withClient((db: Reader) => givesToday(db, floor.siteId, days, floor.actorId))
