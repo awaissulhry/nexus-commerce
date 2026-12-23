@@ -48,10 +48,10 @@ export const waitIsDue = (wait: { readonly state: ChatWaitState; readonly goesAt
   wait.state === 'WAITS' ? wait.goesAt.getTime() <= now.getTime() : wait.state === 'GOING' && wait.updatedAt.getTime() + CHAT_WAIT_STUCK_MS <= now.getTime()
 
 /**
- * Whether who may write to the customer may also send, with that message, the file they put into the box themselves a moment ago, without the right to
- * share every file. A right of people, so the owner of the factory says it: OFF until then. ONE place turns it on, for the server and for the box.
+ * Who may write to the customer may also send, with that message, the file they put into the box themselves a moment ago, without the right to share every
+ * file (isOwnNewFile says which; each one is written down by its writer's name). ONE place turns it off, for the server and for the box.
  */
-export const CHAT_SWITCHES: { writerSendsOwnFiles: boolean } = { writerSendsOwnFiles: false }
+export const CHAT_SWITCHES: { writerSendsOwnFiles: boolean } = { writerSendsOwnFiles: true }
 
 /** How old a file "of a moment ago" may be: the time a person writes the words beside it. */
 export const OWN_FILE_FOR_MS = 60 * 60_000

@@ -35,15 +35,14 @@ describe('a message in its ten seconds', () => {
 describe('the writer’s own new file', () => {
   const now = new Date('2026-12-22T10:00:00.000Z')
   const file = { createdById: 'me', createdAt: new Date(now.getTime() - 60_000), kind: 'PHOTO', category: null, documentTypeCode: null, priced: false, sourceFileId: null, seriesId: null, onAMessage: false }
-  afterEach(() => void (CHAT_SWITCHES.writerSendsOwnFiles = false))
-  it('is off until the factory allows it; then it goes', () => {
-    expect(CHAT_SWITCHES.writerSendsOwnFiles).toBe(false)
+  afterEach(() => void (CHAT_SWITCHES.writerSendsOwnFiles = true))
+  it('goes; one place turns it off', () => {
+    CHAT_SWITCHES.writerSendsOwnFiles = false
     expect(mayOwnFileGo(file, 'me', now)).toBe(false)
     CHAT_SWITCHES.writerSendsOwnFiles = true
     for (const kind of ['PHOTO', 'ATTACHMENT', 'DOCUMENT', 'AUDIO']) expect(mayOwnFileGo({ ...file, kind }, 'me', now), kind).toBe(true)
   })
   it('never another person’s, an old one, one with prices, a body’s measures or any filed paper, a copy, a version, or one that another message carries', () => {
-    CHAT_SWITCHES.writerSendsOwnFiles = true
     const never = [
       { createdById: 'someone else' },
       { createdById: null },

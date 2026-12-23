@@ -163,7 +163,7 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     await undoWaiting(plain, waiting.id)
   })
 
-  it('once the factory allows it, who may write to the customer sends the file they just put into the box: audited, with its message; never another one', async () => {
+  it('who may write to the customer sends the file they just put into the box: audited, with its message; never another one', async () => {
     const plain = officeAs(h, world, world.office.sales, everywhere(SALES.filter((permission) => permission !== 'files.manage')))
     const made = (caller: CommandCaller, bytes: string, over: { recordId?: string } = {}) =>
       storeGeneratedFile(processFiles(), caller, { companyId: world.companyA, recordType: 'SalesOrder', recordId: over.recordId ?? order, kind: 'PHOTO', originalName: `Made-up ${newId().slice(-6)}.jpg`, contentType: 'image/jpeg', body: Buffer.from(bytes), visibility: ['OFFICE'] })
@@ -177,6 +177,7 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
     expect(other).toBeDefined()
     await made(owner(), words, { recordId: other!.id })
     const again = await made(plain, words)
+    CHAT_SWITCHES.writerSendsOwnFiles = false
     await refused(mine.id)
     CHAT_SWITCHES.writerSendsOwnFiles = true
     try {
@@ -192,10 +193,11 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
       await refused((await made(owner(), `theirs ${newId()}`)).id)
       const back = (await writeToCustomer(plain, ORDER(), { body: 'Made-up: look', attachments: [second.id] }, `wait-${newId()}`)).waiting
       await undoWaiting(plain, back.id)
-    } finally {
       CHAT_SWITCHES.writerSendsOwnFiles = false
+      await refused(second.id)
+    } finally {
+      CHAT_SWITCHES.writerSendsOwnFiles = true
     }
-    await refused(second.id)
   })
 
   it('every refusal of a reply comes at the press: another customer named, words that look like a price, a designer who may not write to the customer, another customer’s order', async () => {
