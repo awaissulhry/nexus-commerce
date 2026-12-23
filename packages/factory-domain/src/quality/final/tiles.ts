@@ -261,14 +261,16 @@ export interface PackagingCell {
   readonly open: number
   /** On shipments that are not cancelled, the one that leaves among them. */
   readonly onShipments: number
+  /** On the one that leaves. */
+  readonly here: number
 }
 
-/** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first. */
-export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.open, cell.onShipments - (cell.netReleased - cell.open)))
+/** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first, and never more than go. */
+export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.here, cell.open, cell.onShipments - (cell.netReleased - cell.open)))
 
 /** The warning when they leave: passed with a reason, on the record of the shipment. */
-export const packagingLeavesCheck = (cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult => ({
-  code: PACK_POINTS_NOT_TICKED,
-  words: `Nobody ticked the ${PACKING_ITEMS.map((item) => item.words.toLowerCase()).join(', ')} of ${cells.map((cell) => `${cell.garments} × ${cell.label}`).join(', ')}. Look at them (Packing ticks them on the phone), or say why they leave without.`,
-  overridable: true,
-})
+export function packagingLeavesCheck(cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult {
+  const of = cells.map((cell) => `${cell.garments} × ${cell.label}`).join(', ')
+  const words = `Nobody ticked the ${PACKING_ITEMS.map((item) => item.words.toLowerCase()).join(', ')} of ${of}. Look at them (Packing ticks them on the phone), or say why they leave without.`
+  return { code: PACK_POINTS_NOT_TICKED, words, said: { en: words, it: `Nessuno ha spuntato il cartellino, il foglio per chi lo usa e la busta di ${of}. Guardali (l’Imballaggio li spunta sul telefono), o scrivi perché partono senza.` }, overridable: true }
+}

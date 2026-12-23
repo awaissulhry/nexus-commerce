@@ -101,7 +101,8 @@
     "title": {
       "papers": "A paper of the law is missing",
       "labels": "The labels of the garments",
-      "box": "The label of a box"
+      "box": "The label of a box",
+      "pack": "The tag, the paper and the bag"
     },
     "labels": {
       "done": "Every garment has its label, and somebody looked at it.",
@@ -127,10 +128,17 @@
       "opened": "The PDF is open. Print it and put it on the box.",
       "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”."
     },
+    "pack": {
+      "name": "Tag, paper and bag",
+      "there": "I looked: all are there",
+      "customer": "The customer adds them",
+      "why": "Or in your words"
+    },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",
     "held": {
       "papers": "First the paper of the law.",
+      "pack": "Say it of the tag, the paper and the bag too.",
       "tick": "Tick each line first.",
       "why": "Put it right, or say why it leaves all the same.",
       "law": "A paper of the law is missing: tick it, and say why.",

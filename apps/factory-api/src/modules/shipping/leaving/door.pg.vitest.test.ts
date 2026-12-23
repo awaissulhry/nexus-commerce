@@ -134,6 +134,28 @@ describe('"It left"', () => {
     }
   })
 
+  it('the tag, the paper and the bag that nobody looked at are asked of the box that goes, and only an answer about them passes them', async () => {
+    const other = await packed()
+    const { id, cellId } = await packed()
+    expect(other.cellId).toBe(cellId)
+    const checks = await w.admin<Json>(`SELECT i.id::text AS id, i.checklist FROM "Inspection" i WHERE i.id IN (SELECT r."inspectionId" FROM "QualityRelease" r WHERE r."workOrderSizeId" = $1)`, [cellId])
+    await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = ANY ($1::uuid[])`, [checks.map((check) => check.id), JSON.stringify(points(['ZIPS'], true))])
+    try {
+      const asked = await post(`/shipping/shipments/${id}/ship`)
+      expect(asks(asked)).toEqual(['override/PACK_POINTS_NOT_TICKED'])
+      // Two are in this box, though four of the size and more are on their way.
+      expect(asked.body.error.issues[0]).toMatchObject({ message: expect.stringMatching(/ of 2 × /), words: { it: expect.stringMatching(/ di 2 × /) } })
+      const labels = { reason: 'The customer puts the labels on', codes: ['PACK_POINTS_NOT_TICKED'] }
+      expect(asks(await post(`/shipping/shipments/${id}/ship`, { override: labels }))).toEqual(['override/PACK_POINTS_NOT_TICKED'])
+      const reason = 'Tag, paper and bag: The customer adds them'
+      const gone = await post(`/shipping/shipments/${id}/ship`, { override: { reason, codes: ['PACK_POINTS_SAID'] } })
+      expect(gone.status, gone.text).toBe(200)
+      expect(await lastOf(id, 'shipping.ship')).toMatchObject({ status: 'SHIPPED', overridden: { codes: ['PACK_POINTS_NOT_TICKED'], reason } })
+    } finally {
+      for (const check of checks) await w.force(`UPDATE "Inspection" SET checklist = $2::jsonb WHERE id = $1`, [check.id, JSON.stringify(check.checklist)])
+    }
+  })
+
   it.each([
     ['the check says that no label was there', points(LABEL_POINTS, null)],
     ['a sampling plan asked nothing of labels', points(['SEAMS'], true)],

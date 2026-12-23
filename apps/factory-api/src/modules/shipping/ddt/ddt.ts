@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { withPackAnswer } from '@nexus/factory-domain/shipping/leaving/door'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -228,7 +229,8 @@ async function assertMayLeave(
     // shipGoods then skips its own collection check: `collectionChecked`.
     more: [...(waits ? [waits] : []), ...(await collectionChecksOf(tools, shipment)), ...(open ? [open] : [])],
     boxLabels: asked.printsLabels ? 'PRINTS' : 'ASK',
-    override: asked.override,
+    // The tag, the paper and the bag are passed by an answer about them alone.
+    override: withPackAnswer(asked.override),
     // What was seen and passed at the packing is not asked again.
     overrides: [...(asked.overrides ?? []), ...before],
   })
