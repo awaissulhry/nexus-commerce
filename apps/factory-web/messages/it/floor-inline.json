@@ -164,7 +164,7 @@
     "sendBackOnline": "Rimandare indietro richiede la rete: apre subito un ordine di rilavorazione.",
     "pass_one": "Conforme · {count}",
     "pass_other": "Conforme · {count}",
-    "offline": "Senza rete: un conforme si salva su questo tablet e si invia dopo.",
+    "offline": "Senza rete: un conforme si salva su questo dispositivo e si invia dopo.",
     "next": "Avanti",
     "held": {
       "defect": "Scegli il difetto",

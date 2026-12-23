@@ -159,7 +159,7 @@
     "splices_other": "{count} جوڑ",
     "endLoss": "سرے کا ویسٹ {length} {unit}",
     "shade": "شیڈ {shade}",
-    "kept": "اس ٹیبلٹ میں محفوظ",
+    "kept": "اس ڈیوائس میں محفوظ",
     "plies_one": "لیئر",
     "plies_other": "لیئر"
   },
@@ -303,8 +303,8 @@
     "held": {
       "empty": "پہلے کوئی بنڈل اسکین کر کے ٹرالی پر رکھیں۔"
     },
-    "kept_one": "{count} بنڈل اس ٹیبلٹ میں محفوظ: {codes}",
-    "kept_other": "{count} بنڈل اس ٹیبلٹ میں محفوظ: {codes}",
+    "kept_one": "{count} بنڈل اس ڈیوائس میں محفوظ: {codes}",
+    "kept_other": "{count} بنڈل اس ڈیوائس میں محفوظ: {codes}",
     "receiveLead_one": "اس ٹرالی پر {count} بنڈل۔ جو بنڈل یہاں نہیں، اسے دبائیں، پھر کنفرم کریں۔",
     "receiveLead_other": "اس ٹرالی پر {count} بنڈل۔ جو بنڈل یہاں نہیں، اسے دبائیں، پھر کنفرم کریں۔",
     "receive": "وصول",

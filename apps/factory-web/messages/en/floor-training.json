@@ -6,7 +6,7 @@
     "trainingHint": "Each person signs with badge and PIN; the trainer countersigns",
     "ppe": "Receive PPE",
     "ppeHint": "Items handed to a person, who signs the receipt with their PIN",
-    "offline": "Signing needs the network: each PIN is checked by the office at once and never kept on this tablet.",
+    "offline": "Signing needs the network: each PIN is checked by the office at once and never kept on this device.",
     "paper": "Signed here instead of on paper: each person signs with their own PIN, and the office keeps the register."
   },
   "sessions": {
@@ -38,7 +38,7 @@
     "loading": "Reading the session…",
     "signTitle": "Sign your attendance",
     "scan": "Scan your badge",
-    "scanHint": "Then type your PIN. The office checks it at once; it is never kept on this tablet.",
+    "scanHint": "Then type your PIN. The office checks it at once; it is never kept on this device.",
     "pickName": "Pick your name",
     "counts": "{signed} signed · {waiting} to countersign"
   },

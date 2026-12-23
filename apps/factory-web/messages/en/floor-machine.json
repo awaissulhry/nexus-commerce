@@ -47,7 +47,7 @@
     "signFirst": "Running only once a technician has signed the machine safe.",
     "noSign": "Only a technician signs a machine safe again.",
     "checked": "Say what you checked.",
-    "mediaOffline": "A photo or voice note needs the network. The report itself still saves on this tablet.",
+    "mediaOffline": "A photo or voice note needs the network. The report itself still saves on this device.",
     "mediaFull": "This report has as many photos and voice notes as it takes.",
     "mediaClosed": "This report takes no more photos: it was joined to another or closed.",
     "worksDone": "It was confirmed already that it works.",
@@ -90,7 +90,7 @@
   },
   "symptom": {
     "title": "What is wrong?",
-    "offline": "The network is down: the report is saved on this tablet and sent when it is back.",
+    "offline": "The network is down: the report is saved on this device and sent when it is back.",
     "words": "A few words",
     "wordsOrPick": "Or say it in a few words",
     "wordsHint": "What you see or hear. Never a person's name.",
@@ -106,7 +106,7 @@
     "title": "Reported: {machine}",
     "titleUnsafe": "Reported unsafe: {machine}",
     "sending": "Sending to maintenance now.",
-    "waits": "Saved on this tablet: maintenance learns of it when the network is back. If it is urgent or dangerous, tell your team leader now.",
+    "waits": "Saved on this device: maintenance learns of it when the network is back. If it is urgent or dangerous, tell your team leader now.",
     "recorded": "Maintenance has it.",
     "now": "Maintenance has it. {machine} is now: {status}.",
     "unsafeNext": "Do not use the machine. A technician checks it and signs it safe.",
@@ -164,7 +164,7 @@
       "onTheWay": "On your way: the station sees a technician is coming.",
       "leadConfirmed": "Confirmed as team leader: {machine} works.",
       "added": "Added to the report.",
-      "kept": "Saved on this tablet: it reaches maintenance when the network is back."
+      "kept": "Saved on this device: it reaches maintenance when the network is back."
     }
   },
   "job": {
@@ -403,7 +403,7 @@
   },
   "request": {
     "type": "Report · {time}",
-    "offline": "The network is down: It works, Seen and On my way are saved on this tablet and sent when it is back."
+    "offline": "The network is down: It works, Seen and On my way are saved on this device and sent when it is back."
   },
   "close": {
     "failure": "What failed?",

@@ -60,7 +60,7 @@
     "BREAK_IN": "Rientro dalla pausa alle {time}.",
     "repeated": "Già registrato alle {time}.",
     "named": "{name}: {done}",
-    "saved": "Salvato su questo tablet alle {time} (ora del tablet).",
+    "saved": "Salvato su questo dispositivo alle {time} (ora del dispositivo).",
     "wrong": "Questo badge o PIN non apre questo tablet. Chiedi al capo squadra.",
     "notBadge": "Questo non è un badge. Scansiona il tuo badge.",
     "rateLimited": "Troppi tentativi. Aspetta un minuto, poi riprova.",
@@ -151,8 +151,8 @@
     "asOf": "Letto su questo tablet il {day} alle {time}."
   },
   "kept": {
-    "waiting_one": "{count} timbratura è salvata su questo tablet e parte quando torna la rete.",
-    "waiting_other": "{count} timbrature sono salvate su questo tablet e partono quando torna la rete.",
+    "waiting_one": "{count} timbratura è salvata su questo dispositivo e parte quando torna la rete.",
+    "waiting_other": "{count} timbrature sono salvate su questo dispositivo e partono quando torna la rete.",
     "refused": "{what} delle {time} non è stata registrata.",
     "refusedFix": "Dillo al capo squadra: la inserisce a mano.",
     "dismiss": "Fatto"
