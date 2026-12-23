@@ -22,7 +22,7 @@ import { ConnectionsHomeView } from './view/ConnectionsHomeView'
 import { MailCard } from './view/MailCard'
 import { BlockedList, HowToWindow, LetWindow, MovedWindow, NotSentList, StopWindow, TwiceWindow } from './view/MailLists'
 import { DisconnectWindow, MailboxWindow, PauseWindow } from './view/MailboxWindow'
-import { WaitedWindow } from './view/WaitedWindow'
+import { CodesWindow, WaitedWindow, type CodeToTell } from './view/WaitedWindow'
 
 /**
  * `/w/<company>/admin/connections`: the lines, the mailbox's windows, the mails that did not go and the blocked addresses (`?view=`).
@@ -41,7 +41,7 @@ export function ConnectionsHome({ view }: { readonly view: View }) {
   )
 }
 
-type Open = { readonly kind: 'connect'; readonly again: boolean; readonly only?: 'KEY' } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
+type Open = { readonly kind: 'connect'; readonly again: boolean; readonly only?: 'KEY'; /** The mailbox that was connected when the window opened. */ readonly was: string | null } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'codes'; readonly codes: readonly CodeToTell[] } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
 
 function Home({ view }: { readonly view: View }) {
   const t = useT(NS)
@@ -203,7 +203,7 @@ function Home({ view }: { readonly view: View }) {
     const known = how.other ? null : mail?.mailbox
     setDraft(known ? { ...EMPTY_DRAFT, service: known.service, address: known.address, ...(known.service === 'OTHER' ? { host: known.host, port: known.port === 587 ? 587 : 465 } : {}) } : EMPTY_DRAFT)
     setSaid(again ? (known?.problem?.code ?? null) : null)
-    setOpen({ kind: 'connect', again, ...(how.only ? { only: how.only } : {}) })
+    setOpen({ kind: 'connect', again, was: mail?.mailbox?.address ?? null, ...(how.only ? { only: how.only } : {}) })
   }
 
   // Asked for from another page (Today, the bell: `?connect=1`): the window stands open at once, when there is something to repair.
@@ -223,7 +223,7 @@ function Home({ view }: { readonly view: View }) {
     if (Object.keys(missing).length > 0) return
     setBusy(true)
     setSaid(null)
-    const answer = await proved(() => connectMailbox(api, { service: draft.service, address: draft.address.trim(), password: draft.password, ...(draft.service === 'OTHER' ? { host: draft.host.trim(), port: draft.port } : {}) }))
+    const answer = await proved(() => connectMailbox(api, { ...(open?.kind === 'connect' ? { was: open.was } : {}), service: draft.service, address: draft.address.trim(), password: draft.password, ...(draft.service === 'OTHER' ? { host: draft.host.trim(), port: draft.port } : {}) }))
     setBusy(false)
     if (!answer) return
     setMail(answer.state)
@@ -259,7 +259,8 @@ function Home({ view }: { readonly view: View }) {
     if (!waited) return
     const people = waited.people.filter((person) => ticked.has(person.invitationId))
     const papers = waited.papers.filter((paper) => ticked.has(paper.id))
-    const all = [...people.map((person) => () => sendPerson(api, person)), ...papers.map((paper) => () => sendPaper(api, paper))]
+    const codes: CodeToTell[] = []
+    const all = [...people.map((person) => () => sendPerson(api, person, (told) => codes.push({ name: person.name, code: told }))), ...papers.map((paper) => () => sendPaper(api, paper))]
     setBusy(true)
     let went = 0
     let first = true
@@ -276,6 +277,7 @@ function Home({ view }: { readonly view: View }) {
     }
     setBusy(false)
     close()
+    if (codes.length > 0) setOpen({ kind: 'codes', codes })
     toast(went === all.length ? t('said.sent', { count: went }) : t('said.sentSome', { gone: went, count: all.length }), went === all.length ? 'success' : 'warning')
     void loadHome()
     void loadNotSent()
@@ -411,7 +413,7 @@ function Home({ view }: { readonly view: View }) {
   if (open?.kind === 'connect') {
     window = (
       <MailboxWindow
-        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
+        model={{ ...asked, draft, again: open.again, only: open.only ?? null, connected: mail?.mailbox?.address ?? null, works: mail?.status === 'WORKS' || mail?.status === 'RESTS', waiting: mail?.queue?.waiting?.count ?? 0, mode: mail?.mode ?? 'LIVE', wrong, help, problem: said, done, now, waited: waitedCount(waited) }}
         actions={{ onDraft: (next) => (setDraft(next), setWrong({})), onHelp: setHelp, onCode: setCode, onSubmit: () => void submitConnect(), onWaited: openWaited, onClose: close }}
       />
     )
@@ -419,6 +421,8 @@ function Home({ view }: { readonly view: View }) {
     window = <DisconnectWindow model={{ ...asked, address: mail.mailbox.address, waiting: mail.queue?.waiting?.count ?? 0 }} actions={{ onCode: setCode, onSubmit: () => void submitDisconnect(), onClose: close }} />
   } else if (open?.kind === 'pause' && mail?.mailbox) {
     window = <PauseWindow model={{ ...asked, address: mail.mailbox.address }} actions={{ onCode: setCode, onSubmit: () => void submitPause(), onClose: close }} />
+  } else if (open?.kind === 'codes') {
+    window = <CodesWindow codes={open.codes} onClose={close} />
   } else if (open?.kind === 'waited' && waited) {
     window = (
       <WaitedWindow

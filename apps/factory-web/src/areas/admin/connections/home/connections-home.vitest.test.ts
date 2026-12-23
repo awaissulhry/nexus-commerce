@@ -7,13 +7,13 @@ import { I18nProvider, useT } from '../../../../lib/i18n/provider'
 import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
 import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
-import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper } from './api'
+import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper, sendPerson } from './api'
 import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, nearlyFull, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey, opensTechnician } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
 import { MailboxWindow, PauseWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
 import { MovedWindow, NotSentList, StopWindow } from './view/MailLists'
-import { WaitedWindow } from './view/WaitedWindow'
+import { CodesWindow, WaitedWindow } from './view/WaitedWindow'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -121,7 +121,7 @@ describe('the lines', () => {
 })
 
 describe('the window', () => {
-  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
+  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, works: false, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
   const window = (change: Partial<MailboxWindowModel>, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }), locale)
 
   it('asks two things for Gmail and two more for another service', () => {
@@ -144,10 +144,13 @@ describe('the window', () => {
     for (const words of ['New password for your mailbox', 'orders@seed-a.example', '3 mails wait: they go with the new password.']) expect(asks, words).toContain(words)
     expect(asks.match(/<input(?![^>]*hidden)/g)).toHaveLength(1)
     expect(asks).not.toContain('Which mailbox?')
-    expect(window(key)).toContain('Until the new password works, the old one is used.')
+    expect(window({ ...key, works: true })).toContain('Until the new password works, the old one is used.')
+    expect(window(key)).toContain('Mail goes again when the new password works.') // stopped: the old one is wrong
     expect(window({ ...key, waiting: 3 }, 'it')).toContain('3 email aspettano: partono con la nuova password.')
     // The old one still opens the mailbox at Google: said when the new one works.
-    expect(window({ ...key, done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 3, state: BOX } })).toContain('Now delete the old password at Google')
+    const done = { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 3, state: BOX }
+    expect(window({ ...key, done })).toContain('Now delete the old password at Google')
+    expect(window({ ...key, done, draft: { ...model.draft, service: 'OTHER' } })).not.toContain('delete the old password') // there it was changed, not added
   })
 
   it('says before the press that what waits does not go from another address', () => {
@@ -259,6 +262,16 @@ describe('what waited', () => {
     const drawn = (papers: Waited['papers']) => draw(createElement(WaitedWindow, { model: { waited: { ...waited, papers }, ticked: new Set<string>(), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
     expect(drawn(waited.papers)).not.toContain('Invoices')
     expect(drawn([{ ...paper('INVOICE'), number: 'SEED-FT-0009' }])).toContain('Invoices')
+  })
+  it('keeps the code that goes with a mailed invitation, and says it once, to be told by voice', async () => {
+    const api = (answer: unknown) => ({ post: async () => answer }) as never
+    const codes: string[] = []
+    const office = waited.people.find((person) => person.kind === 'OFFICE')!
+    expect([await sendPerson(api({ delivery: 'sent', code: '482915' }), office, (code) => codes.push(code)), await sendPerson(api({ delivery: 'sent' }), office, (code) => codes.push(code))]).toEqual([true, true])
+    expect(codes).toEqual(['482915'])
+    const shown = draw(createElement(CodesWindow, { codes: [{ name: 'Vera Volta', code: '482915' }, { name: 'Lars Apex', code: '100200' }] }))
+    for (const words of ['Tell each person their code', 'Vera Volta', '482915', '100200', 'by voice, not by mail']) expect(shown, words).toContain(words)
+    expect(draw(createElement(CodesWindow, { codes: [{ name: 'Vera Volta', code: '482915' }] }), 'it')).toContain('Di’ a questa persona il suo codice')
   })
   it('says before the press that a link given by hand stops, and what is not sent from here', () => {
     const drawn = draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(tickedAtFirst(waited)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))

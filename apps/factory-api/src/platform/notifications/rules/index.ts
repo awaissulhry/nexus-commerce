@@ -31,6 +31,7 @@ import { EXPIRY_RULES } from '../../files/expiry/notices'
 import { LINK_RULES } from '../../links/notices'
 // The first visit by a link (to who made it); a login that is possible now (to who made the customer).
 import { PARTNER_NOTICE_RULES } from '../../auth/partners/notices'
+import { LOGIN_NOTICE_RULES } from '../../auth/office/notices'
 // B-W2b-226: change requests and change orders (PRD-175: who triages, the style's owner, approvers, the author, supervisors).
 import { CHANGE_RULES } from '../../../modules/product/changes/notices'
 // B-W2b-307: the approval engine's requests to their deciders and the decision to who asked; an SMV change to its approvers.
@@ -83,6 +84,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...COMPLAINT_RULES,
   // The factory's own mailbox stopped or its day is full (ALERT to the holders of integrations.manage); done when mail goes again.
   ...MAILBOX_RULES,
+  // Five wrong codes ended the mailed link of an office person (ALERT to who sent it).
+  ...LOGIN_NOTICE_RULES,
   // B-W2b-24: the restore drill is due within 14 days (SYSTEM to the holders of security.view).
   ...RESTORE_DRILL_RULES,
   // B-W2b-35: a station called for help (ALERT to the responder team's office members).

@@ -626,12 +626,15 @@
         "link_blocked": "bloccato, lì non parte nessuna email: il link è qui sotto",
         "sent": "inviato",
         "already_sent": "già inviato prima",
-        "not_sent": "non inviato: nessuna e-mail è partita",
+        "not_sent": "non inviato",
         "refused": "rifiutato",
         "link": "il link è qui sotto: dallo tu",
-        "link_given": "il suo link è stato mostrato prima (non conservato)"
+        "link_given": "il suo link è stato mostrato prima (non conservato)",
+        "code": "inviato. Di’ a questa persona il codice",
+        "codeGone": "già inviato. Il codice non è conservato: premi di nuovo per un nuovo link e codice"
       },
-      "notSent": "Nessuno ha ricevuto un link: ora non può partire nessuna e-mail. Resta con lo stato Invitato.",
+      "notSent": "L’e-mail non è partita, o non è sicuro. Resta con lo stato Invitato: invita di nuovo quando la posta funziona. Contano solo il link e il codice più nuovi.",
+      "codes": "La sola e-mail non apre l’accesso. Di’ a ogni persona il suo codice a voce, non per e-mail. Lo scrive nella pagina del link. Lo vedi una volta sola: annotalo prima di chiudere. Codice perso: invita di nuovo la persona. Conta solo il codice più nuovo.",
       "done_one": "1 invito inviato.",
       "done_other": "{count} inviti inviati.",
       "byHand": {
@@ -833,10 +836,10 @@
       "byHand": "La posta è spenta: dai tu questo link a {name}. Funziona una volta, finché il server tiene questo indirizzo. Si vede solo ora.",
       "linkFor": "Link di accesso per {name}",
       "until": "Funziona fino al {when}.",
-      "notSent": "Nessuna e-mail è partita: riprova più tardi.",
+      "notSent": "L’e-mail non è partita, o non è sicuro: crea un nuovo link più tardi. Conta solo il più nuovo.",
       "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo.",
       "codeTitle": "Il link è andato per e-mail. Di’ a {name} questo codice",
-      "codeBody": "Lo scrive nella pagina del link. Lo vedi una volta sola. Dillo a voce, non per e-mail."
+      "codeBody": "Lo scrive nella pagina del link. Lo vedi una volta sola. Dillo a voce, non per e-mail. Codice perso: crea un nuovo link. Conta solo il codice più nuovo."
     },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",

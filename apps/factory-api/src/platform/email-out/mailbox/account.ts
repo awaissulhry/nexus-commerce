@@ -54,6 +54,8 @@ const settingsSchema = z.object({
   linksSaidAt: z.string().nullable().default(null),
   /** The service lets us in and takes no mail: the first different ones it did not take, none taken between; when that was said. */
   notTaken: z.object({ mails: z.array(z.string()), since: z.string(), saidAt: z.string().nullable() }).nullable().default(null),
+  /** It closed the line in the middle of a mail: too many at once. Nothing that can wait is tried before this. */
+  slowUntil: z.string().nullable().default(null),
   /** Nobody answers there: since when, the last try, what it was, and when it was said (it lasted: NO_ANSWER_SAID_MS). */
   silence: z.object({ since: z.string(), triedAt: z.string(), problem: z.enum(MAILBOX_PROBLEMS), saidAt: z.string().nullable() }).nullable().default(null),
 })
@@ -107,6 +109,8 @@ export function stopOf(mailbox: Pick<Mailbox, 'status' | 'settings'> | null, now
   if (status === 'STOPPED') return 'SIGN_IN'
   if (status === 'NO_ANSWER') return 'NO_ANSWER'
   if (status === 'RESTS') return 'DAILY_LIMIT'
+  // It asked us to go slower a moment ago.
+  if (status === 'WORKS' && mailbox?.settings.slowUntil && Date.parse(mailbox.settings.slowUntil) > now.getTime()) return 'NO_ANSWER'
   // Nobody answered a moment ago: the next mail would only wait for the same silence.
   const silence = mailbox?.settings.silence
   return status === 'WORKS' && silence && now.getTime() - Date.parse(silence.triedAt) < NO_ANSWER_REST_MS ? 'NO_ANSWER' : null

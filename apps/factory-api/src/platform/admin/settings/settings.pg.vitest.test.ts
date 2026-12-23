@@ -115,6 +115,24 @@ describe('GET /admin/settings', () => {
     for (const secret of [IBAN, 'seed.example', 'Seed Owner', 'Seed C']) expect(response.body, secret).not.toContain(secret)
   })
 
+  it("the factory's own mailbox is said in the words of Connections: paused or stopped is not \"not connected\"", async () => {
+    const state = async (status: string, more: Record<string, unknown>) => {
+      const settings = { way: 'SMTP', service: 'GMAIL', address: 'orders@seed-a.example', host: 'smtp.gmail.com', port: 465, dailyLimit: 500, connectedAt: '2026-12-01T08:00:00.000Z', testedAt: null, problem: null, problemAt: null, limitHitAt: null, ...more }
+      await admin(`UPDATE "IntegrationAccount" SET provider = 'MAILBOX', "companyId" = NULL, mode = 'LIVE', status = $2, settings = $3 WHERE "tenantId" = $1 AND code = 'mail'`, [tenant, status, settings])
+      await admin(`UPDATE "EmailIdentity" SET "verificationStatus" = $2, "dkimStatus" = $2 WHERE "tenantId" = $1`, [tenant, status === 'ACTIVE' && Object.keys(more).length === 0 ? 'SUCCESS' : 'PENDING'])
+      return (await facts('owner')).mail[0].state
+    }
+    try {
+      expect(await state('ACTIVE', {})).toBe('WORKS')
+      expect(await state('PAUSED', {})).toBe('PAUSED')
+      expect(await state('ACTIVE', { problem: 'WRONG_PASSWORD', problemAt: '2026-12-02T08:00:00.000Z' })).toBe('STOPPED')
+      expect(await state('DISABLED', { connectedAt: null })).toBe('NONE')
+    } finally {
+      await admin(`UPDATE "IntegrationAccount" SET provider = 'SES', "companyId" = $2, mode = 'FAKE', status = 'ACTIVE', settings = '{}' WHERE "tenantId" = $1 AND code = 'mail'`, [tenant, first])
+      await admin(`UPDATE "EmailIdentity" SET "verificationStatus" = 'SUCCESS', "dkimStatus" = 'SUCCESS' WHERE "tenantId" = $1`, [tenant])
+    }
+  })
+
   it('a mail service that is paused or live is said as it is', async () => {
     await admin(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE "tenantId" = $1 AND provider = 'SES'`, [tenant])
     expect((await facts('owner')).mail[0].state).toBe('PAUSED')

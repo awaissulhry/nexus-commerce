@@ -324,7 +324,7 @@
     "file": "il file della fattura elettronica",
     "name": "Fisco",
     "none": "Nessun collegamento con il fisco. Il file della fattura elettronica lo invia il commercialista: lo trovi sulla fattura.",
-    "practice": "solo prova: non parte niente"
+    "practice": "non collegato. Prova: non parte nulla"
   },
   "tick": {
     "all": "Scegli tutte",

@@ -120,8 +120,9 @@
     "someBody": "For {good}, not for {none}",
     "paused": "Mail is paused",
     "pausedBody": "Nothing goes out until somebody starts it again",
-    "test": "Mail is in test mode",
-    "testBody": "No mail reaches anybody",
+    "stopped": "Mail does not work now",
+    "stoppedBody": "No mail leaves until the mailbox answers or is connected again",
+    "practice": "Practice: nothing leaves",
     "none": "Mail is not connected",
     "noneBody": "Links and papers do not go out. You send each one by hand"
   },
@@ -130,15 +131,12 @@
     "worksBody": "E-invoices go to SDI",
     "some": "Tax office is connected for a part",
     "someBody": "Not for {names}: your bookkeeper sends the e-invoices",
-    "test": "Tax office is in test mode",
-    "testBody": "No e-invoice reaches SDI",
     "none": "Tax office is not connected",
     "noneBody": "Your bookkeeper sends the e-invoices"
   },
   "carrier": {
     "works": "A courier is connected",
     "worksBody": "Labels and tracking come by themselves",
-    "test": "The courier is in test mode",
     "none": "No courier is connected",
     "noneBody": "You type or scan the number, or use their label"
   },

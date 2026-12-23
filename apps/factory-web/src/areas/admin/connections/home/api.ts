@@ -52,6 +52,8 @@ export interface MailboxInput {
   readonly password: string
   readonly host?: string
   readonly port?: number
+  /** The mailbox the window was opened for (null: none). */
+  readonly was?: string | null
 }
 
 export const readMailbox = (api: ApiClient): Promise<MailboxState> => api.get('/integrations/mailbox', { schema: mailboxSchema })
@@ -74,12 +76,15 @@ export type WaitedPaper = Waited['papers'][number]
 
 export const readWaited = (api: ApiClient): Promise<Waited> => api.get('/integrations/mailbox/waited', { schema: waitedSchema })
 
-const delivered = z.object({ delivery: z.string() })
-/** Each waited thing is sent by its own command: a new link by mail, or the order's paper. True: the mail service took it. */
-export const sendPerson = (api: ApiClient, person: WaitedPerson): Promise<boolean> =>
+const delivered = z.object({ delivery: z.string(), code: z.string().optional() })
+/** Each waited thing is sent by its own command: a new link by mail, or the order's paper. True: the mail service took it. `onCode`: an office person's link asks a code too, said once, to be told by voice. */
+export const sendPerson = (api: ApiClient, person: WaitedPerson, onCode: (code: string) => void = () => undefined): Promise<boolean> =>
   api
     .post(person.kind === 'OFFICE' ? `/auth/invitations/${encodeURIComponent(person.invitationId)}/again` : `/partners/${encodeURIComponent(person.party!.id)}/people/${encodeURIComponent(person.userId)}/invitation`, { body: {}, schema: delivered })
-    .then((answer) => answer.delivery === 'sent')
+    .then((answer) => {
+      if (answer.code) onCode(answer.code)
+      return answer.delivery === 'sent'
+    })
 interface PaperDoor {
   readonly path: (id: string) => string
   readonly body: (paper: WaitedPaper) => Readonly<Record<string, unknown>>

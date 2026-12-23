@@ -626,12 +626,15 @@
         "link_blocked": "blocked, no mail goes there: the link is below",
         "sent": "sent",
         "already_sent": "already sent before",
-        "not_sent": "not sent: no mail went out",
+        "not_sent": "not sent",
         "refused": "refused",
         "link": "the link is below: give it yourself",
-        "link_given": "its link was shown before (not kept)"
+        "link_given": "its link was shown before (not kept)",
+        "code": "sent. Tell them this code",
+        "codeGone": "already sent. Its code is not kept: press again for a new link and code"
       },
-      "notSent": "Nobody got a link: no mail can go out now. They stay Invited.",
+      "notSent": "The mail did not go, or it is not sure. They stay Invited: invite them again when mail works. Only the newest link and code count.",
+      "codes": "The mail alone does not open the login. Tell each person their code by voice, not by mail. They type it on the page of the link. You see it once: write it down before you close. A lost code: invite the person again. Only the newest code counts.",
       "done_one": "1 invitation sent.",
       "done_other": "{count} invitations sent.",
       "byHand": {
@@ -833,10 +836,10 @@
       "byHand": "Mail is off: give this link to {name} yourself. It works once, while the server keeps this address. It shows only now.",
       "linkFor": "Sign-in link for {name}",
       "until": "It works until {when}.",
-      "notSent": "No mail went out: try again later.",
+      "notSent": "The mail did not go, or it is not sure: make a new link later. Only the newest one counts.",
       "given": "The link was shown before and is not kept: make a new one.",
       "codeTitle": "The link went by mail. Tell {name} this code",
-      "codeBody": "They type it on the page of the link. You see it once. Tell it by voice, not by mail."
+      "codeBody": "They type it on the page of the link. You see it once. Tell it by voice, not by mail. A lost code: make a new link. Only the newest code counts."
     },
     "done": {
       "password": "A new password will be asked at the next sign-in.",

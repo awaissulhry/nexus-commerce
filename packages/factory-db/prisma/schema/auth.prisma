@@ -334,6 +334,10 @@ model Invitation {
   expiresAt   DateTime  @db.Timestamptz(3)
   acceptedAt  DateTime? @db.Timestamptz(3)
   revokedAt   DateTime? @db.Timestamptz(3)
+  /// The code the office tells the person beside the mailed link (hashed as a PIN is), asked when the mail leaves a copy in a mailbox of
+  /// the factory: who reads that mailbox gets in nowhere. Null: the link needs none. Five wrong ones end the link.
+  codeHash    String?
+  failedCodes Int       @default(0)
   /// W2b (B-W2b-152): the invited person's audience (the guards hold it equal to the user's). Never changes.
   audience        UserAudience @default(OFFICE)
   /// The invited person's party, set exactly on a PARTNER invitation (equal to the user's). Never changes.

@@ -6,6 +6,7 @@ import { AUTH_RATE_LIMITS, SIGN_IN_PEOPLE_OF_A_NETWORK } from '../sessions/offic
 import { SESSION_LIFETIME } from '../sessions/session-store'
 import { tokenHash } from '../sessions/secrets'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, PASSWORD, startHarness, START, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
@@ -432,7 +433,8 @@ describe('rate limit', () => {
     return statuses
   }
 
-  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', async () => {
+  // Many whole sign-ins, each with its password hashed: slow by nature on a busy machine.
+  it('counts the tries for one e-mail from one network; everybody else of the house still comes in, up to a number of the network', { timeout: SLOW_TEST_TIMEOUT_MS }, async () => {
     const app = await h.app2({ signIn: { max: 3, timeWindowMs: 60_000 } })
     const [house, home] = ['203.0.113.60', '203.0.113.61']
     expect(await tries(app, house, ['x@example.com', ' X@example.com', 'x@example.com', 'x@example.com'])).toEqual([401, 401, 401, 429])

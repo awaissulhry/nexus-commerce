@@ -229,6 +229,10 @@ async function linksOf(client: Client, rows: readonly OutboundRow[]): Promise<Ma
 /** Mails that reached nobody: failed, came back, or wait for the factory's own mailbox. */
 const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
 
+/** An invitation that did not go: did a later one to the same person go? */
+const linkWentLater = async (client: Client, { id, recordType, recordId, templateKey, queuedAt }: OutboundRow): Promise<boolean> =>
+  (await client.emailOutbound.count({ where: { id: { not: id }, recordType, recordId, templateKey, queuedAt: { gte: queuedAt }, status: { in: ['SENT', 'DELIVERED'] } } })) > 0
+
 const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...row.bcc]
 
 /** What a person can do about it (again.ts): a mail on a record is kept with its text; a sign-in mail is not, so its person gets a new link. */
@@ -287,8 +291,8 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     for (const row of shown) {
       const full = can(actor, EMAIL_MANAGE, { companyId: row.companyId })
       const offered = againOf(actor, row, goesTo(row), blockedOf, now)
-      // Somebody sent the same anew: this one would arrive a second time.
-      const anew = offered === 'SEND' && (await sentAnew(client, row))
+      // Somebody sent the same anew: this one would arrive a second time. (A new link went to this person: no other one is asked for.)
+      const anew = offered === 'SEND' ? await sentAnew(client, row) : offered === 'NEW_LINK' && (await linkWentLater(client, row))
       const again = anew ? null : offered
       const mayStop = row.status === 'QUEUED' && row.waitingFor !== null && can(actor, EMAIL_SEND, { companyId: row.companyId })
       const visible = [...row.to, ...row.cc]

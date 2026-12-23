@@ -10,6 +10,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import { mayManage } from '../../documents/looks/rights'
 import { officeContextOf } from '../setup/read'
 import type { SettingsFacts } from './contract'
+import { settingsOf, statusOf } from '../../email-out/mailbox/account'
 
 const WEEK_MS = 7 * 24 * 60 * 60_000
 
@@ -103,18 +104,24 @@ export async function readSettingsFacts(caller: CommandCaller, clock: Clock = se
 
 type MailState = NonNullable<SettingsFacts['mail']>[number]['state']
 
-/** What happens to a mail of each of these companies (./contract says the four states). */
+/** What happens to a mail of each of these companies (./contract says the states, in the words of the page Connections). */
 export async function mailStatesOf(client: Pick<CommandTx, 'emailIdentity'>, companyIds: readonly string[]): Promise<Map<string, MailState>> {
   // The address the company's mails leave from (as email-out companyMailReady finds it), and what its service reaches.
   const senders = await client.emailIdentity.findMany({
     where: { companyId: { in: [...companyIds] }, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { companyId: true, status: true, verificationStatus: true, dkimStatus: true, account: { select: { mode: true, status: true } } },
+    select: { companyId: true, status: true, verificationStatus: true, dkimStatus: true, account: { select: { provider: true, mode: true, status: true, settings: true } } },
   })
+  // A sender of the factory's own mailbox is "not ready" while the mailbox is paused or stopped: that is what it is, not "not connected".
+  const held = (account: (typeof senders)[number]['account']): MailState | null => {
+    const settings = account.provider === 'MAILBOX' ? settingsOf(account.settings) : null
+    const status = settings ? statusOf({ status: account.status, settings }, new Date()) : null
+    return status === 'PAUSED' ? 'PAUSED' : status === 'STOPPED' || status === 'NO_ANSWER' ? 'STOPPED' : null
+  }
   return new Map(
     companyIds.map((companyId): [string, MailState] => {
       const sender = senders.find((row) => row.companyId === companyId)
-      return [companyId, !sender || !identityReady(sender) ? 'NONE' : sender.account.status !== 'ACTIVE' ? 'PAUSED' : sender.account.mode === 'LIVE' ? 'WORKS' : 'TEST']
+      return [companyId, (sender && held(sender.account)) || (!sender || !identityReady(sender) ? 'NONE' : sender.account.status !== 'ACTIVE' ? 'PAUSED' : sender.account.mode === 'LIVE' ? 'WORKS' : 'TEST')]
     }),
   )
 }
