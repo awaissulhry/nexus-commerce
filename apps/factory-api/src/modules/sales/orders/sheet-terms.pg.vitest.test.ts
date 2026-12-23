@@ -51,6 +51,8 @@ const R1 = id('party:P4')
 const grant = (permissions: readonly Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
 const SESSIONS: Record<string, () => SessionContext> = {
   all: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view'])] }),
+  /** Hears that an order waits for money (sales/orders/money-waits). */
+  hears: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view', 'payments.view'])] }),
   onlyR1: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view'], [R1])] }),
   // One grant limited to R1, another reaching every customer: not limited (any grant reaching all of them counts).
   mixed: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view'], [R1]), grant(['orders.view', 'quotes.view'])] }),
@@ -581,9 +583,12 @@ describe('phase: the list, the totals and the file hold the same rows, and the b
     expect(await confirmedDepositOpen()).toBeGreaterThan(0) // T-CW-C1-DEP
     expect(board.notSent).toEqual({ waitsForYes: await waitingForYes() })
     expect(board.notSent.waitsForYes).toBeLessThanOrEqual(countOf(board, 'NOT_SENT'))
-    const tile = (board.tiles as Json[]).find((entry) => entry.key === 'waitingForDeposit')!.count as number
-    expect(tile).toBeGreaterThanOrEqual(await confirmedDepositOpen())
-    expect(await numbers('all', 'deposit=OPEN')).toEqual(expect.arrayContaining(['T-CW-C1-CUT', 'T-CW-C1-DEP']))
+    const tileOf = (of: Json) => (of.tiles as Json[]).find((entry) => entry.key === 'waitingForDeposit')
+    expect(tileOf(await ok('hears', '/sales/orders/board'))!.count as number).toBeGreaterThanOrEqual(await confirmedDepositOpen())
+    expect(await numbers('hears', 'deposit=OPEN')).toEqual(expect.arrayContaining(['T-CW-C1-CUT', 'T-CW-C1-DEP']))
+    // Who sees orders and does not hear of money: no tile, not even "0", and no row by the filter.
+    expect(tileOf(board)).toBeUndefined()
+    expect(await numbers('all', 'deposit=OPEN')).toEqual([])
     // Counts only: the picture holds no amount.
     expect(JSON.stringify({ byPhase: board.byPhase, notSent: board.notSent })).not.toMatch(/amount|net|gross|price/i)
   })
