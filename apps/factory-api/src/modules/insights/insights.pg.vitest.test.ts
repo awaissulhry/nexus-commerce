@@ -20,6 +20,7 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { startHarness, type Harness } from '../../platform/auth/sessions/testing/harness'
+import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 
 /**
  * Home › Today (B-W1-52; ANA-037; A2 SCR-029, SCR-031 W1) on the local stack: a throwaway PostgreSQL 17 database from the
@@ -241,7 +242,7 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
-describe('the owner: everything that waits, from every area and company, ranked', () => {
+describe('the owner: everything that waits, from every area and company, ranked', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('each seeded state is one row of its kind, with why it is mine and what waits on it', async () => {
     const answer = await today('owner')
     expect(kindsOf(answer)).toEqual(
@@ -341,7 +342,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + YES_AGAIN (a yes the reader asked for, and the thing changed since).
     // + SUPPLIER_INVOICE_YES (a supplier's invoice waits for a yes).
     // + CUSTOMER_LATE (a customer late with a payment, and nobody reminds them).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(40)
+    // + RETURN_REQUEST (a return a customer asked for, until our yes or no).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(41)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -445,7 +447,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     // B-W2b-F13b: + the delivery addresses customers added (a tile at 0 here).
     // B-W2b-307: + the approval engine's requests addressed to me.
     // B-W2b-385: + inquiries waiting for us over a working day (a tile at 0 here).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
   })
 
   it('mail to sort: the email-in list of whoever sorts the company’s mail (triage, held, unreadable), opened in its own review', async () => {
