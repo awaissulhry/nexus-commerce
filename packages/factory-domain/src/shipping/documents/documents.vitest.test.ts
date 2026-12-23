@@ -232,9 +232,11 @@ describe('the link mail', () => {
   })
 
   it('marks what counts no more', () => {
-    expect(countsNoMore('Delivery note 1/2026', { annulled: true, replacedOn: null }, 'en')).toBe('Delivery note 1/2026 (annulled, not valid any more)')
-    expect(countsNoMore('Dichiarazione', { annulled: false, replacedOn: '2026-12-23' }, 'it')).toBe('Dichiarazione (sostituita il 23 dicembre 2026)')
-    expect(countsNoMore('Delivery note 2/2026', { annulled: false, replacedOn: null }, 'en')).toBe('Delivery note 2/2026')
+    expect(countsNoMore('Delivery note 1/2026', { annulled: true, replacedOn: null }, 'en', true)).toBe('Delivery note 1/2026 (annulled, not valid any more)')
+    expect(countsNoMore('Dichiarazione', { annulled: false, replacedOn: '2026-12-23' }, 'it', true)).toBe('Dichiarazione (sostituita il 23 dicembre 2026)')
+    // Nothing replaced it yet: that is not said.
+    expect(countsNoMore('Declaration', { annulled: false, replacedOn: '2026-12-23' }, 'en', false)).toBe('Declaration (not valid since 23 December 2026)')
+    expect(countsNoMore('Delivery note 2/2026', { annulled: false, replacedOn: null }, 'en', true)).toBe('Delivery note 2/2026')
   })
 
   it('writes Italian, and says a renewal is one', () => {

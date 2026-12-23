@@ -19,7 +19,7 @@ export interface FiledPaper {
 async function shipmentsWithWrong(db: CommandTx, paper: FiledPaper): Promise<string[]> {
   const documents = await db.complianceDocument.findMany({ where: { styleId: paper.styleId, kind: paper.kind, language: paper.language, revision: paper.revision }, select: { id: true } })
   const wrong = documents.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', recordId: { in: documents.map((document) => document.id) }, status: 'REMOVED' }, select: { sha256: true } })
-  const copies = wrong.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'Shipment', status: 'AVAILABLE', sha256: { in: wrong.map((file) => file.sha256) }, sourceFile: { recordType: 'ComplianceDocument' } }, select: { recordId: true } })
+  const copies = wrong.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'Shipment', status: 'AVAILABLE', sha256: { in: wrong.map((file) => file.sha256) } }, select: { recordId: true } })
   return [...new Set(copies.map((copy) => copy.recordId))].sort()
 }
 
