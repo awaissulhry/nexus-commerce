@@ -271,12 +271,12 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   )
   /** Tab into the grid lands on its first cell, not on its heads, which take no key here; from below on the last row that has something. */
   const focusGridInnerElement = useCallback(
-    ({ backwards }: { backwards: boolean }): boolean => {
+    ({ fromBottom }: { readonly fromBottom: boolean }): boolean => {
       const api = apiRef.current
       const first = shownRef.current.find((column) => column.edit)?.colId
       if (!api || api.isDestroyed() || !first || api.getDisplayedRowCount() === 0) return false
       const last = rowsRef.current.reduce((at, row, index) => (row.line !== null || Object.keys(cellsOf(row.key)).length > 0 ? index : at), 0)
-      api.setFocusedCell(backwards ? last : 0, first)
+      api.setFocusedCell(fromBottom ? last : 0, first)
       return true
     },
     [cellsOf],
