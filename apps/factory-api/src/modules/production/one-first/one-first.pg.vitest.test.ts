@@ -564,6 +564,88 @@ describe('an order in several colours: a first piece speaks for its own', () => 
     expect((await admin<{ v: string }>(`SELECT DISTINCT w."styleRevisionId"::text AS v FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE c."salesOrderLineId" = ANY($1::uuid[]) AND w.id <> (SELECT "workOrderId" FROM "FirstPiece" WHERE id = $2)`, [mine, piece.id])).map((row) => row.v)).toEqual([answer.version.id])
     await expect(admin(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE id = $1`, [mine[0], used!.id])).rejects.toThrow(/its lines change only/)
   })
+
+  it('"Take back the print": the first piece is no part of it, started or not; one press takes back one print, the last one or its own', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const back = `/production/orders/${id}/print-start/take-back`
+    const { piece, basket } = await started(id)
+    const firstWork = (await admin<{ w: string }>(`SELECT "workOrderId"::text AS w FROM "FirstPiece" WHERE id = $1`, [piece.id]))[0]!.w
+    const floor = async () => (await admin<{ id: string; status: string; baskets: number }>(`SELECT DISTINCT w.id::text AS id, w.status::text AS status, (SELECT count(*)::int FROM "Bundle" b WHERE b."workOrderId" = w.id AND b.status = 'ACTIVE') AS baskets FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 AND w.status <> 'CANCELLED'`, [id]))
+    const stateOf = async () => (await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [id]))[0]!.status
+    await force(`UPDATE "SalesOrder" SET status = 'IN_PRODUCTION' WHERE id = $1`, [id]) // the worker does it when a work order is released; none runs here
+
+    // Nobody touched the first piece yet: it stays all the same, and so does the order's step.
+    const wrong = await go(`/production/orders/${id}/print-and-start`)
+    expect((await floor()).length).toBeGreaterThan(1)
+    expect(await ok('sales', 'POST', back, { printId: wrong.printId })).toMatchObject({ baskets: wrong.baskets })
+    expect(await floor()).toEqual([{ id: firstWork, status: 'RELEASED', baskets: 1 }])
+    expect(await stateOf()).toBe('IN_PRODUCTION')
+    expect((await ok('sales', 'GET', door(id))).pieces).toMatchObject([{ id: piece.id, mayTakeBack: true }])
+
+    // The piece is through its steps: it does not stand in the way of the other colour's print either.
+    await finish(basket.bundleId)
+    const black = await go(`/production/orders/${id}/print-and-start`)
+    expect(await paths('sales', `/production/one-first/${piece.id}/undo`, {})).toEqual(['refusal/PRINTED'])
+    expect((await ok('sales', 'GET', door(id))).pieces).toMatchObject([{ id: piece.id, mayTakeBack: false }])
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    const white = await go(`/production/orders/${id}/make-the-rest`)
+    const all = (await floor()).length
+
+    // The last press, by its own name: the other colour goes on, the order is printed, and the rest can be made again.
+    expect(await ok('sales', 'POST', back, { printId: white.printId })).toMatchObject({ baskets: white.baskets })
+    expect((await floor()).length).toBeLessThan(all)
+    expect((await call('sales', 'GET', `/production/orders/${id}/print-sheet?printId=${black.printId}`)).statusCode).toBe(200)
+    expect((await call('sales', 'GET', `/production/orders/${id}/print-sheet?printId=${white.printId}`)).statusCode).toBe(404)
+    expect(await paths('sales', `/production/orders/${id}/print-and-start`, {})).toEqual(['refusal/PRINTED'])
+    expect((await ok('sales', 'GET', door(id))).pieces).toMatchObject([{ id: piece.id, step: 'YES' }])
+    expect((await call('sales', 'POST', back, { printId: white.printId })).statusCode).toBe(409)
+    const again = await go(`/production/orders/${id}/make-the-rest`)
+
+    // By the order's own "Take back…": the last one first, then the one before; then nothing of a print stands, and the piece is still there.
+    const acts = async () => ((await ok('sales', 'GET', `/sales/orders/${id}/take-backs`)).acts as Json[]).filter((act) => act.kind === 'PRINT').length
+    expect(await acts()).toBe(1)
+    expect(await ok('sales', 'POST', back, {})).toMatchObject({ baskets: again.baskets })
+    expect(await acts()).toBe(1)
+    expect(await ok('sales', 'POST', back, {})).toMatchObject({ baskets: black.baskets })
+    expect(await acts()).toBe(0)
+    expect((await floor()).map((row) => row.id)).toEqual([firstWork])
+    expect(await stateOf()).toBe('IN_PRODUCTION')
+    // The confirm does not go back over a piece that is made.
+    const confirm = await call('sales', 'POST', `/sales/orders/${id}/confirm/take-back`, { reason: 'Made-up: they do not want it' })
+    expect([confirm.statusCode, ((confirm.json() as Json).error.issues as Json[]).map((issue) => issue.path)]).toEqual([409, [`stands/WorkOrder/${firstWork}`]])
+  })
+
+  it('the confirm takes back every print of the order, when nothing of it was started', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const { piece, basket } = await started(id)
+    await finish(basket.bundleId)
+    await go(`/production/orders/${id}/print-and-start`)
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    await go(`/production/orders/${id}/make-the-rest`)
+    // The piece itself was cancelled: only prints are left.
+    await force(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up' WHERE id = (SELECT "workOrderId" FROM "FirstPiece" WHERE id = $1)`, [piece.id])
+    expect(await ok('sales', 'POST', `/sales/orders/${id}/confirm/take-back`, { reason: 'Made-up: they do not want it' })).toMatchObject({ printTakenBack: true })
+    expect(await admin(`SELECT count(*)::int AS n FROM "OrderPrint" p WHERE p."salesOrderId" = $1 AND p.kind = 'FIRST' AND NOT EXISTS (SELECT 1 FROM "OrderPrint" b WHERE b."takesBackId" = p.id)`, [id])).toEqual([{ n: 0 }])
+    expect((await workOf(id)).filter((row) => row.status !== 'CANCELLED')).toEqual([])
+  })
+
+  it('printed, and the other piece of the colour that waits was taken back: one can be made first again', async () => {
+    const id = await order('CONFIRMED', { whole: true })
+    const one = await started(id)
+    await finish(one.basket.bundleId)
+    await ok('sales', 'POST', `/production/one-first/${one.piece.id}/answer`, { version: 1, answer: 'CHANGE', note: 'Made-up: a longer zip' })
+    const read = (await ok('sales', 'GET', door(id))).pieces[0] as Json
+    const other = (read.another.lines as Json[]).flatMap((line) => (line.sizes as Json[]).map((size) => ({ salesOrderLineId: line.salesOrderLineId, size: size.size, open: size.open }))).find((one) => one.open > 0)!
+    const body = { salesOrderLineId: other.salesOrderLineId, size: other.size, another: { pieceId: one.piece.id, old: 'COUNTS' } }
+    const first = await call('sales', 'POST', door(id), body)
+    const two = first.statusCode === 201 ? (first.json() as Json) : await ok('sales', 'POST', door(id), { ...body, override: { reason: 'Made-up: one more', codes: ((first.json() as Json).error.issues as Json[]).map((issue) => String(issue.path).slice('override/'.length)) } }, 201)
+    await ok('sales', 'POST', `/production/one-first/${two.piece.id}/undo`, {})
+    await go(`/production/orders/${id}/print-and-start`)
+    const now = await ok('sales', 'GET', door(id))
+    expect(now.refusal).toBeNull()
+    expect((now.lines as Json[]).length).toBeGreaterThan(0)
+    expect((await started(id)).piece.id).not.toBe(two.piece.id)
+  })
 })
 
 describe('who hears what the customer says', () => {

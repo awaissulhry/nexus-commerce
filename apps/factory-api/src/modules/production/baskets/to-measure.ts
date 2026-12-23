@@ -27,7 +27,7 @@ export async function toMeasureOf(db: Reader, cellIds: readonly string[]): Promi
   const lineIds = [...new Set(rows.flatMap((row) => row.salesOrderLineId ?? []))]
   const lines = lineIds.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, orderId: true } })
   const orderOf = new Map(lines.map((line) => [line.id, line.orderId]))
-  const prints = lines.length === 0 ? [] : await db.orderPrint.findMany({ where: { salesOrderId: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { salesOrderId: true, kind: true, pages: true, createdAt: true } })
+  const prints = lines.length === 0 ? [] : await db.orderPrint.findMany({ where: { takenBackBy: { is: null }, salesOrderId: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { salesOrderId: true, kind: true, pages: true, createdAt: true } })
   const sheets = lineIds.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: lineIds }, category: 'MEASUREMENTS', status: 'AVAILABLE' }, select: { recordId: true, createdAt: true } })
   const printed = (lineId: string): boolean =>
     prints.some((print) => {

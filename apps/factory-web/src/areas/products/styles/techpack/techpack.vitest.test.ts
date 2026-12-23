@@ -609,13 +609,13 @@ describe('owr-s4-15b — part 11 and the cover read the ONE truth (look round 3)
     expect(readFileSync(join(SRC, 'TechPackTab.tsx'), 'utf8')).toContain("useHistory({ api, styleId: style.id, enabled: can.view && reader === 'INTERNAL'")
   })
 
-  it('TP-5 b / C4: the cover\'s Material is the copy\'s ONE main material (the sheet\'s, the gate\'s); none: "Not chosen yet", or "Fabric"', () => {
+  it('TP-5 b / C4: the cover\'s Material is the copy\'s ONE main material (the sheet\'s, the gate\'s); none: "Not chosen yet"', () => {
     const cover = textOf(part(draw(factory.tab), 1))
     expect(cover).toContain('Pelle bovina pieno fiore 1,2 mm')
     const source = readFileSync(join(SRC, 'facts.ts'), 'utf8')
     expect(source).toContain("export const leathersOf = (view: Pick<TechPackView, 'style'>): string[] => [...(view.style.mainMaterial ?? [])]")
     expect(source).toContain('if (lacksLeather(style, leathersOf(view)))')
-    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-techpack']?.['techpack.face.cover.fabric'], locale).toBeTruthy()
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-techpack']?.['techpack.face.cover.notChosen'], locale).toBeTruthy()
     // the CE row as the sheet: the standard without its part and edition (design techpack.js:80 `${p.ce} · EN 17092`)
     expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')).toContain('standardWord(style.ppeStandard)')
   })

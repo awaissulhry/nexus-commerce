@@ -21,7 +21,6 @@
       "protection": "Protection",
       "materials": "Materials",
       "notChosen": "Not chosen yet",
-      "fabric": "Fabric",
       "ceClass": "CE class {class}",
       "noClass": "No class yet"
     },

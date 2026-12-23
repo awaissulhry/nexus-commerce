@@ -13,7 +13,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -43,9 +43,9 @@ import { linesAtStart, startProblems } from '../one-first/yes'
  * owr-s3-25 (25A, 26A; the Owner's yes of 2026-12-02 02:59): each page's `workOrderNumber` — the number its code WILL carry when the
  * line's work order is already made (the print sheet prints that work order's number as the page's code and under it); null: the
  * print makes it, so its number is not known yet · `codeNumber` — what the window writes under the code (store codeNumberOf: that
- * number, else the design's form, the order's number and the line's place) · each page's `picture` — the product's own FRONT picture
- * in the line's colour version (store garmentPicturesOf), as its basket cards print it; a line with none: null when it has a design page (the
- * window draws that page in its place, as the card does); null: none (never the order's picture).
+ * number, else the design's form, the order's number and the line's place) · each page's `picture` — of a line without a design
+ * page: its product's picture (store productLooksOf), as its basket cards print it; null: it has a design page (the window draws that page in its
+ * place, as the card does), or there is none (never the order's picture).
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -105,11 +105,10 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
-    // owr-s3-25 (26A): the picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order).
+    // The picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order): the design of its
+    // line, which stands beside it as the page; a line without one, its product's.
     const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
-    const garments = await garmentPicturesOf(db, lines.map(garmentAsk))
-    const unmarked = await garmentPicturesOf(db, lines.filter((line) => !garments.has(line.id) && !files.has(line.id)).map(garmentAsk), null)
-    const pictureOf = (lineId: string) => garments.get(lineId) ?? unmarked.get(lineId) ?? null
+    const looks = await productLooksOf(db, lines.filter((line) => !files.has(line.id)).map(garmentAsk))
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null
@@ -124,7 +123,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
         codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
-        picture: pictureOf(line.id),
+        picture: looks.get(line.id) ?? null,
       }
     })
     // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
