@@ -343,12 +343,12 @@ describe('release (A1 §2.5; the PPE technical file a work order is made from, R
     // The API answers first, with what to do instead.
     const version = bom.revision.version
     const leatherLine = lineOf(bom, leather).id
-    const frozen = 'Revision 1 is released: its BOM is frozen. Copy it into a new draft to change it.'
+    const frozen = 'Version 1 is released: its BOM is frozen. Copy it into a new draft to change it.'
     expect(await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/bom/lines`, { version, itemId: protector, qty: '1' }, 409)).toMatchObject({ code: 'invalid_state', message: frozen })
     expect((await refused('companyA', 'PUT', `${bomUrl(jacket2, draft2)}/bom/lines/${leatherLine}/sizes`, { version, sizes: [{ size: '50', qty: '40' }] }, 409)).message).toBe(frozen)
     expect((await refused('companyA', 'DELETE', `${bomUrl(jacket2, draft2)}/bom/lines/${leatherLine}?version=${version}`, undefined, 409)).message).toBe(frozen)
     expect((await refused('companyA', 'PATCH', bomUrl(jacket2, draft2), { version, plannedHideYieldPct: '80' }, 409)).message).toBe(frozen)
-    expect((await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version }, 409)).message).toBe('Revision 1 is released: only a draft is released.')
+    expect((await refused('companyA', 'POST', `${bomUrl(jacket2, draft2)}/release`, { version }, 409)).message).toBe('Version 1 is released: only a draft is released.')
 
     // The database: the runtime login and the owner alike.
     const runtime = (sql: string) =>
@@ -394,7 +394,7 @@ describe('release (A1 §2.5; the PPE technical file a work order is made from, R
     const base = (await ok('maker', 'POST', `${bomUrl(jacket, revision1)}/release`, { version: (await getBom(jacket, revision1)).revision.version })).bom
     expect(base.revision.status).toBe('RELEASED')
     expect((await refused('maker', 'POST', `${bomUrl(jacket, revision1)}/obsolete`, { version: base.revision.version }, 409)).message).toBe(
-      "Revision 1 is the active style's current specification: release the revision that replaces it, or archive the style first.",
+      "Version 1 is the active style's current specification: release the version that replaces it, or archive the style first.",
     )
 
     let copy = (await ok('developer', 'POST', `${bomUrl(jacket, revision1)}/copy`, { changeNote: 'More wastage, a bigger 52 (made up).' }, 201)).bom
@@ -408,8 +408,8 @@ describe('release (A1 §2.5; the PPE technical file a work order is made from, R
     expect(await admin('SELECT code, seq, "standardMinutes"::text AS minutes FROM "RoutingOperation" WHERE "revisionId" = $1 ORDER BY seq', [revision2])).toEqual(
       await admin('SELECT code, seq, "standardMinutes"::text AS minutes FROM "RoutingOperation" WHERE "revisionId" = $1 ORDER BY seq', [revision1]),
     )
-    expect((await refused('developer', 'POST', `${bomUrl(jacket, revision1)}/copy`, {}, 409)).message).toBe('Revision 2 is still a draft: change it, or release or abandon it, before starting another.')
-    expect((await refused('developer', 'POST', `${bomUrl(jacket, revision2)}/copy`, {}, 409)).message).toBe('Revision 2 is a draft: change it in place; only a frozen revision is copied.')
+    expect((await refused('developer', 'POST', `${bomUrl(jacket, revision1)}/copy`, {}, 409)).message).toBe('Version 2 is still a draft: change it, or release or abandon it, before starting another.')
+    expect((await refused('developer', 'POST', `${bomUrl(jacket, revision2)}/copy`, {}, 409)).message).toBe('Version 2 is a draft: change it in place; only a frozen version is copied.')
 
     const leatherLine = lineOf(copy, leather).id
     const lineUrl = `${bomUrl(jacket, revision2)}/bom/lines`

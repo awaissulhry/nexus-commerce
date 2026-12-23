@@ -212,8 +212,8 @@
       "invalid": "Il server l'ha rifiutata: controlla schema, anno e primo numero."
     },
     "kind": {
-      "QUOTE": "Preventivo",
-      "INQUIRY": "Richiesta di preventivo",
+      "QUOTE": "Offerta",
+      "INQUIRY": "Richiesta di offerta",
       "SALES_ORDER": "Ordine cliente",
       "PURCHASE_ORDER": "Ordine fornitore",
       "GOODS_RECEIPT": "Ricevimento merce",
@@ -271,7 +271,7 @@
     "record": {
       "Invoice": "Fattura",
       "Ddt": "DDT",
-      "Quote": "Preventivo",
+      "Quote": "Offerta",
       "SalesOrder": "Ordine cliente",
       "PurchaseOrder": "Ordine fornitore",
       "WorkOrder": "Ordine di produzione",

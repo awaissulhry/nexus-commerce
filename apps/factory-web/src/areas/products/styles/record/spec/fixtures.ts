@@ -138,7 +138,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   title: 'Style studio: Measurement spec and Apply grade rule',
   view: StyleDesign,
   cases: [
-    { id: 'graded', label: 'A graded spec (draft revision 3)', model: sizes(ready(demoSpec())), note: 'Base 52 marked; back length 56 typed by hand among graded values (a dot); sleeve 46 and 48 "missing"; the picture of chest width in its card.' },
+    { id: 'graded', label: 'A graded spec (draft version 3)', model: sizes(ready(demoSpec())), note: 'Base 52 marked; back length 56 typed by hand among graded values (a dot); sleeve 46 and 48 "missing"; the picture of chest width in its card.' },
     {
       id: 'saving',
       label: 'Cells saving, waiting and refused',
@@ -148,7 +148,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'offline', label: 'Offline: a value waits', model: sizes(ready(demoSpec(), { offline: true, marks: { [specMarkKey(uid(2), '58')]: { state: 'waiting', value: '75' } } })) },
     { id: 'selected', label: 'Two points selected: Take out 2', model: sizes(ready(demoSpec(), { selected: [uid(3), uid(4)] })) },
     { id: 'none', label: 'No spec yet', model: sizes(ready(demoSpec({ none: true }))), note: '"No points of measure yet" with Start the spec.' },
-    { id: 'start', label: 'Start the spec', model: sizes(ready(demoSpec({ none: true, archived: true }), { dialog: { kind: 'start' }, rules: RULES })), note: 'Base size 52 (the style\'s), a rule of the scale or none, or a copy of the archived spec of this revision.' },
+    { id: 'start', label: 'Start the spec', model: sizes(ready(demoSpec({ none: true, archived: true }), { dialog: { kind: 'start' }, rules: RULES })), note: 'Base size 52 (the style\'s), a rule of the scale or none, or a copy of the archived spec of this version.' },
     { id: 'empty', label: 'Started, no points yet', model: sizes(ready(demoSpec({ empty: true }))) },
     { id: 'add', label: 'Add points', model: sizes(ready(demoSpec(), { dialog: { kind: 'add' }, library: LIBRARY })), note: 'Garment points of the library not in the spec; each ticked one needs its value in size 52.' },
     { id: 'grade', label: 'Apply grade rule: the preview', model: sizes(ready(demoSpec(), { dialog: { kind: 'grade' }, rules: RULES, grade: { ruleId: RULE.id, keepOverrides: true, preview: { status: 'ready', value: PREVIEW } } })), note: '3 values change (2 added, 1 graded again); the typed back length 56 is kept; chest 58 is not reached (left as it is).' },
@@ -165,7 +165,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'approved', label: 'Approved (read only, Reopen)', model: sizes(ready(demoSpec({ complete: true, status: 'APPROVED' }))), note: 'Cells drawn as text; the Banner says to reopen it.' },
     { id: 'reopen', label: 'Reopen (with the reason)', model: sizes(ready(demoSpec({ complete: true, status: 'APPROVED' }), { dialog: { kind: 'reopen' } })) },
     { id: 'archive', label: 'Archive the spec', model: sizes(ready(demoSpec(), { dialog: { kind: 'archive' } })) },
-    { id: 'released', label: 'Released revision 2 (frozen)', model: sizes(ready(demoSpec({ revision: 'released', complete: true })), released), note: '"Revision 2 is released and frozen" with Go to revision 3 (draft); cells as text.' },
+    { id: 'released', label: 'Released version 2 (frozen)', model: sizes(ready(demoSpec({ revision: 'released', complete: true })), released), note: '"Version 2 is released and frozen" with Go to version 3 (draft); cells as text.' },
     { id: 'rule', label: "The style's edit rule holds it", model: sizes(ready(demoSpec({ rule: true }))), note: 'The Banner names Product settings.' },
     { id: 'production', label: 'Production manager', model: sizes(ready(demoSpec()), {}, 'production') },
     { id: 'viewer', label: 'A reader (no BOM changes)', model: sizes(ready(demoSpec(), { can: { manage: false, release: false, library: true } }), {}, 'viewer'), note: 'Cells as text; every action held with its reason.' },

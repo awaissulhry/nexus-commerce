@@ -188,8 +188,8 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
       id: '00000000-0000-7000-8000-000000000301',
       kind: 'RECONFIRM_ORDER',
       verb: { it: 'Riconferma', en: 'Re-confirm' },
-      words: { it: "Riconferma l'ordine modificato Ordine modificato · #11 · revisione 1", en: 'Re-confirm the changed order Revised order · #11 · revision 1' },
-      record: { type: 'ApprovalRequest', id: '00000000-0000-7000-8000-000000000302', label: 'Revised order · #11 · revision 1' },
+      words: { it: "Riconferma l'ordine modificato Ordine modificato · #11 · versione 1", en: 'Re-confirm the changed order Revised order · #11 · version 1' },
+      record: { type: 'ApprovalRequest', id: '00000000-0000-7000-8000-000000000302', label: 'Revised order · #11 · version 1' },
       dueAt: null,
       due: 'NONE',
       askedBy: null,
@@ -204,17 +204,17 @@ describe('the one task list (COL-043) as the DS ActionList takes it', () => {
     expect(before.record.words).toBeUndefined()
     expect(before.yours).toBeUndefined()
     expect(before.detail).toBeUndefined()
-    expect(before.record.label).toBe('Revised order · #11 · revision 1')
+    expect(before.record.label).toBe('Revised order · #11 · version 1')
 
     const after = portalTaskSchema.parse({
       ...today,
-      record: { ...today.record, words: { it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' } },
+      record: { ...today.record, words: { it: 'Ordine modificato · #11 · versione 1', en: 'Revised order · #11 · version 1' } },
       yours: { kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } },
-      detail: { it: 'revisione 1', en: 'revision 1' },
+      detail: { it: 'versione 1', en: 'version 1' },
     })
-    expect(after.record.words).toEqual({ it: 'Ordine modificato · #11 · revisione 1', en: 'Revised order · #11 · revision 1' })
+    expect(after.record.words).toEqual({ it: 'Ordine modificato · #11 · versione 1', en: 'Revised order · #11 · version 1' })
     expect(after.yours).toEqual({ kind: 'ORDER', seq: 11, words: { it: 'Il vostro ordine 11', en: 'Your order 11' } })
-    expect(after.detail).toEqual({ it: 'revisione 1', en: 'revision 1' })
+    expect(after.detail).toEqual({ it: 'versione 1', en: 'version 1' })
     // a concession: no number of the customer's (null), its detail; a sample round: neither
     const concession = portalTaskSchema.parse({ ...today, yours: null, detail: { it: 'concessione 2', en: 'concession 2' } })
     expect([concession.yours, concession.detail?.en]).toEqual([null, 'concession 2'])

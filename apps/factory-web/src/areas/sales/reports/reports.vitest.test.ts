@@ -245,7 +245,7 @@ describe('B-TH-235 requests received, quoted and ordered — every number a door
     expect(links.every((href) => href.includes(`company=${REQUESTS.company!.id}`))).toBe(true)
     expect(links.filter((href) => href.includes('prospect=1')).length).toBe(nonZero(REQUESTS.groups.find((group) => group.key === PROSPECTS_KEY)!.figures))
     for (const words of ['Requests received, quoted and ordered', 'Not an order', 'Prospects (not customers yet)', 'Order rate']) expect(html).toContain(words)
-    expect(render('th-235-requests', 'it')).toContain('Richieste arrivate, preventivate e ordinate')
+    expect(render('th-235-requests', 'it')).toContain('Richieste arrivate, con offerta e ordinate')
   })
 
   it('W27/W30: a person limited to one customer sees that customer and the prospects only; without the requests’ right it says so, never 0', () => {

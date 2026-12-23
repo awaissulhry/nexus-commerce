@@ -68,7 +68,7 @@
   },
   "die": {
     "everySize": "Tutte le taglie",
-    "patternPiece": "Cartamodello: {piece} (rev. {revision})",
+    "patternPiece": "Cartamodello: {piece} (versione {revision})",
     "noPatternPiece": "Nessun pezzo del cartamodello",
     "site": "Stabilimento",
     "pickSite": "Scegli lo stabilimento",

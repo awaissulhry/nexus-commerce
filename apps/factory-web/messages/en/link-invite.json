@@ -62,7 +62,7 @@
     "status": "Status",
     "number": "Our number",
     "theirRef": "Your reference",
-    "revision": "Revision",
+    "revision": "Version",
     "orderDate": "Order date",
     "requestedDate": "Requested for",
     "promiseDate": "Promised for",

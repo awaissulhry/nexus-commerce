@@ -241,7 +241,7 @@ async function remadePreviewOf(db: Reader, order: OrderRow, read: PlanRead, plan
   const instalmentsFrom = terms ?? (order.paymentTermsId ? await db.paymentTerms.findUnique({ where: { id: order.paymentTermsId }, select: { instalments: true } }) : null)
   const outcome = remadeSchedule(
     [
-      ...after.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, dueDate: row.dueDate, depositRequestId: row.depositRequestId, requestPaid: row.depositRequestId ? (paidOf.get(row.depositRequestId) ?? 0) : 0, byHand: hand.has(row.id) })),
+      ...after.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, dueDate: row.dueDate, depositRequestId: row.depositRequestId, requestPaid: row.depositRequestId ? (paidOf.get(row.depositRequestId) ?? 0) : 0, byHand: hand.has(row.id), ofWaive: (row.insteadOf?.length ?? 0) > 0 })),
       ...plan.steps.flatMap((step, index) => (step.id === null ? [{ id: `new:${index}`, seq: step.seq, kind: step.kind, status: step.status, amount: step.amount, dueDate: step.dueDate, depositRequestId: step.request, requestPaid: 0, byHand: true }] : [])),
     ],
     { gross: order.grossAmount, instalments: instalmentsFrom ? instalmentsOf(instalmentsFrom.instalments) : null, promiseDate: dayOrNull(order.promiseDate) },

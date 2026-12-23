@@ -297,8 +297,8 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
  * THE NET under every other door: a sheet of measures on a line cuts ALL its garments to that one body, whatever size stands there and whoever laid it
  * there. So several pieces, or several sheets, on such a line STOP the print until somebody looked whose it is. A garment made to measure with no sheet
  * yet, and sheets that lie on the order and on no line, are a tick: it starts all the same, and whoever prints knows. (../baskets/to-measure reads the
- * same sheets for the floor.) `lines`: those the press starts, also with a work order that was prepared before (so never asked by what is still open).
- * `orderId` null: one piece made first, which is asked the stops alone.
+ * same sheets for the floor.) `lines`: those whose pages are printed, whatever became of their work orders before (so never asked by what is open).
+ * `orderId` null: one piece made first, or a page printed again: asked the stops alone.
  */
 export async function measuresToCome(db: Reader, orderId: string | null, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
   const facts = await readOrderLines(db, lines.map((line) => line.id))

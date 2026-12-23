@@ -12,7 +12,7 @@ import { PublicDocView } from './view/PublicDocView'
  * phone first: open a case with `?width=phone`.
  */
 
-const DOC_PDF = samplePdf(['Dichiarazione UE di conformita', 'DEMO-JKT-01 Giacca Demo · revisione 3', 'Regolamento (UE) 2016/425', 'EN 17092-4:2020 classe A', 'Officina Demo S.r.l.'])
+const DOC_PDF = samplePdf(['Dichiarazione UE di conformita', 'DEMO-JKT-01 Giacca Demo · versione 3', 'Regolamento (UE) 2016/425', 'EN 17092-4:2020 classe A', 'Officina Demo S.r.l.'])
 const SHA = (n: number) => `${n}`.repeat(64).slice(0, 64)
 const fid = (n: number) => `0190f0e2-7101-7000-8000-${String(n).padStart(12, '0')}`
 
@@ -127,7 +127,7 @@ export const designScreen = defineDesignScreen<PublicDocViewModel>({
     },
     {
       id: 'batch-earlier',
-      label: 'An older batch: its own revision 2 declaration, “For batches before September 2026”',
+      label: 'An older batch: its own version 2 declaration, “For batches before September 2026”',
       model: found(earlier, { language: 'it', pdf: { fileId: fid(21), state: 'ready', data: DOC_PDF } }),
     },
     {

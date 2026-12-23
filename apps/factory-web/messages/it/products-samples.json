@@ -739,7 +739,7 @@
     "nextGo": "Crea il giro successivo",
     "swatchGo": "Registra inviato e deciso",
     "changeGo": "Cambia la decisione",
-    "changeRoundWarn": "La decisione torna indietro: il giro torna in versione, poi registri la nuova decisione. Un gate che aveva superato torna in attesa, salvo che il lavoro sull'ordine sia iniziato.",
+    "changeRoundWarn": "La decisione torna indietro: il giro torna in revisione, poi registri la nuova decisione. Un gate che aveva superato torna in attesa, salvo che il lavoro sull'ordine sia iniziato.",
     "changeSwatchWarn": "La decisione torna indietro: il campione di materiale torna da decidere, poi registri la nuova decisione.",
     "changed": "La decisione è tornata indietro: registra la nuova."
   }

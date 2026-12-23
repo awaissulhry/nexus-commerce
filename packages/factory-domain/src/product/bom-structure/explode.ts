@@ -144,7 +144,7 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
       }
       const target = input.revisions.get(line.subAssemblyRevisionId)
       if (!target) {
-        problem('NOT_READ', `${name}: its sub-assembly revision was not read.`)
+        problem('NOT_READ', `${name}: its sub-assembly version was not read.`)
         continue
       }
       const subSize = subAssemblySize(size, target)
@@ -162,7 +162,7 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
         colourwayId: subColourway?.id ?? null,
         batches,
       })
-      const part = `${target.code} revision ${target.revision}`
+      const part = `${target.code} version ${target.revision}`
       if (subSize === null) problem('SIZE', `${name}: ${part} has no size ${size}.`)
       if (subColourway === null) problem('COLOURWAY', `${name}: ${part} has no colourway for ${colourway.code}.`)
       if (batches === null) problem('UNIT', `${name}: ${UNITS[line.uom].symbol} does not convert to what ${part} makes (${target.outputQuantity} ${UNITS[target.outputUom].symbol}).`)

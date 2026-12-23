@@ -94,7 +94,7 @@ export async function explosionFor(caller: CommandCaller, styleId: string, revis
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   return caller.withClient(async (client) => {
     const read = await readExplosion(client, revision.id)
-    if (!read) throw new ValidationError('The revision cannot be read.')
+    if (!read) throw new ValidationError('The version cannot be read.')
     const { top, materials } = read
     const active = top.colourways.filter((colourway) => colourway.status === 'ACTIVE')
     const colourway = query.colourwayId === undefined ? (active[0] ?? top.colourways[0]) : top.colourways.find((entry) => entry.id === query.colourwayId)

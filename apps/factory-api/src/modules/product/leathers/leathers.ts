@@ -131,7 +131,7 @@ export async function leatherStateOf(db: Db, styleId: string, revisionId?: strin
     revisionId === undefined
       ? await db.styleRevision.findFirst({ where: { styleId }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })
       : await db.styleRevision.findFirst({ where: { id: revisionId, styleId }, select: { id: true, revision: true, status: true } })
-  if (revisionId !== undefined && !revision) throw new NotFoundError('Revision not found.')
+  if (revisionId !== undefined && !revision) throw new NotFoundError('Version not found.')
   const main = revision ? await db.bomLine.findFirst({ where: { revisionId: revision.id, isMain: true }, select: { itemId: true } }) : null
   const groupOf = await leatherGroupOf(db, styleId)
   const rows: ValueHead[] = groupOf ? await db.optionValue.findMany({ where: { groupId: groupOf.group.id }, select: VALUE_HEAD, orderBy: [{ seq: 'asc' }, { code: 'asc' }, { id: 'asc' }] }) : []

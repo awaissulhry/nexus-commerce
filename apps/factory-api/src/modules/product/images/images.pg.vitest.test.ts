@@ -185,7 +185,7 @@ describe('Sketches and pictures (PRD-016)', () => {
     await refused('viewer', 'POST', pictures(jkt01), { fileId, kind: 'PHOTO' }, 403)
     // A released revision takes no new picture (only a draft or the style itself).
     const other = await upload('Style', jkt02, 'detail.png', 'image/png', png('jkt02 detail'))
-    expect((await refused('maker', 'POST', pictures(jkt02), { fileId: other, kind: 'PAGE', revisionId: rev02 }, 400)).issues[0]).toMatchObject({ path: 'body/revisionId', message: 'Revision 1 is released: a picture is added only to a draft revision or to the style itself.' })
+    expect((await refused('maker', 'POST', pictures(jkt02), { fileId: other, kind: 'PAGE', revisionId: rev02 }, 400)).issues[0]).toMatchObject({ path: 'body/revisionId', message: 'Version 1 is released: a picture is added only to a draft version or to the style itself.' })
     // Floats are not decimal strings.
     await refused('maker', 'POST', pictures(jkt02), { fileId: other, kind: 'PAGE', callouts: [{ n: 1, x: 0.5, y: '0.5', text: 'Zip' }] }, 400)
   })
@@ -257,8 +257,8 @@ describe('Sketches and pictures (PRD-016)', () => {
       await admin('ALTER TABLE "StyleImage" ENABLE TRIGGER "StyleImage_guard"')
     }
     const page = (await ok('maker', 'GET', pictures(jkt02))).pictures.pictures.find((picture: Json) => picture.id === pictureId)
-    expect(page.frozen).toMatch(/revision 1, which is released/)
-    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: page.version, caption: 'New words' }, 409)).message).toMatch(/revision 1, which is released: it keeps what it shows/)
+    expect(page.frozen).toMatch(/version 1, which is released/)
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: page.version, caption: 'New words' }, 409)).message).toMatch(/version 1, which is released: it keeps what it shows/)
     expect((await refused('maker', 'DELETE', `${pictures(jkt02)}/${pictureId}?version=${page.version}`, undefined, 409)).message).toMatch(/it stays with it/)
     const main = (await ok('maker', 'POST', `${pictures(jkt02)}/${pictureId}/main`, { version: page.version })).pictures
     expect(main.pictures.find((picture: Json) => picture.id === pictureId).isMain).toBe(true)
@@ -292,7 +292,7 @@ describe('Sketches and pictures (PRD-016)', () => {
     expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, callouts: [{ n: 1, x: '0.5', y: '0.2', text: 'Zip', out: true }] }, 400)).issues).toEqual([
       { path: 'body/callouts/0/outAt', message: 'Pin 1: a pin taken out has the time it was taken out, and only then.' },
     ])
-    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, caption: 'New words', callouts: [] }, 409)).message).toMatch(/revision 1, which is released: it keeps what it shows/)
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, caption: 'New words', callouts: [] }, 409)).message).toMatch(/version 1, which is released: it keeps what it shows/)
     expect((await call('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: frozen.version, caption: 'New words' })).statusCode).toBe(409)
   })
 
@@ -328,7 +328,7 @@ describe('Pattern files per revision and size range (PRD-218)', () => {
     expect(draft.kinds).toEqual({ PATTERN: null, MARKER: null, CAD: null, OTHER: null })
     const released = (await ok('viewer', 'GET', patternFiles(jkt02, rev02))).patternFiles
     expect(released.files.map((file: Json) => [file.kind, file.format, file.sizes, file.frozen])).toEqual([['MARKER', 'LECTRA', ['50', '52'], null]])
-    expect(released.kinds.PATTERN).toMatch(/Revision 1 is released: its pattern files are its specification/)
+    expect(released.kinds.PATTERN).toMatch(/Version 1 is released: its pattern files are its specification/)
     expect(released.kinds.MARKER).toBeNull()
     await refused('sales', 'GET', patternFiles(jkt01, rev01), undefined, 403)
     await refused('maker', 'GET', patternFiles(jkt01, rev02), undefined, 404)
@@ -360,7 +360,7 @@ describe('Pattern files per revision and size range (PRD-218)', () => {
 
   it('takes a marker on a released revision but no pattern; removes several rows of the draft at once', async () => {
     const marker = await uploadInParts({ recordType: 'StyleRevision', recordId: rev02 }, 'JKT-02 marker 54.plt', 'application/vnd.hp-hpgl', Buffer.from('IN;SP1;PU0,0;PD100,100;'))
-    expect((await refused('maker', 'POST', patternFiles(jkt02, rev02), { fileId: marker, kind: 'PATTERN' }, 409)).message).toMatch(/Revision 1 is released: its pattern files are its specification and do not change/)
+    expect((await refused('maker', 'POST', patternFiles(jkt02, rev02), { fileId: marker, kind: 'PATTERN' }, 409)).message).toMatch(/Version 1 is released: its pattern files are its specification and do not change/)
     const view = (await ok('maker', 'POST', patternFiles(jkt02, rev02), { fileId: marker, kind: 'MARKER', sizes: ['54'] }, 201)).patternFiles
     expect(view.files.map((file: Json) => file.kind)).toEqual(['MARKER', 'MARKER'])
     const draft = (await ok('maker', 'GET', patternFiles(jkt01, rev01))).patternFiles
@@ -510,11 +510,11 @@ describe('owr-s4-32 — the side a picture shows (21A)', () => {
       await admin('ALTER TABLE "StyleImage" ENABLE TRIGGER "StyleImage_guard"')
     }
     const frozen = await read(jkt02, pictureId)
-    expect(frozen.frozen).toMatch(/revision 1, which is released/)
+    expect(frozen.frozen).toMatch(/version 1, which is released/)
     const marked = pictureIn(await patch(jkt02, frozen, { view: 'FRONT' }), pictureId)
     expect(marked).toMatchObject({ view: 'FRONT', version: frozen.version + 1 })
     // The side beside another field: refused as before (it keeps what it shows), the side unchanged.
-    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: marked.version, view: 'BACK', caption: 'New words' }, 409)).message).toMatch(/revision 1, which is released: it keeps what it shows/)
+    expect((await refused('maker', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: marked.version, view: 'BACK', caption: 'New words' }, 409)).message).toMatch(/version 1, which is released: it keeps what it shows/)
     expect((await read(jkt02, pictureId)).view).toBe('FRONT')
     // The designer: pins at any time, the side only on a draft product (the main mark's right) — SEED-JKT-02 has no draft.
     const designer = await call('designer', 'PATCH', `${pictures(jkt02)}/${pictureId}`, { version: marked.version, view: 'BACK' })

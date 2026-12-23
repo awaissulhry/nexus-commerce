@@ -67,7 +67,7 @@ async function subjectOf(client: Reader, recordType: string, recordId: string): 
     }
     case 'QuoteVersion': {
       const version = await client.quoteVersion.findUnique({ where: { id: recordId }, select: { revision: true, status: true, quote: { select: { number: true } } } })
-      return version ? { label: `${version.quote.number} rev. ${version.revision}`, siteId: null, state: { status: version.status } } : null
+      return version ? { label: `${version.quote.number} v${version.revision}`, siteId: null, state: { status: version.status } } : null
     }
     default:
       return null

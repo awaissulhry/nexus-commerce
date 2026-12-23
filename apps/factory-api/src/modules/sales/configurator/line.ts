@@ -232,8 +232,8 @@ const rateOf = (line: Pick<LineRecord, 'vatRatePct'>): string | null => (line.va
 
 /** Why the person may not change a quote line's options now, in words (null: they may). */
 function quoteHeld(context: OfficeContext, quote: QuoteRow, version: VersionRow, line: LineRecord) {
-  if (!can(actorOf(context), QUOTES_MANAGE, { companyId: quote.companyId, partyId: quote.partyId })) return { it: 'Le opzioni si leggono: cambiarle spetta a chi gestisce i preventivi.', en: 'You may read the options: changing them is for people who manage quotes.' }
-  if (version.status !== 'DRAFT') return { it: 'Il preventivo non è una bozza: le opzioni cambiano solo in bozza (fai una nuova versione).', en: 'The quote is not a draft: options change only while it is a draft (make a new version).' }
+  if (!can(actorOf(context), QUOTES_MANAGE, { companyId: quote.companyId, partyId: quote.partyId })) return { it: 'Le opzioni si leggono: cambiarle spetta a chi gestisce le offerte.', en: 'You may read the options: changing them is for people who manage quotes.' }
+  if (version.status !== 'DRAFT') return { it: 'L\'offerta non è una bozza: le opzioni cambiano solo in bozza (fai una nuova versione).', en: 'The quote is not a draft: options change only while it is a draft (make a new version).' }
   if (line.kind === 'FEE') return { it: 'Una spesa non ha opzioni.', en: 'A fee takes no options.' }
   return null
 }

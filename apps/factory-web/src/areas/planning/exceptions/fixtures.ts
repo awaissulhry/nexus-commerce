@@ -150,7 +150,7 @@ export const ROWS: PlanningException[] = [
 ]
 
 const RESOLVED: PlanningException[] = [
-  row(11, { kind: 'CANCEL', item: LINING, colour: null, record: { type: 'PurchaseOrder', id: uid('5801', 88), label: 'PO-DEMO-0088' }, facts: { purchaseOrderNumber: 'PO-DEMO-0088', supplyDate: '2026-11-18', quantity: '30.0000', uom: 'M', needed: '0.0000' }, ordersAffected: 0, status: 'RESOLVED', resolution: 'HANDLED', resolvedAt: at(15, 16, 40), resolvedBy: ME, resolveNote: 'Line cancelled with the supplier by phone; PO changed to revision 2.', owner: ME, mine: true, version: 3 }),
+  row(11, { kind: 'CANCEL', item: LINING, colour: null, record: { type: 'PurchaseOrder', id: uid('5801', 88), label: 'PO-DEMO-0088' }, facts: { purchaseOrderNumber: 'PO-DEMO-0088', supplyDate: '2026-11-18', quantity: '30.0000', uom: 'M', needed: '0.0000' }, ordersAffected: 0, status: 'RESOLVED', resolution: 'HANDLED', resolvedAt: at(15, 16, 40), resolvedBy: ME, resolveNote: 'Line cancelled with the supplier by phone; PO changed to version 2.', owner: ME, mine: true, version: 3 }),
   row(12, { kind: 'SHORT', facts: { action: 'BUY', quantity: '52.0000', uom: 'FT2', needDate: '2026-11-30', orderNumber: 'SO-DEMO-1040' }, status: 'RESOLVED', resolution: 'CLEARED', resolvedAt: RUN.finishedAt, version: 2 }),
 ]
 

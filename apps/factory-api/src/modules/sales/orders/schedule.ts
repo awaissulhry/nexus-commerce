@@ -74,7 +74,7 @@ export async function readMilestones(db: Reader, orderId: string) {
   return db.salesOrderMilestone.findMany({ where: { orderId }, select: MILESTONE_COLUMNS, orderBy: { seq: 'asc' } })
 }
 
-const stored = (row: MilestoneRow, paid: ReadonlyMap<string, number>, hand: ReadonlySet<string> = new Set()): StoredMilestone => ({
+const stored = (row: MilestoneRow, paid: ReadonlyMap<string, number>, hand: ReadonlySet<string> = new Set(), ofWaive: ReadonlySet<string> = new Set()): StoredMilestone => ({
   id: row.id,
   seq: row.seq,
   kind: row.kind,
@@ -84,6 +84,7 @@ const stored = (row: MilestoneRow, paid: ReadonlyMap<string, number>, hand: Read
   depositRequestId: row.depositRequestId,
   requestPaid: row.depositRequestId === null ? 0 : (paid.get(row.depositRequestId) ?? 0),
   byHand: hand.has(row.id), // B-OM-015
+  ofWaive: ofWaive.has(row.id),
 })
 
 // ── B-OM-015 (order money tab R1): the steps set by hand stay when the schedule is made again ──
@@ -245,9 +246,10 @@ export async function remakeScheduleInCommand(
   // Re-entrant: the amendment took these before the order's row; a request named since is locked here.
   await lockAll(tools.tx, tools.context, 'deposit', requestIds)
   const paid = await paidOnDeposits(tools.tx, requestIds)
-  const hand = new Set([...(await handStepIdsOf(tools.tx, order.id)), ...(options.hand ?? [])]) // B-OM-015: an amendment, or new terms, keep the steps set by hand
+  const marks = await planMarksOf(tools.tx, order.id)
+  const hand = new Set([...marks.flatMap((mark) => mark.milestoneIds), ...(options.hand ?? [])]) // B-OM-015: an amendment, or new terms, keep the steps set by hand
   const plan = remadeSchedule(
-    rows.map((row) => stored(row, paid, hand)),
+    rows.map((row) => stored(row, paid, hand, new Set(marks.flatMap((mark) => (mark.insteadOf.length > 0 ? mark.milestoneIds : []))))),
     { gross, instalments: await instalmentsOfOrder(tools.tx, order.paymentTermsId), promiseDate: dayOrNull(order.promiseDate) },
   )
   if (plan.cancel.length === 0 && plan.insert.length === 0) return { cancelled: [] as string[], inserted: [] as string[], overpaid: plan.overpaid }

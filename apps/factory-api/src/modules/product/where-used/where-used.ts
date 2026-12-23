@@ -70,7 +70,7 @@ async function quotes(db: Reader, actor: Actor, styleId: string): Promise<WhereU
       const current = versions.find((version) => version.quoteId === row.id && version.revision === row.currentRevision)
       if (!current) return []
       const pieces = lines.filter((line) => line.versionId === current.id).reduce((sum, line) => sum + line.quantity, 0)
-      return [{ id: row.id, number: row.number, state: row.status, open: isOpen('QUOTES', row.status), at: day(row.createdAt), party: parties.get(row.partyId) ?? null, companyId: row.companyId, siteId: null, detail: `revision ${row.currentRevision}`, pieces }]
+      return [{ id: row.id, number: row.number, state: row.status, open: isOpen('QUOTES', row.status), at: day(row.createdAt), party: parties.get(row.partyId) ?? null, companyId: row.companyId, siteId: null, detail: `version ${row.currentRevision}`, pieces }]
     }),
   )
 }

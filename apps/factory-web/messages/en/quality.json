@@ -1024,13 +1024,13 @@
     "style": "Style",
     "ppe": "PPE",
     "tracking": "Traced by",
-    "revision": "Revision",
-    "revisionWords": "Revision {revision}, {status}",
+    "revision": "Version",
+    "revisionWords": "Version {revision}, {status}",
     "releasedAt": "Released on",
     "noStyle": "The style is not readable for you.",
     "certificateToday": "The gate as it stands on {date}, per colour and size",
     "noCertificateWords": "No cell to check.",
-    "noDocuments": "No DoC or user information is on file for this revision.",
+    "noDocuments": "No DoC or user information is on file for this version.",
     "docKind": "Document",
     "language": "Language",
     "docStatus": "Status",
@@ -1070,7 +1070,7 @@
     "noRegister": "No PPE register entry concerns these garments.",
     "foot": "This page is a read of the records as they are now; print it to keep a copy.",
     "name": {
-      "style": "Style and revision",
+      "style": "Style and version",
       "certificate": "Certificate",
       "documents": "DoC and user information",
       "label": "Garment label",
@@ -1083,9 +1083,9 @@
     },
     "link": {
       "style": {
-        "released": "Revision {revision}, released: the frozen spec.",
-        "draft": "Revision {revision} is still a draft.",
-        "none": "The revision is not known."
+        "released": "Version {revision}, released: the frozen spec.",
+        "draft": "Version {revision} is still a draft.",
+        "none": "The version is not known."
       },
       "certificate": {
         "notYet": "No release names a certificate yet; the gate today is listed below.",
@@ -1103,8 +1103,8 @@
       },
       "label": {
         "noTemplate": "No label template is named.",
-        "notPrinted": "Template {code} r{revision}: no label printed yet.",
-        "printed": "Template {code} r{revision}: {count} labels printed."
+        "notPrinted": "Template {code}, version {revision}: no label printed yet.",
+        "printed": "Template {code}, version {revision}: {count} labels printed."
       },
       "materials": {
         "none": "No lot is traced.",

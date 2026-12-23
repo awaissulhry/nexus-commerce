@@ -292,7 +292,7 @@ export const makingSiteInactiveWords = (style: string): string => `The making si
 
 /** FR-2 (R2 #16) REVISION_OBSOLETE: the lines of one style are ordered to a revision that is obsolete now; who manages the products decides. */
 export const revisionObsoleteWords = (style: string, revision: number): string =>
-  `The order lines of ${style} are made to revision ${revision}, which is obsolete: a person who manages the products decides which revision they are made to.`
+  `The order lines of ${style} are made to version ${revision}, which is obsolete: a person who manages the products decides which version they are made to.`
 
 /** WORK_ORDERS: any other refusal of the work order of a style, the cause in the create's own words. */
 export const workOrderRefusedWords = (style: string, cause: string): string => `The work order of ${style} cannot be made: ${cause}`

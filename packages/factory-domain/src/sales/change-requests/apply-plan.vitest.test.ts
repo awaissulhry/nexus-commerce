@@ -62,7 +62,7 @@ describe('this Accept, the promise, the workshop (B-SA-045)', () => {
     expect(amendStepOf(base)).toMatchObject({ kind: 'AMEND', state: 'TO_DO', team: 'SALES', mayDoNow: true })
     const held = { en: 'Already cut in Black: 40 pieces. Suggest something else or refuse.', it: 'Già tagliati in Nero: 40 pezzi. Proponi altro o rifiuta.' }
     expect(amendStepOf({ ...base, problems: [held] })).toMatchObject({ state: 'NOT_POSSIBLE', why: held, mayDoNow: false })
-    expect(amendStepOf({ ...base, status: 'ACCEPTED', revision: 3 })).toMatchObject({ state: 'DONE', words: { en: 'This Accept: the order is changed as asked (revision 3)', it: "Questa accettazione: l'ordine viene modificato come richiesto (revisione 3)" } })
+    expect(amendStepOf({ ...base, status: 'ACCEPTED', revision: 3 })).toMatchObject({ state: 'DONE', words: { en: 'This Accept: the order is changed as asked (version 3)', it: "Questa accettazione: l'ordine viene modificato come richiesto (versione 3)" } })
     expect(amendStepOf({ ...base, kind: 'CANCEL', wholeCancel: true }).words.en).toBe('This Accept: the order is cancelled')
     expect(amendStepOf({ ...base, kind: 'CANCEL' }).words.en).toBe('This Accept: the lines asked are closed short')
   })

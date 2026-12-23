@@ -359,8 +359,8 @@ describe('B-W2a-F3: a draft whose operations are on the planning board', () => {
     // B-W2b-221: SEED-JKT-02 is IN_PRODUCTION, whose default edit rule asks a change order for a new revision; this test is about
     // the planning board, so the tenant lets a style in production take a new revision directly (the rule B-W2b-221's live check used).
     const tenantSettings = (await ok('GET', '/product/settings')).settings
-    await ok('PUT', '/product/settings', { companyId: null, ...(tenantSettings.version ? { version: tenantSettings.version } : {}), editRules: { IN_PRODUCTION: 'NEW_REVISION' }, reason: 'A made-up test: a new revision without a change order.' })
-    const copy = await ok('POST', `/product/styles/${idOf('production:style:JKT-02')}/revisions/${revision1}/copy`, { changeNote: 'A made-up second revision.' }, 201)
+    await ok('PUT', '/product/settings', { companyId: null, ...(tenantSettings.version ? { version: tenantSettings.version } : {}), editRules: { IN_PRODUCTION: 'NEW_REVISION' }, reason: 'A made-up test: a new version without a change order.' })
+    const copy = await ok('POST', `/product/styles/${idOf('production:style:JKT-02')}/revisions/${revision1}/copy`, { changeNote: 'A made-up second version.' }, 201)
     const revision2 = copy.bom.revision.id as string
 
     const current = await workOrderOf(workOrder.number)
@@ -368,7 +368,7 @@ describe('B-W2a-F3: a draft whose operations are on the planning board', () => {
     const words = `Op 20 ${sew.name} on line L1 from ${seedDayText('2026-11-24', 'en-day')} 09:00 (working plan)` // B-W2b-F53
     expect(error).toMatchObject({
       code: 'conflict',
-      message: `Changing the revision would take away an operation of work order ${workOrder.number} that the planning board books: ${words}. ${tray}, then change the revision.`,
+      message: `Changing the version would take away an operation of work order ${workOrder.number} that the planning board books: ${words}. ${tray}, then change the version.`,
       issues: [{ path: `scheduleSlots/WORKING/${bar}`, message: words }],
     })
     expect(await workOrderOf(workOrder.number)).toMatchObject({ styleRevisionId: revision1, version: current.version })

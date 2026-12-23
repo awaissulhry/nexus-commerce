@@ -328,8 +328,8 @@
     },
     "review": {
       "customer": "Customer",
-      "revision": "Revision",
-      "revisionValue": "Revision {revision}",
+      "revision": "Version",
+      "revisionValue": "Version {revision}",
       "value": "Value",
       "margin": "Margin",
       "floor": "Floor {floor} %",
@@ -503,7 +503,7 @@
       "DELIVERY_ADDRESS.WAITING": "{customer} added a delivery address for our check: {address}.",
       "DELIVERY_ADDRESS.blocks": "No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.",
       "CHANGE_ORDER.SUBMITTED": "Change order {number} for {style} waits for your approval: {title}.",
-      "CHANGE_ORDER.blocks": "Its new revision is not released until every required approver says yes.",
+      "CHANGE_ORDER.blocks": "Its new version is not released until every required approver says yes.",
       "SMV_CHANGE.PROPOSED": "Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.",
       "SMV_CHANGE.blocks": "Routings, piece rates and costs keep the current minutes until a second person approves it.",
       "PLAN_VERSION.SUBMITTED": "Inspection plan {code} version {number} waits for your approval.",
@@ -533,7 +533,7 @@
       "why.STYLE_COMPLIANCE.compliance_declarations_manage": "You file the styles' Declarations of Conformity and leaflets.",
       "why.STYLE_COMPLIANCE.compliance_certificates_manage": "You keep the type-examination certificates.",
       "why.STYLE_COMPLIANCE.compliance_labels_manage": "You keep the garment label templates.",
-      "why.STYLE_COMPLIANCE.product_bom_release": "You release style revisions.",
+      "why.STYLE_COMPLIANCE.product_bom_release": "You release the versions of a product.",
       "why.MAIL_TO_SORT.email_triage": "You sort this company's received mail.",
       "why.NCR_DECISION.quality_ncr_approve": "You approve NCR decisions at this site, and someone else decided it.",
       "why.PORTAL_ORDER_REQUEST.orders_manage": "You take this customer's orders.",
@@ -549,7 +549,7 @@
       "why.APPROVAL_TASK.approvals_decide": "Its approval rule names you or your role here, and someone else asked for it.",
       "code": {
         "checks": {
-          "REVISION": "revision",
+          "REVISION": "version",
           "LABEL_TEMPLATE": "garment label",
           "CERTIFICATE": "certificate",
           "WORK_CENTRES": "work centres",
@@ -584,7 +584,7 @@
           "dpia": "the signed DPIA"
         },
         "complianceChecks": {
-          "REVISION": "no released revision",
+          "REVISION": "no released version",
           "LABEL_TEMPLATE": "garment label",
           "CERTIFICATE": "certificate coverage",
           "DECLARATION_OF_CONFORMITY": "Declaration of Conformity",

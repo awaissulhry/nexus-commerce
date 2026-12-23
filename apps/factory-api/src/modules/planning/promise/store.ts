@@ -97,7 +97,7 @@ export interface RevisionFacts {
 export async function revisionFor(db: Reader, styleId: string, asked: string | null | undefined): Promise<RevisionFacts | null> {
   if (asked) {
     const row = isUuid(asked) ? await db.styleRevision.findUnique({ where: { id: asked }, select: { id: true, styleId: true, revision: true, status: true } }) : null
-    if (!row || row.styleId !== styleId) throw new ValidationError('The revision is not a revision of the style.', [{ path: 'body/revisionId', message: 'Name a revision of the style.' }])
+    if (!row || row.styleId !== styleId) throw new ValidationError('The version is not a version of the style.', [{ path: 'body/revisionId', message: 'Name a version of the style.' }])
     return { id: row.id, revision: row.revision, status: row.status }
   }
   const released = await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })

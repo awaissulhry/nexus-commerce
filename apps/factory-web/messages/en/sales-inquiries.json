@@ -555,13 +555,13 @@
     "col": {
       "quote": "Quote",
       "status": "Status",
-      "revision": "Revision",
+      "revision": "Version",
       "value": "Value (net)",
       "style": "Style · colourway"
     },
-    "revision": "Revision {n}",
+    "revision": "Version {n}",
     "noRight": "Your role does not read quotes",
-    "oneOnly": "One request becomes one quote; its later revisions are on the quote.",
+    "oneOnly": "One request becomes one quote; its later versions are on the quote.",
     "title": "Make quote",
     "go": "Make quote",
     "customer": "Customer",

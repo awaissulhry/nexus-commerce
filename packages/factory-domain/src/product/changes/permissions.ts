@@ -22,7 +22,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PRODUCT_CHANGES_DEFINITIONS = definePermissions('product', {
   'changes.view': {
     risk: 'read',
-    description: 'See change requests and change orders: what should change and why, where it came from (office, floor, customer, sample, supplier), the revisions old and new, what each change touches, the work orders in progress and the approvals.',
+    description: 'See change requests and change orders: what should change and why, where it came from (office, floor, customer, sample, supplier), the versions old and new, what each change touches, the work orders in progress and the approvals.',
   },
   'changes.request': {
     risk: 'write',
@@ -30,7 +30,7 @@ export const PRODUCT_CHANGES_DEFINITIONS = definePermissions('product', {
   },
   'changes.manage': {
     risk: 'write',
-    description: 'Triage change requests (review, accept or reject with why) and write change orders: what each change touches, what happens to each open work order, the approvers, the proposed revision; submit, cancel and release them.',
+    description: 'Triage change requests (review, accept or reject with why) and write change orders: what each change touches, what happens to each open work order, the approvers, the proposed version; submit, cancel and release them.',
   },
   'changes.approve': {
     risk: 'write',
@@ -39,7 +39,7 @@ export const PRODUCT_CHANGES_DEFINITIONS = definePermissions('product', {
   // owr-s4-eb (BLOCKS.md E10, E13; the Owner 2026-12-04: everything in manufacturing may be overridden; four eyes stay).
   'changes.override': {
     risk: 'write',
-    description: 'With a reason, kept in the audit: release a change order’s revision before it is approved or before its effective day, and send a waiting or approved change order back to draft (its approvals cleared, decided again after Submit).',
+    description: 'With a reason, kept in the audit: release a change order’s version before it is approved or before its effective day, and send a waiting or approved change order back to draft (its approvals cleared, decided again after Submit).',
   },
 })
 

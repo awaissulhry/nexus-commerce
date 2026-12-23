@@ -60,7 +60,7 @@
   },
   "allOfCustomer": {
     "title": "Tutto di {customer}",
-    "line": "Sola lettura: i messaggi di ordini, preventivi, richieste, progetti e thread generale di {customer}. Per scrivere, scegli un thread.",
+    "line": "Sola lettura: i messaggi di ordini, offerte, richieste, progetti e thread generale di {customer}. Per scrivere, scegli un thread.",
     "view": {
       "label": "Vista",
       "menu": "Scegli quali messaggi mostra l'elenco",
@@ -73,7 +73,7 @@
       "menu": "Scegli di quali record mostrare i messaggi",
       "every": "Ogni tipo",
       "ORDERS": "Ordini",
-      "QUOTES": "Preventivi",
+      "QUOTES": "Offerte",
       "REQUESTS": "Richieste",
       "GENERAL": "Thread generale",
       "PROJECTS": "Progetti",
@@ -105,7 +105,7 @@
       "unnamed": "Un record non più presente",
       "own": {
         "ORDER": "{number} · Ordine {seq} del cliente",
-        "QUOTE": "{number} · Preventivo {seq} del cliente",
+        "QUOTE": "{number} · Offerta {seq} del cliente",
         "REQUEST": "{number} · Richiesta {seq} del cliente"
       }
     },

@@ -26,10 +26,10 @@ export interface SizeSpecFacts {
 }
 
 export async function sizeSpecFor(db: Reader, header: Pick<LabelHeader, 'styleRevisionId'>): Promise<SizeSpecFacts> {
-  if (!header.styleRevisionId) return { spec: null, specId: null, words: 'The work order names no style revision: the size chart is typed.' }
+  if (!header.styleRevisionId) return { spec: null, specId: null, words: 'The work order names no style version: the size chart is typed.' }
   const revision = await db.styleRevision.findUnique({ where: { id: header.styleRevisionId }, select: { revision: true } })
   const spec = await db.measurementSpec.findFirst({ where: { revisionId: header.styleRevisionId, status: 'APPROVED' }, select: { id: true } })
-  if (!revision || !spec) return { spec: null, specId: null, words: `Revision ${revision?.revision ?? '?'} has no approved measurement spec: the size chart is typed.` }
+  if (!revision || !spec) return { spec: null, specId: null, words: `Version ${revision?.revision ?? '?'} has no approved measurement spec: the size chart is typed.` }
   const values = await db.measurementSpecValue.findMany({
     where: { specId: spec.id },
     select: { pointOfMeasureId: true, size: true, seq: true, nominal: true, toleranceMinus: true, tolerancePlus: true },
@@ -45,7 +45,7 @@ export async function sizeSpecFor(db: Reader, header: Pick<LabelHeader, 'styleRe
     const plus = value.tolerancePlus.toString()
     return [{ code: point.code, name: point.name, size: value.size, ...gradedBand(value.nominal, value.toleranceMinus, value.tolerancePlus), uom: point.uom as Uom, words: toleranceWords(nominal, minus, plus, point.uom) }]
   })
-  return { spec: { revision: revision.revision, points: graded }, specId: spec.id, words: `The approved measurement spec of revision ${revision.revision}: ${ids.length} point(s) of measure.` }
+  return { spec: { revision: revision.revision, points: graded }, specId: spec.id, words: `The approved measurement spec of version ${revision.revision}: ${ids.length} point(s) of measure.` }
 }
 
 /** A decimal as the database answers it (Prisma's Decimal). */

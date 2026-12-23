@@ -469,10 +469,10 @@ export function compareSpecs(before: SpecSnapshot, after: SpecSnapshot, range: r
   sections.push(
     section(
       'revision',
-      'Revision',
+      'Version',
       REVISION_FIELDS,
       [],
-      [{ id: after.revision.id, label: 'Revision', detail: null, before: side(revisionFields(before.revision)), after: side(revisionFields(after.revision)) }],
+      [{ id: after.revision.id, label: 'Version', detail: null, before: side(revisionFields(before.revision)), after: side(revisionFields(after.revision)) }],
       [],
     ),
   )

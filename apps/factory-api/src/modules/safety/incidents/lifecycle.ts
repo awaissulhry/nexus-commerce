@@ -221,7 +221,7 @@ export function cancelIncident(caller: CommandCaller, incidentId: string, body: 
     // Made of a report that had not arrived: that one waits again.
     await refusedWaitsAgainInCommand(tools, row.id)
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', helpCallId: null, cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
-    tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
+    tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED', reasonGiven: true } })
     await keepFatalBell(tools, row)
     changed(tools, row, 'CANCELLED', 'CANCELLED')
     return { incident: { id: row.id, version: row.version + 1, status: 'CANCELLED' as const } }

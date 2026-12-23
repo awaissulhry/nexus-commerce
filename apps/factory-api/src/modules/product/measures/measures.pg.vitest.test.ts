@@ -407,9 +407,9 @@ describe('the measurement spec of a draft revision (PRD-063, PRD-052)', () => {
 
   it("a released revision's spec is frozen: refused in words, never by the database", async () => {
     const released = await getSpec(seed.trousers.styleId, seed.trousers.revisionId)
-    expect(released).toMatchObject({ editable: false, refusal: expect.stringContaining('Revision 1 is released and frozen') })
+    expect(released).toMatchObject({ editable: false, refusal: expect.stringContaining('Version 1 is released and frozen') })
     const frozen = await refused('maker', 'PUT', `${specUrl(seed.trousers.styleId, seed.trousers.revisionId)}/cells`, { version: released.spec.version, cells: [{ pointOfMeasureId: seed.pointIds.waistW, size: '52R', nominal: '40' }] }, 409)
-    expect(frozen.message).toMatch(/Revision 1 is released and frozen/)
+    expect(frozen.message).toMatch(/Version 1 is released and frozen/)
   })
 })
 
@@ -427,11 +427,11 @@ describe('the revision copy, the final size check and the measurement link (SZ1:
   it("reads the approved spec of a work order's revision as one band per point and size (the final inspection's size check)", async () => {
     const facts = await office().withClient((client) => sizeSpecFor(client, { styleRevisionId: seed.trousers.revisionId }))
     expect(facts.spec?.revision).toBe(1)
-    expect(facts.words).toBe('The approved measurement spec of revision 1: 2 point(s) of measure.')
+    expect(facts.words).toBe('The approved measurement spec of version 1: 2 point(s) of measure.')
     expect(facts.spec?.points.map((point) => point.size).sort()).toEqual(['50L', '50L', '50R', '50R', '52L', '52L', '52R', '52R'])
     expect(facts.spec?.points.every((point) => /^\d+\.\d{3}$/.test(point.nominal) && /^\d+\.\d{3}$/.test(point.tolerance))).toBe(true)
     const none = await office().withClient((client) => sizeSpecFor(client, { styleRevisionId: seed.jacket.revisionId }))
-    expect(none).toMatchObject({ spec: null, words: 'Revision 1 has no approved measurement spec: the size chart is typed.' })
+    expect(none).toMatchObject({ spec: null, words: 'Version 1 has no approved measurement spec: the size chart is typed.' })
   })
 
   it("groups the measurement link's points by their library point's body zone, by the code only without one", async () => {

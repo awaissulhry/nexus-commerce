@@ -115,15 +115,15 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     // owr-s2-9 G2: a change saved without the tick is asked too once the office pressed "Ask <customer> to accept" (./ask-acceptance.ts
     // set the order's reapprovalNeededAt: the order waits) — the amendment row is append-only, the order's mark says it.
     const held = !row.reacceptanceNeeded && order.reapprovalNeededAt === null
-      ? `Revision ${row.revision} was saved without asking the customer to accept it again.`
+      ? `Version ${row.revision} was saved without asking the customer to accept it again.`
       : row.revision !== latest
-        ? `Revision ${row.revision} is not the order's latest (${latest}): ask on the latest.`
+        ? `Version ${row.revision} is not the order's latest (${latest}): ask on the latest.`
         : order.reapprovalNeededAt === null
           ? `${order.number} waits for no re-acceptance any more.`
           : order.status === 'CLOSED' || order.status === 'CANCELLED'
             ? `${order.number} is ${order.status.toLowerCase()}.`
             : await secondFirst(client, order.id)
-    return { companyId: order.companyId, siteId: null, partyId: order.partyId, label: { it: `${order.number} · revisione ${row.revision}`, en: `${order.number} · revision ${row.revision}` }, held, thread: { type: 'SalesOrder', id: order.id } }
+    return { companyId: order.companyId, siteId: null, partyId: order.partyId, label: { it: `${order.number} · versione ${row.revision}`, en: `${order.number} · version ${row.revision}` }, held, thread: { type: 'SalesOrder', id: order.id } }
   },
   async fileRecords(client, recordId) {
     const row = await client.salesOrderAmendment.findUnique({ where: { id: recordId }, select: { orderId: true } })
@@ -157,7 +157,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     return {
       facts: [
         { label: words(locale, 'Ordine', 'Order'), value: row.order.number, ownOrder: true }, // owr-s3-asks: "Your order 12"
-        { label: words(locale, 'Revisione', 'Revision'), value: String(row.revision) },
+        { label: words(locale, 'Versione', 'Version'), value: String(row.revision) },
         ...(typed === '' ? [] : [{ label: words(locale, 'Perché è cambiato', 'Why it changed'), value: typed }]),
         { label: words(locale, 'Attenzione', 'Please note'), value: words(locale, "La vostra accettazione precedente decade se cambia il valore netto dell'ordine.", 'Your earlier acceptance ends if the net value changes.') },
       ],

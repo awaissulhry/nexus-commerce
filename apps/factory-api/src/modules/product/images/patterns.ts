@@ -106,7 +106,7 @@ export async function addPatternFile(request: FastifyRequest, styleId: string, r
     const file = (await readFiles(tx, [body.fileId])).get(body.fileId)
     const fileProblem = patternFileProblem(styleId, revisionId, file)
     if (fileProblem) throw new ValidationError('The pattern file is not valid.', [{ path: 'body/fileId', message: fileProblem }])
-    if ((await tx.styleRevisionFile.count({ where: { revisionId, fileId: body.fileId } })) > 0) throw new ConflictError(`${file!.originalName} is already a pattern file of revision ${locked.revision.revision}.`)
+    if ((await tx.styleRevisionFile.count({ where: { revisionId, fileId: body.fileId } })) > 0) throw new ConflictError(`${file!.originalName} is already a pattern file of version ${locked.revision.revision}.`)
     const id = newId()
     const row = { kind: body.kind, format: body.format, sizes: inRangeOrder(body.sizes, style.sizes), note: body.note, fileId: body.fileId }
     await tx.styleRevisionFile.create({ data: { id, styleId, revisionId, ...row, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null }, select: { id: true } })

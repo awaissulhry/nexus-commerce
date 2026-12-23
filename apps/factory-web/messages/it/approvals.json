@@ -43,11 +43,11 @@
   "empty": {
     "waiting": {
       "title": "Niente aspetta il tuo sì.",
-      "body": "Quando un preventivo non rispetta una regola e qualcuno chiede, compare qui."
+      "body": "Quando un'offerta non rispetta una regola e qualcuno chiede, compare qui."
     },
     "mine": {
       "title": "Non hai richieste aperte.",
-      "body": "Le richieste che fai da un preventivo compaiono qui finché qualcuno non decide."
+      "body": "Le richieste che fai da un'offerta compaiono qui finché qualcuno non decide."
     },
     "decided": {
       "title": "Nulla deciso negli ultimi 7 giorni.",
@@ -62,7 +62,7 @@
     "amount": "Imponibile",
     "since": "Chiesta il",
     "state": "Stato",
-    "open": "Preventivo"
+    "open": "Offerta"
   },
   "sentence": {
     "margin": "{number} {customer} — margine {pct} sotto la soglia del {floor}",
@@ -70,11 +70,11 @@
   },
   "held": {
     "OWN_REQUEST": "L'hai chiesta tu: decide un altro approvatore.",
-    "NO_RIGHT": "Il tuo ruolo non approva preventivi.",
+    "NO_RIGHT": "Il tuo ruolo non approva offerte.",
     "NEEDS_MARGIN": "Riguarda il margine: decide un approvatore che vede i margini.",
     "NOT_WAITING": "Già decisa.",
     "busy": "In corso…",
-    "changed": "Cambiata dalla richiesta: apri il preventivo e chiedi di nuovo.",
+    "changed": "Cambiata dalla richiesta: apri l'offerta e chiedi di nuovo.",
     "reason": "Scrivi il motivo (almeno 3 caratteri).",
     "long": "Al massimo 500 caratteri."
   },
@@ -85,16 +85,16 @@
     "NOT_WAITING": "Decisa"
   },
   "review": {
-    "title": "Approvare il preventivo {number}?",
+    "title": "Approvare l'offerta {number}?",
     "titleUnknown": "Richiesta",
     "not_found": "Questa richiesta non è più in questa vista: potrebbe essere stata decisa o ritirata.",
-    "forbidden": "Non puoi aprire questo preventivo.",
+    "forbidden": "Non puoi aprire questa offerta.",
     "asked": "Chiesta da {who} · {at}",
     "noNote": "Nessuna nota.",
     "decided": "{status} da {who} · {at}",
     "current": "Ancora attuale · verificata alle {time}",
-    "changed": "Cambiata dalla richiesta: il preventivo non è più quello della richiesta.",
-    "checking": "Verifica del preventivo…",
+    "changed": "Cambiata dalla richiesta: l'offerta non è più quella della richiesta.",
+    "checking": "Verifica dell'offerta…",
     "customer": "Cliente",
     "net": "Imponibile",
     "gross": "Totale",
@@ -108,7 +108,7 @@
     "noRule": "Ora nessuna regola è violata: la richiesta potrebbe essere superata.",
     "lowLine": "Sotto la soglia: {line} al {pct}",
     "noMargin": "I dati di margine non sono visibili per il tuo ruolo.",
-    "lines": "Righe del preventivo",
+    "lines": "Righe dell'offerta",
     "col": {
       "line": "Riga",
       "pieces": "Taglie × pezzi",
@@ -118,7 +118,7 @@
     },
     "note": "Nota della decisione",
     "noteHint": "Facoltativa; resta con la decisione.",
-    "openQuote": "Apri il preventivo completo"
+    "openQuote": "Apri l'offerta completa"
   },
   "rule": {
     "MARGIN_FLOOR": "Il margine è sotto la soglia.",
@@ -128,7 +128,7 @@
   },
   "rejectDialog": {
     "title": "Rifiuta — spiega a {who} perché",
-    "body": "Il preventivo torna in Bozza; il motivo finisce nella sua storia per chi ha chiesto.",
+    "body": "L'offerta torna in Bozza; il motivo finisce nella sua storia per chi ha chiesto.",
     "reason": "Motivo"
   },
   "notice": {

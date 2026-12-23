@@ -93,8 +93,8 @@ describe('record panels › Approvals (ask a partner to approve)', () => {
     if (read.status !== 'ready') throw new Error('ready')
     expect(() => recordRequestsSchema.parse({ record: { type: 'SalesOrder', id: 'x', words: { it: 'SO', en: 'SO' } }, kinds: read.kinds, held: null, requests: read.requests })).not.toThrow()
     // B-W2b-F16: the API sends codes and the record's words; the old English-only fields are gone from what we read.
-    const parsed = recordRequestsSchema.parse({ record: { type: 'SalesOrder', id: 'x', words: { it: 'SO · revisione 2', en: 'SO · revision 2' } }, kinds: read.kinds, held: null, requests: read.requests })
-    expect(parsed.record.words.it).toBe('SO · revisione 2')
+    const parsed = recordRequestsSchema.parse({ record: { type: 'SalesOrder', id: 'x', words: { it: 'SO · versione 2', en: 'SO · version 2' } }, kinds: read.kinds, held: null, requests: read.requests })
+    expect(parsed.record.words.it).toBe('SO · versione 2')
     for (const field of ['kindName', 'stateWords', 'dueWords']) expect(parsed.requests[0]).not.toHaveProperty(field)
     const it = flat(catalogue('it'))
     const en = flat(catalogue('en'))

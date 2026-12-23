@@ -56,7 +56,7 @@ describe('the release gate', () => {
       quantity: 5,
       labels: { printed: 3 },
       certificate: { allowed: false, words: 'Size 58 is not covered: certificate CERT-01 covers 46-56.' },
-      documents: [{ code: 'DECLARATION_OF_CONFORMITY', message: 'No signed Declaration of Conformity is on file for revision 2.' }],
+      documents: [{ code: 'DECLARATION_OF_CONFORMITY', message: 'No signed Declaration of Conformity is on file for version 2.' }],
       lotsOnHold: [{ code: 'L-0231', qualityStatus: 'BLOCKED', crViStatus: 'FAIL' }],
       maker: { made: true, words: 'You made 4 of these garments (scans of the work order).' },
     })

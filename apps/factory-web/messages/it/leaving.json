@@ -102,6 +102,7 @@
       "papers": "Manca un documento di legge",
       "labels": "Le etichette dei capi",
       "box": "L’etichetta di una scatola",
+      "note": "Il documento di trasporto",
       "pack": "Il cartellino, il foglio e la busta"
     },
     "labels": {
@@ -129,6 +130,14 @@
       "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”.",
       "nothing": "Ora qui non c’è nessuna etichetta da stampare. Vai avanti: l’app controlla di nuovo."
     },
+    "note": {
+      "withGoods": "Il documento di trasporto è con la merce",
+      "done": "Stampato. Dallo all’autista.",
+      "opened": "Il PDF è aperto. Stampalo e dallo all’autista.",
+      "notPrinted": "Non è stato stampato. Aprilo come PDF.",
+      "notOut": "Il documento di trasporto di {number} non è uscito dalla stampante.",
+      "print": "Stampa"
+    },
     "pack": {
       "name": "Cartellino, foglio e busta",
       "there": "Ho guardato: ci sono tutti",
@@ -143,7 +152,8 @@
       "tick": "Prima spunta ogni riga.",
       "why": "Sistemalo, o scrivi perché parte lo stesso.",
       "law": "Manca un documento di legge: spunta la riga e scrivi perché.",
-      "box": "Prima l’etichetta della scatola."
+      "box": "Prima l’etichetta della scatola.",
+      "note": "Prima il documento di trasporto."
     },
     "some_one": "{count} è partita",
     "some_other": "{count} sono partite",

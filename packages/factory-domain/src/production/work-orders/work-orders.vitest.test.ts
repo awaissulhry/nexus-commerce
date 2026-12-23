@@ -98,7 +98,7 @@ describe('cells from order lines (MES-001, MES-002)', () => {
       "SO-1 line 10 is an order of another company than the work order's site.",
       'SO-1 line 10 is another style: a work order makes one style.',
       'SO-1 line 10 is made at another site.',
-      "SO-1 line 10 is ordered to another revision of the style than the work order's.",
+      "SO-1 line 10 is ordered to another version of the style than the work order's.",
     ])
   })
 
@@ -142,8 +142,8 @@ describe('cells from order lines (MES-001, MES-002)', () => {
     expect(revisionFor(null, [{ styleRevisionId: null }], id(8))).toEqual({ revisionId: id(8), problem: null })
     expect(revisionFor(null, [{ styleRevisionId: id(9) }], id(8))).toEqual({ revisionId: id(9), problem: null })
     expect(revisionFor(id(8), [{ styleRevisionId: null }], null)).toEqual({ revisionId: id(8), problem: null })
-    expect(revisionFor(id(8), [{ styleRevisionId: id(9) }], id(8)).problem).toMatch(/another revision/)
-    expect(revisionFor(null, [{ styleRevisionId: id(9) }, { styleRevisionId: id(10) }], id(8)).problem).toMatch(/different revisions/)
+    expect(revisionFor(id(8), [{ styleRevisionId: id(9) }], id(8)).problem).toMatch(/another version/)
+    expect(revisionFor(null, [{ styleRevisionId: id(9) }, { styleRevisionId: id(10) }], id(8)).problem).toMatch(/different versions/)
     expect(revisionFor(null, [], null)).toEqual({ revisionId: null, problem: null })
   })
 })
@@ -303,14 +303,14 @@ describe('the frozen spec builder (MES-005, PRD-192)', () => {
       [id(702), id(403), null, '0.9999', 'FT2', '0.9999', 'FT2'],
     ])
     // RED is not in the leather's colour grid: the BOM lacks the colourway.
-    expect(gaps).toEqual([{ code: 'COLOURWAY_NOT_IN_BOM', cellId: id(702), bomLineId: id(301), message: 'RED 50: the colourway is not in the revision\'s BOM (line 10 (LEA) names no colour for it).' }])
+    expect(gaps).toEqual([{ code: 'COLOURWAY_NOT_IN_BOM', cellId: id(702), bomLineId: id(301), message: 'RED 50: the colourway is not in the version\'s BOM (line 10 (LEA) names no colour for it).' }])
   })
 
   it('refuses a size the frozen BOM lacks and rounds a third up, never down', () => {
     const third = bomLine({ id: id(304), itemId: id(403), qty: '0.33333', uom: 'FT2' })
     const { materials, gaps } = planMaterials([leather, third], [cell(3, BLK, '54', 1)], (itemId) => units.get(itemId), code)
     expect(gaps.map((gap) => gap.code)).toEqual(['SIZE_NOT_IN_BOM'])
-    expect(gaps[0]!.message).toBe("BLK 54: size 54 is not in the revision's BOM (line 10 (LEA) has no quantity for it).")
+    expect(gaps[0]!.message).toBe("BLK 54: size 54 is not in the version's BOM (line 10 (LEA) has no quantity for it).")
     expect(materials.map((m) => m.quantity)).toEqual(['0.3334'])
   })
 
@@ -372,9 +372,9 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
   it('names the revision, label, certificate, work centres, BOM and cells in words', () => {
     expect(revisionCheck(style, released, released).state).toBe('OK')
     expect(revisionCheck(style, { ...released, status: 'OBSOLETE' }, { id: id(9), revision: 3 }).message).toBe(
-      "Revision 2 is OBSOLETE; a work order is released only with a RELEASED revision. The style's released revision now is 3: choose it on the work order.",
+      "Version 2 is OBSOLETE; a work order is released only with a RELEASED version. The style's released version now is 3: choose it on the work order.",
     )
-    expect(revisionCheck(style, null, null).message).toMatch(/No released revision of the style is chosen. The style has no released revision/)
+    expect(revisionCheck(style, null, null).message).toMatch(/No released version of the style is chosen. The style has no released version/)
     expect(labelCheck(released, null).message).toMatch(/names no garment label template/)
     expect(labelCheck(released, null).problems[0]!.path).toBe('checks/LABEL_TEMPLATE/none')
     // The product's own label serves a released revision that names none; a number on each garment needs a label before the work starts.
@@ -431,7 +431,7 @@ describe('the frozen spec against today\'s master (MES-005)', () => {
   it('says nothing changed while the frozen revision is still the released one', () => {
     const same = compareSpec(snapshot(id(8), 1), snapshot(id(8), 1))
     expect(same).toMatchObject({ sameRevision: true, noMaster: false, label: { changed: false } })
-    expect(same.summary).toEqual(["Revision 1 is still the style's released revision: nothing changed."])
+    expect(same.summary).toEqual(["Version 1 is still the style's released version: nothing changed."])
   })
 
   it('lists what a newer revision changed: BOM, routing, minutes and label', () => {
@@ -442,14 +442,14 @@ describe('the frozen spec against today\'s master (MES-005)', () => {
     })
     const diff = compareSpec(snapshot(id(8), 1), newer)
     expect(diff.summary).toEqual([
-      "The style's released revision is now 2; the work order keeps revision 1.",
+      "The style's released version is now 2; the work order keeps version 1.",
       'BOM: 1 line removed, 1 line changed.',
       'Routing: 1 step added, 1 step changed, standard minutes 106.5 → 105 per garment.',
       'Garment label template: LBL v1 → LBL v2.',
     ])
-    expect(compareSpec(snapshot(id(8), 1), null)).toMatchObject({ noMaster: true, summary: ['The style has no released revision today; the work order keeps revision 1.'] })
+    expect(compareSpec(snapshot(id(8), 1), null)).toMatchObject({ noMaster: true, summary: ['The style has no released version today; the work order keeps version 1.'] })
     expect(compareSpec(snapshot(id(8), 1), snapshot(id(9), 2)).summary).toEqual([
-      "The style's released revision is now 2; the work order keeps revision 1.",
+      "The style's released version is now 2; the work order keeps version 1.",
       'Its BOM, routing and label template are the same.',
     ])
   })

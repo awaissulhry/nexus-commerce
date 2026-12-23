@@ -623,10 +623,10 @@ describe('the graded spec of the work order revision (B-W2b-224, SZ1:01), plante
     expect(backPoint).toMatchObject({ source: 'SPEC', checkCode: null, label: expect.any(String) })
     expect(backPoint.bySize.map((entry: Json) => [entry.size, entry.words])).toEqual(expect.arrayContaining([['52', '72 ± 1 cm']]))
     // The inspector reads Italian (no language asked, no locale set).
-    expect(backPoint.spec).toMatch(/^Dalla specifica di misura approvata, revisione 1: .*52 72 ± 1 cm/)
+    expect(backPoint.spec).toMatch(/^Dalla specifica di misura approvata, versione 1: .*52 72 ± 1 cm/)
     // A typed nominal the spec sets otherwise is refused in words; none typed takes the spec's.
     const typed = await refused('inspector', 'PUT', `/quality/inspections/${inspectionId}/measurements`, { version: sheet.inspection.version, measurements: [{ pointCode: 'BACK_LEN', size: '52', measured: '72.4', nominal: '70', tolerance: '1' }] }, 400)
-    expect(typed.message).toBe('The measurement spec of revision 1 sets BACK_LEN of size 52 at 72 ± 1 cm: nothing else is typed.')
+    expect(typed.message).toBe('The measurement spec of version 1 sets BACK_LEN of size 52 at 72 ± 1 cm: nothing else is typed.')
     sheet = await ok('inspector', 'PUT', `/quality/inspections/${inspectionId}/measurements`, {
       version: sheet.inspection.version,
       measurements: [

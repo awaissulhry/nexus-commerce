@@ -50,7 +50,7 @@
   },
   "state": {
     "OPEN": {
-      "title": "Aperto fino al {date}",
+      "title": "Aperta fino al {date}",
       "body": "{seller} attende la vostra risposta: accettate qui sotto scrivendo il vostro nome, oppure rifiutate.",
       "firm": "Un'offerta irrevocabile: {seller} non può revocarla prima della data. Accettate qui sotto scrivendo il vostro nome, oppure rifiutate."
     },
@@ -60,7 +60,7 @@
     },
     "REVISING": {
       "title": "È in preparazione una nuova versione",
-      "body": "{seller} sta modificando questa offerta; riceverete un nuovo link quando sarà pronto."
+      "body": "{seller} sta modificando questa offerta; riceverete un nuovo link quando sarà pronta."
     },
     "SUPERSEDED": {
       "title": "Questa offerta è stata sostituita da una versione più nuova",
@@ -101,7 +101,7 @@
     "busy": "Registrazione della risposta…"
   },
   "done": {
-    "title": "Accettato — grazie, {name}",
+    "title": "Accettata — grazie, {name}",
     "copy": "Vi inviamo una copia per email.",
     "name": "Nome",
     "at": "Ora",

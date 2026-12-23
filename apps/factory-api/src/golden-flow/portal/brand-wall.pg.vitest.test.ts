@@ -403,7 +403,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
       201,
     )
     G.betaStyle = style
-    await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First revision of the Brand Beta city jacket' }, 201)
+    await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First version of the Brand Beta city jacket' }, 201)
     // A draft quote of Beta's (its own reference); the office keeps it to cost.
     let { quote } = await ok(P.sales, 'POST', '/sales/quotes', { companyId: companyA(), partyId: P3(), customerRef: BRAND_BETA.customerRef, promiseDate: addDays(today(), 60) }, 201)
     // B-CP-011 (the money wall): the line's typed price is the Owner's; Sales may not send it (403).

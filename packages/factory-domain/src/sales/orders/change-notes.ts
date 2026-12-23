@@ -251,7 +251,7 @@ function doneText(item: DoneItem, locale: NoteLocale): string {
   const it = locale === 'it'
   switch (item.kind) {
     case 'AMENDED':
-      return it ? `ordine modificato (revisione ${item.revision})` : `order amended (revision ${item.revision})`
+      return it ? `ordine modificato (versione ${item.revision})` : `order amended (version ${item.revision})`
     case 'SIZES':
       return item.lines.map((line) => `${SEQ([line.seq], locale)} · ${cellsText(line.cells)}`).join(' · ')
     case 'CANCELLED':
@@ -397,8 +397,8 @@ const FLOOR = {
     it: `${seqs.length === 0 ? '' : seqs.length === 1 ? `Riga ${seqs[0]}: ` : `Righe ${seqs.join(', ')}: `}il design è cambiato. Controlla prima di tagliare.`.replace(/^i/, (first) => (seqs.length === 0 ? 'I' : first)),
   }),
   design: (cr: string | null, revision: number | null): Words => ({
-    en: `Design change coming${cr ? ` (${cr})` : ''}: keep to ${revision !== null ? `revision ${revision}` : 'the revision you have'} until the office decides.`,
-    it: `In arrivo una modifica del design${cr ? ` (${cr})` : ''}: segui ${revision !== null ? `la revisione ${revision}` : 'la revisione che hai'} finché l'ufficio non decide.`,
+    en: `Design change coming${cr ? ` (${cr})` : ''}: keep to ${revision !== null ? `version ${revision}` : 'the version you have'} until the office decides.`,
+    it: `In arrivo una modifica del design${cr ? ` (${cr})` : ''}: segui ${revision !== null ? `la versione ${revision}` : 'la versione che hai'} finché l'ufficio non decide.`,
   }),
 } as const
 

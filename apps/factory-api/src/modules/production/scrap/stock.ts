@@ -133,7 +133,7 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
     await lockReservations(tx, context.tenantId, [...keys.values()])
     const hideIds = [...hides.keys()]
     if (hideIds.length > 0) {
-      const holding = await tx.reservation.findMany({ where: { hideId: { in: hideIds }, status: 'ACTIVE', NOT: { workOrderId: workOrder.id } }, select: { id: true, hideId: true, workOrderId: true, salesOrderLineId: true } })
+      const holding = await tx.reservation.findMany({ where: { hideId: { in: hideIds }, status: 'ACTIVE', OR: [{ workOrderId: null }, { workOrderId: { not: workOrder.id } }] }, select: { id: true, hideId: true, workOrderId: true, salesOrderLineId: true } })
       if (holding.length > 0) {
         const demands = await readDemands(tx, holding, { withOrders: true })
         // FR-1f (review R1; the brand wall): the holder is named to a person who reaches every customer at the site; a person

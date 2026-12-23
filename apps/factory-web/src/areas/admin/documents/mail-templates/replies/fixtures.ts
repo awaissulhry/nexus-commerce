@@ -21,7 +21,7 @@ function reply(n: number, over: Partial<SavedReply>): SavedReply {
 }
 
 export const REPLIES: SavedReply[] = [
-  reply(1, { name: 'Ci servono le taglie', recordType: 'Inquiry', body: 'Gentile {{contact.name}},\ngrazie per la richiesta {{inquiry.number}} ({{inquiry.subject}}).\nPer prepararle un preventivo ci servono le taglie e le quantità per colore.\n\n{{me.name}} · {{company.name}}' }),
+  reply(1, { name: 'Ci servono le taglie', recordType: 'Inquiry', body: 'Gentile {{contact.name}},\ngrazie per la richiesta {{inquiry.number}} ({{inquiry.subject}}).\nPer prepararle un\'offerta ci servono le taglie e le quantità per colore.\n\n{{me.name}} · {{company.name}}' }),
   reply(2, { name: 'Sizes and quantities, please', language: 'en', recordType: 'Inquiry', body: 'Dear {{contact.name}},\nthank you for your request {{inquiry.number}} ({{inquiry.subject}}).\nTo prepare a quote we need the sizes and the quantities per colour.\n\n{{me.name}} · {{company.name}}' }),
   reply(3, { name: 'Ritardo di qualche giorno', recordType: 'SalesOrder', body: 'Gentile {{contact.name}},\nl’ordine {{order.number}} (vostro riferimento {{order.customerRef}}) sarà pronto qualche giorno dopo il {{order.promiseDate}}. Le scriviamo appena parte.\n\n{{me.name}}' }),
   reply(4, { name: 'Conferma data di consegna', recordType: 'PurchaseOrder', body: 'Buongiorno,\nci confermate la consegna dell’ordine {{order.number}} entro il {{order.deliveryDate}}?\n\n{{me.name}} · {{company.name}}', mayChange: false }),

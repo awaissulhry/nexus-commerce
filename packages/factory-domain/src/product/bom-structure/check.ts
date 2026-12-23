@@ -248,14 +248,14 @@ export function structureIssues(facts: StructureFacts): BomCheck {
     const at = { lineId, column: 'subAssembly' as const }
     const target = facts.subAssemblies.get(line.subAssemblyRevisionId)
     if (!target) {
-      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: its sub-assembly revision cannot be read; take a released revision you can see.`, at)
+      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: its sub-assembly version cannot be read; take a released version you can see.`, at)
       continue
     }
-    const part = `${target.code} revision ${target.revision}`
+    const part = `${target.code} version ${target.revision}`
     if (target.status === 'DRAFT') {
-      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is a draft. Release ${part} first, or take its released revision (no draft part under a released parent).`, at)
+      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is a draft. Release ${part} first, or take its released version (no draft part under a released parent).`, at)
     } else if (target.status === 'OBSOLETE') {
-      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is obsolete. Take the released revision of ${target.code}.`, at)
+      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is obsolete. Take the released version of ${target.code}.`, at)
     }
     if (target.styleStatus === 'ARCHIVED') warn('SUB_ASSEMBLY_STYLE_ARCHIVED', `${name}: sub-assembly ${target.code} is an archived style.`, at)
     const madeProblem = subAssemblyMaterialProblem({ seq: line.seq, styleId: facts.style.id, uom: line.uom, customerSupplied: line.customerSupplied, material })

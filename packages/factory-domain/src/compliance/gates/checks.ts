@@ -99,12 +99,12 @@ export function documentLanguagesResult(kind: DocumentKind, market: GateMarket, 
 /** label.languages: the garment label template prints every language the market needs. */
 export function labelLanguagesResult(template: { readonly id: string; readonly code: string; readonly revision: number; readonly languages: readonly string[] } | null, market: GateMarket): CheckResult {
   if (market.labelLanguages.length === 0) return { state: 'NOT_NEEDED', message: `${market.name} names no label language.`, fix: null, facts: { code: 'label.noLanguage', market: market.code }, evidence: null }
-  if (!template) return missing('No garment label template is set.', 'set one on the style revision (Products › Labels).', { code: 'label.none', market: market.code })
+  if (!template) return missing('No garment label template is set.', 'set one on the style version (Products › Labels).', { code: 'label.none', market: market.code })
   const lacking = market.labelLanguages.filter((language) => !template.languages.includes(language))
   if (lacking.length > 0) {
     return missing(
       `Label ${template.code} v${template.revision} prints ${template.languages.join(', ') || 'no language'}; ${market.name} needs ${lacking.join(', ')}.`,
-      `add ${lacking.join(', ')} to a new revision of the label (Compliance › Labels & marking).`,
+      `add ${lacking.join(', ')} to a new version of the label (Compliance › Labels & marking).`,
       { code: 'label.languageMissing', market: market.code, languages: lacking, label: template.code },
     )
   }
@@ -144,6 +144,6 @@ export function manufacturerFallbackResult(maker: { readonly recordType: 'Party'
 /** gpsr.contact: the label prints the GPSR contact (a consumer product that is not PPE; Reg. (EU) 2023/988 art. 9(6)). */
 export function gpsrContactResult(template: { readonly id: string; readonly code: string; readonly revision: number; readonly gpsrContact: string | null } | null): CheckResult {
   if (!template) return missing('No label template is set, so no GPSR contact is printed.', 'set a label template with the GPSR contact (Compliance › Labels & marking).', { code: 'gpsr.noLabel' })
-  if (!template.gpsrContact) return missing(`Label ${template.code} v${template.revision} prints no GPSR contact.`, 'add the maker\'s postal and electronic address to a new revision of the label.', { code: 'gpsr.missing', label: template.code })
+  if (!template.gpsrContact) return missing(`Label ${template.code} v${template.revision} prints no GPSR contact.`, 'add the maker\'s postal and electronic address to a new version of the label.', { code: 'gpsr.missing', label: template.code })
   return present(`Label ${template.code} v${template.revision} prints the GPSR contact.`, { code: 'gpsr.present', label: template.code }, { recordType: 'LabelTemplate', recordId: template.id, label: `${template.code} v${template.revision}` })
 }

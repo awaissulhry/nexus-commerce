@@ -20,7 +20,7 @@
       "USER_INFORMATION": "User information (generated)",
       "generatorDetail": "template {key} · version {version}",
       "labelTitle": "Class warnings of label {code}",
-      "labelDetail": "revision {revision} · {name}"
+      "labelDetail": "version {revision} · {name}"
     },
     "col": {
       "template": "Template",
@@ -98,7 +98,7 @@
     },
     "label": {
       "code": "Label",
-      "revision": "revision {revision}",
+      "revision": "version {revision}",
       "name": "Name",
       "languages": "Prints",
       "whose": "Whose label"

@@ -7,21 +7,21 @@ import { mailQuietAsk, quietAskMailHandler } from './quiet-mail'
  * The small PR after session 2's PR 3 ("the customer's yes after a price"): the mail of a quiet ask leaves ten minutes later, with a
  * link made then, once; nothing for an ask a newer one took the place of, and nothing to an address the notice mail goes to.
  */
-const { links, queued, sent, noticed, state } = vi.hoisted(() => ({ links: [] as Record<string, unknown>[], queued: [] as Record<string, unknown>[], sent: [] as string[], noticed: new Set<string>(), state: { question: 'Accettate la revisione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false } }))
+const { links, queued, sent, noticed, state } = vi.hoisted(() => ({ links: [] as Record<string, unknown>[], queued: [] as Record<string, unknown>[], sent: [] as string[], noticed: new Set<string>(), state: { question: 'Accettate la versione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false } }))
 
-vi.mock('./records', () => ({ adapterOf: () => ({ read: async () => ({ companyId: C, label: { it: 'SO-2026-0007 · revisione 3', en: 'SO-2026-0007 · revision 3' } }) }) }))
+vi.mock('./records', () => ({ adapterOf: () => ({ read: async () => ({ companyId: C, label: { it: 'SO-2026-0007 · versione 3', en: 'SO-2026-0007 · version 3' } }) }) }))
 vi.mock('./office', () => ({ makeLinkInCommand: async (_tools: unknown, link: Record<string, unknown>) => void links.push(link) }))
 vi.mock('./store', () => ({ RECORD: 'ApprovalRequest', localeOf: (value: string | null) => (value?.startsWith('en') ? 'en' : 'it'), lockRequest: async () => ({ status: state.locked }) }))
 vi.mock('./mail', () => ({
   mailReadyFor: async () => state.ready,
   queueMail: async (_tools: unknown, mail: Record<string, unknown>) => (queued.push(mail), 'outbound-1'),
-  deliverMail: async (_system: unknown, _id: string, body: string) => (sent.push(body), 'SENT'),
+  deliverMail: async (_system: unknown, _id: string, mail: { body: string; link: string | null }) => (sent.push(`${mail.body} [button: ${mail.link}]`), 'SENT'),
 }))
 vi.mock('../email-out/outbound', () => ({ suppressedAmong: async (_tx: unknown, addresses: string[]) => new Set(state.bounced ? addresses : []) }))
 vi.mock('../portal/notifications/mailed', () => ({ noticeMailedTo: async () => noticed }))
 vi.mock('../portal/tasks/partner-label', () => ({
   partnerRefsOf: async () => ({ own: (text: string) => text.replaceAll('SO-2026-0007', '#12') }),
-  partnerMailWords: () => ({ it: 'Il vostro ordine 12 · revisione 3', en: 'Your order 12 · revision 3' }),
+  partnerMailWords: () => ({ it: 'Il vostro ordine 12 · versione 3', en: 'Your order 12 · version 3' }),
 }))
 vi.mock('../../core/command', () => ({ command: async (_caller: unknown, _spec: unknown, work: (tools: unknown) => Promise<unknown>) => ({ result: await work({ tx: {} }), replayed: state.replayed }) }))
 
@@ -43,7 +43,7 @@ describe('the mail of a quiet ask', () => {
   beforeEach(() => {
     links.length = queued.length = sent.length = 0
     noticed.clear()
-    Object.assign(state, { question: 'Accettate la revisione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false })
+    Object.assign(state, { question: 'Accettate la versione 3 di SO-2026-0007?', request: 'OPEN', locked: 'OPEN', replayed: false, ready: true, bounced: false })
   })
 
   it('still the one that waits: a link made now, to the contact asked, in its words and as the person who asked', async () => {
@@ -52,6 +52,7 @@ describe('the mail of a quiet ask', () => {
     expect(queued).toEqual([expect.objectContaining({ to: 'ordini@cliente.example', locale: 'it', record: { type: 'OneOffLink', id: links[0]!.id }, sender: { userId: 'user-1', name: 'Ada Conti', email: 'ada@pelletteria.example' } })])
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('https://factory.example/l#token=fresh')
+    expect(sent[0]).toContain('[button: https://factory.example/l#token=fresh]')
     expect(sent[0]).toContain('12')
     expect(sent[0]).not.toContain('SO-2026-0007')
   })

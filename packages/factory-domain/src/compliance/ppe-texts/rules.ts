@@ -175,6 +175,6 @@ export function withdrawProblems(reason: string | null | undefined): Issue[] {
 
 /** The template as people read it ("Declaration of conformity annex-ix · version 1", "Label SEED-LBL-JKT-02 · revision 1"). */
 export function templateWords(kind: PpeTextKind, key: string, version: number): string {
-  if (kind === 'LABEL_WARNING') return `the class warnings of label ${key} revision ${version}`
+  if (kind === 'LABEL_WARNING') return `the class warnings of label ${key} version ${version}`
   return `${kind === 'DOC' ? 'the declaration of conformity' : 'the user information'} template ${key} version ${version}`
 }

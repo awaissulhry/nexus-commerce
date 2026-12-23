@@ -179,19 +179,19 @@ describe('compose', () => {
 
   it('a thread message: the person text, their signature, the shared files, the footer; HTML escaped', () => {
     const mail = compose(
-      { template: 'thread.message', link: null, body: 'Buongiorno,\necco il preventivo.\n\n<script>alert(1)</script>', senderName: 'Ada Esempio', companyName: 'Esempio', attachmentNames: ['Preventivo <12>.pdf'] },
+      { template: 'thread.message', link: null, body: 'Buongiorno,\necco l\'offerta.\n\n<script>alert(1)</script>', senderName: 'Ada Esempio', companyName: 'Esempio', attachmentNames: ['Offerta <12>.pdf'] },
       context,
     )
     expect(mail.subject).toBeNull()
-    expect(mail.text).toContain('Buongiorno,\necco il preventivo.')
+    expect(mail.text).toContain('Buongiorno,\necco l\'offerta.')
     expect(mail.text).toContain('Ada Esempio\nEsempio')
-    expect(mail.text).toContain('Allegati:\n- Preventivo <12>.pdf')
+    expect(mail.text).toContain('Allegati:\n- Offerta <12>.pdf')
     expect(mail.text).toContain('Registro Imprese di FI')
     expect(mail.text).toContain(PRIVACY)
     expect(mail.html).not.toContain('<script>')
     expect(mail.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
-    expect(mail.html).toContain('Preventivo &lt;12&gt;.pdf')
-    expect(mail.html).toContain('Buongiorno,<br>ecco il preventivo.')
+    expect(mail.html).toContain('Offerta &lt;12&gt;.pdf')
+    expect(mail.html).toContain('Buongiorno,<br>ecco l&#39;offerta.')
   })
 
   it('an invitation carries its link (http(s) only), its expiry and the footer, in the reader language', () => {
@@ -220,7 +220,7 @@ describe('the MIME message', () => {
     to: ['buyer@example.com'],
     cc: ['boss@example.com'],
     replyTo: 'r-abcdefghijklmnopqrstuvwxyz@reply.esempio.example.com',
-    subject: 'Preventivo – giacche',
+    subject: 'Offerta – giacche',
     messageId: '<0192f0a0-0000-7000-8000-000000000002@esempio.example.com>',
     inReplyTo: '<prev@example.com>',
     references: ['<first@example.com>', '<prev@example.com>'],

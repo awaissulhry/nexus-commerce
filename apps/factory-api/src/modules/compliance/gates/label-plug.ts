@@ -14,7 +14,7 @@ import { plugGateCheck } from './plugs'
 
 export const LABEL_RULE_CHECK_KEYS = ['label.ceMarking', 'label.classWarnings', 'label.gloveMarking', 'label.qrCode', 'gpsr.contact'] as const
 
-const NO_LABEL: CheckResult = { state: 'MISSING', message: 'No garment label template is set, so its marking is not known.', fix: 'set one on the style revision (Products › Labels).', facts: { code: 'label.none' }, evidence: null }
+const NO_LABEL: CheckResult = { state: 'MISSING', message: 'No garment label template is set, so its marking is not known.', fix: 'set one on the style version (Products › Labels).', facts: { code: 'label.none' }, evidence: null }
 
 plugGateCheck(LABEL_RULE_CHECK_KEYS, { kinds: ['LABEL', 'DECLARATION'], market: false, who: 'COMPLIANCE', fix: 'labels' }, async (context) => {
   const labelTemplateId = context.labelTemplateId

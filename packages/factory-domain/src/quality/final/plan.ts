@@ -377,7 +377,7 @@ export function resolveMeasurements(rows: readonly MeasurementInput[], context: 
         const graded = gradedPointOf(context.spec, pointCode, size)!
         const typed = [row.nominal, row.tolerance].some((value) => typeof value === 'string' && value.trim() !== '')
         const differs = (row.nominal && decimalOk(row.nominal) && fixed3(row.nominal) !== graded.nominal) || (row.tolerance && decimalOk(row.tolerance) && fixed3(row.tolerance) !== graded.tolerance) || (row.uom && row.uom !== graded.uom)
-        if (typed && differs) problems.push(issue(`${at}/nominal`, `The measurement spec of revision ${context.spec!.revision} sets ${graded.code} of size ${size} at ${graded.words}: nothing else is typed.`))
+        if (typed && differs) problems.push(issue(`${at}/nominal`, `The measurement spec of version ${context.spec!.revision} sets ${graded.code} of size ${size} at ${graded.words}: nothing else is typed.`))
         spec = { nominal: graded.nominal, tolerance: graded.tolerance, uom: graded.uom, source: 'SPEC', band: graded.band ?? null }
         if (!check) stored = graded.code
       } else {
