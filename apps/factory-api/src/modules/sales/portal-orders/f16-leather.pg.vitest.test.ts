@@ -410,6 +410,10 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     await set(`UPDATE "Style" SET "brandPartyId" = NULL, status = 'ACTIVE' WHERE id = $1`, [brands.styleId])
     try {
       expect(await list(), 'not ticked: not found').toBeNull()
+      // The office reads beside the tick that one customer alone has it until now: it may be theirs, with a label somebody forgot.
+      const beside = async () => (await ok('owner', 'GET', `/product/styles/${brands.styleId}/private-label`)).privateLabel.everyCustomer
+      const theirs = await one<{ name: string }>('SELECT coalesce(nullif(trim("tradeName"), \'\'), "legalName") AS name FROM "Party" WHERE id = $1', [B.partyId])
+      expect((await beside()).only).toEqual({ name: theirs.name })
       await set('UPDATE "Style" SET "forEveryCustomer" = true WHERE id = $1', [brands.styleId])
       const seen = await list()
       expect(seen).not.toBeNull()
@@ -423,6 +427,7 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       const draft = await draftWith('Made-up order of a product for everybody', 'PO-F16-EVERY', [{ styleId: brands.styleId, colourwayId: S.blkB2, size }])
       const line = async () => ((await ok('buyer', 'GET', base(draft.id))).request.lines as Json[])[0]!
       expect((await line()).problems).toEqual([])
+      expect((await beside()).only, 'two customers have it now').toBeNull()
       await set('UPDATE "Style" SET "forEveryCustomer" = false WHERE id = $1', [brands.styleId])
       expect(await list()).toBeNull()
       expect((await line()).style.id).toBe(brands.styleId)
