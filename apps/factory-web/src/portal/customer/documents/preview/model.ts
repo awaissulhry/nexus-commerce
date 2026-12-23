@@ -66,7 +66,7 @@ export function previewRowOf(document: CustomerDocument, locale: Locale): Previe
     title: document.title[locale],
     kind: document.kind,
     forOrder: order ? orderWords(order) : null,
-    forLabel: order ? null : (document.for?.label ?? null),
+    forLabel: order ? null : (document.for?.words?.[locale] ?? document.for?.label ?? null),
     date: document.date,
     version: document.version,
     fingerprint: document.fingerprint,

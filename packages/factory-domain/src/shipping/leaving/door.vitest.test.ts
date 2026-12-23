@@ -12,6 +12,9 @@ describe('what is asked where goods leave', () => {
     expect(boxLabelsCheck([{ seq: 1, printedBefore: false }])).toBeNull()
     expect(boxLabelsCheck([{ seq: 1, printedBefore: true }, { seq: 2, printedBefore: false }])?.words).toMatch(/^The label of box 1 must be printed again/)
     expect(boxLabelsCheck([{ seq: 3, printedBefore: true }, { seq: 1, printedBefore: true }])?.words).toMatch(/^The labels of boxes 1, 3 must be printed again/)
+    // One that never came out says so, beside one that is not true any more.
+    expect(boxLabelsCheck([{ seq: 2, printedBefore: true, neverCame: true }])?.words).toBe('The label of box 2 did not come out of the printer.')
+    expect(boxLabelsCheck([{ seq: 2, printedBefore: true, neverCame: true }, { seq: 1, printedBefore: true }])?.said?.it).toBe('L’etichetta della scatola 1 va stampata di nuovo: quello che dice non è più vero. L’etichetta della scatola 2 non è uscita dalla stampante.')
   })
 
   it('the papers of the law first, then the labels, then what the door asks', () => {

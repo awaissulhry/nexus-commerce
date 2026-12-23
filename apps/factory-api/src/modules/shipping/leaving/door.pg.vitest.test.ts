@@ -118,6 +118,23 @@ describe('"It left"', () => {
     const gone = await post(`/shipping/shipments/${id}/ship`)
     expect(gone.status, gone.text).toBe(200)
   })
+
+  it('a label that never came out of the printer is asked about, in its own words; a PDF answers it', async () => {
+    const { id } = await packed()
+    const printer = newId()
+    await w.admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") SELECT $1, s."tenantId", s."companyId", s."siteId", 'LBL-DOOR', 'Demo label printer', 'LABEL_ZPL', 'FAKE', 'test-door:9100', 203, 100, 150 FROM "Shipment" s WHERE s.id = $2`, [printer, id])
+    const printed = await post(`/shipping/packing/${id}/cartons/marks/print`, { printerId: printer })
+    expect(printed.status, printed.text).toBe(201)
+    await w.force(`UPDATE "PrintJob" SET status = 'FAILED' WHERE "printerId" = $1`, [printer])
+    const asked = await post(`/shipping/shipments/${id}/ship`)
+    expect(asks(asked)).toEqual(['override/BOX_LABEL_AGAIN'])
+    expect(asked.body.error.issues[0]).toMatchObject({ message: 'The label of box 1 did not come out of the printer.', words: { it: 'L’etichetta della scatola 1 non è uscita dalla stampante.' } })
+    // The window of the door prints the boxes that are due: this one is.
+    expect((await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due).toHaveLength(1)
+    expect((await post(`/shipping/packing/${id}/cartons/marks/pdf`, { parcelIds: (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.due.map((box: Json) => box.parcelId) })).status).toBe(200)
+    const gone = await post(`/shipping/shipments/${id}/ship`)
+    expect(gone.status, gone.text).toBe(200)
+  })
 })
 
 describe('a leaving that was taken back', () => {

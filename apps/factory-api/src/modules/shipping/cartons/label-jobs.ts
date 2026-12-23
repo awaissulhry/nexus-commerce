@@ -1,4 +1,5 @@
 import { labelJobKind } from '@nexus/factory-domain/shipping/reprint/rules'
+import type { CommandTx } from '../../../core/command'
 import { TAKEN_BACK } from '../../../platform/print/rules'
 import { takeBackJobs } from '../../../platform/print/take-back'
 import { tenantOf, type PackCallers } from '../cells'
@@ -23,6 +24,14 @@ export function neverCame(jobs: readonly { readonly recordId: string; readonly s
   if (parcel.marksPrintedAt === null) return false
   const [newest] = jobs.filter((job) => job.recordId === parcel.id && job.createdAt >= parcel.marksPrintedAt!).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
   return newest !== undefined && (newest.status === 'FAILED' || (newest.status === 'QUEUED' && now.getTime() - newest.createdAt.getTime() > COMES_WITHIN_MS))
+}
+
+/** The closed boxes of a shipment whose good label never came out of the printer: nobody can have put it on. */
+export async function boxesWithoutPaper<Box extends { readonly id: string; readonly marksPrintedAt: Date | null }>(db: CommandTx, shipmentNumber: string, boxes: readonly Box[], now: Date): Promise<Box[]> {
+  const printed = boxes.filter((box) => box.marksPrintedAt !== null)
+  const jobs = printed.length === 0 ? [] : await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: printed.map((box) => box.id) }, labelKind: 'CARTON' }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true } })
+  const own = ownLabelJobs(jobs, shipmentNumber)
+  return printed.filter((box) => neverCame(own, box, now))
 }
 
 /**

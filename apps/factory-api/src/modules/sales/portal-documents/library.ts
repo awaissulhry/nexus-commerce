@@ -107,6 +107,8 @@ export interface ForRecord {
   readonly type: string
   readonly id: string
   readonly label: string | null
+  /** The label in both languages, when it holds a word (a shipment by its delivery note). */
+  readonly words?: Words
   readonly order: OrderRef | null
 }
 
@@ -266,9 +268,9 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     ddtOfShipment: await liveDdts(client, shipmentIds),
     officeNumberOf: new Map((shipmentIds.length > 0 ? await client.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { id: true, number: true } }) : []).map((row) => [row.id, row.number] as const)),
   }))
-  const shipmentRef = (shipmentId: string): string | null => {
+  const shipmentRef = (shipmentId: string): string | Words | null => {
     const ddt = ddtOfShipment.get(shipmentId)
-    return ddt ? `DDT ${ddt.number}` : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
+    return ddt ? { it: `DDT ${ddt.number}`, en: `Delivery note ${ddt.number}` } : ownOrderRef(orderRef(shipmentOf.get(shipmentId)?.salesOrderId))
   }
   const orderRef = (id: string | null | undefined): OrderRef | null => {
     const order = id ? orderOf.get(id) : undefined
@@ -412,7 +414,7 @@ function forOf(
   facts: {
     readonly shipmentOf: Map<string, { readonly number: string; readonly salesOrderId: string }>
     /** owb-po-f1b: a shipment as the customer names it (its DDT, else its order's own number), never the office's SH-…. */
-    readonly shipmentRef: (shipmentId: string) => string | null
+    readonly shipmentRef: (shipmentId: string) => string | Words | null
     readonly orderRef: (id: string | null | undefined) => OrderRef | null
     readonly quote: { readonly id: string; readonly number: string; readonly customerSeq: number | null } | null
     readonly orderOfQuote: OrderRow | null
@@ -433,7 +435,8 @@ function forOf(
     // ---- end B-PR-44
     case 'Shipment': {
       const shipment = facts.shipmentOf.get(file.recordId)
-      return { ...base, label: facts.shipmentRef(file.recordId) /* owb-po-f1b: never the office's SH-… */, order: facts.orderRef(shipment?.salesOrderId) }
+      const named = facts.shipmentRef(file.recordId) // owb-po-f1b: never the office's SH-…
+      return { ...base, label: named === null || typeof named === 'string' ? named : named.it, ...(named !== null && typeof named === 'object' ? { words: named } : {}), order: facts.orderRef(shipment?.salesOrderId) }
     }
     case 'SalesOrder': {
       const order = facts.orderRef(file.recordId)

@@ -93,6 +93,8 @@
     "row": "Sostituita il {date}",
     "title": "Questo documento è stato sostituito il {date}",
     "another": "Era sbagliato. Quello giusto è nella lista qui sopra.",
-    "wait": "Era sbagliato. Quello giusto arriva qui."
+    "wait": "Era sbagliato. Quello giusto comparirà qui.",
+    "rowWait": "Non vale più dal {date}",
+    "titleWait": "Questo documento non vale più dal {date}"
   }
 }
