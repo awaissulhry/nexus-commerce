@@ -149,7 +149,8 @@
     "waitsToAsk": "It can not leave yet: the customer is over the credit limit. Ask Finance for a yes.",
     "packedNoLabel": "{number} is packed. The label is NOT printed: open the row's menu, “Paper and label again (PDF)”. The warehouse makes the delivery note.",
     "stays": "{number} stays: {why}",
-    "notTried": "Not tried yet: {numbers}."
+    "notTried": "Not tried yet: {numbers}.",
+    "labelNotOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”."
   },
   "papers": {
     "title": "Papers",

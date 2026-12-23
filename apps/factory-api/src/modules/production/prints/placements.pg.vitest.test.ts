@@ -332,9 +332,24 @@ describe('owr-s3-25: the page\'s work order number before the print; the garment
     expect((await pageOfLine()).picture).toBeNull()
   })
 
-  it('26A: the line\'s own FRONT picture of its colour version (of its company, not priced) is the card\'s picture and the piece\'s', async () => {
+  it('26A: the design of its own line stands on the card before the product\'s FRONT picture of its colour version; a line without a design: that FRONT, on the card and the piece', async () => {
     const mine = await frontPicture({ companyId: A.companyA, priced: false, colourwayId: await lineColour() })
+    const withDesign = await cardsOfLine()
+    expect(withDesign.length).toBeGreaterThan(0)
+    expect(withDesign.every((card) => card.pictureFileId === ids.file)).toBe(true)
+    expect((await pageOfLine()).picture).toBeNull()
+    // The design goes away.
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = $1`, [ids.file])
+      await db.admin.query('COMMIT')
+    } catch (error) {
+      await db.admin.query('ROLLBACK')
+      throw error
+    }
     const cards = await cardsOfLine()
+    expect(cards.length).toBeGreaterThan(0)
     expect(cards.every((card) => card.pictureFileId === mine && card.pictureContentType === 'image/png')).toBe(true)
     expect((await pageOfLine()).picture).toEqual({ fileId: mine, contentType: 'image/png' })
   })

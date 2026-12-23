@@ -617,8 +617,10 @@ describe('owr-s4-20c — the main line by the ONE rule, its sub line always, no 
   it('W80 (Dina): a role without product.materials.view never asks a material\'s own read (it answered 403)', () => {
     const record = readFileSync(new URL('../record/StyleRecord.tsx', import.meta.url), 'utf8')
     const load = record.slice(record.indexOf('const loadMaterial = (itemId: string) => {'), record.indexOf('const materialSeq = useRef(0)'))
-    expect(load).toContain('if (!can.materials) return')
-    expect(load.indexOf('if (!can.materials) return')).toBeLessThan(load.indexOf('getMaterial(api, itemId)'))
+    // (who may only pick asks the product's own door for the name, the units and the colours)
+    expect(load).toMatch(/if \(!can\.materials\) \{[\s\S]*?return\n {4}\}/)
+    expect(load.indexOf('if (!can.materials) {')).toBeLessThan(load.indexOf('getMaterial(api, itemId)'))
+    expect(load.indexOf('return\n    }')).toBeLessThan(load.indexOf('getMaterial(api, itemId)'))
     expect(abilitiesOf(['product.styles.view', 'product.bom.view', 'product.drafts.edit']).materials).toBe(false)
     expect(abilitiesOf(['product.styles.view', 'product.materials.view']).materials).toBe(true)
   })

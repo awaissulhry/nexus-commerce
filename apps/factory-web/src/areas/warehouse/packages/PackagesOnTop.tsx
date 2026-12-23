@@ -303,7 +303,7 @@ function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOn
         )}
         {newButton}
       </div>
-      {rules && !rules.company.portalOn ? <PackagesOff words={words} busy={busy === 'switch'} onSwitch={session.permissions.includes('shipping.settings.manage') ? () => void switchOn() : null} /> : null}
+      {rules && !rules.company.portalOn ? <PackagesOff words={words} asked={todo.state === 'ready' && (todo.answer.length > 0 || todo.pack.length > 0)} busy={busy === 'switch'} onSwitch={session.permissions.includes('shipping.settings.manage') ? () => void switchOn() : null} /> : null}
       {todo.state === 'failed' ? (
         <Banner tone="danger" title={t('group.failed')} action={<Button size="sm" onClick={load}>{t('group.retry')}</Button>} />
       ) : null}

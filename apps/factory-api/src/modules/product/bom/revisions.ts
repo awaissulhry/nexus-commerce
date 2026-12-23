@@ -53,7 +53,9 @@ import {
   readRevisionFor,
   readStyleFor,
   releaseCheck,
+  type LineRecord,
 } from './store'
+import { readsLibrary } from '../materials/pick'
 
 /**
  * A style's revisions beyond their DRAFT shell (plan A1 §2.5; features PRD-076, PRD-100): a frozen revision copied into
@@ -227,8 +229,10 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
     const from = await findRevision(client, styleId, query.from)
     const to = await findRevision(client, styleId, query.to)
     const order = { sizes: style.sizes, colourwayIds: (await readColourways(client, styleId)).map((colourway) => colourway.id) }
-    const fromLines = await readLines(client, from.id, order)
-    const toLines = await readLines(client, to.id, order)
+    // Who does not read the library of materials (the factory designer) reads no change of a supplier either.
+    const said = (lines: LineRecord[]): LineRecord[] => (readsLibrary(contextOf(caller), style.companyId) ? lines : lines.map((line) => ({ ...line, supplierId: null })))
+    const fromLines = said(await readLines(client, from.id, order))
+    const toLines = said(await readLines(client, to.id, order))
     const { materials } = await readMaterials(client, [...fromLines, ...toLines].map((line) => line.itemId))
     const yieldOf = (value: { toString(): string } | null) => (value === null ? null : decimalText(value.toString()))
     const diff = diffBoms(

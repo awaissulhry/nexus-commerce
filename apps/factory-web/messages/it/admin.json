@@ -1696,6 +1696,7 @@
     "compliance_claims_manage": "Tenere il registro delle dichiarazioni ambientali: preparare le dichiarazioni con testo, ambito, prove e scadenza, registrare dove sono usate, ritirarle",
     "compliance_claims_approve": "Approvare una dichiarazione ambientale quando le sue prove ci sono e sono ancora valide (con un codice nuovo)",
     "compliance_ppeTexts_manage": "Registrare il sì di un consulente DPI a un modello di testi DPI generati, con il file del consulente (con un codice nuovo), e ritirarlo",
+    "product_materials_pick": "Scegliere un materiale per un prodotto: nome, codice e colori, mai un prezzo, un fornitore o le scorte",
     "product_materials_view": "Vedere la libreria dei materiali",
     "product_materials_manage": "Aggiungere e modificare materiali",
     "product_materials_cost": "Impostare il prezzo standard di un materiale",

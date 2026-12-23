@@ -115,7 +115,8 @@
       "office": "Then type its prices.",
       "portal": "The factory answers with a price. Nothing changes before that."
     },
-    "noChoice": "No product to add."
+    "noChoice": "No product to add.",
+    "noChoiceWhy": "A product stands here when its Materials tab says in which leathers it can be made."
   },
   "busy": "Saving…",
   "bulk": {

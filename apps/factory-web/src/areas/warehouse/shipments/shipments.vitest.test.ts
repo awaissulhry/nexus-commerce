@@ -34,7 +34,7 @@ import {
   listAddress,
   newShipmentLines,
   newShipmentProblems,
-  nextStep,
+  labelsToBuy, nextStep,
   readyChecks,
   addressOf,
   SHIPMENT_BAR,
@@ -151,7 +151,7 @@ describe('the tiles and the carrier cut-off cards of the ship-today queue', () =
   })
 })
 
-describe("a shipment's next step: Mark packed → Issue DDT → Buy labels → Mark handed over", () => {
+describe("a shipment's next step: Mark packed → Issue DDT → It left", () => {
   const facts = (value = shipment('PACKED'), over: Partial<Parameters<typeof nextStep>[0]> = {}) => ({ shipment: value, ddt: null, labels: labels(value), documents: documents('onFile'), ...over })
 
   it('holds each step with its reason, never the next one before its own', () => {
@@ -159,7 +159,9 @@ describe("a shipment's next step: Mark packed → Issue DDT → Buy labels → M
     expect(nextStep(facts(shipment('DRAFT', { parcels: shipment('PACKED').parcels, lines: shipment('PACKED').lines })), WAREHOUSE)).toEqual({ kind: 'pack', held: null })
     expect(nextStep(facts(), WAREHOUSE)).toEqual({ kind: 'issueDdt', held: null })
     expect(nextStep(facts(), VIEWER)).toEqual({ kind: 'issueDdt', held: { key: 'held.noIssue' } })
-    expect(nextStep(facts(shipment('PACKED'), { ddt: DDT_ROW }), WAREHOUSE)).toEqual({ kind: 'buyLabels', held: null })
+    // Without the courier's labels too, as on the page Shipping; they can still be bought, behind the dots.
+    expect(nextStep(facts(shipment('PACKED'), { ddt: DDT_ROW }), WAREHOUSE)).toEqual({ kind: 'handOver', held: null })
+    expect([labelsToBuy(facts(shipment('PACKED'), { ddt: DDT_ROW })), labelsToBuy(facts(labelled('PACKED'), { labels: labels(labelled('PACKED')) })), labelsToBuy(facts(shipment('SHIPPED')))]).toEqual([shipment('PACKED').parcels.filter((parcel) => parcel.trackingNumber === null).length, 0, 0])
     const ready = labelled('PACKED')
     expect(nextStep(facts(ready, { ddt: DDT_ROW, labels: labels(ready) }), WAREHOUSE)).toEqual({ kind: 'handOver', held: null })
     expect(nextStep(facts(ready, { ddt: DDT_ROW, labels: labels(ready), documents: documents('missing') }), WAREHOUSE)).toEqual({ kind: 'handOver', held: { key: 'held.documents', params: { count: 2 } } })
@@ -183,7 +185,7 @@ describe("a shipment's next step: Mark packed → Issue DDT → Buy labels → M
       ['documents', 'open', 'documents'],
       ['packed', 'ok', 'lines'],
       ['ddt', 'open', 'documents'],
-      ['labels', 'open', 'carrier'],
+      ['labels', 'warn', 'carrier'],
     ])
     // the tick is the count: some released, none released, or an older answer without the count
     const released = (value: number | undefined) => readyChecks({ shipment: { ...shipment('PACKED'), releasedGarments: value }, ddt: null, labels: null, documents: null })[0]!

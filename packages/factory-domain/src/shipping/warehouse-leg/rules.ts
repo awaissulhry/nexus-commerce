@@ -140,6 +140,13 @@ export const deliveredAtWarehouseCheck = (): CheckResult => ({
   overridable: true,
 })
 
+/** Pieces of it left our warehouse on their own and some have not arrived: "delivered" of the whole would tell the customer that all did. */
+export const PIECES_NOT_ARRIVED = 'PIECES_NOT_ARRIVED'
+export const piecesNotArrivedCheck = (open: number): CheckResult => {
+  const said = open === 1 ? { en: 'One package of its pieces left on its own and has not arrived yet. Mark that one as arrived: with the last one the shipment is delivered.', it: 'Un pacco dei suoi capi è partito da solo e non è ancora arrivato. Segna quello come arrivato: con l’ultimo la spedizione è consegnata.' } : { en: `${open} packages of its pieces left on their own and have not arrived yet. Mark each as arrived: with the last one the shipment is delivered.`, it: `${open} pacchi dei suoi capi sono partiti da soli e non sono ancora arrivati. Segna ognuno come arrivato: con l’ultimo la spedizione è consegnata.` }
+  return { code: PIECES_NOT_ARRIVED, words: said.en, said, overridable: true }
+}
+
 /** The warning Send on logs when the customer's label has not come (allowed: the audit row says it; design `sendOn`). */
 export const NO_LABEL_WARNING = Object.freeze({ code: 'NO_CUSTOMER_LABEL', en: 'No label from the customer yet', it: 'Nessuna etichetta dal cliente' })
 

@@ -256,8 +256,11 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     const other = 'DE89370400440532013000'
     const files = [await upload('a.xml', camt(other, 'CAMT-FIRST-3')), await upload('b.xml', camt(other, 'CAMT-FIRST-4'))]
     const answers = await Promise.all(files.map((id) => asOwner('/payments/bank/statements', { fileId: id, ourAccount: other })))
-    expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409])
-    expect(await accounts(other)).toHaveLength(1)
+    // Who is second reads the file again, or finds the account made already and goes in without a question: one account, made once.
+    expect(answers.map((answer) => (answer.status === 409 ? answer.body.error.issues[0].path : answer.status)).sort()).toEqual([201, expect.toBeOneOf([201, 'import/CHANGED_SINCE_DRY_RUN'])])
+    const both = await accounts(other)
+    expect(both).toHaveLength(1)
+    expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [both[0]!.id]))[0]!.n).toBe(1)
     // The account of another company of the factory is never made one of this company, whoever presses.
     const [sister] = await admin<{ iban: string }>(`SELECT iban FROM "BankAccount" WHERE "tenantId" = $1 AND "companyId" <> $2 LIMIT 1`, [A.tenant, A.company])
     const theirs = await upload('sister.xml', camt(sister!.iban, 'CAMT-FIRST-5'))

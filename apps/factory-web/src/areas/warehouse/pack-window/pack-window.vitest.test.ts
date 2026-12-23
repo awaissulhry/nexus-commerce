@@ -23,6 +23,11 @@ const weighed = (weight = '5.1', of = FACTS): PackDraft => {
 }
 const held = (value: PackDraft, of = FACTS, more: Partial<Parameters<typeof packHeld>[0]> = {}) => packHeld({ target: PACKAGE, facts: of, draft: value, busy: false, other: false, ...more })?.key ?? null
 
+const THREE_PACKED = facts({
+  shipment: { ...FACTS.shipment!, status: 'PACKED' },
+  boxes: [1, 2, 3].map((seq) => ({ parcelId: `parcel-${seq}`, seq, grossWeightKg: `${seq}.5000`, contents: [{ cellId: 'jacket-L', quantity: 1 }, ...(seq === 3 ? [{ cellId: 'gloves-M', quantity: 1 }] : [])] })),
+})
+
 describe('the usual box: a weight and one press', () => {
   it('everything but the weight is filled in', () => {
     expect(held(draft())).toBe('held.weight')
@@ -54,6 +59,13 @@ describe('more than one box', () => {
       { contents: [{ cellId: 'jacket-L', quantity: 2 }], grossWeightKg: '2' },
     ])
     expect(contentsOf(FACTS, withoutBox(split, split[1]!.key))).toEqual([{ 'jacket-L': 3, 'gloves-M': 1 }])
+  })
+  it('boxes that the phone packed: only their weights are sent', () => {
+    expect(held(draftOf(THREE_PACKED, 'en'), THREE_PACKED)).toBeNull()
+    expect(bodyOf(THREE_PACKED, draftOf(THREE_PACKED, 'en')).boxes).toEqual([{ parcelId: 'parcel-1', grossWeightKg: '1.5' }, { parcelId: 'parcel-2', grossWeightKg: '2.5' }, { parcelId: 'parcel-3', grossWeightKg: '3.5' }])
+    // Not packed yet: the same boxes can still be changed, so what is in them goes along.
+    const open = facts({ boxes: THREE_PACKED.boxes })
+    expect(bodyOf(open, draftOf(open, 'en')).boxes![0]).toHaveProperty('contents')
   })
   it('never holds more than there is', () => {
     const boxes = putIn(anotherBox(FACTS, draft().boxes), draft().boxes[0]!.key, 'jacket-L', 99)
@@ -119,6 +131,11 @@ describe('the window, drawn', () => {
     renderToStaticMarkup(
       createElement(I18nProvider, { locale, messages: messagesFor(locale, [PACK_NS, 'ds-words', 'window-shell', 'record-sections']) }, createElement(PackWindowView, { model: { target: PACKAGE, facts: FACTS, readFailed: false, draft: weighed(), other: null, held: null, busy: false, problem: null, file: null, ...model }, actions: { onClose: none, onRetry: none, onDraft: none, onTakeOver: none, onFile: none, onPack: none, onDraftOnly: none } })),
     )
+  it('boxes that the phone packed show what is in them, and nothing is moved here', () => {
+    const says = (of: typeof FACTS) => ((html) => ['Box 3', 'Another box', 'Take box', 'One more', 'what is left'].map((words) => html.includes(words)))(draw({ facts: of, draft: draftOf(of, 'en') }))
+    expect(says(THREE_PACKED)).toEqual([true, false, false, false, false])
+    expect(says(facts({ boxes: THREE_PACKED.boxes }))).toEqual([true, true, true, true, true])
+  })
   it('names the package, the place, the box and who brings it, in both languages', () => {
     const en = draw({})
     for (const words of ['Pack Package 3', 'Volta Riders', 'Seedlyon', 'everything is in it · 4 pieces', 'Seed Parcel', 'Our driver', 'They collect it', 'Order SEED-SO-0101 is not paid', 'Make paper and label', 'annulled']) expect(en, words).toContain(words)

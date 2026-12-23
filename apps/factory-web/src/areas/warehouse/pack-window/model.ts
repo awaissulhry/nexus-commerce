@@ -140,13 +140,16 @@ const transportOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'tra
 export const asksOf = (facts: Pick<PackFacts, 'notPaid' | 'leavingAsks'>): OrderWarningKind[] => facts.leavingAsks ?? (facts.notPaid.length > 0 ? ['PAYMENT_DUE_AT_SHIP'] : [])
 const passedOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'overrides'> => (asksOf(facts).length > 0 && draft.unpaid ? { overrides: asksOf(facts) } : {})
 
-/** What one press sends for a shipment, or for one new shipment. One box: the app puts everything in by itself. */
+/** Packed already, on the phone or here: what lies in its boxes was said there. This press weighs them and makes the paper. */
+export const isPacked = (facts: Pick<PackFacts, 'shipment'>): boolean => facts.shipment !== null && facts.shipment.status !== 'DRAFT'
+
+/** What one press sends for a shipment, or for one new shipment. One box: the app puts everything in by itself; one that is packed: only the weights. */
 export function bodyOf(facts: PackFacts, draft: PackDraft): FinishInput {
   const contents = contentsOf(facts, draft.boxes)
   return {
     boxes: draft.boxes.map((box, index) => ({
       ...(box.parcelId ? { parcelId: box.parcelId } : {}),
-      ...(draft.boxes.length > 1 ? { contents: Object.entries(contents[index]!).map(([cellId, quantity]) => ({ cellId, quantity })) } : {}),
+      ...(draft.boxes.length > 1 && !isPacked(facts) ? { contents: Object.entries(contents[index]!).map(([cellId, quantity]) => ({ cellId, quantity })) } : {}),
       grossWeightKg: weightOf(box.weight) ?? '0',
     })),
     ...(draft.serials.length > 0 ? { serials: draft.serials } : {}),

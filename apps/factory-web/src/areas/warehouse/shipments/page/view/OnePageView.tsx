@@ -27,6 +27,8 @@ export interface OnePageModel {
   readonly note: { readonly number: string; readonly at: string } | null
   readonly tracking: { readonly number: string; readonly url: string | null } | null
   readonly expectedAt: string | null
+  /** Sent on from our warehouse: where it goes now, instead of that warehouse. */
+  readonly sentOn?: { readonly to: Readonly<Record<'name' | 'line1' | 'line2' | 'postalCode' | 'city' | 'country', string>>; readonly from: string; readonly at: string } | null
   /** What of it lies in our warehouse and what left it piece by piece (areas/warehouse/send-pieces), mounted by the page. */
   readonly pieces?: ReactNode
   /** The papers' list (areas/warehouse/papers-needed), mounted by the page; null: not read yet. */
@@ -46,7 +48,8 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
   const locale = useLocale()
   const { shipment, prefix } = model
   const at = `${prefix}/warehouse/shipments/${encodeURIComponent(shipment.id)}`
-  const text = (key: string): string => (typeof shipment.shipTo[key] === 'string' ? (shipment.shipTo[key] as string) : '')
+  const goesTo: Readonly<Record<string, unknown>> = model.sentOn?.to ?? shipment.shipTo
+  const text = (key: string): string => (typeof goesTo[key] === 'string' ? (goesTo[key] as string) : '')
   const place = [text('line1'), text('line2'), [text('postalCode'), text('city')].filter(Boolean).join(' '), text('country')].filter(Boolean).join(', ')
   const carrier = shipment.transportBy === 'CARRIER' ? (shipment.carrierName ?? shipment.carrierCode ?? t('to.noCarrier')) : t(`to.${shipment.transportBy}`)
   return (
@@ -128,6 +131,7 @@ export function OnePageView({ model, actions = {} }: { readonly model: OnePageMo
               <span className="fw-spg-words">
                 <Link href={`${prefix}/sales/customers/${encodeURIComponent(shipment.partyId)}`}>{text('name') || shipment.party.legalName}</Link>
                 <small>{place || t('to.noAddress')}</small>
+                {model.sentOn ? <small>{t('to.sentOn', { from: model.sentOn.from, day: formatDate(model.sentOn.at, { locale }) })}</small> : null}
               </span>
             </p>
             <p className="fw-spg-line">

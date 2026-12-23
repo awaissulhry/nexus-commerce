@@ -13,7 +13,7 @@ import { openPapers } from '../../papers-needed/model'
 import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
-import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
 import '../pack-window.css'
 
 /**
@@ -218,6 +218,8 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
   const t = useT(PACK_NS)
   const contents = contentsOf(facts, draft.boxes)
   const several = draft.boxes.length > 1
+  // Packed already: the boxes show what is in them, nothing is moved here.
+  const packed = isPacked(facts)
   const setBox = (box: BoxDraft, more: Partial<BoxDraft>) => set({ boxes: draft.boxes.map((entry) => (entry.key === box.key ? { ...entry, ...more } : entry)) })
   return (
     <>
@@ -230,15 +232,15 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
               <Box size={18} aria-hidden />
               <span className="fw-pww-boxname">
                 <strong>{t('boxes.box', { box: index + 1 })}</strong>
-                <small>{several ? (last ? t('boxes.rest', { count: inside }) : t('pieces', { count: inside })) : t('boxes.all', { count: inside })}</small>
+                <small>{several ? (last && !packed ? t('boxes.rest', { count: inside }) : t('pieces', { count: inside })) : t('boxes.all', { count: inside })}</small>
               </span>
               <Weight label={t('boxes.weightOf', { box: index + 1 })} value={box.weight} autoFocus={index === 0} onChange={(weight) => setBox(box, { weight })} />
-              {several ? (
+              {several && !packed ? (
                 <Button size="sm" variant="quiet" aria-label={t('boxes.remove', { box: index + 1 })} onClick={() => set({ boxes: withoutBox(draft.boxes, box.key) })}>
                   <X size={14} aria-hidden />
                 </Button>
               ) : null}
-              {last && draft.boxes.length < piecesOf(facts) ? (
+              {last && !packed && draft.boxes.length < piecesOf(facts) ? (
                 <Button size="sm" onClick={() => set({ boxes: anotherBox(facts, draft.boxes) })}>
                   <Plus size={14} aria-hidden /> {t('boxes.another')}
                 </Button>
@@ -247,14 +249,14 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
             {several ? (
               <ul className="fw-pww-in">
                 {facts.pieces
-                  .filter((piece) => !last || (contents[index]![piece.cellId] ?? 0) > 0)
+                  .filter((piece) => (!last && !packed) || (contents[index]![piece.cellId] ?? 0) > 0)
                   .map((piece) => (
                     <li key={piece.cellId}>
                       <span className="fw-pww-pic">{piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={16} aria-hidden />} /> : <Shirt size={16} aria-hidden />}</span>
                       <span className="fw-pww-piece">
                         {[`${piece.name} ${piece.colour}`.trim(), piece.size].filter(Boolean).join(', ')} <small>{piece.order}</small>
                       </span>
-                      {last ? (
+                      {last || packed ? (
                         <b>{contents[index]![piece.cellId]}</b>
                       ) : (
                         <NumberStepper

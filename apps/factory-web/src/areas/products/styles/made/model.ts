@@ -35,6 +35,8 @@ export interface NewMaterial {
 export interface MaterialColour {
   readonly id: string
   readonly name: string
+  /** How it looks ("#1a1a1a"), where the library says it. */
+  readonly hex?: string | null
 }
 
 /** Another material on a row: what the row is for, its amount and its department stay. */

@@ -388,7 +388,7 @@ export function packingNeeds(shipment: Pick<Shipment, 'lines' | 'parcels'>, opti
 
 // ---- a shipment's next step (design: Issue DDT → Buy label → Mark handed over) ----------------------------------------------------
 
-export type StepKind = 'pack' | 'issueDdt' | 'buyLabels' | 'handOver'
+export type StepKind = 'pack' | 'issueDdt' | 'handOver'
 
 export interface NextStep {
   kind: StepKind | null
@@ -407,6 +407,9 @@ export interface RecordFacts {
 const labelsMissing = (facts: RecordFacts): boolean =>
   facts.shipment.transportBy === 'CARRIER' && (facts.labels ? facts.labels.toLabel > 0 : facts.shipment.parcels.some((parcel) => parcel.trackingNumber === null))
 
+/** How many labels of the courier can still be bought for a packed shipment. */
+export const labelsToBuy = (facts: RecordFacts): number => (facts.shipment.status === 'PACKED' && labelsMissing(facts) ? (facts.labels?.toLabel ?? facts.shipment.parcels.filter((parcel) => parcel.trackingNumber === null).length) : 0)
+
 export function nextStep(facts: RecordFacts, can: ShippingAbilities): NextStep {
   const { shipment } = facts
   if (shipment.status === 'DRAFT') {
@@ -417,7 +420,7 @@ export function nextStep(facts: RecordFacts, can: ShippingAbilities): NextStep {
   }
   if (shipment.status !== 'PACKED') return { kind: null, held: null }
   if (shipment.ddtRequired && !facts.ddt) return { kind: 'issueDdt', held: can.issueDdt ? null : phrase('held.noIssue') }
-  if (labelsMissing(facts)) return { kind: 'buyLabels', held: can.buyLabels ? null : phrase('held.noBuy') }
+  // The courier's own label may still be bought (labelsToBuy: behind the dots, and on its tab); a number is typed later too. It leaves without.
   if (!can.manage) return { kind: 'handOver', held: phrase('held.noManage') }
   // owr-ov-d1 (BLOCKS D15): the papers not on file hold the hand-over only for who may not pass them ("The papers travel": the
   // press answers a warning, the reason is asked).
@@ -464,7 +467,8 @@ export function readyChecks(facts: RecordFacts & { documents: Documents | null }
   // owr-gh-s2-typed-tracking (glitch hunt C5): a carrier booked by hand (its tracking number typed) needs no label.
   else if (facts.labels?.byHand) checks.push({ code: 'labels', state: 'notNeeded', words: phrase('ready.labels.BY_HAND'), tab: 'carrier' })
   else if (left || !labelsMissing(facts)) checks.push({ code: 'labels', state: shipment.parcels.length > 0 ? 'ok' : 'open', words: phrase('ready.labels.ok', { count: shipment.parcels.length }), tab: 'carrier' })
-  else checks.push({ code: 'labels', state: 'open', words: phrase('ready.labels.open', { count: facts.labels?.toLabel ?? shipment.parcels.filter((parcel) => parcel.trackingNumber === null).length }), tab: 'carrier' })
+  // Nothing waits for it: it leaves without, and the courier's number is typed or scanned when it is known.
+  else checks.push({ code: 'labels', state: 'warn', words: phrase('ready.labels.open', { count: facts.labels?.toLabel ?? shipment.parcels.filter((parcel) => parcel.trackingNumber === null).length }), tab: 'carrier' })
   return checks
 }
 
