@@ -115,7 +115,7 @@
       "PRICE_YES_WAITS": "A una seconda persona è stato chiesto del prezzo e non ha ancora risposto.",
       "PRICE_YES_NO": "Una seconda persona ha detto no al prezzo.",
       "NO_LINES": "Non ha ancora una distinta dei materiali.",
-      "NO_STEPS": "Non ha ancora un percorso in fabbrica: riceve una sola fase, “Fare”.",
+      "NO_STEPS": "Non ha ancora un percorso in fabbrica: prende quello solito, un reparto dopo l’altro.",
       "QUANTITY_NOT_POSITIVE": "Un materiale non ha quantità.",
       "SIZE_QUANTITY_MISSING": "Una taglia non ha la quantità di un materiale.",
       "SIZE_QUANTITIES_ALL_ZERO": "Un materiale non ha quantità in nessuna taglia.",

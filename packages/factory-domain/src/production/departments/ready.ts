@@ -109,15 +109,21 @@ export const workOfKind = (kind: string): DepartmentWork => DEPARTMENT_WORKS.fin
 
 // ---- the work centre a kind stands on ------------------------------------------------------------------------------------
 
-/** The code and the name of the ONE work centre made for a kind at a site that has none (the codes a site is set up with). */
-export const WORK_CENTRE_OF_KIND: Readonly<Record<Exclude<WorkCentreKind, 'SUBCONTRACT'>, { readonly code: string; readonly name: string }>> = Object.freeze({
-  CUTTING: { code: 'CUT', name: 'Cutting' },
-  SEWING: { code: 'SEW', name: 'Stitching' },
-  ASSEMBLY: { code: 'ASM', name: 'Assembly' },
-  FINISHING: { code: 'FIN', name: 'Patch & print' },
-  INSPECTION: { code: 'QC', name: 'Quality' },
-  PACKING: { code: 'PACK', name: 'Packing' },
+/** The code and the name of the ONE work centre made for a kind at a site that has none (the codes a site is set up with), as the ready departments say it. */
+export const WORK_CENTRE_OF_KIND: Readonly<Record<Exclude<WorkCentreKind, 'SUBCONTRACT'>, { readonly code: string; readonly name: string; readonly it: string; readonly ur: string }>> = Object.freeze({
+  CUTTING: { code: 'CUT', name: 'Cutting', it: 'Taglio', ur: 'کٹنگ' },
+  SEWING: { code: 'SEW', name: 'Stitching', it: 'Cucitura', ur: 'سلائی' },
+  ASSEMBLY: { code: 'ASM', name: 'Assembly', it: 'Assemblaggio', ur: 'اسمبلی' },
+  FINISHING: { code: 'FIN', name: 'Patch & print', it: 'Patchwork e stampa', ur: 'پیچ ورک اور پرنٹنگ' },
+  INSPECTION: { code: 'QC', name: 'Quality', it: 'Controllo qualità', ur: 'کوالٹی چیک' },
+  PACKING: { code: 'PACK', name: 'Packing', it: 'Imballaggio', ur: 'پیکنگ' },
 })
+
+/** Its name at a company that speaks this language: a work centre and a station keep ONE name, so it is written in the company's own. */
+export function centreNameOf(kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>, locale: string): string {
+  const { name, it, ur } = WORK_CENTRE_OF_KIND[kind]
+  return locale === 'it' ? it : locale === 'ur' ? ur : name
+}
 
 /** A station's code of the site that is free: the kind's own with a number, SEW-01, SEW-02 … */
 export function freeStationCode(kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>, taken: ReadonlySet<string>): string {
