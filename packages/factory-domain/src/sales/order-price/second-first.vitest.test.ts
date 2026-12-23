@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksMoreThan, salesOrderFacts, type OrderShape } from '../orders-depth/rules'
+import { asksMoreThan, salesOrderFacts, watchedBy, type OrderShape } from '../orders-depth/rules'
 import { pricesMoved, type SnapshotLine } from '../amendments/amendments'
 import { SECOND_FIRST_WORDS, secondFirstOf } from './second-first'
 
@@ -18,8 +18,13 @@ describe('what a second person said yes to, against the order of today', () => {
     expect([asksMoreThan(['orderValue'], before, half), asksMoreThan(['discountPct'], before, half)]).toEqual([false, true])
   })
 
-  it('a rule on a word is never "more"; a line without a list price has no discount', () => {
-    expect(asksMoreThan(['customerCode', 'priorityLevel'], before, shape(900_000, [goods(100, '90')]))).toBe(false)
+  it('a rule that names no number looks at the sum: every order, one customer, urgent; a rule on a discount looks at the discount alone', () => {
+    const dearer = shape(900_000, [goods(100, '90', list('100'))])
+    for (const named of [[], ['customerCode'], ['priorityLevel', 'fromQuote']]) expect(asksMoreThan(watchedBy(named), before, dearer), named.join()).toBe(true)
+    expect([watchedBy(['discountPct', 'customerCode']), asksMoreThan(watchedBy(['discountPct', 'customerCode']), before, dearer)]).toEqual([['discountPct', 'customerCode'], false])
+  })
+
+  it('a line without a list price has no discount', () => {
     expect(asksMoreThan(['discountPct'], before, shape(90_000, [goods(10, '90')]))).toBe(false)
   })
 })

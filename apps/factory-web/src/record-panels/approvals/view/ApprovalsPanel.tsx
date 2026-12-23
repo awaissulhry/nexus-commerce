@@ -10,7 +10,7 @@ import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../i18n'
 import type { OfficeRequest } from '../api'
-import { ASK_LIMITS, askHeld, statusTone, withdrawHeld, type ApprovalsPanelActions, type ApprovalsPanelModel } from '../model'
+import { ASK_LIMITS, askHeld, statusTone, takeBackWords, withdrawHeld, type ApprovalsPanelActions, type ApprovalsPanelModel } from '../model'
 import { AskDialog } from './AskDialog'
 import '../approvals.css'
 
@@ -123,6 +123,11 @@ function RequestRow({ request, model, actions }: { request: OfficeRequest; model
             {t('withdraw.open')}
           </Button>
         )}
+        {request.may.takeFilesBack && (
+          <Button size="sm" variant="quiet" heldReason={!model.can.ask ? t('held.noRight') : model.busy ? t('held.busy') : null} aria-haspopup="dialog" onClick={() => actions?.onWithdraw?.(request.id)}>
+            {t('filesBack.open', { count: request.files.length })}
+          </Button>
+        )}
       </div>
       <p className="fw-ra-question">{questionIn(request.question, locale)}</p>
       <KeyValue
@@ -182,26 +187,30 @@ function WithdrawDialog({ model, actions }: { model: ApprovalsPanelModel; action
   const locale = useLocale()
   const withdraw = model.withdraw!
   const request = model.read.status === 'ready' ? model.read.requests.find((item) => item.id === withdraw.requestId) : undefined
+  const words = takeBackWords(request)
+  const count = request?.files.length ?? 0
   return (
     <Modal
       open
       onClose={() => actions?.onWithdraw?.(null)}
-      title={t('withdraw.title', { kind: request ? KIND_RULES[request.kind].name[locale] : '' })}
+      title={t(`${words}.title`, { kind: request ? KIND_RULES[request.kind].name[locale] : '', count })}
       size="sm"
       footer={
         <>
-          <Button onClick={() => actions?.onWithdraw?.(null)}>{t('withdraw.keep')}</Button>
+          <Button onClick={() => actions?.onWithdraw?.(null)}>{t(`${words}.keep`)}</Button>
           <Button variant="danger" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onWithdrawConfirm?.()}>
-            {t('withdraw.go')}
+            {t(`${words}.go`)}
           </Button>
         </>
       }
     >
       <div className="fw-ra-dialog">
-        <p className="fw-ra-muted">{t('withdraw.body', { partner: request?.party.name ?? '' })}</p>
-        <Field label={t('withdraw.reason')} hint={t('withdraw.reasonHint')}>
-          <Textarea value={withdraw.reason} rows={3} limit={ASK_LIMITS.reason} onChange={(event) => actions?.onWithdrawReason?.(event.target.value)} />
-        </Field>
+        <p className="fw-ra-muted">{t(`${words}.body`, { partner: request?.party.name ?? '', count })}</p>
+        {words === 'withdraw' && (
+          <Field label={t('withdraw.reason')} hint={t('withdraw.reasonHint')}>
+            <Textarea value={withdraw.reason} rows={3} limit={ASK_LIMITS.reason} onChange={(event) => actions?.onWithdrawReason?.(event.target.value)} />
+          </Field>
+        )}
         {model.notice && model.notice.tone === 'danger' && <Banner tone="danger" title={t(model.notice.key)} />}
       </div>
     </Modal>

@@ -5,6 +5,7 @@
       "open": "{quantity}: perché è questo numero?",
       "title": "Perché sono {quantity} {unit}?",
       "loading": "Sommo i movimenti…",
+      "ofCustomers": "Di questi, {quantity} {unit} sono dei clienti: solo per i loro ordini, e in nessun nostro valore.",
       "formula": "Entrate + resi − prelievi − scarti ± rettifiche ± inventari ± trasferimenti.",
       "tableLabel": "I movimenti per causale",
       "col": {

@@ -581,8 +581,8 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
     const exempt = filled(entry.nature) && parseDecimal(entry.rate)?.isZero() === true
     rows.push({ label: exempt ? words.totals.vatExempt(entry.nature!.trim()) : words.totals.vat(formatPercent(entry.rate, input.language)), value: money(entry.vatMinor), strong: false })
   }
-  if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
-  rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
+  if (totalsOf.vatLater === true) rows.push({ label: inItaly(input.company) ? words.totals.vatLater.label : abroadWords(input.language).tax, value: words.totals.vatLater.value, strong: false })
+  rows.push({ label: totalsOf.vatLater === true ? (inItaly(input.company) ? words.totals.vatLater.total : abroadWords(input.language).noTax) : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
   const paidBefore = totalsOf.paidBefore ?? []
   for (const paid of paidBefore) {
@@ -596,7 +596,7 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
 /** B-W2b-391: a proforma is never a tax document; then what its purpose says (values for customs, no commercial value, a payment request). */
 function proformaNotices(input: DocumentInput, words: DocumentWords): string[] {
   const proforma = input.proforma!
-  const purpose = proforma.purpose === 'PREPAYMENT' ? words.proforma.prepayment : proforma.noCommercialValue === true ? words.proforma.noCommercialValue : words.proforma.customs
+  const purpose = proforma.purpose === 'PREPAYMENT' ? (inItaly(input.company) ? words.proforma.prepayment : words.proforma.prepaymentAbroad) : proforma.noCommercialValue === true ? words.proforma.noCommercialValue : words.proforma.customs
   return [words.proforma.notice, purpose]
 }
 

@@ -114,7 +114,7 @@ export const takeBackContract = defineContract({
 })
 
 /** `and`: the papers of these shipments follow in the same PDF (several made with one press). */
-export const papersContract = defineContract({ params: shipmentParams, body: input({ and: z.array(id()).max(20).optional() }), response: {} })
+export const papersContract = defineContract({ params: shipmentParams, body: input({ and: z.array(id()).max(20).optional(), /** false: the label printer took the box labels already, so they are not in the PDF a second time. */ labels: z.boolean().optional() }), response: {} })
 
 /** What the window "Pack…" shows, all of it known by the app before the person types anything but a weight. Office only. */
 const windowView = output({

@@ -154,7 +154,7 @@ describe('the steps', () => {
   })
 
   it('the record holds each step with its reason: the sender ships, the receiver receives', () => {
-    const facts = { status: 'DRAFT' as const, lines: 1, unplacedLines: 0, shortLines: 0, openDifferences: 0, hasDdt: false, manageFrom: true, manageTo: false }
+    const facts = { status: 'DRAFT' as const, prepared: false, lines: 1, unplacedLines: 0, shortLines: 0, openDifferences: 0, hasDdt: false, manageFrom: true, manageTo: false }
     const draft = transferActions(facts)
     expect(draft.ship.allowed).toBe(true)
     expect(draft.receive.refusal).toBe('NO_RIGHT_TO')
@@ -162,6 +162,12 @@ describe('the steps', () => {
     expect(transferActions({ ...facts, lines: 0 }).ship.refusal).toBe('NO_LINES')
     expect(transferActions({ ...facts, shortLines: 1 }).ship.refusal).toBe('NOT_ENOUGH_STOCK')
     expect(transferActions({ ...facts, manageFrom: false }).ship.refusal).toBe('NO_RIGHT_FROM')
+    expect([draft.prepare.allowed, draft.leave.refusal]).toEqual([true, 'NO_PAPER'])
+    // Its paper is made: it leaves or it is cancelled, and nothing of it changes; without the goods on the shelf it stays.
+    const paper = transferActions({ ...facts, prepared: true, hasDdt: true })
+    expect([paper.leave.allowed, paper.cancel.allowed, paper.printDdt.allowed, paper.edit.refusal, paper.lines.refusal, paper.ship.refusal, paper.prepare.refusal]).toEqual([true, true, true, 'PAPER_MADE', 'PAPER_MADE', 'PAPER_MADE', 'PAPER_MADE'])
+    expect(transferActions({ ...facts, prepared: true, shortLines: 1 }).leave.refusal).toBe('NOT_ENOUGH_STOCK')
+    expect(transferActions({ ...facts, status: 'SHIPPED', prepared: true }).leave.refusal).toBe('NOT_DRAFT')
     const shipped = transferActions({ ...facts, status: 'SHIPPED', hasDdt: true, manageFrom: false, manageTo: true })
     expect([shipped.receive.allowed, shipped.ship.refusal, shipped.cancel.refusal, shipped.printDdt.allowed]).toEqual([true, 'NO_RIGHT_FROM', 'NO_RIGHT_FROM', true])
     expect(transferActions({ ...facts, status: 'RECEIVED', manageTo: true, openDifferences: 1 }).settle.allowed).toBe(true)
@@ -243,6 +249,7 @@ describe('the DDT', () => {
 describe('N33: the state a person reads', () => {
   it('received in full is closed once no difference is open; every state comes from one status', () => {
     expect(transferLifecycle('SHIPPED', 0)).toBe('IN_TRANSIT')
+    expect([transferLifecycle('DRAFT', 0), transferLifecycle('DRAFT', 0, true), transferLifecycle('SHIPPED', 0, true)]).toEqual(['DRAFT', 'PREPARED', 'IN_TRANSIT'])
     expect(transferLifecycle('RECEIVED', 1)).toBe('RECEIVED')
     expect(transferLifecycle('RECEIVED', 0)).toBe('CLOSED')
     expect(lifecyclesOfStatus('RECEIVED')).toEqual(['RECEIVED', 'CLOSED'])

@@ -543,8 +543,6 @@
         "label": "Pieces released by quality, per line",
         "line": "Line",
         "released": "Released",
-        "reversed": "Taken back",
-        "reversedHint": "Taken back: pieces released earlier that we took back to check again.",
         "shared": "{line}: {words}",
         "sizesOf": "{title}: per size"
       },

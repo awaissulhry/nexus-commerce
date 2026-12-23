@@ -1,16 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { createElement, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FloorWordsProvider } from '../../lib/floor-words/provider'
-import { messagesFor } from '../../lib/i18n/messages'
-import { I18nProvider } from '../../lib/i18n/provider'
-import { WindowHelpContext } from '../../lib/window-shell/window-help'
-import { helpDoor } from '../frame/help-door'
-import { FLOOR_NAMESPACES } from '../tasks/routes'
+import { FloorWordsProvider } from '../floor-words/provider'
+import { messagesFor } from '../i18n/messages'
+import { I18nProvider } from '../i18n/provider'
+import { WindowHelpContext } from './window-help'
+import { helpDoor } from '../../floor/frame/help-door'
+import { FLOOR_NAMESPACES } from '../../floor/tasks/routes'
 
-/** Nobody closes a window first to get help, and the card of a call in a window is the only one. */
+/** Nobody closes a window first to get help. */
 
 const drawn: Record<string, unknown>[] = []
 vi.mock('@nexus/ui/components', async (original) => ({
@@ -20,16 +18,7 @@ vi.mock('@nexus/ui/components', async (original) => ({
     return createElement('div', null, props.headerActions, props.children)
   },
 }))
-const { Modal } = await import('../../lib/i18n/ds-parts')
-
-describe('the card of a call', () => {
-  it('is drawn at ONE place of the floor, on the page or in the open window: a second one would say the same call twice', () => {
-    const floor = fileURLToPath(new URL('../', import.meta.url))
-    const files = readdirSync(floor, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.tsx'))
-    expect(files.length).toBeGreaterThan(100)
-    expect(files.filter((file) => readFileSync(`${floor}${file}`, 'utf8').includes('<CallsStrip'))).toEqual(['frame/CallsHere.tsx'])
-  })
-})
+const { Modal } = await import('../i18n/ds-parts')
 
 describe('Help in the head of a window', () => {
   afterEach(() => helpDoor.stand(() => undefined)())

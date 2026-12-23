@@ -318,7 +318,7 @@ export type FinalState = (typeof FINAL_STATES)[number]
 export type BrandCheckKind = (typeof BRAND_CHECK_KINDS)[number]
 export type DefectClass = (typeof DEFECT_CLASSES)[number]
 
-const releasedFigures = { ordered: z.number(), released: z.number(), reversed: z.number() }
+const releasedFigures = { ordered: z.number(), released: z.number() }
 
 const qualityLine = z.object({
   lineId: z.string(),

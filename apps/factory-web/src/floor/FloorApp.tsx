@@ -62,7 +62,7 @@ import { WindowHelp } from './frame/view/WindowHelp'
 import { WindowHelpContext, type WindowHelpProps } from '../lib/window-shell/window-help'
 import { guardSamePlace } from './frame/same-place'
 import { EmergencyNumber } from './frame/view/EmergencyLine'
-import { guardGround } from './frame/window-ground'
+import { LeaveAsk } from './frame/LeaveAsk'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -531,8 +531,6 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // "Done" pressed twice never meets the "Undo" that stands there now.
   useEffect(() => guardSamePlace(), [])
-  // The dark ground of a window closes nothing right after a call's card, nor a window somebody worked in.
-  useEffect(() => guardGround(), [])
   // B-W2b-F6: the pages a worker moves between, held whole while online (moves.ts): from the start, as a kiosk's clock opens with
   // nobody signed in. A line board has no moves.
   const holdsPages = device !== null && device.rules?.landing !== 'LINE_BOARD'
@@ -936,6 +934,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
               {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
               <AlarmKeeper />
               <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+              <LeaveAsk />
               <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
               {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
               <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />

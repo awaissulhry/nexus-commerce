@@ -19,7 +19,7 @@ import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipp
 import { asksOf } from '../../../platform/list-filters/where'
 import { pickedOrdersOf, pickingBarWhere, pickingTest } from './filters' // N33, B-PR-05
 import { reserveAt, type ReserveLineInput } from '../reservations/reserve'
-import { demandOpen, orderLinesOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
+import { demandOpen, orderLinesOf, ownersOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
 import { byCutDate, inView, kitOf, MAX_PICK_LISTS, MAX_SHEETS, proposePicks, type KitStatus, type OpenReservation, type PickView, type ProposedPick } from './kit-rules'
 import { mayPick, pickListView } from './picking' // B-PR-05: mayPick
 // B-W2b-15: the kit record of each work order (its place, the check).
@@ -293,6 +293,8 @@ export async function sheetOf(db: Reader, context: StockContext, header: PickHea
   const lotCodes = new Map((lotIds.length === 0 ? [] : await db.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const hideCodes = new Map((hideIds.length === 0 ? [] : await db.hide.findMany({ where: { id: { in: hideIds } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const open = (row: { quantity: { toString(): string }; issuedQuantity: { toString(): string } }) => Dec.max(ZERO, dec(row.quantity).minus(dec(row.issuedQuantity))).toFixed(4)
+  // The list offers no other customer's lot (the brand wall), so one with an owner is this customer's own.
+  const theirs = new Set((await ownersOf(db, view.lines.flatMap((line) => line.usable.candidates.map((candidate) => candidate.lotId)))).keys())
   const lines = view.lines.map((line) => {
     const same = rows.filter((row) => row.itemId === line.itemId && row.itemColourId === line.itemColourId && demandOpen(row, demands))
     const toOpen = (row: (typeof rows)[number]): OpenReservation => ({ id: row.id, lotId: row.lotId, hideId: row.hideId, open: open(row) })
@@ -300,6 +302,7 @@ export async function sheetOf(db: Reader, context: StockContext, header: PickHea
       tracking: line.tracking,
       toIssue: line.toIssue,
       sources: line.usable.candidates,
+      theirs,
       mine: same.filter(mineOf).map(toOpen),
       others: same.filter((row) => !mineOf(row)).map(toOpen),
     })

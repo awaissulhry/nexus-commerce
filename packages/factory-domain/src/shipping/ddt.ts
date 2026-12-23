@@ -360,6 +360,13 @@ const sameAddress = (a: PostalAddress, b: PostalAddress): boolean => {
   return key(a) === key(b)
 }
 
+/** Whether a printed note names the place these goods go to now: its place of delivery, else its recipient's address. An address that is not complete is judged elsewhere. */
+export function noteGoesTo(note: { readonly recipient: unknown; readonly destination: unknown }, shipTo: unknown): boolean {
+  const to = postalAddressOf(shipTo)
+  const printed = postalAddressOf(note.destination) ?? postalAddressOf((note.recipient as Record<string, unknown> | null)?.address)
+  return to === null || printed === null || sameAddress(to, printed)
+}
+
 const WORDS: Readonly<Record<DocumentLanguage, { readonly size: string; readonly batch: string; readonly serials: string; readonly ppe: (category: string) => string; readonly class: string; /* B-OP-042 */ readonly order: string }>> = {
   it: { size: 'taglia', batch: 'lotto', serials: 'matricole', ppe: (category) => `DPI cat. ${category}`, class: 'classe', order: 'vs. ordine' },
   en: { size: 'size', batch: 'batch', serials: 'serials', ppe: (category) => `PPE cat. ${category}`, class: 'class', order: 'your order' },

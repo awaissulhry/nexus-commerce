@@ -202,6 +202,8 @@ export const countWindowContract = defineContract({
           colour: colour.nullable(),
           lot: output({ id: id(), code: z.string() }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
+          /** Whose it is, when a customer gave it. */
+          owner: z.string().nullable(),
           onHold: z.boolean(),
           says: decimal,
         }),

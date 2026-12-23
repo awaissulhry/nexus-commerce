@@ -17,6 +17,7 @@ import { balancesAt, heldByOtherCounts, siteLocations, subtreeOf } from '../coun
 import { insertCount, insertLine, lockSiteCounts, readLines, updateLine } from '../counts/store'
 import { factsOf } from '../counts/views'
 import { assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledger/access'
+import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { lockStock, readBalances } from '../ledger/post-moves'
 import { lockReservations } from '../reservations/store'
 import { lyingAt, type Lying } from './lying'
@@ -86,6 +87,7 @@ export async function countWindow(caller: CommandCaller, scope: CountScope) {
     const place = scope.locationId ? locations.get(scope.locationId)! : null
     const placeRow = scope.locationId ? await client.location.findUnique({ where: { id: scope.locationId }, select: { id: true, code: true, name: true } }) : null
     const sort = (a: Lying, b: Lying) => a.place.code.localeCompare(b.place.code) || (items.get(a.balance.itemId)?.name ?? '').localeCompare(items.get(b.balance.itemId)?.name ?? '') || (a.lot?.code ?? '').localeCompare(b.lot?.code ?? '') || (a.hide?.code ?? '').localeCompare(b.hide?.code ?? '')
+    const owners = new Map((await client.party.findMany({ where: { id: { in: [...new Set(mine.flatMap((part) => (part.lot?.ownerPartyId ? [part.lot.ownerPartyId] : [])))] } }, select: PARTY_SELECT })).map((row) => [row.id, row]))
     const taken = await heldByOtherCounts(client, site.id, newId(), mine.map((part) => part.balance))
     return {
       site: { id: site.id, code: site.code, name: site.name },
@@ -99,6 +101,7 @@ export async function countWindow(caller: CommandCaller, scope: CountScope) {
           item: { id: item.id, code: item.code, name: item.name, kind: item.kind as string, baseUom: item.baseUom as Uom },
           colour: part.balance.itemColourId ? { id: part.balance.itemColourId, name: colours.get(part.balance.itemColourId) ?? '' } : null,
           lot: part.lot ? { id: part.lot.id, code: part.lot.code } : null,
+          owner: part.lot?.ownerPartyId ? (partyName(owners.get(part.lot.ownerPartyId))?.name ?? null) : null,
           hide: part.hide,
           onHold: part.hold !== null,
           says: quantityText(part.balance.onHand),

@@ -170,6 +170,13 @@ export async function replacedPapersOf(db: Reader, shipmentId: string): Promise<
   })
 }
 
+/** Of these copies of papers, those whose paper was wrong and was taken back: the paper each is of. Same content as a paper that stands: that one's. */
+export async function wrongCopiesOf(db: Reader, copyIds: readonly string[]): Promise<Map<string, string>> {
+  const copies = copyIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: [...copyIds] }, sourceFile: { recordType: 'ComplianceDocument', status: 'REMOVED' } }, select: { id: true, sha256: true, sourceFile: { select: { recordId: true } } } })
+  const stand = new Set((copies.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', status: 'AVAILABLE', sha256: { in: copies.map((copy) => copy.sha256) } }, select: { sha256: true } })).map((file) => file.sha256))
+  return new Map(copies.flatMap((copy) => (stand.has(copy.sha256) ? [] : [[copy.id, copy.sourceFile!.recordId] as const])))
+}
+
 /** Every fact of the shipment's documents, and what the rules make of them; `only`: of these styles alone (some pieces leave on their own). */
 export async function readDocuments(db: Reader, shipment: ShipmentHeader, only?: readonly string[]): Promise<DocumentsRead> {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })

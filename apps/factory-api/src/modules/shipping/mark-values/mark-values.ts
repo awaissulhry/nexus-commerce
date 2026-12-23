@@ -3,6 +3,8 @@ import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/e
 import { markValueProblems, mergedMarkValues, perShipmentRowsOf, type MarkValueInput } from '@nexus/factory-domain/shipping/packaging/rules'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
+import { boxesWithoutPaper } from '../cartons/label-jobs'
 import { labelsDue, readBench } from '../cartons/store'
 import { shipmentMarkTemplate } from '../cartons/template'
 import { officeShipment } from '../shipments/shipments'
@@ -24,7 +26,11 @@ const editable = (shipment: Pick<ShipmentHeader, 'status'>): boolean => shipment
 async function dueOf(db: CommandTx, shipment: ShipmentHeader) {
   if (!editable(shipment) && shipment.status !== 'SHIPPED') return []
   const due = labelsDue(await readBench(db, shipment.id), { status: shipment.status, office: true })
-  if (editable(shipment)) return due
+  if (editable(shipment)) {
+    // Printed, and never out of the printer: as good as none.
+    const never = await boxesWithoutPaper(db, shipment.number, (await readBench(db, shipment.id)).parcels, serverClock.now())
+    return [...due, ...never.filter((parcel) => !due.some((entry) => entry.id === parcel.id))]
+  }
   // In our own warehouse, before they go on: the boxes whose label still says our address.
   if ((await db.shipmentWarehouseLeg.count({ where: { shipmentId: shipment.id, arrivedAt: { not: null } } })) > 0) {
     const fresh = ((await newLabelsOf(db, [shipment])).get(shipment.id) ?? []).filter((box) => !box.good).map((box) => box.id)

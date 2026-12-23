@@ -634,6 +634,7 @@
           "type": "Scegli il tipo di scheda.",
           "group": "Queste schede sono dell'intero gruppo: scegli Ogni società.",
           "months": "Conservala per mesi interi, da 1 a 1200.",
+          "law": "La legge conserva questa prova per dieci anni (120 mesi). Chiedi al consulente prima di accorciarla.",
           "noAction": "Nessuna pulizia può cancellare, rendere anonimo o archiviare questo tipo di scheda: la regola può fare solo un rapporto.",
           "action": "Scegli cosa succede dopo il periodo.",
           "reason": "Scrivi il motivo di legge (almeno 3 caratteri).",

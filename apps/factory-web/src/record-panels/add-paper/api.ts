@@ -39,6 +39,8 @@ export async function addPaper(api: ApiClient, styleId: string, paper: { readonl
 /** The shipments that left with a copy of a paper taken back; the ones on their way out here lost it. */
 const wentOut = z.object({ shipments: z.array(z.object({ id: z.string(), number: z.string(), pieces: z.number() })), /** How many more this reader does not see. */ others: z.number() })
 export type WentOut = z.infer<typeof wentOut>
+/** A new version took the place of one that left with these shipments (none, or no version before: null). */
+export const confirmedPaper = z.object({ wentOut: wentOut.nullable().default(null) })
 export const takenBack = z.object({ wentOut: wentOut.nullable(), /** The file is the one in force now. */ inForce: z.boolean() })
 
 /** A wrong paper is no paper any more (the file is kept); `back`: it is one again. Where it went out already. */

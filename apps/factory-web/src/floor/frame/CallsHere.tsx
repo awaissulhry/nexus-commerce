@@ -124,11 +124,11 @@ function InWindow({ came, host, first, shows, children }: { readonly came: strin
   useLayoutEffect(() => {
     if (Math.abs(putBack(host, stood)) > 4) restInside()
   })
-  // A card went, or got small: the second tap of the finger falls on what is under it now.
+  // A card came, went, or got small: the finger was on its way to what stood there before.
   const height = useRef(0)
   useLayoutEffect(() => {
     const now = card.current?.offsetHeight ?? 0
-    if (now < height.current) restGround()
+    if (now !== height.current) restGround()
     height.current = now
   })
   useEffect(() => {

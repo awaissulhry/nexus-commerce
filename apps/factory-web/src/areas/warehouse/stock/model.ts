@@ -157,6 +157,8 @@ export interface StockLine {
   materialKind?: string | undefined
   supplier?: StockRow['supplier']
   waitsCrVi?: boolean | undefined
+  /** A customer gave it: theirs, without a cost and a value (undefined: an answer without it). */
+  ofCustomer?: boolean | undefined
   /** The hides folded into this row (leather); 0 for anything else. */
   hides: number
   onHand: string
@@ -200,6 +202,7 @@ export function stockLines(rows: readonly GridRow[], perHide: boolean, withCost:
         materialKind: row.materialKind,
         supplier: row.supplier,
         waitsCrVi: row.waitsCrVi,
+        ofCustomer: row.ofCustomer,
         hides: leather ? 1 : 0,
         onHand: row.onHand,
         held: row.held,
@@ -235,7 +238,7 @@ const text = (line: StockLine) => [line.item.code, line.item.name, line.colour?.
 export function reservedLines(lines: StockLine[], reservations: readonly ReservedKey[]): { lines: StockLine[]; over: number } {
   if (lines.some((line) => line.held === null)) return { lines, over: 0 }
   const spread = spreadReservations(
-    lines.map((line) => ({ id: line.id, siteId: line.siteId, itemId: line.item.id, colourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, locationCode: line.location.code, onHand: decimalValue(line.onHand) ?? 0, held: decimalValue(line.held) ?? 0, hideReserved: line.hideReserved })),
+    lines.map((line) => ({ id: line.id, siteId: line.siteId, itemId: line.item.id, colourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, ofCustomer: line.ofCustomer, locationCode: line.location.code, onHand: decimalValue(line.onHand) ?? 0, held: decimalValue(line.held) ?? 0, hideReserved: line.hideReserved })),
     reservations,
   )
   return {
@@ -304,6 +307,8 @@ export function valueOf(lines: readonly StockLine[], currencyOf: (line: StockLin
   let amount = 0
   let currency: string | null = null
   for (const line of lines) {
+    // What a customer gave is worth nothing to us: it is in no sum, and it makes none unknown.
+    if (line.ofCustomer) continue
     const own = currencyOf(line)
     if (line.value === null || line.value === undefined || !own || (currency !== null && own !== currency)) return null
     currency = own

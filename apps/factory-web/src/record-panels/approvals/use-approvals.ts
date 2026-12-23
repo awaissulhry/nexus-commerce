@@ -6,7 +6,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { useLocale } from '../../lib/i18n/provider'
 import type { RecordKey } from '../api'
 import { useLiveChanges } from '../live'
-import { askApproval, readRecordRequests, withdrawApproval } from './api'
+import { askApproval, readRecordRequests, takeFilesBack, withdrawApproval } from './api'
 import {
   askDraftProblems,
   askedNotice,
@@ -16,6 +16,8 @@ import {
   newDraft,
   readProblemOf,
   takesApprovals,
+  BACK_ALREADY,
+  takeBackWords,
   withdrawRefusal,
   type ApprovalsPanelActions,
   type ApprovalsPanelModel,
@@ -129,13 +131,16 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
     setBusy(true)
     setNotice(null)
     try {
-      await withdrawApproval(api, request.id, request.version, current.reason.trim() || null)
+      const open = takeBackWords(request) === 'withdraw'
+      await (open ? withdrawApproval(api, request.id, request.version, current.reason.trim() || null) : takeFilesBack(api, request.id, request.version))
       setWithdraw(null)
-      setNotice({ key: 'note.withdrawn', tone: 'success', params: { kind: KIND_RULES[request.kind].name[locale] } })
+      setNotice({ key: open ? 'note.withdrawn' : 'note.filesBack', tone: 'success', params: { kind: KIND_RULES[request.kind].name[locale] } })
       await load()
       reloadThread?.()
     } catch (error) {
-      setNotice({ key: withdrawRefusal(error), tone: 'danger' })
+      const key = withdrawRefusal(error)
+      if (key === BACK_ALREADY) setWithdraw(null)
+      setNotice({ key, tone: key === BACK_ALREADY ? 'info' : 'danger' })
       void load()
     } finally {
       setBusy(false)

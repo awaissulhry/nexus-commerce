@@ -77,6 +77,10 @@ export async function attachDocuments(
   const spec = { name: 'shipping.attachDocuments' as const, idempotencyKey: options.idempotencyKey, input: { shipmentId: shipment.id }, ...(options.causationId ? { causationId: options.causationId } : {}) }
   try {
     const { result } = await documentsCommand(caller, spec, async (tools): Promise<AttachResult> => {
+      // A paper that is taken back or replaced at this moment: whoever comes second waits, and reads what is in force then. The papers first, then
+      // the shipment, as the take-back does it; no shared lock, since the papers' own term is written below.
+      const sources = [...new Set(prepared.map(({ copy }) => copy.sourceFileId))].sort()
+      if (sources.length > 0) await tools.tx.$queryRaw`SELECT "id" FROM "StoredFile" WHERE "id" = ANY(${sources}::uuid[]) ORDER BY "id" FOR NO KEY UPDATE`
       await lockShipmentDocuments(tools.tx, tenantOf(tools.context), shipment.id)
       const current = await readShipment(tools.tx, shipment.id)
       if (!current) throw new InvalidStateError('The shipment is gone.')

@@ -144,7 +144,7 @@ export const doneKeyOf = (act: LegAct): string => (act === 'ARRIVED' ? 'leg.done
  * The leg refusals the window has its own words for (409 `refusal/<CODE>`, factory-domain shipping/warehouse-leg LEG_REFUSALS): no sale
  * DDT yet (law: the DDT is issued in Warehouse, one path) — the words and a link to the shipment's Documents in Warehouse.
  */
-export const OWN_REFUSALS = ['NO_SALE_DDT', 'WHOLE_ASKED', 'ANSWER_FIRST'] as const
+export const OWN_REFUSALS = ['NO_SALE_DDT', 'NOTE_ELSEWHERE', 'WHOLE_ASKED', 'ANSWER_FIRST'] as const
 export type OwnRefusal = (typeof OWN_REFUSALS)[number]
 
 export function legRefusalOf(error: unknown): OwnRefusal | null {

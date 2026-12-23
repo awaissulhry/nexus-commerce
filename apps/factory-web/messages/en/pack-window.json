@@ -127,6 +127,7 @@
   "done": {
     "printed": "{number}: paper and label are printed.",
     "opened": "{number} is packed. Now print its paper and its label.",
+    "openedNote": "{number} is packed. Its label comes out of the label printer. Now print the delivery note.",
     "notOpened": "{number} is packed. Its papers did not open.",
     "print": "Print",
     "printFailed": "The papers can not be printed now. Try again in a minute: the row's menu, “Paper and label again (PDF)”.",

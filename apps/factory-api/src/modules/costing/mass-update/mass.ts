@@ -1,5 +1,5 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
@@ -7,6 +7,7 @@ import type { MassApplyBody, MassApplyView, MassPreviewBody, MassPreviewView } f
 import { SERIES_WORDS, type MassChange } from '@nexus/factory-domain/costing/mass-update/rules'
 import { componentsOf, numbered } from '@nexus/factory-domain/costing/sheet-components/components'
 import { keptTypedLine } from '@nexus/factory-domain/costing/other-costs/rules' // owb-pd-lm7s
+import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { COSTING_SHEETS_MANAGE } from '@nexus/factory-domain/costing/sheet-components/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCT_MATERIALS_COST } from '@nexus/factory-domain/product/materials/permissions'
@@ -15,6 +16,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { contextOf, findRevision } from '../../product/bom/store'
+import { reachesWholeWarehouse } from '../../inventory/ledger/access'
 import { mayWrite } from '../../product/materials/store'
 import { versionRefusalOf } from '../sheet-versions/refusals'
 import { linesOf, textOrNull, type StoredLine } from '../sheet-versions/store'
@@ -43,10 +45,16 @@ import { massRefused, previewOf } from './preview'
 /** The changes as sent (a price left out is refused in words by the rules: the money mark makes it optional in the shape). */
 const changesOf = (changes: MassPreviewBody['changes']): MassChange[] => changes.map((change) => ({ itemId: change.itemId, newPrice: change.newPrice ?? '' }))
 
+/** A new price of a material moves the cost of every customer's products that take it: asked and applied by who reaches every one of them. */
+function assertMayMass(actor: Actor): void {
+  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A mass cost update is about costs: it needs the cost grain.')
+  if (!reachesWholeWarehouse(actor, COSTING_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+}
+
 /** POST /costing/mass-updates/preview */
 export async function previewMassUpdate(caller: CommandCaller, body: MassPreviewBody): Promise<MassPreviewView> {
   const actor = actorOf(contextOf(caller))
-  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A mass cost update is about costs: it needs the cost grain.')
+  assertMayMass(actor)
   const now = serverClock.now()
   return caller.withClient(async (db) => (await previewOf(db, actor, changesOf(body.changes), now)).view)
 }
@@ -54,7 +62,7 @@ export async function previewMassUpdate(caller: CommandCaller, body: MassPreview
 /** costing.applyMassUpdate — POST /costing/mass-updates/apply */
 export async function applyMassUpdate(caller: CommandCaller, body: MassApplyBody, idempotencyKey?: string): Promise<MassApplyView> {
   const actor = actorOf(contextOf(caller))
-  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A mass cost update is about costs: it needs the cost grain.')
+  assertMayMass(actor)
   const changes = changesOf(body.changes)
   const { result } = await command(caller, { name: 'costing.applyMassUpdate', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools

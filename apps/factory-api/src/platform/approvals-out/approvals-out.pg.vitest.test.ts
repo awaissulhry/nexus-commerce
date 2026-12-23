@@ -418,6 +418,41 @@ describe('withdrawn and expired requests open nothing', () => {
     expect(done.request.files.map((file: Json) => file.id)).toEqual([sent])
   })
 
+  it('an answered question: its files are taken back by one press, or by themselves when a design’s next one is asked after a no; the answer stays, and the customer opens nothing of it', async () => {
+    const orderId = pricing.money.sales.orderId
+    const asks = async (name: string, kind = 'COLOUR') => (await as(owner, 'POST', '/approvals-out', { kind, recordType: 'SalesOrder', recordId: orderId, question: `Made-up: ${name}?`, fileIds: [await photoOf('SalesOrder', orderId, `Made-up ${name}.png`)], send: false }, 201)).request as Json
+    const says = (ask: Json, decision: string) => as(quality, 'POST', `/portal/approvals/${ask.id}/answer`, { decision, typedName: 'Made-up Person', version: ask.version, ...(decision === 'REFUSED' ? { answer: 'Made-up: this is not ours.' } : {}) })
+    const opens = async (ask: Json) => (await quality.send('GET', `/files/${ask.files[0].id}`)).status
+    const now = async (ask: Json) => (await as(owner, 'GET', `/approvals-out/${ask.id}`)).request as Json
+
+    const yes = await asks('orange')
+    expect(yes.may.takeFilesBack).toBe(false) // it waits: the whole question is taken back
+    await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: yes.version }, 409)
+    await says(yes, 'APPROVED')
+    expect(await opens(yes)).toBe(200)
+    const answered = await now(yes)
+    expect(answered.may.takeFilesBack).toBe(true)
+    await as(quality, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version }, 401) // a door of the office
+    const taken = (await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version })).request
+    expect(taken).toMatchObject({ status: 'APPROVED', answer: { typedName: 'Made-up Person' }, files: [{ id: yes.files[0].id }], may: { takeFilesBack: false } })
+    expect(await opens(yes)).toBe(404)
+    expect(await one(`SELECT "after" FROM "AuditLog" WHERE action = 'partners.approvals.takeFilesBack' AND "recordId" = $1`, [yes.id])).toEqual({ after: { filesTakenBack: 1 } })
+
+    // A second press (a colleague was first): said in words, nothing is written.
+    expect((await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version }, 409)).error).toMatchObject({ message: 'They are back already.', issues: [{ path: 'refusal/BACK_ALREADY' }] })
+
+    // A design's next one takes its place; a colour can be about something else of the same order, so its picture stays with their no.
+    for (const [kind, status] of [['ARTWORK', 404], ['COLOUR', 200]] as const) {
+      const no = await asks(`${kind} one`, kind)
+      await says(no, 'REFUSED')
+      expect(await opens(no)).toBe(200)
+      const anew = await asks(`${kind} two`, kind)
+      expect([await opens(no), await opens(anew)], kind).toEqual([status, 200])
+      expect(await now(no)).toMatchObject({ status: 'REFUSED', answer: { words: 'Made-up: this is not ours.' } })
+      await as(owner, 'POST', `/approvals-out/${anew.id}/withdraw`, { version: anew.version })
+    }
+  })
+
   it('a deleted file of a question changes no more: the question is taken back all the same, and the step for the questions taken back before goes over it', async () => {
     const photos = [await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up blue card.png'), await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up green card.png')]
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Made-up: blue or green?', fileIds: photos, send: false }, 201)

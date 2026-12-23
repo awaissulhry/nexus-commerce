@@ -1,5 +1,6 @@
 'use client'
 
+import { Children } from 'react'
 import type { ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { Card, DetailPopover } from '@nexus/ui/components'
@@ -48,7 +49,7 @@ export function Section({ id, title, icon, tone = 'slate', count, answer, button
             </h2>
             {count == null || count === 0 ? null : <span className="fw-pord-sec-n">{count}</span>}
             <span className="fw-pord-sec-acts">
-              {shown}
+              {Children.toArray(shown)}
               {info ? <InfoButton section={title}>{info}</InfoButton> : null}
             </span>
           </div>

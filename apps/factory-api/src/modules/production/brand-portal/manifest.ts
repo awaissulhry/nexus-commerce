@@ -11,7 +11,7 @@ import { defineManifest } from '../../../core/manifest'
  * on): mark one or many of its orders Urgent or Regular, order its Urgent list (the drag, "Move to top"), undo one of its own
  * batches — ./urgency.ts.
  *
- * B-PR-19: the quality of its own goods at the QUALITY level (released and reversed pieces per own cell; results, holds by reason
+ * B-PR-19: the quality of its own goods at the QUALITY level (released pieces per own cell; results, holds by reason
  * code, the photos shared on its order; results only of a work order that is its alone) and the inspection report PDF of such a
  * work order's decided inspection — ./quality.ts.
  * B-PR-45: "Report a problem" (portal.production.view + portal.comment over its party, never a preview): one message in each

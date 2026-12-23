@@ -5,7 +5,7 @@ import { press } from './_harness/ui'
 import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at each station, with the network off, then on',
+  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing, with the network off, then on; then the baskets wait for the final inspection',
   async run(flow) {
     const workOrder = flow.state.workOrder as { id: string; number: string }
 
@@ -24,7 +24,8 @@ export default defineStage({
       await context.setOffline(true)
       await press(make)
       await expect(page.getByText('3 tickets made here').first()).toBeVisible()
-      await expect(page.getByText(words('floor-bundles')('tickets.offline')).first()).toBeVisible()
+      // On a tablet the floor's "this device" reads "this tablet" (floor/frame/device-words): one name for the thing in the hand.
+      await expect(page.getByText(words('floor-bundles')('tickets.offline').replace('this device', 'this tablet')).first()).toBeVisible()
       expect(await waiting(page)).toBe(3)
       await flow.shot(page, 'bundles-offline')
       await context.setOffline(false)
@@ -40,8 +41,6 @@ export default defineStage({
     const stations: [keyof typeof TABLETS, keyof typeof WORKERS, string, boolean][] = [
       ['CUT', 'cutter', 'Op 10', false],
       ['SEW', 'sewer', 'Op 20', true],
-      ['QC', 'qc', 'Op 30', false],
-      ['PACK', 'packer', 'Op 40', false],
     ]
     for (const [key, who, op, offline] of stations) {
       await flow.step(`${op} at ${key}: every bundle reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
@@ -92,6 +91,7 @@ export default defineStage({
     await flow.settle()
     const planner = await flow.desk('planner')
     const wip = await flow.read(planner.page, `/production/scans/work-orders/${workOrder.id}/wip`)
-    expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
+    // Sewn, the baskets stand at quality. Nobody presses Done there: the final inspection sends them on (13b), and packing comes after it.
+    expect(wip).toMatchObject({ allFinished: false, readyToComplete: false })
   },
 })

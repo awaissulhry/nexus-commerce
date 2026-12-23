@@ -8,6 +8,7 @@ import { PLANNING_ITEMS_MANAGE, PLANNING_SETTINGS_MANAGE } from '@nexus/factory-
 import { efficiencyPctOf } from '@nexus/factory-domain/planning/settings/settings'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { officeContextOf, siteFor } from '../access'
 import type { BulkItemParametersBody, BulkLanesBody, LaneView } from './contract'
 import { emitChange, factProblems, ITEM_FIELDS, lockKey, patchOf, readItem } from './items'
@@ -69,7 +70,8 @@ export async function bulkItemParameters(caller: CommandCaller, body: BulkItemPa
       const patch = patchOf(change)
       if (change.itemPlanningId) {
         const row = await readItemPlanning(tx, change.itemPlanningId)
-        if (!row || row.siteId !== site.id) {
+        const item = row ? await readItem(tx, row.itemId, actorOf(context)) : null
+        if (!row || !item || row.siteId !== site.id) {
           problems.push({ path: `${prefix}/itemPlanningId`, message: 'No such item parameters at this site.' })
           continue
         }
@@ -77,18 +79,17 @@ export async function bulkItemParameters(caller: CommandCaller, body: BulkItemPa
         const from = itemPlanningValuesOf(row)
         const next = mergeItemPlanning(from, patch)
         const valueProblems = itemPlanningProblems(next.values)
-        const item = await readItem(tx, row.itemId)
-        const facts = valueProblems.length === 0 && item ? await factProblems(tx, site, item, row.itemColourId, next.values, from) : []
+        const facts = valueProblems.length === 0 ? await factProblems(tx, site, item, row.itemColourId, next.values, from) : []
         // B-W2b-GB29 (G220): the rules named with it, checked as a single change checks them (a plan level asks planning.strategy.manage too).
         const fromRules = itemRulesOf(row)
         const ruled = mergeItemRules(fromRules, rulePatchOf(change))
         assertMayPlanLevel(context, site, fromRules, ruled.values)
-        problems.push(...at(prefix, [...valueProblems, ...facts, ...itemRuleProblems(ruled.values, item?.kind ?? '')]))
+        problems.push(...at(prefix, [...valueProblems, ...facts, ...itemRuleProblems(ruled.values, item.kind)]))
         plans.push({ kind: 'EDIT', index, id: row.id, version: row.version, from, values: next.values, fromRules, rules: ruled.values, cleared: [...next.cleared, ...ruled.cleared] as string[] })
         continue
       }
       const itemColourId = change.itemColourId ?? null
-      const item = await readItem(tx, change.itemId!)
+      const item = await readItem(tx, change.itemId!, actorOf(context))
       if (!item || (item.companyId !== null && item.companyId !== site.companyId)) {
         problems.push({ path: `${prefix}/itemId`, message: 'No such item for this site: choose an item of the site’s company.' })
         continue
@@ -116,7 +117,7 @@ export async function bulkItemParameters(caller: CommandCaller, body: BulkItemPa
     const removing: { id: string; version: number; index: number }[] = []
     for (const [index, removal] of removals.entries()) {
       const row = await readItemPlanning(tx, removal.itemPlanningId)
-      if (!row || row.siteId !== site.id) {
+      if (!row || row.siteId !== site.id || !(await readItem(tx, row.itemId, actorOf(context)))) {
         problems.push({ path: `body/remove/${index}/itemPlanningId`, message: 'No such item parameters at this site.' })
         continue
       }

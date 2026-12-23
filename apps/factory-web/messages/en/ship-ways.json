@@ -105,6 +105,10 @@
       "ANSWER_FIRST": {
         "title": "The customer asks for pieces of it in a package",
         "body": "Answer that package first: it stands on Shipping, under To send."
+      },
+      "NOTE_ELSEWHERE": {
+        "title": "The delivery note says another address",
+        "body": "The address changed after the note was made. Annul the note, then send it on: the new one is made in the same press."
       }
     },
     "newLabel": {
