@@ -13,7 +13,7 @@ import { seed as seedShipping } from '../../../../../../packages/factory-db/seed
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
-import { actorOf, testAuthenticator, type SessionContext } from '../../../core/context'
+import { actorOf, completeContext, testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
@@ -537,7 +537,7 @@ describe('who hears what the customer says', () => {
   const heard = async (payload: Json) =>
     callerFor(database, systemContext(A.tenant, `one-first-${newId()}`)).withClient((client) =>
       client.$transaction(async (tx) => {
-        const context = { ...ruleContext(tx, A.tenant, new Date()), people: async () => WHO.map(idOfSession), reader: async (userId: string) => ({ actor: actorOf(SESSIONS[WHO.find((name) => idOfSession(name) === userId)!]!) }) as never }
+        const context = { ...ruleContext(tx, A.tenant, new Date()), people: async () => WHO.map(idOfSession), reader: async (userId: string) => ({ actor: actorOf(completeContext(SESSIONS[WHO.find((name) => idOfSession(name) === userId)!]!, newId())) }) as never }
         return { drafts: await rule!.drafts(context, payload), settles: await rule!.settles!(context, payload) }
       }),
     )
