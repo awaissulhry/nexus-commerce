@@ -221,10 +221,10 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'DELIVERY_ADDRESS.blocks': 'No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.',
   // B-W2b-307: change orders, SMV changes, inspection plan versions and the approval engine's requests.
   // B-SA-044: a work-order change waiting for who may apply it ({cells}: "M 40 → 36, L 20 → 24"; {extra}: "2 M").
-  'WORK_ORDER_CHANGE.LOWER': 'Work order {number}: lower it to order {order} ({cells}).',
-  'WORK_ORDER_CHANGE.LOWER_EXTRA': 'Work order {number}: lower it to order {order} ({cells}); already cut beyond it: {extra}.',
-  'WORK_ORDER_CHANGE.MAKE_MORE': 'Work order {number}: make more for order {order} ({cells}).',
-  'WORK_ORDER_CHANGE.MAKE_MORE_NEW': 'Order {order}: make a new work order ({cells}).',
+  'WORK_ORDER_CHANGE.LOWER': 'Order {order} has fewer pieces now ({cells}). Make work order {number} smaller too?',
+  'WORK_ORDER_CHANGE.LOWER_EXTRA': 'Order {order} has fewer pieces now ({cells}). Make work order {number} smaller too? Already cut beyond it: {extra}.',
+  'WORK_ORDER_CHANGE.MAKE_MORE': 'Order {order} has more pieces now ({cells}). Make more in work order {number}?',
+  'WORK_ORDER_CHANGE.MAKE_MORE_NEW': 'Order {order} has more pieces now ({cells}). Make a work order for them?',
   'WORK_ORDER_CHANGE.blocks': 'The order was changed: its work order keeps the old figures until you apply the change or leave it as is.',
   // The designer's wall: what waits for the office's press.
   'DESIGNER_WAITS.MESSAGE': '{name} wrote something for {customer} ({number}): look and send it.',
@@ -291,6 +291,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PLAN_VERSION.SUBMITTED': 'Inspection plan {code} version {number} waits for your approval.',
   'PLAN_VERSION.blocks': 'Inspections keep using the approved version until a second person approves this one.',
   'APPROVAL_TASK.PENDING': 'Say yes or no to a {taskKind}: {summary}.',
+  'APPROVAL_TASK.CHANGED': '{summary}: it changed after the yes was asked. {asker} must ask again.',
+  'YES_AGAIN.CHANGED': 'You asked for a yes, and it changed since: {summary}. Ask again.',
+  'YES_AGAIN.blocks': 'Nobody can say yes to it as it was asked.',
   'APPROVAL_TASK.blocks': 'Nothing of it is carried out until someone who did not ask for it approves it.',
   // B-W2b-385 (NT1:02)
   'INQUIRY_WAITING.ASSIGNED': 'Inquiry {number} from {from} has waited more than a working day for your answer.',
@@ -349,6 +352,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
+  'why.YES_AGAIN.approvals_request': 'You asked for it.',
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
@@ -713,6 +717,12 @@ export function planVersionWords(facts: { readonly code: string; readonly number
 /** B-W2b-307: a request of the approval engine waiting for the viewer's yes (`summary`: the request's line, no money). */
 export function approvalTaskWords(facts: { readonly kind: string; readonly summary: string }): RowWords {
   return { sentence: phrase('APPROVAL_TASK.PENDING', { taskKind: [facts.kind], summary: facts.summary.replace(/[.\s]+$/, '') }), blocks: phrase('APPROVAL_TASK.blocks') }
+}
+
+/** Its record changed since it was asked: for who may decide it, who must ask again; for who asked (`asker` null), the same to do. */
+export function yesChangedWords(facts: { readonly summary: string; readonly asker: string | null }): RowWords {
+  const summary = facts.summary.replace(/[.\s]+$/, '')
+  return facts.asker === null ? { sentence: phrase('YES_AGAIN.CHANGED', { summary }), blocks: phrase('YES_AGAIN.blocks') } : { sentence: phrase('APPROVAL_TASK.CHANGED', { summary, asker: facts.asker }), blocks: phrase('YES_AGAIN.blocks') }
 }
 
 /** B-W2b-385 (NT1:02): an inquiry waiting for us over a working day, the assignee's or nobody's yet. */

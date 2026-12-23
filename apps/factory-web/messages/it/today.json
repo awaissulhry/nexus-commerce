@@ -21,6 +21,10 @@
     "mailSilentDo": "Guarda",
     "needsNone": "Nulla attende.",
     "need": {
+      "askYes": "Chiedi un sì",
+      "waitsYesOf": "Aspetta {who}",
+      "waitsMeasures": "Aspetta le misure",
+      "waitsYes": "Aspetta il sì di qualcun altro",
       "confirm": "Conferma l’ordine",
       "print": "Stampa e avvia il lavoro",
       "designChange": "Il cliente vuole un altro disegno",
@@ -128,6 +132,8 @@
     "moreOnOrder_other": "+ {count} altre cose su questo ordine",
     "moreUrgent_one": "{count} urgente",
     "moreUrgent_other": "{count} urgenti",
+    "waitsOthers_one": "+ {count} aspetta qualcun altro",
+    "waitsOthers_other": "+ {count} aspettano qualcun altro",
     "whenYouCan_one": "+ {count} quando puoi",
     "whenYouCan_other": "+ {count} quando puoi",
     "press": {
@@ -147,6 +153,7 @@
       "SIGN_IN": "Chiudi il suo accesso…",
       "PAPER": "Aggiungi il documento…",
       "INSPECT": "Fai il controllo…",
+      "ASK_AGAIN": "Chiedi di nuovo…",
       "TASK": "Apri l’attività…",
       "OPEN": "Apri…"
     },

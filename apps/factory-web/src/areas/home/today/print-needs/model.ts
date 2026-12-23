@@ -21,13 +21,16 @@ export const ordersOf = (row: Pick<PrintNeedRow, 'orders' | 'count'>): { readonl
 export const plainAmount = (amount: { readonly quantity: string; readonly uom: string }, locale: Locale, t: Translate): string =>
   t(`orders.lacks.unit.${amount.uom}`, { count: Number(amount.quantity), amount: new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(Number(amount.quantity)) })
 
+/** A role by its name in the reader's language; a role of their own keeps the name they gave it. */
+export function roleNameOf(role: { readonly key: string; readonly name: string }, t: Translate): string {
+  const key = `orders.lacks.role.${role.key}`
+  const word = t(key)
+  return word === key ? role.name : word
+}
+
 /** Who solves it, by the role's name in the reader's language (a role of their own keeps its name); null: nobody can yet. */
 export function solverOf(row: Pick<PrintNeedRow, 'solvedBy'>, t: Translate): string | null {
-  const names = row.solvedBy.map((role) => {
-    const key = `orders.lacks.role.${role.key}`
-    const word = t(key)
-    return word === key ? role.name : word
-  })
+  const names = row.solvedBy.map((role) => roleNameOf(role, t))
   return names.length === 0 ? null : names.slice(0, SOLVERS).join(` ${t('orders.lacks.or')} `)
 }
 const SOLVERS = 2

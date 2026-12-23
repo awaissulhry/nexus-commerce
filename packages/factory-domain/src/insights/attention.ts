@@ -2,7 +2,7 @@ import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
-import { APPROVALS_DECIDE, APPROVALS_VIEW } from '../approvals/permissions'
+import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '../approvals/permissions'
 import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_VIEW } from '../product/changes/permissions'
 import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
@@ -144,6 +144,8 @@ export const ATTENTION_KINDS = [
   // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
   // the Quality check page.
   'FINAL_INSPECTION',
+  // A yes the person asked for, and the thing changed since: nobody can say yes to it any more, so it is asked again.
+  'YES_AGAIN',
   // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
@@ -532,6 +534,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [QUALITY_INSPECTIONS_RECORD],
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
+  }),
+  // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again.
+  YES_AGAIN: rule({
+    kind: 'YES_AGAIN',
+    category: 'ALERT',
+    label: 'Your requests that must be asked again',
+    view: APPROVALS_VIEW,
+    act: [APPROVALS_REQUEST],
+    decide: 'OPEN',
+    live: ['approval.requested', 'approval.decided', 'approval.withdrawn', 'approval.stale'],
   }),
   // Calls for a hurt person without a report (modules/insights/sources/hurt-reports.ts), answered on Machines & safety › Incidents.
   HURT_REPORT: rule({

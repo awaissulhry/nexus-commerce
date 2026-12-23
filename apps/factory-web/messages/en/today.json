@@ -21,6 +21,10 @@
     "mailSilentDo": "Look at it",
     "needsNone": "Nothing waits.",
     "need": {
+      "askYes": "Ask for a yes",
+      "waitsYesOf": "Waits for {who}",
+      "waitsMeasures": "Waits for the measures",
+      "waitsYes": "Waits for the yes of somebody else",
       "confirm": "Confirm the order",
       "print": "Print and start the work",
       "designChange": "The customer wants another design",
@@ -128,6 +132,8 @@
     "moreOnOrder_other": "+ {count} more on this order",
     "moreUrgent_one": "{count} urgent",
     "moreUrgent_other": "{count} urgent",
+    "waitsOthers_one": "+ {count} waits for somebody else",
+    "waitsOthers_other": "+ {count} wait for somebody else",
     "whenYouCan_one": "+ {count} when you can",
     "whenYouCan_other": "+ {count} when you can",
     "press": {
@@ -147,6 +153,7 @@
       "SIGN_IN": "Close their sign-in…",
       "PAPER": "Add the paper…",
       "INSPECT": "Do the inspection…",
+      "ASK_AGAIN": "Ask again…",
       "TASK": "Open the task…",
       "OPEN": "Open it…"
     },

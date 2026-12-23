@@ -1317,6 +1317,15 @@ describe('the order read carries its open requests for a yes, decided in place (
     expect(JSON.stringify(other.body)).not.toContain(askedId)
   })
 
+  it('the list of orders says whose yes it waits for, the credit first, only to who confirms orders', async () => {
+    SESSIONS['f.sales'] = person(newId, ['orders.view', 'orders.manage'])
+    const waits = async (session: string) => ((await ok(session, 'GET', '/sales/orders/sheet?limit=100')).rows as Json[]).find((row) => row.id === depth.waitingOrderId)!
+    const row = await waits('f.sales')
+    expect(row.may.confirm).toBe(false)
+    expect(row.waitsFor).toMatchObject({ what: 'CREDIT', asked: true, role: { key: 'finance' } })
+    expect((await waits('f.noApprovals')).waitsFor).toBeNull()
+  })
+
   it('the yes in place: the approver decides at the version read; the order still waits for its credit hold, the request leaves the list', async () => {
     const before = await read('f.owner', depth.waitingOrderId)
     const row = before.openApprovals.find((entry: Json) => entry.taskId === askedId)

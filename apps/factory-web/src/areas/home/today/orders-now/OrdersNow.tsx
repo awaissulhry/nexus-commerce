@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronUp, Factory, Hand, History, Kanban } from 'lucide-react'
+import { Factory, Hand, History, Kanban } from 'lucide-react'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -23,17 +23,18 @@ import { TODAY_INCLUDE } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
-import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
+import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need, whoseYesText } from './model'
 import { ToInvoiceCard, useToInvoice } from '../to-invoice/use-to-invoice'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
 import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
-import { NAMED } from '../print-needs/model'
+import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
 import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
+import { Behind } from './Behind'
 import { OneOrder } from './OneOrder'
 import { pressOf } from './press'
 import './orders-now.css'
@@ -174,9 +175,7 @@ function Now() {
   // Goods that left and have no invoice, for who may make it; the queue's own words for the same goods then stay away.
   const toInvoice = useToInvoice()
   const orderRows = onePerOrder(pointsOf({ invoices: toInvoice.rows, prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
-  const { now: rowsNow, later } = inReadingOrder(orderRows, asked?.first)
-  const [laterOpen, setLaterOpen] = useState(false)
-  const laterId = useId()
+  const { now: rowsNow, later, others } = inReadingOrder(orderRows, asked?.first)
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
@@ -201,6 +200,10 @@ function Now() {
   const needPicture = (need: Need) => (need.basket ? basketPicture(need.basket.bundleId, 'phone') : need.row ? picture(need.row, 'phone') : undefined)
   // "Problem on B-0405: Material missing" (the prototype's words); a code Today does not word: "Problem on B-0405".
   const needTitle = (need: Need): string => {
+    if (need.kind === 'waitsYes') {
+      const who = need.row ? whoseYesText(need.row, (role) => roleNameOf(role, t)) : null
+      return who ? t('orders.need.waitsYesOf', { who }) : t(need.row?.waitsFor?.what === 'MEASUREMENTS' ? 'orders.need.waitsMeasures' : 'orders.need.waitsYes')
+    }
     if (need.kind !== 'problem') return t(`orders.need.${need.kind}`)
     if (!need.basket) return t('orders.need.problem', { count: need.problems ?? 1 })
     const kind = problemKindOf(need.basket.typeCode)
@@ -346,16 +349,8 @@ function Now() {
               {rowsNow.map(rowOf)}
             </RowCards>
           )}
-          {ready && later.length > 0 ? (
-            <div className="fw-onow-later">
-              <Button size="sm" variant="quiet" aria-expanded={laterOpen} aria-controls={laterId} onClick={() => setLaterOpen((now) => !now)}>
-                {t('orders.whenYouCan', { count: later.length })} {laterOpen ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
-              </Button>
-              <div id={laterId} role="group" aria-label={t('orders.whenYouCan', { count: later.length })} hidden={!laterOpen}>
-                {laterOpen ? <RowCards>{later.map(rowOf)}</RowCards> : null}
-              </div>
-            </div>
-          ) : null}
+          {ready ? <Behind words={t('orders.waitsOthers', { count: others.length })} rows={others.map(rowOf)} /> : null}
+          {ready ? <Behind words={t('orders.whenYouCan', { count: later.length })} rows={later.map(rowOf)} /> : null}
           {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
             <p className="fw-onow-quiet">
               {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}

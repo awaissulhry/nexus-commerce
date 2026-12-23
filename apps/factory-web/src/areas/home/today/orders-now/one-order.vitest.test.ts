@@ -247,6 +247,21 @@ describe('the order in which Today is read', () => {
     expect(inReadingOrder([both, hides, point(thing('red', 'HIGH'))]).now.map((row) => row.key)).toEqual(['red', 'hides', 'ORDER:o'])
   })
 
+  it('what only somebody else can do stands apart, also when it is red; an order with one thing for the reader stands with that thing first', () => {
+    const told = (id: string, ...orders: string[]): PrintNeedRow => ({ ...lack(id, ...orders), maySolve: false })
+    const rows = show({ rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED'), row('O6', 'SENT', { kind: 'ORDER', may: { confirm: false } })], lacks: [told('s1', 'O4'), told('s2', 'O5'), lack('s3', 'O5')] })
+    const { now, others, later } = inReadingOrder(rows)
+    expect(now.map((entry) => [entry.first.key, entry.more.map((entry) => entry.key), entry.urgent])).toEqual([['lack:CERTIFICATE:s3', ['lack:CERTIFICATE:s2:told'], 1]])
+    expect(others.map((entry) => said(entry.first))).toEqual(['lack', 'waitsYes'])
+    expect(later).toEqual([])
+    // A yes that cannot be given any more is for who asked for it.
+    const changed = thing('changed', 'LOW')
+    const asked = point({ ...changed, words: { ...changed.words, sentence: { key: 'APPROVAL_TASK.CHANGED', params: {} } } } as TodayItem)
+    expect(inReadingOrder([asked]).others).toEqual([asked])
+    // Where a person was hurt is never put apart.
+    expect(inReadingOrder([asked], new Set(['changed'])).now).toEqual([asked])
+  })
+
   it('every kind of row has its button, with the act in both languages', () => {
     const says = (kind: string, key = `${kind}.X`) => pressOf({ kind, words: { sentence: { key, params: {} } } } as unknown as TodayItem)
     expect(says('INAIL_DEADLINE')).toBe('REPORT')

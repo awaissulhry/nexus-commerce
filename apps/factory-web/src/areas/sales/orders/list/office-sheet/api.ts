@@ -111,6 +111,8 @@ export const sheetRowSchema = z.object({
   restricted: z.boolean(),
   customerOnHold: z.boolean(),
   pieces: z.number(),
+  // Whose yes a waiting order waits for, by role and name; `asked` false: nobody asked for it yet. Absent: an older answer.
+  waitsFor: z.object({ what: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']), asked: z.boolean(), role: z.object({ key: z.string(), name: z.string() }).nullable(), people: z.array(z.string()) }).nullable().optional().catch(undefined),
   may: z.object({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLineSchema),
   /** owb-of-wf2 (W5): an ORDER row's departments (numbers and states only); null: none to show (a request, no route, or walled). */

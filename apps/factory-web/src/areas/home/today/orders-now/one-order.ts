@@ -2,7 +2,7 @@ import type { PriceWaiting } from '../../../sales/orders/price/api'
 import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
 import type { ToInvoiceRow } from '../to-invoice/api'
-import { NEED_TONE, type Need } from './model'
+import { NEED_TONE, WAITS_FOR_OTHERS, type Need } from './model'
 
 /**
  * "Needs you": ONE row for one order. Several lists tell what waits on the same order (its next act, its price, what it lacks before the print,
@@ -101,18 +101,34 @@ export function isUrgent(point: Point): boolean {
   return point.urgent === true || NEED_TONE[point.need.kind] === 'red'
 }
 
+/** The reader can do something about it: a missing thing their role adds, not a yes, an answer or a paper that somebody else gives. */
+export function isMine(point: Point): boolean {
+  if (point.of === 'lack') return point.lack.maySolve
+  if (point.of === 'need') return !WAITS_FOR_OTHERS.has(point.need.kind)
+  return point.of !== 'item' || point.item.words.sentence.key !== CHANGED_SINCE
+}
+/** It changed after the yes was asked: only who asked can ask again. */
+const CHANGED_SINCE = 'APPROVAL_TASK.CHANGED'
+
+/** A row with nothing in it that the reader can do. */
+export const isForOthers = (row: Pick<OrderRow, 'first' | 'more' | 'price'>): boolean => row.price === null && ![row.first, ...row.more].some(isMine)
+
 /** A row that only holds what can wait ("When you can"): it stands behind its own line, counted. */
 export const canWait = (row: Pick<OrderRow, 'first' | 'more' | 'price' | 'then'>): boolean => row.price === null && row.then.length === 0 && [row.first, ...row.more].every((point) => point.of === 'item' && point.item.severity === 'LOW')
 
 /**
  * The rows as they are read: where a person was hurt, then the red ones whatever order they belong to, then those that hide something red, then
- * the rest, each as the lists stand; what can wait is apart.
+ * the rest, each as the lists stand; what can wait is apart, and so is what only somebody else can do: it is true, but it is not theirs to solve.
  * `first`: the keys of the rows about a hurt person.
  */
-export function inReadingOrder(rows: readonly OrderRow[], first: ReadonlySet<string> = new Set()): { readonly now: readonly OrderRow[]; readonly later: readonly OrderRow[] } {
+export function inReadingOrder(rows: readonly OrderRow[], first: ReadonlySet<string> = new Set()): { readonly now: readonly OrderRow[]; readonly later: readonly OrderRow[]; readonly others: readonly OrderRow[] } {
   const place = (row: OrderRow): number => (first.has(row.first.key) ? 0 : isUrgent(row.first) ? 1 : row.urgent > 0 ? 2 : 3)
-  const now = rows.filter((row) => !canWait(row))
-  return { now: [0, 1, 2, 3].flatMap((at) => now.filter((row) => place(row) === at)), later: rows.filter(canWait) }
+  // Where a person was hurt is never put apart.
+  const apart = rows.filter((row) => !first.has(row.first.key))
+  const others = apart.filter(isForOthers)
+  const later = apart.filter((row) => !isForOthers(row) && canWait(row))
+  const now = rows.filter((row) => !others.includes(row) && !later.includes(row))
+  return { now: [0, 1, 2, 3].flatMap((at) => now.filter((row) => place(row) === at)), later, others }
 }
 
 /** What is done before anything else of an order: the customer's answer, then what stops its print, then what is red, then its next act. */
@@ -145,7 +161,9 @@ export function onePerOrder(points: readonly Point[]): OrderRow[] {
   const last = new Map(held.map((print) => [print, stops.filter((stop) => holds(stop, print.order)).reduce((best, stop) => (rankOf(stop) >= rankOf(best) ? stop : best))] as const))
   const after = (stop: Point): Need[] => held.flatMap((print) => (last.get(print) === stop && print.of === 'need' ? [print.need] : []))
   return [...rows].map(([key, own]) => {
-    const first = own.reduce((best, point) => (rankOf(point) < rankOf(best) ? point : best))
+    // What the reader can do stands first; what only somebody else can do is said behind it.
+    const mine = own.filter(isMine)
+    const first = (mine.length > 0 ? mine : own).reduce((best, point) => (rankOf(point) < rankOf(best) ? point : best))
     const price = first.of === 'price' ? undefined : own.find((point) => point.of === 'price' && !isUrgent(point))
     const more = own.filter((point) => point !== first && point !== price).sort((a, b) => rankOf(a) - rankOf(b))
     return {
