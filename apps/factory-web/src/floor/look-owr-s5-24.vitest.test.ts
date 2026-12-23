@@ -309,13 +309,16 @@ describe('step 9 (a) — no dead Start after "Moved by mistake": the dock follow
     return dockOf({ view, scanned: false, leader: false, designPending: false, stepsReady: STEPS_READY, quality: qualityOf(view.quality, view.quality?.steps ?? []) })
   }
 
-  it('a waiting basket the server will not start (moved back by mistake to a reported step): no Start — no dock at all', () => {
+  it('a waiting basket the server will not start (moved back by mistake to a reported step): no Start; its Done sends it on, as the server takes it', () => {
     const dock = dockFor(false)
-    expect(dock).toEqual({ kind: 'none' })
-    expect(dockDraws({ dock, canAsk: true, problem: null })).toBe(false)
+    expect(dock).toMatchObject({ kind: 'working', main: 'done', pause: false, again: true })
+    expect(dockDraws({ dock, canAsk: true, problem: null })).toBe(true)
     // a team leader on it: the same (the server refuses the START to everyone; the Steps window stays the way on)
     const view = viewOf({ ...basketRead({ place: { operationId: 'op-2', how: 'MOVE', waitingFirst: false } }), can: { ...basketRead().can!, start: false } })!
-    expect(dockOf({ view, scanned: true, leader: true, designPending: false, stepsReady: STEPS_READY, quality: null })).toEqual({ kind: 'none' })
+    expect(dockOf({ view, scanned: true, leader: true, designPending: false, stepsReady: STEPS_READY, quality: null })).toEqual(dock)
+    // Neither right: nothing to press, as before.
+    const none = viewOf({ ...basketRead({ place: { operationId: 'op-2', how: 'MOVE', waitingFirst: false } }), can: { ...basketRead().can!, start: false, done: false } })!
+    expect(dockOf({ view: none, scanned: true, leader: true, designPending: false, stepsReady: STEPS_READY, quality: null })).toEqual({ kind: 'none' })
   })
 
   it('"Work again" (the server says can.start true) and a fresh waiting step keep Start; a changed design still asks first', () => {
@@ -325,7 +328,7 @@ describe('step 9 (a) — no dead Start after "Moved by mistake": the dock follow
 
   it('the dock reads the server\'s word in its one place (model dockOf); the web makes no rule of its own', () => {
     const model = src('./basket/model.ts')
-    expect(model).toContain("return view.can.start ? { kind: 'start' } : { kind: 'none' }")
+    expect(model).toContain("return view.can.start ? { kind: 'start' } : doneBeforeDockOf(view)")
     const read = src('../../../factory-api/src/modules/production/baskets/read.ts')
     expect(read).toContain('const startStanding = facts.place.operationId !== null ? standingForStart(facts.operations, facts.flow.standing, bundleId, facts.moves) : null')
     expect(read).toContain('&& !reportedForStart,')
