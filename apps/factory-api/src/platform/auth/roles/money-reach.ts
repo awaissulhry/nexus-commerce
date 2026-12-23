@@ -1,0 +1,145 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { isGrain } from '@nexus/factory-domain/auth/grains/grains'
+import { MONEY_REACHES_FURTHER, moneyReachesFurther, moneyReachIssues, reachesOf, type MoneyReach, type NamedRole, type RoleInTime } from '@nexus/factory-domain/auth/roles/money-reach'
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import type { CommandTx } from '../../../core/command'
+
+/**
+ * Nobody is given two roles that together show more money than either was given for (factory-domain auth/roles/money-reach says why). Asked on
+ * every way a role comes to a person: given (assignments.ts giveRoles: a role on a person’s page, an invitation; a login opened again) and
+ * changed under the people who hold it (roles.ts editRole). Taking away is never refused (a role that ends, a right that goes): what stays is
+ * then named in All settings › Needs attention, as are the people who held two such roles before this was asked.
+ */
+interface HeldInTime extends RoleInTime {
+  readonly named: NamedRole
+}
+interface PersonsRoles {
+  readonly name: string
+  readonly held: HeldInTime[]
+}
+
+const SELECT = {
+  id: true,
+  userId: true,
+  allCompanies: true,
+  companyIds: true,
+  siteIds: true,
+  partyIds: true,
+  validFrom: true,
+  validTo: true,
+  user: { select: { displayName: true } },
+  role: { select: { key: true, name: true, requireMfa: true, permissions: true, grains: true } },
+} as const satisfies Prisma.RoleAssignmentSelect
+
+/** The office roles these people hold now and from a day already set. */
+async function rolesInTime(client: FactoryClient | CommandTx, where: Prisma.RoleAssignmentWhereInput, now: Date): Promise<Map<string, PersonsRoles>> {
+  const rows = await client.roleAssignment.findMany({
+    where: { AND: [where, { endedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }], role: { audience: 'OFFICE' }, user: { audience: 'OFFICE' } }] },
+    orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
+    select: SELECT,
+  })
+  const people = new Map<string, PersonsRoles>()
+  for (const row of rows) {
+    const person = people.get(row.userId) ?? { name: row.user.displayName, held: [] }
+    person.held.push({
+      id: row.id,
+      named: { key: row.role.key, name: row.role.name },
+      role: { requireMfa: row.role.requireMfa, permissions: row.role.permissions as Permission[], grains: row.role.grains.filter(isGrain) },
+      scope: { allCompanies: row.allCompanies, companyIds: row.companyIds, siteIds: row.siteIds, partyIds: row.partyIds },
+      validFrom: row.validFrom,
+      validTo: row.validTo,
+    })
+    people.set(row.userId, person)
+  }
+  return people
+}
+
+async function companiesOfSites(client: FactoryClient | CommandTx, held: readonly RoleInTime[]): Promise<Map<string, string>> {
+  const ids = [...new Set(held.flatMap((one) => one.scope.siteIds))]
+  if (ids.length === 0) return new Map()
+  return new Map((await client.site.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true } })).map((site) => [site.id, site.companyId]))
+}
+
+/** The roles of these people stand still until the command ends: two of them given by two people at the same moment are asked one after the other. */
+export async function lockPeople(tx: CommandTx, userIds: readonly string[]): Promise<void> {
+  if (userIds.length > 0) await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ANY(${[...userIds]}::uuid[]) ORDER BY "id" FOR UPDATE`
+}
+
+/**
+ * Refuses (409, `<path>/moneyReachesFurther`, with the two roles) when these assignments, just written, make one of the people see money further
+ * than it was given. `path`: of the assignment that is refused. `named`: the refusal says whose roles they are (a change under many people).
+ */
+export async function assertMoneyStaysWhereGiven(tx: CommandTx, userIds: readonly string[], changed: ReadonlySet<string>, now: Date, path: (assignmentId: string) => string, named = false): Promise<void> {
+  if (userIds.length === 0) return
+  const people = await rolesInTime(tx, { userId: { in: [...userIds] } }, now)
+  const siteCompanies = await companiesOfSites(tx, [...people.values()].flatMap((person) => person.held))
+  const refused: { readonly person: PersonsRoles; readonly reaches: MoneyReach[] }[] = []
+  for (const person of people.values()) {
+    const reaches = reachesOf(moneyReachesFurther(person.held, siteCompanies, now), changed)
+    if (reaches.length > 0) refused.push({ person, reaches })
+  }
+  const first = refused.sort((a, b) => a.person.name.localeCompare(b.person.name))[0]
+  if (!first) return
+  // One pair of roles is said, with every kind of money that goes from the one to the other.
+  const { wider, limited } = first.reaches[0]!
+  const showing = limited.find((id) => changed.has(id)) ?? limited[0]!
+  const nameOf = (id: string) => first.person.held.find((one) => one.id === id)!.named
+  const issues = moneyReachIssues(
+    path(changed.has(showing) ? showing : wider),
+    { grains: first.reaches.filter((reach) => reach.wider === wider && reach.limited.includes(showing)).map((reach) => reach.grain), limited: nameOf(showing), wider: nameOf(wider), ...(named ? { person: first.person.name } : {}) },
+    refused.length - 1,
+  )
+  throw new DomainError('conflict', MONEY_REACHES_FURTHER.message, issues)
+}
+
+interface OldRole {
+  readonly id: string
+  readonly allCompanies: boolean
+  readonly companyIds: readonly string[]
+  readonly siteIds: readonly string[]
+  readonly partyIds: readonly string[]
+  readonly validTo: Date | null
+  readonly role: { readonly requireMfa: boolean; readonly permissions: readonly string[]; readonly grains: readonly string[] }
+}
+
+/** Of roles that are given together from now on: the money roles that would show further than they were given beside the others. Without them none does. */
+export async function moneyRolesTooMany(client: FactoryClient, rows: readonly OldRole[], now: Date): Promise<ReadonlySet<string>> {
+  const held = rows.map((row): RoleInTime => ({
+    id: row.id,
+    role: { requireMfa: row.role.requireMfa, permissions: row.role.permissions as Permission[], grains: row.role.grains.filter(isGrain) },
+    scope: { allCompanies: row.allCompanies, companyIds: row.companyIds, siteIds: row.siteIds, partyIds: row.partyIds },
+    validFrom: now,
+    validTo: row.validTo,
+  }))
+  const siteCompanies = await companiesOfSites(client, held)
+  const left = new Set<string>()
+  for (;;) {
+    const [reach] = moneyReachesFurther(held.filter((one) => !left.has(one.id)), siteCompanies, now)
+    if (!reach) return left
+    for (const id of reach.limited) left.add(id)
+  }
+}
+
+/** The people who hold two such roles today or from a day already set, by name (All settings › Needs attention). */
+export async function peopleWithMoneyFurther(client: FactoryClient, now: Date): Promise<{ readonly userId: string; readonly name: string }[]> {
+  // Only who holds a money right that is limited, and something beside it.
+  const limited = await client.roleAssignment.findMany({
+    where: {
+      endedAt: null,
+      OR: [{ validTo: null }, { validTo: { gt: now } }],
+      role: { audience: 'OFFICE', NOT: { grains: { isEmpty: true } } },
+      AND: [{ OR: [{ allCompanies: false }, { NOT: { siteIds: { isEmpty: true } } }, { NOT: { partyIds: { isEmpty: true } } }] }],
+      user: { status: { not: 'DEACTIVATED' }, audience: 'OFFICE' },
+    },
+    distinct: ['userId'],
+    select: { userId: true },
+  })
+  if (limited.length === 0) return []
+  const people = await rolesInTime(client, { userId: { in: limited.map((row) => row.userId) } }, now)
+  const siteCompanies = await companiesOfSites(client, [...people.values()].flatMap((person) => person.held))
+  return [...people]
+    .filter(([, person]) => moneyReachesFurther(person.held, siteCompanies, now).length > 0)
+    .map(([userId, person]) => ({ userId, name: person.name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId))
+}

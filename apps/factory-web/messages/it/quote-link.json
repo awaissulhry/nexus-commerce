@@ -1,5 +1,5 @@
 {
-  "title": "Preventivo {number} · versione {revision}",
+  "title": "Offerta {number} · versione {revision}",
   "offer": {
     "title": "L'offerta",
     "total": "Totale",
@@ -10,7 +10,7 @@
     "yourRef": "Vostro riferimento",
     "version": "Versione",
     "versionValue": "Versione {revision} del {date}",
-    "validUntil": "Valido fino al",
+    "validUntil": "Valida fino al",
     "firm": "Offerta irrevocabile",
     "firmValue": "Non può essere revocata prima del {date} (c.c. art. 1329).",
     "delivery": "Data di consegna proposta",
@@ -39,7 +39,7 @@
     "vatLater": "L’IVA arriva con la fattura"
   },
   "pdf": {
-    "title": "Il documento del preventivo",
+    "title": "Il documento dell’offerta",
     "code": "Codice documento {code} — la vostra accettazione registra esattamente questo documento.",
     "none": "Il PDF non è disponibile qui; è allegato all'email.",
     "problem": "Non è stato possibile mostrare il PDF qui. È allegato all'email, e potete comunque rispondere.",
@@ -50,7 +50,7 @@
   },
   "state": {
     "OPEN": {
-      "title": "Aperto fino al {date}",
+      "title": "Aperta fino al {date}",
       "body": "{seller} attende la vostra risposta: accettate qui sotto scrivendo il vostro nome, oppure rifiutate.",
       "firm": "Un'offerta irrevocabile: {seller} non può revocarla prima della data. Accettate qui sotto scrivendo il vostro nome, oppure rifiutate."
     },
@@ -60,19 +60,19 @@
     },
     "REVISING": {
       "title": "È in preparazione una nuova versione",
-      "body": "{seller} sta modificando questo preventivo; riceverete un nuovo link quando sarà pronto."
+      "body": "{seller} sta modificando questa offerta; riceverete un nuovo link quando sarà pronta."
     },
     "SUPERSEDED": {
-      "title": "Questo preventivo è stato sostituito da una versione più nuova",
+      "title": "Questa offerta è stata sostituita da una versione più nuova",
       "body": "{seller} vi ha inviato una versione più nuova con un proprio link. Chiedetela di nuovo se non la trovate."
     },
     "DECLINED": {
-      "title": "Avete rifiutato questo preventivo",
+      "title": "Avete rifiutato questa offerta",
       "body": "{seller} ha la vostra risposta. Scrivete loro se cambiate idea."
     },
     "CANCELLED": {
-      "title": "Questo preventivo è stato ritirato",
-      "body": "{seller} l'ha ritirato. Scrivete loro se vi serve ancora un'offerta."
+      "title": "Questa offerta è stata ritirata",
+      "body": "{seller} l'ha ritirata. Scrivete loro se vi serve ancora un'offerta."
     }
   },
   "newLink": {
@@ -80,11 +80,11 @@
     "asked": "Abbiamo avvisato {seller}: vi invierà un nuovo link."
   },
   "sign": {
-    "title": "Accettate il preventivo {number} versione {revision}",
-    "summary": "Accettate il preventivo {number} versione {revision}: {total}.",
-    "summaryDeposit": "Accettate il preventivo {number} versione {revision}: {total}, con un acconto di {deposit}.",
+    "title": "Accettate l’offerta {number} versione {revision}",
+    "summary": "Accettate l’offerta {number} versione {revision}: {total}.",
+    "summaryDeposit": "Accettate l’offerta {number} versione {revision}: {total}, con un acconto di {deposit}.",
     "vatLater": "Questo totale è senza IVA: l’IVA arriva con la fattura.",
-    "legal": "Scrivendo il vostro nome accettate questo preventivo di {seller} e le sue condizioni (versione {version}).",
+    "legal": "Scrivendo il vostro nome accettate questa offerta di {seller} e le sue condizioni (versione {version}).",
     "retention": "Conserviamo il vostro nome, l'ora, il codice del documento e la versione delle condizioni come prova dell'accettazione.",
     "ackTerms": "Ho letto e accetto le condizioni di vendita (versione {version}).",
     "ackNoWithdrawal": "So che per i beni su misura non c'è diritto di recesso (Codice del Consumo art. 59(c)).",
@@ -96,12 +96,12 @@
     "emailHint": "L'indirizzo a cui è stato inviato questo link.",
     "emailEmpty": "Scrivete la vostra email",
     "emailInvalid": "Non sembra un indirizzo email",
-    "accept": "Accetta il preventivo",
+    "accept": "Accetta l’offerta",
     "decline": "Rifiuta",
     "busy": "Registrazione della risposta…"
   },
   "done": {
-    "title": "Accettato — grazie, {name}",
+    "title": "Accettata — grazie, {name}",
     "copy": "Vi inviamo una copia per email.",
     "name": "Nome",
     "at": "Ora",
@@ -127,7 +127,7 @@
     "noBank": "Le coordinate bancarie seguono per email."
   },
   "decline": {
-    "title": "Rifiutate questo preventivo",
+    "title": "Rifiutate questa offerta",
     "body": "Diteci perché, così possiamo migliorare; il venditore vede la vostra risposta.",
     "reason": "Motivo",
     "reasons": {
@@ -144,12 +144,12 @@
       "name": "Scrivete nome e cognome"
     },
     "back": "Indietro",
-    "go": "Rifiuta il preventivo"
+    "go": "Rifiuta l’offerta"
   },
   "problem": {
     "unavailable": "Questo link non si può più usare.",
     "wrongPerson": "Il nome o l'email non corrispondono alla persona a cui è stato inviato il link.",
-    "changed": "Il preventivo è cambiato nel frattempo: è stato riletto. Controllatelo e rispondete di nuovo.",
+    "changed": "L’offerta è cambiata nel frattempo: è stata riletta. Controllatela e rispondete di nuovo.",
     "invalid": "Manca qualche risposta: controllate le spunte, il nome e l'email.",
     "rateLimited": "Troppi tentativi. Attendete qualche minuto e riprovate.",
     "unavailableNow": "Il servizio non risponde. Riprovate tra poco.",

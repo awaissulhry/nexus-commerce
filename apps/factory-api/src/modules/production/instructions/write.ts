@@ -193,7 +193,7 @@ const activeTwin = (db: Db, place: { readonly companyId: string; readonly operat
 
 const twinRefusal = (number: string, forRevision: boolean) => ({
   code: 'ACTIVE_EXISTS',
-  message: `${number} is the instruction in force of this operation ${forRevision ? 'for this style revision' : 'for every style'}: write a new version of it, or archive it first.`,
+  message: `${number} is the instruction in force of this operation ${forRevision ? 'for this style version' : 'for every style'}: write a new version of it, or archive it first.`,
 })
 
 /** POST /production/instructions. */
@@ -211,7 +211,7 @@ export async function createInstruction(caller: CommandCaller, body: CreateBody,
     if (body.styleRevisionId) {
       const revision = await db.styleRevision.findUnique({ where: { id: body.styleRevisionId }, select: { id: true, styleId: true } })
       const style = revision ? await db.style.findUnique({ where: { id: revision.styleId }, select: { companyId: true } }) : null
-      if (!revision || !style || (style.companyId !== null && style.companyId !== body.companyId)) invalid([{ path: 'styleRevisionId', message: 'Not a revision of a style of this company.' }], 'Not a style revision of this company.')
+      if (!revision || !style || (style.companyId !== null && style.companyId !== body.companyId)) invalid([{ path: 'styleRevisionId', message: 'Not a version of a style of this company.' }], 'Not a style version of this company.')
       styleId = revision!.styleId
     }
     const twin = await activeTwin(db, { companyId: body.companyId, operationId: body.operationId, styleRevisionId: body.styleRevisionId ?? null })

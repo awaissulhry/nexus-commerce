@@ -21,6 +21,9 @@ import { ChatSearchView } from './view/ChatSearch'
 import { hitTitle } from './view/HitRow'
 import { MentionBadgeView } from './view/MentionBadge'
 import { MentionAtButton, MentionChips, MentionEmpty, MentionNote, MentionOption } from './view/MentionPicker'
+import { readsLists } from '../../i18n/program-lists'
+
+readsLists(CHAT_SEARCH_NS)
 
 /**
  * owr-s1-7 — the CONTAINERS of web A's search slots (cp/slots.ts → ./index.ts; props `ChatSlotProps = { door, chat?, api }`):

@@ -171,8 +171,8 @@ export function editProblems(next: PlanFields, changed: readonly ProtectableFiel
     }
   }
   if (changed.includes('styleRevisionId') && next.styleRevisionId !== null) {
-    if (!facts.revision || !facts.revision.ofStyle) issues.push({ field: 'styleRevisionId', message: 'That revision is not one of the style.' })
-    else if (!facts.revision.usable) issues.push({ field: 'styleRevisionId', message: 'That revision cannot be made: name a RELEASED one (or the one its order lines name).' })
+    if (!facts.revision || !facts.revision.ofStyle) issues.push({ field: 'styleRevisionId', message: 'That version is not one of the style.' })
+    else if (!facts.revision.usable) issues.push({ field: 'styleRevisionId', message: 'That version cannot be made: name a RELEASED one (or the one its order lines name).' })
   }
   return issues
 }

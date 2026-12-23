@@ -78,7 +78,7 @@ export const designScreen = defineDesignScreen<Case>({
   view: RemakeDesign,
   cases: [
     { id: 'drafted', label: 'Owner · Remake drafted on the unit: scrapped or quarantined; the order waits for the saved decision', model: caseOf('owner', RMA_RECEIVED, view(), { drafts: DRAFTED }), note: 'The outcome list offers Scrapped and Quarantine only (a unit made to a body never goes back into stock).' },
-    { id: 'decided', label: 'Owner · Decided Remake: Make the remake order (on the rider’s newest revision)', model: caseOf('owner', decidedRma, view({ disposition: 'REMAKE' })) },
+    { id: 'decided', label: 'Owner · Decided Remake: Make the remake order (on the rider’s newest version)', model: caseOf('owner', decidedRma, view({ disposition: 'REMAKE' })) },
     { id: 'made', label: 'Owner · The remake order made: it waits for the factory review (Open the order)', model: caseOf('owner', decidedRma, view({ disposition: 'REMAKE', order: 'PENDING_APPROVAL' })) },
     { id: 'no-right', label: 'Sales without the measurements right · Make the remake order held with why', model: caseOf('sales', decidedRma, view({ disposition: 'REMAKE' }), { permissions: ['sales.returns.view', 'sales.returns.decide', 'orders.manage'] }) },
     { id: 'off', label: 'Owner · Made-to-measure stopped for the template: held (the off state in words)', model: caseOf('owner', decidedRma, view({ disposition: 'REMAKE', started: false })) },

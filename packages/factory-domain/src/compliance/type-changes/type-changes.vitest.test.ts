@@ -101,7 +101,7 @@ describe('changes to an approved type (B-W2a-66; PRD-285, Annex V 7.2)', () => {
     expect(labelHoldWords([])).toBeNull()
     expect(labelHoldWords([{ id: 'v', status: 'APPROVED', revision: 2, certificateNumber: 'CERT-A', kinds: ['LINING'] }])).toBeNull()
     expect(labelHoldWords([{ id: 'v', status: 'OPEN', revision: 2, certificateNumber: 'CERT-A', kinds: ['LINING', 'THICKNESS'] }])).toBe(
-      'Revision 2 changes the type certificate CERT-A approved (lining, leather thickness): compliance has not decided whether the notified body must be told, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).',
+      'Version 2 changes the type certificate CERT-A approved (lining, leather thickness): compliance has not decided whether the notified body must be told, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).',
     )
     expect(labelHoldWords([{ id: 'v', status: 'REFUSED', revision: 3, certificateNumber: 'CERT-A', kinds: [] }])).toContain('a new type examination is needed')
   })

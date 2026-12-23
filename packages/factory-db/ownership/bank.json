@@ -25,6 +25,14 @@
         "factory_runtime": { "privileges": ["select", "insert"] }
       }
     },
+    "BankLineAside": {
+      "about": "Finance puts a bank line away that matches nothing of ours (a cost of the bank, or no invoice of ours); taken back once, never changed otherwise, never deleted. Office only.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    },
     "BankMatch": {
       "about": "The matcher (the office or the system) suggests what a bank line is for, with how sure and why (FIN-132); a person accepts one, or chooses another; a wrong acceptance is reversed; a suggestion is deleted when it no longer holds. Office only.",
       "kind": "tenant",

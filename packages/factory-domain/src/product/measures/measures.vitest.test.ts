@@ -119,7 +119,7 @@ describe('the measurement spec (PRD-063)', () => {
   })
 
   it('says why a spec does not change: the revision released, the spec approved or archived', () => {
-    expect(specEditRefusal({ revision: 2, status: 'RELEASED' }, null, 'ACTIVE')).toMatch(/Revision 2 is released and frozen/)
+    expect(specEditRefusal({ revision: 2, status: 'RELEASED' }, null, 'ACTIVE')).toMatch(/Version 2 is released and frozen/)
     expect(specEditRefusal({ revision: 2, status: 'DRAFT' }, { status: 'APPROVED' }, 'ACTIVE')).toMatch(/reopen it/)
     expect(specEditRefusal({ revision: 2, status: 'DRAFT' }, { status: 'DRAFT' }, 'ACTIVE')).toBeNull()
   })

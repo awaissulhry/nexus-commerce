@@ -131,7 +131,19 @@ describe('leather', () => {
   it('a line for each hide that was ordered; nothing is sent before one is measured', () => {
     expect(own.hides).toHaveLength(3)
     expect(leatherOpen(facts, draft)).toEqual(['Cowhide, White'])
-    expect(cameHeld(facts, draft)?.key).toBe('came.held.nothing')
+    expect(cameHeld(facts, draft)).toEqual({ key: 'came.held.did', params: { thing: 'Cowhide, White' } })
+  })
+
+  it('hides nobody wrote down are not missing: the supplier hears nothing before a person says that none of them came', () => {
+    const two = deliveryFacts({ lines: [dueLine(), leatherLine()] })
+    const start = draftOf(two, true)
+    expect(troubleOf(two, start).missing).toEqual([])
+    expect(supplierReads(two, start)).toBeNull()
+    expect(cameHeld(two, start)?.key).toBe('came.held.did')
+    const none = { ...start, lines: start.lines.map((line) => (line.id === 'pl-2' ? { ...line, way: 'NONE' as const } : line)) }
+    expect(cameHeld(two, none)).toBeNull()
+    expect(troubleOf(two, none).missing).toHaveLength(1)
+    expect(bodyOf(two, none, 0).lines[1]).toEqual({ purchaseOrderLineId: 'pl-2', hides: [] })
   })
 
   it('each hide with its number, area and quality; a bad one alone goes on hold; a little less is no difference', () => {

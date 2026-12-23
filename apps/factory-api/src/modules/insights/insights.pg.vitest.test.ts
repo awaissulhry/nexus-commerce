@@ -312,7 +312,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // (B-W2b-F13b: a delivery address a customer added, decided on the customer's record.)
     // (B-W2b-307: a change order, an SMV change and an inspection plan version, each decided on its own page.)
     // (B-SA-044: a work-order change waiting to be applied, decided on the work order.)
-    for (const item of answer.items as Json[]) expect(item.category, item.kind).toBe(item.decide === 'REVIEW' || ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', 'DESIGNER_WAITS', 'FLOOR_ASK'].includes(item.kind) ? 'APPROVAL' : 'ALERT')
+    for (const item of answer.items as Json[]) expect(item.category, item.kind).toBe(item.decide === 'REVIEW' || ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', 'DESIGNER_WAITS', 'FLOOR_ASK', 'SUPPLIER_INVOICE_YES'].includes(item.kind) ? 'APPROVAL' : 'ALERT')
     expect(answer.counts.now).toBe((answer.items as Json[]).filter((item) => item.group === 'NOW').length)
     for (const [category, count] of [['APPROVAL', approvals], ['ALERT', alerts]] as const) {
       const pressed = await ok('owner', `/home/today?limit=200&category=${category}`)
@@ -339,7 +339,9 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + PAPER_MISSING (a paper that checked pieces wait for).
     // + FINAL_INSPECTION (pieces that wait for their final inspection).
     // + YES_AGAIN (a yes the reader asked for, and the thing changed since).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(38)
+    // + SUPPLIER_INVOICE_YES (a supplier's invoice waits for a yes).
+    // + CUSTOMER_LATE (a customer late with a payment, and nobody reminds them).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(40)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)

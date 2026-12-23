@@ -18,7 +18,7 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-sh
 
 export type TaskProblem =
   /** A rule said no (409 with a code): the screen's words for the code, else the API's message and fix. */
-  | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null; readonly others?: readonly TaskRefusal[]; readonly warnings?: readonly OverrideWarning[] }
+  | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly messageIt?: string | undefined; readonly fix: string | null; readonly others?: readonly TaskRefusal[]; readonly warnings?: readonly OverrideWarning[] }
   /** 403 `stepUp`: the PIN opens it (POST /floor/step-up), then the same call again. */
   | { readonly kind: 'stepUp' }
   /** 403 for another reason (the issue path, `maker` …, when the API names one). */
@@ -41,6 +41,8 @@ export type TaskProblem =
 export interface TaskRefusal {
   readonly code: string
   readonly message: string
+  /** The same in Italian, where the server has it. */
+  readonly messageIt?: string | undefined
   readonly fix: string | null
 }
 
@@ -59,7 +61,7 @@ export function refusalsOf(error: ApiError): TaskRefusal[] {
     const next = issues[index + 1]
     const fixPath = next ? issuePath(next) : ''
     const fix = fixPath === 'fix' || fixPath === `checks/${code}/fix` ? (next?.message ?? null) : null
-    found.push({ code, message: issue.message ?? '', fix })
+    found.push({ code, message: issue.message ?? '', ...(issue.words ? { messageIt: issue.words.it } : {}), fix })
   })
   return found
 }

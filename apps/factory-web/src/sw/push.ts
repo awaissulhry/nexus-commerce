@@ -4,8 +4,14 @@
  * web (scope `/`), a person's own floor phone for the floor (scope `/floor`): one worker, two registrations. It shows the pushes the
  * API sends — JSON `{ v: 1, title, body, url, tag, … }` (factory-domain notifications/preferences/push PushMessage: the words
  * already cut to the reader's grains, no price for whom has none) — and a click opens the push's page of THIS web (any other
- * address opens the start of its scope). It caches nothing and handles no fetch: the office stays online-only, and the floor's
- * offline queue is its own, without a worker.
+ * address opens the start of its scope).
+ *
+ * The floor's one (`keepsPage`) does one thing more: a page of the floor that is loaded while no server answers shows the one small page the app
+ * put on this device, "No network now … call 112" (floor/no-network). The network always goes first, any answer of the app is the answer
+ * (4xx and 5xx too), nothing waits here, and nothing else is kept or touched. Only 502, 503 and 504 are none: so the machine in front of the app says
+ * that the app does not answer, and nobody can call for help with "Bad gateway". For the rest: the office stays online-only, and the floor's offline queue is its
+ * own, without a worker. The server switches it off with FACTORY_FLOOR_NO_NETWORK_PAGE=off: the worker it sends then takes the page off the
+ * device and hears no request any more. It never takes itself out: an alarm may be on its way to a new address in that moment, and would be dead.
  *
  * An alarm (a call for help) says more: `again` rings though its line is on the screen already, `stay` keeps it there until it is
  * touched, `quiet` only changes the words (somebody comes), and `shown` is the word this worker sends back when the line is on the
@@ -19,6 +25,7 @@
 /** The parts of a service worker's global scope this worker uses (the DOM lib has no worker types here). */
 export interface PushWorkerScope {
   addEventListener(type: string, listener: (event: PushWorkerEvent) => void): void
+  readonly caches?: { match(path: string): Promise<Response | undefined>; delete(name: string): Promise<boolean> }
   readonly registration: { readonly scope?: string; showNotification(title: string, options: PushOptions): Promise<void>; getNotifications?(filter: { readonly tag: string }): Promise<readonly { close(): void }[]> }
   readonly clients: {
     matchAll(options: { readonly type: 'window'; readonly includeUncontrolled: boolean }): Promise<readonly PushPage[]>
@@ -26,7 +33,7 @@ export interface PushWorkerScope {
     claim(): Promise<void>
   }
   readonly location: { readonly origin: string }
-  fetch?(url: string, init: { readonly method: 'POST'; readonly headers: Readonly<Record<string, string>>; readonly body: string; readonly credentials: 'omit'; readonly keepalive: boolean }): Promise<unknown>
+  fetch?(url: unknown, init?: { readonly method: 'POST'; readonly headers: Readonly<Record<string, string>>; readonly body: string; readonly credentials: 'omit'; readonly keepalive: boolean }): Promise<unknown>
   skipWaiting(): Promise<void>
 }
 
@@ -51,6 +58,10 @@ export interface PushWorkerEvent {
   readonly data?: { text(): string } | null
   readonly notification?: { readonly data?: { readonly url?: unknown } | null; close(): void }
   waitUntil?(work: Promise<unknown>): void
+  readonly request?: { readonly mode: string; readonly method: string; readonly url: string }
+  respondWith?(answer: Promise<unknown>): void
+  /** Which requests need no worker at all (newer browsers). */
+  addRoutes?(routes: unknown): Promise<unknown>
 }
 
 export interface PushShown {
@@ -75,7 +86,15 @@ export interface PushWorkerRules {
   readonly optionsOf: (shown: PushShown) => PushOptions
 }
 
-export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | undefined {
+/** The one page kept on a device of the floor, and the name of the place it is kept in (floor/no-network/keep.ts puts it there). */
+export const NO_NETWORK_PAGE = '/floor/no-network'
+export const NO_NETWORK_STORE = 'floor-no-network'
+
+export function pushWorker(scope: PushWorkerScope | null, keepsPage = false): PushWorkerRules | undefined {
+  // As NO_NETWORK_PAGE and NO_NETWORK_STORE: nothing from outside reaches in here (a test holds them equal).
+  const PAGE = '/floor/no-network'
+  const STORE = 'floor-no-network'
+  const NOBODY_ANSWERS = [502, 503, 504]
   const SHOWN_PATH = '/api/production/calls/phone/shown'
   const FALLBACK_PATH = (() => {
     try {
@@ -139,12 +158,34 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
     }
   }
 
-  scope.addEventListener('install', () => {
+  const answersPages = keepsPage && FALLBACK_PATH === '/floor' && scope.fetch !== undefined && scope.caches !== undefined
+  scope.addEventListener('install', (event) => {
     void scope.skipWaiting()
+    // Only a page load needs this worker: where the browser can, every other request (a press for help, the data of a page) goes past it.
+    if (answersPages) event.waitUntil?.(Promise.resolve().then(() => event.addRoutes?.({ condition: { or: [{ requestMode: 'cors' }, { requestMode: 'no-cors' }, { requestMode: 'same-origin' }] }, source: 'network' })).catch(() => undefined))
   })
   scope.addEventListener('activate', (event) => {
     event.waitUntil?.(scope.clients.claim())
+    // Switched off: the page goes.
+    if (!keepsPage && FALLBACK_PATH === '/floor' && scope.caches) event.waitUntil?.(scope.caches.delete(STORE).catch(() => false))
   })
+  if (answersPages)
+    scope.addEventListener('fetch', (event) => {
+      const request = event.request
+      if (request?.mode !== 'navigate' || request.method !== 'GET' || !event.respondWith) return
+      const kept = () => scope.caches!.match(PAGE).catch(() => undefined)
+      event.respondWith(
+        scope.fetch!(request).then(
+          async (answer) => (NOBODY_ANSWERS.includes((answer as Response).status) ? ((await kept()) ?? answer) : answer),
+          async (error: unknown) => {
+            const page = await kept()
+            if (page) return page
+            // No page here: the browser says it, as without a worker.
+            throw error
+          },
+        ),
+      )
+    })
   scope.addEventListener('push', (event) => {
     const shown = readMessage(event.data ? event.data.text() : null, scope.location.origin)
     event.waitUntil?.(
@@ -183,3 +224,5 @@ export const PUSH_WORKER_PATH = '/push-sw.js'
 
 /** The worker's source as the route sends it: the one function, run on the worker's own global scope. */
 export const PUSH_WORKER_SOURCE = `'use strict';\n(${pushWorker.toString()})(self);\n`
+/** The same with the floor's one page. */
+export const KEEPING_WORKER_SOURCE = `'use strict';\n(${pushWorker.toString()})(self, true);\n`

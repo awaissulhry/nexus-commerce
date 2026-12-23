@@ -58,6 +58,7 @@ describe('owr-a-gh12 — WithMessages keeps the floor\'s Urdu', () => {
   it('the loader reads the floor language (source)', () => {
     const source = readFileSync(new URL('../record-panels/i18n.tsx', import.meta.url), 'utf8')
     expect(source).toMatch(/const words = useFloorLanguage\(\) === 'ur' \? 'ur' : locale/)
-    expect(source).toMatch(/messagesFor\(words, key\.split\(','\)\), \[words, key\]/)
+    expect(source).toContain('const here = useListsHere(words, lists)')
+    expect(source).toContain('(here ? messagesFor(words, lists) : said.current), [here, words, lists]')
   })
 })

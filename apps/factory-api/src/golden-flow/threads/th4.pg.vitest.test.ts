@@ -158,7 +158,7 @@ async function newStyle(code: string, name: string, brandPartyId: string): Promi
     },
     201,
   )
-  await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: `First revision of ${code}` }, 201)
+  await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: `First version of ${code}` }, 201)
   return style
 }
 

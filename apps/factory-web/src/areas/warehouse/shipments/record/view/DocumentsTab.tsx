@@ -274,7 +274,7 @@ function TravelCard({ shipment, model, actions }: { shipment: Shipment; model: S
   const travelling = documents.documents.filter((entry) => entry.kind === 'DECLARATION_OF_CONFORMITY' || entry.kind === 'USER_INFORMATION')
   const packingList = documents.documents.find((entry) => entry.kind === 'PACKING_LIST') ?? null
   const attachHeld = !model.can.manage ? t('held.noManage') : documents.counts.toAttach === 0 ? t('held.nothingToAttach') : null
-  const docLabel = (entry: TravelDocument) => `${t(`docKind.${entry.kind}`)}${entry.style ? ` · ${entry.style.code}${entry.style.revision !== null ? ` rev. ${entry.style.revision}` : ''}` : ''}`
+  const docLabel = (entry: TravelDocument) => `${t(`docKind.${entry.kind}`)}${entry.style ? ` · ${entry.style.code}${entry.style.revision !== null ? ` v${entry.style.revision}` : ''}` : ''}`
   const files = travelFiles(travelling, docLabel) // B-TH-264 follow-up
   return (
     <Card padded>

@@ -292,11 +292,12 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
  * THE NET under every other door: a sheet of measures on a line cuts ALL its garments to that one body, whatever size stands there and whoever laid it
  * there. So several pieces, or several sheets, on such a line STOP the print until somebody looked whose it is. A garment made to measure with no sheet
  * yet, and sheets that lie on the order and on no line, are a tick: it starts all the same, and whoever prints knows. (../baskets/to-measure reads the
- * same sheets for the floor.) `order` null: one piece made first, which is asked the stops alone.
+ * same sheets for the floor.) `lines`: those whose pages are printed, whatever became of their work orders before (so never asked by what is open).
+ * `orderId` null: one piece made first, or a page printed again: asked the stops alone.
  */
 export async function measuresToCome(db: Reader, orderId: string | null, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
   const facts = await readOrderLines(db, lines.map((line) => line.id))
-  const starting = lines.flatMap((line) => { const fact = facts.get(line.id); return fact !== undefined && (openSizes(fact).some((size) => size.open > 0) || fact.kind === 'MADE_TO_MEASURE') ? [{ line, fact }] : [] })
+  const starting = lines.flatMap((line) => { const fact = facts.get(line.id); return fact !== undefined ? [{ line, fact }] : [] })
   const files = await db.storedFile.findMany({
     where: { category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null, OR: [{ recordType: 'SalesOrderLine', recordId: { in: starting.map(({ line }) => line.id) } }, ...(orderId === null ? [] : [{ recordType: 'SalesOrder', recordId: orderId }])] },
     select: { recordType: true, recordId: true, contentType: true },
@@ -305,7 +306,7 @@ export async function measuresToCome(db: Reader, orderId: string | null, lines: 
   const out = starting.flatMap(({ line, fact }): ExtraProblem[] => {
     const own = files.filter((file) => file.recordType === 'SalesOrderLine' && file.recordId === line.id)
     const cutTo = own.filter((file) => isMeasurePage(file.contentType)).length
-    const measured = openSizes(fact).find((size) => size.size === TO_MEASURE_SIZE)?.open ?? 0
+    const measured = fact.sizes.find((size) => size.size === TO_MEASURE_SIZE)?.quantity ?? 0
     const several = cutTo > 0 ? fact.quantity : measured
     return [
       ...(several > 1 ? [problem('SEVERAL_TO_MEASURE', severalToMeasureWords(line.seq, several, cutTo > 0), { line: line.seq, count: several })] : []),

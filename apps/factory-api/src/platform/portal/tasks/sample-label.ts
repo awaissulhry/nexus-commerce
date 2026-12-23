@@ -20,11 +20,29 @@ type Client = FactoryClient | CommandTx
 /** The records labelled here. */
 export const SAMPLE_RECORDS: ReadonlySet<string> = new Set([SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD])
 
-/** The order of its customer a sample round is for: the one whose gate waits for it (the first, when two do), by round. The party's own orders only. */
-export async function ordersOfRounds(client: Client, partyId: string, roundIds: readonly string[]): Promise<Map<string, { readonly id: string; readonly customerSeq: number | null }>> {
+/** A gate that still waits for its sample: not passed, and the work not started before it. Only then the sample is a wait of its order. */
+export const GATE_WAITS = Object.freeze({ passedAt: null, overriddenAt: null })
+
+/**
+ * THE order of its customer a sample round is for, by round: the one whose gate waits for it (`waits`), else the one whose gate it was. Two such
+ * orders: the first made. The party's own orders only, never a cancelled one. What waits on an order (sales/orders/waits.ts) and the question
+ * itself (sales/sample-decisions/approvals.ts) both ask here, so one sample is one wait, of one order.
+ */
+export async function ordersOfRounds(client: Client, partyId: string, roundIds: readonly string[]): Promise<Map<string, { readonly id: string; readonly customerSeq: number | null; readonly waits: boolean }>> {
   if (roundIds.length === 0) return new Map()
-  const gates = await client.orderGate.findMany({ where: { sampleRoundId: { in: [...roundIds] }, salesOrder: { partyId } }, select: { sampleRoundId: true, salesOrder: { select: { id: true, customerSeq: true } } }, orderBy: [{ salesOrderId: 'desc' }] })
-  return new Map(gates.flatMap((gate) => (gate.sampleRoundId ? [[gate.sampleRoundId, gate.salesOrder] as const] : [])))
+  const gates = await client.orderGate.findMany({
+    where: { sampleRoundId: { in: [...roundIds] }, salesOrder: { partyId, status: { not: 'CANCELLED' } } },
+    select: { sampleRoundId: true, passedAt: true, overriddenAt: true, salesOrder: { select: { id: true, customerSeq: true, status: true } } },
+    orderBy: [{ salesOrder: { createdAt: 'asc' } }, { salesOrderId: 'asc' }],
+  })
+  const out = new Map<string, { id: string; customerSeq: number | null; waits: boolean }>()
+  for (const gate of gates) {
+    // A closed order waits for nothing any more (sales/orders/waits.ts says none for it).
+    const waits = gate.passedAt === null && gate.overriddenAt === null && gate.salesOrder.status !== 'CLOSED'
+    const known = gate.sampleRoundId ? out.get(gate.sampleRoundId) : undefined
+    if (gate.sampleRoundId && (!known || (waits && !known.waits))) out.set(gate.sampleRoundId, { id: gate.salesOrder.id, customerSeq: gate.salesOrder.customerSeq, waits })
+  }
+  return out
 }
 
 const present = (values: readonly (string | null)[]): string[] => [...new Set(values.filter((value): value is string => value !== null))]

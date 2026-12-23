@@ -196,7 +196,7 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
   if (replayed) return { ...result, delivery: 'replayed', linkOnce: null }
   const url = officeAuthOf(request.server).link('/l', token)
   if (result.emailId === null) return { ...result, delivery: null, linkOnce: { url } }
-  const delivery = await deliverLinkMail(email, systemCallerOf(request)(context.tenantId), result.emailId, mailFor(new Date(result.link.expiresAt), url).body)
+  const delivery = await deliverLinkMail(email, systemCallerOf(request)(context.tenantId), result.emailId, { body: mailFor(new Date(result.link.expiresAt), url).body, link: url })
   return { ...result, delivery, linkOnce: null }
 }
 
@@ -241,7 +241,7 @@ export function queueLinkMail(tools: CommandTools, input: LinkMailInput) {
 }
 
 /** After the commit: sends the queued mail once, with the link, as the tenant's system. Never throws: the outcome says (B-W2b-185 too). */
-export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCaller, outboundId: string, text: string): Promise<DeliveryOutcome> {
+export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCaller, outboundId: string, said: { readonly body: string; readonly link: string }): Promise<DeliveryOutcome> {
   try {
     return await deliverOutbound(runtime, caller, outboundId, {
       retry: false,
@@ -254,7 +254,7 @@ export async function deliverLinkMail(runtime: EmailRuntime, caller: CommandCall
         }))
         const company = await companyLegalOf(caller, row.companyId)
         const mail = compose(
-          { template: 'thread.message', body: cleanBody(text), senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [] },
+          { template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName: message.authorName, companyName: row.identity.displayName, attachmentNames: [] },
           { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },
         )
         return buildMime({

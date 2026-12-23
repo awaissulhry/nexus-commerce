@@ -42,6 +42,8 @@ export interface PlanByHandMark {
   readonly replacements: readonly { readonly from: string; readonly to: string }[]
   /** ACCEPT_SHORT: why the short part was accepted. */
   readonly why: string | null
+  /** The waived steps whose money the step of this row asks instead (a waive with "on the invoice"). */
+  readonly insteadOf: readonly string[]
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [])
@@ -58,7 +60,7 @@ export function planByHandMarkOf(after: unknown): PlanByHandMark | null {
         return pair && typeof pair.from === 'string' && typeof pair.to === 'string' ? [{ from: pair.from, to: pair.to }] : []
       })
     : []
-  return { act: act as MoneyPlanAct, milestoneIds: strings(row.milestoneIds), depositRequestIds: strings(row.depositRequestIds), replacements, why: typeof row.why === 'string' ? row.why : null }
+  return { act: act as MoneyPlanAct, milestoneIds: strings(row.milestoneIds), depositRequestIds: strings(row.depositRequestIds), replacements, why: typeof row.why === 'string' ? row.why : null, insteadOf: strings(row.insteadOf) }
 }
 
 // ---- coverage and overdue --------------------------------------------------------------------------------------------------
@@ -223,6 +225,7 @@ export const MONEY_PLAN_REFUSALS = [
   'NOT_ADVANCE',
   'NOT_DEPOSIT',
   'NOT_WAIVED',
+  'ASKED_ALREADY',
   'NOT_OPENED',
   'TOTAL_CHANGES',
   'BELOW_ZERO',
@@ -250,6 +253,7 @@ export const MONEY_PLAN_REFUSAL_WORDS: Readonly<Record<MoneyPlanRefusal, Words>>
   NOT_ADVANCE: { en: "This step falls due with the goods' invoice: it has no day and no request of its own.", it: 'Questa rata scade con la fattura della merce: non ha una scadenza né una richiesta propria.' },
   NOT_DEPOSIT: { en: "This request is a step's before shipping, not the order's deposit: change the step's amount instead.", it: "Questa richiesta è di una rata prima della spedizione, non l'acconto dell'ordine: cambia invece l'importo della rata." },
   NOT_WAIVED: { en: 'Only a deposit or a step that was waived is asked for again.', it: 'Si richiede di nuovo solo un acconto o una rata abbuonati.' },
+  ASKED_ALREADY: { en: 'Other steps ask this money already: with it, the customer is asked more than the order’s total. Change or remove one of them first.', it: 'Altre rate chiedono già questo importo: con questa il cliente pagherebbe più del totale dell’ordine. Prima cambia o togli una di quelle.' },
   NOT_OPENED: { en: 'This step is not open for payment: there is no opening to undo.', it: 'Questa rata non è aperta al pagamento: non c’è un’apertura da annullare.' },
   TOTAL_CHANGES: { en: "The steps must add up to the order's total: say which step takes the difference.", it: "Le rate devono dare il totale dell'ordine: indica quale rata prende la differenza." },
   BELOW_ZERO: { en: 'A step is more than nothing: the amount leaves a step at 0 or below.', it: "Una rata vale più di zero: l'importo lascia una rata a 0 o meno." },
@@ -277,6 +281,7 @@ export const BY_HAND_NOTES = Object.freeze({
   REMOVED: 'Removed by hand',
   UNDONE: 'Opening undone by hand',
   CHANGED: 'Changed by hand: a new request in its place',
+  ASKED_AGAIN: 'What was waived is asked again: this step no longer asks it',
 })
 
 /** A step as the planner reads it (SalesOrderMilestone). */
@@ -290,6 +295,10 @@ export interface PlannerStep {
   readonly dueDate: BusinessDate | null
   readonly label: string | null
   readonly depositRequestId: string | null
+  /** Set by hand: it keeps its amount when the others are shared again. */
+  readonly byHand?: boolean | undefined
+  /** The waived steps whose money it asks instead of them. */
+  readonly insteadOf?: readonly string[] | undefined
 }
 
 /** A deposit request of the order as the planner reads it, with what its payments placed on it. */
@@ -484,11 +493,17 @@ export function planByHand(facts: PlannerFacts, action: MoneyPlanAction): MoneyP
         if (step.status !== 'WAIVED') return refuse('NOT_WAIVED')
         if (!ADVANCE.includes(step.kind)) return refuse('NOT_ADVANCE')
         if (facts.order.goodsLeft) return refuse('GOODS_LEFT')
+        // The step that asks its money since the waive stops; what stays asked beside it must leave it room.
+        const instead = facts.steps.filter((entry) => entry.status === 'OPEN' && entry.insteadOf?.includes(step.id))
+        for (const entry of instead) steps.push(keep(entry, { status: 'CANCELLED', statusNote: BY_HAND_NOTES.ASKED_AGAIN }))
+        const stays = facts.steps.filter((entry) => !instead.includes(entry) && (entry.status === 'PAID' || (entry.status === 'OPEN' && (entry.kind === 'DEPOSIT' || entry.byHand === true || (entry.kind === 'BEFORE_SHIPPING' && paidOn(entry.depositRequestId) > 0)))))
+        if (stays.reduce((sum, entry) => sum + entry.amount, 0) + step.amount > gross) return refuse('ASKED_ALREADY')
         const waived = requestOf(step.depositRequestId)
         const ref = newRequest({ kind: waived?.kind ?? 'ACCONTO', amount: step.amount, dueDate: action.dueDate, stepKind: step.kind as 'DEPOSIT' | 'BEFORE_SHIPPING' })
         if (waived) replacements.push({ from: waived.id, to: ref })
         steps.push({ id: null, seq: nextSeq(), kind: step.kind, status: 'OPEN', amount: step.amount, sharePct: step.sharePct ?? sharePctOf(step.amount, gross), dueDate: action.dueDate, label: step.label, statusNote: null, request: ref })
-        return result()
+        // Its money stood on the steps that were left: they are shared again without it.
+        return result({ remake: true })
       }
       const request = requestOf(action.requestId)
       if (!request || request.status !== 'WAIVED') return refuse('NOT_WAIVED')

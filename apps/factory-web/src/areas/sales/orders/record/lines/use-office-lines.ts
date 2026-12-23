@@ -18,7 +18,7 @@ import { applyPricedChange, type Freeze } from '../../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../../depth/model'
 import { keepAgreedPrices } from '../../keep-agreed'
 import { writeProblem, type OrderAbilities } from '../../model'
-import { askDefaultOf, customerQuestionOf, goodsLines, savedNotice } from '../lines-draft'
+import { askDefaultOf, bringCustomerWords, customerQuestionOf, goodsLines, savedNotice } from '../lines-draft'
 import { serverFiguresOf } from '../lines-table'
 import type { GridPlace, LinesReads, LinesTabActions, LinesTabModel, MovedState, ReviewState } from '../lines-tab-model'
 import { changedBy } from '../live'
@@ -249,6 +249,7 @@ export function useOfficeLines(input: OfficeLinesInput): { model: LinesTabModel;
         const rest = { version: value.version, ...bodyOf(sent), ...(reason ? { reason } : {}), ...extra, ...(override ? { override } : {}) }
         setSaving(true)
         try {
+          if (ask) await bringCustomerWords(value) // before the save: its question must have its words
           const done = priced
             ? await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines: sent.lines }, can.price), ...rest, askCustomer: true }, idempotency)
             : await applyAmendment(api, orderId, { ...rest, askCustomer: ask }, idempotency)

@@ -12,6 +12,7 @@ import { CONFIRM_WORDS, dateClearedWords } from '@nexus/factory-domain/sales/por
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3
 import { SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s2-ov2b
 import { RECORD_TYPE_WORDS } from '@nexus/factory-domain/threads/summary'
+import { getOrder } from '../orders/orders'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -391,6 +392,8 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     // Sent and decided by the office person, in the same command; ACCEPTED names ONE order.
     const [request] = await admin(`SELECT status::text AS status, number, "sentById", "decidedById", "salesOrderId", "quoteId", "sentAt" = "decidedAt" AS "oneMoment" FROM "PortalOrderRequest" WHERE id = $1`, [id])
     expect(request).toEqual({ status: 'ACCEPTED', number, sentById: ADA, decidedById: ADA, salesOrderId: confirmed.made.salesOrderId, quoteId: null, oneMoment: true })
+    // The order says the name the customer gave it, beside the request's number.
+    expect((await getOrder(office(), confirmed.made.salesOrderId!)).order.chain.portalOrder).toMatchObject({ id, number, subject: 'Made-up team jackets' })
     // The customer's note: labelled as theirs in the order's internal note (the office-only note), on no order line.
     const orders = await admin<{ id: string; internalNote: string | null }>(`SELECT id, "internalNote" FROM "SalesOrder" WHERE "internalNote" LIKE $1`, [`%(order request ${number})%`])
     expect(orders).toEqual([{ id: confirmed.made.salesOrderId, internalNote: `Customer's note (order request ${number}): ${note}` }])
@@ -788,6 +791,16 @@ describe('made to measure: each line has its own person, that person’s sheet, 
     expect(await garments(orderId)).toEqual([['50', [], null], ['50', [], null]])
     expect(said).toEqual(['2 sheets of measures lie on the order and on no line: no garment is cut to them. Put each on the line of its person.'])
     expect(await admin(`SELECT count(*)::int AS n FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND "recordType" = 'SalesOrder' AND "recordId" = $2`, [Object.values(draft.files), orderId])).toEqual([{ n: 2 }])
+  })
+
+  it('one piece typed for a row of two people, and a sheet that nobody names: nobody knows whose, so it lies on the order', async () => {
+    const two = await rowOf('PO-WHOSE-5', ['nobody'], () => [{ name: 'Made-up Diciannove', measureBy: 'LATER' }, { name: 'Made-up Venti', measureBy: 'LATER' }])
+    expect(await garments(await confirmedOf(two, [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1]]) }]))).toEqual([['50', [], null]])
+    expect(said).toHaveLength(1)
+    // A row of one person: it is theirs, named or not.
+    const one = await rowOf('PO-WHOSE-6', ['ventuno'], () => [{ name: 'Made-up Ventuno', measureBy: 'LATER' }])
+    expect(await garments(await confirmedOf(one))).toEqual([['MTM', ['ventuno'], 'Made-up Ventuno']])
+    expect(said).toEqual([])
   })
 
   it('a sheet is of who names it, wherever it lies: a jacket and trousers of one rider, a rider of another row, one on the draft itself', async () => {

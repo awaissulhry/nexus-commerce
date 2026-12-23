@@ -33,6 +33,7 @@ import { honourPeriodLocks } from '../../accounting/period-guard'
 import { payableAccountOf } from '../../purchasing/bank/store'
 import { RefusedError } from '../invoices'
 import { creditsOffOf, openCreditsOf, settleCountedCredits } from '../pay-with'
+import { bankSaysOf, type BankSays } from '../to-pay/bank-says'
 import { officeOf, peopleNames, type Reader } from '../store'
 import { remittanceOf, sendRemittances, type RemittanceOutcome } from './remittance'
 
@@ -174,6 +175,7 @@ export async function proposalView(db: Reader, context: OfficeContext, proposal:
   const named = new Map((lines.length === 0 ? [] : await db.supplierBankAccount.findMany({ where: { id: { in: lines.flatMap((line) => (line.supplierBankAccountId ? [line.supplierBankAccountId] : [])) } }, select: { id: true, ibanCountry: true, ibanLast4: true, status: true } })).map((row) => [row.id, row]))
   const elsewhere = await liveElsewhere(db, lines.map((line) => line.supplierInvoiceId), proposal.id)
   const credits = proposal.status === 'DRAFT' ? await openCreditsOf(db, lines.map((line) => line.supplierInvoiceId)) : new Map<string, never[]>()
+  const bank = proposal.status === 'DRAFT' ? await bankSaysOf(db, [...invoices.values()], credits) : new Map<string, BankSays>()
   const week = { weekStart: dayOf(proposal.weekStart)!, weekEnd: weekOf(dayOf(proposal.weekStart)!).weekEnd }
   const views = byDueAndDiscount(
     lines.map((line) => {
@@ -199,6 +201,7 @@ export async function proposalView(db: Reader, context: OfficeContext, proposal:
       // What its credit notes take off; those without a yes yet, which the approver passes with "pay it whole".
       creditsOff: asMoney('cost', invoice ? Math.max(0, payableOf(invoice) - line.amount - line.discountAmount) : 0),
       creditsWaiting: (credits.get(line.supplierInvoiceId) ?? []).filter((credit) => !credit.hasYes).map((credit) => credit.number),
+      bankPaidOn: bank.get(line.supplierInvoiceId)?.day ?? null,
       account: accountView(account),
       held: account === null,
       heldWords: account === null ? PROPOSAL_WORDS.HELD : null,
@@ -321,7 +324,8 @@ async function candidatesOf(db: Reader, context: OfficeContext, companyId: strin
   const elsewhere = await liveElsewhere(db, rows.map((row) => row.id), proposalId)
   const accounts = await accountsOf(db, rows.map((row) => row.partyId), currency)
   const credits = await openCreditsOf(db, rows.map((row) => row.id))
-  return { rows: byDueAndDiscount(rows.map((row) => ({ ...row, dueDate: dayOf(row.dueDate) }))).map((row) => ({ row, inProposal: elsewhere.get(row.id) ?? null, account: accounts.get(row.partyId) ?? null, creditsOff: creditsOffOf(credits.get(row.id)), creditsWaiting: (credits.get(row.id) ?? []).filter((credit) => !credit.hasYes).map((credit) => credit.number), covered: creditsOffOf(credits.get(row.id)) >= payableOf(row) })), waiting: byDueAndDiscount(waiting.map((row) => ({ ...row, dueDate: dayOf(row.dueDate) }))) }
+  const bank = await bankSaysOf(db, rows, credits)
+  return { rows: byDueAndDiscount(rows.map((row) => ({ ...row, dueDate: dayOf(row.dueDate) }))).map((row) => ({ row, inProposal: elsewhere.get(row.id) ?? null, account: accounts.get(row.partyId) ?? null, creditsOff: creditsOffOf(credits.get(row.id)), creditsWaiting: (credits.get(row.id) ?? []).filter((credit) => !credit.hasYes).map((credit) => credit.number), covered: creditsOffOf(credits.get(row.id)) >= payableOf(row), bankPaidOn: bank.get(row.id)?.day ?? null })), waiting: byDueAndDiscount(waiting.map((row) => ({ ...row, dueDate: dayOf(row.dueDate) }))) }
 }
 
 /** GET /payables/proposals/candidates */
@@ -332,14 +336,14 @@ export async function proposalCandidates(caller: CommandCaller, query: Candidate
     const { weekStart, weekEnd, currency } = await weekAndCurrency(client, query)
     const { rows, waiting } = await candidatesOf(client, context, query.companyId, { weekStart, weekEnd }, currency, null)
     const suppliers = await suppliersOf(client, [...rows.map(({ row }) => row.partyId), ...waiting.map((row) => row.partyId)])
-    const free = rows.filter((entry) => entry.inProposal === null && !entry.covered)
+    const free = rows.filter((entry) => entry.inProposal === null && !entry.covered && entry.bankPaidOn === null)
     return {
       companyId: query.companyId,
       weekStart,
       weekEnd,
       week: isoWeekNumber(weekStart),
       currency,
-      items: rows.map(({ row, inProposal, account, creditsOff, creditsWaiting, covered }) => ({
+      items: rows.map(({ row, inProposal, account, creditsOff, creditsWaiting, covered, bankPaidOn }) => ({
         invoiceId: row.id,
         number: row.number,
         supplier: suppliers.get(row.partyId) ?? { id: row.partyId, code: '', name: '' },
@@ -352,6 +356,8 @@ export async function proposalCandidates(caller: CommandCaller, query: Candidate
         creditsWaiting,
         /** Its credit notes are as much as it, or more: nothing is transferred. */
         covered,
+        /** The bank has a payment for it already: it joins the list only by a person's own pick. */
+        bankPaidOn,
         account: accountView(account),
         held: account === null,
         inProposal,
@@ -423,7 +429,7 @@ export async function createProposal(caller: CommandCaller, input: CreateProposa
   const { result } = await command(caller, { name: 'payables.proposals.create', idempotencyKey, input }, async (tools) => {
     await lockProposals(tools, input.companyId)
     const { weekStart, weekEnd, currency } = await weekAndCurrency(tools.tx, input)
-    const lines = input.lines ?? (await candidatesOf(tools.tx, context, input.companyId, { weekStart, weekEnd }, currency, null)).rows.filter((entry) => entry.inProposal === null && !entry.covered).map((entry) => ({ invoiceId: entry.row.id }))
+    const lines = input.lines ?? (await candidatesOf(tools.tx, context, input.companyId, { weekStart, weekEnd }, currency, null)).rows.filter((entry) => entry.inProposal === null && !entry.covered && entry.bankPaidOn === null).map((entry) => ({ invoiceId: entry.row.id }))
     const id = newId()
     const proposal = await tools.tx.paymentProposal.create({ data: { id, companyId: input.companyId, weekStart: dayDate(weekStart), currency, note: input.note?.trim() || null, createdAt: tools.now, updatedAt: tools.now, createdById: context.actorId }, select: PROPOSAL_COLUMNS })
     const counts = await writeLines(tools, proposal, lines, context)
@@ -471,7 +477,7 @@ async function linesForApproval(tools: CommandTools, proposal: ProposalRow): Pro
 }
 
 /** POST /payables/proposals/:proposalId/approve (proposals.approve + a fresh code, asked by the route). */
-export async function approveProposal(caller: CommandCaller, proposalId: string, input: { readonly version: number; readonly note?: string | null | undefined; /** The invoices are paid as they are although a credit note has no yes yet: it stays open. */ readonly whole?: boolean | undefined }, stepUp: () => void, idempotencyKey?: string) {
+export async function approveProposal(caller: CommandCaller, proposalId: string, input: { readonly version: number; readonly note?: string | null | undefined; /** The invoices are paid as they are although a credit note has no yes yet: it stays open. */ readonly whole?: boolean | undefined; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean | undefined }, stepUp: () => void, idempotencyKey?: string) {
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_APPROVE)
   // The maker never approves (in words before the fresh code is asked).
   if (seen.createdById === context.actorId) throw refuse(['OWN_PROPOSAL'])
@@ -483,9 +489,10 @@ export async function approveProposal(caller: CommandCaller, proposalId: string,
     const { lines, refreshed } = await linesForApproval(tools, proposal)
     const elsewhere = await liveElsewhere(tools.tx, lines.map((line) => line.supplierInvoiceId), proposal.id)
     const credits = await openCreditsOf(tools.tx, lines.map((line) => line.supplierInvoiceId))
+    const bank = input.bankOther === true ? new Map<string, BankSays>() : await bankSaysOf(tools.tx, lines.flatMap((line) => (line.invoice ? [line.invoice] : [])), credits)
     const facts = lines.map((line) => ({
       held: line.supplierBankAccountId === null,
-      problems: line.invoice ? [...creditProblem(line.invoice, line, credits.get(line.supplierInvoiceId)), ...(input.whole !== true && credits.get(line.supplierInvoiceId)?.some((credit) => !credit.hasYes) ? (['CREDIT_NOTE_WAITS'] as const) : []), ...lineProblems({ companyId: line.invoice.companyId, kind: line.invoice.kind, status: line.invoice.status, currency: line.invoice.currency, inOtherProposal: elsewhere.has(line.invoice.id) }, proposal, { forApproval: true })] : (['INVOICE_PAID'] as ProposalRefusal[]),
+      problems: line.invoice ? [...creditProblem(line.invoice, line, credits.get(line.supplierInvoiceId)), ...(input.whole !== true && credits.get(line.supplierInvoiceId)?.some((credit) => !credit.hasYes) ? (['CREDIT_NOTE_WAITS'] as const) : []), ...(bank.has(line.supplierInvoiceId) ? (['BANK_SAYS_PAID'] as const) : []), ...lineProblems({ companyId: line.invoice.companyId, kind: line.invoice.kind, status: line.invoice.status, currency: line.invoice.currency, inOtherProposal: elsewhere.has(line.invoice.id) }, proposal, { forApproval: true })] : (['INVOICE_PAID'] as ProposalRefusal[]),
     }))
     const problems = approvalProblems({ status: proposal.status as ProposalStatus, createdById: proposal.createdById, lines: facts }, context.actorId)
     if (problems.length > 0) throw refuse(problems)

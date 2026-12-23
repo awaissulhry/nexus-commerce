@@ -10,8 +10,8 @@ import { createContext, useContext } from 'react'
  *   2. OFFERS its page record on mount (`offer`) and releases it on unmount (`release`);
  *   3. opens the panel AT its record (`open`) before showThread / openDoor / discuss / compose / showInThread set their ask; its band's
  *      Chat and ⌘J `toggle` the panel at its record;
- *   4. while the panel `showing` its record, portals its thread into `recordHost` (inside its own FrameContext); otherwise keeps the
- *      thread mounted in a hidden holder ("Chat · n new", the followers count and a kept draft keep working);
+ *   4. while the panel `showing` its record, portals its thread into `recordHost` (inside its own FrameContext); closed, the thread is
+ *      not built and asks nothing ("Chat · n new" is one small question of the frame; a kept draft waits in its own store);
  *   5. Esc no longer restores a "full" dock width.
  * Pure contract: no page, no call. Every member is S1's to implement; BASE only reads it.
  */

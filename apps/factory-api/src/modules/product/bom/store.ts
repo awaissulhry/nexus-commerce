@@ -157,7 +157,7 @@ export async function readStyleFor(caller: CommandCaller, styleId: string): Prom
 /** A revision of this style (another style's is not found). */
 export async function findRevision(client: FactoryClient | CommandTx, styleId: string, revisionId: string): Promise<RevisionRow> {
   const row = isUuid(revisionId) ? await client.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS }) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Revision not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.')
   return row
 }
 
@@ -574,7 +574,7 @@ export async function bumpRevision(tx: CommandTx, revisionId: string, expected: 
   const { count } = await tx.styleRevision.updateMany({ where: { id: revisionId, version: expected }, data: { ...data, version: expected + 1, updatedAt: now } })
   if (count === 1) return expected + 1
   const current = await tx.styleRevision.findUnique({ where: { id: revisionId }, select: { version: true } })
-  if (!current) throw new NotFoundError('Revision not found.')
+  if (!current) throw new NotFoundError('Version not found.')
   throw new StaleVersionError('StyleRevision', revisionId, current.version, expected)
 }
 

@@ -358,7 +358,7 @@ export async function putBackChange(caller: CommandCaller, orderId: string, amen
     // Its extra deposit, while nothing is paid on it.
     let depositCancelled = false
     if (row.depositRequestId) {
-      const { count } = await tx.depositRequest.updateMany({ where: { id: row.depositRequestId, status: 'OPEN', allocations: { none: {} } }, data: { status: 'CANCELLED', statusNote: `${fresh.number}: change of revision ${row.revision} put back`, updatedAt: tools.now, version: { increment: 1 } } })
+      const { count } = await tx.depositRequest.updateMany({ where: { id: row.depositRequestId, status: 'OPEN', allocations: { none: {} } }, data: { status: 'CANCELLED', statusNote: `${fresh.number}: change of version ${row.revision} put back`, updatedAt: tools.now, version: { increment: 1 } } })
       depositCancelled = count === 1
       if (depositCancelled) tools.audit({ action: 'orders.cancelDeposit', recordType: 'DepositRequest', recordId: row.depositRequestId, companyId: fresh.companyId, before: { status: 'OPEN' }, after: { status: 'CANCELLED', orderId: fresh.id, putBackOf: row.revision }, reason })
     }

@@ -17,7 +17,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PRODUCT_MATERIALS_DEPTH_DEFINITIONS = definePermissions('product', {
   'materials.approve': {
     risk: 'write',
-    description: "Decide a material's approval for use: approve it, approve it on a condition, block it (no new BOM line takes it and no revision naming it is released) or send it back to pending, always with why for a condition or a block.",
+    description: "Decide a material's approval for use: approve it, approve it on a condition, block it (no new BOM line takes it and no version naming it is released) or send it back to pending, always with why for a condition or a block.",
   },
 })
 

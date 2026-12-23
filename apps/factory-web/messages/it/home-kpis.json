@@ -503,8 +503,8 @@
     "SalesOrder": "Ordini di vendita",
     "SalesOrderLine": "Righe degli ordini di vendita",
     "PromiseRecord": "Date promesse",
-    "Quote": "Preventivi",
-    "QuoteVersion": "Versioni dei preventivi",
+    "Quote": "Offerte",
+    "QuoteVersion": "Versioni delle offerte",
     "Shipment": "Spedizioni",
     "ShipmentLine": "Righe delle spedizioni",
     "WorkOrder": "Ordini di lavoro",
@@ -550,8 +550,8 @@
       "lines": "Righe di ricevimento registrate"
     },
     "leadtimes": {
-      "quote_to_order_days": "Giorni dal preventivo all’ordine",
-      "quote_to_order_orders": "Ordini da un preventivo",
+      "quote_to_order_days": "Giorni dall’offerta all’ordine",
+      "quote_to_order_orders": "Ordini da un'offerta",
       "order_to_ship_days": "Giorni dall’ordine alla spedizione",
       "order_to_ship_orders": "Ordini spediti completi",
       "order_to_start_days": "Giorni dall’ordine all’avvio in produzione",
@@ -563,7 +563,7 @@
     },
     "margin": {
       "shipped_value": "Valore netto spedito",
-      "quoted": "Margine preventivato su ciò che è partito",
+      "quoted": "Margine a offerta su ciò che è partito",
       "actual": "Margine effettivo su ciò che è partito",
       "unconverted": "Capi in una valuta senza cambio"
     },
@@ -641,7 +641,7 @@
       "cut": "Pelle usata",
       "pattern": "Superficie modelli",
       "waste": "Sfrido",
-      "quoted": "Margine preventivato",
+      "quoted": "Margine a offerta",
       "actual": "Margine effettivo",
       "garments": "Capi",
       "supplierOnTime": "Ricevute in tempo",
@@ -706,9 +706,9 @@
       "lastCut": "Ultimo taglio",
       "garments": "Capi",
       "valuePrice": "Valore netto",
-      "quotedMargin": "Margine preventivato",
+      "quotedMargin": "Margine a offerta",
       "actualMargin": "Margine effettivo",
-      "quotedPct": "% preventivata",
+      "quotedPct": "% a offerta",
       "actualPct": "% effettiva",
       "change": "Variazione",
       "lastShipped": "Ultima spedizione",
@@ -741,7 +741,7 @@
     "LATE": "In ritardo"
   },
   "leadKind": {
-    "QUOTE_TO_ORDER": "Dal preventivo all’ordine",
+    "QUOTE_TO_ORDER": "Dall’offerta all’ordine",
     "ORDER_TO_SHIP": "Dall’ordine alla spedizione",
     "ORDER_TO_START": "Dall’ordine all’avvio in produzione"
   },

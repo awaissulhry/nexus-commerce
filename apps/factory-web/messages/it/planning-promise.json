@@ -207,7 +207,7 @@
     "acceptedTold": "La nuova data di {order} riga {line} è promessa e il cliente è stato avvisato.",
     "declined": "La nuova data di {order} riga {line} è stata rifiutata: il pianificatore legge il perché.",
     "withdrawn": "La nuova data di {order} riga {line} è stata ritirata.",
-    "usedOnQuote": "La data suggerita è sul preventivo {quote}.",
+    "usedOnQuote": "La data suggerita è sull'offerta {quote}.",
     "proposalGone": "Quella nuova data non c’è più.",
     "linkCopied": "Il link del cliente è copiato."
   },
@@ -358,7 +358,7 @@
   },
   "warning": {
     "NO_RELEASED_BOM": "Il modello non ha una distinta base rilasciata: il materiale non è contato.",
-    "REVISION_NOT_RELEASED": "La revisione non è ancora rilasciata.",
+    "REVISION_NOT_RELEASED": "La versione non è ancora rilasciata.",
     "NO_ROUTING": "Nessun ciclo: vale il tempo di produzione degli articoli.",
     "NO_LEAD_TIME": "Un materiale non ha un tempo di consegna registrato: contato da oggi.",
     "NO_MAKE_LEAD_TIME": "Un articolo non ha un tempo di produzione registrato.",
@@ -393,7 +393,7 @@
   "calc": {
     "title": "Calcolatore date",
     "subtitle": "La data e come si forma; non viene salvato nulla.",
-    "forQuote": "Data suggerita per il preventivo {quote}, versione {revision}",
+    "forQuote": "Data suggerita per l'offerta {quote}, versione {revision}",
     "askTitle": "Chiedi",
     "style": "Modello",
     "stylePick": "Scegli un modello",
@@ -407,12 +407,12 @@
     "country": "Destinazione",
     "countryHint": "Codice paese (IT, DE …): le regole sui certificati di quel mercato.",
     "quantities": "Quantità per taglia",
-    "noStyles": "Il tuo ruolo non vede l’archivio modelli: apri il calcolatore da un preventivo.",
+    "noStyles": "Il tuo ruolo non vede l’archivio modelli: apri il calcolatore da un’offerta.",
     "stylesError": "Impossibile caricare i modelli.",
     "styleError": "Impossibile caricare il modello.",
     "ask": "Calcola",
-    "use": "Usa sul preventivo",
-    "used": "La data {day} è sul preventivo.",
+    "use": "Usa sull'offerta",
+    "used": "La data {day} è sull'offerta.",
     "empty": "Scegli modello, colore e quantità, poi Calcola.",
     "answerTitle": "La data",
     "answerError": "Impossibile calcolare",
@@ -432,10 +432,10 @@
     "outside": "esterna",
     "noLane": "nessuna linea",
     "warnings": "Cosa segnala il piano",
-    "quoteTitle": "Preventivo {quote}",
+    "quoteTitle": "Offerta {quote}",
     "quoteDate": "Ogni riga pronta entro il {day} (spedizione completa).",
-    "quoteNoDate": "Nessuna riga del preventivo può essere promessa.",
-    "quoteError": "Impossibile leggere le date del preventivo",
+    "quoteNoDate": "Nessuna riga dell'offerta può essere promessa.",
+    "quoteError": "Impossibile leggere le date dell'offerta",
     "skipped_one": "{count} riga senza capi è esclusa.",
     "skipped_other": "{count} righe senza capi sono escluse.",
     "cert": {
@@ -460,11 +460,11 @@
       "colour": "Scegli un colore.",
       "quantity": "Inserisci almeno un pezzo.",
       "country": "Un codice paese ha 2 o 3 lettere.",
-      "noQuote": "Apri il calcolatore da «Suggerisci data» di un preventivo per mettere la data sul preventivo.",
-      "quoteLoading": "Lettura del preventivo…",
-      "mayNotUse": "Il preventivo non è una bozza, o il tuo ruolo non modifica i preventivi.",
-      "noDate": "Nessuna riga del preventivo può essere promessa.",
-      "used": "La data è sul preventivo."
+      "noQuote": "Apri il calcolatore da «Suggerisci data» di un'offerta per mettere la data sull'offerta.",
+      "quoteLoading": "Lettura dell'offerta…",
+      "mayNotUse": "L'offerta non è una bozza, o il tuo ruolo non modifica le offerte.",
+      "noDate": "Nessuna riga dell'offerta può essere promessa.",
+      "used": "La data è sull'offerta."
     }
   },
   "atp": {

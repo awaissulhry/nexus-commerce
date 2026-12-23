@@ -20,7 +20,7 @@
       "USER_INFORMATION": "Nota informativa (generata)",
       "generatorDetail": "modello {key} · versione {version}",
       "labelTitle": "Avvertenze di classe dell'etichetta {code}",
-      "labelDetail": "revisione {revision} · {name}"
+      "labelDetail": "versione {revision} · {name}"
     },
     "col": {
       "template": "Modello",
@@ -98,7 +98,7 @@
     },
     "label": {
       "code": "Etichetta",
-      "revision": "revisione {revision}",
+      "revision": "versione {revision}",
       "name": "Nome",
       "languages": "Stampa",
       "whose": "Di chi è l'etichetta"

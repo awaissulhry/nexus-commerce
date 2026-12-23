@@ -174,7 +174,8 @@
   "noNetwork": {
     "title": "Ora non c’è rete",
     "noAnswer": "Ora l’ufficio non risponde",
-    "body": "Premi il pulsante rosso: la chiamata parte da sola quando torna la rete. Chiama anche a voce."
+    "body": "Premi il pulsante rosso: la chiamata parte da sola quando torna la rete. Chiama anche a voce.",
+    "saved": "Il tuo lavoro è salvato su questo dispositivo."
   },
   "six": {
     "title": "Che cosa non va?",

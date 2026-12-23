@@ -1,3 +1,4 @@
+import { papersInItalian } from '@nexus/factory-domain/quality/release/checks-it'
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -42,7 +43,7 @@ import { benchHolds } from './bench-hold'
 import { finalWorkOrder, inspectorOf, mayOn, officeOf, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 // B-PR-06: the brand wall (a release per cell follows its cell's work order).
 import { viaCell } from '../../production/work-orders/scope'
-import { cellGate, cellText, certificatesAhead, documentBlockers, identityOf, inspectorSigner, makerCheck, ReleaseRefusedError, ruleInForce, type Identity } from './facts'
+import { cellGate, cellText, certificatesAhead, documentBlockers, identityOf, inspectorSigner, makerCheck, ReleaseRefusedError, ruleInForce, type Identity, paperOf } from './facts'
 import { callerIdentity, qualityNumber, signatureOf } from './inspections'
 // B-W2b-254 (PRD-272): the one compliance gate at the final release (QHS-051 as a requirement); refusals become GateEvents.
 import { finalReleaseGate } from '../../compliance/gates/at-steps'
@@ -158,7 +159,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   const lacksLabel = before.facts.tracking === 'BATCH' && openChecks(before.checks).some((check) => check.code === 'LABELS')
   const stop = lacksLabel ? await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: 'BATCH', printer: null, certificateSaid: !before.certificate.allowed }) : null
   const held = stop !== null && !labelMayWait(stop.wait) ? stop.refusal : null
-  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { ...check, message: held.message, fix: held.fix } : check)) : before.checks
+  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { code: check.code, state: check.state, message: held.message, fix: held.fix } : check)) : before.checks
   const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' && held === null, unpassed: mayUnpassed, overCell: mayOverCell })
   const split = releaseStops(checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
@@ -508,7 +509,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
       inspections,
       cells: cellViews,
       maker: makerCheck(viewer, makers, header.number),
-      documents: docs.map((check) => ({ code: check.code, message: check.message })),
+      documents: docs.map((check) => ({ code: check.code, message: check.message, messageIt: papersInItalian([paperOf(check)]) })),
       rule: { rule: rule.rule, source: rule.source, words: fourEyesWords(rule.rule, rule.conditions), customerListed: cells.some((cell) => cell.partyId !== null && rule.partyIds.includes(cell.partyId)) },
       waiting: lotToPick((await atQuality(db, [header.id]))[0], inspectionsRows.filter((row) => row.status === 'OPEN')),
       holds,

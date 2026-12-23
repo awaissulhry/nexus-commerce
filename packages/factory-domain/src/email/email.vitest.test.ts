@@ -179,19 +179,19 @@ describe('compose', () => {
 
   it('a thread message: the person text, their signature, the shared files, the footer; HTML escaped', () => {
     const mail = compose(
-      { template: 'thread.message', body: 'Buongiorno,\necco il preventivo.\n\n<script>alert(1)</script>', senderName: 'Ada Esempio', companyName: 'Esempio', attachmentNames: ['Preventivo <12>.pdf'] },
+      { template: 'thread.message', link: null, body: 'Buongiorno,\necco l\'offerta.\n\n<script>alert(1)</script>', senderName: 'Ada Esempio', companyName: 'Esempio', attachmentNames: ['Offerta <12>.pdf'] },
       context,
     )
     expect(mail.subject).toBeNull()
-    expect(mail.text).toContain('Buongiorno,\necco il preventivo.')
+    expect(mail.text).toContain('Buongiorno,\necco l\'offerta.')
     expect(mail.text).toContain('Ada Esempio\nEsempio')
-    expect(mail.text).toContain('Allegati:\n- Preventivo <12>.pdf')
+    expect(mail.text).toContain('Allegati:\n- Offerta <12>.pdf')
     expect(mail.text).toContain('Registro Imprese di FI')
     expect(mail.text).toContain(PRIVACY)
     expect(mail.html).not.toContain('<script>')
     expect(mail.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
-    expect(mail.html).toContain('Preventivo &lt;12&gt;.pdf')
-    expect(mail.html).toContain('Buongiorno,<br>ecco il preventivo.')
+    expect(mail.html).toContain('Offerta &lt;12&gt;.pdf')
+    expect(mail.html).toContain('Buongiorno,<br>ecco l&#39;offerta.')
   })
 
   it('an invitation carries its link (http(s) only), its expiry and the footer, in the reader language', () => {
@@ -220,7 +220,7 @@ describe('the MIME message', () => {
     to: ['buyer@example.com'],
     cc: ['boss@example.com'],
     replyTo: 'r-abcdefghijklmnopqrstuvwxyz@reply.esempio.example.com',
-    subject: 'Preventivo – giacche',
+    subject: 'Offerta – giacche',
     messageId: '<0192f0a0-0000-7000-8000-000000000002@esempio.example.com>',
     inReplyTo: '<prev@example.com>',
     references: ['<first@example.com>', '<prev@example.com>'],
@@ -281,26 +281,33 @@ describe('the MIME message', () => {
 })
 
 describe('one look for every mail (./page)', () => {
-  const site = 'https://portal.example.com/privacy/1'
-  const words = (body: string) => mailWords(body, { site, label: 'Open the page' })
-  it('a line that is only a link of ours is the button, its address small below; the words around it stay', () => {
-    const html = words('Hello,\n\nOpen the link by 28 Dec:\nhttps://portal.example.com/l#token=abc\n\nThank you.')
-    expect(html).toBe(mailText('Hello,') + mailText('Open the link by 28 Dec:') + mailLink('https://portal.example.com/l#token=abc', 'Open the page') + mailText('Thank you.'))
+  const url = 'https://portal.example.com/l#token=abc'
+  const words = (body: string, own = url) => mailWords(body, { url: own, label: 'Open the page' })
+  it('the line that is the mail’s own link is the button, its address small below; the words around it stay', () => {
+    const html = words(`Hello,\n\nOpen the link by 28 Dec:\n${url}\n\nThank you.`)
+    expect(html).toBe(mailText('Hello,') + mailText('Open the link by 28 Dec:') + mailLink(url, 'Open the page') + mailText('Thank you.'))
     expect(html.match(/<a /g)).toHaveLength(1)
   })
-  it('words and a link of ours on one line: the words are the button', () => {
-    expect(words('Answer in the portal: https://portal.example.com/p/orders')).toBe(mailLink('https://portal.example.com/p/orders', 'Answer in the portal'))
+  it('words and that link on one line: the words are the button', () => {
+    expect(words(`Answer in the portal: ${url}`)).toBe(mailLink(url, 'Answer in the portal'))
   })
-  it('a link of another site, a list, and a mail without our site stay words', () => {
-    for (const body of ['https://evil.example.net/l', 'Press here: https://portal.example.com.evil.example.net/x', '- Q-1: https://portal.example.com/a/1', 'https://portal.example.com/a b']) expect(words(body), body).toBe(mailText(body))
-    expect(mailWords('https://portal.example.com/l', null)).toBe(mailText('https://portal.example.com/l'))
+  it('nobody can put a button of theirs into it: any other link stays words, also one of our own site', () => {
+    const others = ['https://evil.example.net/l', 'Press here: https://portal.example.com/l#token=other', 'https://portal.example.com/p/orders', 'https://portal.example.com\\@evil.example.net/x', `- Q-1: ${url}`, `${url} b`]
+    for (const body of others) expect(words(body), body).toBe(mailText(body))
+    expect(mailWords(url, null)).toBe(mailText(url))
+  })
+  it('the button holds the address as a browser reads it, never the typed text; a mail whose own link is no web address has none', () => {
+    expect(words('https://portal.example.com\\@evil.example.net/x', 'https://portal.example.com\\@evil.example.net/x')).toContain('href="https://portal.example.com/@evil.example.net/x"')
+    expect(words('javascript:alert(1)', 'javascript:alert(1)')).toBe(mailText('javascript:alert(1)'))
   })
   it('every character is escaped, in the words, the button and the address', () => {
-    expect(words('<b>Look</b>: https://portal.example.com/l?a=1&b="x"')).not.toMatch(/<b>|&b=|"x"/)
+    const odd = 'https://portal.example.com/l?a=1&b="x"'
+    expect(words(`<b>Look</b>: ${odd}`, odd)).not.toMatch(/<b>|&b=|"x"/)
   })
-  it('the mail of a question has its own words on the button', () => {
-    const mail = compose({ template: 'thread.message', body: 'Hello,\nhttps://portal.example.com/l#token=abc', senderName: null, companyName: 'Seed A', attachmentNames: [], linkLabel: 'Look and answer' }, { company: COMPANY, locale: 'en', privacyUrl: site })
-    expect(mail.html).toContain('>Look and answer</a>')
-    expect(mail.text).toContain('https://portal.example.com/l#token=abc')
+  it('the mail of a question has its own words on the button; a mail without a link of its own has no button', () => {
+    const mail = (link: string | null) => compose({ template: 'thread.message', body: `Hello,\n${url}`, link, senderName: null, companyName: 'Seed A', attachmentNames: [], linkLabel: 'Look and answer' }, { company: COMPANY, locale: 'en', privacyUrl: 'https://portal.example.com/privacy/1' })
+    expect(mail(url).html).toContain('>Look and answer</a>')
+    expect(mail(url).text).toContain(url)
+    expect(mail(null).html).not.toContain('Look and answer')
   })
 })

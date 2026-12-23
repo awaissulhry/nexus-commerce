@@ -27,7 +27,8 @@ import { weigh } from '../../admin/security/two-factor'
 import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { activeAdmins, heldRoles, liveAssignment } from './access'
-import { assertKeepsAnAdmin, assertOwnerActsOnOwner, assertOwnerGivesPrices, assertWithinAssignerScope, assignmentAudit, assignmentViewOf, ASSIGNMENT_SELECT, createAssignment, findAssignment, listAssignments } from './assignments'
+import { assertMoneyStaysWhereGiven, lockPeople } from './money-reach'
+import { assertKeepsAnAdmin, assertOwnerActsOnOwner, assertOwnerGivesPrices, assertWithinAssignerScope, assignmentAudit, assignmentViewOf, ASSIGNMENT_SELECT, giveRoles, findAssignment, listAssignments } from './assignments'
 import type { AssignBody, CreateRoleBody, EditRoleBody, EndAssignmentBody } from './contract'
 import { syncRolesInCommand } from './sync'
 import { isOutdated, systemRoleChanges } from './system-roles'
@@ -282,6 +283,13 @@ export async function editRole(auth: OfficeAuth, request: FastifyRequest, roleId
           grains: after.grains,
         },
       })
+      // It shows more now, or lets its holders read more: nobody of them may see money further than it was given.
+      if (widens(beforeContent, after)) {
+        const holding = await tx.roleAssignment.findMany({ where: { roleId, endedAt: null, OR: [{ validTo: null }, { validTo: { gt: now } }] }, select: { id: true, userId: true } })
+        const people = [...new Set(holding.map((row) => row.userId))]
+        await lockPeople(tx, people)
+        await assertMoneyStaysWhereGiven(tx, people, new Set(holding.map((row) => row.id)), now, () => 'body', true)
+      }
       if (mfaChanged) emit({ type: 'security.two_factor_changed', subject: roleId, payload: { roleId, requireMfa: after.requireMfa } })
       const change = contentChange({ permissions: before.permissions as Permission[], grains: before.grains.filter(isGrain) }, after)
       audit({
@@ -326,7 +334,7 @@ export async function assignRole(auth: OfficeAuth, request: FastifyRequest, user
     const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true } })
     if (!user) throw new NotFoundError('User not found.')
     if (user.status === 'DEACTIVATED') throw new InvalidStateError('A deactivated user holds no roles; invite them again.')
-    const view = await createAssignment(tx, input, { userId, now, grantedById: context.actorId, assignerGrants: context.grants })
+    const view = (await giveRoles(tx, [input], { userId, now, grantedById: context.actorId, assignerGrants: context.grants }))[0]!
     audit({ recordType: 'RoleAssignment', recordId: view.id, after: assignmentAudit(view), ...(reason ? { reason } : {}) })
     return view
   })

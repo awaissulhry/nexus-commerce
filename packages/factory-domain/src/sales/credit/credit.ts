@@ -111,7 +111,7 @@ export function creditResult(reading: CreditReading, step: CreditStep, rulesHold
 export const overrideResult = (reading: CreditReading): CreditResult => (findingsOf(reading).length === 0 ? 'PASS' : 'WARN')
 
 export const STEP_WORDS: Readonly<Record<CreditStep, Words>> = Object.freeze({
-  QUOTE: { en: 'the quote', it: 'il preventivo' },
+  QUOTE: { en: 'the quote', it: 'l\'offerta' },
   ORDER: { en: 'the order', it: "l'ordine" },
   RELEASE: { en: "the work order's release", it: "il rilascio dell'ordine di lavoro" },
   SHIPMENT: { en: 'the shipment', it: 'la spedizione' },

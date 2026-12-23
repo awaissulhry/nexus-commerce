@@ -1,10 +1,10 @@
-import { QUEUED_ACTIONS, type FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
+import { ACCIDENT_REPORT_KIND, QUEUED_ACTIONS, type FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { waitsForNobody } from '@nexus/factory-domain/floor-sync/rules'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
-import { discardRefused, fetchMine, sendDeviceHurt, sendQueue, type MineAnswer, type SentEvent } from './api'
+import { discardRefused, fetchMine, sendDeviceHurt, sendDeviceReport, sendQueue, type MineAnswer, type SentEvent } from './api'
 import { applyAnswers, applyClosed, HURT_AGAIN_MS, isCall, isHurt, isLow, nextSend, NOBODY, overtakenCalls, pruned, SEND_LIMIT_MS, sendLimitOf, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
 import { EMPTY_META, mergeMeta, type Meta, type QueueStorage } from './storage'
 import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
@@ -80,7 +80,7 @@ export class FloorQueue {
   private context: QueueContext = { deviceId: null, workerId: null, numberKinds: [] }
   private flight: Promise<void> | null = null
   private again = false
-  /** The calls for a person hurt that are on their way now, and the next try of those that did not get through. */
+  /** The calls for a person hurt, and the reports the device sends alone, that are on their way now; and the next try of those that did not get through. */
   private readonly hurt = new Set<string>()
   private hurtAgain: ReturnType<typeof setTimeout> | null = null
   private sends = 0
@@ -279,9 +279,9 @@ export class FloorQueue {
     })
   }
 
-  /** Sends the queue now: the calls for a person hurt at once and beside everything, the rest one send at a time. */
+  /** Sends the queue now: the calls for a person hurt at once and beside everything, the reports that wait for nobody, the rest one send at a time. */
   sync(): Promise<void> {
-    return Promise.all([this.sendHurt(), this.sendRest()]).then(() => undefined)
+    return Promise.all([this.sendHurt(), this.sendReports(), this.sendRest()]).then(() => undefined)
   }
 
   private sending(more: 1 | -1): void {
@@ -303,11 +303,48 @@ export class FloorQueue {
     this.sending(1)
     const failed = (await Promise.all(now.map((item) => this.sendOneHurt(item)))).includes(false)
     this.sending(-1)
-    if (!failed || this.hurtAgain !== null) return
-    this.hurtAgain = setTimeout(() => {
+    if (failed) this.soonAgain()
+  }
+
+  private soonAgain(): void {
+    this.hurtAgain ??= setTimeout(() => {
       this.hurtAgain = null
       void this.sendHurt()
+      void this.sendReports()
     }, HURT_AGAIN_MS)
+  }
+
+  /**
+   * The reports of accidents while nobody is signed in: the enrolled device sends each by itself, with who pressed it and when, and tries again
+   * until the office answers. With somebody signed in they go with the queue, before everything else.
+   */
+  private async sendReports(): Promise<void> {
+    const { deviceId, workerId } = this.context
+    // The office ended the session: for the reports that is as nobody signed in.
+    if (!this.snapshot.ready || !this.snapshot.online || !deviceId || (workerId !== null && this.snapshot.problem !== 'signedOut')) return
+    const now = nextSend(this.snapshot.items.filter((item) => item.kind === ACCIDENT_REPORT_KIND), deviceId, undefined, null, this.hurt)
+    if (now.length === 0) return
+    for (const item of now) this.hurt.add(item.clientEventId)
+    this.sending(1)
+    let failed = false
+    for (const item of now) {
+      try {
+        const answer = await sendDeviceReport(this.api, eventOf(item), SEND_LIMIT_MS)
+        const items = applyAnswers(this.snapshot.items, [answer.event])
+        await this.persist(items.filter((entry, index) => entry !== this.snapshot.items[index]), { lastSentAt: answer.serverTime })
+        // That the session ended stays said: the device went on without it.
+        this.set({ clock: answer.clock, ...(this.snapshot.problem === 'unavailable' ? { problem: null } : {}) })
+      } catch (error) {
+        failed = true
+        this.set({ problem: isSignedOut(error) ? 'signedOut' : 'unavailable' })
+      } finally {
+        this.hurt.delete(item.clientEventId)
+      }
+    }
+    this.sending(-1)
+    if (failed) this.soonAgain()
+    // Somebody signed in meanwhile: what did not get through goes with the queue.
+    if (failed && workerId === null && this.context.workerId !== null) void this.sendRest()
   }
 
   /** False: the office gave no answer, so it is sent again. */
@@ -356,7 +393,8 @@ export class FloorQueue {
   private async run(): Promise<void> {
     const { deviceId, workerId, numberKinds } = this.context
     if (!this.snapshot.ready || !this.snapshot.online || !deviceId || !workerId) return
-    const rests = () => this.snapshot.items.filter((item) => !isHurt(item))
+    // Never one that the device is sending by itself at this moment.
+    const rests = () => this.snapshot.items.filter((item) => !isHurt(item) && !this.hurt.has(item.clientEventId))
     // Nothing to send and no label numbers to top up: only the refused list is read again now and then.
     const due = (numbers: Numbers) => numberKinds.filter((kind) => !numbers.scanTag || isLow(numbers, kind))
     if (nextSend(rests(), deviceId, undefined, workerId).length === 0 && due(this.meta.numbers).length === 0) {
@@ -411,6 +449,7 @@ export class FloorQueue {
       await this.refresh().catch(() => undefined)
     } catch (error) {
       this.set({ problem: isSignedOut(error) ? 'signedOut' : 'unavailable' })
+      if (isSignedOut(error)) void this.sendReports()
     } finally {
       this.sending(-1)
     }

@@ -203,7 +203,7 @@ export const SAMPLE_ROUND_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     const waiting = await waitingRequest(client, 'SampleRound', round.id)
     const held = askRefusal({ number: round.number, stage: round.stage as SampleStage, partyId: round.partyId }, waiting)
     const order = round.partyId ? (await ordersOfRounds(client, round.partyId, [round.id])).get(round.id) : undefined
-    return { companyId: round.companyId, siteId: null, partyId: round.partyId, label: roundWords(round), held: held?.message ?? null, thread: { type: SAMPLE_ROUND_RECORD, id: round.id }, ...(order ? { order: { type: 'SalesOrder', id: order.id } } : {}) }
+    return { companyId: round.companyId, siteId: null, partyId: round.partyId, label: roundWords(round), held: held?.message ?? null, thread: { type: SAMPLE_ROUND_RECORD, id: round.id }, ...(order?.waits ? { order: { type: 'SalesOrder', id: order.id } } : {}) }
   },
   async fileRecords(client, recordId) {
     const round = await readRoundRow(client, recordId)
@@ -221,7 +221,7 @@ export const SAMPLE_ROUND_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
       facts: [
         { label: words(locale, 'Campione', 'Sample'), value: roundWords(round)[locale] },
         { label: words(locale, 'Modello', 'Style'), value: style ? `${style.code} ${style.name}` : '' },
-        { label: words(locale, 'Revisione', 'Revision'), value: String(revision?.revision ?? '') },
+        { label: words(locale, 'Versione', 'Version'), value: String(revision?.revision ?? '') },
         { label: words(locale, 'Taglie', 'Sizes'), value: sizesWords(round.cells, new Map(colourways.map((row) => [row.id, row.code]))) },
       ],
       revisedOrder: null,

@@ -1,3 +1,4 @@
+import { withItalian } from '@nexus/factory-domain/quality/release/checks-it'
 import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
@@ -91,6 +92,9 @@ export class MakerRefusedError extends ConflictError {
 // ---- the documents (B-W1-20's compliance checks) ----------------------------------------------------------------------------
 
 const DOCUMENT_CHECKS: readonly string[] = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION']
+
+/** A paper that is missing, as the release's facts hold it: its kind, the English sentence, the languages it is missing in. */
+export const paperOf = (check: ComplianceCheck): ReleaseFacts['documents'][number] => ({ code: check.code, message: check.message, languages: check.problems.flatMap((problem) => problem.path.split('/')[2] ?? []) })
 
 /**
  * The DoC and the leaflet that hold up the garments of the work order's frozen style revision (PPE: art. 8(7)(8)), in
@@ -239,12 +243,12 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     // What these garments lack themselves: the label another basket was released without is not theirs to wait for (production/serials/owed).
     labels: { printed: tracking === 'BATCH' ? netReleased + (input.quantity ?? 1) - (await labelsAfter(db, cell.id, { basketId: inspection?.bundleId ?? input.basketId ?? null, garments: input.quantity ?? 1 })).lacks : input.serialIds.filter((id) => labels.serialIds.has(id)).length },
     certificate: { allowed: certificate.allowed, words: gateWords(certificate, cell) },
-    documents: input.documents.map((check) => ({ code: check.code, message: check.message, languages: check.problems.flatMap((problem) => problem.path.split('/')[2] ?? []) })),
+    documents: input.documents.map(paperOf),
     lotsOnHold: lots.map((lot) => ({ code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus })),
     maker: input.releaser ? makerCheck(input.releaser, makers, header.number) : null,
     secondPerson: { reasons, releaserIsInspector: input.releaser && input.inspector ? samePerson(input.releaser, input.inspector) : null },
   }
-  return { cell, facts, checks: releaseChecks(facts), certificate, reasons, rule, makers, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial, looked: lookedAt.get(serial.id) === 'YES' })) }
+  return { cell, facts, checks: withItalian(releaseChecks(facts), facts), certificate, reasons, rule, makers, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial, looked: lookedAt.get(serial.id) === 'YES' })) }
 }
 
 /**

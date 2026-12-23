@@ -372,6 +372,8 @@ export class Flow {
 
   private watch(name: string, page: Page): void {
     page.on('pageerror', (error) => this.problems.push(`${this.stage} ${name}: page error: ${error.message}`))
+    // A word list read before it came (lib/i18n/word-lists.browser.ts): a person would see a key.
+    page.on('console', (message) => message.text().startsWith('words: ') && this.problems.push(`${this.stage} ${name}: ${message.text()}`))
   }
 
   // ---- calls, shots, state -----------------------------------------------------------------------------------------------

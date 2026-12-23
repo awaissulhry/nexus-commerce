@@ -50,7 +50,7 @@ describe('the notification centre (B-W2a-20: PLT-138, PLT-142, PLT-152)', () => 
     expect(sentenceOf({ ...base, params: { actorId: MARCO } }, names, 'en')).toBe('Marco asks you to approve quote Q-2026-0142')
     const priced = { actorId: MARCO, netAmount: markMoney('price', { minor: 624000, currency: 'EUR' }), marginPct: markMoney('margin', '18.2500') }
     expect(sentenceOf({ ...base, params: priced }, names, 'en')).toBe('Marco asks you to approve quote Q-2026-0142 (EUR 6240.00, margin 18.3 %)')
-    expect(sentenceOf({ ...base, params: priced }, names, 'it')).toBe('Marco ti chiede di approvare il preventivo Q-2026-0142 (EUR 6240.00, margine 18.3 %)')
+    expect(sentenceOf({ ...base, params: priced }, names, 'it')).toBe('Marco ti chiede di approvare l\'offerta Q-2026-0142 (EUR 6240.00, margine 18.3 %)')
     // A reader who lost a grain: the API's grain filter dropped the marked value, so the sentence has none.
     expect(sentenceOf({ ...base, params: { actorId: MARCO } }, names, 'it')).not.toMatch(/EUR|margine/)
     expect(sentenceOf({ messageKey: 'notifications.mentioned', params: {}, recordLabel: 'PO-1', actorId: null }, names, 'en')).toBe('The system mentioned you on PO-1')
@@ -140,7 +140,7 @@ describe('one bell item per change of an order (B-SA-051)', () => {
 
   it('quotes what changed: the first line, trimmed, without its closing stop, cut at 120 characters', () => {
     expect(changeWhatOf('Change accepted · Bea Esempio · 10:42\nBrand Alpha asked (portal, 10:05): line 2 · M 40 → 36.')).toBe('Change accepted · Bea Esempio · 10:42')
-    expect(changeWhatOf('\n  Done: order amended (revision 3).  \nNext: …')).toBe('Done: order amended (revision 3)')
+    expect(changeWhatOf('\n  Done: order amended (version 3).  \nNext: …')).toBe('Done: order amended (version 3)')
     expect(changeWhatOf('')).toBe('')
     const long = changeWhatOf(`Order changed: ${'line 2 · M 40 → 36 · '.repeat(10)}`)
     expect(long.length).toBeLessThanOrEqual(CHANGE_WHAT_MAX)

@@ -259,7 +259,7 @@ describe('the estimate from parts and labour, accepted before work starts (SAL-3
     const sent = view.estimates[0]
     const late = await post(desk, `/sales/repairs/estimates/${sent.id}/lines`, { version: sent.version, kind: 'PART', description: 'Too late', quantity: '1', unitPrice: '1' })
     expect(late.status).toBe(409)
-    expect(late.body.error.message).toBe(`Estimate 1 of repair ${asked.number} is sent: it changes no more (make a new revision to change it).`)
+    expect(late.body.error.message).toBe(`Estimate 1 of repair ${asked.number} is sent: it changes no more (make a new version to change it).`)
     const repair = (await ok(desk, `/sales/repairs/${asked.id}`)).repair
     const approve = await post(desk, `/sales/repairs/${asked.id}/stage`, { version: repair.version, to: 'APPROVED', note: 'Approved by phone.' })
     expect(approve.status).toBe(409)

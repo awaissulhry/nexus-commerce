@@ -324,7 +324,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
             : (compliance?.number ?? (generated?.recordType === 'Shipment' && generated.number === officeNumberOf.get(generated.recordId) ? shipmentRef(generated.recordId) : (generated?.number ?? null))) // owb-po-f1a
     // What it is of: its number or style (and a declaration's revision); a document with neither is named by its file.
     const byFile = kind === 'OTHER' || kind === 'PROOF' || kind === 'FISCAL_DOCUMENT' || (reference === null && style === null)
-    const titleParts = byFile ? [file.originalName] : [reference, style?.code, revision !== null && (kind === 'DECLARATION_OF_CONFORMITY' || kind === 'USER_INFORMATION') ? `rev ${revision}` : null]
+    const titleParts = byFile ? [file.originalName] : [reference, style?.code, revision !== null && (kind === 'DECLARATION_OF_CONFORMITY' || kind === 'USER_INFORMATION') ? `v${revision}` : null]
     entries.push({
       id: file.id,
       kind,
@@ -522,7 +522,7 @@ function newerDeclaration(withdrawn: ComplianceRow, issued: readonly ComplianceR
   if (!newer) return null
   const kind = newer.kind as PortalDocumentKind
   const copy = entries.find((entry) => !entry.withdrawn && entry.compliance?.styleId === newer.styleId && entry.kind === kind && entry.compliance.revision === newer.revision)
-  return { id: copy?.id ?? null, title: copy?.title ?? titleOf(kind, [newer.number, `rev ${newer.revision}`]), version: newer.revision }
+  return { id: copy?.id ?? null, title: copy?.title ?? titleOf(kind, [newer.number, `v${newer.revision}`]), version: newer.revision }
 }
 
 // ---- views ---------------------------------------------------------------------------------------------------------

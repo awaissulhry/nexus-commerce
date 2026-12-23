@@ -90,7 +90,7 @@ export const LIFECYCLE_WORDS: Readonly<Record<StyleLifecycle, string>> = Object.
 
 export const EDIT_RULE_WORDS: Readonly<Record<EditRule, string>> = Object.freeze({
   FREE: 'edit freely',
-  NEW_REVISION: 'needs a new revision',
+  NEW_REVISION: 'needs a new version',
   CHANGE_ORDER: 'needs a change order',
   BLOCKED: 'blocked',
 })
@@ -153,11 +153,11 @@ export function moveRefusal(facts: MoveFacts, to: StyleLifecycle): LifecycleRefu
   if (from === to) return { code: 'SAME_STATE', message: `Style ${code} is already ${LIFECYCLE_WORDS[to]}.` }
   if (!LIFECYCLE_MOVES[from].includes(to)) {
     const allowed = LIFECYCLE_MOVES[from].map((state) => LIFECYCLE_WORDS[state]).join(', ')
-    const why = to === 'IN_PRODUCTION' ? ' A style goes into production once it is approved.' : from === 'IN_PRODUCTION' ? ' A style in production changes through a new revision, not by going back.' : ''
+    const why = to === 'IN_PRODUCTION' ? ' A style goes into production once it is approved.' : from === 'IN_PRODUCTION' ? ' A style in production changes through a new version, not by going back.' : ''
     return { code: 'MOVE_NOT_ALLOWED', message: `Style ${code} is ${LIFECYCLE_WORDS[from]}: it can be moved to ${allowed}, not ${LIFECYCLE_WORDS[to]}.${why}` }
   }
   if (to === 'IN_PRODUCTION' && !facts.releasedRevision) {
-    return { code: 'NEEDS_RELEASED_REVISION', message: `Style ${code} has no released revision: release its BOM and routing before it goes into production.` }
+    return { code: 'NEEDS_RELEASED_REVISION', message: `Style ${code} has no released version: release its BOM and routing before it goes into production.` }
   }
   if (isBackward(from, to) && !facts.reason?.trim()) {
     return { code: 'REASON_NEEDED', message: `Moving style ${code} back from ${LIFECYCLE_WORDS[from]} to ${LIFECYCLE_WORDS[to]}: say why.` }
@@ -250,8 +250,8 @@ export interface EditFacts {
 const WHAT: Readonly<Record<EditKind, string>> = Object.freeze({
   DETAILS: 'its name and description',
   SPEC: 'its spec',
-  NEW_REVISION: 'a new revision',
-  DRAFT: 'its draft revision',
+  NEW_REVISION: 'a new version',
+  DRAFT: 'its draft version',
   RELEASE: 'a release',
 })
 
@@ -264,7 +264,7 @@ export function editRefusal(rule: EditRule, kind: EditKind, facts: EditFacts): E
   // B-W2b-226: under every rule, the draft of a change order that waits for approval or is approved does not change.
   if ((kind === 'DRAFT' || kind === 'SPEC') && facts.draftHeldBy) {
     const held = facts.draftHeldBy
-    const draft = facts.draftRevision === null ? 'The draft revision' : `Revision ${facts.draftRevision}`
+    const draft = facts.draftRevision === null ? 'The draft version' : `Version ${facts.draftRevision}`
     const next = held.status === 'SUBMITTED' ? 'Wait for the decision, or cancel the change order,' : 'Release it, or cancel the change order,'
     return {
       code: 'DRAFT_UNDER_CHANGE_ORDER',
@@ -279,14 +279,14 @@ export function editRefusal(rule: EditRule, kind: EditKind, facts: EditFacts): E
   if (kind === 'SPEC') {
     if (facts.draftRevision !== null) return null
     return rule === 'NEW_REVISION'
-      ? { code: 'NEEDS_NEW_REVISION', message: `Style ${facts.code} is ${state}: its spec changes only with a new revision. Start a new revision first; the change goes out with it.` }
-      : { code: 'NEEDS_CHANGE_ORDER', message: `Style ${facts.code} is ${state}: its spec changes only through a change order approved by someone other than its author, with a new revision.` }
+      ? { code: 'NEEDS_NEW_REVISION', message: `Style ${facts.code} is ${state}: its spec changes only with a new version. Start a new version first; the change goes out with it.` }
+      : { code: 'NEEDS_CHANGE_ORDER', message: `Style ${facts.code} is ${state}: its spec changes only through a change order approved by someone other than its author, with a new version.` }
   }
   // NEW_REVISION (B-W2b-226: under CHANGE_ORDER, the change order's own "Start the draft revision" passes its number)
   if (rule === 'NEW_REVISION' || facts.changeOrder) return null
   return {
     code: 'NEEDS_CHANGE_ORDER',
-    message: `Style ${facts.code} is ${state}: ${WHAT[kind]} is started from a change order, approved by someone other than its author. Write one in Products › Changes (New change order) and start its draft revision there.`,
+    message: `Style ${facts.code} is ${state}: ${WHAT[kind]} is started from a change order, approved by someone other than its author. Write one in Products › Changes (New change order) and start its draft version there.`,
   }
 }
 

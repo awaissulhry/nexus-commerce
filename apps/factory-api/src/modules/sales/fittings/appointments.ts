@@ -78,7 +78,7 @@ async function overlapWarnings(db: Reader, row: { readonly id?: string; readonly
 /** The rider's profile revision named for an appointment of this customer (and contact), or the problem. */
 async function profileProblem(db: Reader, partyId: string, profileId: string, contactId: string | null): Promise<{ profile: Awaited<ReturnType<typeof profileOf>>; issue: Issue | null }> {
   const profile = await profileOf(db, profileId)
-  if (!profile || profile.partyId !== partyId) return { profile: null, issue: { path: 'body/measurementProfileId', message: "A measurement profile revision of this customer's rider." } }
+  if (!profile || profile.partyId !== partyId) return { profile: null, issue: { path: 'body/measurementProfileId', message: "A measurement profile version of this customer's rider." } }
   if (contactId && profile.contactId && profile.contactId !== contactId) return { profile, issue: { path: 'body/contactId', message: 'The rider is the contact the measurement profile names.' } }
   return { profile, issue: null }
 }
@@ -186,8 +186,8 @@ export async function bookAppointment(caller: FastifyRequest, body: BookBody, id
     if (named?.issue) issues.push(named.issue)
     const profile = named?.profile ?? null
     const garmentType = profile?.garmentType ?? blank(body.garmentType)
-    if (profile && body.garmentType && body.garmentType !== profile.garmentType) issues.push({ path: 'body/garmentType', message: `The revision named is of ${profile.garmentType}.` })
-    if (!body.measurementProfileId && !garmentType && body.kind !== 'FITTING') issues.push({ path: 'body/garmentType', message: 'Name the garment type it is for (a measurement template), or the rider profile revision.' })
+    if (profile && body.garmentType && body.garmentType !== profile.garmentType) issues.push({ path: 'body/garmentType', message: `The version named is of ${profile.garmentType}.` })
+    if (!body.measurementProfileId && !garmentType && body.kind !== 'FITTING') issues.push({ path: 'body/garmentType', message: 'Name the garment type it is for (a measurement template), or the rider profile version.' })
     const fitter = await fitterProblem(db, body.withUserId)
     if (fitter) issues.push(fitter)
     const draft = { kind: body.kind as AppointmentKind, startsAt: new Date(body.startsAt), endsAt: new Date(body.endsAt), place: body.place, riderName: blank(body.riderName) ?? profile?.riderName ?? contact?.name ?? null, withName: blank(body.withName), notes: blank(body.notes), hasProfile: body.measurementProfileId != null }
@@ -398,7 +398,7 @@ export async function inviteAgain(caller: FastifyRequest, id: string, body: Invi
 /** POST /sales/fittings/appointments/:id/led-to */
 export async function ledTo(caller: CommandCaller, id: string, body: LedToBody, idempotencyKey?: string) {
   const { context, row } = await writable(caller, id)
-  if (row.status !== 'DONE' || row.measurementProfileId !== null) throw new ConflictError(row.status !== 'DONE' ? 'Only an appointment that took place names the revision it led to.' : 'It names its revision already.')
+  if (row.status !== 'DONE' || row.measurementProfileId !== null) throw new ConflictError(row.status !== 'DONE' ? 'Only an appointment that took place names the version it led to.' : 'It names its version already.')
   await caller.withClient(async (db) => {
     const named = await profileProblem(db, row.partyId, body.profileId, row.contactId)
     if (named.issue) throw invalid([{ ...named.issue, path: 'body/profileId' }])

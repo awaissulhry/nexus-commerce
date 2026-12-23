@@ -129,7 +129,7 @@ describe('the release gate of a draft (PRD-190, PRD-232)', () => {
     // The score is the share of the scored items that are done.
     expect(gate.completenessPct).toBe(completenessOf(gate.items as GateItem[]))
     expect(Number(gate.completenessPct)).toBeLessThan(100)
-    expect(gate.effects).toEqual(["Revision 1 becomes the style's current revision: every new work order uses it.", 'The style becomes active: it can be sold.'])
+    expect(gate.effects).toEqual(["Version 1 becomes the style's current version: every new work order uses it.", 'The style becomes active: it can be sold.'])
     expect(gate.scope).toMatchObject({ planned: { whole: true, words: 'every colourway and size' }, waiting: null })
     // Who may not read a BOM does not read its gate either; the styles list's summary is theirs (item words, no finding).
     await no('sales', 'GET', gateUrl(rev1.id), undefined, 403)
@@ -258,7 +258,7 @@ describe('release only some colourways or sizes (PRD-191), the release event (PR
 
     const { gate: planned } = await ok('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [blk], sizes: ['52', '50'] })
     expect(planned.scope.planned).toMatchObject({ colourwayIds: [blk], sizes: ['50', '52'], words: 'BLK in 50, 52' })
-    expect(planned.effects.at(-1)).toBe('It is released for BLK in 50, 52; RED and size 54 wait for a later release of revision 1.')
+    expect(planned.effects.at(-1)).toBe('It is released for BLK in 50, 52; RED and size 54 wait for a later release of version 1.')
     rev1 = await revisionRow(jacket, 1)
     expect(rev1).toMatchObject({ status: 'DRAFT', releasedColourwayIds: [blk], releasedSizes: ['50', '52'], completenessPct: null })
     expect((await admin('SELECT action FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [rev1.id, 'product.release.planScope'])).length).toBe(1)
@@ -301,15 +301,15 @@ describe('release only some colourways or sizes (PRD-191), the release event (PR
     const { workOrder } = await ok('manager', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: redLine.id }] }, 201)
     let check = await ok('manager', 'GET', `/production/work-orders/${workOrder.id}/release-check`)
     const cells = (answer: Json) => answer.checks.find((entry: Json) => entry.code === 'CELLS')
-    expect(cells(check)).toMatchObject({ state: 'BLOCKED', message: expect.stringContaining('not released yet: revision 1 is released for BLK in 50, 52 only.') })
+    expect(cells(check)).toMatchObject({ state: 'BLOCKED', message: expect.stringContaining('not released yet: version 1 is released for BLK in 50, 52 only.') })
     expect(cells(check).problems.map((problem: Json) => problem.path.endsWith('/scope'))).toEqual([true, true, true])
 
     // A later release of the same revision for every colourway and size (PRD-191): the work order's cells pass.
     const rev1 = await revisionRow(jacket, 1)
     let error = await no('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [red], sizes: ['50', '52'] }, 400)
-    expect(error.issues[0]).toEqual({ path: 'body/colourwayIds', message: 'Revision 1 is released for BLK in 50, 52: a later release only adds colourways or sizes, so BLK stays released.' })
+    expect(error.issues[0]).toEqual({ path: 'body/colourwayIds', message: 'Version 1 is released for BLK in 50, 52: a later release only adds colourways or sizes, so BLK stays released.' })
     error = await no('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [blk], sizes: ['50', '52'] }, 400)
-    expect(error.issues[0].message).toBe('Revision 1 is released for BLK in 50, 52 already: add a colourway or a size, or release it for all of them.')
+    expect(error.issues[0].message).toBe('Version 1 is released for BLK in 50, 52 already: add a colourway or a size, or release it for all of them.')
     const { gate } = await ok('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [], sizes: [] })
     expect(gate.scope.planned).toMatchObject({ whole: true })
     const widened = await revisionRow(jacket, 1)

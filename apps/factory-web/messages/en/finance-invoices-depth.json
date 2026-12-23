@@ -760,9 +760,14 @@
       "savedApp": "Saved. The app gives them in from now on. What was issued while your accountant had it went with them.",
       "waiting_one": "{count} invoice is not at the tax office yet: {numbers}",
       "waiting_other": "{count} invoices are not at the tax office yet: {numbers}",
-      "waitingAsk": "Who gives this in? What you issue from now on goes with your accountant.",
-      "waitingAccountant": "Our accountant, this too",
-      "waitingApp": "The app: keep it in To do",
+      "waitingAsk_one": "Who gives this one in? What you issue from now on goes with your accountant.",
+      "waitingAsk_other": "Who gives these in? What you issue from now on goes with your accountant.",
+      "waitingAccountant_one": "Our accountant, this one too",
+      "waitingAccountant_other": "Our accountant, these too",
+      "waitingApp_one": "The app: keep it in To do",
+      "waitingApp_other": "The app: keep them in To do",
+      "onTheWay_one": "{numbers} is on its way to the tax office at this moment. The app finishes it.",
+      "onTheWay_other": "{numbers} are on their way to the tax office at this moment. The app finishes them.",
       "waitingCancel": "Cancel"
     },
     "days": {

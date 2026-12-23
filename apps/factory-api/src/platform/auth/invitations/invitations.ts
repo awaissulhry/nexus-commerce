@@ -13,7 +13,7 @@ import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { CODE_TRIES, proveToldCode } from '../office/password-reset'
 import { signedIn } from '../office/sign-in'
 import { tellPinOf, type ToldPin } from '../floor/workers'
-import { assignmentAudit, createAssignment, endAllAssignments } from '../roles/assignments'
+import { assignmentAudit, endAllAssignments, giveRoles } from '../roles/assignments'
 import { assertCsrf } from '../sessions/cookies'
 import { requiresMfa } from '../sessions/grants'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -119,8 +119,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
         audit({ recordType: 'User', recordId: userId, after: { email, displayName: body.displayName, status: 'INVITED' } })
       }
       const roleIds: string[] = []
-      for (const [index, role] of body.roles.entries()) {
-        const view = await createAssignment(tx, role, { userId, now, grantedById: context.actorId, assignerGrants: context.grants, path: `roles/${index}/` })
+      for (const view of await giveRoles(tx, body.roles, { userId, now, grantedById: context.actorId, assignerGrants: context.grants, path: (index) => `roles/${index}/` })) {
         audit({ recordType: 'RoleAssignment', recordId: view.id, after: assignmentAudit(view) })
         roleIds.push(view.roleId)
       }

@@ -84,6 +84,6 @@ export async function queueMail(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'
 }
 
 /** After the commit: the mail composed with its body and sent at once, as the tenant's system. */
-export async function deliverMail(system: CommandCaller, outboundId: string, body: string, senderName: string | null, clock: Clock): Promise<'SENT' | 'FAILED' | 'QUEUED'> {
-  return deliverLinkMail(processEmail(), system, outboundId, body, senderName, clock)
+export async function deliverMail(system: CommandCaller, outboundId: string, mail: { readonly body: string; readonly link: string | null }, senderName: string | null, clock: Clock): Promise<'SENT' | 'FAILED' | 'QUEUED'> {
+  return deliverLinkMail(processEmail(), system, outboundId, mail, senderName, clock)
 }

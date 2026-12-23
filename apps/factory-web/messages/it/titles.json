@@ -25,7 +25,7 @@
     "sales": {
       "customer": "Cliente",
       "priceListPdf": "PDF del listino",
-      "quote": "Preventivo",
+      "quote": "Offerta",
       "priceList": "Listino",
       "riderProfile": "Profilo pilota",
       "madeToMeasureWorksheet": "Scheda di lavoro su misura",

@@ -241,7 +241,7 @@ describe('a notification in the person’s language (PLT-152)', () => {
     expect(sentenceWords(base, en, 'en')).toBe('Ada mentioned you on SO-1')
     expect(sentenceWords(base, it_, 'it')).toBe('Ada ti ha menzionato su SO-1')
     const decided = { ...base, messageKey: 'notifications.approval.quote_decided', params: { actorId: 'u1', status: 'REJECTED' } }
-    expect(sentenceWords(decided, it_, 'it')).toBe('Ada ha rifiutato la tua richiesta di approvazione del preventivo SO-1')
+    expect(sentenceWords(decided, it_, 'it')).toBe('Ada ha rifiutato la tua richiesta di approvazione dell\'offerta SO-1')
     expect(sentenceWords({ ...base, messageKey: 'notifications.unknown.kind' }, en, 'en')).toBe('News on SO-1')
     expect(sentenceWords({ ...base, actor: null, params: { title: 'Rule' }, messageKey: 'notifications.alert.raised' }, en, 'en')).toBe('Alert on SO-1: Rule')
     expect(sentenceWords({ ...base, actor: null, params: {}, people: {} }, en, 'en')).toBe('The system mentioned you on SO-1')
@@ -251,7 +251,7 @@ describe('a notification in the person’s language (PLT-152)', () => {
     const asked = { ...base, messageKey: 'notifications.approval.quote_requested', params: { actorId: 'u1', netAmount: { $money: 'price', value: { minor: 624000, currency: 'EUR' } }, marginPct: { $money: 'margin', value: '18.25' } } }
     expect(sentenceWords(asked, en, 'en')).toBe('Ada asks you to approve quote SO-1 (€ 6,240, margin 18.3 %)')
     // Italian: a decimal comma; four digits take no group separator (Intl's own rule for it-IT).
-    expect(sentenceWords(asked, it_, 'it')).toMatch(/^Ada ti chiede di approvare il preventivo SO-1 \(6\.?240\s€, margine 18,3 %\)$/)
+    expect(sentenceWords(asked, it_, 'it')).toMatch(/^Ada ti chiede di approvare l'offerta SO-1 \(6\.?240\s€, margine 18,3 %\)$/)
     expect(sentenceWords({ ...asked, params: { actorId: 'u1' } }, en, 'en')).toBe('Ada asks you to approve quote SO-1')
   })
 })

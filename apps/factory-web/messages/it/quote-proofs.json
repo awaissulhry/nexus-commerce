@@ -1,6 +1,6 @@
 {
   "link": {
-    "title": "Prove che accettate con il preventivo",
+    "title": "Prove che accettate con l’offerta",
     "hint_one": "Accettate anche questa prova: la grafica, la tabella taglie o la scheda concordata con {seller}.",
     "hint_other": "Accettate anche queste {count} prove: la grafica, la tabella taglie e le schede concordate con {seller}.",
     "open": "Apri {name}",
@@ -13,13 +13,13 @@
     "loading": "Caricamento in corso…",
     "problem": "Questa prova non si può mostrare in questo momento.",
     "retry": "Riprova",
-    "signLine_one": "Con il preventivo accettate la prova qui sopra.",
-    "signLine_other": "Con il preventivo accettate le {count} prove qui sopra.",
-    "accepted": "Prove accettate con il preventivo"
+    "signLine_one": "Con l’offerta accettate la prova qui sopra.",
+    "signLine_other": "Con l’offerta accettate le {count} prove qui sopra.",
+    "accepted": "Prove accettate con l’offerta"
   },
   "office": {
-    "title": "Prove che il cliente accetta con il preventivo",
-    "hint": "Una prova grafica, una tabella taglie, una scheda misure: il cliente le vede nel link di accettazione e le accetta con il preventivo. L'invio le blocca con la versione.",
+    "title": "Prove che il cliente accetta con l'offerta",
+    "hint": "Una prova grafica, una tabella taglie, una scheda misure: il cliente le vede nel link di accettazione e le accetta con l'offerta. L'invio le blocca con la versione.",
     "add": "Aggiungi prova",
     "drop": "Trascina qui un PDF o un'immagine (JPEG, PNG o WebP), oppure sceglila",
     "dropShort": "PDF o immagine",
@@ -54,7 +54,7 @@
       "REFUSED": "Quello che è arrivato non corrisponde a quello inviato, oppure il controllo ha trovato un problema: toglila e caricala di nuovo."
     },
     "shared": "Condivisa con il cliente",
-    "notShared": "Va al cliente quando invii il preventivo",
+    "notShared": "Va al cliente quando invii l'offerta",
     "addedBy": "Aggiunta {at} da {name}",
     "addedAt": "Aggiunta {at}",
     "code": "Codice {code}…",
@@ -64,7 +64,7 @@
     "carry_one": "Riporta {count} prova dalla versione {revision}",
     "carry_other": "Riporta {count} prove dalla versione {revision}",
     "held": {
-      "right": "Il tuo ruolo non può cambiare le prove di questo preventivo.",
+      "right": "Il tuo ruolo non può cambiare le prove di questa offerta.",
       "frozen": "La versione {revision} è stata inviata: le sue prove sono partite con lei. Crea una nuova versione per cambiarle.",
       "closed": "La versione {revision} è chiusa: le sue prove restano come erano.",
       "busy": "Attendi il caricamento in corso.",
@@ -99,7 +99,7 @@
       "removed": "{name} tolta.",
       "carried_one": "{count} prova riportata.",
       "carried_other": "{count} prove riportate.",
-      "conflict": "Il preventivo è cambiato nel frattempo: le prove sono state rilette."
+      "conflict": "L'offerta è cambiata nel frattempo: le prove sono state rilette."
     }
   },
   "viewer": {

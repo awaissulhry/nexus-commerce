@@ -760,9 +760,14 @@
       "savedApp": "Salvato. Da ora le manda l’app. Quelle emesse mentre le mandava il commercialista sono andate con lui.",
       "waiting_one": "{count} fattura non è ancora al fisco: {numbers}",
       "waiting_other": "{count} fatture non sono ancora al fisco: {numbers}",
-      "waitingAsk": "Chi la manda? Quello che emetti da ora va con il commercialista.",
-      "waitingAccountant": "Il commercialista, anche questo",
-      "waitingApp": "L’app: resta in Da fare",
+      "waitingAsk_one": "Chi manda questa? Quello che emetti da ora va con il commercialista.",
+      "waitingAsk_other": "Chi manda queste? Quello che emetti da ora va con il commercialista.",
+      "waitingAccountant_one": "Il commercialista, anche questa",
+      "waitingAccountant_other": "Il commercialista, anche queste",
+      "waitingApp_one": "L’app: resta in Da fare",
+      "waitingApp_other": "L’app: restano in Da fare",
+      "onTheWay_one": "{numbers} sta andando al fisco in questo momento. La finisce l’app.",
+      "onTheWay_other": "{numbers} stanno andando al fisco in questo momento. Le finisce l’app.",
       "waitingCancel": "Annulla"
     },
     "days": {
@@ -916,7 +921,7 @@
       "keep": "Percentuale trattenuta",
       "document": "Documento che segue",
       "note": "Nota",
-      "noteHint": "Facoltativa: per esempio la clausola del preventivo."
+      "noteHint": "Facoltativa: per esempio la clausola dell'offerta."
     },
     "preview": "Si legge: {words}",
     "problem": {

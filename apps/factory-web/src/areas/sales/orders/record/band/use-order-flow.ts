@@ -19,10 +19,9 @@ import { solveCall } from '../../../../production/baskets/api' // owr-a-f8b (row
 import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
 import { isDesigner } from '../../../../../lib/session/designer' // the designer's wall
-import { designQuestion, useFlowWords } from '../flow-words'
+import { bringDesignWords, designQuestion, useFlowWords } from '../flow-words'
 import { readProblem, romeToday } from '../../model' // FR-10 (R2 #10): + readProblem (a failed first baskets read, in words)
 import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
-import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
 import { designApprovedOf, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
@@ -73,9 +72,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const locale = useLocale()
   const orderId = order?.id ?? null
   const status = order?.status ?? null
-  const requestId = order?.chain.portalOrder?.id ?? null
   const [legs, setLegs] = useState<LegFacts[] | null>(null)
-  const [request, setRequest] = useState<{ subject: string | null } | null>(null)
   const [departments, setDepartments] = useState<OrderFlowModel['departments']>(null)
   const [baskets, setBaskets] = useState<OrderFlowModel['baskets']>(null) // owb-of6
   // FR-10 (fix round 2026-12-21, R2 #10): the baskets' FIRST read failed (a key of the `orders` words): Production now says so, with Try
@@ -122,17 +119,6 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       })
     return () => abort.abort()
   }, [api, orderId, status, seesShipping, legsRead])
-
-  // The request the order came from: its subject (its words and files are the order read's own message: N32, owner round 2026-12-17).
-  useEffect(() => {
-    if (!requestId) return setRequest(null)
-    const abort = new AbortController()
-    officeDraftPort(api)
-      .read(requestId, abort.signal)
-      .then((record) => setRequest({ subject: record.request.subject?.trim() || null }))
-      .catch(() => setRequest(null))
-    return () => abort.abort()
-  }, [api, requestId])
 
   // S5's baskets per department (the strip): only while the order is on the floor.
   // owr-gh-s2-order-reads (glitch hunt T4): the board is also read again on a floor event, after the print and on the poll
@@ -319,7 +305,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk. gh-s1-ask-links (E1): to the confirmation's
     // recipient when there is one (the revised order's rule), else the portal task only; a link the API answers is shown once.
     const recipient = order ? askRecipientOf(api, order, { quotes: permissions.includes('quotes.view') }) : Promise.resolve(null)
-    recipient
+    bringDesignWords()
+      .then(() => recipient)
       .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: designQuestion, recipient: to, others: designs.slice(1) }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesignWarnings(null)
@@ -417,7 +404,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       legs,
       picture: { read, save, fileId: order.pictureFileId ?? null, choices, upload },
       restrict: { may: mayRestrict(permissions), now: order.restricted ?? null, busy: restrict.busy, problem: restrict.problem },
-      subject: request?.subject ?? null,
+      subject: order.chain.portalOrder?.subject ?? null, // the name the customer gave the request it came from
       departments,
       baskets,
       basketsProblem, // FR-10 (R2 #10): a failed first read, said

@@ -77,7 +77,17 @@ export default defineStage({
           // TABLET) says "saved on this tablet", never "this phone" (lib/floor-offline floorDeviceOf). Read from the catalogue.
           await expect(page.getByText(words('floor-offline')('line.tablet')).first()).toBeVisible()
           await flow.shot(page, `scans-offline-${key}`)
+          // The tablet starts anew while no server answers, with these reports still on it: the one page it keeps says the number to call, and
+          // nothing of the factory. The network back, the app opens by itself and sends what waited.
+          await page.reload()
+          await expect(page.getByRole('heading', { name: words('floor-help')('noNetwork.title'), exact: true })).toBeVisible()
+          await expect(page.getByRole('link', { name: words('floor-calls')('heard.shout', { number: '112' }), exact: true })).toHaveAttribute('href', 'tel:112')
+          await expect(page.locator('body')).not.toContainText(new RegExp(`${workOrder.number}|${bundles[0]}`))
+          await flow.shot(page, 'floor-without-a-network')
           await context.setOffline(false)
+          await expect.poll(() => waiting(page).catch(() => -1), { timeout: 60_000 }).toBe(0)
+          await flow.shot(page, `scans-${key}-after-the-network`)
+          return
         } else {
           for (const code of bundles) {
             await scanUntil(page, code, finish, { field: 'Scan the bundle ticket' })

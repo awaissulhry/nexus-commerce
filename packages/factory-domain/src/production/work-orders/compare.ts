@@ -75,7 +75,7 @@ export function compareSpec(frozen: SpecSnapshot, master: SpecSnapshot | null): 
       bom: null,
       routing: null,
       label: { from: frozen.label, to: null, changed: false },
-      summary: [`The style has no released revision today; the work order keeps revision ${frozen.revision.revision}.`],
+      summary: [`The style has no released version today; the work order keeps version ${frozen.revision.revision}.`],
     }
   }
   const sameRevision = frozen.revision.id === master.revision.id
@@ -83,9 +83,9 @@ export function compareSpec(frozen: SpecSnapshot, master: SpecSnapshot | null): 
   const routing = diffRoutings(frozen.steps, master.steps)
   const labelChanged = (frozen.label?.id ?? null) !== (master.label?.id ?? null)
   const summary = sameRevision
-    ? [`Revision ${frozen.revision.revision} is still the style's released revision: nothing changed.`]
+    ? [`Version ${frozen.revision.revision} is still the style's released version: nothing changed.`]
     : [
-        `The style's released revision is now ${master.revision.revision}; the work order keeps revision ${frozen.revision.revision}.`,
+        `The style's released version is now ${master.revision.revision}; the work order keeps version ${frozen.revision.revision}.`,
         ...[bomWords(bom), routingWords(routing), labelChanged ? `Garment label template: ${labelName(frozen.label)} → ${labelName(master.label)}.` : null].filter(
           (line): line is string => line !== null,
         ),

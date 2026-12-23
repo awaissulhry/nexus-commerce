@@ -10,11 +10,11 @@ import { definePermissions } from '../../auth/permissions/registry'
  * makes a draft style active, so the Owner can give the BOM to a product developer without the release.
  */
 export const PRODUCT_BOM_DEFINITIONS = definePermissions('product', {
-  'bom.view': { risk: 'read', description: "See a style revision's BOM: materials, quantities per size, colours per colourway, wastage and what each size needs; compare two revisions." },
-  'bom.manage': { risk: 'write', description: "Edit a draft revision's BOM and its planned hide yield, copy a frozen revision into a new draft, and abandon a draft." },
-  'bom.release': { risk: 'write', description: 'Release a draft revision (its BOM, routing and label are frozen; the style becomes active) and withdraw a released one.' },
+  'bom.view': { risk: 'read', description: "See a style version's BOM: materials, quantities per size, colours per colourway, wastage and what each size needs; compare two versions." },
+  'bom.manage': { risk: 'write', description: "Edit a draft version's BOM and its planned hide yield, copy a frozen version into a new draft, and abandon a draft." },
+  'bom.release': { risk: 'write', description: 'Release a draft version (its BOM, routing and label are frozen; the style becomes active) and withdraw a released one.' },
   // owr-s4-ea (BLOCKS.md E1–E4; the Owner 2026-12-04: "everything should be able to be overridden"): "Release as is".
-  'release.override': { risk: 'write', description: 'Release a draft revision as is, past the checks that may be passed (no BOM line or routing step, BOM figures to confirm, 0 minutes, no leather, no CE class), with a written reason kept in the history.' },
+  'release.override': { risk: 'write', description: 'Release a draft version as is, past the checks that may be passed (no BOM line or routing step, BOM figures to confirm, 0 minutes, no leather, no CE class), with a written reason kept in the history.' },
 })
 
 export const PRODUCT_BOM_VIEW = 'product.bom.view' satisfies Permission

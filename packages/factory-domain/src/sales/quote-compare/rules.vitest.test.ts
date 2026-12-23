@@ -11,7 +11,7 @@ const line = (over: Partial<QuoteLineFacts> = {}): QuoteLineFacts => ({
   style: 'SEED-JKT-01 Seed leather jacket',
   colourwayId: 'blk',
   colourway: 'BLK Black',
-  revision: 'Rev 1',
+  revision: 'v1',
   description: 'SEED-JKT-01 Seed leather jacket - Black',
   note: null,
   quantity: 8,

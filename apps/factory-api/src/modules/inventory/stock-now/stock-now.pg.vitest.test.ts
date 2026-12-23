@@ -72,6 +72,7 @@ const SESSIONS: Record<string, SessionContext> = {
   helper: office([grantOf(['inventory.stock.view', 'inventory.issue', 'inventory.transfer'])]),
   /** Takes goods in. */
   receiver: office([grantOf([...WAREHOUSE, 'inventory.receive', 'inventory.reserve'] as Permission[])]),
+  asker: office([grantOf(['purchasing.requests.ask', 'inventory.stock.view'])]),
   counter: office([grantOf(['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'])]),
   quality: office([grantOf(['inventory.stock.view', 'inventory.transfer', 'quality.lots.release'])]),
   /** Kept to a party that is not the order's customer. */
@@ -86,6 +87,13 @@ const SESSIONS: Record<string, SessionContext> = {
 type Json = Record<string, any>
 type Method = 'GET' | 'POST' | 'PATCH'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+/** Past the triggers: only to put a lot back where no page can. */
+async function past(sql: string, values: unknown[]): Promise<void> {
+  await db.admin.query('BEGIN')
+  await db.admin.query('SET LOCAL session_replication_role = replica')
+  await db.admin.query(sql, values)
+  await db.admin.query('COMMIT')
+}
 const run = randomBytes(4).toString('hex')
 let keys = 0
 const call = (session: string, method: Method, url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': `now-${run}-${++keys}` }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -149,6 +157,15 @@ describe('where is it, how much, and for whom', { timeout: 120_000 }, () => {
     const row = rowOf(await list(), ZIP, null)!
     expect(row).toMatchObject({ group: 'TRIMS', place: null, places: 0, there: '0.0000', missing: row.forOrders, free: '0.0000', firstShort: { orderId: order, orderNumber: 'SEED-SO-0002', day: '2026-12-04' } })
     expect(Number(row.missing)).toBeGreaterThanOrEqual(21)
+    expect(row.cover).toEqual({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: row.missing, buyer: null })
+  })
+
+  it('says it when the buyer has it already: somebody asked, or the app counted it for the orders', async () => {
+    const asked = await ok('asker', 'POST', '/purchasing/ask-to-buy', { siteId: A.siteA1, itemId: ZIP, quantity: '21', uom: 'PCS', needDate: '2026-12-01', reason: 'Made-up need.' })
+    expect(rowOf(await list(), ZIP, null)!.cover).toMatchObject({ buyer: { counted: false } })
+    expect((await item(ZIP, null)).cover).toMatchObject({ buyer: { counted: false } })
+    await ok('asker', 'POST', '/purchasing/ask-to-buy/cancel', { requests: [{ id: asked.request.id, version: asked.request.version }], reason: 'Made-up mistake.' }, 200)
+    expect(rowOf(await list(), ZIP, null)!.cover.buyer).toBeNull()
   })
 
   it('says where most of it lies, and the numbers of the plan; the panel says the same', async () => {
@@ -300,6 +317,16 @@ describe('give to an order', { timeout: 120_000 }, () => {
     const none = await refused('warehouse', 'POST', '/inventory/now/give', give({ ...lining, quantity: '1' }), 409)
     expect(none.paths).toContain('refusal/NOT_ENOUGH')
     expect(Number(none.facts.onHold)).toBeGreaterThan(50)
+    // It is bad: it helps no order, so all that is missing is to buy.
+    const bad = rowOf(await list(), A.lining, A.liningGRY)!
+    expect(Number(bad.missing)).toBeGreaterThan(0)
+    expect(bad.cover).toMatchObject({ onHold: '0.0000', toBuy: bad.missing })
+    // It only waits for its check: it is missing for the orders, but it is here, so nobody is told to buy it again.
+    await past(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE', "qualityNote" = NULL WHERE id = ANY($1::uuid[])`, [[old.id, fresh]])
+    const waits = rowOf(await list(), A.lining, A.liningGRY)!
+    expect(Number(waits.missing)).toBeGreaterThan(0)
+    expect(waits.cover).toMatchObject({ onHold: waits.missing, toBuy: '0.0000' })
+    expect((await item(A.lining, A.liningGRY)).cover).toEqual(waits.cover)
     await admin(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED', "qualityNote" = NULL WHERE id = ANY($1::uuid[])`, [[old.id, fresh]])
   })
 

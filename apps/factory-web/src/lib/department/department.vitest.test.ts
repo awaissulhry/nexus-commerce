@@ -9,7 +9,7 @@ import { CATALOGUE } from '../i18n/messages'
 import { everyCase, render, textOf } from '../record-thread/parts/testing'
 import { designScreen } from './fixtures'
 import { DEPARTMENT_ICONS, departmentIconOf } from './icons'
-import { DEPARTMENT_TONES, departmentByName, departmentByNo, departmentOfAnswer, departmentToneClass, departmentToneOf, FIXED_DEPARTMENTS, fixedDepartments, fixedShortOf, routeStepsOf, stripColumnsOf, unknownDepartment, type Department } from './model'
+import { DEPARTMENT_TONES, departmentByName, departmentByNo, departmentOfAnswer, departmentToneClass, departmentToneOf, FIXED_DEPARTMENTS, fixedDepartments, fixedShortOf, routeStepsOf, SEED_NAMES, stripColumnsOf, unknownDepartment, type Department } from './model'
 import { readDepartments, resetDepartments, wantDepartments } from './use-departments'
 import { DeptBar } from './view/DeptBar'
 import { DeptChip } from './view/DeptChip'
@@ -287,4 +287,10 @@ describe('owr-s4-14c — the department flag: the tone, the icon, the ONE short 
     expect(departmentByName(list, 'Outside')).toBeNull()
     expect(departmentByName(list, null)).toBeNull()
   })
+})
+
+it('the nine are known by the names the seed gave them, the same as the English words of the catalogue, and no English word list is read for it', () => {
+  expect(Object.fromEntries(FIXED_DEPARTMENTS.map((one) => [one.no, SEED_NAMES[one.no]]))).toEqual(Object.fromEntries(FIXED_DEPARTMENTS.map((one) => [one.no, CATALOGUE.en.department![`fixed.${one.no}.name`]])))
+  expect(fixedShortOf({ number: 5, name: 'Quality check' }, 'it')).toBe(CATALOGUE.it.department!['fixed.5.short'])
+  expect(fixedShortOf({ number: 5, name: 'Our own check' }, 'it')).toBeNull()
 })

@@ -318,7 +318,10 @@ const ORDER_APPROVAL_TASKS: ReadonlySet<string> = new Set(['REVISED_ORDER', 'ART
 export function designWordsOf(order: Pick<OrderRecord['order'], 'designWaitsFor'>, { t, locale }: Pick<OrderWords, 't' | 'locale'>): string | null {
   const names = order.designWaitsFor
   if (!names) return null
-  return names.length === 0 ? t('look.asks.designNobody') : t('look.asks.designOf', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(names.slice(0, 3)) })
+  if (names.length === 0) return t('look.asks.designNobody')
+  // Three by name; the others are counted, never left out.
+  const said = names.length > 4 ? [...names.slice(0, 3), t('look.asks.designMore', { count: names.length - 3 })] : names
+  return t('look.asks.designOf', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(said) })
 }
 
 export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {

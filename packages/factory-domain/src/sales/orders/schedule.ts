@@ -151,6 +151,8 @@ export interface StoredMilestone {
   readonly requestPaid?: MinorUnits | undefined
   /** B-OM-015 (order money tab R1): set by hand (a money plan act named it; read from the audit): an OPEN one stays when remade. */
   readonly byHand?: boolean | undefined
+  /** It asks the money of a waived step: its amount stays, and the terms' own part of its kind is still to be shared. */
+  readonly ofWaive?: boolean | undefined
 }
 
 // ---- a before-shipping step's deposit request (B-W2a-F2) ------------------------------------------------------------
@@ -191,7 +193,7 @@ export interface RemadeSchedule {
 const sameStep = (a: Pick<PlannedMilestone, 'kind' | 'amount' | 'dueDate'>, b: Pick<StoredMilestone, 'kind' | 'amount' | 'dueDate'>): boolean => a.kind === b.kind && a.amount === b.amount && a.dueDate === b.dueDate
 
 /**
- * After an amendment (SAL-217 → SAL-216): the schedule of the new gross. Steps that are no longer OPEN (paid, waived)
+ * After an amendment (SAL-217 → SAL-216), or when an advance is waived: the schedule of the gross. Steps that are no longer OPEN (paid, waived)
  * stay, and so does the OPEN deposit step (its request's amount is what the customer accepted and does not change) and
  * an OPEN before-shipping step already part paid (`stepStays`, B-W2a-F2); the other OPEN steps are cancelled and the
  * rest of the new gross is shared again among the terms' instalments whose step is not settled yet (none left: on the
@@ -202,8 +204,9 @@ export function remadeSchedule(existing: readonly StoredMilestone[], input: Omit
   if (live.length === 0) return { cancel: [], insert: [], overpaid: 0 }
   const kept = live.filter(stepStays)
   const open = live.filter((step) => !stepStays(step))
-  const covered = kept.reduce((total, step) => total + step.amount, 0)
-  const settledKinds = new Set(kept.map((step) => step.kind))
+  // A waived advance is not paid, only not asked before: its money is still owed, so the steps that are left ask it.
+  const covered = kept.reduce((total, step) => total + (step.status === 'WAIVED' ? 0 : step.amount), 0)
+  const settledKinds = new Set(kept.filter((step) => !step.ofWaive).map((step) => step.kind))
   const later = laterInstalments(input.instalments).filter((item) => !settledKinds.has(MILESTONE_OF[item.from]))
   const nextSeq = Math.max(0, ...existing.map((step) => step.seq)) + 10
   const planned = share(Math.max(0, input.gross - covered), input.gross, later, input.promiseDate, nextSeq)

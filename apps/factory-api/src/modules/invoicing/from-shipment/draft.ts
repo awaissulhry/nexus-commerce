@@ -108,6 +108,9 @@ export function vatFor(profile: CustomerTaxProfile | null, leavesVatArea = false
 /** From a company outside Italy: the customer as the goods' own destination makes it (goods handed over at home are no export). */
 export const goingTo = (profile: CustomerTaxProfile | null, country: string | null): CustomerTaxProfile | null => (profile?.abroad && country ? { ...profile, abroad: { ...profile.abroad, goodsTo: country.trim().toUpperCase() } } : profile)
 
+/** The legal words a collective invoice carries by itself. */
+export const COLLECTIVE_CAUSALE = 'Fattura differita (art. 21 c.4 lett. a DPR 633/1972)'
+
 const words = (issues: readonly Issue[], fallback: string): string => (issues.length === 1 ? issues[0]!.message : fallback)
 
 /** The customer and company of DDTs read before the command: the caller may see them and make invoices of them. */
@@ -270,7 +273,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const refs = [...new Set([...prices.values()].flatMap((price) => (price.customerRef ? [price.customerRef.trim().slice(0, 20)] : [])))].slice(0, 20)
   const id = newId()
   const salesOrderId = orderIds.length === 1 ? orderIds[0]! : null
-  const defaultCausale = choice.docType === 'TD24' ? 'Fattura differita (art. 21 c.4 lett. a DPR 633/1972)' : null
+  const defaultCausale = choice.docType === 'TD24' ? COLLECTIVE_CAUSALE : null
   await insertDraft(
     tools,
     {

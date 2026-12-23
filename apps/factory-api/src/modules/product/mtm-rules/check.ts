@@ -47,7 +47,7 @@ async function revisionOf(db: Reader, styleId: string, revisionId: string | unde
   const select = { id: true, styleId: true, revision: true, status: true } as const
   if (revisionId !== undefined) {
     const row = isUuid(revisionId) ? await db.styleRevision.findUnique({ where: { id: revisionId }, select }) : null
-    if (!row || row.styleId !== styleId) throw invalid([{ path: 'body/revisionId', message: 'Not a revision of this style.' }])
+    if (!row || row.styleId !== styleId) throw invalid([{ path: 'body/revisionId', message: 'Not a version of this style.' }])
     return row
   }
   return (await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select })) ?? (await db.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, orderBy: { revision: 'desc' }, select }))
@@ -147,7 +147,7 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
     const seesBom = style !== null && can(actor, PRODUCT_BOM_VIEW, { companyId: style.companyId })
     let lines: ConsumptionLine[] | null = null
     if (style && seesBom) {
-      if (!revision) notes.push(`Style ${style.code} has no revision: no BOM to scale.`)
+      if (!revision) notes.push(`Style ${style.code} has no version: no BOM to scale.`)
       else {
         const read = await consumptionLines(db, revision.id, body.colourwayId)
         lines = read.lines

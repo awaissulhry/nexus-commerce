@@ -150,7 +150,7 @@ async function newStyle(code: string, name: string): Promise<Json> {
     { code, name, productType: 'JACKET', season: 'FW27', sizeScaleId: id('product:size-scale:EU-JKT'), sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE', colourways: [{ code: 'BLU', name: 'Blu', colourId: id('product:colour:RED') }], generateSkus: true },
     201,
   )
-  await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: `First revision of ${code}` }, 201)
+  await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: `First version of ${code}` }, 201)
   return style
 }
 
@@ -253,10 +253,13 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     G.salesRoleId = await roleIdOf(P.admin, 'sales')
     P.accountant = await givenPerson(w, 'accountant', [{ by: P.owner, roleId: G.accountantRoleId }])
     P.betaFinance = await givenPerson(w, 'betaFinance', [{ by: P.owner, roleId: G.financeRoleId, partyIds: [P3()] }])
-    P.alphaPriced = await givenPerson(w, 'alphaPriced', [
-      { by: P.admin, roleId: G.salesRoleId },
-      { by: P.owner, roleId: G.accountantRoleId, partyIds: [P1()] },
-    ])
+    P.alphaPriced = await givenPerson(w, 'alphaPriced', [{ by: P.admin, roleId: G.salesRoleId }])
+    // Prices of one customer beside a role that reads every customer: the two do not go together and are not given (auth/roles/money-reach.ts). A
+    // person who holds both from before is written straight into the database.
+    await stepped(w, P.owner)
+    const refused = await as(P.owner, 'POST', `/auth/users/${P.alphaPriced.id}/roles`, { roleId: G.accountantRoleId, allCompanies: true, partyIds: [P1()] })
+    expect([refused.status, refused.body.error?.issues?.[0]?.path]).toEqual([409, 'roleId/moneyReachesFurther'])
+    await admin(w, `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "partyIds", "validFrom", "updatedAt") VALUES (gen_random_uuid(), $1, $2, $3, true, $4::uuid[], now() - interval '400 days', now())`, [w.tenant.id, P.alphaPriced.id, G.accountantRoleId, [P1()]])
     // Who holds the price grain, as each session says it.
     for (const who of holders()) expect((await ok(who, 'GET', '/auth/office/me')).permissions, who.key).toContain('money.price')
     for (const who of noPrice()) {

@@ -55,6 +55,9 @@ import { portalMediaPort, uploadPortalFile, type PortalUpload } from './chat-med
 // owr-s1-7b (7.2): in the chat panel a post names the people of the chat the text names (the host's ChatMentions).
 import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
 import './thread.css'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('chat-panel', 'record-thread-partner')
 
 /**
  * The conversation about one record (or the account, `Party`) as the partner sees it: GET /portal/threads/:type/:id, a post

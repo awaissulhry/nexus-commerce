@@ -42,6 +42,8 @@ export function useProductionActs(input: {
   /** The order as this render draws it. */
   readonly order: Order | null
   readonly tab: RecordTab
+  /** A change of the work waits for a step: Overview says it in its own words, so the list is read there too. */
+  readonly changeWaits?: boolean
   readonly can: OrderAbilities
   readonly permissions: readonly string[]
   readonly setNotice: (notice: OrderRecordModel['notice']) => void
@@ -113,7 +115,17 @@ export function useProductionActs(input: {
       .then((list) => mine === changesTurn.current && setChanges({ value: list.items, problem: null }))
       .catch((error: unknown) => mine === changesTurn.current && setChanges((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
   }, [api, orderId])
-  useEffect(() => rereadChanges(), [rereadChanges])
+  // Read where it is drawn: Changes, Production, and any tab while one of them waits.
+  const drawsChanges = tab === 'changes' || tab === 'production' || input.changeWaits === true
+  useEffect(() => {
+    if (!drawsChanges) return
+    rereadChanges()
+    // Away from them they are dropped: back there the list says that it reads, never what stood before.
+    return () => {
+      changesTurn.current++
+      setChanges(null)
+    }
+  }, [drawsChanges, rereadChanges])
   const [openChange, setOpenChange] = useState<string | null>(null)
   const review = useWorkOrderChangeReview({
     api,

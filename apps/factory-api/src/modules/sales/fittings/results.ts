@@ -96,9 +96,9 @@ export async function recordResult(caller: CommandCaller, body: ResultBody, idem
       if (appointment && (line.companyId !== appointment.companyId || line.partyId !== appointment.partyId)) issues.push({ path: 'body/salesOrderLineId', message: 'The order line is of another company or customer than the fitting.' })
     }
     const profileId = body.measurementProfileId ?? line?.measurementProfileId ?? appointment?.measurementProfileId ?? null
-    if (line?.measurementProfileId && profileId !== line.measurementProfileId) issues.push({ path: 'body/measurementProfileId', message: 'The revision fitted is the one the unit was made to.' })
+    if (line?.measurementProfileId && profileId !== line.measurementProfileId) issues.push({ path: 'body/measurementProfileId', message: 'The version fitted is the one the unit was made to.' })
     const profile = profileId ? await profileOf(db, profileId) : null
-    if (!profile || profile.partyId !== partyId) issues.push({ path: 'body/measurementProfileId', message: "Name the rider's measurement profile revision the unit was made to." })
+    if (!profile || profile.partyId !== partyId) issues.push({ path: 'body/measurementProfileId', message: "Name the rider's measurement profile version the unit was made to." })
     if (issues.length > 0) throw invalid(issues)
     await assertStarted(db, profile!.garmentType)
     const fittedAt = body.fittedAt ? new Date(body.fittedAt) : now
@@ -106,7 +106,7 @@ export async function recordResult(caller: CommandCaller, body: ResultBody, idem
     const notes = blank(body.notes)
     issues.push(...changes.problems, ...verdictProblems({ verdict: body.verdict as FittingVerdict, points: Object.keys(changes.changes).length, notes, alterationDays: body.alterationDays ?? null }))
     if (fittedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) issues.push({ path: 'body/fittedAt', message: 'The fitting took place: now or earlier.' })
-    if (fittedAt.getTime() < profile!.takenAt.getTime()) issues.push({ path: 'body/fittedAt', message: `The fitting is after the rider was measured (revision ${profile!.revision}).` })
+    if (fittedAt.getTime() < profile!.takenAt.getTime()) issues.push({ path: 'body/fittedAt', message: `The fitting is after the rider was measured (version ${profile!.revision}).` })
     if (appointment && fittedAt.getTime() < appointment.startsAt.getTime()) issues.push({ path: 'body/fittedAt', message: 'The fitting is not before its appointment started.' })
     if (issues.length > 0) throw invalid(issues)
     if (appointment) {
@@ -251,11 +251,11 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
 /** POST /sales/fittings/results/:id/revision */
 export async function nameRevision(caller: CommandCaller, id: string, body: RevisionBody, idempotencyKey?: string) {
   const { context, row, profile } = await writableResult(caller, id)
-  if (row.verdict === 'OK') throw new ConflictError('It fits: no new revision follows from this fitting.')
-  if (row.newProfileId) throw new ConflictError('This fitting names its new revision already.')
+  if (row.verdict === 'OK') throw new ConflictError('It fits: no new version follows from this fitting.')
+  if (row.newProfileId) throw new ConflictError('This fitting names its new version already.')
   const newer = await caller.withClient((db) => profileOf(db, body.profileId))
   if (!newer || newer.partyId !== row.partyId || newer.riderName !== profile.riderName || newer.garmentType !== profile.garmentType || newer.revision <= profile.revision) {
-    throw invalid([{ path: 'body/profileId', message: `A later revision of ${profile.riderName}'s ${profile.garmentType} measures than the one fitted (${profile.revision}): record it first (POST /sales/mtm/profiles/${profile.id}/revisions).` }])
+    throw invalid([{ path: 'body/profileId', message: `A later version of ${profile.riderName}'s ${profile.garmentType} measures than the one fitted (${profile.revision}): record it first (POST /sales/mtm/profiles/${profile.id}/revisions).` }])
   }
   await command(caller, { name: 'fittings.nameRevision', idempotencyKey, input: { id, ...body }, record: { type: 'FittingResult', id: row.id, expectedVersion: body.version } }, async (tools) => {
     await tools.tx.fittingResult.update({ where: { id: row.id }, data: { newProfileId: newer.id, updatedAt: tools.now }, select: { id: true } })

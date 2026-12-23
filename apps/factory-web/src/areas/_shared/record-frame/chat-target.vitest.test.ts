@@ -30,13 +30,14 @@ const draw = (context: ChatPanel | null) => {
 }
 
 describe('the record frame with the office chat panel (FRAME_CHAT_TARGET = panel)', () => {
-  it('no dock; the band\'s Chat names the panel; the thread waits hidden until the panel shows the record', () => {
+  it('no dock; the band\'s Chat names the panel; the closed thread is not built until the panel shows the record', () => {
     expect(FRAME_CHAT_TARGET).toBe('panel')
     const html = draw(panel())
     expect(html).not.toContain('class="fw-rcf-dock"')
     expect(html).toContain('class="fw-rcf is-panel"')
     expect(html).toContain('aria-controls="fw-chat-panel-x"')
-    expect(html).toContain('class="fw-rcf-held"')
+    expect(html).not.toContain('fw-rcf-held')
+    expect(html).not.toContain('stand-in-thread')
     expect(frameSource).toContain('createPortal(thread, panel.recordHost)')
   })
   it('without a panel (no office shell): today\'s dock', () => {

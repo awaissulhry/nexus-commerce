@@ -175,6 +175,7 @@ const ENTRY_PACKAGES: readonly AccountingPackage[] = ['SALES_JOURNAL', 'PURCHASE
 export function checksFor(packages: readonly AccountingPackage[], journalsOn = false): CheckCode[] {
   const wanted = new Set(packages)
   return CHECK_CODES.filter((code) => {
+    if (code === 'SUPPLIER_INVOICES_LOOKED_AT') return wanted.has('PURCHASES_JOURNAL')
     if (code === 'INTRASTAT_COMPLETE') return wanted.has('INTRASTAT')
     if (code === 'YEAR_END_SIGNED_OFF' || code === 'STOCK_VALUED') return wanted.has('YEAR_END_STOCK')
     // B-W2b-408
@@ -383,6 +384,18 @@ export function recentMonths(today: string, years: readonly (Periods | null)[], 
     const entry = months.get(month)
     return { month, state: lockStateOf(entry?.lock ?? null), exported: entry?.latest?.number ?? null }
   })
+}
+
+/**
+ * The month to export now: the one after the last exported, once it has ended; nothing exported yet: the month before this one. Null while the
+ * months are not read, or when every ended month is exported (the person picks).
+ */
+export function nextMonth(today: string, years: readonly (Periods | null)[]): string | null {
+  if (years.every((year) => year === null)) return null
+  const current = today.slice(0, 7)
+  const exported = years.flatMap((year) => (year?.months ?? []).filter((entry) => entry.latest).map((entry) => entry.period.month)).sort()
+  const next = exported.length > 0 ? shiftMonth(exported.at(-1)!, 1) : shiftMonth(current, -1)
+  return next < current ? next : null
 }
 
 // ---- the history ---------------------------------------------------------------------------------------------------------------

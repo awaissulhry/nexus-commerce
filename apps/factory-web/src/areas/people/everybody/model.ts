@@ -1,3 +1,4 @@
+import { MONEY_REACHES_FURTHER } from '@nexus/factory-domain/auth/roles/money-reach'
 import { nameKey, typedNames, type PersonAct, type PersonNeed, type PersonState, type TypedName } from '@nexus/factory-domain/people/everybody/rules'
 import { isApiError } from '../../../lib/api/errors'
 import type { FloorLocale } from '../../../lib/i18n/locales'
@@ -177,6 +178,7 @@ export function problemOf(error: unknown): string {
     if (path.endsWith('ownerOnly')) return 'problem.ownerOnly'
     if (path.endsWith('onlyOwnerSeesMoney')) return 'problem.ownerMoney'
     if (path.endsWith('accountOutOfReach')) return 'problem.outOfReach'
+    if (path.endsWith(MONEY_REACHES_FURTHER.code)) return 'problem.moneyFurther'
   }
   switch (error.kind) {
     case 'forbidden':

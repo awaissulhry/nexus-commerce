@@ -448,6 +448,9 @@
       "ownerEvery": "A custom role never holds every office right: that is the owner's role.",
       "mfaNeeded": "A role that sees prices, costs or margins must ask for two-factor.",
       "mfaRule": "The two-factor rule cannot change this way: see Scope rules.",
+      "moneyFurther": "{person} holds “{limited}” and “{wider}”. “{limited}” shows money ({money}) for some companies, sites or customers only, “{wider}” reaches further: that money would show there too. Limit one of the two for them first.",
+      "moneyFurtherMore_one": "It is the same for one more person.",
+      "moneyFurtherMore_other": "It is the same for {count} more people.",
       "name": "The name is not valid.",
       "content": "A right in it cannot be given by an office role.",
       "other": "It cannot be saved as it is."

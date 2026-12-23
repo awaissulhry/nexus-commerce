@@ -25,7 +25,7 @@ import { bankAccess, LINE_COLUMNS, lineView, MATCH_COLUMNS, matchContext, matchV
  *   GET /payments/bank/statements/:statementId        one statement and its lines
  *   GET /payments/bank/lines?companyId&view…          the lines: TO_MATCH (default, oldest first), SURE (a High
  *                                                     suggestion to accept), OLD (to match, booked more than 7 days
- *                                                     ago), MATCHED, ALL — each with its suggestions (how sure, why,
+ *                                                     ago), MATCHED, ASIDE (put away: nothing of ours), ALL — each with its suggestions (how sure, why,
  *                                                     what accepting would leave) or its acceptance
  *   GET /payments/bank/lines/counts?companyId         the tiles: lines to match, sure matches to accept, unmatched over
  *                                                     7 days, and the last statement's day (AsOf); never money
@@ -36,7 +36,7 @@ import { bankAccess, LINE_COLUMNS, lineView, MATCH_COLUMNS, matchContext, matchV
  */
 
 export const OLD_AFTER_DAYS = 7
-export const LINE_VIEWS = ['TO_MATCH', 'SURE', 'OLD', 'MATCHED', 'ALL'] as const
+export const LINE_VIEWS = ['TO_MATCH', 'SURE', 'OLD', 'MATCHED', 'ASIDE', 'ALL'] as const
 export type LineListView = (typeof LINE_VIEWS)[number]
 
 const dateValue = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
@@ -45,6 +45,8 @@ const today = (): string => businessDate(serverClock.now())
 const daysBefore = (from: string, days: number): string => day(new Date(Date.parse(`${from}T00:00:00Z`) - days * 86_400_000))
 
 const LIVE: Prisma.BankMatchWhereInput = { acceptedAt: { not: null }, reversedAt: null }
+/** Put away and not taken back. */
+const AWAY: Prisma.BankLineAsideWhereInput = { backAt: null }
 
 /** The views of these lines (their matches, names and what is open now read once). */
 async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[]) {
@@ -56,7 +58,9 @@ async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[])
   const open = invoiceIds.length === 0 && depositRequestIds.length === 0 ? [] : await openItemsOf(db, companyId, { invoiceIds, depositRequestIds })
   const context = await matchContext(db, matches, open, (await toleranceOf(db, companyId)).amount)
   const now = today()
-  return lines.map((line) => lineView(line, matches, context, now))
+  const by = [...new Set(lines.flatMap((line) => line.asides.map((aside) => aside.putAwayById)))]
+  const people = new Map((by.length === 0 ? [] : await db.user.findMany({ where: { id: { in: by } }, select: { id: true, displayName: true } })).map((person) => [person.id, person.displayName]))
+  return lines.map((line) => lineView(line, matches, context, now, people))
 }
 
 /** GET /payments/bank/accounts. */
@@ -111,13 +115,15 @@ export async function getStatement(caller: CommandCaller, statementId: string, q
 function viewWhere(view: LineListView, now: string): Prisma.BankLineWhereInput {
   switch (view) {
     case 'TO_MATCH':
-      return { matches: { none: LIVE } }
+      return { asides: { none: AWAY }, matches: { none: LIVE } }
     case 'SURE':
-      return { matches: { none: LIVE, some: { acceptedAt: null, confidence: 'HIGH' } } }
+      return { asides: { none: AWAY }, matches: { none: LIVE, some: { acceptedAt: null, confidence: 'HIGH' } } }
     case 'OLD':
-      return { matches: { none: LIVE }, bookedOn: { lt: dateValue(daysBefore(now, OLD_AFTER_DAYS)) } }
+      return { asides: { none: AWAY }, matches: { none: LIVE }, bookedOn: { lt: dateValue(daysBefore(now, OLD_AFTER_DAYS)) } }
     case 'MATCHED':
       return { matches: { some: LIVE } }
+    case 'ASIDE':
+      return { asides: { some: AWAY } }
     case 'ALL':
       return {}
   }
@@ -141,7 +147,7 @@ async function barWhere(db: Reader, companyId: string, asks: ReadonlyMap<string,
 export async function listLines(caller: CommandCaller, query: { readonly companyId: string; readonly view?: LineListView | undefined; readonly bankAccountId?: string | undefined; readonly direction?: 'IN' | 'OUT' | undefined; readonly f?: string | undefined; readonly cursor?: string | undefined; readonly limit: number }) {
   const asks = asksOf(actorOf(bankAccess(caller, query.companyId)), BANK_LINE_FILTERS, query.f) // N33
   const view = query.view ?? 'TO_MATCH'
-  const newestFirst = view === 'MATCHED' || view === 'ALL'
+  const newestFirst = view === 'MATCHED' || view === 'ASIDE' || view === 'ALL'
   let after: { bookedOn: string; id: string } | null = null
   if (query.cursor) {
     const [booked, id] = query.cursor.split('|')

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
+import { bringWordLists } from '../../../lib/i18n/bring'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -124,15 +125,17 @@ export function useAwayFromHere(onChanged: () => void) {
   useEffect(() => {
     const away = takeAway()
     if (!away) return
-    const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
-    latest.current.doneWithUndo({
-      message: t('away.said', { name: away.name }),
-      undo: async (key) => void (await openCompanyAgain(latest.current.api, away, key)),
-      undone: t('away.openedPlain', { name: away.name }),
-      onAnswer: () => {
-        latest.current.onChanged()
-        latest.current.router.refresh()
-      },
+    void bringWordLists(locale, [NS]).then(() => {
+      const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
+      latest.current.doneWithUndo({
+        message: t('away.said', { name: away.name }),
+        undo: async (key) => void (await openCompanyAgain(latest.current.api, away, key)),
+        undone: t('away.openedPlain', { name: away.name }),
+        onAnswer: () => {
+          latest.current.onChanged()
+          latest.current.router.refresh()
+        },
+      })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
   }, [])
@@ -146,12 +149,13 @@ export function useOpenAgain(onChanged: () => void) {
   const { doneWithUndo } = useUndo()
   return useCallback(
     async (company: Company & { readonly version: number }): Promise<string | null> => {
-      const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
       const again = () => {
         onChanged()
         router.refresh()
       }
       try {
+        await bringWordLists(locale, [NS])
+        const t = createTranslator(locale, CATALOGUE[locale][NS] ?? {})
         const answer = await openCompanyAgain(api, company, newIdempotencyKey())
         again()
         doneWithUndo({ message: t('away.back', { name: company.name }), undo: async (undoKey) => void (await putCompanyAway(api, answer.company, undoKey)), undone: t('away.backUndone', { name: company.name }), onAnswer: again })

@@ -174,7 +174,7 @@
     },
     "NO_LABEL_TEMPLATE": {
       "title": "Nessuna etichetta capo per {style}",
-      "body": "La revisione rilasciata del modello non indica un’etichetta. Avvisa la qualità."
+      "body": "La versione rilasciata del modello non indica un’etichetta. Avvisa la qualità."
     },
     "NO_BATCH_NUMBER": {
       "title": "L’ordine {number} non ha un numero di lotto",

@@ -39,12 +39,12 @@ export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly r
       picture={picture}
       href={href}
       plain
-      title={row.said ? row.said[locale === 'it' ? 'it' : 'en'] : t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? plainAmount(row.amount, locale, t) : '' })}
+      title={row.said ? row.said[locale === 'it' ? 'it' : 'en'] : t(row.written ? 'orders.lacks.written' : `orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? plainAmount(row.amount, locale, t) : '', order: row.written?.number ?? '' })}
       sub={more > 0 ? t(`orders.lacks.${waits}More`, { orders: named, count: more }) : t(`orders.lacks.${waits}`, { orders: named, count: row.count })}
     >
       {row.maySolve ? (
         <Link className="nds-btn sm" href={place}>
-          {t(`orders.lacks.press.${row.kind}`)}
+          {t(row.written ? 'orders.lacks.press.written' : `orders.lacks.press.${row.kind}`)}
         </Link>
       ) : (
         <span className="fw-onow-then">{solver ? t(`orders.lacks.by.${row.kind}`, { who: solver }) : t('orders.lacks.byNobody')}</span>

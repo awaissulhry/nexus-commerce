@@ -1,6 +1,6 @@
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
-import { acceptDifference, approveInvoice, approveMany, payInvoice, sendToBuyer, settleClaim, withdrawApproval } from './approval'
+import { acceptDifference, approveInvoice, approveMany, payFromBank, payInvoice, sendToBuyer, settleClaim, withdrawApproval } from './approval'
 import {
   acceptContract,
   addLineContract,
@@ -17,6 +17,7 @@ import {
   patchContract,
   patchLineContract,
   payContract,
+  payFromBankContract,
   pickupContract,
   putSettingsContract,
   reasonContract,
@@ -28,10 +29,10 @@ import {
   namesContract,
   settleClaimContract,
   versionContract,
-  xmlContract,
-} from './contract'
+  xmlContract, addNewSupplierContract, newSuppliersContract } from './contract'
 import { invoiceXml } from './files'
 import { dismissInboxItem, listInbox, reopenInboxItem } from './inbox'
+import { addNewSupplier, newSuppliers } from './to-pay/new-suppliers'
 import { addLine, createInvoice, disputeInvoice, getInvoice, invoiceCounts, listInvoices, mappingCandidates, markWithoutOrder, matchAgain, patchInvoice, patchLine, removeLine, reopenInvoice, voidInvoice } from './invoices'
 import { manifest } from './manifest'
 import { pickUpNow, sdiStatus } from './sdi'
@@ -90,6 +91,7 @@ export default defineRoutes('payables', manifest, async (app) => {
   app.get('/payables/to-pay', { schema: toPayContract }, async (request) => toPay(request, request.query))
   app.post('/payables/invoices/pay', { schema: payManyContract }, async (request) => payMany(request, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/take-back', { schema: takeBackPaidContract }, async (request) => takeBackPaid(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/payables/invoices/:invoiceId/pay-from-bank', { schema: payFromBankContract }, async (request) => payFromBank(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/pay', { schema: payContract }, async (request) => payInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
 
   app.get('/payables/sdi', { schema: sdiStatusContract }, async (request) => sdiStatus(request, request.query))
@@ -98,6 +100,9 @@ export default defineRoutes('payables', manifest, async (app) => {
   // B-W2b-21: the payables settings (Z8:03) and the SDI inbox (Z8:06). Literal paths, before nothing that could shadow them.
   app.get('/payables/settings', { schema: getSettingsContract }, async (request) => getPayablesSettings(request, request.query))
   app.put('/payables/settings', { schema: putSettingsContract }, async (request) => putPayablesSettings(request, request.body, { stepUp: () => requireStepUp(officeAuthOf(app), request), idempotencyKey: idempotencyKeyFrom(request) }))
+  // The first invoice of a supplier nobody typed in yet: said in We must pay, added with one press.
+  app.get('/payables/new-suppliers', { schema: newSuppliersContract }, async (request) => newSuppliers(request, request.query))
+  app.post('/payables/new-suppliers/:itemId/add', { schema: addNewSupplierContract }, async (request) => addNewSupplier(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
   app.get('/payables/sdi/inbox', { schema: listInboxContract }, async (request) => listInbox(request, request.query))
   app.post('/payables/sdi/inbox/:itemId/dismiss', { schema: dismissInboxContract }, async (request) => dismissInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/sdi/inbox/:itemId/reopen', { schema: reopenInboxContract }, async (request) => reopenInboxItem(request, request.params.itemId, request.body, idempotencyKeyFrom(request)))

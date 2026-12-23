@@ -23,7 +23,7 @@ import { FILES_CELL_NS } from '../../../lib/files-cell/model'
 // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): "Send the design for approval" at once — the order page's ONE send body and window.
 import { useToast } from '@nexus/ui/components'
 import { designAskBodyOf, flowProblemOf, maySendDesign } from '../../sales/orders/record/band/model'
-import { designQuestion, useFlowWords } from '../../sales/orders/record/flow-words'
+import { bringDesignWords, designQuestion, useFlowWords } from '../../sales/orders/record/flow-words'
 import { romeToday } from '../../sales/orders/model'
 import { useDesignSend } from '../../_shared/design-look/use-design-send' // the look, then the send
 import { designerContactApiOf } from '../../../lib/designer-contact/api'
@@ -83,7 +83,8 @@ function DeskContainer() {
   const desk = useDeskSend({
     api,
     words: { gone: (name) => t('work.gone', { name }), takenBack: t('design.takenBack'), badFile: (why) => t(`work.bad.${why}`), floorFile: (name) => t('floor.fileSent', { name }), name: nameOf },
-    bodyOf: (card, fileId) => {
+    bodyOf: async (card, fileId) => {
+      await bringDesignWords()
       const record = recordOf(card)
       const language = card.language
       return designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: fileId, language, today: romeToday(), question: designQuestion })

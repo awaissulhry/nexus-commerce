@@ -560,7 +560,7 @@ describe('cq fx3 W2-2: the Reply window on requests and quotes', () => {
     expect(on).toContain('Brand Alpha will read this on 3 orders')
     expect(on).toContain('Brand Alpha reads Italian')
     const quote = textOf(render(createElement(ReplyManyBody, { model: model({ portal: 'off', recordType: 'Quote' }) }), 'it'))
-    expect(quote).toContain('nella conversazione di ogni preventivo')
+    expect(quote).toContain('nella conversazione di ogni offerta')
   })
   it('with a portal: the files line names the record type too; orders keep their words', () => {
     expect(textOf(render(createElement(ReplyManyBody, { model: model({ recordType: 'Inquiry' }) }), 'en'))).toContain("No files here: a file belongs to one request, so add it in that request's conversation.")
