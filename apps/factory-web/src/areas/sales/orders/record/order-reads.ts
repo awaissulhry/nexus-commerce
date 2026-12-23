@@ -24,6 +24,6 @@ export function orderReadsOf(permissions: readonly string[]): OrderReads {
   const held = new Set(permissions)
   const orders = held.has('orders.view')
   const work = held.has('workorders.view')
-  const money = orders && hearsMoneyWaits({ price: held.has('money.price'), manage: held.has('orders.manage'), printStart: held.has('production.print.start'), viewPayments: held.has('payments.view') })
+  const money = orders && hearsMoneyWaits({ price: held.has('money.price'), manage: held.has('orders.manage'), printStart: held.has('production.print.start'), viewPayments: held.has('payments.view'), moneyPlan: held.has('orders.moneyPlan') })
   return { schedule: money, notices: money, requests: orders || work, baskets: work, fields: orders }
 }

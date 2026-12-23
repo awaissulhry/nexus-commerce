@@ -78,6 +78,8 @@ describe('the order on RecordFrame', () => {
     // The right may stand for some customers only: the order's own answer then says null, and this order has no Money tab.
     expect(recordTabs(canOf('sales'), { depositRequired: null })).not.toContain('money')
     expect(recordTabs(canOf('sales'), { depositRequired: false })).toContain('money')
+    // Who changes the payment steps reads them, without a price too.
+    expect(recordTabs({ ...canOf('manager'), moneyPlan: true })).toContain('money')
   })
 
   it('F-SA-230 / F-SA-234: Production hosts the work orders, then the dates and milestones (#dates), then the tech pack in force', () => {

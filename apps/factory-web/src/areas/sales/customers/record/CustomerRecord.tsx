@@ -120,7 +120,7 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // incoming): leaving those tabs drops it (the other tabs are about the account).
   const can = record.model.can
   const session = useOfficeSession()
-  const workCan: WorkCan = { orders: can.orders, workorders: can.workorders === true, threads: can.threads, partners: can.partners, price: can.price /* F-CP-141 */, hearsWaits: hearsMoneyWaits({ price: can.price, manage: session.permissions.includes('orders.manage'), printStart: session.permissions.includes('production.print.start'), viewPayments: session.permissions.includes('payments.view') }) }
+  const workCan: WorkCan = { orders: can.orders, workorders: can.workorders === true, threads: can.threads, partners: can.partners, price: can.price /* F-CP-141 */, hearsWaits: hearsMoneyWaits({ price: can.price, manage: session.permissions.includes('orders.manage'), printStart: session.permissions.includes('production.print.start'), viewPayments: session.permissions.includes('payments.view'), moneyPlan: session.permissions.includes('orders.moneyPlan') }) }
   const work = useCustomerWork(partyId, workCan)
   // ---- F-CQ-301 (P0-B2): the tab the page SHOWS (the asked one when the reader sees it, else the first) — the view marks the same tab,
   // so the slots below are built for it (a Warehouse reader asking ?tab=quotes gets the Work tab and its body).

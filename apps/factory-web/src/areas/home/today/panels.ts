@@ -272,7 +272,7 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
 export const mayHavePanel = (permissions: ReadonlySet<string>, panel: Pick<PanelSource, 'permission' | 'moneyWaits'>): boolean =>
   permissions.has(panel.permission) &&
   (panel.moneyWaits !== true ||
-    hearsMoneyWaits({ price: permissions.has('money.price'), manage: permissions.has('orders.manage'), printStart: permissions.has('production.print.start'), viewPayments: permissions.has('payments.view') }))
+    hearsMoneyWaits({ price: permissions.has('money.price'), manage: permissions.has('orders.manage'), printStart: permissions.has('production.print.start'), viewPayments: permissions.has('payments.view'), moneyPlan: permissions.has('orders.moneyPlan') }))
 
 /** The panels this person sees with this lens picked. */
 export function panelsFor(permissions: ReadonlySet<string>, lens: string | null): PanelSource[] {
