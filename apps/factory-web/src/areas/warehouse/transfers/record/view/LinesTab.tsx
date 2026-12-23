@@ -157,7 +157,7 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
           ]}
         />
       </Card>
-      {!draft && <Banner tone="info" title={t('lines.readOnly')} />}
+      {!draft && !transfer.prepared && <Banner tone="info" title={t('lines.readOnly')} />}
       <QtyContext.Provider value={context}>
         <ListFrame<LineView>
           label={t('lines.label')}

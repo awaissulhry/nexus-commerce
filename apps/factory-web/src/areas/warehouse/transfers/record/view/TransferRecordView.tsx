@@ -210,7 +210,7 @@ function Body({ model, actions }: { model: TransferRecordModel; actions?: Transf
         />
       )}
       {r.status === 'CANCELLED' && <Banner tone="info" title={t('record.cancelledBanner', { reason: r.cancelReason ?? '—' })} />}
-      {r.prepared && <Banner tone="info" title={t('record.paperBanner', { ddt: r.ddt?.number ?? '' })} />}
+      {r.prepared && !model.notice && <Banner tone="info" title={t('record.paperBanner', { ddt: r.ddt?.number ?? '' })} />}
       {r.late && <Banner tone="warning" title={t('record.lateBanner', { day: day(r.expectedOn) })} />}
       <NoticeLine notice={model.notice} lines={model.lines} onDismiss={actions?.onDismissNotice} />
       {model.tab === 'lines' && <LinesTab transfer={r} model={model} actions={actions} />}

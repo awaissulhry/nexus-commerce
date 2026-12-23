@@ -6,11 +6,12 @@
  * check (W1's move routes, a race), the API answers 409 in these words instead of a 500 (apps/factory-api core/errors).
  */
 
-/** The issue paths of the three refusals. */
+/** The issue paths of the refusals. */
 export const WAREHOUSE_REFUSAL_ISSUES = Object.freeze({
   blocked: 'warehouse/LOCATION_BLOCKED',
   frozen: 'warehouse/COUNT_FROZEN',
   transit: 'warehouse/TRANSIT_ONLY_TRANSFER',
+  expected: 'warehouse/TRANSFER_EXPECTED',
 } as const)
 
 const BLOCK_WORDS: Readonly<Record<string, string>> = Object.freeze({ COUNT: 'a count', DAMAGE: 'damage', CLEAN_UP: 'clean-up', OTHER: 'see the location' })
@@ -18,6 +19,7 @@ const BLOCK_WORDS: Readonly<Record<string, string>> = Object.freeze({ COUNT: 'a 
 const BLOCKED = /^inventory: location (\S+) is blocked \(([A-Z_]+)\)/
 const FROZEN = /^inventory: count (\S+) is counting this material at location (\S+) \(a frozen line\)/
 const TRANSIT = /^inventory: stock move \S+ enters or leaves a transit location without its transfer/
+const EXPECTED = /^warehouse: transfer (\S+) is expected not before it leaves/
 
 /** The words and issue path of a warehouse refusal of the database, or null when the message is another one. */
 export function databaseWarehouseRefusal(message: string): { readonly path: string; readonly message: string } | null {
@@ -35,5 +37,7 @@ export function databaseWarehouseRefusal(message: string): { readonly path: stri
   if (TRANSIT.test(message)) {
     return { path: WAREHOUSE_REFUSAL_ISSUES.transit, message: 'Goods in transit move only with their transfer: the ship, the receipt, or a difference written off.' }
   }
+  const expected = EXPECTED.exec(message)
+  if (expected) return { path: WAREHOUSE_REFUSAL_ISSUES.expected, message: `Transfer ${expected[1]}: look at the day it is expected (not before it leaves), its tracking and its note.` }
   return null
 }

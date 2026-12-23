@@ -203,7 +203,10 @@ export async function leaveInCommand(tools: CommandTools, row: TransferRowData, 
   await stillThatDraft(tools, row, lines, true)
   // It may leave, be taken back and leave again: each leaving has its own keys.
   await goodsLeave(tools, row, lines, `inventory.transfers.leave:${row.id}:${row.version}`)
-  await tools.tx.transferOrder.update({ where: { id: row.id }, data: { status: 'SHIPPED', shipOn: toDay(today(tools.now)), shippedAt: tools.now, shippedById: by.id }, select: { id: true } })
+  // It was expected before it even left: it comes today at the earliest.
+  const day = today(tools.now)
+  const late = row.expectedOn !== null && dayOf(row.expectedOn)! < day
+  await tools.tx.transferOrder.update({ where: { id: row.id }, data: { status: 'SHIPPED', ...(late ? { expectedOn: toDay(day) } : {}), shipOn: toDay(day), shippedAt: tools.now, shippedById: by.id }, select: { id: true } })
   tools.audit({ action: 'inventory.transfers.leave', recordType: 'TransferOrder', recordId: row.id, companyId: row.companyId, siteId: row.fromSiteId, before: { status: 'DRAFT' }, after: { status: 'SHIPPED', from: by.from, by: by.id, ddtNumber: row.ddtNumber, lines: linesSaid(lines) } })
   transferChanged(tools, row, 'SHIPPED', 'SHIPPED', 'DRAFT', { ddtNumber: row.ddtNumber })
 }

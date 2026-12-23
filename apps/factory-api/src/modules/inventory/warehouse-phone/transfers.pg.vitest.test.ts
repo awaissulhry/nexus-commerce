@@ -284,6 +284,16 @@ describe('a pallet between our plants, on the phone', { timeout: 120_000 }, () =
     expect(words(await call('eva', 'POST', at(id, '/came/back'), {}))).toBe('CHANGED')
   })
 
+  it('its paper is of yesterday, and so is the day it was expected: it leaves all the same, from the phone and from the office', async () => {
+    for (const who of ['phone', 'office']) {
+      const paper = await withPaper(['lining'])
+      await f.admin(`UPDATE "TransferOrder" SET "expectedOn" = CURRENT_DATE - 1 WHERE id = $1`, [paper.id])
+      const answer = who === 'phone' ? await call('ana', 'POST', at(paper.id, '/left'), { version: paper.version }) : await call('manager', 'POST', inOffice(paper.id, '/leave'), { version: paper.version })
+      expect(answer.statusCode, answer.body).toBe(200)
+      expect((await f.admin<Json>(`SELECT "expectedOn" = "shipOn" AS today, status::text AS status FROM "TransferOrder" WHERE id = $1`, [paper.id]))[0]).toEqual({ today: true, status: 'SHIPPED' })
+    }
+  })
+
   it('too late, too little on the shelf, and what the database itself keeps', async () => {
     const id = await onItsWay()
     // The clock of the press, six minutes ago: set up with the rules off.

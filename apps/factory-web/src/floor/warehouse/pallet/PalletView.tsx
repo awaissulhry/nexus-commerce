@@ -152,7 +152,7 @@ function PalletThing({ row, comes, less, locale, onOpen }: { readonly row: Palle
   const count = hidesOf(row, less)
   const code = row.hides ? null : row.lines[0]!.code
   return (
-    <li className="fw-wh-line fw-wh-came" data-short={short ? 'true' : undefined}>
+    <li className="fw-wh-line fw-wh-pallet" data-short={short ? 'true' : undefined}>
       <span className="fw-wh-icon" aria-hidden="true">
         <Layers />
       </span>

@@ -10,7 +10,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { TASK_ROUTES } from '../../tasks/routes'
-import type { TaskProblem } from '../../tasks/shared/task-api'
+import { unanswered, type TaskProblem } from '../../tasks/shared/task-api'
 import { tellOffice } from '../api'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { itCame, itLeft, readPallet, takeItBack, type Pallet } from './api'
@@ -42,7 +42,8 @@ export function PalletPage() {
   const [done, setDone] = useState<PalletViewModel['done']>(null)
   const [told, setTold] = useState<PalletViewModel['told']>(null)
   const [now, setNow] = useState(() => Date.now())
-  const press = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  /** The press sent last; `open`: nobody answered it, so nobody knows if it counted: the very same one goes again before anything is read. */
+  const press = useRef<{ readonly side: Pallet['transfer']['side']; readonly body: Parameters<typeof itCame>[2]; readonly key: string; open: boolean } | null>(null)
   const undoKey = useRef<string | null>(null)
 
   const read = useCallback(async () => {
@@ -57,7 +58,8 @@ export function PalletPage() {
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
     setState((before) => (before === 'ready' ? before : answer.problem.kind === 'notFound' ? 'notFound' : answer.problem.kind === 'offline' ? 'offline' : 'unavailable'))
   }, [api, id, sessionEnded])
-  useEffect(() => void (can && done === null ? read() : undefined), [read, can, online, done])
+  const again = useRef<() => Promise<void>>(async () => undefined)
+  useEffect(() => void (can && done === null ? (press.current?.open ? (online ? again.current() : undefined) : read()) : undefined), [read, can, online, done])
   useEffect(() => {
     if (!done) return
     const clock = window.setInterval(() => setNow(Date.now()), 1_000)
@@ -91,12 +93,14 @@ export function PalletPage() {
     setBusy('say')
     setProblem(null)
     const body = { version, less: side === 'COMES' ? lessBody(less) : [] }
-    const text = JSON.stringify(body)
-    if (press.current?.body !== text) press.current = { body: text, key: newIdempotencyKey() }
-    const key = press.current.key
-    const answer = side === 'COMES' ? await itCame(api, id, body, key) : await itLeft(api, id, version, key)
+    if (!press.current?.open) press.current = { side, body, key: newIdempotencyKey(), open: true }
+    const sent = press.current
+    const answer = sent.side === 'COMES' ? await itCame(api, id, sent.body, sent.key) : await itLeft(api, id, sent.body.version, sent.key)
     setBusy(null)
-    if (!answer.ok) return failed(answer.problem)
+    if (!answer.ok) {
+      sent.open = unanswered(answer.problem)
+      return failed(answer.problem)
+    }
     press.current = null
     undoKey.current = null
     feedback('success')
@@ -106,6 +110,8 @@ export function PalletPage() {
     if (came && came.missing.length > 0) void tell('tell.pallet', page, came.missing)
     else setTold(null)
   }
+
+  again.current = say
 
   const undo = async () => {
     if (!done || !page || busy) return
@@ -142,7 +148,7 @@ export function PalletPage() {
         return router.push(PHONE_PATHS.home)
       case 'retry':
         setState('loading')
-        return void read()
+        return void (press.current?.open ? say().then(read) : read())
     }
   }
 

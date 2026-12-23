@@ -14,6 +14,10 @@ describe('databaseWarehouseRefusal()', () => {
     expect(databaseWarehouseRefusal('inventory: stock move 0193… enters or leaves a transit location without its transfer; goods in transit move only with their transfer (the ship, the receipt, a difference written off)')?.path).toBe(WAREHOUSE_REFUSAL_ISSUES.transit)
   })
 
+  it('a transfer that would be expected before it leaves is said in words, never as an answer that did not come', () => {
+    expect(databaseWarehouseRefusal('warehouse: transfer TRF-1 is expected not before it leaves; its tracking is a reference up to 100 characters')?.path).toBe(WAREHOUSE_REFUSAL_ISSUES.expected)
+  })
+
   it('leaves every other message to the caller', () => {
     expect(databaseWarehouseRefusal('inventory: stock move 0193… takes 2 from location X, which holds 1 of it; stock never goes below zero')).toBeNull()
     expect(databaseWarehouseRefusal('period lock: stock move 0193… is dated 2026-09-30, inside the closed period')).toBeNull()
