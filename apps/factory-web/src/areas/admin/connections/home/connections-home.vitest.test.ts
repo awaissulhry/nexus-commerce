@@ -6,7 +6,7 @@ import { RETURN_REASONS } from '@nexus/factory-domain/email/returned'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider, useT } from '../../../../lib/i18n/provider'
 import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
-import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
+import { MailNowLine, type MailOf } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
 import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper, sendPerson } from './api'
 import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, nearlyFull, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey, opensTechnician } from './model'
@@ -351,17 +351,18 @@ describe('the words', () => {
 
   it('says in every window that sends from whose address it goes, or that it does not go and what to do', () => {
     const line = (value: MailNow | null) => draw(createElement(MailNowProvider, { value, children: createElement(MailNowLine) } as never))
-    const on: MailNow = { ready: true, from: 'orders@seed-a.example', ownMailbox: true, because: null, canConnect: true, mayWrite: true, href: '/w/a/admin/connections' }
+    const on: MailNow = { ready: true, from: 'orders@seed-a.example', ownMailbox: true, because: null, canConnect: true, href: '/w/a/admin/connections' }
     expect(line(on)).toContain('Goes from orders@seed-a.example. Answers come to the same mailbox.')
-    // In the chat of a customer that all companies share: who may not write in the name of this company hears it before the press.
-    const chat = (mail: { shared: boolean; from: string | null }, mayWrite: boolean, locale?: 'en' | 'it') => draw(createElement(MailNowProvider, { value: { ...on, mayWrite }, children: createElement(MailNowLine, { hand: 'message', mail }) } as never), locale)
-    expect(chat({ shared: true, from: null }, false)).toContain('Your role may not send mail for this company')
-    expect(chat({ shared: true, from: null }, false, 'it')).toContain('Il tuo ruolo non può mandare email per questa società')
-    expect(chat({ shared: true, from: null }, true)).toContain('Goes from orders@seed-a.example.')
-    // An order has its own company, and the server has asked its right.
-    expect(chat({ shared: false, from: null }, false)).toContain('Goes from orders@seed-a.example.')
-    // An answer to a mail of the other company goes on from there.
-    expect(chat({ shared: true, from: 'post@seed-b.example' }, false)).toContain('Goes from post@seed-b.example.')
+    // In the chat of a customer that all companies share: in whose name it goes, and who may write it, before the press.
+    const B = { name: 'Seed B', from: 'orders@seed-a.example', mayWrite: true, who: [], answers: true }
+    const chat = (mail: MailOf | null, locale?: 'en' | 'it') => draw(createElement(MailNowProvider, { value: on, children: createElement(MailNowLine, { hand: 'message', mail }) } as never), locale)
+    expect(chat(null)).toBe(line(on))
+    expect(chat({ ...B, answers: false })).toBe(line(on))
+    expect(chat(B)).toContain('Goes from orders@seed-a.example. Answers come to the same mailbox. It goes on in the name of Seed B.')
+    expect(chat({ ...B, from: 'post@seed-b.example' }, 'it')).toContain('Continua a nome di Seed B.')
+    const no = chat({ ...B, mayWrite: false, who: ['Olga Owner', 'Sara Sales'] })
+    for (const words of ['Your role may not send mail for Seed B', 'Who may: Olga Owner, Sara Sales.', 'because the first mail came from there']) expect(no, words).toContain(words)
+    expect(chat({ ...B, mayWrite: false, answers: false })).toContain('Ask the Owner. Or open the customer under a company where you may.')
     const off = line({ ...on, ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED' })
     for (const words of ['it is not sent', 'Copy the link, or send it with WhatsApp.', 'Connect your mailbox', '/w/a/admin/connections']) expect(off, words).toContain(words)
     expect(line({ ...on, ready: false, from: null, because: 'STOPPED', canConnect: false })).toContain('The Owner or an administrator can connect the mailbox.')

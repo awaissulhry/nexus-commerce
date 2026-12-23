@@ -1532,10 +1532,11 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   when it goes or the same is sent anew; `absent: true` where nobody was at the screen. `GET /email/paper-mail/:type/:id`: what became of the mail
   a record's newest sending wrote down (its audit row's `outboundId`: every module that mails a paper keeps it there); an order's confirmation
   whose mail did not go is "not sent" again (`sales/orders-depth/confirmation-mail.ts`). Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.
-- Whose name stands on a mail (`email-out/outbound.ts`): a conversation of a customer all companies share (thread.companyId null) belongs to none, so each
-  mail in it goes in the name of ONE company: the one the page names (`workingIn`, only from `sendFromThread`), or a named `identityId`, or the company of the
-  mail of ours it answers or corrects. The right is asked for THAT company (403 `refusal/NOT_THIS_COMPANY`), a file of another company is refused (409
-  `refusal/OTHER_COMPANY_PAPER`); the page says the same before the press (`mailNow` `mayWrite`, MailNowLine). A module's paper names its own company's sender.
+- Whose name stands on a mail (`email-out/in-whose-name.ts`): a conversation of a customer all companies share (thread.companyId null) belongs to none, so each
+  mail in it goes in the name of ONE company: that of the mail of ours it answers or corrects, or that the customer's mail answered (`goesOnIn`: In-Reply-To,
+  else the last of References we know); else a named `identityId`; else the one the page names (`workingIn`, only from `sendFromThread`). The right is asked for
+  THAT company (403 `refusal/NOT_THIS_COMPANY`, who may is named), a file of another company is refused (409 `refusal/OTHER_COMPANY_PAPER`); GET …/emails gives
+  `goesOn` and `companies` so that the page says the same before the press (web `inWhoseName`, MailNowLine `mail`). A module's paper names its own company's sender.
 - Mails that came back to that mailbox (`mailbox/returned.ts`, `adapters/mailbox/imap.ts`, rules factory-domain `email/returned`): THE ONLY THING THE APP READS IN A
   MAILBOX, and a wall: letters of a mail server (mailer-daemon, postmaster) that say "this mail did not arrive", nothing else. `imap.ts` has one door
   (`lookForReturned`) and a fixed list ALLOWED of what may be said, checked before each word: EXAMINE (read only), PEEK, never a subject, a text or the
