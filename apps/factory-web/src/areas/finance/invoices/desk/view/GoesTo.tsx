@@ -30,6 +30,7 @@ export function GoesTo({ look, before, onBefore }: { readonly look: Look; readon
       ) : look.taxOffice ? (
         <Checkbox checked={before.taxOffice} onChange={(event) => onBefore?.({ ...before, taxOffice: event.target.checked })} label={<><FileText size={14} aria-hidden /> <b>{t('tax.name')}</b> <span className="fw-fin-hint">{t(look.taxOffice === 'practice' ? 'tax.practice' : 'tax.file')}</span></>} />
       ) : null}
+      {!!look.taxOffice && look.taxOffice !== 'none' && (look.depositsUnsent ?? []).length > 0 && <p className="fw-fin-hint">{t(before.taxOffice ? 'tax.deposits' : 'tax.depositsWait', { numbers: look.depositsUnsent!.join(', '), count: look.depositsUnsent!.length })}</p>}
     </div>
   )
 }
