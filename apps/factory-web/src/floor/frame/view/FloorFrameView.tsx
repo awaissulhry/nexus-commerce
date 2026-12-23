@@ -23,7 +23,7 @@ import { isTheBigOne } from '../../alarm/model'
 import type { AloneNotice } from '../../alarm/use-alone'
 import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
-import type { CallForMe, OwnHurt } from '../../calls/api'
+import type { CallForMe, OwnClosed, OwnHurt } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
 import type { DeviceHurt } from '../../calls/use-device-hurt'
@@ -111,7 +111,7 @@ export interface FrameModel {
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; /** Their own open calls for a person hurt; none on the page that shows the call itself. */ readonly own?: readonly OwnHurt[]; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; /** Their own open calls for a person hurt; none on the page that shows the call itself. */ readonly own?: readonly OwnHurt[]; /** Their last one, closed by somebody else a moment ago. */ readonly ownClosed?: OwnClosed; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
 }
 
 export type FrameAction =
@@ -179,7 +179,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const department = phone && !all && !warehouse ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
   // Somebody calls this person, or their own call for a person hurt has not reached the office: said on every page.
-  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null || (frame.calls.own ?? []).length > 0) ? frame.calls : null
+  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null || (frame.calls.own ?? []).length > 0 || (frame.calls.ownClosed ?? null) !== null) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
@@ -369,7 +369,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {frame.pad ? null : languages}
         {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} onceMore={calls.onceMore ?? null} unsent={calls.unsent} /> : null}
-        {calls && !frame.pad ? <OwnHurtLines own={calls.own ?? []} onOpen={(callId) => send({ type: 'call-own', callId })} /> : null}
+        {calls && !frame.pad ? <OwnHurtLines own={calls.own ?? []} closed={calls.ownClosed ?? null} onOpen={(callId) => send({ type: 'call-own', callId })} onHelp={() => send({ type: 'help', open: true })} /> : null}
         {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">

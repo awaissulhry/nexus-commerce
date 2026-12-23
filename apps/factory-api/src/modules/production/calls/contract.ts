@@ -313,6 +313,8 @@ export const forMeContract = defineContract({
       ),
       /** The reader's own open calls for a person hurt, with who has them and who comes (./own-hurt.ts). */
       own: z.array(output({ id: id(), status: z.enum(CALL_STATUSES), sentAt: z.string(), place: z.string().nullable(), heard: heardOut.nullable(), seenBy: z.string().nullable(), comers: z.array(output({ by: person.nullable(), at: z.string(), here: z.string().nullable() })) })),
+      /** Their last one, that somebody else closed a moment ago: who, as a role. Null: none, or another one is open. */
+      ownClosed: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),
   },
 })

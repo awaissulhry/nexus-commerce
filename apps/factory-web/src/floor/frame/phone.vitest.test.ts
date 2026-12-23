@@ -113,6 +113,10 @@ describe('the head and the bar drawn', () => {
     }
     expect(at('/floor', { comers: tilde(null) })).toContain('Tilde Demo is coming, since 3 min. Not there yet.')
     expect(at('/floor', { comers: tilde(sentAt) })).toMatch(/data-tone="success"[^]*Tilde Demo is there\./)
+    // Somebody else closed it: never silence.
+    const nav = phoneNavOf({ leader: false, onChain: false, path: '/floor/me', from: null })
+    const over = { ...signedInFrame('tile.me'), calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: null, own: [], ownClosed: { id: 'c-1', by: 'OFFICE' as const } }, phone: { nav, person: 'w-1' } }
+    expect(renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: over }, 'the page itself')))).toMatch(/data-tone="danger"[^]*The office closed this call\.[^]*Still hurt\? Press again\.[^]*the page itself/)
     // Nobody has it: never a comfort.
     expect(at('/floor', { heard: { at: 'FLOOR', now: false, names: [] } })).toMatch(/data-tone="danger"[^]*Nobody has this on the phone now/)
     // The page that shows the call itself does not say it twice; another one of theirs stays, and with two of them each says its place.

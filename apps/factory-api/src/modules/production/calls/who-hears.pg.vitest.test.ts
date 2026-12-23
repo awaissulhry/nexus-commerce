@@ -452,9 +452,16 @@ describe('the usual things were filled in: one station for each kind of work, an
     expect((await own('caller'))[0]!.comers).toEqual([{ by: expect.objectContaining({ kind: 'WORKER' }), at: expect.any(String), here: null }])
     await ok('red', 'POST', `/production/calls/${hurt.id}/here`, {})
     expect((await own('caller'))[0]!.comers[0].here).toEqual(expect.any(String))
+    // Somebody else says that it was a mistake: they read who, until they press again.
+    const ownClosed = async () => (await ok('caller', 'GET', '/production/calls/for-me')).ownClosed as Json | null
+    expect(await ownClosed()).toBeNull()
     // Closed (not solved: a press of before it, kept on a phone, would be answered by it in the tests after this one).
     await ok('caller', 'POST', `/production/calls/station/${hurt.id}/cancel`, {})
     expect(await own('caller')).toEqual([])
+    expect(await ownClosed()).toBeNull()
+    const called = await send('caller', SAFETY_CODE)
+    await ok('manager', 'POST', `/production/calls/${called.id}/cancel`, { reason: 'Made-up: by mistake' })
+    expect([await own('caller'), await ownClosed()]).toEqual([[], { id: called.id, by: 'OFFICE' }])
     // An old one that nobody closed does not say that help is called.
     const forgotten = await send('caller', SAFETY_CODE)
     await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '40 minutes', "createdAt" = "createdAt" - interval '40 minutes' WHERE id = $1`, [forgotten.id])
@@ -1254,7 +1261,7 @@ describe('the walls', () => {
     await onShift('red', 'aider')
     await send('caller', SAFETY_CODE)
     await send('red', 'MATERIAL')
-    expect(await ok('aider', 'GET', '/production/calls/for-me')).toEqual({ calls: [], own: [] })
+    expect(await ok('aider', 'GET', '/production/calls/for-me')).toEqual({ calls: [], own: [], ownClosed: null })
     expect((await call('manager', 'GET', '/production/calls/for-me')).statusCode).toBe(403)
   })
 

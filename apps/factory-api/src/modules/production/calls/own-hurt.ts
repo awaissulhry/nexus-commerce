@@ -1,8 +1,10 @@
+import { CLOSED_TOLD_MS, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
 import { floorOf } from './access'
-import { heardWords, type HeardWords } from './heard'
+import { closerOfCall, heardWords, type HeardWords } from './heard'
+import { closedSafetyOf } from './own'
 import { CALL_COLUMNS, callRecord } from './store'
 
 /**
@@ -47,4 +49,13 @@ export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
       comers: record.comers.map(({ by, at, here }) => ({ by, at, here })),
     }
   }))
+}
+
+/** Their last call for a person hurt that somebody else closed a moment ago, and who (a role): the person may still be hurt, so it never just goes away. */
+export async function ownClosedHurt(caller: CommandCaller): Promise<{ readonly id: string; readonly by: CallCloser } | null> {
+  const context = floorOf(caller)
+  const call = await caller.withClient((db) => closedSafetyOf(db, { siteId: context.siteId, deviceId: context.deviceId, workerId: context.actorId }, new Date(Date.now() - CLOSED_TOLD_MS)))
+  if (!call) return null
+  const by = await closerOfCall(caller, call)
+  return by === 'YOU' ? null : { id: call.id, by }
 }

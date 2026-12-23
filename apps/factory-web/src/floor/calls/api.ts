@@ -49,6 +49,7 @@ const ownHurt = z.object({
   comers: z.array(z.object({ by: z.object({ kind: z.enum(['USER', 'WORKER']), name: z.string().nullable() }).nullable(), at: z.string(), here: z.string().nullable() })),
 })
 export type OwnHurt = z.infer<typeof ownHurt>
-export const callsForMeSchema = z.object({ calls: z.array(callForMe), own: z.array(ownHurt).default([]) })
+export const callsForMeSchema = z.object({ calls: z.array(callForMe), own: z.array(ownHurt).default([]), ownClosed: z.object({ id: z.string(), by: z.enum(CALL_CLOSERS) }).nullable().default(null) })
+export type OwnClosed = z.infer<typeof callsForMeSchema>['ownClosed']
 
 export const readCallsForMe = (api: ApiClient): Promise<TaskOutcome<z.infer<typeof callsForMeSchema>>> => floorRead(api, '/production/calls/for-me', { schema: callsForMeSchema })

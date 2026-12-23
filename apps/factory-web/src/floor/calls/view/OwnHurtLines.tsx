@@ -1,19 +1,19 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Ambulance } from 'lucide-react'
+import { Ambulance, ShieldAlert } from 'lucide-react'
 import { FloorList, FloorListRow } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
-import type { OwnHurt } from '../api'
+import type { OwnClosed, OwnHurt } from '../api'
 import { heardLineOf } from '../heard'
 import { minutesSince } from '../model'
 
 /**
  * I called for a person hurt: on every page it stands how my call is, until it is closed: who is there, who comes, who has seen it, or that
- * nobody has it. One tap opens the call. The page that shows the call itself leaves this out.
+ * nobody has it. Somebody else closed it: that is said too, never silence, because the person may still be hurt. One tap opens the call, or Help. The page that shows the call itself leaves this out.
  */
-export function OwnHurtLines({ own, onOpen }: { readonly own: readonly OwnHurt[]; readonly onOpen: (callId: string) => void }) {
+export function OwnHurtLines({ own, closed = null, onOpen, onHelp }: { readonly own: readonly OwnHurt[]; readonly closed?: OwnClosed; readonly onOpen: (callId: string) => void; readonly onHelp?: () => void }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const [now, setNow] = useState(() => Date.now())
@@ -22,10 +22,11 @@ export function OwnHurtLines({ own, onOpen }: { readonly own: readonly OwnHurt[]
     const timer = window.setInterval(() => setNow(Date.now()), 20_000)
     return () => window.clearInterval(timer)
   }, [own])
-  if (own.length === 0) return null
+  if (own.length === 0 && !closed) return null
   return (
     <div className="fw-calls" role="status">
       <FloorList>
+        {closed ? <FloorListRow icon={<ShieldAlert />} tone="danger" title={fw(`closed.${closed.by}`)} meta={fw('closed.again')} onPress={onHelp} /> : null}
         {own.map((call) => {
           const minutes = minutesSince(call.sentAt, now)
           const line = call.comers.length > 0 ? null : heardLineOf(call)
