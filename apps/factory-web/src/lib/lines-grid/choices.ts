@@ -47,3 +47,12 @@ export function filterChoices(query: string, options: readonly GridListOption[])
     return words.every((word) => hay.includes(word))
   })
 }
+
+/** The cell's own value among the choices (the grid gives its words, a card its key). */
+export const isCurrent = (option: Pick<GridListOption, 'value' | 'label'>, current: string): boolean => current !== '' && (option.value === current || option.label === current)
+
+/**
+ * Whether a key takes the marked row of an open list. Tab only when the person typed or moved in it (`meant`): who passes by with the keyboard
+ * takes nothing. Enter takes it, but not the value the cell has already (`own`) when the list was only opened and closed.
+ */
+export const takesRow = (key: 'Enter' | 'Tab', { meant, own }: { readonly meant: boolean; readonly own: boolean }): boolean => meant || (key === 'Enter' && !own)
