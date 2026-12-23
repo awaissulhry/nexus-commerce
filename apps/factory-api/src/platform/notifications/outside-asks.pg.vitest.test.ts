@@ -118,6 +118,9 @@ describe('a question from outside reaches who answers it', () => {
     // Their own page's conversation is among the buyer's chats, and in no list of who has nothing to do with purchases.
     expect(await chatsOf('bob')).toEqual(expect.arrayContaining([supplier, workshop]))
     expect((await chatsOf('sara')).filter((id) => [supplier, workshop].includes(id))).toEqual([])
+    // Opened by its id alone (a notice, Today), the chat says whose it is, to who may open it.
+    expect(await ok('bob', 'GET', `/chat/threads/Party/${workshop}/info`)).toMatchObject({ kind: 'GENERAL', party: { id: workshop, name: 'Seed Workshop Nine' } })
+    await ok('sara', 'GET', `/chat/threads/Party/${workshop}/info`, undefined, 404)
   })
 
   it('read, it rings again with the next question; answered, the row is gone', async () => {

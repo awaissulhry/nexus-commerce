@@ -4,7 +4,7 @@ import { CircleCheckBig, Hourglass, ShieldAlert, ShieldCheck } from 'lucide-reac
 import type { Translate } from '../../../../lib/i18n/messages'
 import { TaskLine } from '../../shared/view/TaskParts'
 import { firstPieceAt } from '../first-piece'
-import type { BundleCard } from '../model'
+import { orderNameOf, type BundleCard } from '../model'
 
 /**
  * B-W2b-105 (QHS-039; design floor.operation bundle-card "Flags with icon + word: … Waiting first-piece approval (W2b, held)"): the
@@ -16,7 +16,7 @@ export function FirstPieceLine({ card, operationId, lifted, t }: { card: BundleC
   if (state === 'held' || state === 'rejected') {
     return (
       <TaskLine tone="danger" icon={state === 'rejected' ? <ShieldAlert /> : <Hourglass />}>
-        <strong>{t(state === 'rejected' ? 'firstPiece.rejected' : 'firstPiece.held')}</strong> {t('firstPiece.why', { number: card.workOrder.number })} {t('firstPiece.fix')}
+        <strong>{t(state === 'rejected' ? 'firstPiece.rejected' : 'firstPiece.held')}</strong> {t('firstPiece.why', { number: orderNameOf(card) })} {t('firstPiece.fix')}
       </TaskLine>
     )
   }

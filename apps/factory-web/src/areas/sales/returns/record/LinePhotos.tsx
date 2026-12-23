@@ -28,8 +28,11 @@ interface Shown {
   /** Whose it is: who pays hangs on it. */
   readonly from?: ListedPhoto['from']
 }
-/** The customer's first, then ours; each side in its own order. */
-export const customersFirst = (photos: readonly Shown[]): Shown[] => [...photos.filter((photo) => photo.from?.side !== 'FACTORY'), ...photos.filter((photo) => photo.from?.side === 'FACTORY')]
+/** The customer's first, then what was added before the goods came, then what our dock saw; each in its own order. */
+export const customersFirst = (photos: readonly Shown[]): Shown[] => {
+  const place = ({ from }: Shown) => (from?.side !== 'FACTORY' ? 0 : from.beforeGoods ? 1 : 2)
+  return [0, 1, 2].flatMap((at) => photos.filter((photo) => place(photo) === at))
+}
 
 export function LinePhotos({ api, returnId, lineId, count, what }: LinePhotosProps) {
   const [photos, setPhotos] = useState<readonly Shown[]>([])
@@ -68,7 +71,7 @@ export function PhotosView({ photos, failed = false, what, whole = false, open =
   const day = useDayWords()
   if (failed) return <span className="fw-q-hint">{t(whole ? 'photos.failedWhole' : 'photos.failed')}</span>
   if (photos.length === 0) return null
-  const whose = (photo: Shown) => (photo.from ? t(`photos.whose.${photo.from.side}`, { day: day(photo.from.at) }) : null)
+  const whose = (photo: Shown) => (photo.from ? t(`photos.whose.${photo.from.beforeGoods ? 'BEFORE' : photo.from.side}`, { day: day(photo.from.at) }) : null)
   const alt = (at: number) => [t('photos.alt', { at: at + 1, count: photos.length, what }), whose(photos[at]!), photos[at]!.from?.name || null].filter(Boolean).join(' · ')
   const number = (at: number) => <span className="fw-q-hint">{t('photos.number', { at: at + 1 })}</span>
   return (

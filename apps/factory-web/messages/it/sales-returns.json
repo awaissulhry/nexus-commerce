@@ -1206,7 +1206,8 @@
     "failed": "Le foto non si sono lette.",
     "whose": {
       "CUSTOMER": "Del cliente, {day}",
-      "FACTORY": "Nostra, {day}"
+      "FACTORY": "Nostra, {day}",
+      "BEFORE": "Aggiunta da noi, prima dell’arrivo, {day}"
     },
     "failedWhole": "Le foto di tutto il reso non si sono lette. Ricarica la pagina prima di rispondere."
   },

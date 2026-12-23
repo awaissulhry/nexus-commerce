@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, type ReactNode } from 'react'
-import { Check, CloudUpload, Hourglass, Truck } from 'lucide-react'
+import { Check, CloudUpload, Hourglass, Lock, Truck } from 'lucide-react'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import { basketNameOf } from '../../../../basket/model'
@@ -21,6 +21,20 @@ export const shortDay = (day: string): string => `${day.slice(8, 10)}/${day.slic
 export function boxLine(t: Translate, row: Pick<BoxRow, 'package' | 'courier' | 'way' | 'pieces'>): string {
   const way = row.way === 'COURIER' ? (row.courier ?? t('way.COURIER')) : t(`way.${row.way}`)
   return [row.package?.seq != null ? t('home.package', { seq: row.package.seq }) : t('home.pieces', { count: row.pieces }), way].join(' · ')
+}
+
+/** What a piece is called; one of an order that is only for named people has no name here. */
+export const pieceName = (t: Translate, name: string): string => name || t('named.short')
+
+/** On a box whose order is only for named people, for who is not named: that its words are left out, and who opens them. It is packed all the same. */
+export function OnlyNamedBox({ row, t }: { readonly row: Pick<BoxRow, 'onlyNamed'>; readonly t: Translate }) {
+  if (!row.onlyNamed) return null
+  return (
+    <span className="fw-px-sub fw-px-named">
+      <Lock aria-hidden="true" />
+      <span>{t('named.ask')}</span>
+    </span>
+  )
 }
 
 export function PiecePic({ piece, size, now }: { readonly piece: Pick<BoxPiece, 'cellId' | 'name' | 'picture'>; readonly size: 'line' | 'lineLarge' | 'board'; readonly now: number }) {
@@ -50,6 +64,7 @@ export function BoxHead({ row, t, saved, end }: { readonly row: BoxRow; readonly
         <Truck aria-hidden="true" />
         <span>{boxLine(t, row)}</span>
       </span>
+      <OnlyNamedBox row={row} t={t} />
       <Bars progress={progress} label={t('box.progress', { packed: progress.packed, pieces: progress.pieces })} />
     </header>
   )
@@ -85,10 +100,10 @@ export function PieceLine({ row, t, now, choose, onOpen }: { readonly row: Piece
   const state = row.done ? (row.saved > 0 ? 'saved' : 'in') : 'out'
   return (
     <li>
-      <button type="button" className="fw-px-piece" data-state={state} data-choose={choose && !row.done ? 'true' : undefined} onClick={onOpen} aria-label={`${row.name}${row.size ? `, ${t('size')} ${row.size}` : ''}: ${t('box.in', { packed: inside, pieces: row.quantity })}`}>
+      <button type="button" className="fw-px-piece" data-state={state} data-choose={choose && !row.done ? 'true' : undefined} onClick={onOpen} aria-label={`${pieceName(t, row.name)}${row.size ? `, ${t('size')} ${row.size}` : ''}: ${t('box.in', { packed: inside, pieces: row.quantity })}`}>
         <PiecePic piece={row} size="lineLarge" now={now} />
         <span className="fw-px-piece-text">
-          <strong>{row.name}</strong>
+          <strong>{pieceName(t, row.name)}</strong>
           <bdi className="fw-px-piece-codes">
             <CodesLine t={t} row={row} />
           </bdi>

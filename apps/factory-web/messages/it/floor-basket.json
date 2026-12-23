@@ -19,6 +19,7 @@
     "flash": {
       "done": "{code} → {dept}",
       "moved": "{code}: passato a {dept}",
+      "repairDone": "{code}: la riparazione è finita",
       "ready": "{code} è pronto da spedire",
       "saved": "{code}: salvato qui. Parte quando torna la rete."
     },
@@ -48,6 +49,8 @@
     "late": "In ritardo",
     "rush": "Urgente",
     "mine": "Mio",
+    "repair": "Riparazione",
+    "repairDone": "Riparazione finita",
     "restricted": "Riservato",
     "onHold": "In sospeso",
     "given": "Dato",
@@ -100,6 +103,10 @@
     "pieces_other": "{count} pezzi",
     "due": "Consegna {date}",
     "notDecided": "Non ancora deciso",
+    "repair": {
+      "problem": "Che cosa non va:",
+      "workWanted": "Che cosa fare:"
+    },
     "says": "Il cliente dice:",
     "own": "{name}: {value}",
     "photos": "Foto"

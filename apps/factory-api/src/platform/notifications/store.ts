@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { ALWAYS_TOLD_PREFIX } from '@nexus/factory-domain/notifications/preferences/preferences'
 import type { NotificationCategory } from '@nexus/factory-domain/notifications/rules'
 import type { CommandTx } from '../../core/command'
 
@@ -63,10 +64,10 @@ export async function insertNotifications(tx: CommandTx, rows: readonly Notifica
   return count
 }
 
-/** The person's latest notification of this record and category since a time (the group a new one joins). */
+/** The person's latest notification of this record and category since a time (the group a new one joins; never the news nobody can switch off). */
 export async function latestOfGroup(client: Client, userId: string, recordType: string, recordId: string, category: NotificationCategory, since: Date) {
   return client.notification.findFirst({
-    where: { userId, recordType, recordId, category, createdAt: { gte: since } },
+    where: { userId, recordType, recordId, category, createdAt: { gte: since }, NOT: { messageKey: { startsWith: ALWAYS_TOLD_PREFIX } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { id: true, groupKey: true, createdAt: true },
   })

@@ -3,7 +3,7 @@ import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/
 import { events as portalEvents } from '@nexus/factory-domain/portal/events'
 import { events as returnEvents } from '@nexus/factory-domain/portal-returns/events'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
-import { SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
+import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { priceFactsOf, priceRecordOf } from '../../../modules/sales/order-price/facts'
 import { setsPrices } from '../../../modules/sales/order-price/read'
 import { whoHas } from '../../../modules/sales/orders/before-work'
@@ -11,6 +11,7 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
 import { openNoticesOn } from '../store'
 import { officeActorOf } from '../view-follow/rules'
 import { customerOf, orderManagersOf } from './brand-production'
+import { hearOfArrival } from './return-people'
 
 /**
  * What a customer sends us rings at once (a bell, "Assigned to me"), one bell for a person and an act:
@@ -107,19 +108,7 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
       const customer = row ? await customerOf(context, row.partyId) : null
       // Taken back before anybody heard of it: nobody hears of it at all.
       if (!row || !receipt || !customer || (type === 'return.received' && receipt.back)) return []
-      const place = { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }
-      const may = async (userId: string): Promise<boolean> => {
-        const reader = await context.reader(userId)
-        return !!reader && can(reader.actor, SALES_RETURNS_VIEW, place)
-      }
-      // The return's owner; without one (or when they may not read it any more), whoever keeps returns there.
-      const people: string[] = []
-      if (row.ownerId && (await may(row.ownerId))) people.push(row.ownerId)
-      else
-        for (const userId of await context.people()) {
-          const reader = await context.reader(userId)
-          if (reader && can(reader.actor, SALES_RETURNS_MANAGE, place)) people.push(userId)
-        }
+      const people = await hearOfArrival(context, row)
       if (type === 'return.received_back') {
         // Only who heard that the goods are here hears that they are not.
         const told = await context.tx.notification.findMany({ where: { recordType: 'ReturnAuthorisation', recordId: row.id, messageKey: 'notifications.returns.here', createdAt: { gte: receipt.receivedAt } }, select: { userId: true } })

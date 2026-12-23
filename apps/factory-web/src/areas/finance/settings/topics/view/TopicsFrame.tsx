@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeftRight, Banknote, CalendarDays, CheckCircle2, Clock3, Coins, FileText, Hourglass, Mail, Minus, Send, TriangleAlert, UserCheck, type LucideIcon } from 'lucide-react'
 import { Card, PressableRow } from '@nexus/ui/components'
 import { Pill } from '@nexus/ui/primitives'
@@ -10,9 +10,14 @@ import '../topics.css'
 
 const ICONS: Readonly<Record<TopicId, LucideIcon>> = { bank: Banknote, terms: CalendarDays, reminders: Mail, deposits: Hourglass, differences: Minus, tax: FileText, taxOffice: Send, currencies: ArrowLeftRight, suppliers: UserCheck, costing: Clock3 }
 
-/** The topics on the left, each with what is true about it now; the picked one on the right. On a phone the list stands above. */
-export function TopicsFrame({ rows, topic, onTopic, children }: { rows: readonly TopicRow[]; topic: TopicId | null; onTopic?: (topic: TopicId) => void; children?: ReactNode }) {
+/** The topics on the left, each with what is true about it now; the picked one on the right. On a phone the list stands above:
+ * the one that was asked for (`asked`: pressed, or named by the address) comes into sight. */
+export function TopicsFrame({ rows, topic, asked = null, onTopic, children }: { rows: readonly TopicRow[]; topic: TopicId | null; asked?: string | null; onTopic?: (topic: TopicId) => void; children?: ReactNode }) {
   const t = useT('finance-setup')
+  const body = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (asked && body.current && body.current.getBoundingClientRect().top > window.innerHeight * 0.6) body.current.scrollIntoView({ block: 'start' })
+  }, [asked])
   return (
     <div className="fw-fst">
       <Card className="fw-fst-list">
@@ -42,7 +47,7 @@ export function TopicsFrame({ rows, topic, onTopic, children }: { rows: readonly
           })}
         </nav>
       </Card>
-      <section className="fw-fst-body" aria-label={topic ? t(`topics.name.${topic}`) : undefined}>
+      <section ref={body} className="fw-fst-body" aria-label={topic ? t(`topics.name.${topic}`) : undefined}>
         {children}
       </section>
     </div>

@@ -8,7 +8,7 @@ import { liveMessageFor } from '../../events/live'
 import { homeCountProblems } from '../home/counts'
 import { portalEmailSettingsUrl, portalRecordUrl } from '../home/links'
 import { KIND_RULES } from '../tasks/kinds'
-import { digestFrequenciesAt } from './digest'
+import { digestFrequenciesAt, inSummary } from './digest'
 import { partnerLiveViewFor, /* B-PR-16 */ PARTNER_LIVE_EVENTS } from './live'
 import { composeDigestMail, composeNotificationMail, readUnsubscribeToken, unsubscribeToken, unsubscribeUrl } from './mail'
 import { PARTNER_MESSAGE_KEYS, partnerSentence, topicOfNotice } from './messages'
@@ -182,6 +182,16 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(digestFrequenciesAt({ weekday: 1, clock: '09:15' }, false)).toEqual(['DAILY', 'WEEKLY'])
     expect(digestFrequenciesAt({ weekday: 6, clock: '09:15' }, false)).toEqual([])
     expect(digestFrequenciesAt({ weekday: 3, clock: '09:15' }, true)).toEqual([])
+  })
+
+  it('carries what was left behind when a person changed from a summary to "as it happens"; never what is off, or what is mailed right now', () => {
+    const now = new Date('2026-11-03T07:00:00Z')
+    const carries = (frequency: PartnerEmailFrequency, hours: number, frequencies: PartnerEmailFrequency[] = ['DAILY'], failed = false) => inSummary({ frequency, failed, createdAt: new Date(now.getTime() - hours * 3_600_000) }, frequencies, now)
+    expect([carries('DAILY', 0), carries('WEEKLY', 20), carries('WEEKLY', 20, ['DAILY', 'WEEKLY'])]).toEqual([true, false, true])
+    expect([carries('INSTANT', 0.9), carries('INSTANT', 1), carries('INSTANT', 20, [])]).toEqual([false, true, false])
+    expect(carries('OFF', 20, ['DAILY', 'WEEKLY'])).toBe(false)
+    // A mail with it failed: the next summary carries it, also the weekly one's; never what is off since.
+    expect([carries('WEEKLY', 20, ['DAILY'], true), carries('INSTANT', 0.1, ['DAILY'], true), carries('OFF', 20, ['DAILY', 'WEEKLY'], true), carries('WEEKLY', 20, [], true)]).toEqual([true, true, false, false])
   })
 
   it("a partner session's live channel carries only its own party's portal events, to a viewer who holds Home", () => {

@@ -46,7 +46,7 @@ export function dayOf(row: Pick<NowRow, 'due' | 'late' | 'reason' | 'calls'>, sa
 }
 
 export const titleOf = (row: NowRow, say: Say): string => row.title ?? row.number ?? row.calls[0]?.place ?? say.t('row.noName')
-export const underTitle = (row: NowRow, say: Say): string => (row.kind === 'CALL' ? say.t('row.noOrder') : [row.title ? row.number : null, row.customer?.name ?? row.customer?.code].filter(Boolean).join(' · '))
+export const underTitle = (row: NowRow, say: Say): string => (row.kind === 'CALL' ? say.t('row.noOrder') : [row.repair ? say.t('row.repair') : null, row.title ? row.number : null, row.customer?.name ?? row.customer?.code].filter(Boolean).join(' · '))
 
 const aboutOf = (row: NowRow): NowBasket[] => row.baskets.filter((basket) => row.about.includes(basket.bundleId))
 const placeOf = (baskets: readonly NowBasket[], say: Say): string | null => {
@@ -55,11 +55,11 @@ const placeOf = (baskets: readonly NowBasket[], say: Say): string | null => {
 }
 
 /** Who has a basket and since when: one short line. */
-export function basketWords(basket: NowBasket, say: Say): string {
+export function basketWords(basket: NowBasket, say: Say, repair = false): string {
   const { t } = say
   const since = sinceWords(basket.since, say)
   const tail = since ? ` ${since}` : ''
-  if (basket.ready) return t('basket.ready')
+  if (basket.ready) return t(repair ? 'basket.repairDone' : 'basket.ready')
   if (basket.held) return t('basket.held')
   if (basket.state !== 'WAITING') return t(basket.state === 'PAUSED' ? 'basket.paused' : 'basket.works', { name: basket.worker ?? t('someone') })
   if (basket.given) return t('basket.given', { name: basket.given.name ?? t('someone') })
@@ -89,6 +89,8 @@ export function whyOf(row: NowRow, say: Say): { readonly title: string; readonly
     case 'PART_LEFT':
       return { title: t('why.PART_LEFT', { count: row.toStart }), line: t('why.partLeft') }
     case 'READY':
+      // Not to ship: its work order is completed first, then its safety check is made.
+      if (row.repair) return { title: t('why.repairDone'), line: t('why.repairNext') }
       return { title: t('why.READY', { count: about.length }), line: t('why.checked') }
     case 'HOLD': {
       const hold = row.holds[0]

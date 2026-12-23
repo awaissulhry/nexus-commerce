@@ -1,6 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { systemCallerOf } from '../../../platform/files/files'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { labelJobsContract, reprintContract } from './contract'
 import { manifest } from './manifest'
 import { labelJobs, reprintLabels } from './reprint'
@@ -10,6 +11,7 @@ import { labelJobs, reprintLabels } from './reprint'
  * ones chosen (new print jobs copying their ZPL; nothing bought again).
  */
 export default defineRoutes('shipping.reprint', manifest, async (app) => {
+  onlyForNamedPeople(app)
   app.get('/shipping/shipments/:shipmentId/label-jobs', { schema: labelJobsContract }, async (request) => labelJobs(request, request.params.shipmentId))
 
   app.post('/shipping/shipments/:shipmentId/label-jobs/reprint', { schema: reprintContract }, async (request, reply) =>

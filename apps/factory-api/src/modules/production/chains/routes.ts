@@ -2,10 +2,13 @@ import { defineRoutes } from '../../../core/manifest'
 import { chainBehalfContract, chainContract, chainReportContract, chainReportForContract, chainsContract, chainTakeBackContract } from './contract'
 import { chainBehalfOf, chainOf, chains, reportOnChain, reportOnChainFor } from './chains'
 import { manifest } from './manifest'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { takeBackOnChainFor } from './take-back'
 
 /** Chains (owb- order workflow, S5 fl4 step 3): the lines, one line's WIP per size × step, and "+12" (./chains.ts); owb-fl-lm16: the office's count on someone's behalf. */
 export default defineRoutes('production.chains', manifest, async (app) => {
+  // Need to know: a line's page is open to everybody who is signed in.
+  onlyForNamedPeople(app, '/production/chains')
   app.get('/production/chains', { schema: chainsContract }, async (request) => chains(request))
 
   app.get('/production/chains/:lineId', { schema: chainContract }, async (request) => chainOf(request, request.params.lineId, request.query))

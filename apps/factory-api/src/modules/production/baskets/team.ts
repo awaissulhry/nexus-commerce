@@ -15,6 +15,7 @@ import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { FLOOR_LEAD, rowOf } from './board'
+import { notLeft } from './left'
 import { shownPictures } from './pictures'
 import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
 import { NO_TEAM_ON_THE_FLOOR } from '../order-teams/no-team'
@@ -28,7 +29,8 @@ import { giveDaysOf, givenSince, givesToday, type GivenSince } from '../dispatch
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
 import { leaderDay } from './leader-day'
-import { atTheCheck, namedChecks, uncutOf } from './named-checks'
+import { atTheCheck, namedChecks, RESTRICTED_WITHOUT_TEAM, uncutOf } from './named-checks'
+import { namedPackers } from './named-packers'
 import { workDayOf } from './work-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import { handoversOf } from './handovers'
@@ -156,7 +158,8 @@ export async function teamHome(caller: CommandCaller) {
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: reached, departments, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const { facts: found, departments, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const reached = await notLeft(db, found) // what left the house is nobody's work any more
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
@@ -172,11 +175,15 @@ export async function teamHome(caller: CommandCaller) {
     // After midnight what the night shift was given before it still stands, under what was given since (dispatch/gives.ts giveDays).
     const gives = await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now))
     const givenTo = givenRowsOf(gives, placed)
-    // The team's own restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts).
-    const restricted = own.filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
+    // The restricted baskets in work: nobody of Quality opens them but who is named (./named-checks.ts). The team's own; and those of an order no team has,
+    // which no leader's list shows (the office names its team): here too only the code is said, so that its checks can be named meanwhile.
+    const teamless = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: RESTRICTED_WITHOUT_TEAM } } } } }, now)
+    const restricted = [...own, ...teamless.facts].filter((fact) => fact.restricted && (!fact.ready || fact.waitsRelease || fact.orderCheck !== null) && !fact.onHold)
     // Of them, those at the final check: at the step, or past it with its order's inspection or its release waiting, or taken past it by hand.
     const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.orderCheck !== null || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])
     const toName = await namedChecks(db, { tenantId: context.tenantId, siteId: context.siteId, baskets: [...restricted, ...(await uncutOf(db, { siteId: context.siteId, teamId: team.id }))], checkHere, gives, namesWorkers: subject === 'WORKER', now })
+    // The open boxes of restricted orders that nobody is named to pack (./named-packers.ts).
+    const toPack = await namedPackers(db, { tenantId: context.tenantId, siteId: context.siteId, teamId: team.id, gives, namesWorkers: subject === 'WORKER', now })
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
@@ -333,7 +340,7 @@ export async function teamHome(caller: CommandCaller) {
       handover,
       handovers,
       more,
-      day: { ...theDay, toName },
+      day: { ...theDay, toName: [...toName, ...toPack] },
     }
   })
 }

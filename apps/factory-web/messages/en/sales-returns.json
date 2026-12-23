@@ -1206,7 +1206,8 @@
     "failed": "The photos could not be read.",
     "whose": {
       "CUSTOMER": "The customer’s, {day}",
-      "FACTORY": "Ours, {day}"
+      "FACTORY": "Ours, {day}",
+      "BEFORE": "Added by us, before it came, {day}"
     },
     "failedWhole": "The photos of the whole return could not be read. Load the page again before you answer."
   },

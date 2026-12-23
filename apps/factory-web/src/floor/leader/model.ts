@@ -117,6 +117,7 @@ export function rowLookOf(row: TeamRow, locale: string, worker: string | null = 
     mine: row.worker?.mine ?? false,
     // owr-s5-6 (F5): the Restricted and On hold chips.
     restricted: row.restricted ?? false,
+    repair: row.repair ?? false,
     onHold: row.onHold ?? false,
     // S5 N25: whom it is given to today, while it waits ("Given · Omar" in the place of "Waiting"; started and paused: "Paused").
     given: row.state === 'WAITING' && row.givenTo ? { name: row.givenTo.name, mine: row.givenTo.mine } : null,

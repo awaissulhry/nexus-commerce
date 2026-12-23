@@ -437,12 +437,18 @@ async function resolve(caller: CommandCaller, typed: string, stage: ScanStage | 
 const foundOut = (found: Found | null) => (found ? { type: found.type, id: found.id, code: found.code, label: found.label } : null)
 const startOut = (start: StartOption | null) => (start ? { target: start.target, kind: start.kind, plan: start.plan, lotSize: start.lotSize, uom: start.uom, sampleSize: start.sampleSize, words: start.words } : null)
 
+/** Need to know: a work order's label is its product's code; it is not said to who may not check it, at whatever bench the code is scanned. */
+async function isClosed(caller: CommandCaller, found: Found): Promise<boolean> {
+  const { context } = viewerOf(caller)
+  return context.audience === 'floor' && found.type === 'WORK_ORDER' && (await closedWorkOrders(caller, context, [found.id])).size > 0
+}
+
 /** GET /quality/queue/scan */
 export async function resolveScan(caller: CommandCaller, query: { readonly code: string; readonly stage?: ScanStage | undefined }) {
   const resolved = await resolve(caller, query.code, query.stage ?? null)
   return {
     code: resolved.code,
-    found: foundOut(resolved.found),
+    found: resolved.found && (await isClosed(caller, resolved.found)) ? { ...foundOut(resolved.found)!, label: '' } : foundOut(resolved.found),
     outcome: resolved.outcome,
     target: resolved.target,
     open: resolved.open,

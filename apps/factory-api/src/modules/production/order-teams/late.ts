@@ -35,7 +35,7 @@ export async function orderLatesOf(db: Client, orders: readonly LateOrder[], tod
   if (open.size === 0) return () => null
   const ofOrders = { salesOrderLine: { is: { orderId: { in: [...open.keys()] }, takenOut: false } } }
   const works = await db.workOrder.findMany({
-    where: { status: { not: 'CANCELLED' }, sizes: { some: ofOrders } },
+    where: { status: { not: 'CANCELLED' }, kind: { not: 'REPAIR' }, sizes: { some: ofOrders } },
     select: {
       id: true,
       status: true,
@@ -59,7 +59,7 @@ export async function orderLatesOf(db: Client, orders: readonly LateOrder[], tod
   const bundles = asked.length === 0
     ? []
     : await db.bundle.findMany({
-        where: { status: 'ACTIVE', workOrder: { status: { in: [...LIVE_WORK] } }, workOrderSize: { salesOrderLine: { is: { orderId: { in: asked.map((order) => order.id) }, takenOut: false } } } },
+        where: { status: 'ACTIVE', workOrder: { status: { in: [...LIVE_WORK] }, kind: { not: 'REPAIR' } }, workOrderSize: { salesOrderLine: { is: { orderId: { in: asked.map((order) => order.id) }, takenOut: false } } } },
         select: { id: true, workOrderId: true, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } },
       })
   const places = await basketPlacesOf(db, bundles.map((bundle) => bundle.id))

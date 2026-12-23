@@ -531,7 +531,7 @@ export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: st
 async function lineWhereIn(client: Reader, orders: readonly Pick<BuiltOrder, 'id' | 'partyId'>[], now: Date, reads: 'office' | 'customer' = 'office'): Promise<Map<string, { department: number | null; problem: boolean }>> {
   const out = new Map<string, { department: number | null; problem: boolean }>()
   if (orders.length === 0) return out
-  const found = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
+  const found = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] }, kind: { not: 'REPAIR' } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
   const facts = reads === 'office' ? found.facts : found.facts.map((fact) => asCustomerSees(fact, found.departments))
   const byLine = new Map<string, (typeof facts)[number][]>()
   for (const fact of facts) if (fact.salesOrderLineId && !fact.ready) byLine.set(fact.salesOrderLineId, [...(byLine.get(fact.salesOrderLineId) ?? []), fact])

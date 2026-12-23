@@ -228,6 +228,14 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[0].id })).status).toBe(200)
     const told = (await tablet.get(URL)).body
     expect(told.calls[0]).toMatchObject({ asksPlace: false, place: expect.any(String) })
+    // Pressed again where nobody is signed in: it may be somebody else, in another place, so it is a call of its own; "Call again" on the card is not.
+    await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '1 minute' WHERE id = $1`, [id])
+    expect(await tablet.post(URL, { ...press(), again: true })).toMatchObject({ status: 200, body: { call: { id }, existing: true } })
+    const own = await tablet.post(URL, press())
+    expect(own.status).toBe(201)
+    expect((await tablet.get(URL)).body.calls).toMatchObject([{ id, asksPlace: false }, { id: own.body.call.id, asksPlace: true, place: null }])
+    expect((await tablet.post(`${URL}/mistake`, { callId: own.body.call.id })).status).toBe(200)
+    await replica(`UPDATE "HelpCall" SET "cancelledAt" = now() - interval '2 hours', "sentAt" = now() - interval '3 hours', "createdAt" = now() - interval '3 hours' WHERE id = $1`, [own.body.call.id])
     // A wrong tap is put right with another one.
     expect(told.departments).toHaveLength(departments.length)
     expect((await tablet.post(`${URL}/place`, { callId: id, departmentId: departments[1].id })).status).toBe(200)

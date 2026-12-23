@@ -468,7 +468,7 @@ describe('a call for help rings', () => {
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
-  it('called at a station, and again from a phone whose department was picked before: the phones say both places', async () => {
+  it('called at a station, and "Call again" on a phone whose department was picked before: the phones say both places; the red button there is a call of its own', async () => {
     const [packing] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
     await admin(`UPDATE "Device" SET "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "deviceId" = $1 AND "endedAt" IS NULL) WHERE id = $1`, [P.caller.phone])
     await ok('caller', 'POST', '/floor/session/department', { departmentId: packing!.id })
@@ -480,9 +480,15 @@ describe('a call for help rings', () => {
     await older(sent.id, 60)
     await replica(`UPDATE "AuditLog" SET at = at - interval '2 minutes' WHERE action = 'floor.session.pickDepartment' AND "tenantId" = $1`, [A.tenant])
     rangSince()
-    expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
+    expect((await send('caller', SAFETY_CODE, { again: true })).id).toBe(sent.id)
     await work()
     expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body}\nWho called is near ${packing!.name} now`)
+    // It may be somebody else: every phone rings anew, and says where this one is.
+    const own = await send('caller', SAFETY_CODE)
+    expect(own.id).not.toBe(sent.id)
+    await work()
+    expect(gotOf('red').at(-1)!.message).toMatchObject({ tag: `call:${own.id}`, body: expect.stringContaining(packing!.name) })
+    expect(gotOf('red').at(-1)!.message.body).not.toContain('SEW-01')
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 

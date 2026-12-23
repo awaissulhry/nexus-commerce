@@ -736,7 +736,7 @@ export const photoList = output({
       removed: output({ at: instant(), by: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
       held: s4Words.nullable(),
       /** The office: whose photo, who, and when it came (a worker's name never). The portal says none. */
-      from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: instant() }).optional(),
+      from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string(), at: instant(), /** Ours, added before the goods came: no word of our dock. */ beforeGoods: z.boolean() }).optional(),
     }),
   ),
 })
