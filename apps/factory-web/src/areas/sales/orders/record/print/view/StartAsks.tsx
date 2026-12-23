@@ -28,7 +28,7 @@ export interface StartAsksModel {
   readonly preview: PrintPreview
   readonly answers: StartAnswers
   /** The missing materials by name; null: being read, or not to be read. */
-  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[] } | null
+  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[] } | null
   /** The company's path, for the places where a point is solved; null: no link. */
   readonly prefix: string | null
 }
@@ -136,6 +136,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
           {noList ? <p>{f('bp.noList')}</p> : null}
         </Banner>
       ) : null}
+      {materials?.notCounted?.length ? <p className="fw-stop-lead">{t('start.material.nobodyCounts', { things: materials.notCounted.map((thing) => thing.name).join(', ') })}</p> : null}
     </>
   )
 }

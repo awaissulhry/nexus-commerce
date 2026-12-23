@@ -175,6 +175,7 @@
       "lines_other": "lines {lines}",
       "short": "needs {needed}, {there} is here, {missing} is missing.",
       "notCounted": "needs {needed}. Nobody counted it here yet.",
+      "nobodyCounts": "Not counted for orders: {things}. Look whether there is enough. To count one, write on its page how many you always want.",
       "comes": "It comes on {day}.",
       "notOrdered": "Not all of it is ordered.",
       "more_one": "Show {count} more",

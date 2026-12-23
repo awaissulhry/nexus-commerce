@@ -439,7 +439,7 @@
     "needed": "needed",
     "missing": "missing",
     "free": "free",
-    "notCounted": "No order counts it, because it is not kept by the piece. Do you want to be told before it runs out? Press “You want … always…” in its menu.",
+    "notCounted": "No order counts it: nobody books how much of it a garment takes. Do you want to be told before it runs out? Press “You want … always…” in its menu.",
     "needs": "Order {order} needs it on {day}.",
     "needsStep": "Order {order} needs it at {step} on {day}.",
     "comes": "{quantity} come on {day} ({order}).",
@@ -581,7 +581,8 @@
     },
     "held": {
       "place": "Say which place.",
-      "other": "Count {number} is not finished and counts some of it. Finish that one first.",
+      "counts_one": "Count {number} is not finished and counts some of it. Finish that one first.",
+      "counts_other": "Counts {number} are not finished and count some of it. Finish those first.",
       "many": "Too much lies here for one press. Count a smaller place, or make a count on its own page.",
       "number": "Say how many you count of {thing}: a number, or 0.",
       "nothing": "There is nothing to count here."

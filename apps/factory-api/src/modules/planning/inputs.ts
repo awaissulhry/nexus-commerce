@@ -187,7 +187,8 @@ export async function readPlanInputs(db: Reader, site: SiteRow, runDate: Busines
     runDate,
     orderLines: rules.orderLines,
     revisions: [...demand.revisions, ...sampleRevisions], // B-W2b-GB29 (G222): + the sample work orders' revisions
-    items: items.map(planItemOf),
+    // The ones that are not counted too: a colour that nobody chose is still said of them, with their code.
+    items: allItems.map(planItemOf),
     uncounted,
     workOrderCells: workOrders.cells,
     workOrderIssues: [...workOrders.issues, ...samples.issues], // B-W2b-GB29 (G222)
