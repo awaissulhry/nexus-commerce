@@ -64,7 +64,7 @@ export function syncModel(
     recorded: own
       .filter((item) => item.state === 'recorded' && item.recordedAt && today(item.recordedAt, input.now))
       .reverse()
-      .map((item) => ({ key: item.clientEventId, kind: item.kind, summary: summaryOfItem(item), at: item.occurredAt, recordedAt: item.recordedAt! })),
+      .map((item) => ({ key: item.clientEventId, kind: item.kind, summary: summaryOfItem(item), at: item.occurredAt, recordedAt: item.recordedAt!, byInspection: item.result?.type === 'Inspection' })),
     showRecorded: input.ui.showRecorded,
     open: input.ui.open,
     confirm: input.ui.confirm,

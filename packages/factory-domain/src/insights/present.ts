@@ -50,6 +50,7 @@ export function presentItem(viewer: Viewer, candidate: AttentionCandidate, why: 
     sentenceFigure: quoted && field ? field : null,
     due: candidate.due === null || days === null ? null : { date: candidate.due, days, word: dueWord(days) },
     since: candidate.since,
+    ...(candidate.dueAt ? { dueAt: candidate.dueAt } : {}),
     ageDays: Math.max(0, Math.floor((viewer.now.getTime() - candidate.since.getTime()) / DAY_MS)),
     decide: kindRule.decide,
     amounts,

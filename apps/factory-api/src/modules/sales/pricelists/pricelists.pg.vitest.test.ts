@@ -411,8 +411,16 @@ describe("the customer's commercial terms (SAL-012)", () => {
     const [file, account] = [newId(), newId()]
     await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [account, tenant])
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storageKey", "storeAccountId", visibility, status, priced, "createdAt", "updatedAt") VALUES ('${file}', '${tenant}', '${companyA}', 'PriceListVersion', '${p1Version.id}', 'DOCUMENT', 'made-up.pdf', 'application/pdf', 3, '${'a'.repeat(64)}', 'made-up/${file}', '${account}', '{OFFICE}', 'AVAILABLE', true, now(), now()); END $$`)
+    // A product's own size surcharges count in every list: of a product of no customer they are for who has every customer.
+    const surcharge = (session: string, amount: string | null) => call(session, 'PUT', `/sales/styles/${jacket}/size-surcharges`, { surcharges: [{ size: '54', amount, currency: amount === null ? null : 'EUR', pct: null }] })
+    expect([(await surcharge('wideP1', '7')).statusCode, (await surcharge('wideP4', '7')).statusCode]).toEqual([200, 404])
     await brand(null)
     try {
+      for (const session of ['wideP1', 'wideP4']) {
+        const answer = await surcharge(session, '9')
+        expect([answer.statusCode, answer.json().error.message], session).toEqual([403, HOUSE])
+      }
+      expect((await surcharge('owner', null)).statusCode).toBe(200)
       const used = async (session: string) => (await ok(session, 'GET', `/product/styles/${jacket}/where-used`)).whereUsed.groups.find((group: Json) => group.kind === 'PRICE_LISTS').rows.map((row: Json) => row.number)
       expect(await used('wideP1')).toEqual(expect.arrayContaining(['PL-BASE', 'PL-P1']))
       const theirs = await used('wideP4')
@@ -450,6 +458,10 @@ describe("the customer's commercial terms (SAL-012)", () => {
     await note('keeperP4', own.id)
     const other = await made('owner', 'PL-OTHER')
     await no(other.id)
+    // Nor is another person's list, while nobody has it, theirs to give: by the list, and by their customer's terms.
+    expect((await refused('keeperP4', 'POST', `/sales/price-lists/${other.id}/customers`, { partyIds: [P4] }, 403)).message).toBe(NOT_THEIRS)
+    const { version: terms } = (await ok('keeperP4', 'GET', `/parties/${P4}/commercial-terms`)).terms
+    expect((await refused('keeperP4', 'PATCH', `/parties/${P4}/commercial-terms`, { version: terms, priceListId: other.id }, 400)).issues).toEqual([{ path: 'body/priceListId', message: NOT_THEIRS }])
     try {
       await give(P4, own.id)
       await note('keeperP4', own.id)
@@ -460,6 +472,14 @@ describe("the customer's commercial terms (SAL-012)", () => {
       await note('owner', own.id)
       await give(P1, before)
       await note('keeperP4', own.id)
+      // The same by the terms of one company, until those end.
+      const listed = async () => (await ok('onlyP1', 'GET', '/sales/price-lists')).lists.some((row: Json) => row.id === own.id)
+      const byTerms = (await ok('owner', 'PUT', `/parties/${P1}/company-terms/${companyA}`, { priceListId: own.id })).terms.companies.find((row: Json) => row.company.id === companyA).terms
+      await no(own.id)
+      expect(await listed()).toBe(true)
+      await ok('owner', 'POST', `/parties/${P1}/company-terms/${companyA}/end`, { version: byTerms.version })
+      await note('keeperP4', own.id)
+      expect(await listed()).toBe(false)
       // A list of somebody else falls back to it: its prices are theirs too.
       await ok('owner', 'PATCH', `/sales/price-lists/${other.id}`, { version: (await read(other.id)).version, baseListId: own.id })
       await note('keeperP4', own.id)

@@ -3,13 +3,14 @@ import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { notCheckedRefusal, waitsForInspectionRefusal } from '@nexus/factory-domain/quality/final/lots'
-import { packPointsCheck, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
+import type { ScanOperation, ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { packPointsCheck, passStepOf, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
 import type { CommandTools } from '../../../../core/command'
 import { passChecks } from '../../../../platform/overrides/overrides'
-import type { CheckWay } from '../../../quality/final/basket-check'
+import { checkWayOf, type CheckWay } from '../../../quality/final/basket-check'
 import { inspectionStateOf } from '../../../quality/final/waits-inspection'
 import { refuse } from '../access'
-import type { OperationRow, ScanHeader } from '../store'
+import type { OperationRow, Reader, ScanHeader } from '../store'
 import { readTicks } from '../../checklists/store'
 import { basketStepsAt, ticksThatCount } from '../../checklists/tiles'
 
@@ -57,7 +58,20 @@ export async function checklistHoldInCommand(
 
 /** A product with a final inspection of its own page: see quality/final/waits-inspection.ts. */
 async function inspectionHold(tools: CommandTools, report: Parameters<typeof checklistHoldInCommand>[1], way: CheckWay | null): Promise<void> {
-  const state = await inspectionStateOf(tools.tx, { workOrder: report.workOrder, bundleId: report.bundleId, route: report.route, operationId: report.operationId, way })
-  if (state === 'WAITS') refuse(waitsForInspectionRefusal(report.bundleCode))
-  if (state === 'NOT_CHECKED') refuse(notCheckedRefusal(report.bundleCode))
+  const refused = await inspectionRefusal(tools.tx, report, way)
+  if (refused) refuse(refused)
+}
+
+type AtStep = { readonly workOrder: { readonly id: string; readonly styleId: string; readonly companyId: string }; readonly bundleId: string; readonly bundleCode: string; readonly route: readonly ScanOperation[]; readonly operationId: string }
+
+async function inspectionRefusal(db: Reader, at: AtStep, way: CheckWay | null): Promise<ScanRefusal | null> {
+  const state = await inspectionStateOf(db, { workOrder: at.workOrder, bundleId: at.bundleId, route: at.route, operationId: at.operationId, way })
+  if (state === 'WAITS') return waitsForInspectionRefusal(at.bundleCode)
+  return state === 'NOT_CHECKED' ? notCheckedRefusal(at.bundleCode) : null
+}
+
+/** The same answer before anybody counts: what a report of this basket at this step would be refused with (null: nothing of an inspection). */
+export async function inspectionRefusalAt(db: Reader, at: AtStep): Promise<ScanRefusal | null> {
+  const atPass = passStepOf(at.route)?.id === at.operationId
+  return inspectionRefusal(db, at, atPass ? await checkWayOf(db, at.workOrder, at.bundleId) : null)
 }

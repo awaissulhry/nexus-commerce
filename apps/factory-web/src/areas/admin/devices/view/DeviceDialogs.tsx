@@ -5,6 +5,7 @@ import { Banner, Disclosure, Field, Stepper } from '@nexus/ui/components'
 import { phraseMatches } from '@nexus/ui/components'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { Button, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { Countdown, Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { DEVICE_KINDS, FLOOR_DEVICE_MODES, PRINTER_KINDS, PRINTER_STATUSES, type Device, type DeviceKind, type FloorDeviceMode, type Printer, type PrinterKind, type PrinterStatus } from '../../shared/api'
@@ -403,8 +404,7 @@ export function PrinterModal({
 
 export function RevokeConfirm({ device, busy, problem, onClose, onRevoke }: { device: Device | null; busy: boolean; problem: string | null; onClose: () => void; onRevoke?: (device: Device) => Promise<boolean> }) {
   const t = useT('admin')
-  const [typed, setTyped] = useState('')
-  useEffect(() => setTyped(''), [device?.id])
+  const [typed, setTyped] = useStateOf([device?.id], '')
   if (!device) return null
   const match = phraseMatches(typed, device.name)
   return (
