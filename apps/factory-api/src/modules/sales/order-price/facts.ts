@@ -220,6 +220,8 @@ export interface GivenLine {
   readonly bySize?: readonly SizePrice[] | null
   /** What each size cost before, when one of them had a price of its own: one price for the line took them away. */
   readonly sizesBefore?: readonly SizePrice[]
+  /** It is the price the customer typed for this line: that is their yes to it, whatever they answer about the others. */
+  readonly own?: true
 }
 export interface GivenRow {
   readonly givenId: string
@@ -246,10 +248,10 @@ export function givenOf(after: unknown): GivenRow | null {
     givenId: row.givenId,
     approvalRequestId: typeof row.approvalRequestId === 'string' ? row.approvalRequestId : null,
     ...(row.askAfterYes === true ? { askAfterYes: true } : {}),
-    lines: row.lines.flatMap((entry: { lineId?: unknown; before?: unknown; byHand?: unknown; price?: unknown; bySize?: unknown; sizesBefore?: unknown }) => {
+    lines: row.lines.flatMap((entry: { lineId?: unknown; before?: unknown; byHand?: unknown; price?: unknown; bySize?: unknown; sizesBefore?: unknown; own?: unknown }) => {
       const price = plain(entry.price)
       const sizesBefore = sizesOf(entry.sizesBefore)
-      return typeof entry.lineId === 'string' && price !== null ? [{ lineId: entry.lineId, before: plain(entry.before), byHand: plain(entry.byHand), price, bySize: sizesOf(entry.bySize), ...(sizesBefore ? { sizesBefore } : {}) }] : []
+      return typeof entry.lineId === 'string' && price !== null ? [{ lineId: entry.lineId, before: plain(entry.before), byHand: plain(entry.byHand), price, bySize: sizesOf(entry.bySize), ...(sizesBefore ? { sizesBefore } : {}), ...(entry.own === true ? { own: true as const } : {}) }] : []
     }),
   }
 }
@@ -457,7 +459,7 @@ export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, o
   const second = record.kind === 'ORDER' ? await priceYesOpen(db, record.id) : null
   const holds = new Map<string, PriceHold>()
   for (const line of options.holds === false ? [] : lines) {
-    const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: saidOf(row) })))
+    const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: one.own ? 'YES' : saidOf(row) })))
     const all = [...story, ...told.filter((one) => one.lineId === line.lineId)].sort((one, other) => other.at.getTime() - one.at.getTime())
     const hold = priceHoldOf(line, all, byHand?.lines.find((one) => one.lineId === line.lineId) ?? null) ?? (second === 'WAITS' ? 'YES_WAITS' : second === 'NO' ? 'YES_NO' : null)
     if (hold) holds.set(line.lineId, hold)

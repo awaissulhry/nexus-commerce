@@ -920,6 +920,19 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect([await stateOf(orderId), await stateOf(partId)]).toEqual(['WAITS', 'TOO_HIGH'])
   })
 
+  it('the price the customer typed for a line is their yes to it: a no to another line does not hold it', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, one at their own price', 2))
+    const lines = await linesNow(orderId)
+    await toFollow(lines.map((line) => line.id))
+    await admin(
+      `INSERT INTO "OrderBrandPrice" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "netAmount", currency, source, version, "createdAt", "updatedAt") SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, l.id, 9000 * l.quantity, o.currency, 'PORTAL', 1, now(), now() FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."orderId" = o.id WHERE l.id = $2`,
+      [newId(), lines[1]!.id],
+    )
+    await priced(orderId, ['620', '90'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: 620 is too much.')
+    expect(await holdsOf(lines.map((line) => line.id))).toEqual({ [lines[0]!.id]: 'TOO_HIGH' })
+  })
+
   it('the customer answers after the split: they saw the lines that stayed, their yes frees only those', async () => {
     const orderId = await confirmed(await sentOrder('Made-up suits, split while they think', 2))
     const before = await linesNow(orderId)
