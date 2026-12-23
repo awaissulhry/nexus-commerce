@@ -1,11 +1,11 @@
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
 import { notCheckedRefusal, signAgainRefusal, waitsForInspectionRefusal } from '@nexus/factory-domain/quality/final/lots'
 import type { ScanOperation, ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { firstLookCheck, packPointsCheck, passStepOf, pointsTicked, tileDone } from '@nexus/factory-domain/quality/final/tiles'
-import { pointsOpenRefusal } from '@nexus/factory-domain/quality/release/basket'
+import { lookFirstRefusal } from '@nexus/factory-domain/quality/release/basket'
 import type { CommandTools } from '../../../../core/command'
 import { passChecks } from '../../../../platform/overrides/overrides'
 import type { CheckWay } from '../../../quality/final/basket-check'
@@ -55,7 +55,7 @@ export async function checklistHoldInCommand(
     const open = report.inspected || report.good === 0 ? null : firstLookAt(at, ticks)?.open
     if (!open) return
     if (report.hand) await passChecks(tools, [firstLookCheck(open.message)], report.hand.override)
-    else refuse(pointsOpenRefusal(report.bundleCode, open.message, open.fix))
+    else refuse(lookFirstRefusal(report.bundleCode, open.message))
     return
   }
   const tiles = at.steps.filter((step) => step.points)
@@ -64,6 +64,14 @@ export async function checklistHoldInCommand(
   if (open.length === 0) return
   if (report.hand) await passChecks(tools, [packPointsCheck(open)], report.hand.override)
   else refuse(checklistHold(open, { bundleCode: report.bundleCode })!)
+}
+
+/** More good garments by a corrected count, at a step where nobody looked at them: the approver says why, as for a Done entered for a person. */
+export async function lookBeforeMore(db: Reader, at: Parameters<typeof basketStepsAt>[1], good: { readonly was: number; readonly now: number }): Promise<CheckResult[]> {
+  if (good.now <= good.was || passStepOf(at.route)?.id !== at.operationId) return []
+  const here = await basketStepsAt(db, at)
+  const open = firstLookAt(here, ticksThatCount(here, await readTicks(db, at.bundleId, at.operationId)))?.open
+  return open ? [firstLookCheck(open.message)] : []
 }
 
 /** A product with a final inspection of its own page: see quality/final/waits-inspection.ts. */
@@ -88,5 +96,5 @@ export async function inspectionRefusalAt(db: Reader, at: AtStep & Pick<Paramete
   const refused = await inspectionRefusal(db, at, here.way)
   if (refused || here.way?.way !== 'TILES') return refused
   const open = firstLookAt(here, ticksThatCount(here, await readTicks(db, at.bundleId, at.operationId)))?.open
-  return open ? pointsOpenRefusal(at.bundleCode, open.message, open.fix) : null
+  return open ? lookFirstRefusal(at.bundleCode, open.message) : null
 }

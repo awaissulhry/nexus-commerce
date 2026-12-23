@@ -39,7 +39,7 @@ import { serverClock } from '../../../core/time'
 import { finalReleaseGate, labelPrintGate, type LabelGate } from '../../compliance/gates/at-steps'
 import { recordRefusals, type PendingRefusal } from '../../compliance/gates/gate'
 import { inspectorOf, mayOn, signerOf, finalWorkOrder, type FinalHeader, type Inspector } from '../../quality/final/access'
-import { netReleasedOf, releasedBaskets, standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
+import { checkWayOf, netReleasedOf, releasedBaskets, standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
 import { cellGate, documentBlockers, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
 import { decideInCommand, openInCommand } from '../../quality/final/inspections'
 import { preRead, releaseInCommand, type PreRead, type ReleaseMay } from '../../quality/final/releases'
@@ -322,6 +322,8 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
   const stands = await basketNow(tx, header, (await readBundle(tx, bundle.id))!)
   if (stands.released) refuse(releasedAlreadyRefusal(bundle.code))
   if (markOf(stands) !== seen.mark) refuse(changedMeanwhileRefusal(bundle.code))
+  // An inspection of the whole order opened since the look: it checks this basket now, and one basket has one check.
+  if (stage.kind === 'PASS' && (await checkWayOf(tx, header, bundle.id)).way !== 'TILES') refuse(changedMeanwhileRefusal(bundle.code))
   // Who made the garments, read ONCE behind the lock for every rule of this press; the database asks its own at the signature and the release.
   const makers = await makersOf(tx, header.id)
   let inspectionId: string

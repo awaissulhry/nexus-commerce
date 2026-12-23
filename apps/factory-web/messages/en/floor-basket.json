@@ -516,6 +516,8 @@
     "OTHER_KIND": "This step is other work than this station does: it is done here, with a reason.",
     "BASKET_OTHER_TEAM": "This basket is another team’s: its own team leader hands it out.",
     "PERSON_OTHER_TEAM": "This person is in another team today.",
+    "CHECK_POINTS_NOT_TICKED": "Nobody looked at the garment at Quality yet. Look at it first, or say why it goes on.",
+    "PACK_POINTS_NOT_TICKED": "Nobody said yet that the hang tag, the paper for the user and the bag are there. Look first, or say why it is packed without.",
     "NO_PHOTO": "{step}: this step is proved by a photo. No photo possible? Pick why; your PIN signs it.",
     "act": {
       "pass": "Work on it anyway",

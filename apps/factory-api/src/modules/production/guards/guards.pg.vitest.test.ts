@@ -332,6 +332,13 @@ describe('MES-098 a skipped operation: WARN (the default) counts and tells the t
       await reported('cutter', scanBody(BN.skip[1]!, 5))
       // No good garment goes on: nobody has to say that one is good.
       const none = await reported('qc', scanBody(BN.skip[1]!, 0, { rework: [{ reason: 'RESTITCH', quantity: 5 }] }))
+      // Reported is reported: the ticket asks for no points. More good garments by a correction ask why nobody looked, before they count.
+      expect(await ok('qc', 'GET', `/production/scans/card?code=${BN.skip[1]!.code}`)).toMatchObject({ next: null, look: null, hint: { code: 'ALREADY_REPORTED' } })
+      const { request } = await ok('qc', 'POST', `/production/scans/${none.id}/corrections`, { clientScanId: clientId(), good: 5, reason: 'All five are good' }, 201)
+      const approve = (more: Json) => call('supervisor', 'POST', `/production/scans/corrections/${request.id}/approve`, more, clientId())
+      const unseen = await approve({})
+      expect([unseen.statusCode, unseen.json().error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['override/CHECK_POINTS_NOT_TICKED']])
+      await ok('supervisor', 'POST', `/production/scans/corrections/${request.id}/refuse`, { note: 'Look at them first' })
       await ok('qc', 'POST', `/production/scans/${none.id}/undo`, { clientScanId: clientId() }, 201)
       await allGood('qc', BN.skip[1]!.code)
       const scan = await reported('qc', scanBody(BN.skip[1]!, 5))

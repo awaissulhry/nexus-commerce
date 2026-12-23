@@ -327,6 +327,10 @@
       "message": "La segnalazione è stata annullata o corretta dopo la richiesta.",
       "fix": "Rifiutala: la persona chiede di nuovo sulla segnalazione valida."
     },
+    "CHECK_POINTS_NOT_TICKED": {
+      "message": "Più capi buoni, ma in Qualità nessuno li ha guardati.",
+      "fix": "Guarda il capo, o scrivi perché va avanti."
+    },
     "LESS_THAN_TAKEN": {
       "message": "L'operazione dopo ha preso più pezzi di quanti ne lascia questa correzione.",
       "fix": "Rifiutala, o fai correggere prima l'operazione dopo."
@@ -366,6 +370,8 @@
   },
   "anyway": {
     "OTHER_KIND": "Questa postazione fa un altro tipo di lavoro rispetto all'operazione: si registra qui, con un motivo.",
+    "CHECK_POINTS_NOT_TICKED": "In Qualità nessuno ha ancora guardato il capo. Guardalo prima, o scrivi perché va avanti.",
+    "PACK_POINTS_NOT_TICKED": "Nessuno ha ancora detto che ci sono il cartellino, il foglio per chi la usa e la busta. Guarda prima, o scrivi perché si imballa senza.",
     "BASKET_OTHER_TEAM": "Questo cesto è di un’altra squadra: lo assegna il suo capo squadra.",
     "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima il suo lavoro viene messo in pausa.",
     "PERSON_OTHER_TEAM": "Oggi questa persona è in un’altra squadra."

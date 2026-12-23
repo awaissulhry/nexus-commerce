@@ -1227,7 +1227,8 @@ function refusalDraft(session: Session, item: BatchItem, refusal: ScanRefusal, w
 const SENT_ON_BY_INSPECTION = 'The inspection sent it on.'
 
 /**
- * The final inspection that wrote the Done of this scan's basket and step (../baskets/passed-lot.ts), when the scan says the very same: all of them good.
+ * The final inspection that wrote the Done of this scan's basket and step (../baskets/passed-lot.ts), or the check signed on the basket's own page (its
+ * Done and its signature are one press, so one moment: ../baskets/check-once.ts), when the scan says the very same: all of them good.
  * A scan that counted less, or found a garment bad, says something the inspection did not: it stays refused, for a person to look at. Null: none.
  */
 async function sentOnByInspection(caller: CommandCaller, session: Session, item: BatchItem & { readonly action: 'REPORT' }): Promise<string | null> {
@@ -1237,8 +1238,11 @@ async function sentOnByInspection(caller: CommandCaller, session: Session, item:
   const { bundle } = resolved
   return caller.withClient(async (client) => {
     const scans = [...standingScans(await readBundleScans(client, bundle.id)).values()].filter((scan) => item.workOrderOperationId === undefined || scan.workOrderOperationId === item.workOrderOperationId)
-    const byInspection = scans.flatMap((scan) => (scan.goodQuantity === item.good ? (inspectionOfReport(scan.clientScanId, bundle.id) ?? []) : []))
-    const found = byInspection.length === 0 ? null : await client.inspection.findFirst({ where: { id: { in: byInspection }, workOrderId: bundle.workOrderId, status: 'PASSED' }, select: { id: true } })
+    const same = scans.filter((scan) => scan.goodQuantity === item.good)
+    if (same.length === 0) return null
+    const byInspection = { id: { in: same.flatMap((scan) => inspectionOfReport(scan.clientScanId, bundle.id) ?? []) } }
+    const byItsCheck = { bundleId: bundle.id, decidedAt: { in: same.map((scan) => scan.serverTime) } }
+    const found = await client.inspection.findFirst({ where: { workOrderId: bundle.workOrderId, status: 'PASSED', OR: [byInspection, byItsCheck] }, select: { id: true } })
     return found?.id ?? null
   })
 }

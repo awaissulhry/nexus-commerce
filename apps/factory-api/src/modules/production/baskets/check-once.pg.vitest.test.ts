@@ -431,8 +431,15 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(before.waits.map((wait: Json) => [wait.code, wait.paper, wait.mine, wait.toldAt])).toEqual([['DOCUMENTS', true, false, null]])
     expect(before.waits[0]).toMatchObject({ styleId: A.style, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] })
     expect(before.waits[0].people.length).toBeGreaterThan(0)
+    // A plain Done from a tablet's queue before anybody looked: it is kept, and may be sent again.
+    const queued = { action: 'REPORT', clientScanId: press(), code: basket.code, workOrderOperationId: opOf('papers', 30), good: 1 }
+    const sendQueued = async () => ((await as(bench, 'POST', '/production/scans/batch', { items: [queued] })) as Json).items[0] as Json
+    expect(await sendQueued()).toMatchObject({ status: 'refused', refusal: { code: 'CHECK_POINTS', final: false } })
     await tickAll(basket)
     const answer = await pressBench(basket)
+    // The signed check wrote that very Done: sent again, the kept one leaves by itself, and no red line stays for work that is done.
+    expect(await sendQueued()).toMatchObject({ status: 'duplicate', inspectionId: answer.inspection.id })
+    expect(await admin(`SELECT count(*)::int AS n FROM "FloorScanRefusal" WHERE "clientScanId" = $1 AND "discardedAt" IS NULL`, [queued.clientScanId])).toEqual([{ n: 0 }])
     expect(answer).toMatchObject({ released: false, resumed: false, release: null, labels: { printed: 0 }, replayed: false })
     expect(answer.waits.map((wait: Json) => [wait.code, wait.paper])).toEqual([['DOCUMENTS', true]])
     expect(answer.waits[0].message).toMatch(/Declaration of Conformity/)

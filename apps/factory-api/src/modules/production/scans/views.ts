@@ -115,7 +115,9 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     const sewn = sewnOperationOf(operations)
     // A product with a final inspection on its own page: said before anybody counts here (the report's own rule: ./hooks/checklist.ts).
     // At the quality step also when a report stands there: a basket that came back to it is looked at again.
-    const inspected = next.ok && (!done || passStepOf(operations)?.id === next.operation.id) ? await inspectionRefusalAt(db, { workOrder: { id: workOrder.id, styleId: workOrder.styleId, companyId: workOrder.companyId }, bundleId: bundle.id, bundleCode: bundle.code, route: operations, moves: basket.moves, operationId: next.operation.id }) : null
+    const waits = next.ok && (!done || passStepOf(operations)?.id === next.operation.id) ? await inspectionRefusalAt(db, { workOrder: { id: workOrder.id, styleId: workOrder.styleId, companyId: workOrder.companyId }, bundleId: bundle.id, bundleCode: bundle.code, route: operations, moves: basket.moves, operationId: next.operation.id }) : null
+    // A report that stands is reported: its points are asked again only of a basket that a hand put back to the step (./hooks/checklist.ts).
+    const inspected = waits?.code === 'CHECK_POINTS' && done && next.ok && movedHere !== next.operation.id ? null : waits
     return {
       bundle,
       workOrder,

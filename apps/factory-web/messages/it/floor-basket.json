@@ -516,6 +516,8 @@
     "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione: si fa qui, con un motivo.",
     "BASKET_OTHER_TEAM": "Questo cesto è di un’altra squadra: lo assegna il suo capo squadra.",
     "PERSON_OTHER_TEAM": "Oggi questa persona è in un’altra squadra.",
+    "CHECK_POINTS_NOT_TICKED": "In Qualità nessuno ha ancora guardato il capo. Guardalo prima, o scrivi perché va avanti.",
+    "PACK_POINTS_NOT_TICKED": "Nessuno ha ancora detto che ci sono il cartellino, il foglio per chi la usa e la busta. Guarda prima, o scrivi perché si imballa senza.",
     "NO_PHOTO": "{step}: questo passaggio si prova con una foto. Foto impossibile? Scegli il motivo; lo firma il tuo PIN.",
     "act": {
       "pass": "Lavoralo comunque",
