@@ -34,6 +34,21 @@ export interface HurtScreenModel {
 export function HurtScreenView({ model, actions }: { model: HurtScreenModel; actions: { readonly onCome: () => void; readonly onOpen: () => void; readonly onClose: () => void } }) {
   const t = useT('office-hurt-alarm')
   const said = useStray(model.key)
+  const come = model.mayCome ? (
+    <Button variant="danger" className="fw-hurt-come" heldReason={model.busy ? t('busy') : null} onClick={actions.onCome}>
+      <Footprints size={18} aria-hidden /> {t('come')}
+    </Button>
+  ) : null
+  const others = (
+    <>
+      <Button variant="secondary" onClick={actions.onClose}>
+        {t('close')}
+      </Button>
+      <Button variant={model.mayCome ? 'secondary' : 'primary'} onClick={actions.onOpen}>
+        {t('open')}
+      </Button>
+    </>
+  )
   return (
     <Modal
       open
@@ -45,17 +60,8 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
       onClose={actions.onClose}
       footer={
         <span className="fw-hurt-acts">
-          <Button variant="secondary" onClick={actions.onClose}>
-            {t('close')}
-          </Button>
-          <Button variant={model.mayCome ? 'secondary' : 'primary'} onClick={actions.onOpen}>
-            {t('open')}
-          </Button>
-          {model.mayCome ? (
-            <Button variant="danger" heldReason={model.busy ? t('busy') : null} onClick={actions.onCome}>
-              <Footprints size={18} aria-hidden /> {t('come')}
-            </Button>
-          ) : null}
+          {others}
+          {come}
         </span>
       }
     >
@@ -64,6 +70,11 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
         <p className="fw-hurt-where">{model.place === null ? t('unknown') : t('where', { place: model.place })}</p>
         {model.who ? <p className="fw-hurt-line">{t('who', { name: model.who })}</p> : null}
         <p className="fw-hurt-line">{model.nobodyThere ? t('sinceThere') : t('since', { time: model.elapsed })}</p>
+        {/* A touch screen: here, and not at the foot, where the keyboard of a person who types had its Enter (hurt-screen.css shows one of the two). */}
+        <div className="fw-hurt-touch">
+          {come}
+          {others}
+        </div>
         <p className="fw-hurt-line">{t('call', { number: model.number })}</p>
         {model.failed ? <Banner tone="danger" icon={<CircleAlert size={16} aria-hidden />} title={t('failed')} /> : null}
         {model.silent ? <Banner tone="warning" icon={<VolumeX size={16} aria-hidden />} title={t('sound')} /> : null}
