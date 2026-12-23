@@ -2,7 +2,7 @@ import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
-import { APPROVALS_DECIDE, APPROVALS_VIEW } from '../approvals/permissions'
+import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '../approvals/permissions'
 import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_VIEW } from '../product/changes/permissions'
 import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
@@ -144,6 +144,8 @@ export const ATTENTION_KINDS = [
   // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
   // the Quality check page.
   'FINAL_INSPECTION',
+  // A yes the person asked for, and the thing changed since: nobody can say yes to it any more, so it is asked again.
+  'YES_AGAIN',
   // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
@@ -533,6 +535,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
   }),
+  // The reader's own requests for a yes whose record changed since (modules/insights/sources/approval-tasks.ts): only who asked can ask again.
+  YES_AGAIN: rule({
+    kind: 'YES_AGAIN',
+    category: 'ALERT',
+    label: 'Your requests that must be asked again',
+    view: APPROVALS_VIEW,
+    act: [APPROVALS_REQUEST],
+    decide: 'OPEN',
+    live: ['approval.requested', 'approval.decided', 'approval.withdrawn', 'approval.stale'],
+  }),
   // Calls for a hurt person without a report (modules/insights/sources/hurt-reports.ts), answered on Machines & safety › Incidents.
   HURT_REPORT: rule({
     kind: 'HURT_REPORT',
@@ -557,7 +569,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   PAPER_MISSING: rule({
     kind: 'PAPER_MISSING',
     category: 'ALERT',
-    label: 'Papers that checked pieces wait for',
+    label: 'Papers that pieces or boxes wait for',
     view: CERTIFICATES_VIEW,
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
@@ -690,6 +702,8 @@ export interface AttentionCandidate {
   readonly sentence: Phrase
   readonly blocks: Phrase | null
   readonly due: BusinessDate | null
+  /** Where the law counts hours: the moment itself, so that of two rows of one day the earlier hour stands first. Never sent. */
+  readonly dueAt?: Date
   /** Since when it waits (its age). */
   readonly since: Date
   /** The permissions that act on THIS row, when only some of the kind's do (a style's blockers). */
@@ -790,6 +804,8 @@ export interface AttentionItem {
   /** The figure the sentence quotes, when the reader holds its grain (the web shows it beside the sentence). */
   readonly sentenceFigure: AmountField | null
   readonly due: { readonly date: BusinessDate; readonly days: number; readonly word: 'OVERDUE' | 'TODAY' | 'SOON' | null } | null
+  /** The moment of a due date that has one (AttentionCandidate.dueAt): it ranks, and is never sent. */
+  readonly dueAt?: Date | undefined
   readonly since: Date
   readonly ageDays: number
   readonly decide: DecideMode
@@ -860,10 +876,10 @@ export function matchesScope(row: Pick<AttentionScope, 'companyId' | 'siteId'>, 
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = Object.freeze({ HIGH: 0, MEDIUM: 1, LOW: 2 })
 const NO_DUE = '9999-12-31'
 
-/** A row's place in the rank: severity (a person was hurt: before all of them), due date (none last), age (oldest first), key. */
+/** A row's place in the rank: severity (a person was hurt: before all of them), due date, with its hour where the law counts hours (none last), age (oldest first), key. */
 export type RankKey = readonly [number, string, string, string]
 
-export const rankKeyOf = (item: Pick<AttentionItem, 'kind' | 'severity' | 'due' | 'since' | 'key'>): RankKey => [FIRST_KINDS.has(item.kind) ? -1 : SEVERITY_RANK[item.severity], item.due?.date ?? NO_DUE, item.since.toISOString(), item.key]
+export const rankKeyOf = (item: Pick<AttentionItem, 'kind' | 'severity' | 'due' | 'dueAt' | 'since' | 'key'>): RankKey => [FIRST_KINDS.has(item.kind) ? -1 : SEVERITY_RANK[item.severity], item.dueAt?.toISOString() ?? item.due?.date ?? NO_DUE, item.since.toISOString(), item.key]
 
 export function compareRankKeys(a: RankKey, b: RankKey): number {
   if (a[0] !== b[0]) return a[0] - b[0]

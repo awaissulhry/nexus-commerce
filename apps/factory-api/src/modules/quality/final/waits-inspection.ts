@@ -251,7 +251,8 @@ export async function inspectionStateOf(db: Reader, basket: { readonly workOrder
   }
   const passStep = passStepOf(basket.route)
   const step = basket.route.find((operation) => operation.id === basket.operationId)
-  if (!passStep || !step || step.seq <= passStep.seq) return null
+  // An extra operation stands outside the route (its number says nothing): a fix is made and reported before the inspection as well.
+  if (!passStep || !step || step.unplanned || step.seq <= passStep.seq) return null
   const bundle = await db.bundle.findUnique({ where: { id: basket.bundleId }, select: { part: true } })
   if (!bundle || bundle.part || (await checkWayOf(db, basket.workOrder, basket.bundleId)).way !== 'PAGE') return null
   const scans = (await db.operationScan.findMany({ where: { bundleId: basket.bundleId, workOrderOperationId: passStep.id, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: COUNTS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[]

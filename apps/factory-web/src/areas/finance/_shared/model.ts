@@ -637,6 +637,9 @@ export function paymentProblems(input: { partyId: string | null; amount: string;
 }
 
 const bare = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, '').toUpperCase()
+/** A customer as the pages of the money name it: the name everybody knows it by, else its legal one. Papers and mails keep the legal name. */
+export const knownName = (party: { readonly name?: string | undefined; readonly tradeName?: string | null | undefined; readonly legalName: string }): string => party.name?.trim() || party.tradeName?.trim() || party.legalName
+
 /** Whether the bank's words name a paper: its own number, a deposit's code, or its order's number. */
 const namedIn = (words: string, item: Pick<OpenItem, 'number' | 'orderNumber' | 'code'>): boolean => [item.number, item.code, item.orderNumber].some((number) => number !== null && number !== undefined && bare(number).length >= 4 && bare(words).includes(bare(number)))
 
@@ -779,6 +782,8 @@ export function writeProblem(error: unknown): WriteProblem {
     if (named) return { key: checkOf(named).key, reload: false }
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/DEPOSIT_REFUSED')) return { key: 'problem.write.sdiDepositRefused', reload: false }
+    if (paths.includes('sdi/DEPOSIT_NOT_SENT')) return { key: 'problem.write.sdiDepositNotSent', reload: false }
     // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
     const first = DEPOSIT_FIRST.find((code) => paths.includes(`refusal/${code}`))
     if (first) return { key: `problem.write.${first}`, reload: false }

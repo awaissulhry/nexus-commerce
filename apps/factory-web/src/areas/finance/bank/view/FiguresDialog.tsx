@@ -9,6 +9,7 @@ import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { figuresDraftProblems, pastedRows, type FiguresDraft, type OrderDraft, type PaymentDraft, type Phrase } from '../model'
 import type { FiguresActions, FiguresEditor, FiguresModel } from './FiguresSection'
+import { knownName } from '../../_shared/model'
 
 /**
  * Record their figures / correct them (FIN-135): the customer (searched; fixed when correcting), the day their statement is
@@ -88,10 +89,10 @@ export function FiguresDialog({ editor, can, today, actions }: { editor: Figures
                 editor.customers.slice(0, 6).map((customer) => (
                   <li key={customer.id} className="fw-bank-row">
                     <span className="fw-bank-cell">
-                      <span>{customer.legalName}</span>
+                      <span>{knownName(customer)}</span>
                       <span className="fw-bank-sub">{[customer.code, customer.vatNumber].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <Button size="sm" onClick={() => actions?.onCustomer?.({ id: customer.id, label: `${customer.legalName} (${customer.code})` })}>
+                    <Button size="sm" onClick={() => actions?.onCustomer?.({ id: customer.id, label: `${knownName(customer)} (${customer.code})` })}>
                       {t('choose.pick')}
                     </Button>
                   </li>

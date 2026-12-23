@@ -47,6 +47,7 @@ async function told(type: string, occurredAt: string, payload: object, world: Wo
   const tx = {
     salesOrder: { findUnique: async () => ({ id: ID.order, number: 'SEED-SO-1', companyId: ID.company, partyId: ID.party, status: world.status, customerSeq: 12 }) },
     shipment: { findUnique: async () => (world.shipment ? { id: ID.shipment, companyId: ID.company, partyId: ID.party, ...world.shipment, salesOrder: { id: ID.order, customerSeq: 12 } } : null) },
+    salesOrderLine: { findMany: async () => [] },
     auditLog: auditOf(world.moves ?? []),
     notification: { findFirst: async () => (world.told?.length ? { messageKey: world.told.at(-1) } : null) },
   }

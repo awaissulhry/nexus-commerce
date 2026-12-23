@@ -313,11 +313,11 @@
     "signOut": "Esci",
     "bell": {
       "label": "Notifiche",
-      "count_one": "Notifiche: {count} da leggere",
-      "count_other": "Notifiche: {count} da leggere",
-      "countMore": "Notifiche: più di {count} da leggere",
-      "none": "Notifiche: niente da leggere",
-      "unknown": "Notifiche: il numero ora non è disponibile",
+      "count_one": "{count} messaggio da leggere",
+      "count_other": "{count} messaggi da leggere",
+      "countMore": "Più di {count} messaggi da leggere",
+      "none": "Nessun messaggio da leggere",
+      "unknown": "Messaggi: il numero ora non è disponibile",
       "open": "Apri le tue notifiche"
     },
     "chat": {
@@ -635,7 +635,11 @@
     "connect": "Collega la tua casella",
     "goOn": "Fai riprendere la posta",
     "ask": "Il titolare o un amministratore può collegare la casella.",
-    "look": "Vai a Connessioni"
+    "look": "Vai a Connessioni",
+    "notYours": {
+      "title": "Il tuo ruolo non può mandare email per questa società",
+      "body": "Apri il cliente sotto una società dove puoi, o chiedi a un collega."
+    }
   },
   "start": {
     "withThis": "Inizia da questa pagina",

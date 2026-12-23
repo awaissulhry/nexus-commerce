@@ -1,5 +1,6 @@
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
+import { isValidIban } from '../../tax/tax-ids'
 import { BANK_LINE_PROBLEM_WORDS, fingerprints, periodOf, type BankFormat, type BankLineProblem, type ParsedLine, type ParsedStatement } from '../bank-formats/statement'
 
 /**
@@ -38,6 +39,8 @@ export const IMPORT_REFUSALS = [
   'NOT_A_STATEMENT_FILE',
   'FILE_USED',
   'ACCOUNT_NEEDED',
+  'NO_ACCOUNT',
+  'ACCOUNT_TO_CONFIRM',
   'ACCOUNT_UNKNOWN',
   'ACCOUNT_DIFFERS',
   'ACCOUNT_OFF',
@@ -55,6 +58,8 @@ export const IMPORT_REFUSAL_WORDS: Readonly<Record<ImportRefusal, string>> = Obj
   NOT_A_STATEMENT_FILE: 'This file was not uploaded as a bank statement of this company.',
   FILE_USED: 'This file is imported already.',
   ACCOUNT_NEEDED: "The file names no account: choose the company's bank account it is for.",
+  NO_ACCOUNT: "The file names no account, and the company's settings hold none: write the company's bank account in the settings first.",
+  ACCOUNT_TO_CONFIRM: "The file is from an account the company does not have here yet: say that it is the company's own.",
   ACCOUNT_UNKNOWN: "The file is for an account the company does not have (or has switched off): add the account first, or check the file.",
   ACCOUNT_DIFFERS: 'The file is for another account than the one chosen.',
   ACCOUNT_OFF: 'The account chosen is switched off: nothing is imported into it.',
@@ -72,21 +77,33 @@ export interface AccountFacts {
   readonly active: boolean
 }
 
+/** An account the company does not have here yet: a person says that it is the company's own, and it is made with the import. */
+export type AskedAccount = Pick<AccountFacts, 'iban' | 'currency'>
+
 /**
  * The account a statement is for: the one the file names (its IBAN, a live account of the company), checked against the
- * one chosen when both are given; the chosen one when the file names none. A refusal code otherwise.
+ * one chosen when both are given; the chosen one when the file names none. A file of an account the company does not have here, and a
+ * company's first file that names none (then it is `own`, the account of its settings), asks (`asks`). A refusal code otherwise.
  */
-export function accountFor(statement: Pick<ParsedStatement, 'iban' | 'currency'>, accounts: readonly AccountFacts[], chosenId: string | null): { account: AccountFacts } | { refusal: ImportRefusal } {
+export function accountFor(statement: Pick<ParsedStatement, 'iban' | 'currency'>, accounts: readonly AccountFacts[], chosenId: string | null, own: AskedAccount | null = null): { account: AccountFacts } | { asks: AskedAccount } | { refusal: ImportRefusal } {
   const chosen = chosenId === null ? null : (accounts.find((account) => account.id === chosenId) ?? null)
   if (chosenId !== null && !chosen) return { refusal: 'ACCOUNT_UNKNOWN' }
   let account: AccountFacts | null = chosen
   if (statement.iban !== null) {
     const named = accounts.find((entry) => entry.iban === statement.iban && entry.active) ?? null
     if (chosen && chosen.iban !== statement.iban) return { refusal: 'ACCOUNT_DIFFERS' }
-    if (!named && !chosen) return { refusal: 'ACCOUNT_UNKNOWN' }
+    if (!named && !chosen) {
+      if (accounts.some((entry) => entry.iban === statement.iban)) return { refusal: 'ACCOUNT_OFF' }
+      return isValidIban(statement.iban) ? { asks: { iban: statement.iban, currency: statement.currency ?? own?.currency ?? 'EUR' } } : { refusal: 'ACCOUNT_UNKNOWN' }
+    }
     account = chosen ?? named
   }
-  if (!account) return { refusal: 'ACCOUNT_NEEDED' }
+  if (!account) {
+    if (accounts.some((entry) => entry.active)) return { refusal: 'ACCOUNT_NEEDED' }
+    if (!own) return { refusal: 'NO_ACCOUNT' }
+    if (accounts.some((entry) => entry.iban === own.iban)) return { refusal: 'ACCOUNT_OFF' }
+    return statement.currency !== null && statement.currency !== own.currency ? { refusal: 'CURRENCY_DIFFERS' } : { asks: own }
+  }
   if (!account.active) return { refusal: 'ACCOUNT_OFF' }
   if (statement.currency !== null && statement.currency !== account.currency) return { refusal: 'CURRENCY_DIFFERS' }
   return { account }

@@ -359,10 +359,15 @@ describe('a report of an accident that did not arrive', () => {
     expect([second.statusCode, second.json().error.issues[0].path]).toEqual([409, 'refusal/REFUSED_REPORT_DONE'])
     const record = (await ok('safety_officer', 'GET', `/safety/incidents/${incident.id}`)).incident
     expect(record).toMatchObject({ kind: 'INJURY', what: 'Made-up: fell from the ladder', people: { count: 3, injured: 2, unnamed: 1 }, reporter: { kind: 'USER' }, place: 'The place named in the report is not there any more' })
-    // Somebody who was hurt is not named yet: it cannot be closed, and says why.
-    const close = await call('safety_officer', 'POST', `/safety/incidents/${incident.id}/close`, { version: record.version })
-    expect([close.statusCode, close.json().error.issues[0].path]).toEqual([409, 'refusal/PERSON_NOT_NAMED'])
-    await ok('safety_officer', 'POST', `/safety/incidents/${incident.id}/cancel`, { version: record.version, reason: 'Made-up: pressed by mistake' })
+    // Nobody said how serious it is, then somebody who was hurt is not named yet: it cannot be closed, and says why.
+    const closing = async (version: number) => {
+      const close = await call('safety_officer', 'POST', `/safety/incidents/${incident.id}/close`, { version })
+      return [close.statusCode, close.json().error.issues[0].path]
+    }
+    expect(await closing(record.version)).toEqual([409, 'refusal/NO_SEVERITY'])
+    const { version } = (await ok('safety_officer', 'PATCH', `/safety/incidents/${incident.id}`, { version: record.version, severity: 'FIRST_AID' })).incident
+    expect(await closing(version)).toEqual([409, 'refusal/PERSON_NOT_NAMED'])
+    await ok('safety_officer', 'POST', `/safety/incidents/${incident.id}/cancel`, { version, reason: 'Made-up: pressed by mistake' })
     expect(await listed('safety_officer', id)).toBeDefined()
   })
 

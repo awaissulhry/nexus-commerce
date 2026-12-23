@@ -336,6 +336,7 @@
   },
   "tax": {
     "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
+    "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
     "depositsWait": "Nessuno ha ancora inviato la fattura d’acconto {numbers} all’Agenzia delle Entrate.",
     "file": "il file della fattura elettronica",
     "name": "Fisco",

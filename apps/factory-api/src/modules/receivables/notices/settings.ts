@@ -33,12 +33,12 @@ export interface Collections {
 }
 
 /**
- * Whether a person switched the deposits' own way off (the newest word on it, of the company or for all). The row alone does not say it: one
+ * Whether a person switched the deposits' own way off (the newest word on it: the company's own first, else the one for all). The row alone does not say it: one
  * made for another switch, before the deposits went by themselves, holds an "off" that nobody chose.
  */
 async function saidOff(db: Reader, settingsIds: readonly string[]): Promise<boolean> {
-  const rows = await db.auditLog.findMany({ where: { action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: { in: [...settingsIds] } }, select: { before: true, after: true }, orderBy: { id: 'desc' }, take: 100 })
-  for (const row of rows) {
+  const rows = await db.auditLog.findMany({ where: { action: 'receivables.collectionsSwitch', recordType: 'ReceivablesSettings', recordId: { in: [...settingsIds] } }, select: { recordId: true, before: true, after: true }, orderBy: { id: 'desc' }, take: 200 })
+  for (const row of settingsIds.flatMap((id) => rows.filter((entry) => entry.recordId === id))) {
     const [was, is] = [row.before as { depositAutoCarryOn?: boolean } | null, row.after as { depositAutoCarryOn?: boolean; depositAutoCarrySaid?: boolean } | null]
     const said = is?.depositAutoCarrySaid ?? (was && was.depositAutoCarryOn !== is?.depositAutoCarryOn ? is?.depositAutoCarryOn : undefined)
     if (said !== undefined) return !said
@@ -53,7 +53,7 @@ export async function collectionsOf(db: Reader, companyId: string | null): Promi
   const tenant = rows.find((row) => row.companyId === null)
   const row = own ?? tenant
   if (!row) return { source: 'NONE', settingsId: null, version: null, ribaOn: false, paymentNoticeToCustomerOn: false, depositAutoCarryOn: true }
-  return { source: own ? 'COMPANY' : 'TENANT', settingsId: row.id, version: row.version, ribaOn: row.ribaOn, paymentNoticeToCustomerOn: row.paymentNoticeToCustomerOn, depositAutoCarryOn: row.depositAutoCarryOn || !(await saidOff(db, rows.map((entry) => entry.id))) }
+  return { source: own ? 'COMPANY' : 'TENANT', settingsId: row.id, version: row.version, ribaOn: row.ribaOn, paymentNoticeToCustomerOn: row.paymentNoticeToCustomerOn, depositAutoCarryOn: row.depositAutoCarryOn || !(await saidOff(db, [own, tenant].flatMap((entry) => (entry ? [entry.id] : [])))) }
 }
 
 const mayAt = (context: OfficeContext, permission: typeof RECEIVABLES_VIEW | typeof RECEIVABLES_COLLECTIONS_SWITCH, companyId: string | null): boolean =>

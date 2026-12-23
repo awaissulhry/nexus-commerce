@@ -96,6 +96,7 @@
     "actions_other": "{count} azioni aperte",
     "body": "Un evento chiuso conserva tutto; si può riaprire.",
     "confirm": "Chiudi",
+    "doubt": "Quello che è scritto sulla persona non va d’accordo con “{severity}”. Guardalo una volta prima di chiudere.",
     "filings_one": "{count} denuncia INAIL in attesa",
     "filings_other": "{count} denunce INAIL in attesa",
     "title": "Chiudi {number}"
@@ -169,6 +170,7 @@
     "waitingHint": "Le 48 ore partono dalla ricezione del certificato medico."
   },
   "filingDialog": {
+    "zero": "Nessun giorno perso: per questa persona l’INAIL non vuole la denuncia per giorni. Dopo un infortunio mortale: nemmeno la denuncia normale. La tua risposta resta.",
     "calls": "Questa assenza richiede la {type}.",
     "certificateAt": "Certificato ricevuto il",
     "certificateHint": "Fa partire le 48 ore.",
@@ -177,6 +179,7 @@
     "daysHint": "Giorni di assenza oltre il giorno dell’evento.",
     "dueBy": "Da inviare entro il {at} (48 ore dopo).",
     "fatal": "Infortunio mortale o con pericolo di morte",
+    "fatalOutside": "Era la persona esterna? La denuncia la fa la sua azienda. Allora togli la spunta e scrivi i giorni di ognuno dei nostri: 0 è una risposta.",
     "fatalHint": "Entro {at}: 24 ore dall’infortunio, con qualsiasi mezzo che ne provi l’invio (DPR 1124/1965 art. 53). Non si attendono assenza né certificato.",
     "fatalTitle": "Denuncia entro 24 ore dall’infortunio",
     "fatalTypeHint": "Scade 24 ore dopo l’infortunio; non richiede assenza né certificato.",
@@ -227,6 +230,7 @@
     "cancelled": "Un evento annullato non cambia più.",
     "company": "Scegli prima un’azienda nella barra in alto.",
     "filing": {
+      "who": "Prima di’ chi era: la denuncia all’INAIL vuole una persona dell’anagrafica. Solo 0 giorni non la vuole.",
       "absence": "Indica i giorni di assenza come numero intero.",
       "filedAt": "Indica quando è stata inviata.",
       "person": "Scegli la persona ferita.",
@@ -367,6 +371,8 @@
     "what": "Si aprono le persone coinvolte e le denunce; restano su questa pagina finché le nascondi o esci."
   },
   "notice": {
+    "daysOpen": "I giorni sono chiesti di nuovo.",
+    "noDays": "La tua risposta resta: per questa persona nessuna denuncia per giorni.",
     "actionAdded": "Azione aggiunta.",
     "actionCancelled": "Azione annullata.",
     "actionDone": "Azione fatta.",
@@ -396,6 +402,8 @@
     "seen_other": "{count} eventi segnati come visti dalla sicurezza."
   },
   "people": {
+    "daysAgain": "Chiedi di nuovo i giorni",
+    "noDays": "non serve la denuncia per giorni",
     "confirm": "Mostra le persone ({count})",
     "confirmBody": "I nomi e le lesioni dei {count} eventi di questa pagina restano nell’elenco finché li nascondi o esci. Non vanno mai in un’esportazione o in una stampa.",
     "confirmNote": "Chi si è fatto male e come: dati protetti. L’apertura viene registrata.",
@@ -502,6 +510,13 @@
     "NO_FILING_NEEDED": "Un’assenza inferiore a un giorno oltre quello dell’evento non richiede denuncia INAIL.",
     "NO_MACHINE": "Un intervento riguarda una macchina: scegli la macchina.",
     "OCCURRED_IN_FUTURE": "È successo al più tardi adesso.",
+    "NO_SEVERITY": "Nessuno ha ancora detto quanto è grave: indicalo nella segnalazione (Gravità).",
+    "CANCEL_INAIL_HAS_IT": "L’INAIL ha già una denuncia: non è un errore, quindi chiudilo.",
+    "CANCEL_SERIOUS": "È scritto come giorni persi o mortale. Se è stato scritto due volte o per errore, cambia prima la gravità; poi annullalo.",
+    "OWES_NOBODY": "Nessuno è scritto come ferito: scrivi chi, o indica un’altra gravità.",
+    "OWES_WHOSE": "Nessuno ha scritto di chi è la denuncia all’INAIL: scrivila, o indica un’altra gravità.",
+    "OWES_DAYS": "Una persona ferita non ha ancora una risposta: scrivi quanti giorni resta a casa (0 è una risposta), o indica un’altra gravità.",
+    "OWES_NORMAL": "Nessuno ha detto se l’INAIL riceve anche la denuncia normale: scrivila, o di’ che non serve.",
     "PERSON_HAS_FILING": "Questa persona ha una denuncia INAIL: resta nell’evento.",
     "PERSON_OTHER_COMPANY": "La persona lavora per un’altra azienda: indicala come esterno.",
     "PERSON_TWICE": "Questa persona è indicata due volte.",

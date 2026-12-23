@@ -770,6 +770,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       context,
       draft: work.draft,
       notes: work.notes,
+      // Whose name stands on the mail: an answer to a mail of ours goes on from there; else this page's company, when the customer belongs to all.
+      mail: { shared: host.record.companyId === null, from: work.draft.link ? (emails.get(work.draft.link.messageId)?.from?.address ?? null) : null },
       sending,
       files: work.files,
       recordFiles,

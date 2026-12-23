@@ -351,8 +351,17 @@ describe('the words', () => {
 
   it('says in every window that sends from whose address it goes, or that it does not go and what to do', () => {
     const line = (value: MailNow | null) => draw(createElement(MailNowProvider, { value, children: createElement(MailNowLine) } as never))
-    const on: MailNow = { ready: true, from: 'orders@seed-a.example', ownMailbox: true, because: null, canConnect: true, href: '/w/a/admin/connections' }
+    const on: MailNow = { ready: true, from: 'orders@seed-a.example', ownMailbox: true, because: null, canConnect: true, mayWrite: true, href: '/w/a/admin/connections' }
     expect(line(on)).toContain('Goes from orders@seed-a.example. Answers come to the same mailbox.')
+    // In the chat of a customer that all companies share: who may not write in the name of this company hears it before the press.
+    const chat = (mail: { shared: boolean; from: string | null }, mayWrite: boolean, locale?: 'en' | 'it') => draw(createElement(MailNowProvider, { value: { ...on, mayWrite }, children: createElement(MailNowLine, { hand: 'message', mail }) } as never), locale)
+    expect(chat({ shared: true, from: null }, false)).toContain('Your role may not send mail for this company')
+    expect(chat({ shared: true, from: null }, false, 'it')).toContain('Il tuo ruolo non può mandare email per questa società')
+    expect(chat({ shared: true, from: null }, true)).toContain('Goes from orders@seed-a.example.')
+    // An order has its own company, and the server has asked its right.
+    expect(chat({ shared: false, from: null }, false)).toContain('Goes from orders@seed-a.example.')
+    // An answer to a mail of the other company goes on from there.
+    expect(chat({ shared: true, from: 'post@seed-b.example' }, false)).toContain('Goes from post@seed-b.example.')
     const off = line({ ...on, ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED' })
     for (const words of ['it is not sent', 'Copy the link, or send it with WhatsApp.', 'Connect your mailbox', '/w/a/admin/connections']) expect(off, words).toContain(words)
     expect(line({ ...on, ready: false, from: null, because: 'STOPPED', canConnect: false })).toContain('The Owner or an administrator can connect the mailbox.')

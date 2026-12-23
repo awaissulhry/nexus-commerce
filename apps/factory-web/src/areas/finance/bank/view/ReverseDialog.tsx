@@ -5,7 +5,7 @@ import { Field, KeyValue } from '@nexus/ui/components'
 import { Input } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { dayInstant } from '../../_shared/model'
+import { dayInstant, knownName } from '../../_shared/model'
 import { DialogFrame } from '../../_shared/parts'
 import type { BankLine } from '../api'
 import { paymentHref, type Phrase } from '../model'
@@ -52,7 +52,7 @@ export function ReverseDialog({ model, prefix, actions }: { model: ReverseModel;
         labelCase="sentence"
         items={[
           { label: t('panel.booked'), value: formatDate(dayInstant(model.line.bookedOn), { locale }) },
-          { label: t('choose.customer'), value: match ? `${match.party.legalName} (${match.party.code})` : '—' },
+          { label: t('choose.customer'), value: match ? `${knownName(match.party)} (${match.party.code})` : '—' },
           {
             label: t('reverse.payment'),
             value: match?.paymentId ? (

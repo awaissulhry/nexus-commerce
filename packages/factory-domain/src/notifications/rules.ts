@@ -175,6 +175,8 @@ export const MESSAGE_TEMPLATES = {
   // One that was refused on its way from a tablet or a phone ({record}: the site; {title}: when it was sent). Never a name.
   'notifications.safety.reportRefused': { en: '{record}: a report of an accident did not arrive ({title}). Read it and make the report', it: '{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione' },
   'notifications.safety.inailDue': { en: 'INAIL report for {record} due by {title}', it: 'Comunicazione INAIL per {record} da inviare entro {title}' },
+  'notifications.safety.fatalOpen': { en: 'Accident {record} is fatal, or a life is in danger: write whose report it is. INAIL must have it by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}' },
+  'notifications.safety.fatalOpenLate': { en: 'Accident {record} is fatal, or a life is in danger, and INAIL has no report: it was due by {title}', it: 'L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}' },
   'notifications.safety.inailLate': { en: 'INAIL report for {record} is late: it was due by {title}', it: 'Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}' },
   // B-W2b-177 (platform/files/expiry/notices.ts): a document of a record stops being valid soon, 30 then 7 days before
   // ({kind}: the file's name; {title}: the expiry date, Europe/Rome), to the record's owner and its followers.

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useStaysFresh } from '../../frame/stays-fresh'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useT } from '../../../lib/i18n/provider'
 import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
@@ -233,7 +234,7 @@ export function FloorFinal() {
 
   // ---- reads ------------------------------------------------------------------------------------------------------------
 
-  const loadList = useCallback(async () => {
+  const loadList = useCallback(async (quiet = false) => {
     const answer = await listBench(api)
     if (answer.ok) {
       listMemory.keep('rows', answer.value.workOrders)
@@ -242,6 +243,7 @@ export function FloorFinal() {
       return
     }
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
+    if (quiet) return
     const kept = listMemory.get('rows')
     if (kept && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable')) {
       setRows(kept.value)
@@ -252,13 +254,15 @@ export function FloorFinal() {
   }, [api, sessionEnded])
 
   const loadOrder = useCallback(
-    async (row: BenchRow): Promise<Loaded | null> => {
+    async (row: BenchRow, quiet = false): Promise<Loaded | null> => {
+      const before = loadedRef.current
       const final = await readFinal(api, row.id)
       if (!final.ok) {
         if (final.problem.kind === 'signedOut') {
           void sessionEnded()
           return null
         }
+        if (quiet) return null
         const kept = memory.get(row.id)
         if (kept && (final.problem.kind === 'offline' || final.problem.kind === 'unavailable')) {
           setLoaded(kept.value)
@@ -275,6 +279,8 @@ export function FloorFinal() {
       if (read?.ok && sheet?.ok) keepModel(read.value.inspection.id, { final: read.value, sheet: sheet.value })
       const keptSheet = read?.ok && read.value.inspection.planVersion && !sheet?.ok ? (keptModel(read.value.inspection.id)?.value.sheet ?? null) : null
       const next: Loaded = { row, final: final.value, read: read?.ok ? read.value : null, sheet: sheet?.ok ? sheet.value : keptSheet }
+      // A quiet read never takes the place of what the person did meanwhile, and never of an inspection that did not come with it.
+      if (quiet && (loadedRef.current !== before || (open && !read?.ok))) return null
       memory.keep(row.id, next)
       setLoaded(next)
       setAsOf(null)
@@ -343,6 +349,13 @@ export function FloorFinal() {
     const code = store.takeScan()
     if (code) void onScan(code, true)
   }, [me, can.view, loadList, onScan, store])
+
+  // Another tablet prints the labels, another person releases: the order that is open, and the list, read themselves again.
+  useStaysFresh({
+    enabled: Boolean(me) && online && can.view,
+    held: busy || (stage.kind !== 'gate' && stage.kind !== 'pick'),
+    read: () => void (stage.kind === 'gate' && loaded ? loadOrder(loaded.row, true) : stage.kind === 'pick' ? loadList(true) : undefined),
+  })
 
   // Print jobs move queued → sent → printed or failed: read them again while one is on its way.
   useEffect(() => {

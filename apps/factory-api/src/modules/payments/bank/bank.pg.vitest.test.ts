@@ -203,6 +203,30 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     expect((await refused('finance', 'POST', '/payments/bank/statements/dry-run', { fileId: sheet }, 409)).issues[0].path).toBe('import/ACCOUNT_NEEDED')
   })
 
+  it('the first file from an account asks once if it is ours; the yes makes the account from what the file says; two at once make one', async () => {
+    const camt = (iban: string, reference: string, said = '') =>
+      `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>${reference}</MsgId></GrpHdr><Stmt><Id>${reference}</Id><Acct><Id><IBAN>${iban}</IBAN></Id><Ccy>EUR</Ccy>${said}</Acct><Ntry><Amt Ccy="EUR">21.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${YESTERDAY}</Dt></BookgDt><AcctSvcrRef>${reference}</AcctSvcrRef></Ntry></Stmt></BkToCstmrStmt></Document>`
+    const accounts = (iban: string) => admin(`SELECT id, holder, "bankName", bic, currency, active FROM "BankAccount" WHERE "companyId" = $1 AND iban = $2`, [A.company, iban])
+    const iban = 'GB82WEST12345698765432'
+    const fileId = await upload('first.xml', camt(iban, 'CAMT-FIRST-1', '<Ownr><Nm>Made-up Tannery Ltd</Nm></Ownr><Svcr><FinInstnId><BIC>WESTGB22</BIC><Nm>Made-up Bank</Nm></FinInstnId></Svcr>'))
+    const run = await ok('finance', 'POST', '/payments/bank/statements/dry-run', { fileId })
+    expect(run).toMatchObject({ account: { id: null, iban }, asks: { iban, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22' }, counts: { new: 1 } })
+    expect((await refused('finance', 'POST', '/payments/bank/statements', { fileId, expectNew: 1 }, 409)).issues[0].path).toBe('import/ACCOUNT_TO_CONFIRM')
+    expect(await accounts(iban)).toEqual([])
+    const imported = await ok('finance', 'POST', '/payments/bank/statements', { fileId, expectNew: 1, ourAccount: iban }, 201)
+    const [made] = await accounts(iban)
+    expect(made).toMatchObject({ id: imported.account.id, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22', currency: 'EUR', active: true })
+    expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [made!.id]))[0]!.n).toBe(1)
+    // The next one goes in without a question.
+    expect(await ok('finance', 'POST', '/payments/bank/statements/dry-run', { fileId: await upload('second.xml', camt(iban, 'CAMT-FIRST-2')) })).toMatchObject({ account: { id: made!.id }, asks: null })
+    // Two people with a first file of the same account in the same moment.
+    const other = 'DE89370400440532013000'
+    const files = [await upload('a.xml', camt(other, 'CAMT-FIRST-3')), await upload('b.xml', camt(other, 'CAMT-FIRST-4'))]
+    const answers = await Promise.all(files.map((id) => call('finance', 'POST', '/payments/bank/statements', { fileId: id, ourAccount: other })))
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409])
+    expect(await accounts(other)).toHaveLength(1)
+  })
+
   it('refusals: importing needs payments.bank.import; amounts travel only with the price grain', async () => {
     await refused('viewer', 'POST', '/payments/bank/statements/dry-run', { fileId: newId() }, 403)
     const tiles = await ok('blind', 'GET', `/payments/bank/lines/counts?companyId=${A.company}`)

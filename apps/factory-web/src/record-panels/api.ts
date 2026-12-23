@@ -142,6 +142,8 @@ export type Presigned = z.infer<typeof presignedSchema>
 const emailSchema = z.object({
   id: z.string(),
   messageId: z.string().nullable(),
+  /** In whose name it went (a customer all companies share: an answer to it goes on from there). */
+  from: z.object({ address: z.string() }).optional(),
   to: z.array(z.string()),
   subject: z.string(),
   status: z.enum(EMAIL_STATUSES),

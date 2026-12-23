@@ -319,6 +319,7 @@
     "accountChoose": "Choose the account",
     "accountByFile": "The one the file names",
     "accountOff": "switched off",
+    "accountFirst": "Your first file: we ask you if it is from your account.",
     "accountsReading": "Reading the accounts…",
     "read": "Check the file",
     "held": {
@@ -397,6 +398,13 @@
       "REFERENCE_TOO_LONG": "The bank reference is longer than 100 characters."
     },
     "first200": "The first 200 of {count} lines are shown.",
+    "goOurs_one": "Yes, it is ours: read in {count} line",
+    "goOurs_other": "Yes, it is ours: read in {count} lines",
+    "ours": {
+      "file": "This file is from {iban} at {bank}. Is this your account?",
+      "settings": "This file names no account. Is it from {iban} at {bank}, the account in your settings?",
+      "body": "Yes keeps it as your account here. The next files go into it without a question. Where your customers pay does not change."
+    },
     "go_one": "Import {count} line",
     "go_other": "Import {count} lines",
     "back": "Back",
@@ -411,6 +419,8 @@
       "FILE_NOT_READY": "The file is not ready: upload it again.",
       "NOT_A_STATEMENT_FILE": "This file was not uploaded as a bank statement of this company.",
       "FILE_USED": "This file is imported already.",
+      "NO_ACCOUNT": "The file names no account, and your settings have none. Write your bank account in Settings, Money first.",
+      "ACCOUNT_TO_CONFIRM": "The file is from an account that is not here yet. Say first that it is yours.",
       "ACCOUNT_NEEDED": "The file names no account: choose the bank account it is for.",
       "ACCOUNT_UNKNOWN": "The file is for an account the company does not have (or has switched off).",
       "ACCOUNT_DIFFERS": "The file is for another account than the one chosen.",

@@ -302,6 +302,8 @@ export const batchContract = defineContract({
           // owb-fl2: a queued Done that was a second Done (a FORWARD move of the basket, no scan), and that move's group.
           moved: z.boolean().optional(),
           movedGroupId: id().nullable().optional(),
+          /** Settled: the final inspection that passed the basket wrote this very Done (then `duplicate`, with no scan of this device). */
+          inspectionId: id().nullable().optional(),
         }),
       ),
     }),

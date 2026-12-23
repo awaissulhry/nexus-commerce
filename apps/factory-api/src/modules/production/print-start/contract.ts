@@ -110,6 +110,8 @@ export const printNeedsContract = defineContract({
           stopsPrint: z.boolean(),
           /** The reader may solve it; else they only learn that the print is stopped, and by what. */
           maySolve: z.boolean(),
+          /** The roles that solve it, where the reader may not. */
+          solvedBy: z.array(output({ key: z.string(), name: z.string() })),
         }),
       ),
     }),

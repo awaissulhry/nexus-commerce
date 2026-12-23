@@ -730,7 +730,8 @@
       "hide": "Nascondi registrate oggi",
       "empty": "Ancora niente registrato oggi.",
       "at": "Fatta {device} · registrata {server}",
-      "status": "Registrata dall'ufficio"
+      "status": "Registrata dall'ufficio",
+      "byInspection": "L'ha mandato avanti il collaudo"
     },
     "detail": {
       "actions": "Azione rifiutata",

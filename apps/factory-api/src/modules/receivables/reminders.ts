@@ -21,6 +21,7 @@ import { recordGeneratedFile, type PreparedGeneratedFile } from '../../platform/
 import { cancelReminderRow, insertReminder, ladderPassInCommand } from './ladder'
 // B-W2b-402: the stop rules and the trusted levels shown on each reminder.
 import { trustedFor } from '@nexus/factory-domain/receivables/notices/notices'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { remindedToday, reminderHoldsOf } from './stops/holds'
 import { letterPdf } from './pdf'
 import {
@@ -30,6 +31,7 @@ import {
   interestRuleFor,
   invoiceContactsOf,
   knownReminderOf,
+  reminderMailsOf,
   lockCustomer,
   lockReminder,
   mayOn,
@@ -81,7 +83,7 @@ import {
 interface ViewContext {
   readonly context: RequestContext
   readonly companies: Map<string, { id: string; code: string; legalName: string }>
-  readonly parties: Map<string, { id: string; code: string; legalName: string }>
+  readonly parties: Map<string, { id: string; code: string; legalName: string; tradeName: string | null }>
   readonly invoices: Map<string, { id: string; number: string | null; issueDate: Date | null; grossTotal: number; paymentTerms: unknown }>
   readonly open: Map<string, OpenInvoiceRow>
   readonly settings: Map<string, EffectiveSettings>
@@ -170,7 +172,7 @@ function reminderViewOf(row: ReminderRow, view: ViewContext) {
   return {
     id: row.id,
     company: { id: row.companyId, code: company?.code ?? '', name: company?.legalName ?? '' },
-    customer: { id: row.partyId, code: party?.code ?? '', name: party?.legalName ?? '' },
+    customer: { id: row.partyId, code: party?.code ?? '', name: party ? partyNameOf(party) : '' },
     level: row.level,
     step: step ? { offsetDays: step.offsetDays, words: { en: stepWords(step.offsetDays, 'en'), it: stepWords(step.offsetDays, 'it') } } : null,
     action: row.action,
@@ -323,7 +325,9 @@ export async function prepareReminder(caller: CommandCaller, body: PrepareBody, 
     if (open.length === 0) throw refused('NOTHING_OPEN')
     const currencies = [...new Set(open.map((invoice) => invoice.currency))]
     if (currencies.length > 1) throw new ValidationError('One reminder asks for one currency.', [{ path: 'body/invoiceIds', message: `Choose the invoices of one currency (${currencies.join(', ')}).` }])
-    const reminders = (await remindersOf(tx, scope, open.map((invoice) => invoice.id))).map(knownReminderOf)
+    const rows = await remindersOf(tx, scope, open.map((invoice) => invoice.id))
+    const mails = await reminderMailsOf(tx, rows)
+    const reminders = rows.map((row) => knownReminderOf(row, mails.get(row.id)))
     const planned = reminderByHand(settings.ladder, open, reminders, day, await interestRuleFor(tx, settings))
     if (!planned) throw refused('NOTHING_LATE')
     const blocking = reminders.find((reminder) => (reminder.status === 'PREPARED' || reminder.status === 'APPROVED') && reminder.level === planned.level && reminder.currency === planned.currency)
