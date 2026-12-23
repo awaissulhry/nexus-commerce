@@ -224,7 +224,24 @@ describe('G1 a worker\'s question passed to the customer', () => {
     expect(await followFloorReply(system, { orderId: S.so2, messageId: await reply({ partyId: newId() }) })).toBe(false)
     expect((await tasks()).map((row) => row.status)).toEqual(['OPEN'])
     const answerId = await reply({})
-    expect(await followFloorReply(system, { orderId: S.so2, messageId: answerId })).toBe(true)
+    // The same reply told twice in one moment (both wait at the order's lock): one ends the question, the other finds nothing left and is no error.
+    await admin('BEGIN')
+    let both: Promise<boolean[]> | null = null
+    try {
+      await admin(`SELECT id FROM "SalesOrder" WHERE id = $1 FOR UPDATE`, [S.so2])
+      both = Promise.all([1, 2].map(() => followFloorReply(system, { orderId: S.so2, messageId: answerId })))
+      both.catch(() => undefined)
+      let waiting = 0
+      for (let turn = 0; turn < 100 && waiting < 2; turn += 1) {
+        await admin('SELECT pg_stat_clear_snapshot()')
+        waiting = (await one<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).n
+        if (waiting < 2) await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      expect(waiting).toBe(2)
+    } finally {
+      await admin('COMMIT')
+    }
+    expect((await both!).sort()).toEqual([false, true])
     expect(await followFloorReply(system, { orderId: S.so2, messageId: answerId })).toBe(false) // a repeat changes nothing
     expect((await tasks()).map((row) => row.status)).toEqual(['DONE'])
     const ask = ((await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]).find((row) => row.callId === S.call)!

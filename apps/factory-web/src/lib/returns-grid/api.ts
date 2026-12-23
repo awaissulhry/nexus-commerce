@@ -47,6 +47,8 @@ export const moneyCellSchema = z.object({
   aboveValue: z.boolean().optional(),
   brandAt: z.string().nullable().optional(),
   factoryAt: z.string().nullable().optional(),
+  credited: minor,
+  creditNote: z.string().nullable().optional(),
 })
 export type MoneyCell = z.infer<typeof moneyCellSchema>
 const moneyCell = moneyCellSchema.nullable().optional()
@@ -306,6 +308,7 @@ function moneyOf(cell: MoneyCell | null | undefined, seesPrices: boolean): RowMo
     diff: cell.amountDiff ?? null,
     agreed: cell.agreedAmount ?? null,
     aboveValue: cell.aboveValue ?? false,
+    ...(cell.credited === null || cell.credited === undefined ? {} : { credited: cell.credited, creditNote: cell.creditNote ?? null }),
   }
 }
 

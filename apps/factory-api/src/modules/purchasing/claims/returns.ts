@@ -7,7 +7,8 @@ import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { availabilityOf } from '@nexus/factory-domain/inventory/reservations/rules'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_CLAIMS_MANAGE, PURCHASING_CLAIMS_RETURN } from '@nexus/factory-domain/purchasing/claims/permissions'
-import { claimReasonOf, expectedCredit, linesValue, returnProblems, type ClaimRemedy } from '@nexus/factory-domain/purchasing/claims/rules'
+import { portalClaimStateOf } from '@nexus/factory-domain/purchasing/claims/portal'
+import { claimReasonOf, expectedCredit, linesValue, returnProblems, type ClaimRemedy, type ClaimStatus } from '@nexus/factory-domain/purchasing/claims/rules'
 import type { SourceDdtRequest } from '@nexus/factory-domain/shipping/ddt/sources'
 import { SHIPPING_DDT_ISSUE } from '@nexus/factory-domain/shipping/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -189,7 +190,7 @@ export async function returnGoodsInCommand(
     subject: claimId,
     companyId: claim.companyId,
     siteId: claim.siteId,
-    payload: { supplierClaimId: claimId, number: claim.number, status: status as never, lineIds: going.map((line) => line.id), moveIds: posted.map((move) => move.id), ddtId: issued.ddtId },
+    payload: { supplierClaimId: claimId, number: claim.number, status: status as never, lineIds: going.map((line) => line.id), moveIds: posted.map((move) => move.id), ddtId: issued.ddtId, ...(portalClaimStateOf(status as ClaimStatus) !== null ? { partyId: claim.partyId } : {}) },
   })
 
   // What the return leaves over-reserved (the reservations stay; the stock screens show it).

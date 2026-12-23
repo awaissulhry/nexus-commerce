@@ -53,7 +53,7 @@ export const deskSchema = z.object({
     }),
   ),
   // owr-s1-r5-3: `record` REQUEST — a Draft / Sent order's own design request (`orderId` is the request's id); absent: an older answer (ORDER).
-  approvals: z.array(z.object({ record: z.enum(['ORDER', 'REQUEST']).optional().catch(undefined), approvalId: z.string(), orderId: z.string(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: z.string(), state: z.string(),
+  approvals: z.array(z.object({ record: z.enum(['ORDER', 'REQUEST']).optional().catch(undefined), approvalId: z.string(), orderId: z.string(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: z.string(), state: z.string(), changed: z.boolean().optional().catch(undefined),
     // owr-s1-f12a (P office.js:81): "customer · N pieces · state" on its card too; absent: an older answer.
     party: z.object({ code: z.string(), name: z.string() }).optional().catch(undefined), pieces: z.number().int().optional().catch(undefined), life: z.enum(ORDER_LIFE).optional().catch(undefined),
     send: z.object({ pictureFileId: z.string(), language: z.enum(['it', 'en']) }).nullable().optional().catch(undefined) /* owr-s1-f12b */, toOffice: z.boolean().optional().catch(undefined), change: z.string().nullable().optional().catch(undefined), waits: waitsSchema, companyId: z.string().optional().catch(undefined), language: z.enum(['it', 'en']).optional().catch(undefined), answeredAt: z.string().nullable().optional().catch(undefined), ...workParts })),

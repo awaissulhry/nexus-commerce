@@ -105,6 +105,7 @@
     "none": "No design is on its way.",
     "since": "since {when}",
     "OFFICE": "The office looks",
+    "AGAIN": "Changed since: the office asks again",
     "CUSTOMER": "The customer looks"
   },
   "yes": {
