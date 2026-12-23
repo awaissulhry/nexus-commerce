@@ -778,6 +778,10 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - `ask-to-buy/convert.ts reopenAsked`: a request CONVERTED into an order's line opens again when the line leaves a draft, or its order
   or only the line itself is cancelled, whatever state the order was in (the …_buying_request_back guards allow exactly that). Its asker is told by the send itself, once (`tellAskers` in send.ts). A request may name no material (words only); the buyer names it
   with `POST /purchasing/ask-to-buy/:id/material` before it is ordered.
+- WHAT IS STILL TO BUY HAS ONE ANSWER: `modules/planning/readiness/cover.ts coversOf(live, lying)` (factory-domain planning/readiness/missing `coverOf`),
+  read by Stock, Today (`production/print-start/needs`), the queue of requests (`requests/build.ts`: a line of the plan is counted again when it is read,
+  with nothing left it leaves the queue) and the window. Of what is missing: here and waiting for a test or a check, on its way (also after the need),
+  on an order that did not go yet (its number), the rest is to buy. Bad goods cover nothing. A page that asks somebody to buy reads it, never the plan's number.
 - Reads: `POST …/order-now/window` (facts of the window: contact, language, price AGREED | LAST | USUAL), `GET …/order-now/things`, `GET /purchasing/ordered`
   (the tab; our orders that wait only for a reader of every party), `GET /purchasing/buying/counts`, `GET /purchasing/who-may?act=BUY|SALES`.
 - Worker `planning.afterConfirm`: an order confirmed, taken back or cancelled → the plan of its sites again (trigger ORDER), only where the morning run is

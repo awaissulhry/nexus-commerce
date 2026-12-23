@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { coverFields } from '../../planning/readiness/cover-contract'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { ACT_KINDS, NO_BACK } from '@nexus/factory-domain/inventory/stock-now/acts'
@@ -20,6 +21,12 @@ const colour = output({ id: id(), name: z.string() })
 const bothWords = output({ it: z.string(), en: z.string() })
 const hold = output({ why: z.enum(HOLD_WHYS), /** A quality hold's reason. */ words: bothWords.nullable(), /** What somebody wrote about it. */ note: z.string().nullable() })
 const material = output({ id: id(), code: z.string(), name: z.string(), kind: z.string(), baseUom: uom, tracking: z.enum(ITEM_TRACKINGS) })
+
+/** What stands behind a missing thing (planning/readiness/cover), and whether the buyer has it on the list. */
+const cover = output({
+  ...coverFields,
+  buyer: output({ /** The app counted it for the orders. */ counted: z.boolean(), askedBy: z.array(z.string()) }).nullable(),
+}).nullable()
 
 // ---- the list ----------------------------------------------------------------------------------------------------------------------
 
@@ -59,6 +66,7 @@ export const nowContract = defineContract({
           /** Null: it is on hold, a customer's own, finished pieces, or a thing that is not counted for orders (planning/counted). */
           forOrders: decimal.nullable(),
           missing: decimal.nullable(),
+          cover,
           free: decimal.nullable(),
           firstShort: output({ orderId: id(), orderNumber: z.string(), day: businessDate() }).nullable(),
           /** Finished pieces: the orders they were made for. */
@@ -125,6 +133,7 @@ export const itemContract = defineContract({
       /** The number that is wanted always. */
       always: decimal.nullable(),
       numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, /** Outside the house. */ away: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable(), /** Of the usable, in rolls with their own tags: "Give to an order…" does not take those. */ inRolls: decimal }),
+      cover,
       short: output({
         orderId: id(),
         orderNumber: z.string(),
