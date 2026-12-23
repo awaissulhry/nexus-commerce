@@ -71,7 +71,7 @@ import { gridFieldsOf } from './store' // s2-grid
 import { dropEmptyRowsInCommand } from './empty-rows' // s2-grid
 import { layoutView } from './grid-schemas' // s2-grid
 // B-TH-304: the customer's own order numbers in the catalogue door (pick A).
-import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
+import { customerNumberOf, customerRefOrDash, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
 // B-CP-070 (D11): who sends and who discards a draft.
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -544,6 +544,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       withdrawnAt: iso(row.withdrawnAt),
       salesOrder: outcome.salesOrder,
       quote: outcome.quote,
+      offer: outcome.offer,
       version: row.version,
       lines: views.map((line) => ({ ...lineAddressFor(line, sees) /* N22 */, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       summary: { lines: totals.lines, pieces: totals.pieces, net: asMoney('price', totals.net) },
@@ -683,14 +684,32 @@ async function removedFilesOf(writer: DraftWriter, row: RequestRow, lineIds: rea
 /** At most this many removed files are listed (the last removed ones). */
 const REMOVED_FILES_MAX = 200
 
-/** The order or quote a request became (partner reads: their number). */
-async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId'>) {
+/** How an offer that answers a sent order stands, for its customer. */
+const OFFER_STATES = { DRAFT: 'PREPARED', PENDING_APPROVAL: 'PREPARED', APPROVED: 'PREPARED', SENT: 'SENT', ACCEPTED: 'ACCEPTED', DECLINED: 'DECLINED', EXPIRED: 'EXPIRED', CANCELLED: 'TAKEN_BACK' } as const
+
+/**
+ * The order or quote a request became (partner reads: their number). Answered with an offer, the customer's page reads how the offer stands
+ * (never one that is not sent: only that it is made), and once their yes made an order, that order.
+ */
+async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId' | 'partyId'>) {
+  const facts = { id: true, number: true, customerSeq: true, customerRef: true } as const
   // owr-s2-9b (the portal series wall): the order it became, by the customer's own number words in the portal (the office: its series).
-  const order = row.salesOrderId ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true, customerSeq: true, customerRef: true } })) : null
-  const salesOrder = order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null
-  const quote = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
-  // owr-s2-22: the order's own number, for the request's "Your order n" once it is an order (requestYourNumber).
-  return { salesOrder, quote: quote ?? null, orderSeq: order?.customerSeq ?? null }
+  const named = row.salesOrderId ? await writer.scoped((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: facts })) : null
+  const found = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
+  if (writer.door !== 'portal' || !row.quoteId) return { salesOrder: named ? { id: named.id, number: orderNumberFor(writer.door, named) } : null, quote: found, offer: null, orderSeq: named?.customerSeq ?? null }
+  const order = named ?? (await writer.scoped((client) => client.salesOrder.findFirst({ where: { partyId: row.partyId, quoteVersion: { is: { quoteId: row.quoteId! } } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: facts })))
+  // This customer's own quote only; its state and its newest day, no price.
+  const quote = await writer.inTenant((client) => client.quote.findFirst({ where: { id: row.quoteId!, partyId: row.partyId }, select: { id: true, status: true, customerSeq: true, versions: { where: { sentAt: { not: null } }, orderBy: { revision: 'desc' }, take: 1, select: { validUntil: true } } } }))
+  const until = ((day) => (day ? (day.toISOString().slice(0, 10) as BusinessDate) : null))(quote?.versions[0]?.validUntil)
+  // Past its last day it is over, also before the night's job writes it: as its link reads it.
+  const state = !quote ? null : quote.status === 'SENT' && until !== null && until < businessDate(new Date()) ? ('EXPIRED' as const) : OFFER_STATES[quote.status]
+  const shown = quote && state && state !== 'PREPARED' ? customerRefOrDash('QUOTE', quote.customerSeq) : null
+  return {
+    salesOrder: order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null,
+    quote: quote && shown ? { id: quote.id, number: shown } : null,
+    offer: quote && state ? { id: quote.id, state, number: shown, validUntil: shown ? until : null } : null,
+    orderSeq: order?.customerSeq ?? null,
+  }
 }
 
 export async function listRequests(writer: DraftWriter, query: { readonly status: RequestStatus | 'ALL' }) {
