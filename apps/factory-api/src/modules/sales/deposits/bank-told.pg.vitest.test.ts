@@ -104,7 +104,7 @@ describe('the factory’s own bank account changes', () => {
     expect(text.owner).toContain('Made-up finance changed the bank account of')
     expect(text.owner).toContain(what)
     expect(text.owner).toContain('Open the bank account: ')
-    expect(text.owner).toContain(`/w/${tenant.companies[0]!.code}/finance/settings`)
+    expect(text.owner).toContain(`/w/${tenant.companies[0]!.code}/finance/settings?topic=bank`)
     expect(text.owner).toContain('This mail always comes: it cannot be switched off.')
     expect(text.quiet).toContain('Made-up finance ha cambiato il conto bancario di')
     expect(text.quiet).toContain('non si può disattivare')
@@ -168,6 +168,12 @@ describe('the factory’s own bank account changes', () => {
     } finally {
       usePush(undefined)
     }
+  })
+
+  it('stands alone in the bell: a small change right after it never covers it', async () => {
+    const rows = await admin<{ id: string; groupKey: string }>(`SELECT id, "groupKey" FROM "Notification" WHERE "userId" = $1 AND "messageKey" LIKE 'notifications.bank.%'`, [ids.owner])
+    expect(rows.length).toBeGreaterThan(3)
+    for (const row of rows) expect(row.groupKey).toBe(row.id)
   })
 
   it('no Owner is there any more: the administrators over every company hear it, never nobody', async () => {

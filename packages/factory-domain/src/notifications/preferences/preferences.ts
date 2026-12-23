@@ -219,7 +219,7 @@ export const isAlwaysTold = (messageKey: string): boolean => messageKey.startsWi
 export type AlwaysToldKind = 'ACCOUNT' | 'ADDED' | 'PAPERS'
 export const alwaysToldKind = (messageKey: string): AlwaysToldKind => (/\.(added)/.test(messageKey) ? 'ADDED' : /\.(onPapers)/.test(messageKey) ? 'PAPERS' : 'ACCOUNT')
 /** The page (below the company) where it is put right. */
-export const alwaysToldPage = (messageKey: string, companyId: string): string => ({ ACCOUNT: '/finance/settings', ADDED: '/finance/bank', PAPERS: `/admin/documents?company=${encodeURIComponent(companyId)}` })[alwaysToldKind(messageKey)]
+export const alwaysToldPage = (messageKey: string, companyId: string): string => ({ ACCOUNT: '/finance/settings?topic=bank', ADDED: '/finance/bank', PAPERS: `/admin/documents?company=${encodeURIComponent(companyId)}` })[alwaysToldKind(messageKey)]
 
 /** Its mail is tried again until it went: for three days, soon at first and then every hour. */
 export const ALWAYS_TOLD_TRIES_MS = 3 * 24 * 3_600_000

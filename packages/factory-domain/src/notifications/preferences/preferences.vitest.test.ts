@@ -150,7 +150,7 @@ describe('the database’s notification refusals in words', () => {
 describe('the news nobody can switch off', () => {
   it('goes every way at once whatever was chosen, and opens the page where it is put right', () => {
     expect(choiceOfNotice([], { category: 'ALERT', messageKey: 'notifications.bank.added' })).toEqual({ made: true, inApp: true, emailNow: true, digest: false, pushNow: true })
-    expect(['changed', 'byYouAlone', 'added', 'addedByYou', 'onPapers', 'onPapersByYouAlone'].map((key) => alwaysToldPage(`notifications.bank.${key}`, 'c1'))).toEqual(['/finance/settings', '/finance/settings', '/finance/bank', '/finance/bank', '/admin/documents?company=c1', '/admin/documents?company=c1'])
+    expect(['changed', 'byYouAlone', 'added', 'addedByYou', 'onPapers', 'onPapersByYouAlone'].map((key) => alwaysToldPage(`notifications.bank.${key}`, 'c1'))).toEqual(['/finance/settings?topic=bank', '/finance/settings?topic=bank', '/finance/bank', '/finance/bank', '/admin/documents?company=c1', '/admin/documents?company=c1'])
   })
 
   it('its mail is tried again soon, then every hour, for three days', () => {
