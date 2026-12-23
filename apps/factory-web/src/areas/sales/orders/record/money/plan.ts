@@ -267,7 +267,8 @@ export function planOf(input: {
       if (step && request && (step.kind === 'DEPOSIT' || step.kind === 'BEFORE_SHIPPING') && stepCan?.manageInvoices && request.fiscalDocument === 'TD02' && paidSomething && depositInvoicesOf(request, order.chain.invoices).length === 0) {
         acts.push({ id: 'invoiceStep', label: word('schedule.verbs.invoice'), held: null })
       }
-      if (open && invoice && openGoods && can.recordPayment) acts.push({ id: 'payInvoice', label: word('moneyTab.plan.act.payInvoice'), held: null })
+      // One door for one payment: a row whose own request is open records it there, never beside "Record payment…" on its invoice.
+      if (open && invoice && openGoods && can.recordPayment && !acts.some((entry) => entry.id === 'record')) acts.push({ id: 'payInvoice', label: word('moneyTab.plan.act.payInvoice'), held: null })
       // ---- F-OM-201: the plan's hand acts (orders.moneyPlan; an amount act also the price grain) — hidden without them, held only by
       // the row's state in words; the server refuses the rest in its own words (the dialog says them).
       if (can.moneyPlan) {

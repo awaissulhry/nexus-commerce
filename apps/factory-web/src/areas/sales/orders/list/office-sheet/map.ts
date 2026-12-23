@@ -177,7 +177,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     unread: row.unread, // N15 (Session 3 PR 2): bold on a soft tint
     snippet: row.snippet, // N32: the grey second line under the subject
     pieces: row.pieces,
-    may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines, ...(mayStep && stepRowOpen(row) ? { step: true } : {}) /* N16: Move to a step… in the row's ⋯ */, ...(markRowOpen(row) ? { mark: true } : {}) /* N15: Mark as not read / as read */ },
+    may: { open: true, /* a sent order's; an order that waits for our yes again has its chip (news.next) */ confirm: row.kind === 'REQUEST' && row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines, ...(mayStep && stepRowOpen(row) ? { step: true } : {}) /* N16: Move to a step… in the row's ⋯ */, ...(markRowOpen(row) ? { mark: true } : {}) /* N15: Mark as not read / as read */ },
     lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id), ...cellsOf(line) })), // owr-s2-40: + pair · owr-a-f15b: + label · owr-s5-f1011: + leather, sizeFile, attachSize, mockup
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),

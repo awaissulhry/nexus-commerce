@@ -25,7 +25,9 @@
       "cards_one": "{count} scheda cesto",
       "cards_other": "{count} schede cesto",
       "withCards": "Si stampano {pages} su {sheets} e {cards}.",
-      "atCutting": "Si stampano {pages} su {sheets}."
+      "atCutting": "Si stampano {pages} su {sheets}.",
+      "nothing": "Non si stampa niente: così inizia il lavoro.",
+      "nothingYet": "Per ora non si stampa niente: così inizia il lavoro. Le schede cesto si stampano al taglio."
     },
     "noPages": "Nessun capo di questo ordine ha ancora una pagina di design.",
     "pieceLine_one": "{on} di {count} pagina · codice su {codes}",
@@ -189,7 +191,8 @@
       "to": "Il lavoro va a: {names}.",
       "inCharge": "{name} (responsabile)",
       "none": "Nessuna squadra ha ancora questo ordine: ogni squadra può prenderlo."
-    }
+    },
+    "actStart": "Inizia il lavoro"
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",

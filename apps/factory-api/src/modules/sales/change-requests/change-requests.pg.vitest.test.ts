@@ -277,7 +277,13 @@ describe('a change asked, seen in Approvals and accepted as an amendment (SAL-07
     // Accept: a stale version is refused; then the amendment, the new date and address, the request ACCEPTED naming it.
     expect((await thrown(acceptRequest(office(), request.id, { version: 2 }, undefined, h.clock))).code).toBe('conflict')
     expect((await thrown(acceptRequest(viewOnly(), request.id, { version: 1 }, undefined, h.clock))).code).toBe('forbidden')
-    const accepted = await acceptRequest(office(), request.id, { version: 1, answer: 'Done: the new date holds.' }, undefined, h.clock)
+    // The new address stands in the window in full; a yes that did not read it as it is approves nothing and changes nothing.
+    const [shown] = (await officeRecord(office(), request.id, h.clock.now())).request.newAddresses
+    expect(shown).toEqual({ id: address.id, version: 1, words: 'Seed waiting dock, Via Esempio 7, 40100 Bologna BO, IT' })
+    const unread = await thrown(acceptRequest(office(), request.id, { version: 1 }, undefined, h.clock))
+    expect(unread.issues).toEqual([{ path: `address/${address.id}/1`, message: shown!.words }])
+    expect(await one('SELECT "approvalStatus"::text AS approval FROM "PartyAddress" WHERE id = $1', [address.id])).toEqual({ approval: 'WAITING' })
+    const accepted = await acceptRequest(office(), request.id, { version: 1, addressesRead: [{ id: address.id, version: 1 }], answer: 'Done: the new date holds.' }, undefined, h.clock)
     expect(accepted.request).toMatchObject({ status: 'ACCEPTED', answer: 'Done: the new date holds.', answeredBy: 'Otto Office', amendment: { revision: 1 }, mayAnswer: false })
     const order = await one('SELECT "requestedDate"::text AS requested, "reapprovalNeededAt" IS NOT NULL AS reaccept, "shipTo"->>\'name\' AS ship FROM "SalesOrder" WHERE id = $1', [so1.id])
     // owr-s3-asks (D3; was true): the buyer who asked sees prices, so the ask is the yes to the higher total; nobody is asked again.

@@ -60,7 +60,7 @@ const sentOf = (): DraftRecord => {
 const DRAFTS: DraftRow[] = []
 
 /** What the server asks of the order before the press: nothing here (made up). */
-const LOOK: ConfirmLook = { usualDay: { day: '2026-12-22', days: 28, orders: 5, of: 'FACTORY' }, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [] }
+const LOOK: ConfirmLook = { usualDay: { day: '2026-12-22', days: 28, orders: 5, of: 'FACTORY' }, sizes: [], questions: [], notes: [], newAddresses: [], lineAddresses: [], held: null, ahead: [] }
 
 /** Session 2 PR 4: the Confirm window as it opens on this order, with what the server says of the line that names no product. */
 function confirmOf(record: DraftRecord, locale: Locale, mayMake: boolean, over: Partial<ConfirmState> = {}): Pick<OfficeDraftModel, 'record' | 'confirm' | 'confirmLines'> {

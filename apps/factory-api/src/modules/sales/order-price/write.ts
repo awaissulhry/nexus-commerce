@@ -1,3 +1,4 @@
+import { priceYesOpen } from '../orders-depth/approval'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -77,13 +78,13 @@ const allLines = (facts: PriceFacts, typed: readonly Priced[]): GivenLine[] =>
   })
 
 /** Why it is free is the price itself in words: kept with the amounts, for who sees them. */
-function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null, freeReason: string | null): void {
+export function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null, freeReason: string | null, askAfterYes = false): void {
   tools.audit({
     action: PRICE_GIVEN_ACTION,
     recordType: recordTypeOf(record),
     recordId: record.id,
     companyId: record.companyId,
-    after: { givenId, approvalRequestId, ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}) })) },
+    after: { givenId, approvalRequestId, ...(askAfterYes ? { askAfterYes: true } : {}), ...(freeReason ? { freeReason: markMoney('price', freeReason) } : {}), lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price), ...(line.bySize ? { bySize: markMoney('price', line.bySize.map((size) => ({ ...size }))) } : {}), ...(line.sizesBefore ? { sizesBefore: markMoney('price', line.sizesBefore.map((size) => ({ ...size }))) } : {}) })) },
   })
 }
 
@@ -205,8 +206,10 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
     await withdrawPriceAsks(tools, context, record, askedAnew(ask?.locale ?? 'en'))
     // A first price is no change of the order, so it is not in the version that waits: it keeps its own question.
     const withTheChange = later.length > 0 ? await askWithTheChange(tools) : null
-    if (ask && withTheChange === null) await askPriceInCommand(tools, context, record, ask)
-    auditGiven(tools, record, givenId, given, withTheChange ?? ask?.requestId ?? null, body.freeReason ?? null)
+    // A second person of the factory is asked about this price first: the customer reads the question after their yes (./after-yes). The work goes on.
+    const afterYes = withTheChange === null && ask !== null && record.kind === 'ORDER' && (await priceYesOpen(tools.tx, record.id)) === 'WAITS'
+    if (ask && withTheChange === null && !afterYes) await askPriceInCommand(tools, context, record, ask)
+    auditGiven(tools, record, givenId, given, afterYes ? null : (withTheChange ?? ask?.requestId ?? null), body.freeReason ?? null, afterYes)
   }
   if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
   if (record.kind === 'ORDER' && later.length > 0) {

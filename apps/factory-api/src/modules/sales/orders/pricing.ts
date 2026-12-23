@@ -55,16 +55,20 @@ export interface LineDraft {
   readonly changed: boolean
   // ── owr-s4-1 (step 1.3): where a NEW line's price came from (written on the new order line; an existing line keeps its own) ──
   /**
-   * AGREED: the customer's agreed (or offered) price — the one price function (A/modules/pricing) — on the order's basis; HAND: a
-   * price, or a discount, typed by the office; null: the list price (or a line priced before agreed prices).
+   * AGREED: the customer's agreed price — the one price function (A/modules/pricing) — on the order's basis; HAND: a price of the
+   * factory for this order: typed, a discount, or an offer the customer has not said yes to (never agreed: its answer is still open); null: the list price (or a line priced before agreed prices).
    */
   readonly priceSource?: 'AGREED' | 'HAND' | null
   /** The agreed price on the order's basis when the line was priced (null: none): what "Back to the agreed price" knew. */
   readonly agreedUnitPrice?: string | null
+  /** The price taken is the year's price with this customer for the product in its leather: agreed, or our offer that waits for their yes. */
+  readonly yearPrice?: 'AGREED' | 'OFFER'
   /** The line's leather (its pick of a MATERIAL option group): the agreed price's key; an agreed price holds that option's own effect. */
   readonly materialValueId?: string | null
   /** owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0; a price holder sets it later; the invoice waits). */
   readonly priceToFollow?: boolean
+  /** The line of the order it takes the place of (amendments AmendLineInput.comesFrom). */
+  readonly comesFrom?: string
   /**
    * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the line's count when it is above its size rows (the sizes known so far; the rest
    * follow) — priced at the line's unit price, written as the line's quantity; absent or null: its size rows are its pieces.
@@ -291,7 +295,8 @@ async function priceStopBeside(db: Reader, ctx: { readonly taxMode: SaleTaxMode;
  * owr-s4-1 (step 1.3; R16 a, R19 a; S4 lead answers 2 and 7): `agreed` is the ONE price function's answer for the line (the caller
  * asks A/modules/pricing agreedOrListPrices with every line of the order: the pieces of one product + leather pick the step) and
  * the line's leather. An AGREED or OFFER answer prices the line before the list (on the order's basis, as a list price): an offer
- * is the factory's own price, so Confirm takes it; a discount is taken off it. The line says where its price came from
+ * is the factory's own price, so Confirm takes it, as a price of its own (HAND): only the customer's yes makes it agreed; a discount
+ * is taken off it. The line says where its price came from
  * (`priceSource` AGREED / HAND / null for the list) and keeps the agreed price (`agreedUnitPrice`). Without `agreed`, or with a
  * LIST answer: today's list chain, as before.
  */
@@ -326,6 +331,7 @@ export async function newLineDraft(
   const listed = listPriceOf(ctx.chain, ctx.taxMode, ctx.party, target.style.id, target.colourway.id)
   // owr-s4-1: the agreed (or offered) price first, on the order's basis; else the list price as before.
   const agreedPrice = agreed?.price && agreed.price.source !== 'LIST' ? agreedOnBasis(agreed.price.unitPrice, ctx.taxMode, ctx.party) : null
+  const saidYes = agreedPrice !== null && agreed!.price!.source === 'AGREED'
   const base = agreedPrice ?? listed?.onBasis ?? null
   const typed = input.unitPrice !== undefined && input.unitPrice !== null
   const discounted = input.discountPct !== undefined && input.discountPct !== null
@@ -368,13 +374,17 @@ export async function newLineDraft(
     costAmount: cost.cost.amount,
     changed: true,
     // owr-s4-1
-    priceSource: toFollow ? null : typed || discounted ? 'HAND' : agreedPrice !== null ? 'AGREED' : null, // owr-s4-ov4c: none while to follow
-    agreedUnitPrice: agreedPrice === null ? null : priceText(agreedPrice),
+    priceSource: toFollow ? null : typed || discounted ? 'HAND' : agreedPrice !== null ? (saidYes ? 'AGREED' : 'HAND') : null, // owr-s4-ov4c: none while to follow
+    agreedUnitPrice: agreedPrice === null || !saidYes ? null : priceText(agreedPrice),
+    ...(toFollow || typed || discounted || agreedPrice === null ? {} : { yearPrice: saidYes ? ('AGREED' as const) : ('OFFER' as const) }),
     materialValueId: agreed?.materialValueId ?? null,
     ...(toFollow ? { priceToFollow: true } : {}), // owr-s4-ov4c (A19)
     ...(rest > 0 ? { pieces: count } : {}), // owr-s2-ov2b: its count, the rest of its sizes to follow
   }
 }
+
+/** A line whose price is still to come: no price, no source, no price of a size. */
+export const stillToFollow = (draft: LineDraft): LineDraft => ({ ...draft, unitPrice: '0', priceToFollow: true, priceSource: null, agreedUnitPrice: null, sizes: draft.sizes.map((size) => ({ ...size, unitPrice: null })) })
 
 /** The snapshot of a priced line (prices, never a cost). */
 export const snapshotLine = (line: PricedDraft & { readonly id: string; readonly closedShortQuantity: number | null }): SnapshotLine => ({
@@ -387,6 +397,7 @@ export const snapshotLine = (line: PricedDraft & { readonly id: string; readonly
   note: line.note,
   quantity: line.quantity,
   unitPrice: priceText(line.unitPrice),
+  ...(line.priceToFollow === true ? { priceToFollow: true as const } : {}),
   netAmount: line.netAmount,
   vatRatePct: line.vatRatePct === null ? null : new Dec(line.vatRatePct).toFixed(2),
   vatAmount: line.vatAmount,

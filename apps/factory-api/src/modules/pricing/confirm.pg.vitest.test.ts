@@ -149,8 +149,9 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     expect(isIssueList(plan), JSON.stringify(plan)).toBe(false)
     if (isIssueList(plan)) return
     expect(plan.priced.lines.map((line) => [line.seq, Number(line.unitPrice), line.priceSource ?? null, line.agreedUnitPrice === null || line.agreedUnitPrice === undefined ? null : Number(line.agreedUnitPrice)])).toEqual([
-      [10, 395, 'AGREED', 395],
-      [20, 395, 'AGREED', 395],
+      // Our offer is a price of ours until they say yes: never stored as agreed.
+      [10, 395, 'HAND', null],
+      [20, 395, 'HAND', null],
       [30, 430, null, null],
       [40, 420, null, null],
     ])
@@ -223,7 +224,7 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     // 10 kept + 1 new = 11 pieces of the key: the new line takes the 11+ price (395, an offer); the kept line keeps its 405.
     expect(lines.map((line) => [Number(line.unitPrice), line.priceSource])).toEqual([
       [405, 'AGREED'],
-      [395, 'AGREED'],
+      [395, 'HAND'],
     ])
   })
 

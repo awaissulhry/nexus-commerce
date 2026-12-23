@@ -1,16 +1,17 @@
+import { priceYesOpen } from '../orders-depth/approval'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
-import { orderPriceStateOf, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
+import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
 import type { OrderPriceKind } from '@nexus/factory-domain/sales/order-price/contracts'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CommandTx } from '../../../core/command'
 import { orderLineLeathers } from '../../pricing/agreed-or-list'
 import { requestLineUnitPricesOf } from '../../pricing/portal'
-import { factsOfLine, readCatalogue } from '../portal-ordering/catalogue'
+import { readCatalogue } from '../portal-ordering/catalogue'
 import { readAcceptedLineMap, readLines, readPeople, type LineRow } from '../portal-ordering/store'
 
 /**
@@ -28,6 +29,7 @@ export interface PriceLine extends PricedLine {
   readonly what: string
   readonly material: string | null
   readonly pieces: number
+  readonly from: PriceFrom
   /** The price behind one typed by hand: our list's or the agreed one. */
   readonly behind: string | null
   /** An order line's sizes with their pieces. */
@@ -66,6 +68,8 @@ export interface PriceFacts {
   readonly state: OrderPriceState
   /** "They said yes elsewhere", when it was said after the customer's last answer. */
   readonly byHand: AgreedElsewhere | null
+  /** The second person's yes to this price, while it is not there (orders-depth/approval priceYesOpen). */
+  readonly second: 'WAITS' | 'NO' | null
   /** Why the invoice of a line waits, by the line; a line that may be invoiced is not in it. */
   readonly holds: ReadonlyMap<string, PriceHold>
 }
@@ -111,6 +115,30 @@ async function namesOf(db: Reader, lines: readonly { readonly styleId: string | 
   }
 }
 
+type NamedRow = { readonly row: LineRow; readonly styleId: string; readonly colourwayId: string }
+/**
+ * What each line without a colour would cost, colour by colour: the whole request is asked once for each colour, so the pieces of one product still
+ * count together. A product with no colour at all has no price here.
+ */
+async function pricesByColour(db: Reader, record: PriceRecord, day: string, chain: Parameters<typeof requestLineUnitPricesOf>[3], named: readonly NamedRow[], open: readonly { readonly row: LineRow; readonly styleId: string }[], piecesOf: (row: LineRow) => number) {
+  const out = new Map<string, ReturnType<typeof priceOfColours>>()
+  if (open.length === 0) return out
+  const rows = await db.colourway.findMany({ where: { styleId: { in: [...new Set(open.map((line) => line.styleId))] }, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: record.partyId }] }, select: { id: true, styleId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  const colours = new Map(open.map((line) => [line.styleId, rows.filter((row) => row.styleId === line.styleId).map((row) => row.id)]))
+  const askOf = ({ row, styleId, colourwayId }: NamedRow) => ({ id: row.id, styleId, colourwayId, materialValueId: row.materialValueId, sizes: [{ quantity: piecesOf(row) }] })
+  const found = new Map<string, ({ readonly price: string; readonly from: 'AGREED' | 'OFFER' | 'LIST' } | null)[]>(open.map((line) => [line.row.id, []]))
+  for (let place = 0; place < Math.max(...[...colours.values()].map((ids) => ids.length)); place++) {
+    const now = open.flatMap((line) => { const ids = colours.get(line.styleId)!; return ids.length === 0 ? [] : [{ ...line, colourwayId: ids[Math.min(place, ids.length - 1)]!, asks: place < ids.length }] })
+    const prices = await requestLineUnitPricesOf(db, record, day as Parameters<typeof requestLineUnitPricesOf>[2], chain, [...named, ...now].map(askOf))
+    for (const line of now) if (line.asks) { const price = prices.get(line.row.id) ?? null; found.get(line.row.id)!.push(price === null ? null : { price: price.unitPrice, from: ofYearOrList(price.source) }) }
+  }
+  for (const [id, prices] of found) out.set(id, priceOfColours(prices))
+  return out
+}
+
+/** Where a price nobody typed comes from: agreed for the year, our offer that waits for their yes, or the list. */
+const ofYearOrList = (source: string): 'AGREED' | 'OFFER' | 'LIST' => (source === 'LIST' || source === 'OFFER' ? source : 'AGREED')
+
 async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Promise<PriceLine[]> {
   const rows = await readLines(db, [record.id])
   const people = rows.some((row) => row.byPerson) ? await readPeople(db, [record.id]) : []
@@ -120,12 +148,17 @@ async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Pr
   }
   const day = businessDate(now)
   const named = rows.flatMap((row) => (row.styleId && row.colourwayId ? [{ row, styleId: row.styleId, colourwayId: row.colourwayId }] : []))
-  const catalogue = named.length === 0 ? null : await readCatalogue(db, { companyId: record.companyId, partyId: record.partyId, day, styleIds: named.map((line) => line.styleId) })
+  const uncoloured = rows.flatMap((row) => (row.styleId && !row.colourwayId ? [{ row, styleId: row.styleId }] : []))
+  const catalogue = named.length + uncoloured.length === 0 ? null : await readCatalogue(db, { companyId: record.companyId, partyId: record.partyId, day, styleIds: [...named, ...uncoloured].map((line) => line.styleId) })
+  // The price as the Confirm takes it: the agreed prices and the list, asked for the line itself. Whether the product is shown in the customer's
+  // catalogue (not released yet, no size offered) is another question, and changes no price.
   const live = catalogue ? await requestLineUnitPricesOf(db, record, day, catalogue.chain.levels, named.map(({ row, styleId, colourwayId }) => ({ id: row.id, styleId, colourwayId, materialValueId: row.materialValueId, sizes: [{ quantity: piecesOf(row) }] }))) : new Map<string, { unitPrice: string; source: string } | null>()
+  const byColour = catalogue ? await pricesByColour(db, record, day, catalogue.chain.levels, named, uncoloured, piecesOf) : new Map<string, ReturnType<typeof priceOfColours>>()
   const names = await namesOf(db, rows)
   return rows.map((row): PriceLine => {
     const found = live.get(row.id) ?? null
-    const known = catalogue && row.styleId && row.colourwayId && found ? (factsOfLine(catalogue, row.styleId, row.colourwayId, found.unitPrice)?.priceNow ?? null) : null
+    const known = found?.unitPrice ?? null
+    const open = byColour.get(row.id) ?? null
     const byHand = text(row.handUnitPrice)
     return {
       lineId: row.id,
@@ -136,9 +169,10 @@ async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Pr
       what: (row.styleId ? names.styles.get(row.styleId) : null) ?? row.description?.trim() ?? row.garmentType?.trim() ?? '',
       material: row.materialValueId ? (names.values.get(row.materialValueId) ?? null) : null,
       pieces: piecesOf(row),
-      price: byHand ?? text(known),
+      price: byHand ?? text(known ?? open?.price),
       agreed: byHand === null && known !== null && found!.source === 'AGREED',
-      behind: byHand === null ? null : text(known),
+      from: byHand !== null ? 'HAND' : known !== null ? ofYearOrList(found!.source) : (open?.from ?? 'NONE'),
+      behind: byHand === null ? null : text(known ?? open?.price),
       byHand,
     }
   })
@@ -152,7 +186,8 @@ function bySizeOf(row: { readonly priceToFollow: boolean; readonly quantity: num
 }
 
 async function orderPriceLines(db: Reader, record: PriceRecord): Promise<PriceLine[]> {
-  const rows = (await db.salesOrderLine.findMany({ where: { orderId: record.id, takenOut: false }, select: { id: true, kind: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: { seq: 'asc' } })).filter(isGoodsLine)
+  // A line that is closed whole before it ever had a price (the same pieces in another colour) asks for none.
+  const rows = (await db.salesOrderLine.findMany({ where: { orderId: record.id, takenOut: false }, select: { id: true, kind: true, closedShortQuantity: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: { seq: 'asc' } })).filter(isGoodsLine).filter((row) => !(row.priceToFollow && row.closedShortQuantity !== null && row.closedShortQuantity >= row.quantity))
   const leathers = await orderLineLeathers(db, rows.map((row) => row.id))
   const lines = rows.map((row) => ({ ...row, materialValueId: leathers.get(row.id) ?? null }))
   const names = await namesOf(db, lines)
@@ -169,6 +204,7 @@ async function orderPriceLines(db: Reader, record: PriceRecord): Promise<PriceLi
     bySize: bySizeOf(row),
     sizes: row.sizes.map((size) => ({ size: size.size, pieces: size.quantity })),
     agreed: row.priceSource === 'AGREED',
+    from: row.priceToFollow ? 'NONE' : (row.priceSource ?? 'LIST'),
     behind: row.priceSource === 'HAND' ? text(row.agreedUnitPrice) : null,
     byHand: null,
   }))
@@ -187,6 +223,8 @@ export interface GivenLine {
 }
 export interface GivenRow {
   readonly givenId: string
+  /** The customer is to be asked, once the second person said yes (./after-yes). */
+  readonly askAfterYes?: boolean
   readonly approvalRequestId: string | null
   readonly lines: readonly GivenLine[]
 }
@@ -202,11 +240,12 @@ const sizesOf = (value: unknown): SizePrice[] | null => {
 }
 /** The audit row of a price given, read back (its amounts are marked in it). */
 export function givenOf(after: unknown): GivenRow | null {
-  const row = after as { givenId?: unknown; approvalRequestId?: unknown; lines?: unknown } | null
+  const row = after as { givenId?: unknown; approvalRequestId?: unknown; askAfterYes?: unknown; lines?: unknown } | null
   if (!row || typeof row.givenId !== 'string' || !Array.isArray(row.lines)) return null
   return {
     givenId: row.givenId,
     approvalRequestId: typeof row.approvalRequestId === 'string' ? row.approvalRequestId : null,
+    ...(row.askAfterYes === true ? { askAfterYes: true } : {}),
     lines: row.lines.flatMap((entry: { lineId?: unknown; before?: unknown; byHand?: unknown; price?: unknown; bySize?: unknown; sizesBefore?: unknown }) => {
       const price = plain(entry.price)
       const sizesBefore = sizesOf(entry.sizesBefore)
@@ -248,8 +287,11 @@ async function splitSourcesOf(db: Reader, record: PriceRecord): Promise<SplitSou
   return out
 }
 
-interface PastRow extends GivenRow {
+export interface PastRow extends GivenRow {
   readonly at: Date
+  readonly byId: string | null
+  /** Given on the order this one was split from: when it left it. */
+  readonly until?: Date
   /** The press that wrote it: a change of the order written by the same press is the same price. */
   readonly pressId: string
 }
@@ -259,23 +301,47 @@ async function givenRowsOf(db: Reader, record: PriceRecord, sources: readonly Sp
   const own = await givenOn(db, record)
   const before: PastRow[] = []
   for (const source of sources) {
-    for (const row of await givenOn(db, source.record)) if (row.at <= source.until) before.push({ ...row, lines: row.lines.flatMap((line) => (source.into.get(line.lineId) ?? []).map((lineId) => ({ ...line, lineId }))) })
+    for (const row of await givenOn(db, source.record)) if (row.at <= source.until) before.push({ ...row, until: source.until, lines: row.lines.flatMap((line) => (source.into.get(line.lineId) ?? []).map((lineId) => ({ ...line, lineId }))) })
   }
   return [...own, ...before]
 }
 
 async function givenOn(db: Reader, record: PriceRecord): Promise<PastRow[]> {
-  const rows = await db.auditLog.findMany({ where: { action: { in: [PRICE_GIVEN_ACTION, PRICE_BACK_ACTION] }, recordId: { in: recordIdsOf(record) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true, at: true, requestId: true } })
+  const rows = await db.auditLog.findMany({ where: { action: { in: [PRICE_GIVEN_ACTION, PRICE_BACK_ACTION] }, recordId: { in: recordIdsOf(record) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true, at: true, actorId: true, requestId: true } })
   const back = new Set(rows.flatMap((row) => (row.action === PRICE_BACK_ACTION ? [String((row.after as { givenId?: unknown } | null)?.givenId)] : [])))
   const given = rows.flatMap((row): PastRow[] => {
     const one = row.action === PRICE_GIVEN_ACTION ? givenOf(row.after) : null
-    return one && !back.has(one.givenId) ? [{ ...one, at: row.at, pressId: row.requestId }] : []
+    return one && !back.has(one.givenId) ? [{ ...one, at: row.at, byId: row.actorId, pressId: row.requestId }] : []
   })
   if (given.length === 0) return []
+  const replaced = await replacedOn(db, record)
   // What was given on the request speaks of the order lines its Confirm made from each of them; a line the map does not name is no line of today.
   const into = new Map<string, readonly string[]>()
   if (record.kind === 'ORDER') for (const requestId of record.requestIds) for (const entry of (await readAcceptedLineMap(db, requestId)) ?? []) into.set(entry.requestLineId, entry.into)
-  return given.map((row) => ({ ...row, lines: row.lines.flatMap((line) => (into.get(line.lineId) ?? [line.lineId]).map((lineId) => ({ ...line, lineId }))) }))
+  return given.map((row) => ({ ...row, lines: withReplaced(row.lines.flatMap((line) => (into.get(line.lineId) ?? [line.lineId]).map((lineId) => ({ ...line, lineId }))), row.at, replaced) }))
+}
+
+/** What was given last on these lines, and by whom; also on the order they were split from. Null: nothing. */
+export const givenForLines = async (db: Reader, record: PriceRecord): Promise<PastRow | null> => (await givenRowsOf(db, record, await splitSourcesOf(db, record)))[0] ?? null
+
+/** A line of the order that another one took the place of (the same pieces in another colour), oldest first: what was said of the first speaks of the second. */
+interface Replaced {
+  readonly at: Date
+  readonly from: string
+  readonly to: string
+}
+async function replacedOn(db: Reader, record: PriceRecord): Promise<Replaced[]> {
+  if (record.kind !== 'ORDER') return []
+  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: record.id, action: 'orders.amend' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { at: true, after: true } })
+  return rows.flatMap((row) => {
+    const pairs = ((row.after ?? {}) as { readonly lineFrom?: unknown }).lineFrom
+    return Array.isArray(pairs) ? (pairs as readonly { readonly from?: unknown; readonly to?: unknown }[]).flatMap((pair) => (typeof pair?.from === 'string' && typeof pair.to === 'string' ? [{ at: row.at, from: pair.from, to: pair.to }] : [])) : []
+  })
+}
+function withReplaced<L extends { readonly lineId: string }>(lines: readonly L[], at: Date, replaced: readonly Replaced[]): L[] {
+  const out = [...lines]
+  for (const pair of replaced) if (at <= pair.at) out.push(...out.filter((line) => line.lineId === pair.from).map((line) => ({ ...line, lineId: pair.to })))
+  return out
 }
 
 /** One line's price in a change of the order, and what the customer said to it. */
@@ -295,6 +361,7 @@ async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly 
   for (const { of, until, into } of [{ of: record, until: null, into: null }, ...sources.map((source) => ({ of: source.record, until: source.until, into: source.into }))]) {
     const changes = await db.salesOrderAmendment.findMany({ where: { orderId: of.id, ...(until ? { createdAt: { lt: until } } : {}) }, select: { id: true, createdAt: true, requestId: true, before: true, after: true } })
     if (changes.length === 0) continue
+    const replaced = await replacedOn(db, of)
     const ids = changes.map((change) => change.id)
     const presses = new Set((await db.auditLog.findMany({ where: { recordId: { in: recordIdsOf(of) }, action: { in: [PRICE_GIVEN_ACTION, PRICE_BACK_ACTION] } }, select: { requestId: true } })).map((row) => row.requestId))
     const theirs = new Set((await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: of.id, action: 'orders.amend' }, select: { after: true } })).flatMap((row) => { const after = (row.after ?? {}) as { readonly amendmentId?: unknown; readonly customerSaidYes?: unknown }; return after.customerSaidYes === true && typeof after.amendmentId === 'string' ? [after.amendmentId] : [] }))
@@ -310,8 +377,11 @@ async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly 
       for (const line of pricesIn(change.after)) {
         const was = before.get(line.id) ?? null
         // A line the change left at its price is spoken of by a yes to the whole order only.
-        if (!toAll && (was === null || samePrice(was, line.price))) continue
-        for (const lineId of into ? (into.get(line.id) ?? []) : [line.id]) out.push({ at: change.createdAt, lineId, before: was, price: line.price, said })
+        // A line this change added: held by the customer's no, or its silence; nobody was asked, or it was their own wish: it read no price of it, so nothing is said.
+        const nothingSaid = was === null ? said === 'NOT_ASKED' || said === 'YES' : samePrice(was, line.price)
+        if (!toAll && nothingSaid) continue
+        const told = withReplaced([{ lineId: line.id, at: change.createdAt, before: was, price: line.price, said }], change.createdAt, replaced)
+        for (const one of told) for (const lineId of into ? (into.get(one.lineId) ?? []) : [one.lineId]) out.push({ ...one, lineId })
       }
     }
   }
@@ -333,7 +403,7 @@ export async function askedLinesOf(db: Reader, record: PriceRecord, askIds: read
 
 const recordIdsOf = (record: PriceRecord): string[] => [...new Set([record.id, ...record.requestIds])]
 
-/** Its asks of a price, newest first, before and after its Confirm; those the order it was split from had by then speak of its lines too. */
+/** The customer's asks about these prices, newest first; of an order it was split from only those asked before the split: a later one is about the lines that stayed. */
 const asksOf = (db: Reader, record: PriceRecord, sources: readonly SplitSource[]) => db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, OR: [{ recordId: { in: recordIdsOf(record) } }, ...sources.map((source) => ({ recordId: { in: recordIdsOf(source.record) }, createdAt: { lte: source.until } }))], partyId: record.partyId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
 
 /** A price given while a changed order waited was asked with that order (write.ts): the answer to it is the answer to the price. */
@@ -343,6 +413,13 @@ async function withChangedOrders(db: Reader, asks: Awaited<ReturnType<typeof ask
   const others = await db.approvalRequest.findMany({ where: { id: { in: ids }, kind: 'REVISED_ORDER' }, select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
   return [...asks, ...others].sort((one, other) => other.createdAt.getTime() - one.createdAt.getTime())
 }
+
+/** An answer given after the split of an order is about the lines they saw, those that stayed: of the ones that had left it says nothing. */
+const answeredAsSeen = (asks: Awaited<ReturnType<typeof asksOf>>, given: readonly PastRow[]): Awaited<ReturnType<typeof asksOf>> =>
+  asks.map((ask) => {
+    const until = given.find((row) => row.approvalRequestId === ask.id)?.until
+    return until && ask.answeredAt !== null && ask.answeredAt > until ? { ...ask, status: 'WITHDRAWN' as const, answer: null, answeredAt: null } : ask
+  })
 
 /** "They said yes elsewhere": the newest one that was not taken back; an answer the customer gave after it wins. */
 async function agreedElsewhereOf(db: Reader, record: PriceRecord, answeredAt: Date | null, sources: readonly SplitSource[]): Promise<AgreedElsewhere | null> {
@@ -359,7 +436,9 @@ async function agreedOn(db: Reader, record: PriceRecord, answeredAt: Date | null
   const row = rows[0]
   if (!row || row.action !== PRICE_AGREED_ACTION || (answeredAt !== null && answeredAt > row.at)) return null
   const given = givenOf({ givenId: (row.after as { agreedId?: unknown } | null)?.agreedId, lines: (row.after as { lines?: unknown } | null)?.lines })
-  return given ? { id: given.givenId, at: row.at, byId: row.actorId, words: plain((row.after as { words?: unknown }).words) ?? '', lines: given.lines } : null
+  if (given === null) return null
+  const lines = withReplaced(given.lines, row.at, await replacedOn(db, record))
+  return { id: given.givenId, at: row.at, byId: row.actorId, words: plain((row.after as { words?: unknown }).words) ?? '', lines }
 }
 
 const SAID: Partial<Record<string, GivenOnce['said']>> = { APPROVED: 'YES', APPROVED_WITH_CHANGES: 'YES', REFUSED: 'NO' }
@@ -369,18 +448,19 @@ export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, o
   const lines = record.kind === 'REQUEST' ? await requestPriceLines(db, record, now) : await orderPriceLines(db, record)
   const sources = await splitSourcesOf(db, record)
   const given = await givenRowsOf(db, record, sources)
-  const asks = await withChangedOrders(db, await asksOf(db, record, sources), given)
+  const asks = answeredAsSeen(await withChangedOrders(db, await asksOf(db, record, sources), given), given)
   const newest = asks[0] ?? null
   const ask: PriceAskRow | null = newest && { id: newest.id, status: newest.status as ApprovalStatus, lines: given.find((row) => row.approvalRequestId === newest.id)?.lines ?? [], answer: newest.answer, askedAt: newest.createdAt, answeredAt: newest.answeredAt }
   const byHand = await agreedElsewhereOf(db, record, newest?.answeredAt ?? null, sources)
   const saidOf = (row: GivenRow): GivenOnce['said'] => (row.approvalRequestId === null ? 'NOT_ASKED' : (SAID[asks.find((one) => one.id === row.approvalRequestId)?.status ?? ''] ?? 'NO_ANSWER'))
   const told = options.holds === false ? [] : await toldByChanges(db, record, sources)
+  const second = record.kind === 'ORDER' ? await priceYesOpen(db, record.id) : null
   const holds = new Map<string, PriceHold>()
   for (const line of options.holds === false ? [] : lines) {
     const story: Told[] = given.flatMap((row) => row.lines.filter((one) => one.lineId === line.lineId).map((one): Told => ({ at: row.at, lineId: one.lineId, before: one.before, price: one.price, said: saidOf(row) })))
     const all = [...story, ...told.filter((one) => one.lineId === line.lineId)].sort((one, other) => other.at.getTime() - one.at.getTime())
-    const hold = priceHoldOf(line, all, byHand?.lines.find((one) => one.lineId === line.lineId) ?? null)
+    const hold = priceHoldOf(line, all, byHand?.lines.find((one) => one.lineId === line.lineId) ?? null) ?? (second === 'WAITS' ? 'YES_WAITS' : second === 'NO' ? 'YES_NO' : null)
     if (hold) holds.set(line.lineId, hold)
   }
-  return { record, lines, ask, byHand, holds, state: orderPriceStateOf(lines, ask, byHand?.lines ?? null) }
+  return { record, lines, ask, byHand, second, holds, state: orderPriceStateOf(lines, ask, byHand?.lines ?? null) }
 }

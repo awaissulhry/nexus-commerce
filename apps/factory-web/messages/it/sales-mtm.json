@@ -52,7 +52,8 @@
     "invalid": "Il sistema della fabbrica l’ha rifiutato così com’è: controlla quello che hai scritto.",
     "stepUp": "Serve un nuovo codice dell’app di autenticazione.",
     "newerRevision": "Nel frattempo è stata registrata una revisione più recente di queste misure: rileggi la scheda, poi registra la tua.",
-    "alreadyMeasured": "Questo pilota ha già misure per questo tipo di capo: apri la sua scheda e registra lì una nuova revisione."
+    "alreadyMeasured": "Questo pilota ha già misure per questo tipo di capo: apri la sua scheda e registra lì una nuova revisione.",
+    "noTemplate": "Questo prodotto non ha ancora un modello di misure: le misure non si possono controllare. Scegli il modello al suo tipo di prodotto, nelle impostazioni dei prodotti."
   },
   "noAccess": {
     "title": "Non hai accesso alle schede misure dei piloti",

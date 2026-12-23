@@ -5,7 +5,7 @@ import { can, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/fa
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { OrderPriceKind, OrderPriceStateView, OrderPriceView, OrderPriceWaiting, ShipmentPriceView } from '@nexus/factory-domain/sales/order-price/contracts'
-import { PRICE_TO_DO } from '@nexus/factory-domain/sales/order-price/rules'
+import { orderPriceFrom, PRICE_TO_DO } from '@nexus/factory-domain/sales/order-price/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { Prisma } from '@nexus/factory-db'
@@ -47,9 +47,11 @@ async function stateOf(db: Reader, context: OfficeContext, facts: PriceFacts, no
   const asks = state === 'WAITS' || state === 'YES' || state === 'TOO_HIGH'
   return {
     state,
-    missing: facts.lines.filter((line) => line.price === null).length,
+    missing: facts.lines.filter((line) => line.from === 'NONE').length,
+    from: orderPriceFrom(facts.lines),
     who: PRICE_TO_DO.includes(state) ? (await officePeopleWho(db, context.tenantId, setsPrices(record), now)).slice(0, NAMES_MAX).map((person) => person.name) : [],
     mine: setsPrices(record)(actorOf(context)),
+    second: facts.second,
     at: state === 'YES' && facts.byHand ? toUtcIso(facts.byHand.at) : asks && ask ? toUtcIso(ask.answeredAt ?? ask.askedAt) : null,
     words: asMoney('price', state === 'TOO_HIGH' ? (ask?.answer ?? null) : null),
   }
@@ -89,6 +91,7 @@ export async function readPrice(caller: CommandCaller, kind: OrderPriceKind, id:
         open: lineOpen(record, line),
         listed: asMoney('price', line.behind),
         agreed: line.agreed,
+        from: line.from,
         keepable: line.styleId !== null && line.materialValueId !== null,
         styleId: line.styleId,
         materialValueId: line.materialValueId,
@@ -136,7 +139,7 @@ export async function readPricesWaiting(caller: CommandCaller): Promise<{ rows: 
       if (!record || rows.has(record.id)) continue
       const facts = await priceFactsOf(client, record, now)
       const left = record.kind === 'ORDER' && LEFT_STATUSES.includes(record.status)
-      const state = facts.state === 'MISSING' || (facts.state === 'TOO_HIGH' && !left) ? facts.state : left && facts.holds.size > 0 && !(await invoiced(client, record.id)) ? ('NOT_AGREED' as const) : null
+      const state = facts.state === 'MISSING' || (facts.state === 'TOO_HIGH' && !left) ? facts.state : left && [...facts.holds.values()].some((hold) => hold !== 'YES_WAITS' && hold !== 'YES_NO') && !(await invoiced(client, record.id)) ? ('NOT_AGREED' as const) : null
       if (state === null || (state !== 'NOT_AGREED' && !pricesOpen(record, facts.lines))) continue
       const party = await client.party.findUniqueOrThrow({ where: { id: record.partyId }, select: { legalName: true, tradeName: true } })
       rows.set(record.id, {

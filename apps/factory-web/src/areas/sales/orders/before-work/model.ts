@@ -79,6 +79,9 @@ function priceLine({ customer, price, may, when }: LineFacts): WorkLine | null {
   const { state, mine, who, at, words } = price
   const open = state === 'MISSING' || state === 'TOO_HIGH'
   const params = { customer, who: who.join(', '), when: at ? when(at) : '', words: words ?? '' }
+  // Nobody typed it and nobody has to: the card says where it comes from, as the Confirm window does.
+  const from = state === 'SET' && (price.from === 'LIST' || price.from === 'OFFER' || price.from === 'COLOUR') ? price.from : null
+  if (from) return { kind: 'PRICE', ready: true, title: said(`price.${from}`), sub: said(`price.${from}_sub`, params), acts: mine ? [act('setPrice', said('price.change'))] : [], mine: false }
   return {
     kind: 'PRICE',
     ready: !open && state !== 'WAITS',

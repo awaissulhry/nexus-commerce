@@ -341,8 +341,10 @@ export const readsDesignState = (permissions: readonly string[]): boolean => per
  */
 export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string }[] | undefined }[] } | null): string[] {
   if (!order) return []
-  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).map((file) => file.fileId))])].slice(0, APPROVAL_LIMITS.files)
+  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).map((file) => file.fileId))])]
 }
+/** One question holds so many designs; the others are said in the window. */
+export const DESIGNS_IN_ONE = APPROVAL_LIMITS.files
 
 /** The ask's due day: the ARTWORK rule's default, 7 days (YYYY-MM-DD plus 7, as an instant at noon UTC). */
 export function designDueOf(today: string): string {

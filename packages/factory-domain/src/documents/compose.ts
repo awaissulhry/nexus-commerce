@@ -156,7 +156,7 @@ function lineProblems(input: DocumentInput, priced: boolean): Issue[] {
     if (line.unitPrice !== null && line.unitPrice !== undefined && !fitsDecimal(line.unitPrice, 18, 6)) problems.push({ path: `${at}/unitPrice`, message: 'Expected a unit price with at most 6 decimals.' })
     if (line.discountPercent !== null && line.discountPercent !== undefined && !fitsDecimal(line.discountPercent, 5, 2)) problems.push({ path: `${at}/discountPercent`, message: 'Expected a percentage.' })
     if (line.deliveryDate !== null && line.deliveryDate !== undefined && !isBusinessDate(line.deliveryDate)) problems.push({ path: `${at}/deliveryDate`, message: 'Expected YYYY-MM-DD.' })
-    if (priced && !isMinorUnits(line.amountMinor)) problems.push({ path: `${at}/amountMinor`, message: 'A priced line needs its amount in minor units.' })
+    if (priced && line.priceToFollow !== true && !isMinorUnits(line.amountMinor)) problems.push({ path: `${at}/amountMinor`, message: 'A priced line needs its amount in minor units.' })
     if (input.type === 'INVOICE_COPY' && !fitsDecimal(line.vatRate, 5, 2)) problems.push({ path: `${at}/vatRate`, message: 'An invoice line needs its VAT rate.' })
   })
   return problems

@@ -3,7 +3,8 @@ import type { Order } from '../../api'
 import type { PrintPreview } from '../print/api'
 import { problemPhraseOf } from '../print/model'
 import { nextKeyOf } from '../view/overview/FlowParts'
-import { openPointsOf } from '../overview/model'
+import { openPointsOf, openShipmentOf, partlyGoneOf } from '../overview/model'
+import { lineWhereOf } from '../overview/lines-progress'
 import { pWaitsOf } from '../overview/waits'
 import { missingRowsOf, printIsNext, saysWhatIsMissing, type BeforePrint } from './model'
 
@@ -76,7 +77,49 @@ describe('one answer on the whole page: what is next, and what waits', () => {
     expect(openPointsOf(0, card, before())).toBe(3)
     // A price that is missing is one point, also when a row of the list says it too.
     expect(openPointsOf(1, { ...card, onUs: [{ kind: 'NO_PRICE' }] }, stopped)).toBe(1 + 2 + 2)
+    // So are the sizes that come later: the lines that wait say them.
+    const sizes: BeforePrint = { ...before(), rows: missingRowsOf({ state: 'READY', problems: [problem('SIZES_TO_FOLLOW', 'STRUCTURE')] }, []) }
+    expect([openPointsOf(0, card, sizes), openPointsOf(0, { ...card, also: [] }, sizes)]).toEqual([3, 1])
     expect(openPointsOf(0, { todo: [], still: [], also: [] }, null)).toBe(0)
     expect(openPointsOf(null, null, null)).toBeNull()
+  })
+})
+
+describe('the check of the print could not be read', () => {
+  it('the next step says so, never "print" as if nothing were missing', () => {
+    expect(nextKeyOf('CONFIRMED', false, { printUnread: true })).toBe('next.printUnread')
+    expect(nextKeyOf('CONFIRMED', false, { printStops: 1, printUnread: true })).toBe('next.printStops')
+    expect(nextKeyOf('CONFIRMED', false, {})).toBe('next.CONFIRMED')
+  })
+})
+
+describe('some pieces left, others are still here', () => {
+  it('says how many of each, and the next step is that of the ones that are here', () => {
+    const progress = (shipped: number, released: number, closedShort = 0) => ({ ordered: 7, shipped, released, closedShort })
+    expect([partlyGoneOf(progress(2, 2)), partlyGoneOf(progress(2, 4)), partlyGoneOf(progress(2, 2, 5)), partlyGoneOf(progress(7, 7))]).toEqual([{ left: 2, still: 5, here: 'MAKING' }, { left: 2, still: 5, here: 'READY' }, null, null])
+    expect(nextKeyOf('SHIPPED', false, { here: 'MAKING' })).toBe('next.IN_PRODUCTION')
+    expect(nextKeyOf('SHIPPED', false, { here: 'MAKING', release: true })).toBe('next.release')
+    expect(nextKeyOf('SHIPPED', false, { here: 'READY', toWarehouse: true })).toBe('next.READY_TO_SHIP')
+    expect(nextKeyOf('SHIPPED', false, { here: 'READY', shipment: { number: 'SH-2', packed: true } })).toBe('next.shipmentPacked')
+    expect(nextKeyOf('SHIPPED', false, {})).toBe('next.SHIPPED')
+  })
+})
+
+describe('the next step after the work: Quality, then the shipment that is there', () => {
+  it('every basket past its last department waits for Quality; the pieces it has not released are not ready to ship', () => {
+    expect(nextKeyOf('IN_PRODUCTION', false, { release: true })).toBe('next.release')
+    expect(nextKeyOf('IN_PRODUCTION', false, {})).toBe('next.IN_PRODUCTION')
+    const progress = (released: number) => ({ progress: { ordered: 2, inWorkOrders: 2, made: 2, released, shipped: 0, invoiced: 0, closedShort: 0 } }) as unknown as Parameters<typeof lineWhereOf>[0]
+    const past = [{ card: { progress: { done: 4 } }, dept: null }] as unknown as Parameters<typeof lineWhereOf>[1]
+    expect([lineWhereOf(progress(0), past), lineWhereOf(progress(1), past), lineWhereOf(progress(2), past)]).toEqual([{ kind: 'release' }, { kind: 'release' }, { kind: 'ready' }])
+  })
+  it('the shipment is made and its box packed: nobody is asked to choose how it ships; a ready piece on no shipment still is', () => {
+    const order = (readyNow: number, ...statuses: string[]) => ({ progress: { readyNow }, chain: { shipments: statuses.map((status, place) => ({ number: `SH-${place + 1}`, status })) } })
+    expect(openShipmentOf(order(0, 'SHIPPED', 'PACKED'))).toEqual({ number: 'SH-2', packed: true })
+    expect(openShipmentOf(order(0, 'DRAFT'))).toEqual({ number: 'SH-1', packed: false })
+    expect([openShipmentOf(order(2, 'PACKED')), openShipmentOf(order(0, 'SHIPPED')), openShipmentOf(order(0))]).toEqual([null, null, null])
+    expect(nextKeyOf('READY_TO_SHIP', false, { shipment: { number: 'SH-1', packed: false } })).toBe('next.shipmentDraft')
+    expect(nextKeyOf('READY_TO_SHIP', false, { shipment: { number: 'SH-1', packed: true } })).toBe('next.shipmentPacked')
+    expect(nextKeyOf('READY_TO_SHIP', false, {})).toBe('next.READY_TO_SHIP')
   })
 })
