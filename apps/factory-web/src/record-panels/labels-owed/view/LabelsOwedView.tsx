@@ -39,7 +39,7 @@ export interface LabelsOwedModel {
   /** An order that was started without a label: the act that makes it, on the line. */
   readonly labelAct?: (styleId: string) => ReactNode
   /** A textile part without fibres: where they are filled in, and "Print without them". */
-  readonly fibresAct?: (workOrderId: string, why: OwedWait['labelWhy']) => ReactNode
+  readonly fibresAct?: (line: OwedLine, why: OwedWait['labelWhy']) => ReactNode
 }
 
 export type LabelsOwedAction =
@@ -124,7 +124,7 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
       {said.length > 0 ? <span>{said.join(' ')}</span> : null}
       {wait?.label === 'NO_FIBRES' && model.fibresAct ? (
         <span role="alert" className="fw-owed-why">
-          {model.fibresAct(line.workOrder.id, wait.labelWhy)}
+          {model.fibresAct(line, wait.labelWhy)}
         </span>
       ) : wait ? (
         <span role="alert" className="fw-owed-why">

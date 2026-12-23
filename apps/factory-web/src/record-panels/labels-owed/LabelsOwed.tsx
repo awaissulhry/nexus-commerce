@@ -176,5 +176,5 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
     }
   }
   if (!read) return null
-  return <LabelsOwedView model={{ read, prefix, rights, busy, draft, waits, problem, file: file ? (file.came ? 'again' : 'lost') : null, labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId ?? null} onMade={() => { setWaits([]); void changed() }} />, fibresAct: (id, why) => <WithoutFibres workOrderIds={[id]} why={why} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void changed() }} /> }} onAction={onAction} />
+  return <LabelsOwedView model={{ read, prefix, rights, busy, draft, waits, problem, file: file ? (file.came ? 'again' : 'lost') : null, labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId ?? null} onMade={() => { setWaits([]); void changed() }} />, fibresAct: (line, why) => <WithoutFibres workOrderIds={[line.workOrder.id]} why={why} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void print(line.workOrderSizeId, [line.workOrder.id], line) }} /> }} onAction={onAction} />
 }

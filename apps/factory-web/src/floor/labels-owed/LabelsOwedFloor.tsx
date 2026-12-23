@@ -166,5 +166,5 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     setSheet({ ...sheet, busy: false, pinProblem: pin.problem })
   }
   if (!read) return null
-  return <OwedCard model={{ read, language, busy, waits, said, file: file ? (file.came ? 'again' : 'lost') : null, sheet, fibresAct: (id) => <WithoutFibresFloor api={api} workOrderId={id} language={language} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void again() }} /> }} onAction={(action) => void onAction(action)} />
+  return <OwedCard model={{ read, language, busy, waits, said, file: file ? (file.came ? 'again' : 'lost') : null, sheet, fibresAct: (line) => <WithoutFibresFloor api={api} workOrderId={line.workOrder.id} language={language} onSaid={() => { setWaits((now) => now.filter((one) => one.label !== 'NO_FIBRES')); void (line.owed > 0 ? onAction({ type: 'print', line }) : again()) }} /> }} onAction={(action) => void onAction(action)} />
 }

@@ -44,7 +44,7 @@ export interface OwedCardModel {
   /** Labels were made as a PDF a moment ago: it did not come ('lost'), or it can be printed again. */
   readonly file?: 'lost' | 'again' | null
   /** "Print without them": a textile part has no fibres. */
-  readonly fibresAct?: (workOrderId: string) => ReactNode
+  readonly fibresAct?: (line: OwedLine) => ReactNode
   readonly sheet: OwedSheet | null
 }
 
@@ -95,7 +95,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                 </span>
                 {line.printerFailed ? <span className="fw-fo-sub">{t('printerFailed', { count: line.owed })}</span> : null}
                 {wait ? <Wait wait={wait} size={line.size} /> : null}
-                {wait?.label === 'NO_FIBRES' && line.may.print ? (model.fibresAct?.(line.workOrder.id) ?? null) : null}
+                {wait?.label === 'NO_FIBRES' && line.may.print ? (model.fibresAct?.(line) ?? null) : null}
                 {line.may.print ? (
                   <FloorButton size="md" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'print', line })}>
                     {t(model.busy === line.workOrderSizeId ? 'printing' : 'print')}
@@ -120,7 +120,7 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
                   </span>
                 )}
                 {wait && line.owed === 0 ? <Wait wait={wait} size={line.size} /> : null}
-                {wait?.label === 'NO_FIBRES' && line.owed === 0 && line.may.print ? (model.fibresAct?.(line.workOrder.id) ?? null) : null}
+                {wait?.label === 'NO_FIBRES' && line.owed === 0 && line.may.print ? (model.fibresAct?.(line) ?? null) : null}
                 {line.may.look ? (
                   <FloorButton size="lg" variant="success" block icon={<Check />} heldReason={held} onClick={() => onAction({ type: 'look', line })}>
                     {t('look', { count: line.toLook })}
