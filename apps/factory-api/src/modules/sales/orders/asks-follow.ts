@@ -1,4 +1,4 @@
-import { businessDayRange, businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
@@ -11,6 +11,7 @@ import { endLineAsksInCommand } from '../line-asks/refuse' // s2-lines-tabs
 import type { FactoryClient } from '@nexus/factory-db'
 import { DEPOSIT_REQUEST_SOURCE, FLOOR_ASK_SOURCE, floorAskKeysOf, ORDER_ASK_PREFIXES, payRequestKey, REST_REQUEST_SOURCE } from './ask-sources'
 import { lockOrder } from './store'
+import { companyZone, lastMomentOf } from '../../../core/zones'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, N14 "The asks that break", items 3, 6 and 13) — what we asked a customer about an order follows
@@ -37,8 +38,6 @@ import { lockOrder } from './store'
 
 type Client = FactoryClient | CommandTx
 
-/** The end of a business day (Europe/Rome), the last millisecond: asked for that day, it is overdue the next (as PAY_INVOICE). */
-const endOfDay = (day: Date): Date => new Date(businessDayRange(businessDate(day)).end.getTime() - 1)
 const sameTime = (a: Date | null, b: Date | null): boolean => (a?.getTime() ?? null) === (b?.getTime() ?? null)
 
 export const ENDED = Object.freeze(['CLOSED', 'CANCELLED'] as const)
@@ -52,14 +51,14 @@ export type PayMove = { readonly key: string; readonly do: 'open' | 'reopen' | '
 
 /** What the tasks need to follow the requests (pure): one task per request of the order, by its key. `said`: an "I paid" about it waits for us. */
 export function payMovesOf(
-  order: { readonly status: string },
+  order: { readonly status: string; /** The clock of the company that asks. */ readonly timeZone: string },
   requests: readonly { readonly id: string; readonly status: string; readonly dueDate: Date; readonly rest: boolean; readonly said?: boolean }[],
   tasks: readonly Pick<TaskRow, 'sourceKey' | 'status' | 'dueAt'>[],
 ): PayMove[] {
   return requests.flatMap((request): PayMove[] => {
     const key = payRequestKey(request.rest ? 'BEFORE_SHIPPING' : 'DEPOSIT', request.id)
     const task = tasks.find((row) => row.sourceKey === key)
-    const dueAt = endOfDay(request.dueDate)
+    const dueAt = lastMomentOf(businessDate(request.dueDate), order.timeZone)
     if (request.status === 'OPEN' && !asksNoMoney(order.status)) {
       if (request.said) return task?.status === 'OPEN' ? [{ key, do: 'done', dueAt: null }] : []
       if (!task) return [{ key, do: 'open', dueAt }]
@@ -78,7 +77,7 @@ async function payFacts(db: Client, orderId: string) {
   const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
   const tasks = (await tasksOfRecord(db, 'SalesOrder', orderId, { kinds: ['PAY_INVOICE'] })).filter((task) => [DEPOSIT_REQUEST_SOURCE.prefix, REST_REQUEST_SOURCE.prefix].includes(task.sourceKey.split(':', 1)[0] ?? ''))
   const requests = rows.map((row) => ({ id: row.id, status: row.status as string, dueDate: row.dueDate, rest: row.milestones.length > 0 && row.milestones.every((step) => step.kind === 'BEFORE_SHIPPING'), said: said.has(row.id) || row.milestones.some((step) => said.has(step.id)) }))
-  return { order, tasks, moves: payMovesOf(order, requests, tasks) }
+  return { order, tasks, moves: payMovesOf({ status: order.status, timeZone: await companyZone(db, order.companyId) }, requests, tasks) }
 }
 
 /** Keeps the order's tasks to pay to its deposit requests. Returns how many it moved. */
