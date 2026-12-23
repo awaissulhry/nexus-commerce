@@ -28,7 +28,7 @@ describe('garment labels as a PDF', () => {
     expect(await printGarmentLabels(api, undefined)).toBe(false)
     expect(bytes).not.toHaveBeenCalled()
     expect(await printGarmentLabels(api, ['a', 'b'])).toBe(true)
-    expect(bytes).toHaveBeenCalledWith('/production/serials/labels/pdf', { method: 'POST', body: { entryIds: ['a', 'b'] } })
+    expect(bytes).toHaveBeenCalledWith('/production/serials/labels/pdf', { method: 'POST', body: { entryIds: ['a', 'b'] }, idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) })
     expect(printed).toHaveBeenCalledExactlyOnceWith(FILE)
   })
 

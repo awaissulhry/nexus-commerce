@@ -1,4 +1,4 @@
-import type { ApiClient } from './api/client'
+import { newIdempotencyKey, type ApiClient } from './api/client'
 import { isApiError } from './api/errors'
 import { printPdf } from './print-pdf'
 
@@ -18,7 +18,8 @@ export async function printGarmentLabels(api: ApiClient, entryIds: readonly stri
   for (let turn = 0; ; turn++) {
     try {
       await api.get('/auth/csrf')
-      const file = await api.bytes('/production/serials/labels/pdf', { method: 'POST', body: { entryIds } })
+      // A tablet or phone sends every write with a key. It counts nothing, so each turn has its own: the one before may still be on its way.
+      const file = await api.bytes('/production/serials/labels/pdf', { method: 'POST', body: { entryIds }, idempotencyKey: newIdempotencyKey() })
       await printPdf(file)
       return true
     } catch (error) {
