@@ -8,7 +8,7 @@ import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
 import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
 import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper } from './api'
-import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, nearlyFull, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey } from './model'
+import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, nearlyFull, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey, opensTechnician } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
 import { MailboxWindow, PauseWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
@@ -40,6 +40,13 @@ const NAMESPACES = ['connections-home', 'admin-connections', 'admin', 'shell', '
 const draw = (view: ReactNode, locale: 'en' | 'it' = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, NAMESPACES) } as never, view)).replace(/<!-- -->/g, '')
 const home = (model: Partial<HomeModel>, locale?: 'en' | 'it') =>
   draw(createElement(ConnectionsHomeView as ComponentType<{ model: HomeModel }>, { model: { view: 'connections', now: NOW, lines: [], mail: null, problem: null, notSent: 2, checking: false, busy: false, hrefOf: (view) => `?view=${view}`, ...model } }), locale)
+
+describe('a door to the mail', () => {
+  it('opens the page in plain words; only the capture address leads to the technician’s', () => {
+    expect(['', '#mail', '#capture'].map((hash) => opensTechnician('connections', hash))).toEqual([false, false, true])
+    expect(opensTechnician('technician', '#capture')).toBe(false)
+  })
+})
 
 describe('the lines', () => {
   it('say what does not work, what to do until then, and the button that repairs it', () => {

@@ -140,6 +140,7 @@
     "mail": {
       "none": "So that mails come from you",
       "waiting": "{domain}: the records at your mail provider are not found yet",
+      "mailbox": "{address}: no mail leaves from it now",
       "done": "{domain}"
     },
     "baskets": {
