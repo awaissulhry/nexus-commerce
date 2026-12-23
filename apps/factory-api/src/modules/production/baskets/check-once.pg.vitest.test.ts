@@ -2555,6 +2555,15 @@ describe('a style with a serial for every garment', () => {
       expect((await release(inspectionId, [numbers[0]![0]!])).status).toBe(409)
       expect((await release(inspectionId, [own[1]!])).status).toBe(201)
     })
+
+    it('sent back to be mended after it passed: its numbers wait for the next look, in words', async () => {
+      const [basket, own] = [BASKETS.looked[0]!, numbers[0]!]
+      const inspectionId = await passed(basket, 2)
+      await leaderMoves('looked', basket, 20, 'BACK')
+      const refused = await release(inspectionId, own)
+      expect([refused.status, checksOf(refused.body.error).includes('SERIALS')]).toEqual([409, true])
+      expect(JSON.stringify(refused.body)).toContain(`${own[0]!.serial} was not looked at since it was mended.`)
+    })
   })
 })
 

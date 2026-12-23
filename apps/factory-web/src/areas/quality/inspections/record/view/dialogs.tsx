@@ -1,5 +1,6 @@
 'use client'
 
+import { readOnGarment } from '@nexus/factory-domain/quality/release/numbers'
 import { useEffect, useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Kbd, RadioCard } from '@nexus/ui/primitives'
@@ -323,7 +324,7 @@ export function ReleaseModal({
                 <strong>{t('release.serials')}</strong>
               </legend>
               {cell.readySerials.length === 0 && <p className="fw-q-hint">{t('release.noSerials')}</p>}
-              {cell.readySerials.some((entry) => entry.looked === false) && <p className="fw-q-hint">{t('release.readSerials')}</p>}
+              {readOnGarment(cell) && <p className="fw-q-hint">{t('release.readSerials')}</p>}
               {cell.readySerials.map((serialRow) => (
                 <Checkbox
                   key={serialRow.id}

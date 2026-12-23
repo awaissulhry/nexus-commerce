@@ -183,7 +183,8 @@ describe('a release of garments that each have a number of their own', () => {
 
   it('starts with every garment that can go, by its number; without numbers it goes by count', () => {
     expect(releaseStart({ releasable: 3, readySerials: ready })).toEqual({ quantity: 3, serials: ['a', 'b', 'c'] })
-    expect(releaseStart({ releasable: 2, readySerials: ready })).toEqual({ quantity: 2, serials: ['a', 'b'] })
+    // One of the three was scrapped after its number was printed, and nobody wrote which: a person reads the two that go.
+    expect(releaseStart({ releasable: 2, readySerials: ready })).toEqual({ quantity: 0, serials: [] })
     expect(releaseStart({ releasable: 24, readySerials: [] })).toEqual({ quantity: 24, serials: [] })
     expect(releaseStart(undefined)).toEqual({ quantity: 1, serials: [] })
   })

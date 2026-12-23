@@ -688,7 +688,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               problem={model.online ? (model.pin ?? null) : 'offline'}
             />
           ) : cell.serials.length > 0 ? (
-            <SerialPicks serials={cell.serials} picked={new Set(step.serials)} onPick={(id) => send({ type: 'release-serial', id })} />
+            <SerialPicks serials={cell.serials} releasable={cell.releasable} picked={new Set(step.serials)} onPick={(id) => send({ type: 'release-serial', id })} />
           ) : (
             <QuantityPad
               label={t('release.quantity')}

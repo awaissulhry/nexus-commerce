@@ -214,14 +214,14 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const lookedAt = new Map(serials.map((serial) => [serial.id, numbers ? numbers.number(serial) : 'YES'] as const))
   const free = serials.filter((serial) => serial.status === 'MADE' && serial.shipmentLineId === null)
   const freeIds = new Set(free.map((serial) => serial.id))
-  const ready = free.filter((serial) => lookedAt.get(serial.id) !== 'NO')
+  const ready = free.filter((serial) => !['NO', 'MENDED'].includes(lookedAt.get(serial.id)!))
   const readyIds = new Set(ready.map((serial) => serial.id))
   const serialProblems: string[] = []
   for (const id of input.serialIds) {
     const serial = serials.find((entry) => entry.id === id)
     if (!serial) serialProblems.push('A serial named is not a serial of this cell.')
     else if (!freeIds.has(id)) serialProblems.push(`Serial ${serial.serial} is ${serial.status}${serial.shipmentLineId ? ' and packed' : ''}: only MADE, unpacked serials are released.`)
-    else if (!readyIds.has(id)) serialProblems.push(`${serial.serial} was not looked at in this inspection: its garment is in another basket.`)
+    else if (!readyIds.has(id)) serialProblems.push(lookedAt.get(id) === 'MENDED' ? `${serial.serial} was not looked at since it was mended.` : `${serial.serial} was not looked at in this inspection: its garment is in another basket.`)
   }
   const certificate = input.certificates?.get(cell.id) ?? (await certificateOf(db, header, cell, input.today))
   const lots = (await lotsOfWorkOrder(db, header.id)).filter(lotHolds)
