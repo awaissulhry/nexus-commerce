@@ -17,9 +17,11 @@ export interface Untold {
 /** The history's word for the press that prints the approved drawing. */
 export const PRINT_DRAWING_ACTION = 'production.printDrawing'
 
-/** The last word of the customer about the design is no yes, and nobody asked again. Asked at every door, the print's window too. */
-export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE'): ExtraProblem =>
-  ask('DESIGN_NO', answer === 'REFUSED'
+/** The last word of the customer about the design is no yes, or was taken back, and nobody asked again. Asked at every door, the print's window too. */
+export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE' | 'BACK'): ExtraProblem =>
+  ask('DESIGN_NO', answer === 'BACK'
+    ? { en: 'The customer’s answer about the design was taken back. Nobody asked them again since.', it: 'La risposta del cliente sulla grafica è stata ritirata. Da allora nessuno gliel’ha più chiesto.' }
+    : answer === 'REFUSED'
     ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
     : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' })
 
