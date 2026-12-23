@@ -131,6 +131,17 @@ describe('a question from outside reaches who answers it', () => {
     expect((await rowsOf('bob')).map((row) => row[1])).toEqual([supplier, purchaseOrder.id])
   })
 
+  it('a colleague who begins now: among their chats only what still waits for an answer is new', async () => {
+    const nina = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ($1, $2, 'nina@outside-asks.example.com', 'Made-up nina', 'ACTIVE', 'en')`, [nina, T])
+    sessions.set('nina', { audience: 'office', tenantId: T, actorId: nina, grants: [grantOf('bob')] })
+    const rows = (await ok('nina' as Person, 'GET', '/chat/conversations?tab=ALL')).rows as Json[]
+    const newOn = (recordId: string) => rows.find((row) => row.key.recordId === recordId)!.unread
+    // The supplier wrote twice and waits; the workshop was answered.
+    expect([newOn(supplier), newOn(workshop)]).toEqual([2, 0])
+    expect((await ok('nina' as Person, 'GET', '/chat/count')).unread).toBe(rows.reduce((sum, row) => sum + (row.unread as number), 0))
+  })
+
   it('answered, or read in the conversation itself, the next question rings again; the bell row was never pressed', async () => {
     const open = async () => (await admin(`SELECT "userId" FROM "Notification" WHERE "recordId" = $1 AND "userId" = $2 AND "messageKey" = 'notifications.outsideAsks' AND "readAt" IS NULL`, [workshop, PEOPLE.bob])).length
     const before = (await bells(workshop)).bob

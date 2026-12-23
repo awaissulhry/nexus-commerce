@@ -373,11 +373,12 @@ describe('B-SA-060 what is new to the reader (the feed never moves a mark)', { t
     expect(await marks()).toBe(before)
   })
 
-  it('a colleague who began after all of it was written: nothing of it is new to them', async () => {
+  it('a colleague who began after all of it was written: only what the customer wrote and nobody answered is new to them', async () => {
     await admin('UPDATE "User" SET "createdAt" = now() WHERE id = $1', [PEOPLE.p1])
     const { entries } = await everyPage('office.p1', w.a.partyId, '')
     const isNew = new Map(entries.map((entry) => [entry.message.id as string, entry.new as boolean]))
-    expect([isNew.get(m.s1!), isNew.get(m.p2!), isNew.get(m.p1!)]).toEqual([false, false, false])
+    expect([isNew.get(m.s1!), isNew.get(m.p2!), isNew.get(m.p1!)]).toEqual([false, false, true])
+    expect((await admin<{ direction: string }>('SELECT direction FROM "Message" WHERE id = $1', [m.p1]))[0]!.direction).toBe('INBOUND')
     await admin(`UPDATE "User" SET "createdAt" = now() - interval '3 years' WHERE id = $1`, [PEOPLE.p1])
   })
 })

@@ -1,4 +1,4 @@
-import { firstDayOf, readsNothing } from '../../../platform/threads/first-day'
+import { answeredUpTo, firstDayOf, isAfter, readsNothing } from '../../../platform/threads/first-day'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -101,10 +101,13 @@ export async function topK<Entry extends Positioned, T extends FeedThread>(
   return { items: kept.slice(0, limit), more: kept.length > limit, reads }
 }
 
-/** Whether a message is new to the reader: after their read mark on its thread (none: every message since `since`), and not their own. */
-export function isNewToReader(message: Positioned & { readonly authorId: string | null }, readerId: string, mark: Positioned | null | undefined, since: Date | null = null): boolean {
+/**
+ * Whether a message is new to the reader: after their read mark on its thread, and not their own. Without a mark: every message since `since` (null: every
+ * one), and what somebody outside wrote after our last answer (`answered`; undefined: nobody waits there): platform/threads/first-day.ts.
+ */
+export function isNewToReader(message: Positioned & { readonly authorId: string | null; readonly direction?: string }, readerId: string, mark: Positioned | null | undefined, since: Date | null = null, answered?: Positioned | null): boolean {
   if (message.authorId !== null && message.authorId === readerId) return false
-  if (!mark) return since === null || message.at >= since
+  if (!mark) return since === null || message.at >= since || (message.direction === 'INBOUND' && answered !== undefined && (answered === null || isAfter(message, answered)))
   return compareNewestFirst(message, mark) < 0
 }
 
@@ -244,8 +247,9 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
 
     const shown = page.items
     const onPage = [...new Set(shown.map((row) => row.threadId))].map((threadId) => byId.get(threadId)!)
-    const [since, records, marks, attachments, erased, skipped] = await Promise.all([
+    const [since, answered, records, marks, attachments, erased, skipped] = await Promise.all([
       firstDayOf(client, context.actorId),
+      answeredUpTo(client, onPage.map((thread) => thread.id)),
       recordsOf(client, customer.id, onPage),
       marksOf(client, context.actorId, onPage.map((thread) => thread.id)),
       visibleAttachments(client, context, shown.flatMap((row) => row.attachmentFileIds)),
@@ -259,7 +263,7 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
       const parts = skipped.get(row.id)
       return {
         record: records.get(row.threadId)!,
-        new: isNewToReader(row, context.actorId, marks.at.get(row.threadId), marks.unread.has(row.threadId) ? null : since),
+        new: isNewToReader(row, context.actorId, marks.at.get(row.threadId), marks.unread.has(row.threadId) ? null : since, answered.get(row.threadId)),
         message: { ...view, ...(erased.has(row.id) ? { erased: true } : {}), ...(parts ? { skippedAttachments: parts } : {}) },
       }
     })
