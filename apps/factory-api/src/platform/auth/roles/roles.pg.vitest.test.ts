@@ -139,6 +139,8 @@ describe('the grants of a session', () => {
     // Sales starts, renames and fills its own chat groups, no bin); read_only gains nothing (every new owr- right is a write).
     // owr-b-72 (END RUN 10 row 7): + orders.freeze.override (every list of the sales template in this file; work order overrides 2,
     // ed8ec12150, BLOCKS B45).
+    // The name, code and colours of a material (product.materials.pick) are a read of their own since the designer picks them: read_only takes every read,
+    // and reads the whole library already.
     expect(await permissionsOf(reader.browser)).toEqual([
       'accounting.view', 'alerts.handle', 'alerts.view', 'approvals.decide', 'approvals.request', 'approvals.view', 'audit.read',
       'calendars.view', 'companies.bank.view', 'companies.view', 'compliance.certificates.view', 'compliance.register.view',
@@ -154,7 +156,7 @@ describe('the grants of a session', () => {
       'people.piecerates.view', 'people.privacy.view', 'people.shifts.view', 'people.skills.view', 'people.structure.view', 'people.team.view', 'people.view',
       'planning.promise.view', 'planning.reports.view', 'planning.view', 'plant.view', 'pricelists.view', 'print.documents',
       'print.view', 'privacy.view', 'product.bom.view', 'product.branding.manage', 'product.changes.request', 'product.changes.view',
-      'product.compliance.view', 'product.materials.view', 'product.prepacks.manage', 'product.routing.view', 'product.styles.view', 'production.boards.view',
+      'product.compliance.view', 'product.materials.pick', 'product.materials.view', 'product.prepacks.manage', 'product.routing.view', 'product.styles.view', 'production.boards.view',
       'production.bundles.view', 'production.calls.view', 'production.cutting.view', 'production.dispatch.view',
       'production.instructions.view', 'production.labour.view', 'production.offstandard.view', 'production.print.start',
       'production.reports.view', 'production.scrap.view', 'production.settings.view', 'production.structures.rules', 'projects.manage',
