@@ -11,7 +11,7 @@ const SessionContext = createContext<OfficeSession | null>(null)
 /** Gives the office pages under it the signed-in person (loaded by the office layout). */
 export function OfficeSessionProvider({ session, children }: { session: OfficeSession; children?: ReactNode }) {
   // Another person at this screen: the labels that the one before printed are not offered to them.
-  useEffect(() => forgetLabels, [session.user.id])
+  useEffect(() => forgetLabels, [session.user?.id])
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
 }
 
