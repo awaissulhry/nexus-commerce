@@ -183,7 +183,7 @@
         "title": "{customer} always gives an order number",
         "words": "Type it, or go on without it.",
         "without": "You go on without it. The invoice asks for it again.",
-        "field": "Their number"
+        "field": "Customer's order number"
       },
       "SIZES_TO_FOLLOW": {
         "title_one": "Line {lines}: the sizes are not there yet",
@@ -1121,7 +1121,7 @@
     "planHint": "dates, material, papers, the way of each line",
     "facts": {
       "title": "Facts and links",
-      "theirNumber": "Their number",
+      "theirNumber": "Customer's order number",
       "goesTo": "Goes to",
       "madeFrom": "Made from",
       "quote": "Quote {number}",

@@ -626,6 +626,28 @@ describe('one truthful answer for each hurt person', () => {
     expect((await ok('officer', 'GET', `/safety/incidents/${incident.id}`)).incident).toMatchObject({ what: now.what, immediateAction: now.immediateAction })
   })
 
+  it('nor are the words of its actions and the reasons for taking something back: the history says that they were given', async () => {
+    const typed = { title: 'Speak with made-up Rosa about her fall', risk: 'Seat for made-up Rosa', next: 'Speak with the made-up colleague', note: 'Made-up Rosa agreed', gone: 'Made-up Rosa left us', twice: 'Made-up Rosa sent it twice' }
+    const { incident } = await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(4), what: 'Made-up stumble.', place: 'Made-up stairs', people: [] }, 201)
+    const url = `/safety/incidents/${incident.id}/actions`
+    const { action } = await ok('officer', 'POST', url, { title: typed.title }, 201)
+    await ok('officer', 'PATCH', `${url}/${action.id}`, { version: 1, title: typed.next, evidenceNote: typed.note, dueOn: '2099-01-05' })
+    await ok('officer', 'POST', `${url}/${action.id}/cancel`, { version: 2, reason: typed.gone })
+    const measure = (await ok('officer', 'POST', url, { title: typed.risk, make: { into: 'RISK_MEASURE' } }, 201)).action
+    await ok('officer', 'POST', `${url}/${measure.id}/cancel`, { version: 1, reason: typed.gone })
+    await ok('officer', 'POST', `/safety/incidents/${incident.id}/cancel`, { version: await versionOf(incident.id), reason: typed.twice })
+    const said = async (id: string) => (await admin(`SELECT action, before, after, reason FROM "AuditLog" WHERE "recordId" = $1 ORDER BY "at", id`, [id])).map(({ action: name, ...row }) => [name, row])
+    expect((await said(action.id)).slice(1)).toEqual([
+      ['safety.editIncidentAction', { before: null, after: { dueOn: '2099-01-05', changed: ['title', 'evidenceNote'] }, reason: null }],
+      ['safety.cancelIncidentAction', { before: { status: 'OPEN' }, after: { status: 'CANCELLED', reasonGiven: true }, reason: null }],
+    ])
+    expect(await said(incident.id)).toContainEqual(['safety.cancelIncident', { before: { status: 'OPEN' }, after: { status: 'CANCELLED', reasonGiven: true }, reason: null }])
+    const kept = JSON.stringify([await admin(`SELECT before, after, reason FROM "AuditLog"`), await admin(`SELECT payload FROM "OutboxEvent"`), await admin(`SELECT to_jsonb(r) AS row FROM "IdempotencyReceipt" r`)])
+    for (const words of Object.values(typed)) expect(kept, words).not.toContain(words)
+    // Who may read the report reads why it was taken back.
+    expect((await ok('officer', 'GET', `/safety/incidents/${incident.id}`)).incident.cancelled).toMatchObject({ reason: typed.twice })
+  })
+
   it('lost days stay with an injury: no near miss with lost days, neither in steps nor in one change', async () => {
     const edit = async (id: string, change: Json, status: number) => call('officer', 'PATCH', `/safety/incidents/${id}`, { version: await versionOf(id), ...change }).then((answer) => (expect(answer.statusCode, answer.body).toBe(status), answer.body))
     const id = await lostDays([])
