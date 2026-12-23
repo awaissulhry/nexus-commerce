@@ -45,7 +45,9 @@
     "elsewhere_one": "{count} capo ha un'etichetta da fuori.",
     "elsewhere_other": "{count} capi hanno un'etichetta da fuori.",
     "takenBack": "Annullato: l'etichetta è ancora da stampare.",
-    "lookedBack": "Annullato: l'etichetta è ancora da guardare."
+    "lookedBack": "Annullato: l'etichetta è ancora da guardare.",
+    "pdf_one": "{count} etichetta è pronta in PDF.",
+    "pdf_other": "{count} etichette sono pronte in PDF."
   },
   "problem": {
     "failed": "Nessuna risposta. Riprova.",
@@ -80,5 +82,9 @@
     "certificate": "Apri la modifica",
     "label": "Apri l'etichetta"
   },
-  "who": "La stampa la Qualità da qui, o chi imballa dal telefono: chiedi a loro."
+  "who": "La stampa la Qualità da qui, o chi imballa dal telefono: chiedi a loro.",
+  "file": {
+    "lost": "Le etichette sono pronte, ma il PDF non è arrivato.",
+    "again": "Stampa il PDF"
+  }
 }

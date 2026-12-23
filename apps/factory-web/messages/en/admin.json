@@ -1427,6 +1427,7 @@
     "readyPhone": "Only that person signs in on this phone; it never tracks where they are."
   },
   "printers": {
+    "asPdf": "Labels open as a PDF here: print them with any printer. A label printer can not be added yet.",
     "add": "Add printer",
     "save": "Save printer",
     "editTitle": "Printer {code}",
