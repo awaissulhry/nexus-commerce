@@ -10,6 +10,7 @@ import { Button, Checkbox, Input, RadioCard, SegmentedControl, Skeleton, Spinner
 import { brandingAttrs, checkBranding, type BrandingTokens } from '@nexus/ui/tokens/branding'
 import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { useDsLabels } from '../../../lib/i18n/ds-labels'
 import { passwordFault, type PasswordFault } from '@nexus/factory-domain/auth/password/rules'
 import { PasswordInput } from '../../../lib/i18n/ds-parts'
@@ -557,7 +558,7 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
 
   return (
     <Card padded className="fw-psi-card">
-      <form className="fw-psi-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-psi-form" onSubmit={submit} noValidate>
         <div className="fw-psi-title">
           <h1>{portalName ? t('email.title', { portal: portalName }) : t('email.titleAnonymous')}</h1>
         </div>
@@ -602,10 +603,10 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
         </Field>
         {model.brand?.mayKeep && <KeepBox checked={keep} onChange={setKeep} hint={t('password.keepHint')} />}
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (busy ? t('password.signingIn') : null)}>
+          <SubmitButton variant="primary" size="lg" block heldReason={held ?? (busy ? t('password.signingIn') : null)}>
             {busy ? <Spinner size={14} /> : null}
             {busy ? t('password.signingIn') : t('password.submit')}
-          </Button>
+          </SubmitButton>
           {held && <p className="fw-psi-held">{held}</p>}
           {model.checking && (
             <p className="fw-psi-status" role="status">
@@ -669,7 +670,7 @@ function AskStep({ model, screen, portalName, onAction }: { model: PortalSignInV
   }
   return (
     <Card padded className="fw-psi-card">
-      <form className="fw-psi-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-psi-form" onSubmit={submit} noValidate>
         <div className="fw-psi-title">
           <h1>{t('ask.title', { company })}</h1>
           <p>{t('ask.lead', { company })}</p>
@@ -694,10 +695,10 @@ function AskStep({ model, screen, portalName, onAction }: { model: PortalSignInV
           />
         </Field>
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (busy ? t('ask.asking') : null)}>
+          <SubmitButton variant="primary" size="lg" block heldReason={held ?? (busy ? t('ask.asking') : null)}>
             {busy ? <Spinner size={14} /> : null}
             {busy ? t('ask.asking') : t('ask.action')}
-          </Button>
+          </SubmitButton>
           {held && <p className="fw-psi-held">{held}</p>}
           {back}
         </div>
@@ -765,6 +766,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
   return (
     <Card padded className="fw-psi-card">
       <form
+        method="post"
         className="fw-psi-form"
         noValidate
         onSubmit={(event) => {
@@ -806,9 +808,9 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
           </>
         )}
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={signInHeld}>
+          <SubmitButton variant="primary" size="lg" block heldReason={signInHeld}>
             {t(reset ? 'newPassword.submit' : 'code.submit')}
-          </Button>
+          </SubmitButton>
           {model.checking && (
             <p className="fw-psi-status" role="status">
               {t('check.running')}
@@ -830,6 +832,7 @@ function LinkStep({ model, screen, portalName, onAction }: { model: PortalSignIn
   return (
     <Card padded className="fw-psi-card">
       <form
+        method="post"
         className="fw-psi-form"
         onSubmit={(event) => {
           event.preventDefault()
@@ -844,10 +847,10 @@ function LinkStep({ model, screen, portalName, onAction }: { model: PortalSignIn
         {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
         <div className="fw-psi-actions">
           {/* Enter presses Continue: the button has the focus when the step appears. */}
-          <Button type="submit" variant="primary" size="lg" block autoFocus={model.autoFocus} heldReason={held ?? (busy ? t('code.checking') : null)}>
+          <SubmitButton variant="primary" size="lg" block autoFocus={model.autoFocus} heldReason={held ?? (busy ? t('code.checking') : null)}>
             {busy ? <Spinner size={14} /> : null}
             {t('link.continue')}
-          </Button>
+          </SubmitButton>
           {held && <p className="fw-psi-held">{held}</p>}
           {model.checking && (
             <p className="fw-psi-status" role="status">
@@ -908,7 +911,7 @@ function FirstVisit({
 
   return (
     <Card padded className="fw-psi-card">
-      <form className="fw-psi-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-psi-form" onSubmit={submit} noValidate>
         <div className="fw-psi-title">
           <h1>{t('first.title', { portal: portalName ?? company })}</h1>
           <p>{t('first.lead')}</p>
@@ -1017,10 +1020,10 @@ function FirstVisit({
         </section>
 
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (model.busy ? t('first.saving') : terms.state !== 'ready' ? t('first.termsLoading') : null)}>
+          <SubmitButton variant="primary" size="lg" block heldReason={held ?? (model.busy ? t('first.saving') : terms.state !== 'ready' ? t('first.termsLoading') : null)}>
             {model.busy ? <Spinner size={14} /> : null}
             {model.busy ? t('first.saving') : t('first.submit')}
-          </Button>
+          </SubmitButton>
           {held && <p className="fw-psi-held">{held}</p>}
         </div>
       </form>

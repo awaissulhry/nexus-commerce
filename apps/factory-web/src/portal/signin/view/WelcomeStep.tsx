@@ -3,9 +3,10 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock } from 'lucide-react'
 import { Banner, Card, Disclosure, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Checkbox, Input, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { firstName } from '@nexus/factory-domain/auth/partners/welcome-message'
 import { passwordFault } from '@nexus/factory-domain/auth/password/rules'
+import { SubmitButton } from '../../../lib/forms/SubmitButton'
 import { useT } from '../../../lib/i18n/provider'
 import { KeepBox, NewPasswordField } from './PasswordParts'
 import type { PortalSignInViewModel, SignInAction, SignInScreen } from './PortalSignInView'
@@ -42,7 +43,7 @@ export function WelcomeStep({ model, screen, held, problem, onAction }: { readon
   const working = model.busy || model.checking
   return (
     <Card padded className="fw-psi-card">
-      <form className="fw-psi-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-psi-form" onSubmit={submit} noValidate>
         <div className="fw-psi-title">
           <h1>{t('welcome.title', { name })}</h1>
           <p>{t('welcome.lead', { organisation: screen.organisation, company: screen.company })}</p>
@@ -80,9 +81,9 @@ export function WelcomeStep({ model, screen, held, problem, onAction }: { readon
         )}
         {screen.mayKeep && !screen.problem && <KeepBox checked={keep} onChange={setKeep} />}
         <div className="fw-psi-actions">
-          <Button type="submit" variant="primary" size="lg" block heldReason={held ?? (screen.problem ? t('welcome.notYet') : working ? t('welcome.starting') : null)}>
+          <SubmitButton variant="primary" size="lg" block heldReason={held ?? (screen.problem ? t('welcome.notYet') : working ? t('welcome.starting') : null)}>
             {working ? <Spinner size={14} /> : <Check size={16} aria-hidden />} {working ? t('welcome.starting') : t('welcome.start')}
-          </Button>
+          </SubmitButton>
           {held && <p className="fw-psi-held">{held}</p>}
         </div>
         <p className="fw-psi-hint">{t('welcome.notYou', { name, company: screen.company })}</p>

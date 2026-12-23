@@ -217,7 +217,7 @@ function PasswordForm({ card, model, onAction }: { card: Extract<MyProfileViewMo
     onAction?.({ type: 'password', current: values.current, password: values.password })
   }
   return (
-    <form className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
+    <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={card.problem} t={t} />
       {/* The account's address, for the browser's password manager. */}
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
@@ -341,7 +341,7 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
   }
   const held = card.busy ? t('busy') : null
   return (
-    <form className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
+    <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={wrongCode ? null : card.problem} t={t} />
       {card.replace && <Banner tone="info">{t('authenticator.replaceBody')}</Banner>}
       <p className="fw-me-step">{t('authenticator.scan')}</p>
@@ -433,7 +433,7 @@ function DisableForm({ card, model, onAction }: { card: Extract<MyProfileViewMod
     onAction?.({ type: 'totp-disable', password })
   }
   return (
-    <form className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
+    <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={card.problem} t={t} />
       <p className="fw-me-note">{t('authenticator.disableBody')}</p>
       <input type="email" name="email" autoComplete="username" value={model.person.email} readOnly hidden />
