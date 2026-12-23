@@ -1,5 +1,6 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
+import { OneCardOfAddress } from '../../../../../../lib/one-card/OneCardOfAddress'
 import { PeopleSettingsPage } from '../../../../../../areas/people/settings/PeopleSettingsPage'
 
 export const generateMetadata = officeTitle('shell:nav.people.settings')
@@ -11,7 +12,9 @@ export const generateMetadata = officeTitle('shell:nav.people.settings')
 export default function PeopleSettingsRoute() {
   return (
     <Suspense>
-      <PeopleSettingsPage />
+      <OneCardOfAddress cards={['switches']}>
+        <PeopleSettingsPage />
+      </OneCardOfAddress>
     </Suspense>
   )
 }

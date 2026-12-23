@@ -155,7 +155,7 @@
     "label": "Vede i soldi",
     "labelOf": "Quali importi vede {name}",
     "sees": "vede",
-    "doesNotSee": "non vede",
+    "none": "non vede importi",
     "short": {
       "price": "prezzi",
       "cost": "costi",

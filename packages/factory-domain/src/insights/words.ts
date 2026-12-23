@@ -146,11 +146,13 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
 
   'PRIVACY_DUTY.OPEN_one': '{company}: {count} privacy duty open ({privacyDuties}).',
   'PRIVACY_DUTY.OPEN_other': '{company}: {count} privacy duties open ({privacyDuties}).',
-  'PRIVACY_DUTY.REQUESTS_LATE_one': '{company}: {count} person asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
-  'PRIVACY_DUTY.REQUESTS_LATE_other': '{company}: {count} people asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
-  'PRIVACY_DUTY.REQUESTS_SOON_one': '{company}: {count} person asked for their data or to be forgotten. The answer must go out by {dueDate}.',
-  'PRIVACY_DUTY.REQUESTS_SOON_other': '{company}: {count} people asked for their data or to be forgotten. The first answer must go out by {dueDate}.',
-  'PRIVACY_DUTY.blocksRequests': 'The law gives one month; after it they may turn to the authority.',
+  'DATA_ASKED.LATE_one': '{company}: {count} person asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
+  'DATA_ASKED.LATE_other': '{company}: {count} people asked for their data or to be forgotten, and the time the law gives is over. Answer now.',
+  'DATA_ASKED.SOON_one': '{company}: {count} person asked for their data or to be forgotten. The answer must go out by {dueDate}.',
+  'DATA_ASKED.SOON_other': '{company}: {count} people asked for their data or to be forgotten. The first answer must go out by {dueDate}.',
+  'DATA_ASKED.moreSoon_one': 'And {count} more by {dueDate}.',
+  'DATA_ASKED.moreSoon_other': 'And {count} more, the first by {dueDate}.',
+  'DATA_ASKED.blocks': 'The law gives one month; after it they may turn to the authority.',
   'PRIVACY_DUTY.blocksFloor': 'Floor work that records workers stays off until the worker notice and the DPIA are in place.',
   'PRIVACY_DUTY.blocksPeople': 'People are not told what the system keeps about them.',
 
@@ -345,7 +347,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.REGISTER_DUTY.compliance_register_manage': "You keep this company's PPE register.",
   'why.REGISTER_DUTY.follow': 'You follow this entry up.',
   'why.PRIVACY_DUTY.privacy_manage': "You keep this company's privacy paperwork.",
-  'why.PRIVACY_DUTY.privacy_requests_manage': 'You answer what people ask about their data.',
+  'why.DATA_ASKED.privacy_requests_manage': 'You answer what people ask about their data.',
   'why.STYLE_COMPLIANCE.compliance_declarations_manage': "You file the styles' Declarations of Conformity and leaflets.",
   'why.STYLE_COMPLIANCE.compliance_certificates_manage': 'You keep the type-examination certificates.',
   'why.STYLE_COMPLIANCE.compliance_labels_manage': 'You keep the garment label templates.',
@@ -542,10 +544,14 @@ export function privacyDutyWords(facts: { readonly company: string; readonly dut
   }
 }
 
-/** What people asked about their own data and the time the law gives for the answer: how many, never who. */
-export function privacyRequestsWords(facts: { readonly company: string; readonly late: number; readonly soon: number; readonly dueDate: BusinessDate }): RowWords {
-  const sentence = facts.late > 0 ? phrase('PRIVACY_DUTY.REQUESTS_LATE', { company: facts.company, count: facts.late }) : phrase('PRIVACY_DUTY.REQUESTS_SOON', { company: facts.company, count: facts.soon, dueDate: facts.dueDate })
-  return { sentence, blocks: phrase('PRIVACY_DUTY.blocksRequests') }
+/**
+ * What people asked about their own data and the time the law gives for the answer: how many, never who. The time is over for `late` of them;
+ * `soon` more have until `dueDate`, the first of them (said only when there are some).
+ */
+export function dataAskedWords(facts: { readonly company: string; readonly late: number; readonly soon: number; readonly dueDate: BusinessDate }): RowWords {
+  const { company, late, soon, dueDate } = facts
+  if (late === 0) return { sentence: phrase('DATA_ASKED.SOON', { company, count: soon, dueDate }), blocks: phrase('DATA_ASKED.blocks') }
+  return { sentence: phrase('DATA_ASKED.LATE', { company, count: late }), blocks: soon > 0 ? phrase('DATA_ASKED.moreSoon', { count: soon, dueDate }) : phrase('DATA_ASKED.blocks') }
 }
 
 export function styleComplianceWords(facts: { readonly style: string; readonly checks: readonly string[]; readonly steps: readonly string[]; readonly orders: number; readonly workOrders: number }): RowWords {
