@@ -213,8 +213,8 @@ export class MadeUpMailbox {
   validity = 7
   /** The number of the first letter; the next ones count on. */
   first = 101
-  /** The letter at which it says "too much, later". */
-  noAt: number | null = null
+  /** The letter at which it says "too much, later"; 'ALL': at every one. */
+  noAt: number | 'ALL' | null = null
   /** The answer to a sign-in that is refused. */
   signInRefusal = 'NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)'
   readonly #server: Server
@@ -300,7 +300,7 @@ export class MadeUpMailbox {
       }
       const fetch = /^UID FETCH (\d+) \(UID ((?:BODY\.PEEK\[[^\]]+\](?:<0\.\d+>)? ?)+)\)$/.exec(line)
       if (!fetch) return refuse()
-      if (Number(fetch[1]) === this.noAt) return say(`${tag} NO [THROTTLED] made up: too much, later\r\n`)
+      if (this.noAt === 'ALL' || Number(fetch[1]) === this.noAt) return say(`${tag} NO [THROTTLED] made up: too much, later\r\n`)
       const index = Number(fetch[1]) - this.first
       const raw = this.letters[index] ? crlf(this.letters[index]!.raw) : null
       if (raw === null) return say(`${tag} OK Success\r\n`)
