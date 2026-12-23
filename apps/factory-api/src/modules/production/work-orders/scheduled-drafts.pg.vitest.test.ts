@@ -140,6 +140,9 @@ beforeAll(async () => {
     const module = (await import(pathToFileURL(join(SEED_DIR, file)).href)) as { seed: (context: SeedContext) => Promise<unknown> }
     await module.seed(context)
   }
+  // The seeds leave a wish of the customer open on SEED-SO-0002, and a release by hand asks about it (production/one-first). It is answered here:
+  // these cases are about the planning board.
+  await db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE "tenantId" = '${T}' AND status IN ('OPEN', 'COUNTERED'); COMMIT;`)
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
