@@ -116,7 +116,7 @@ export function LatePanel({
   return (
     <PanelFrame
       title={`${row.number} · ${row.party.name}`}
-      line={[t('late.days', { count: row.daysLate }), row.reminded > 0 ? t('late.reminded', { count: row.reminded, day: day(row.remindedAt!) }) : t('late.never')].join(' · ')}
+      line={[t('late.days', { count: row.daysLate }), ...(row.dueDateKnown === false ? [t('late.byLaw')] : []), row.reminded > 0 ? t('late.reminded', { count: row.reminded, day: day(row.remindedAt!) }) : t('late.never')].join(' · ')}
       action={row.lateOpen !== undefined ? <Pill tone="danger">{t('late.open', { amount: money(row.lateOpen, row.currency, locale) })}</Pill> : undefined}
       onClose={onClose}
       foot={

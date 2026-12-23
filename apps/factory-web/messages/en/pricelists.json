@@ -138,6 +138,8 @@
   "held": {
     "busy": "Working on the last change",
     "noManage": "Your role can see price lists, not change them",
+    "everyCustomer": "This list prices every customer: a person who has every customer changes it",
+    "notTheirs": "You change the lists of your own customers. A person who keeps every customer’s lists changes this one",
     "noPartiesManage": "Giving a list to customers also needs the right to change customers",
     "noPrice": "Your role sees no selling prices: the prices are not shown",
     "noStyles": "Your role cannot see styles to pick from",

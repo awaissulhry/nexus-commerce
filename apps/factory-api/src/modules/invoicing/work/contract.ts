@@ -66,6 +66,8 @@ export const workContract = defineContract({
           lateOpen: money.price(z.number().int()),
           currency: z.string(),
           dueDate: businessDate(),
+          /** False: nobody agreed on a day, so it counts from 30 days after the invoice's own date. */
+          dueDateKnown: z.boolean(),
           daysLate: z.number().int(),
           reminded: z.number().int(),
           remindedAt: instant().nullable(),

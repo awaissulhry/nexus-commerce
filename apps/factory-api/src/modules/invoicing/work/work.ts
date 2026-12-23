@@ -172,6 +172,7 @@ async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: str
         lateOpen: asMoney('price', row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < today ? sum + instalment.open : sum), 0)),
         currency: row.currency,
         dueDate,
+        dueDateKnown: row.dueDateKnown,
         daysLate,
         reminded: sent.length,
         remindedAt: last ? toUtcIso(last) : null,

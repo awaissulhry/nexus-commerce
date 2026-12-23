@@ -115,14 +115,15 @@
       "notOpened": "Non si è aperta. Prova di nuovo.",
       "waits": "In arrivo alla stampante",
       "late": "Non è uscita. Stampa il PDF.",
-      "again": "Riprova con la stampante"
+      "again": "Riprova con la stampante",
+      "onIt": "L’etichetta è sulla scatola",
+      "said": "Dici che l’etichetta è sulla scatola. Resta nella cronologia."
     },
     "why": "Perché parte lo stesso",
     "whyHint": "Resta nella storia con il tuo nome.",
     "ready": {
       "labels": "Le etichette le mette il cliente",
-      "box": "L’indirizzo è stato corretto a mano",
-      "boxOn": "L’etichetta è sulla scatola"
+      "box": "L’indirizzo è stato corretto a mano"
     },
     "held": {
       "papers": "Prima il documento di legge.",

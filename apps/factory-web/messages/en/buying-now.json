@@ -28,6 +28,13 @@
   "nothing": "Nothing to buy.",
   "nothingLooks": "The app looks every morning at {time}, and after each order you confirm.",
   "nothingAlone": "A plant does not count by itself yet. Count now, or switch it on under Planning › Planning settings.",
+  "notCounted": {
+    "things": "No order counts these, so they are never asked for here:",
+    "more_one": "and {count} more",
+    "more_other": "and {count} more",
+    "how": "Do you want to be told before one runs out? Open it and write how many you always want.",
+    "stopped": "The last plan does not ask for these any more, because no order counts them: {things}. Still needed? Order them yourself."
+  },
   "moreRows": "There is more to buy than one page shows. The most urgent things are here.",
   "things_one": "{count} thing",
   "things_other": "{count} things",

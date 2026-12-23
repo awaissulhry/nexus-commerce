@@ -70,11 +70,11 @@ describe('the ladder and the settings', () => {
 })
 
 describe('instalments, ageing and the statement', () => {
-  it('takes the instalments as they are when they add up, else one on the latest due date or the invoice date', () => {
+  it('takes the instalments as they are when they add up, else one on the latest due date; nobody agreed on a day: 30 days after the invoice', () => {
     const terms = { condition: 'TP01', installments: [{ amount: 600, dueDate: '2026-12-31' }, { amount: 400, dueDate: '2026-11-30' }] }
     expect(instalmentsOf(terms, 1000, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-11-30', amount: 400 }, { dueDate: '2026-12-31', amount: 600 }], dueDateKnown: true })
     expect(instalmentsOf(terms, 1200, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-12-31', amount: 1200 }], dueDateKnown: true })
-    expect(instalmentsOf(null, 500, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-10-01', amount: 500 }], dueDateKnown: false })
+    expect(instalmentsOf(null, 500, '2026-10-01')).toEqual({ instalments: [{ dueDate: '2026-10-31', amount: 500 }], dueDateKnown: false })
     const open = openInstalments([{ dueDate: '2026-11-30', amount: 400 }, { dueDate: '2026-12-31', amount: 600 }], 500)
     expect(open.map((entry) => entry.open)).toEqual([0, 500])
     expect(firstOpenDueDate(open)).toBe('2026-12-31')

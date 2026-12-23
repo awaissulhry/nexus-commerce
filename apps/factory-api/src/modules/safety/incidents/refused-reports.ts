@@ -1,13 +1,16 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { ACCIDENT_REPORT_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { refusedReportWaits, type RefusedAwayReason, type RefusedMark } from '@nexus/factory-domain/safety/incidents/refused-reports'
+import { REFUSED_TIMER_KIND, refusedReadBy, refusedReportWaits, refusedTimerPlan, type RefusedAwayReason, type RefusedMark } from '@nexus/factory-domain/safety/incidents/refused-reports'
 import { BODY_PARTS, BODY_SIDES, INCIDENT_KINDS, INCIDENT_LIMITS, INJURY_NATURES, refusalOf, UNNAMED_COLLEAGUE, whatOf, type IncidentKind, type PersonInput } from '@nexus/factory-domain/safety/incidents/rules'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
-import { ACCIDENT_REPORT_KIND, saysWhoWasHurt } from '../../../platform/floor-sync/hurt'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { saysWhoWasHurt, sentWithoutName } from '../../../platform/floor-sync/hurt'
+import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { actorIdOf, assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from './access'
-import { insertReportInCommand, personRow } from './report'
+import { insertReportInCommand, oncePerPerson, personRow, REPORT_INCIDENT, workersNamed } from './report'
 import { isOwnPhone } from './store'
 
 /**
@@ -33,7 +36,7 @@ export const REFUSED_BACK = 'safety.bringRefusedReportBack'
 /** The list shows this many; `more` says that there are others. */
 export const REFUSED_SHOWN = 50
 
-const SELECT = { id: true, companyId: true, siteId: true, deviceId: true, workerId: true, stationId: true, payload: true, message: true, deviceTime: true, serverTime: true, status: true } as const satisfies Prisma.FloorRefusedActionSelect
+const SELECT = { id: true, companyId: true, siteId: true, deviceId: true, clientEventId: true, workerId: true, stationId: true, payload: true, message: true, deviceTime: true, serverTime: true, status: true } as const satisfies Prisma.FloorRefusedActionSelect
 type Row = Prisma.FloorRefusedActionGetPayload<{ select: typeof SELECT }>
 
 const PEOPLE_WORDS = 'A report that did not arrive is read by the safety roles and HR, each view recorded.'
@@ -60,6 +63,8 @@ interface Sent {
   readonly machineId: string | null
   readonly place: string | null
   readonly people: readonly SentPerson[]
+  /** Who pressed it, as the server found out when it came (platform/floor-sync/sync.ts); null: nobody knows, or it was sent without a name. */
+  readonly pressedBy: string | null
 }
 
 const objectOf = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
@@ -71,6 +76,8 @@ function sentOf(row: Row): Sent {
   const sent = objectOf(row.payload)
   const kind = oneOf(sent.kind, INCIDENT_KINDS) ?? 'HAZARD'
   const tapped = typeof sent.occurredAt === 'string' ? new Date(sent.occurredAt) : null
+  // One kept before that was found out is of who was signed in: at that time a report of anybody else was not taken at all.
+  const pressedBy = sentWithoutName(sent) ? null : 'pressedBy' in sent ? idOf(sent.pressedBy) : row.workerId
   const at = tapped && Number.isFinite(tapped.getTime()) ? tapped : (row.deviceTime ?? row.serverTime)
   return {
     kind,
@@ -83,13 +90,14 @@ function sentOf(row: Row): Sent {
     stationId: idOf(sent.stationId),
     machineId: idOf(sent.machineId),
     place: textOf(sent.place, INCIDENT_LIMITS.place),
+    pressedBy,
     people: (Array.isArray(sent.people) ? sent.people : []).slice(0, INCIDENT_LIMITS.people).map((entry) => {
       const person = objectOf(entry)
       const injured = person.involvement === 'INJURED' && kind === 'INJURY'
       const parts = injured && Array.isArray(person.bodyParts) ? [...new Set(person.bodyParts.flatMap((part) => oneOf(part, BODY_PARTS) ?? []))] : []
       return {
         who: String(person.who ?? ''),
-        workerId: person.who === 'ME' ? row.workerId : person.who === 'WORKER' ? idOf(person.workerId) : null,
+        workerId: person.who === 'ME' ? pressedBy : person.who === 'WORKER' ? idOf(person.workerId) : null,
         outsideName: textOf(person.outsideName, INCIDENT_LIMITS.outsideName),
         input: {
           involvement: injured ? 'INJURED' : 'INVOLVED',
@@ -102,20 +110,15 @@ function sentOf(row: Row): Sent {
 
 /** Each person as the incident will name them: the staff record, else the name, else a colleague who is not named yet; nobody twice. */
 async function peopleOf(db: Client, row: Row, sent: Sent): Promise<(PersonInput & { readonly name: string })[]> {
-  const ids = [...new Set(sent.people.flatMap((person) => person.workerId ?? []))]
-  const workers = new Map((ids.length === 0 ? [] : await db.worker.findMany({ where: { id: { in: ids }, siteId: row.siteId }, select: { id: true, displayName: true, employee: { select: { id: true, companyId: true } } } })).map((worker) => [worker.id, worker]))
-  const staff = new Set<string>()
-  return sent.people.flatMap((person): (PersonInput & { readonly name: string })[] => {
-    const worker = person.workerId ? workers.get(person.workerId) : undefined
-    const employeeId = worker?.employee?.companyId === row.companyId ? worker.employee.id : null
-    if (employeeId) {
-      if (staff.has(employeeId)) return []
-      staff.add(employeeId)
-      return [{ ...person.input, employeeId, name: worker!.displayName }]
-    }
-    const name = worker?.displayName ?? person.outsideName ?? UNNAMED_COLLEAGUE
-    return [{ ...person.input, outsideName: name, colleague: person.who !== 'OUTSIDE', name }]
-  })
+  const workers = await workersNamed(db, row.companyId, sent.people.flatMap((person) => person.workerId ?? []))
+  return oncePerPerson(
+    sent.people.map((person): PersonInput & { readonly name: string } => {
+      const worker = person.workerId ? workers.get(person.workerId) : undefined
+      if (worker?.employeeId) return { ...person.input, employeeId: worker.employeeId, name: worker.name }
+      const name = worker?.name ?? person.outsideName ?? UNNAMED_COLLEAGUE
+      return { ...person.input, outsideName: name, colleague: person.who !== 'OUTSIDE', name }
+    }),
+  )
 }
 
 /** Where it was, of what is still there; `words`: for the reader. */
@@ -137,18 +140,68 @@ async function whereOf(db: Client, row: Row, sent: Sent) {
 
 // ---- which wait ------------------------------------------------------------------------------------------------------------------
 
-async function marksOf(db: Client, ids: readonly string[]): Promise<Map<string, RefusedMark[]>> {
-  const rows = ids.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'FloorRefusedAction', recordId: { in: [...ids] }, action: { in: [REPORT_FROM_REFUSED, REFUSED_AWAY, REFUSED_BACK] } }, select: { recordId: true, action: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+/** One press on one device. Refused for a second reason when it was sent again, it is still that press: one line, one bell, one incident. */
+type Press = Pick<Row, 'deviceId' | 'clientEventId'>
+const pressOf = (press: Press): string => `${press.deviceId} ${press.clientEventId}`
+
+interface Said {
+  readonly marks: readonly RefusedMark[]
+  /** The report that was made of it and still stands. */
+  readonly incidentId: string | null
+}
+
+/** What was said about these presses, on whichever of their lines, and which of them arrived after all. */
+async function saidOf(db: Client, presses: readonly Press[]): Promise<{ readonly said: ReadonlyMap<string, Said>; readonly arrived: ReadonlySet<string> }> {
+  if (presses.length === 0) return { said: new Map(), arrived: new Set() }
+  const asked = { deviceId: { in: [...new Set(presses.map((press) => press.deviceId))] }, clientEventId: { in: [...new Set(presses.map((press) => press.clientEventId))] } }
+  const lines = await db.floorRefusedAction.findMany({ where: { ...asked, kind: ACCIDENT_REPORT_KIND }, select: { id: true, deviceId: true, clientEventId: true } })
+  const arrived = await db.floorSyncEvent.findMany({ where: { ...asked, kind: ACCIDENT_REPORT_KIND }, select: { deviceId: true, clientEventId: true } })
+  const lineOf = new Map(lines.map((line) => [line.id, pressOf(line)]))
+  const rows = lines.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'FloorRefusedAction', recordId: { in: lines.map((line) => line.id) }, action: { in: [REPORT_FROM_REFUSED, REFUSED_AWAY, REFUSED_BACK] } }, select: { recordId: true, action: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
   const madeOf = (after: unknown) => idOf(objectOf(after).incidentId)
   const made = rows.flatMap((row) => madeOf(row.after) ?? [])
   const cancelled = new Set((made.length === 0 ? [] : await db.incident.findMany({ where: { id: { in: made }, status: 'CANCELLED' }, select: { id: true } })).map((row) => row.id))
-  const found = new Map<string, RefusedMark[]>()
+  const said = new Map<string, Said>()
   for (const row of rows) {
-    if (row.recordId === null) continue
-    const mark: RefusedMark = row.action === REPORT_FROM_REFUSED ? { act: 'REPORT', cancelled: cancelled.has(madeOf(row.after) ?? '') } : row.action === REFUSED_AWAY ? { act: 'AWAY' } : { act: 'BACK' }
-    found.set(row.recordId, [...(found.get(row.recordId) ?? []), mark])
+    const press = lineOf.get(row.recordId ?? '')
+    if (press === undefined) continue
+    const incidentId = row.action === REPORT_FROM_REFUSED ? madeOf(row.after) : null
+    const mark: RefusedMark = row.action === REPORT_FROM_REFUSED ? { act: 'REPORT', cancelled: cancelled.has(incidentId ?? '') } : row.action === REFUSED_AWAY ? { act: 'AWAY' } : { act: 'BACK' }
+    said.set(press, { marks: [...(said.get(press)?.marks ?? []), mark], incidentId: incidentId !== null && !cancelled.has(incidentId) ? incidentId : null })
   }
-  return found
+  return { said, arrived: new Set(arrived.map(pressOf)) }
+}
+
+/** Whether these presses still wait for the safety people. */
+async function waitingOf(db: Client, presses: readonly Press[]): Promise<(press: Press) => boolean> {
+  const { said, arrived } = await saidOf(db, presses)
+  return (press) => !arrived.has(pressOf(press)) && refusedReportWaits(said.get(pressOf(press))?.marks ?? [])
+}
+
+/**
+ * What became of this press already: the incident of it (made by the safety people from a refused one, or by an earlier send whose answer got
+ * lost: `key` is the one it was sent under), or none, for the reason they gave (`incidentId` null). null: nothing yet.
+ */
+export async function settledPress(system: CommandCaller, press: Press, key: string): Promise<{ readonly incidentId: string | null } | null> {
+  return system.withClient(async (db) => {
+    const sent = await db.idempotencyReceipt.findFirst({ where: { scope: REPORT_INCIDENT, key }, select: { response: true } })
+    const incidentId = idOf(objectOf(objectOf(objectOf(sent?.response).result).incident).id)
+    if (incidentId !== null) return { incidentId }
+    const said = (await saidOf(db, [press])).said.get(pressOf(press))
+    return said === undefined || refusedReportWaits(said.marks) ? null : { incidentId: said.incidentId }
+  })
+}
+
+/** Whether the bell of this line may ring: it waits, and it is the first line of its press. */
+export async function firstOfItsPress(db: Client, refusedId: string): Promise<boolean> {
+  const row = await db.floorRefusedAction.findUnique({ where: { id: refusedId }, select: { ...SELECT, id: true } })
+  if (!row || row.status === 'RESOLVED') return false
+  const before = await db.floorRefusedAction.count({ where: { deviceId: row.deviceId, clientEventId: row.clientEventId, kind: ACCIDENT_REPORT_KIND, id: { not: row.id }, OR: [{ serverTime: { lt: row.serverTime } }, { serverTime: row.serverTime, id: { lt: row.id } }] } })
+  return before === 0
+}
+export async function stillWaits(db: Client, refusedId: string): Promise<boolean> {
+  const row = await db.floorRefusedAction.findFirst({ where: { id: refusedId, ...WAITING }, select: SELECT })
+  return row !== null && (await waitingOf(db, [row]))(row)
 }
 
 /** One that arrived later after all (RESOLVED) asks nothing any more. */
@@ -163,8 +216,10 @@ export async function refusedReportsWaiting(caller: CommandCaller, query: { read
       return may(context, SAFETY_INCIDENTS_VIEW, at) && may(context, SAFETY_INCIDENTS_PEOPLE, at)
     })
     const rows = sites.length === 0 ? [] : await db.floorRefusedAction.findMany({ where: { ...WAITING, siteId: { in: sites.map((site) => site.id) } }, select: SELECT, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })
-    const marks = await marksOf(db, rows.map((row) => row.id))
-    const waiting = rows.filter((row) => refusedReportWaits(marks.get(row.id) ?? []))
+    const waits = await waitingOf(db, rows)
+    // The oldest line of each press stands for it.
+    const seen = new Set<string>()
+    const waiting = rows.filter((row) => waits(row) && !seen.has(pressOf(row)) && seen.add(pressOf(row)))
     const page = waiting.slice(0, REFUSED_SHOWN)
     const devices = new Map((page.length === 0 ? [] : await db.device.findMany({ where: { id: { in: [...new Set(page.map((row) => row.deviceId))] } }, select: { id: true, mode: true, personalWorkerId: true } })).map((device) => [device.id, device]))
     const siteOf = new Map(sites.map((site) => [site.id, site]))
@@ -180,7 +235,7 @@ export async function refusedReportsWaiting(caller: CommandCaller, query: { read
           sentAt: sent.occurredAt.toISOString(),
           /** Somebody is named in it, or somebody was hurt. */
           hurt: saysWhoWasHurt(row.payload),
-          fromOwnPhone: isOwnPhone(devices.get(row.deviceId)),
+          fromOwnPhone: !sentWithoutName(row.payload) && isOwnPhone(devices.get(row.deviceId)),
           /** Its sender or the office threw it off the device: nobody of the safety people read it all the same. */
           thrownAway: row.status === 'DISCARDED',
           canReport: may(context, SAFETY_INCIDENTS_REPORT, { companyId: row.companyId, siteId: row.siteId }),
@@ -204,11 +259,58 @@ async function refusedFor(caller: CommandCaller, refusedId: string): Promise<Row
 }
 
 /** Inside a command: the row locked, so that two people never make two reports of it. */
+const TIMER_RECORD = 'FloorRefusedAction'
+
+/** The bells of one that waits, from now (or from when it came): beside the first, which rings when it comes (./notices.ts). */
+async function setBells(tools: CommandTools, row: Row, since: Date): Promise<void> {
+  const dueAt = refusedReadBy(since)
+  for (const bell of refusedTimerPlan(dueAt, tools.now)) await setTimerInCommand(tools, { record: { type: TIMER_RECORD, id: row.id }, recordLabel: REFUSED_TIMER_KIND, timerKey: bell.timerKey, dueAt, fireAt: bell.fireAt, companyId: row.companyId, siteId: row.siteId })
+}
+
+/** Nothing more to say about this press: the bells of all its lines go. */
+async function noMoreBells(tools: CommandTools, press: Press, why: string): Promise<void> {
+  const lines = await tools.tx.floorRefusedAction.findMany({ where: { deviceId: press.deviceId, clientEventId: press.clientEventId, kind: ACCIDENT_REPORT_KIND }, select: { id: true } })
+  for (const line of lines) await cancelTimersOfRecord(tools, { type: TIMER_RECORD, id: line.id }, why)
+}
+
+/** The incident made of a refused report was taken back as a mistake: that one waits again, with its bells. */
+export async function refusedWaitsAgainInCommand(tools: CommandTools, incidentId: string): Promise<void> {
+  const made = await tools.tx.auditLog.findFirst({ where: { recordType: TIMER_RECORD, action: REPORT_FROM_REFUSED, after: { path: ['incidentId'], equals: incidentId } }, select: { recordId: true } })
+  const row = made?.recordId ? await lockPress(tools.tx, made.recordId) : null
+  if (row) await setBells(tools, row, tools.now)
+}
+
+/** One came: the reminders of the safety people, once per press. */
+export function refusedReportHandlers(): EventHandler[] {
+  return [
+    defineHandler({
+      name: 'safety.refusedReportCame',
+      events: ['floor.action_refused'],
+      async handle(event, { caller }) {
+        const { refusedId, kind } = event.payload as { readonly refusedId: string; readonly kind: string }
+        if (kind !== ACCIDENT_REPORT_KIND) return
+        await command(caller, { name: 'safety.refusedReportWaits', idempotencyKey: `refused-report:${refusedId}`, input: { refusedId }, causationId: event.eventId }, async (tools) => {
+          const row = await lockPress(tools.tx, refusedId)
+          if (row && (await firstOfItsPress(tools.tx, refusedId)) && (await stillWaits(tools.tx, refusedId))) await setBells(tools, row, row.serverTime)
+          return { refusedId }
+        })
+      },
+    }),
+  ]
+}
+
 async function lockWaiting(tx: CommandTx, refusedId: string): Promise<Row> {
-  await tx.$queryRaw`SELECT id FROM "FloorRefusedAction" WHERE id = ${refusedId}::uuid FOR UPDATE`
-  const row = await tx.floorRefusedAction.findFirst({ where: { id: refusedId, ...WAITING }, select: SELECT })
-  if (!row || !refusedReportWaits((await marksOf(tx, [refusedId])).get(refusedId) ?? [])) refuse(refusalOf('REFUSED_REPORT_DONE'))
+  const row = await lockPress(tx, refusedId)
+  if (!row || !(await waitingOf(tx, [row]))(row)) refuse(refusalOf('REFUSED_REPORT_DONE'))
   return row!
+}
+
+/** Every line of the press locked, in one order. */
+async function lockPress(tx: CommandTx, refusedId: string): Promise<Row | null> {
+  await tx.$queryRaw`
+    SELECT r."id" FROM "FloorRefusedAction" r JOIN "FloorRefusedAction" one ON one."id" = ${refusedId}::uuid AND r."tenantId" = one."tenantId" AND r."deviceId" = one."deviceId" AND r."clientEventId" = one."clientEventId"
+     ORDER BY r."id" FOR UPDATE OF r`
+  return tx.floorRefusedAction.findFirst({ where: { id: refusedId, ...WAITING }, select: SELECT })
 }
 
 /** POST …/refused/:refusedId/open: who read it is written down first, then the values; they are never in a command's answer. */
@@ -223,13 +325,13 @@ export async function openRefusedReport(caller: CommandCaller, refusedId: string
   return caller.withClient(async (db) => {
     const sent = sentOf(row)
     const [people, { words }] = [await peopleOf(db, row, sent), await whereOf(db, row, sent)]
-    const sender = row.workerId ? await db.worker.findUnique({ where: { id: row.workerId }, select: { displayName: true } }) : null
+    const sender = sent.pressedBy ? (await workersNamed(db, row.companyId, [sent.pressedBy])).get(sent.pressedBy) : undefined
     return {
       report: {
         id: row.id,
         kind: sent.kind,
         sentAt: sent.occurredAt.toISOString(),
-        sender: sender?.displayName ?? null,
+        sender: sender?.name ?? null,
         where: words,
         what: sent.what,
         people: people.map((person) => ({ name: person.name, unnamed: person.name === UNNAMED_COLLEAGUE, fromOutside: !person.employeeId && !person.colleague, involvement: person.involvement })),
@@ -270,6 +372,7 @@ export async function reportFromRefused(caller: CommandCaller, refusedId: string
       people: people.map(({ name: _name, ...person }) => personRow(person)),
     })
     tools.audit({ action: REPORT_FROM_REFUSED, recordType: 'FloorRefusedAction', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { incidentId: made.id } })
+    await noMoreBells(tools, row, 'The report is made.')
     return { incident: { id: made.id, number: made.number, version: 1 } }
   })
   return { ...result, replayed }
@@ -281,6 +384,7 @@ export async function putRefusedAway(caller: CommandCaller, refusedId: string, b
   const { result, replayed } = await command(caller, { name: REFUSED_AWAY, idempotencyKey, input: { refusedId, ...body } }, async (tools) => {
     const row = await lockWaiting(tools.tx, refusedId)
     tools.audit({ action: REFUSED_AWAY, recordType: 'FloorRefusedAction', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { reason: body.reason } })
+    await noMoreBells(tools, row, 'No report is needed.')
     return { refusedId, waits: false }
   })
   return { ...result, replayed }
@@ -290,10 +394,11 @@ export async function putRefusedAway(caller: CommandCaller, refusedId: string, b
 export async function bringRefusedBack(caller: CommandCaller, refusedId: string, idempotencyKey?: string) {
   const row = await refusedFor(caller, refusedId)
   const { result, replayed } = await command(caller, { name: REFUSED_BACK, idempotencyKey, input: { refusedId } }, async (tools) => {
-    await tools.tx.$queryRaw`SELECT id FROM "FloorRefusedAction" WHERE id = ${refusedId}::uuid FOR UPDATE`
-    const last = ((await marksOf(tools.tx, [refusedId])).get(refusedId) ?? []).at(-1)
+    await lockPress(tools.tx, refusedId)
+    const last = (await saidOf(tools.tx, [row])).said.get(pressOf(row))?.marks.at(-1)
     if (last?.act === 'REPORT' && !last.cancelled) refuse(refusalOf('REFUSED_REPORT_DONE'))
     tools.audit({ action: REFUSED_BACK, recordType: 'FloorRefusedAction', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { waits: true } })
+    await setBells(tools, row, tools.now)
     return { refusedId, waits: true }
   })
   return { ...result, replayed }

@@ -621,6 +621,33 @@ describe('an invoice that is not at the tax office', () => {
     expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
     await admin(`UPDATE "Company" SET country = $2, address = $3::jsonb WHERE id = $1`, [A.companyA, company!.country, JSON.stringify(company!.address)])
   })
+
+  it('"our accountant gives them in", once for the company: no invoice waits or is asked, none can go from here; back to the app, the old ones stay gone', async () => {
+    const boss = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }, { email: 'who.owner@press-a.example.com', role: 'owner' })
+    const owner = new Browser(h.app)
+    await owner.signIn(ns.a, boss.email, boss.password)
+    const bossSecret = await enrolTotp(h, owner)
+    const rules = async (body: Json) => {
+      await stepUp(h, owner, bossSecret)
+      return (await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, body, 200, owner)).company
+    }
+    const before = await issued({})
+    expect(await waits(before.id)).toBeDefined()
+    // The days are saved too (their word is in the event's list).
+    expect((await rules({ sendWithinDays: 7 })).sendWithinDays).toBe(7)
+    expect((await rules({ accountantSends: true })).accountantSends).toBe(true)
+    expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
+    const mine = await draft()
+    expect(await as('POST', '/invoicing/presses/check', { invoiceId: mine.id })).toMatchObject({ taxOffice: 'accountant', depositsUnsent: [] })
+    await code()
+    expect((await as('POST', `/invoicing/invoices/${before.id}/sdi/send`, {}, 409)).error.issues[0].path).toBe('sdi/ACCOUNTANT')
+    const during = await issued({})
+    expect(await waits(during.id)).toBeUndefined()
+    // The app takes it over: what was issued until now went with the accountant.
+    await rules({ accountantSends: false })
+    const after = await issued({})
+    expect([await waits(before.id), await waits(during.id), (await waits(after.id))?.why]).toEqual([undefined, undefined, 'NOT_ASKED'])
+  })
 })
 
 describe('what the queue lost', () => {

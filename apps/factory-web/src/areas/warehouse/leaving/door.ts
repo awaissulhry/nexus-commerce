@@ -68,8 +68,19 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
   return stops
 }
 
-/** A label comes out in seconds: after this it did not. */
+/** A label comes out in seconds: this long after the last one that did, the next one did not. */
 export const COMES_WITHIN_MS = 20_000
+/**
+ * The boxes a press prints, on the printer or as a PDF: those whose label is due, and those this window sent before that did not come out. A label
+ * that was sent is not due any more in the server's list, also when the printer never answers: the next press still means it. With neither, those
+ * another person just sent, still on their way. None at all: every label came out meanwhile.
+ */
+export function boxesToPrint(read: { readonly due: readonly { readonly parcelId: string }[]; readonly prints?: Parameters<typeof printSaid>[1] | undefined }, before: readonly string[]): string[] {
+  const is = (state: 'WAITS' | 'PRINTED') => (read.prints ?? []).filter((print) => print.state === state).map((print) => print.parcelId)
+  const out = is('PRINTED')
+  const mine = [...new Set([...read.due.map((box) => box.parcelId), ...before.filter((id) => !out.includes(id))])]
+  return mine.length > 0 ? mine : is('WAITS')
+}
 /** What the printer says of the labels just sent to it: all printed, one failed, or still on their way. */
 export function printSaid(boxIds: readonly string[], prints: readonly { readonly parcelId: string; readonly state: 'WAITS' | 'PRINTED' | 'FAILED' }[]): 'WAITS' | 'PRINTED' | 'FAILED' {
   const states = boxIds.map((id) => prints.find((print) => print.parcelId === id)?.state ?? 'WAITS')
@@ -80,13 +91,19 @@ export function printSaid(boxIds: readonly string[], prints: readonly { readonly
  * the person went another way meanwhile. A read that fails is tried again.
  */
 export async function printerSays(boxIds: readonly string[], read: () => Promise<Parameters<typeof printSaid>[1]>, wait: { readonly sleep: () => Promise<void>; readonly now: () => number; readonly stopped: () => boolean }): Promise<'PRINTED' | 'LATE' | 'STOPPED'> {
-  const until = wait.now() + COMES_WITHIN_MS
+  let until = wait.now() + COMES_WITHIN_MS
+  let out = 0
   for (;;) {
     await wait.sleep()
     if (wait.stopped()) return 'STOPPED'
-    const said = printSaid(boxIds, await read().catch(() => []))
+    const prints = await read().catch(() => [])
+    const said = printSaid(boxIds, prints)
     if (wait.stopped()) return 'STOPPED'
     if (said === 'PRINTED') return 'PRINTED'
+    // Thirty boxes need their time: each label that comes out gives the next one its own seconds.
+    const now = prints.filter((print) => print.state === 'PRINTED' && boxIds.includes(print.parcelId)).length
+    if (now > out) until = wait.now() + COMES_WITHIN_MS
+    out = Math.max(out, now)
     if (said === 'FAILED' || wait.now() >= until) return 'LATE'
   }
 }
@@ -99,14 +116,17 @@ export interface DoorDraft {
   readonly ticks: Readonly<Record<string, boolean>>
   readonly who: { readonly name: string; readonly plate: string }
   readonly solved: readonly string[]
+  /** What a person says of ONE line, in ready words, by `<goods>.<code>`: it answers that line and no other, and goes into the history. */
+  readonly said: Readonly<Record<string, string>>
   /** What was green in the question before this one, and is asked again: only an act makes it green now, never a read alone. */
   readonly stuck: readonly string[]
 }
-export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], stuck: [] })
+export const EMPTY_DRAFT: DoorDraft = Object.freeze({ reason: '', law: { yes: false, reason: '', name: '' }, ticks: {}, who: { name: '', plate: '' }, solved: [], said: {}, stuck: [] })
 /** What goods are called in the window's answers: their shipment, or the orders it is still to be made of. */
 export const nameOf = (item: Pick<DoorItem, 'id' | 'orderIds'>): string => item.id || (item.orderIds ?? []).join('+')
 export const solvedKey = (item: Pick<DoorItem, 'id' | 'orderIds'>, code: string): string => `${nameOf(item)}.${code}`
-const openStops = (item: DoorItem, draft: DoorDraft): DoorStop[] => item.stops.filter((stop) => !draft.solved.includes(solvedKey(item, stop.code)))
+const answered = (item: DoorItem, code: string, draft: DoorDraft): boolean => draft.solved.includes(solvedKey(item, code)) || draft.said[solvedKey(item, code)] !== undefined
+const openStops = (item: DoorItem, draft: DoorDraft): DoorStop[] => item.stops.filter((stop) => !answered(item, stop.code, draft))
 
 /** One line of the window: a stop, and all it is about. */
 export interface DoorLine {
@@ -124,7 +144,7 @@ export function doorLines(items: readonly DoorItem[], draft: DoorDraft): DoorLin
   return codes
     .sort((a, b) => rank(a) - rank(b))
     .map((code) => {
-      const of = items.flatMap((item) => item.stops.filter((stop) => stop.code === code).map((stop) => ({ item, stop, solved: draft.solved.includes(solvedKey(item, code)) })))
+      const of = items.flatMap((item) => item.stops.filter((stop) => stop.code === code).map((stop) => ({ item, stop, solved: answered(item, code, draft) })))
       // Of several, one a person may pass and one they may not: the harder one says how the line is answered.
       const way = of.some(({ stop }) => stop.way === 'STOP') ? 'STOP' : of[0]!.stop.way
       return { code, way, of, done: of.every(({ solved }) => solved) }
@@ -151,7 +171,7 @@ export function doorHeld(items: readonly DoorItem[], draft: DoorDraft): string |
 /** A paper of the law that a person may pass is still open: of several, also beside one that nobody may pass. */
 export const asksLaw = (items: readonly DoorItem[], draft: DoorDraft): boolean => mayGo(items, draft).some((item) => openStops(item, draft).some((stop) => stop.way === 'LAW'))
 /** The window's next question starts from what was typed only when it asks the very same; who fetched the goods stays in any case. A line is never green before it is read again. */
-export const nextDraft = (draft: DoorDraft, same: boolean): DoorDraft => ({ ...(same ? draft : EMPTY_DRAFT), who: draft.who, solved: [], stuck: draft.solved })
+export const nextDraft = (draft: DoorDraft, same: boolean): DoorDraft => ({ ...(same ? draft : EMPTY_DRAFT), who: draft.who, solved: [], said: same ? draft.said : {}, stuck: draft.solved })
 /** The longest reason that still fits beside the word about the law. */
 export const WHY_MAX = OVERRIDE_REASON.max - 240
 export const LAW_MAX = 180
@@ -168,12 +188,13 @@ export function passedOf(item: DoorItem, draft: DoorDraft, before: Passed = {}, 
   const law = open.filter((stop) => stop.way === 'LAW').map((stop) => stop.code)
   const worded = open.filter((stop) => stop.way === 'WORDS').map((stop) => stop.code)
   const ticked = open.filter((stop) => stop.way === 'TICK').map((stop) => stop.code)
+  const said = item.stops.flatMap((stop) => { const words = draft.said[solvedKey(item, stop.code)]; return words !== undefined && !draft.solved.includes(solvedKey(item, stop.code)) ? [{ code: stop.code, words }] : [] })
   const who = whoReason !== null && open.some((stop) => stop.way === 'WHO') ? [WHO_TOOK] : []
-  const codes = [...new Set([...(before.override?.codes ?? []), ...law, ...worded, ...ticked, ...who])]
+  const codes = [...new Set([...(before.override?.codes ?? []), ...law, ...worded, ...said.map((one) => one.code), ...ticked, ...who])]
   // Beside another reason each says what it is about: the history never gives the word about a label as the word about the law.
-  const other = worded.length > 0 || who.length > 0 || Boolean(before.override?.reason)
+  const other = worded.length > 0 || said.length > 0 || who.length > 0 || Boolean(before.override?.reason)
   const lawWords = law.length === 0 ? '' : other && draft.law.name ? `${draft.law.name}: ${draft.law.reason.trim()}` : draft.law.reason.trim()
-  const reason = [before.override?.reason ?? '', lawWords, worded.length > 0 ? draft.reason.trim() : '', who.length > 0 ? whoReason! : ''].filter((words, index, all) => words !== '' && all.indexOf(words) === index).join(' · ')
+  const reason = [before.override?.reason ?? '', lawWords, worded.length > 0 ? draft.reason.trim() : '', ...said.map((one) => one.words), who.length > 0 ? whoReason! : ''].filter((words, index, all) => words !== '' && all.indexOf(words) === index).join(' · ')
   const ticks = [...new Set([...(before.override?.ticked ?? []), ...ticked])]
   return {
     ...(overrides.length > 0 ? { overrides } : {}),

@@ -21,14 +21,12 @@ export const hurtReportLaw = (country: string | null | undefined): string | null
 
 export const HURT_TIMER_KIND = 'HURT_CALL_REPORT'
 
+/** The bells before a time and at it: four hours before, and then. One whose hour has passed is left out. */
+export const laterBells = (kind: string, dueAt: Date, now: Date): { readonly timerKey: string; readonly fireAt: Date }[] =>
+  INAIL_REMINDER_HOURS.filter((hours) => hours < HURT_REPORT_HOURS && dueAt.getTime() - hours * 3_600_000 > now.getTime()).map((hours) => ({ timerKey: hours === 0 ? kind : `${kind}:-${hours}h`, fireAt: new Date(dueAt.getTime() - hours * 3_600_000) }))
+
 /** The bells of a closed call: one now, one four hours before its time, one at its time. A bell whose hour has passed is folded into the first. */
-export function hurtTimerPlan(dueAt: Date, now: Date): { readonly timerKey: string; readonly fireAt: Date }[] {
-  const later = INAIL_REMINDER_HOURS.filter((hours) => hours < HURT_REPORT_HOURS && dueAt.getTime() - hours * 3_600_000 > now.getTime())
-  return [
-    { timerKey: `${HURT_TIMER_KIND}:-${HURT_REPORT_HOURS}h`, fireAt: now },
-    ...later.map((hours) => ({ timerKey: hours === 0 ? HURT_TIMER_KIND : `${HURT_TIMER_KIND}:-${hours}h`, fireAt: new Date(dueAt.getTime() - hours * 3_600_000) })),
-  ]
-}
+export const hurtTimerPlan = (dueAt: Date, now: Date): { readonly timerKey: string; readonly fireAt: Date }[] => [{ timerKey: `${HURT_TIMER_KIND}:-${HURT_REPORT_HOURS}h`, fireAt: now }, ...laterBells(HURT_TIMER_KIND, dueAt, now)]
 
 export const isHurtTimer = (timerKey: string): boolean => timerKey === HURT_TIMER_KIND || timerKey.startsWith(`${HURT_TIMER_KIND}:-`)
 

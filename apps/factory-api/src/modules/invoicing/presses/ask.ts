@@ -115,7 +115,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
       if (checks.periodLock?.level === 'SOFT' && !body.periodLockOverride) throw new DomainError('conflict', checks.periodLock.words, [{ path: 'period/SOFT_LOCKED', message: checks.periodLock.words }])
       if (body.taxOffice) {
         const way = await taxOfficeOf(tools.tx, invoice.companyId)
-        if (way === null || way === 'none') throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', message: 'Leave it out: the e-invoice file goes another way.' }])
+        if (way === null || way === 'none' || way === 'accountant') throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', message: 'Leave it out: the e-invoice file goes another way.' }])
       }
       const asked = { day: checks.issueDate, mail: body.mail, taxOffice: body.taxOffice, ...(item.contactId ? { contactId: item.contactId } : {}), ...(body.message ? { message: body.message } : {}), ...(body.override ? { override: body.override } : {}), ...(body.periodLockOverride ? { periodLockOverride: body.periodLockOverride } : {}) }
       return { pressId: await insertPress(tools, goesAt, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, kind: 'INVOICE_SEND', recordId: invoice.id, recordVersion: invoice.version, madeRecord: draft === null, asked: asked as unknown as Prisma.InputJsonObject }) }

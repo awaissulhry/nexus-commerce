@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { FlaskConical, Send } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Pill, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { SEND_WITHIN_DAYS } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import { ActionConfirm } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -35,6 +35,8 @@ export interface EInvoicingActions {
   onSimulate?: (outcome: SimulatedOutcome) => void
   onMakeCopies?: () => void
   onDays?: (days: number) => void
+  /** True: the company's accountant gives the invoices in. */
+  onWho?: (accountantSends: boolean) => void
   onRetry?: () => void
   onDismissNotice?: () => void
 }
@@ -81,10 +83,39 @@ function Cards({ model, actions }: { model: EInvoicingModel; actions?: EInvoicin
     )
   return (
     <>
-      <TestModeCard model={model} company={company} actions={actions} />
-      <DaysCard key={company.sendWithinDays} company={company} busy={model.busy} actions={actions} />
-      <SwapCard model={model} actions={actions} />
+      <WhoCard model={model} company={company} actions={actions} />
+      {/* With the accountant the app sends nothing: its tries, its days and its copies are not asked. */}
+      {!company.accountantSends && (
+        <>
+          <TestModeCard model={model} company={company} actions={actions} />
+          <DaysCard key={company.sendWithinDays} company={company} busy={model.busy} actions={actions} />
+          <SwapCard model={model} actions={actions} />
+        </>
+      )}
     </>
+  )
+}
+
+/** One word for the company, not one for each invoice: who gives the invoices to the tax office. */
+function WhoCard({ model, company, actions }: { model: EInvoicingModel; company: CompanyEInvoicing; actions?: EInvoicingActions }) {
+  const w = useT(DEPTH)
+  const s = useScopedT('finance')
+  const accountant = company.accountantSends === true
+  const may = company.can.switchRules
+  const pick = (next: boolean) => {
+    if (may && !model.busy && next !== accountant) actions?.onWho?.(next)
+  }
+  return (
+    <Card padded className="fw-fin-card">
+      <h2 className="fw-fin-h2">{w('sdi.gives.title')}</h2>
+      {accountant && model.notice && <Banner tone={model.notice.tone} title={w(model.notice.words.key, model.notice.words.params)} />}
+      {accountant && model.problem && <Banner tone="danger" title={s(model.problem.key, model.problem.params)} />}
+      <div className="fw-fin-stack-tight" role="radiogroup" aria-label={w('sdi.gives.title')}>
+        <RadioCard name="who-sends" value="app" checked={!accountant} selected={!accountant} disabled={!may || model.busy} onChange={() => pick(false)} title={w('sdi.gives.app')} description={w(company.connection.state === 'NONE' ? 'sdi.gives.appNotLinked' : 'sdi.gives.appSays')} />
+        <RadioCard name="who-sends" value="accountant" checked={accountant} selected={accountant} disabled={!may || model.busy} onChange={() => pick(true)} title={w('sdi.gives.accountant')} description={w('sdi.gives.accountantSays')} />
+      </div>
+      {!may && <p className="fw-fin-hint">{w('sdi.days.ask')}</p>}
+    </Card>
   )
 }
 

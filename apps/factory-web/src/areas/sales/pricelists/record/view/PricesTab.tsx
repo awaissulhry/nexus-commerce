@@ -11,7 +11,7 @@ import type { ListKey } from '../../../../../list-frame/model'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { percent, unitPrice } from '../../../quotes/model'
 import type { PriceEntry, PriceListDetail } from '../../api'
-import { costMoney, entriesMatching, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
+import { costMoney, entriesMatching, manageHeldKey, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
 import '../../depth/depth.css'
 import { KindTag, PartState, useDay, useDepthWords, useValidity, useWords, VersionPill } from '../../parts'
 import type { CellState, PriceListRecordActions, PriceListRecordModel } from '../record-model'
@@ -129,7 +129,9 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
   }, [t, d, locale, model.prefix, model.can.price, model.can.cost, model.can.margin, list.currency, editable, model.cells, validity])
 
   const nextHeld = nextVersionHeld(list, model.can)
-  const bulkHeld = held ? t(held) : model.busy ? t('held.busy') : null
+  // Why these prices stay, with the version's number in it.
+  const heldText = held ? t(held, { revision: version?.revision ?? 0 }) : null
+  const bulkHeld = heldText ?? (model.busy ? t('held.busy') : null)
 
   return (
     <div className="fw-pl-stack">
@@ -172,10 +174,11 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
         {version?.note && <p className="fw-pl-hint">{version.note}</p>}
       </Card>
 
-      {held && held !== 'held.noPrice' && (
+      {/* That the list is not theirs to change stands above the tabs already. */}
+      {held && held !== 'held.noPrice' && !(model.can.manageHeld && held === manageHeldKey(model.can)) && (
         <Banner
           tone="info"
-          title={t(held, { revision: version?.revision ?? 0 })}
+          title={heldText ?? ''}
           action={
             held === 'held.activeVersion' ? (
               <Button size="sm" heldReason={nextHeld ? t(nextHeld) : model.busy ? t('held.busy') : null} onClick={() => actions?.onNextVersion?.()}>
@@ -218,7 +221,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
             />
           }
           right={
-            <Button size="sm" heldReason={held ? t(held) : !model.can.styles ? t('held.noStyles') : null} onClick={() => actions?.onDialog?.({ kind: 'addPrice' })}>
+            <Button size="sm" heldReason={heldText ?? (model.can.styles ? null : t('held.noStyles'))} onClick={() => actions?.onDialog?.({ kind: 'addPrice' })}>
               <Plus size={13} aria-hidden /> {t('prices.add')}
             </Button>
           }
@@ -244,7 +247,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
                 title={t('prices.empty.title')}
                 description={t(editable ? 'prices.empty.body' : 'prices.empty.bodyView')}
                 action={
-                  <Button size="sm" variant="primary" heldReason={held ? t(held) : !model.can.styles ? t('held.noStyles') : null} onClick={() => actions?.onDialog?.({ kind: 'addPrice' })}>
+                  <Button size="sm" variant="primary" heldReason={heldText ?? (model.can.styles ? null : t('held.noStyles'))} onClick={() => actions?.onDialog?.({ kind: 'addPrice' })}>
                     {t('prices.add')}
                   </Button>
                 }

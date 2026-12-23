@@ -250,7 +250,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     today: romeToday(),
     stepUp: { guard, ensureFresh },
     onChanged: took,
-    onRead: () => void load(),
+    onRead: () => load(),
     onDialog: (kind) => {
       setDialog({ kind })
       setDialogProblem(null)

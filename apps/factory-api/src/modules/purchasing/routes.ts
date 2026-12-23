@@ -68,8 +68,9 @@ import { dueReminders } from './reminders/daily'
 import { moveConfirmBy, orderReminders } from './reminders/deadline'
 import { remindSupplier } from './reminders/remind'
 import { previewSupplierView } from './supplier-view'
-import { convertRequestsContract, getRequestContract, listRequestsContract, previewConversionContract, requestCountsContract } from './requests/contract'
+import { convertRequestsContract, getRequestContract, listRequestsContract, notCountedContract, previewConversionContract, requestCountsContract } from './requests/contract'
 import { convertRequests, previewConversion } from './requests/convert'
+import { notCountedToBuy } from './requests/not-counted'
 import { getRequest, listRequests, requestCounts } from './requests/queue'
 import { archiveSourceContract, createSourceContract, getSourceContract, listSourcesContract, restoreSourceContract, updateSourceContract } from './supplier-items/contract'
 import { archiveSource, createSource, getSource, listSources, restoreSource, updateSource } from './supplier-items/supplier-items'
@@ -366,6 +367,7 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   // B-W2a-10 (SCM-034, SCM-036): requests to buy.
   app.get('/purchasing/requests', { schema: listRequestsContract }, async (request) => listRequests(request, request.query))
 
+  app.get('/purchasing/requests/not-counted', { schema: notCountedContract }, async (request) => notCountedToBuy(request, request.query))
   app.get('/purchasing/requests/counts', { schema: requestCountsContract }, async (request) => requestCounts(request, request.query))
 
   app.get('/purchasing/requests/:kind/:refId', { schema: getRequestContract }, async (request) => getRequest(request, request.params.kind, request.params.refId))

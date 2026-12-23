@@ -308,7 +308,7 @@
     "bridgeNote": "Contano anche le fatture di acconto, e il denaro incassato non ancora assegnato abbassa il saldo.",
     "open": "Aperto a fine periodo",
     "nothingOpen": "Niente di aperto.",
-    "dueAssumed": "nessuna scadenza in fattura: si usa la sua data",
+    "dueAssumed": "nessun giorno concordato: 30 giorni, come dice la legge",
     "remindersSent_one": "{count} sollecito inviato finora.",
     "remindersSent_other": "{count} solleciti inviati finora.",
     "lines": "Movimenti",

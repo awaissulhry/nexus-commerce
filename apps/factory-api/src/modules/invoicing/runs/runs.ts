@@ -22,6 +22,7 @@ import type { SdiRuntime } from '../sdi/runtime'
 import { mayOn, officeContextOf, type Reader } from '../store'
 import { refusingInWords } from '../tax-codes/store'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
+import { taxOfficeOf } from '../tax-office'
 
 /**
  * The monthly invoice run (B-W2b-396; FIN-068 "Monthly invoice run"; design finance.invoices ⋯ "Monthly invoice run":
@@ -371,6 +372,8 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
   })
   const facts = []
   for (const draft of drafts) facts.push({ invoiceId: draft.id, partyId: draft.buyerPartyId, status: draft.status, problems: (await issueChecks(caller, draft.id)).problems })
+  // The accountant gives them in: the run only issues them.
+  const byAccountant = (await caller.withClient((client) => taxOfficeOf(client, run.companyId))) === 'accountant'
   const plan = runIssuePlan(facts)
   const held = [...plan.held]
   const issued: { invoiceId: string; number: string; filesPending: boolean; sent: boolean; sendProblem: string | null }[] = []
@@ -380,7 +383,7 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
       const outcome = await filesAfterIssue(files, caller, ready.invoiceId)
       let sent = false
       let sendProblem: string | null = null
-      if (body.send !== false) {
+      if (body.send !== false && !byAccountant) {
         try {
           const answer = await sendToSdi(files, sdi(), caller, ready.invoiceId, {}, undefined, () => undefined)
           sent = answer.sdi.sends.at(-1)?.status !== 'FAILED'

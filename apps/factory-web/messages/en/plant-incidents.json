@@ -96,6 +96,7 @@
     "actions_other": "{count} actions open",
     "body": "A closed incident keeps everything; it can be reopened.",
     "confirm": "Close",
+    "doubt": "What is written about the person does not fit “{severity}”. Look at it once before you close.",
     "filings_one": "{count} INAIL filing waiting",
     "filings_other": "{count} INAIL filings waiting",
     "title": "Close {number}"
@@ -509,6 +510,9 @@
     "NO_FILING_NEEDED": "An absence of less than one day beyond the day of the event needs no INAIL filing.",
     "NO_MACHINE": "A maintenance job is for a machine: choose the machine.",
     "OCCURRED_IN_FUTURE": "It happened at the latest now.",
+    "NO_SEVERITY": "Nobody said how serious it is yet: say it in the report (Severity).",
+    "CANCEL_INAIL_HAS_IT": "INAIL has a report of it, so it is no mistake: close it instead.",
+    "CANCEL_SERIOUS": "It is written as lost days or as fatal. If it was written twice or by mistake, change the severity first; then cancel it.",
     "OWES_NOBODY": "Nobody is written as hurt: write who, or say another severity.",
     "OWES_WHOSE": "Nobody wrote whose report to INAIL it is: write it, or say another severity.",
     "OWES_DAYS": "A hurt person has no answer yet: write how many days they stay away (0 is an answer), or say another severity.",
@@ -589,6 +593,7 @@
     "anonymous": "Sent without a name: no worker or tablet is stored.",
     "office": "Someone in the office",
     "system": "Opened by the machine lock (a hazard report).",
+    "unknown": "Not known: the device sent it later, and nobody can say who pressed.",
     "worker": "{name} (from the floor)",
     "workerHidden": "A worker at the station (the site records no workers by name)."
   },

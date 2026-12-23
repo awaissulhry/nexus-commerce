@@ -3,8 +3,7 @@ import { anonymousRefusal, hasWhere, INCIDENT_LIMITS, UNNAMED_COLLEAGUE, injuryP
 import { SAFETY_INCIDENTS_REPORT } from '@nexus/factory-domain/safety/incidents/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { FloorContext } from '../../../core/context'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { takeCallInCommand } from './hurt-calls'
 import { isOwnPhone } from './store'
@@ -124,6 +123,8 @@ interface Draft {
   readonly reportedById: string | null
   readonly deviceId: string | null
   readonly fromOwnPhone?: boolean
+  /** The device sent it while somebody else was signed in on it: who carried it in is not who reported. */
+  readonly sentByAnother?: boolean
   readonly createdById: string | null
   readonly people: readonly PersonRow[]
   readonly helpCallId?: string | null
@@ -202,7 +203,7 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
   }
   // The audit row names no person and no injury (protected): the people as counts.
   tools.audit({
-    action: 'safety.reportIncident',
+    action: REPORT_INCIDENT,
     recordType: 'Incident',
     recordId: draft.id,
     companyId: draft.companyId,
@@ -219,6 +220,8 @@ export async function insertReportInCommand(tools: CommandTools, draft: Draft, f
       maintenanceRequestId: draft.maintenanceRequestId,
       people: draft.people.length,
       injured: draft.people.filter((person) => person.involvement === 'INJURED').length,
+      // Said here because this row's actor is who was signed in when the device sent it.
+      ...(draft.sentByAnother ? { sentByAnother: true } : {}),
     },
   })
   tools.emit({
@@ -314,30 +317,64 @@ export async function reportFromOffice(caller: CommandCaller, body: OfficeReport
   return { ...result, replayed }
 }
 
-/** The tablet's people as rows: ME and WORKER become the worker's employee (or their name while they have no employee record). */
-async function floorPeople(tools: CommandTools, context: FloorContext, people: readonly FloorPersonBody[]): Promise<PersonRow[]> {
-  const rows: PersonRow[] = []
-  for (const [index, person] of people.entries()) {
+export const REPORT_INCIDENT = 'safety.reportIncident' as const
+
+/** A worker as a report names them: the staff record of the company, else the name of the floor sign-in. */
+export interface NamedInReport {
+  readonly name: string
+  readonly employeeId: string | null
+  /** Where they work now. */
+  readonly siteId: string
+}
+
+/**
+ * The workers a report names, read by the tenant's system: whatever their sign-in is today and wherever they work now. A report kept on a device
+ * comes later, and who was hurt was there then. Only people of the site's company.
+ */
+export async function workersNamed(db: Pick<CommandTx, 'worker'>, companyId: string, ids: readonly string[]): Promise<Map<string, NamedInReport>> {
+  const wanted = [...new Set(ids)].filter(isUuid)
+  const rows = wanted.length === 0 ? [] : await db.worker.findMany({ where: { id: { in: wanted }, site: { companyId } }, select: { id: true, siteId: true, displayName: true, employee: { select: { id: true, companyId: true } } } })
+  return new Map(rows.map((row) => [row.id, { name: row.displayName, siteId: row.siteId, employeeId: row.employee?.companyId === companyId ? row.employee.id : null }]))
+}
+
+/** One person of the staff, one row, also where a device named them twice (as "me" and by name): the row that says they were hurt stays. */
+export function oncePerPerson<Row extends { readonly employeeId?: string | null; readonly involvement: string }>(rows: readonly Row[]): Row[] {
+  const best = new Map<string, Row>()
+  for (const row of rows) if (row.employeeId && (!best.has(row.employeeId) || (row.involvement === 'INJURED' && best.get(row.employeeId)!.involvement !== 'INJURED'))) best.set(row.employeeId, row)
+  return rows.filter((row) => !row.employeeId || best.get(row.employeeId) === row)
+}
+
+const workerOf = (person: FloorPersonBody, presserId: string | null): string | null => (person.who === 'ME' ? presserId : person.who === 'WORKER' ? (person.workerId ?? null) : null)
+
+/**
+ * The tablet's people as rows: ME (who pressed) and WORKER by their staff record, or by their name while they have none. Where nobody knows who
+ * pressed, or a queued report names somebody who is nowhere any more, it is a colleague who is not named yet, never who is signed in now.
+ */
+function floorPeople(named: ReadonlyMap<string, NamedInReport>, presserId: string | null, people: readonly FloorPersonBody[], queued: boolean): PersonRow[] {
+  const rows = people.map((person, index) => {
     const injury = { involvement: person.involvement, bodyParts: person.bodyParts, bodySide: person.bodySide, nature: person.nature, firstAidGiven: person.firstAidGiven, sentToHospital: person.sentToHospital }
-    if (person.who === 'OUTSIDE') {
-      rows.push(personRow({ ...injury, outsideName: person.outsideName }))
-      continue
+    if (person.who === 'OUTSIDE') return personRow({ ...injury, outsideName: person.outsideName })
+    if (person.who === 'COLLEAGUE') return personRow({ ...injury, outsideName: (person.outsideName ?? '').trim() || UNNAMED_COLLEAGUE, colleague: true })
+    const worker = named.get(workerOf(person, presserId) ?? '')
+    if (!worker) {
+      if (!queued) throw new ValidationError('Name a worker of this site.', [{ path: `body/people/${index}/workerId`, message: 'A worker of this site.' }])
+      return personRow({ ...injury, outsideName: UNNAMED_COLLEAGUE, colleague: true })
     }
-    if (person.who === 'COLLEAGUE') {
-      rows.push(personRow({ ...injury, outsideName: (person.outsideName ?? '').trim() || UNNAMED_COLLEAGUE, colleague: true }))
-      continue
-    }
-    // Whatever their sign-in is today: a report kept on a phone comes later, and who was hurt was there then.
-    const workerId = person.who === 'ME' ? context.actorId : person.workerId
-    const worker = workerId && isUuid(workerId) ? await tools.tx.worker.findFirst({ where: { id: workerId, siteId: context.siteId }, select: { employeeId: true, displayName: true } }) : null
-    if (!worker) throw new ValidationError('Name a worker of this site.', [{ path: `body/people/${index}/workerId`, message: 'A worker of this site.' }])
-    rows.push(personRow(worker.employeeId ? { ...injury, employeeId: worker.employeeId } : { ...injury, outsideName: worker.displayName, colleague: true }))
-  }
-  return rows
+    return personRow(worker.employeeId === null ? { ...injury, outsideName: worker.name, colleague: true } : { ...injury, employeeId: worker.employeeId })
+  })
+  return queued ? oncePerPerson(rows) : rows
+}
+
+export interface FloorReportOptions {
+  readonly queued?: boolean
+  /** Who pressed a queued report; null: nobody knows. Left out: who is signed in, who sends it at this moment. */
+  readonly pressedBy?: string | null
+  /** The device's tenant acting as the system: it reads the people a floor session may not (one who works at another site now). */
+  readonly system?: CommandCaller | undefined
 }
 
 /** POST /safety/floor/incidents, and the queue's `safety.incident.report` (queued: true). */
-export async function reportFromFloor(request: CommandCaller, body: FloorReportBody, idempotencyKey: string | undefined, options: { readonly queued?: boolean } = {}): Promise<ReportAnswer & { readonly replayed: boolean }> {
+export async function reportFromFloor(request: CommandCaller, body: FloorReportBody, idempotencyKey: string | undefined, options: FloorReportOptions = {}): Promise<ReportAnswer & { readonly replayed: boolean }> {
   const context = floorOf(request)
   const anonymous = body.anonymous === true
   const floorPeopleBodies = body.people ?? []
@@ -354,11 +391,18 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
   if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
   // Checked before anything is written: an anonymous report from the queue, an injury without a name, people in one.
   refuse(anonymousRefusal({ kind: body.kind, anonymous, via: 'FLOOR', queued: options.queued === true, people: floorPeopleBodies }))
+  const presserId = options.pressedBy === undefined ? context.actorId : options.pressedBy
+  const named = await (options.system ?? request).withClient(async (db) => {
+    const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
+    return site ? workersNamed(db, site.companyId, [...(presserId === null ? [] : [presserId]), ...floorPeopleBodies.flatMap((person) => workerOf(person, presserId) ?? [])]) : new Map<string, NamedInReport>()
+  })
+  // The report names a reporter of its own site only: of one who works elsewhere now the people of the report say who it was.
+  const reporterId = presserId === context.actorId || (presserId !== null && named.get(presserId)?.siteId === context.siteId) ? presserId : null
   const id = newId()
   const caller: CommandCaller = anonymous ? anonymousCaller(request, context, newId()) : request
   const key = anonymous ? anonymousKey(context, idempotencyKey) : idempotencyKey
   // An anonymous report keeps no tablet clock either (its skew would point at the tablet).
-  const spec = { name: 'safety.reportIncident' as const, idempotencyKey: key, input: body, ...(tapped && !anonymous ? { deviceTime: tapped } : {}) }
+  const spec = { name: REPORT_INCIDENT, idempotencyKey: key, input: body, ...(tapped && !anonymous ? { deviceTime: tapped } : {}) }
   const { result, replayed } = await command(caller, spec, async (tools) => {
     const { tx, now } = tools
     const site = await tx.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
@@ -370,7 +414,7 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
     const occurredAt = tapped && tapped.getTime() <= now.getTime() ? tapped : now
     refuse(reportRefusal({ kind: body.kind, anonymous, via: 'FLOOR', people: floorPeopleBodies, where, occurredAt, now }))
     await checkWhere(tools, context.siteId, where, null)
-    const people = await floorPeople(tools, context, floorPeopleBodies)
+    const people = floorPeople(named, presserId, floorPeopleBodies, options.queued === true)
     const made = await insertReportInCommand(tools, {
       id,
       companyId: site.companyId,
@@ -383,7 +427,8 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
       maintenanceRequestId: null,
       via: 'FLOOR',
       anonymous,
-      reportedByWorkerId: anonymous ? null : context.actorId,
+      reportedByWorkerId: anonymous ? null : reporterId,
+      sentByAnother: !anonymous && presserId !== context.actorId,
       reportedById: null,
       deviceId: anonymous ? null : context.deviceId,
       fromOwnPhone: !anonymous && isOwnPhone(device),

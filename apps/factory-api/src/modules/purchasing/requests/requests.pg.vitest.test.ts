@@ -196,6 +196,48 @@ describe('the queue (SCM-034)', () => {
     expect((await queue('buyer', '?q=so-0001')).map((request) => request.id)).toEqual([red.id])
   })
 
+  it('what no order counts is said beside the queue, by name, and once what an earlier plan still asked of it', async () => {
+    const said = (session = 'buyer') => ok(session, 'GET', '/purchasing/requests/not-counted')
+    expect(await said()).toEqual({ things: [], stopped: [] })
+    const [part] = await admin<{ id: string; name: string; kind: string; certified: boolean }>(`SELECT id, name, kind::text AS kind, "isPpeComponent" AS certified FROM "Item" WHERE "tenantId" = $1 AND code = 'SEED-PRO-300'`, [A.tenant])
+    const change = async (kind: string, certified: boolean) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "Item" SET kind = $2::"ItemKind", "isPpeComponent" = $3 WHERE id = $1`, [part!.id, kind, certified])
+      if (!certified) await admin(`UPDATE "ItemPlanning" SET method = 'ORDERS', "safetyStock" = NULL WHERE "itemId" = $1`, [part!.id])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const rules = await admin<{ id: string; method: string; safety: string | null }>(`SELECT id, method::text AS method, "safetyStock"::text AS safety FROM "ItemPlanning" WHERE "itemId" = $1`, [part!.id])
+    // An earlier plan of yesterday asked for 12 of it; the newest one does not.
+    const [newest] = await admin<{ id: string }>(`SELECT id FROM "PlanningRun" WHERE "siteId" = $1 AND status = 'DONE'`, [A.siteA1])
+    const earlier = newId()
+    await admin('SET session_replication_role = replica')
+    await admin(`INSERT INTO "PlanningRun" SELECT (jsonb_populate_record(NULL::"PlanningRun", to_jsonb(r) || jsonb_build_object('id', $2::text, 'status', 'SUPERSEDED', 'finishedAt', now() - interval '1 day'))).* FROM "PlanningRun" r WHERE r.id = $1`, [newest!.id, earlier])
+    await admin(
+      `INSERT INTO "MaterialRequirement" SELECT (jsonb_populate_record(NULL::"MaterialRequirement", to_jsonb(m) || jsonb_build_object('id', $2::text, 'runId', $3::text, 'itemId', $4::text, 'itemColourId', NULL, 'action', 'BUY', 'decision', 'OPEN', 'suggestedQuantity', 12, 'suggestedUom', 'PCS'))).* FROM "MaterialRequirement" m WHERE m."runId" = $1 LIMIT 1`,
+      [newest!.id, newId(), earlier, part!.id],
+    )
+    await admin('SET session_replication_role = DEFAULT')
+    try {
+      await change('THREAD', false)
+      expect(await said()).toEqual({ things: [{ id: part!.id, name: part!.name }], stopped: [{ id: part!.id, name: part!.name, quantity: '12.0000', uom: 'PCS' }] })
+      // Who does not reach every customer reads nothing of it.
+      expect(await said('supplierOnly')).toEqual({ things: [], stopped: [] })
+      expect(await said('companyB')).toEqual({ things: [], stopped: [] })
+      // A week later the plan of then is history.
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "PlanningRun" SET "finishedAt" = now() - interval '8 days' WHERE id = $1`, [earlier])
+      await admin('SET session_replication_role = DEFAULT')
+      expect((await said()).stopped).toEqual([])
+    } finally {
+      await change(part!.kind, part!.certified)
+      await admin('SET session_replication_role = replica')
+      for (const rule of rules) await admin(`UPDATE "ItemPlanning" SET method = $2::"ItemPlanningMethod", "safetyStock" = $3::numeric WHERE id = $1`, [rule.id, rule.method, rule.safety])
+      await admin(`DELETE FROM "MaterialRequirement" WHERE "runId" = $1`, [earlier])
+      await admin(`DELETE FROM "PlanningRun" WHERE id = $1`, [earlier])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
+
   it('N33: the filter bar — the queue and its tiles under it, a group over the whole queue, its choices from the rows the person sees', async () => {
     const ids = async (query: string) => (await queue('buyer', query)).map((request) => request.id)
     expect(await ids('?f=source:REORDER')).toEqual([protector.id])
