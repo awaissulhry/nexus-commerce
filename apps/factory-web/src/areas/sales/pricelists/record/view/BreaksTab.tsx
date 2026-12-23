@@ -179,7 +179,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         />
       )}
       {model.version && <p className="fw-pl-hint">{t('breaks.ofVersion', { revision: model.version.revision })}</p>}
-      {heldWords && model.held?.key !== 'held.noPrice' && <Banner tone="info" title={heldWords} />}
+      {heldWords && model.held?.key !== 'held.noPrice' && !(model.can.manageHeld && model.held?.key === manageHeldKey(model.can)) && <Banner tone="info" title={heldWords} />}
       {!model.can.price && <Banner tone="info" title={t('held.noPrice')} />}
 
       {section(
