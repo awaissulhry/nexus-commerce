@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { notAllowedFor } from './copies'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
 import type { TechPackQuery, TechPackView } from '@nexus/factory-domain/product/techpack/contracts'
 import { orderedSections, type TechPackAudience, type TechPackLanguage, type TechPackSection } from '@nexus/factory-domain/product/techpack/rules'
@@ -24,22 +25,6 @@ import { readsLibrary } from '../materials/pick'
  */
 
 /** owr-s4-7s (S4 lead Q9): a part held by the caller's rights says only this; a right is never widened for the tech pack. */
-export const NOT_IN_YOUR_ACCESS = 'Not in your access.'
-
-/**
- * The parts the caller may not see over a company (its permissions): "How it is made" needs the routing, "Panels and protection"
- * and "Compliance" the certificates (the designer holds neither: the part is held, "Not in your access.").
- */
-export function notAllowedFor(actor: Actor, companyId: string | null): Partial<Record<TechPackSection, string>> {
-  const scope = companyId === null ? {} : { companyId }
-  const out: Partial<Record<TechPackSection, string>> = {}
-  if (!can(actor, 'product.routing.view', scope)) out.CONSTRUCTION = NOT_IN_YOUR_ACCESS
-  if (!can(actor, 'compliance.certificates.view', scope)) {
-    out.PROTECTION = NOT_IN_YOUR_ACCESS
-    out.COMPLIANCE = NOT_IN_YOUR_ACCESS
-  }
-  return out
-}
 
 /** The company whose instructions, packing rules and tests a copy reads: the style's; a tenant-wide style's: the one named or the screen's. */
 export function companyOfCopy(context: RequestContext, style: { readonly code: string; readonly companyId: string | null }, named: string | undefined, at: string): string | null {

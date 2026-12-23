@@ -298,8 +298,9 @@ export async function setLeathers(caller: CommandCaller, styleId: string, body: 
       if (state.style.status === 'ARCHIVED') throw new InvalidStateError(LEATHER_HELD_WORDS.ARCHIVED.en)
       await lockMaterials(tx, body.itemIds)
       const items = new Map<string, WantedItem>((await tx.item.findMany({ where: { id: { in: [...body.itemIds] } }, select: ITEM_HEAD })).map((item) => [item.id, item]))
-      // Another brand's own leather is as unknown as a wrong id, for who does not read the library.
-      for (const itemId of [...items.keys()]) if (!(await mayTake(tools, state.style, itemId))) items.delete(itemId)
+      // Another brand's own leather is as unknown as a wrong id, for who does not read the library. One the product is made in already stays.
+      const on = new Set([state.mainItemId, ...state.values.filter((value) => value.status === 'ACTIVE').map((value) => value.itemId)])
+      for (const itemId of [...items.keys()]) if (!on.has(itemId) && !(await mayTake(tools, state.style, itemId))) items.delete(itemId)
       const shared = state.groupOf !== null && !state.groupOf.own
       const refusal = leathersRefusal({ itemIds: body.itemIds, revisionStatus: state.revision?.status ?? null, mainItemId: state.mainItemId, items, companyId: state.style.companyId, shared })
       if (refusal) throw leatherRefused(refusal, body.itemIds)

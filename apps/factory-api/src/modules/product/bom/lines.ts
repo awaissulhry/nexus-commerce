@@ -79,9 +79,9 @@ async function plan(tools: CommandTools, draft: LockedDraft, current: LineRecord
   const { tx } = tools
   const itemId = change.itemId ?? current?.itemId
   if (itemId === undefined) throw invalid([{ path: 'body/itemId', message: 'Choose the material.' }])
-  const material = await materialFor(tx, itemId, draft.style.companyId)
-  // Another brand's own material is as unknown as a wrong id, for who does not read the library.
+  // Another brand's own material, or another company's, is as unknown as a wrong id, for who does not read the library: asked first.
   if (itemId !== current?.itemId && !(await mayTake(tools, draft.style, itemId))) throw invalid([{ path: 'body/itemId', message: 'No such material.' }])
+  const material = await materialFor(tx, itemId, draft.style.companyId)
   const row = await tx.style.findUniqueOrThrow({ where: { id: draft.style.id }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
   const style = bomStyleOf(row, await readColourways(tx, draft.style.id))
   const planned = planLine(current, change, material, style, nextSeq(lines))
