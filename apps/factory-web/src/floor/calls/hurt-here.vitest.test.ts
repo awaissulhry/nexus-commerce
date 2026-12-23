@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
+import { hurtStands } from './hurt-here'
 import { HurtHere, type HurtHereModel } from './view/HurtHere'
 
 /** Help is not on this device and there is no network: the number and the red button stand on the page the person is on. */
@@ -34,5 +35,27 @@ describe('a person hurt never waits for a page', () => {
 
   it.each(['en', 'it', 'ur'] as const)('in %s no word is a key', (locale) => {
     for (const model of [{}, { failed: true }, { number: null }, { waits: { ticks: 'saved' as const, count: 2, pressedAt: long } }]) expect(draw(model, locale)).not.toMatch(/>[a-zA-Z]+\.[a-zA-Z.]+</)
+  })
+})
+
+describe('until when it stands there', () => {
+  const now = (over: Partial<Parameters<typeof hurtStands>[0]> = {}) => hurtStands({ asked: { failed: false, known: [] }, moveHeld: false, online: true, waits: false, own: [], ...over })
+  const own = (...ids: string[]) => ids.map((id) => ({ id }))
+
+  it('a tap on Help always shows the button and the words, also with an open call of my own, while the browser says there is a network and the office does not answer', () => {
+    expect(now({ asked: { failed: false, known: ['before'] }, own: own('before') })).toBe(true)
+    expect(now({ asked: { failed: false, known: ['before'] }, own: own('before'), online: false })).toBe(true)
+  })
+
+  it('it goes once my call is out: a new one, or after a press the one that was rung again', () => {
+    expect(now({ asked: { failed: false, known: ['before'] }, own: own('new', 'before') })).toBe(false)
+    expect(now({ asked: { failed: false, known: [] }, own: own('before') })).toBe(false)
+    // Not while it still waits here, nor when the device could keep nothing.
+    expect(now({ own: own('before'), waits: true })).toBe(true)
+    expect(now({ asked: { failed: true, known: [] }, own: own('before') })).toBe(true)
+  })
+
+  it('any other page that did not open: only without an open call of my own; nothing asked, nothing there', () => {
+    expect([now({ asked: null, moveHeld: true }), now({ asked: null, moveHeld: true, own: own('before') }), now({ asked: null })]).toEqual([true, false, false])
   })
 })

@@ -55,7 +55,7 @@ describe('a floor move with the network gone', () => {
     await vi.advanceTimersByTimeAsync(MOVE_WAIT_MS)
     expect(pages.at(-1)).toBe('/floor/help')
     const app = readFileSync(join(HERE, 'FloorApp.tsx'), 'utf8')
-    expect(app).toMatch(/held && ABOUT_HELP\.has[^\n]*setHurtHere/)
+    expect(app).toMatch(/if \(!held \|\| !ABOUT_HELP\.has[^\n]*return\n[^]{0,200}setHurtHere/)
     expect(app).toContain('moveHeld: moveHeld && hurtHere === null,')
   })
 

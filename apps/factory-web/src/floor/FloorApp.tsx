@@ -41,6 +41,7 @@ import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
+import { hurtStands, type HurtHereAsked } from './calls/hurt-here'
 import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
@@ -279,7 +280,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const holdPage = useCallback((path: string) => nextRouter.prefetch(path, { kind: PrefetchKind.FULL }), [nextRouter])
   const [moveHeld, setMoveHeld] = useState(false)
   /** Help, or the report of an accident, is not on this device and there is no network: the red button and the number stand on this page, until the person goes on. */
-  const [hurtHere, setHurtHere] = useState<{ readonly failed: boolean } | null>(null)
+  const [hurtHere, setHurtHere] = useState<HurtHereAsked | null>(null)
+  const ownNow = useRef<readonly string[]>([])
+  const justPressed = useRef(false)
   const router = useMemo(
     () =>
       new FloorMoves({
@@ -289,13 +292,19 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         reachable: serverAnswers,
         held: (held, to) => {
           setMoveHeld(held)
-          if (held && ABOUT_HELP.has((to ?? '').split('?')[0]!)) setHurtHere((now) => now ?? { failed: false })
+          if (!held || !ABOUT_HELP.has((to ?? '').split('?')[0]!)) return
+          const known = justPressed.current ? [] : ownNow.current
+          justPressed.current = false
+          setHurtHere((now) => ({ failed: now?.failed ?? false, known }))
         },
       }),
     [nextRouter],
   )
   const pathname = usePathname()
-  useEffect(() => setHurtHere(null), [pathname])
+  useEffect(() => {
+    justPressed.current = false
+    setHurtHere(null)
+  }, [pathname])
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
@@ -717,8 +726,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     const waits = me ? queueSnapshot.items.filter((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : []
     return waits.length === 0 ? null : { ticks: queuedView(queueSnapshot, waits[0]!.clientEventId)?.ticks ?? ('saved' as const), count: waits.length, pressedAt: waits.at(-1)!.occurredAt }
   }, [me, queueSnapshot])
-  // Help could not open: its red button and the number stand on this page. Once the network is back and the call is out, its own line says the rest.
-  const redHere = me !== null && !ABOUT_HELP.has(pathname) && (hurtHere !== null || moveHeld) && !(online && hurtWaits === null && !hurtHere?.failed && callsForMe.own.length > 0)
+  ownNow.current = callsForMe.own.map((call) => call.id)
+  const redHere = me !== null && !ABOUT_HELP.has(pathname) && hurtStands({ asked: hurtHere, moveHeld, online, waits: hurtWaits !== null, own: callsForMe.own })
   // Nobody is signed in, or a new person must choose their PIN first and may do nothing else yet: the device calls by itself.
   const alone = device !== null && (me === null || me.pinMustChange)
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
@@ -785,7 +794,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
             return setUi((current) => ({ ...current, help: action.open }))
           case 'hurt-here':
             return void pressHurt({ api, queue, waiting: hurtsWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, null)[0] ?? null, another: action.another }).then((pressed) => {
-              setHurtHere({ failed: pressed.kind === 'failed' })
+              setHurtHere({ failed: pressed.kind === 'failed', known: [] })
+              justPressed.current = pressed.kind !== 'failed'
               // The page of the call, when this device has it after all; else the words and the button stay here.
               if (pressed.kind !== 'failed') router.push(TASK_ROUTES.incident)
             })

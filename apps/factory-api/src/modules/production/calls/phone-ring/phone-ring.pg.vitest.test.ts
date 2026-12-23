@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
@@ -106,17 +106,19 @@ interface Got {
   readonly ttl: number
   readonly message: Json
 }
-const phones = new Map<string, { readonly owner: string; readonly browser: TestBrowser; answer: number; readonly got: Got[] }>()
+const phones = new Map<string, { readonly owner: string; readonly browser: TestBrowser; answer: number; hangs?: boolean; readonly got: Got[] }>()
 const standIn = (async (url: string | URL | Request, init?: RequestInit) => {
   const phone = phones.get(String(url))
   if (!phone) return new Response(null, { status: 404 })
+  // Its push service takes the call and never answers: until the caller gives up.
+  if (phone.hangs) await new Promise((_, no) => init!.signal!.addEventListener('abort', () => no(init!.signal!.reason)))
   const headers = init!.headers as Record<string, string>
   if (phone.answer < 300) phone.got.push({ at: String(url), urgency: headers.urgency!, ttl: Number(headers.ttl), message: phone.browser.open(init!.body as Uint8Array) as Json })
   return new Response(null, { status: phone.answer })
 }) as typeof fetch
 let made = 0
-const newPhone = (owner: string) => {
-  const endpoint = `https://fcm.googleapis.com/fcm/send/made-up-${run}-${++made}`
+const newPhone = (owner: string, at = 'https://fcm.googleapis.com/fcm/send') => {
+  const endpoint = `${at}/made-up-${run}-${++made}`
   const browser = testBrowser()
   phones.set(endpoint, { owner, browser, answer: 201, got: [] })
   return { endpoint, keys: browser.keys }
@@ -923,5 +925,225 @@ describe('the office, and a server without keys', () => {
     expect(await admin(`SELECT id FROM "CallAlarm" WHERE "callId" = $1`, [sent.id])).toEqual([])
     expect(await saidTo('caller', sent.id)).not.toHaveProperty('phones')
     expect(await ok('manager', 'GET', '/production/calls/phones')).toMatchObject({ ready: false })
+  })
+})
+
+describe('many phones, and a push service that fails', () => {
+  const APPLE = 24
+  const GOOGLE = 8
+  const crowd = Array.from({ length: APPLE + GOOGLE }, (_, index) => ({ owner: index < APPLE ? `apple-${index}` : `google-${index}`, worker: newId(), phone: newId() }))
+  const apple = crowd.slice(0, APPLE).map((one) => one.owner)
+  const google = crowd.slice(APPLE).map((one) => one.owner)
+  const HURT = ['Someone is hurt']
+  const phoneOf = (owner: string) => phones.get(endpointOf[owner]!)!
+  const every = (change: (phone: { answer: number; hangs?: boolean }) => void, owners: readonly string[]) => owners.forEach((owner) => change(phoneOf(owner)))
+  const rangOnes = () => Object.keys(rangSince()).sort()
+  const hurt = async () => {
+    rangSince()
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    return { id: sent.id as string, rang: rangOnes() }
+  }
+  const said: Json[] = []
+  const next = async (callId: string) => Number((await admin(`SELECT extract(epoch FROM ("nextRoundAt" - now()))::float8 AS s FROM "CallAlarm" WHERE "callId" = $1`, [callId]))[0]!.s)
+  const atWork = (people: readonly { worker: string; phone: string }[]) =>
+    Promise.all(people.map((one) => admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, one.phone, one.worker, randomBytes(32).toString('hex')])))
+  const goHome = (people: readonly { worker: string }[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((one) => one.worker)])
+
+  // A hall of first aiders, each with a phone of their own: twenty-four of one maker, whose push service is asked first, and eight of the other.
+  beforeAll(async () => {
+    usePush(push)
+    const [like] = await admin<{ employeeId: string }>('SELECT "employeeId" FROM "Worker" WHERE id = $1', [P.aider.worker])
+    for (const [index, one] of crowd.entries()) {
+      const employeeId = newId()
+      const code = `C-${index}-${run}`
+      await replica(`INSERT INTO "Employee" SELECT (jsonb_populate_record(e, jsonb_build_object('id', $2::text, 'employeeCode', $3::text, 'userId', null))).* FROM "Employee" e WHERE e.id = $1`, [like!.employeeId, employeeId, code])
+      await replica(`INSERT INTO "Worker" (id, "tenantId", "companyId", "siteId", "displayName", locale, "employeeCode", "employeeId", status) VALUES ($1, $2, $3, $4, $5, 'en', $6, $7, 'ACTIVE')`, [one.worker, A.tenant, A.companyA, A.siteA1, `Seed ${one.owner}`, code, employeeId])
+      await replica(`INSERT INTO "SafetyAppointment" (id, "tenantId", "companyId", "siteId", role, "employeeId", "fromDate") VALUES ($1, $2, $3, $4, 'FIRST_AID', $5, current_date - 30)`, [newId(), A.tenant, A.companyA, A.siteA1, employeeId])
+      await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, $6, 'HANDHELD', 'ACTIVE', now())`, [one.phone, A.tenant, A.companyA, A.siteA1, one.worker, `${one.owner} phone`])
+      SESSIONS[one.owner] = floorAt(one.phone, one.worker, WORKS)
+      const own = newPhone(one.owner, index < APPLE ? 'https://web.push.apple.com' : undefined)
+      await ok(one.owner, 'POST', '/production/calls/phone/on', { ...own, test: false })
+      endpointOf[one.owner] = own.endpoint
+    }
+  }, 120_000)
+  beforeEach(async () => {
+    // Only this hall: nobody of the cases before has a phone at work, but who calls.
+    await signOut('SIGNED_OUT', 'red', 'line', 'inspector', 'aider')
+    await goHome(crowd)
+    await atWork(crowd)
+    for (const phone of phones.values()) Object.assign(phone, { answer: phone.answer === 410 ? 410 : 201, hangs: false })
+    said.length = 0
+    silent.error = ((what: Json, words: string) => void said.push({ ...what, words })) as never
+    rangSince()
+  })
+  afterEach(() => {
+    silent.error = () => undefined
+  })
+
+  it('one push service is down: the phones of the other one ring in every round, none of them is refused for it', async () => {
+    every((phone) => (phone.answer = 503), apple)
+    const { id, rang } = await hurt()
+    expect(rang).toEqual(google.toSorted())
+    for (let round = 0; round < 4; round++) {
+      await older(id, 11)
+      await tick(0)
+      expect(rangOnes(), `round ${round + 2}`).toEqual(google.toSorted())
+    }
+    // Somebody has it, so it is no lost ring; the others go on by themselves.
+    expect(said).toEqual([])
+    expect((await saidTo('caller', id))!.phones).toMatchObject({ sent: GOOGLE, nobody: false })
+    expect(await admin(`SELECT "circuitFailureThreshold" AS never FROM "IntegrationAccount" WHERE code = 'web-push-alarm' AND "tenantId" = $1`, [A.tenant])).toEqual([{ never: 1_000_000 }])
+  })
+
+  it('after an outage of everything the first good round rings every phone, not one or eleven', async () => {
+    every((phone) => (phone.answer = 503), crowd.map((one) => one.owner))
+    const { id, rang } = await hurt()
+    expect(rang).toEqual([])
+    for (let round = 0; round < 3; round++) {
+      await older(id, 21)
+      await tick(0)
+    }
+    expect(said).toHaveLength(4)
+    every((phone) => (phone.answer = 201), crowd.map((one) => one.owner))
+    rangSince()
+    await older(id, 21)
+    await tick(0)
+    expect(rangOnes()).toEqual(crowd.map((one) => one.owner).toSorted())
+  })
+
+  it('a push service that never answers keeps the phones of the other one not waiting: they ring at once', async () => {
+    every((phone) => (phone.hangs = true), apple)
+    rangSince()
+    await send('caller', SAFETY_CODE)
+    const began = Date.now()
+    const round = work()
+    await expect.poll(() => google.filter((owner) => phoneOf(owner).got.length > 0).length, { timeout: 3_000, interval: 50 }).toBe(GOOGLE)
+    expect(Date.now() - began).toBeLessThan(3_000)
+    await round
+    expect(rangOnes()).toEqual(google.toSorted())
+  }, 40_000)
+
+  it('one phone fails while the others ring: it is tried again by itself after 5, 10 and 20 seconds, in the slow rhythm too, and nobody else rings twice', async () => {
+    const [one] = google
+    const { id } = await hurt()
+    // Eleven minutes: from now on everybody rings every two minutes only.
+    await older(id, 660)
+    phoneOf(one!).answer = 503
+    await tick(0)
+    expect(rangOnes()).toHaveLength(APPLE + GOOGLE - 1)
+    for (const [wait, most] of [[5, 8], [10, 18], [20, 18]] as const) {
+      expect(await next(id)).toBeLessThanOrEqual(wait - 2)
+      await older(id, wait)
+      await tick(0)
+      expect(rangSince()).toEqual({})
+      expect(await next(id)).toBeLessThanOrEqual(most)
+    }
+    phoneOf(one!).answer = 201
+    await older(id, 20)
+    await tick(0)
+    expect(rangSince()).toEqual({ [one!]: HURT })
+    // Then the others, when it is their turn.
+    expect(await next(id)).toBeGreaterThan(55)
+    expect(said).toEqual([])
+    await older(id, 65)
+    await tick(0)
+    expect(rangOnes()).toHaveLength(APPLE + GOOGLE - 1)
+  })
+
+  it('a computer of the office took it and no phone of the floor did: that is no ring that anybody heard', async () => {
+    // (The manager has other devices from the cases before.)
+    const office = newPhone('computer')
+    await ok('manager', 'POST', '/notifications/push/devices', { label: 'Computer in the office', ...office })
+    endpointOf.computer = office.endpoint
+    every((phone) => (phone.answer = 503), crowd.map((one) => one.owner))
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    const word = phoneOf('computer').got[0]!.message.shown as string
+    await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: word } })
+    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 0, shown: 0, office: 1, nobody: false })
+    // The next round: the computer takes it once more.
+    await older(sent.id, 660)
+    rangSince()
+    said.length = 0
+    await tick(0)
+    const rang = rangSince()
+    expect(rang.computer).toEqual(HURT)
+    expect(crowd.filter((one) => rang[one.owner])).toEqual([])
+    expect(said).toMatchObject([{ callId: sent.id, phones: APPLE + GOOGLE, words: 'a ring of a call for help reached no phone' }])
+    expect(await next(sent.id)).toBeLessThanOrEqual(18)
+  })
+
+  it('who rang once and went home does not count: in an outage the caller reads that no phone was reached, and the tries slow down to 20 seconds', async () => {
+    const { id } = await hurt()
+    await goHome(crowd.slice(1))
+    phoneOf(apple[0]!).answer = 503
+    await older(id, 11)
+    await tick(0)
+    await older(id, 11)
+    await tick(0)
+    expect((await saidTo('caller', id))!.phones).toMatchObject({ sent: 0, nobody: true })
+    expect(said.at(-1)).toMatchObject({ callId: id, phones: 1 })
+    // Late: the rhythm is slow by now, the tries are not.
+    await older(id, 660)
+    await tick(0)
+    await older(id, 20)
+    await tick(0)
+    expect(await next(id)).toBeGreaterThan(12)
+    expect(await next(id)).toBeLessThanOrEqual(18)
+  })
+
+  it('everybody is called anew while somebody is on the way, and that ring is lost: it is said and tried again; once it is out it is quiet', async () => {
+    const [comer, ...others] = google
+    const { id } = await hurt()
+    await queued(comer!, 'ON_THE_WAY', id)
+    await work()
+    await older(id, 125)
+    every((phone) => (phone.answer = 503), crowd.map((one) => one.owner))
+    await clockOfCalls()
+    rangSince()
+    expect(said.at(-1)).toMatchObject({ callId: id, words: 'a ring of a call for help reached no phone' })
+    expect(await next(id)).toBeLessThanOrEqual(3)
+    every((phone) => (phone.answer = 201), crowd.map((one) => one.owner))
+    await older(id, 5)
+    await tick(0)
+    const rang = rangSince()
+    for (const owner of others) expect(rang[owner], owner).toEqual(HURT)
+    expect(await admin(`SELECT "nextRoundAt" AS next, "endReason"::text AS why FROM "CallAlarm" WHERE "callId" = $1`, [id])).toEqual([{ next: null, why: 'COMING' }])
+    await older(id, 30)
+    await tick(0)
+    expect(rangSince()).toEqual({})
+  })
+
+  it('the answers cannot be written down: the call still rings again within seconds', async () => {
+    const { id } = await hurt()
+    await older(id, 660)
+    await admin(`CREATE FUNCTION test_no_answers() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the answers cannot be written'; END $$`)
+    await admin(`CREATE TRIGGER test_no_answers BEFORE UPDATE OF "lastSentAt" ON "PhoneAlarm" FOR EACH ROW EXECUTE FUNCTION test_no_answers()`)
+    try {
+      every((phone) => (phone.answer = 503), apple)
+      expect(await tick(0)).toMatchObject({ failed: 1 })
+      expect(rangOnes()).toEqual(google.toSorted())
+      expect(await next(id)).toBeLessThanOrEqual(18)
+    } finally {
+      await admin('DROP TRIGGER test_no_answers ON "PhoneAlarm"')
+      await admin('DROP FUNCTION test_no_answers()')
+    }
+    every((phone) => (phone.answer = 201), apple)
+    await older(id, 18)
+    await tick(0)
+    expect(rangOnes()).toEqual(expect.arrayContaining(apple))
+  })
+
+  it('the way to the phones breaks between the claim and the answers: within 20 seconds it rings again', async () => {
+    const { id } = await hurt()
+    await older(id, 660)
+    // As a server that was switched off in the middle: claimed, and nothing after it.
+    await ringAgain({ database: h.database, log: silent, clock, runtime: createPushRuntime({ vapid: push.vapid, transport: { send: () => new Promise(() => undefined) } }), wait: false })
+    expect(rangSince()).toEqual({})
+    expect(await next(id)).toBeLessThanOrEqual(18)
+    await older(id, 18)
+    await tick(0)
+    expect(rangOnes()).toHaveLength(APPLE + GOOGLE)
   })
 })

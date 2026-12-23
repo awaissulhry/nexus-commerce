@@ -19,16 +19,29 @@ import type { PushRequest } from './web-push'
  *
  * An account that is used up refuses, and that phone stays silent: so both are wide (a thousand phones at once, and again every ten seconds; with
  * 100 at once and 600 a minute a busy moment threw rings away without a word). The push services take far more. A call waits at most four seconds
- * for the push service, and one that failed is tried once more. The circuit opens late and closes soon, soonest for the alarm: one phone with a
- * broken address never silences the others.
+ * for the push service, and one that failed is tried once more.
+ *
+ * The circuit of ALARM never opens. One account speaks for every push service there is: twenty phones of the one that is down would shut out the phones
+ * of the one that is well, round after round, and after an outage it lets one call through at a time. Each phone is asked each time instead, and what
+ * failed is tried again (calls/phone-ring). That of NOTICE opens late and closes soon.
  */
 
 export const PUSH_LIMITS = Object.freeze({ rateLimitPerMinute: 6_000, rateLimitBurst: 1_000 })
 const OPERATION = Object.freeze({ name: 'push.send', idempotent: true, maxAttempts: 2, timeoutMs: 4_000 })
-export const PUSH_ROADS: Readonly<Record<PushRoad, { readonly code: string; readonly label: string; readonly circuitCooldownSeconds: number }>> = Object.freeze({
-  ALARM: { code: 'web-push-alarm', label: 'Calls for help on phones', circuitCooldownSeconds: 5 },
-  NOTICE: { code: 'web-push', label: 'Notices on phones', circuitCooldownSeconds: 15 },
+interface Road {
+  readonly code: string
+  readonly label: string
+  /** After so many failed calls in a row the account rests. */
+  readonly circuitFailureThreshold: number
+  readonly circuitCooldownSeconds: number
+}
+export const PUSH_ROADS: Readonly<Record<PushRoad, Road>> = Object.freeze({
+  ALARM: { code: 'web-push-alarm', label: 'Calls for help on phones', circuitFailureThreshold: 1_000_000, circuitCooldownSeconds: 5 },
+  NOTICE: { code: 'web-push', label: 'Notices on phones', circuitFailureThreshold: 20, circuitCooldownSeconds: 15 },
 })
+
+/** The account a person hurt rings through: it is never paused (admin/connections). */
+export const isAlarmAccount = (account: { readonly provider: string; readonly code: string }): boolean => account.provider === 'WEB_PUSH' && account.code === PUSH_ROADS.ALARM.code
 
 /** The caller of a push: the tenant's system (a floor session never calls an outside service; the push is the factory's act). */
 function tenantSystem(caller: CommandCaller): CommandCaller {
@@ -41,8 +54,8 @@ function tenantSystem(caller: CommandCaller): CommandCaller {
 
 const find = (caller: CommandCaller, road: PushRoad): Promise<{ readonly id: string; readonly narrow: boolean } | null> =>
   caller.withClient(async (db) => {
-    const row = await db.integrationAccount.findFirst({ where: { provider: 'WEB_PUSH', code: PUSH_ROADS[road].code }, select: { id: true, rateLimitPerMinute: true, rateLimitBurst: true } })
-    return row ? { id: row.id, narrow: row.rateLimitPerMinute < PUSH_LIMITS.rateLimitPerMinute || row.rateLimitBurst < PUSH_LIMITS.rateLimitBurst } : null
+    const row = await db.integrationAccount.findFirst({ where: { provider: 'WEB_PUSH', code: PUSH_ROADS[road].code }, select: { id: true, rateLimitPerMinute: true, rateLimitBurst: true, circuitFailureThreshold: true } })
+    return row ? { id: row.id, narrow: row.rateLimitPerMinute < PUSH_LIMITS.rateLimitPerMinute || row.rateLimitBurst < PUSH_LIMITS.rateLimitBurst || row.circuitFailureThreshold < PUSH_ROADS[road].circuitFailureThreshold } : null
   })
 
 /** An account made before, with smaller numbers, gets these: once, by whichever push comes first. It never stands in the way of the push itself. */
@@ -52,8 +65,9 @@ async function widen(caller: CommandCaller, id: string, road: PushRoad): Promise
   widened.add(id)
   try {
     await command(caller, { name: 'notifications.widenPush', input: { id } }, async (tools) => {
-      const data = { ...PUSH_LIMITS, label: PUSH_ROADS[road].label }
-      const { count } = await tools.tx.integrationAccount.updateMany({ where: { id, OR: [{ rateLimitPerMinute: { lt: PUSH_LIMITS.rateLimitPerMinute } }, { rateLimitBurst: { lt: PUSH_LIMITS.rateLimitBurst } }] }, data: { ...data, updatedAt: tools.now } })
+      const { label, circuitFailureThreshold, circuitCooldownSeconds } = PUSH_ROADS[road]
+      const data = { ...PUSH_LIMITS, label, circuitFailureThreshold, circuitCooldownSeconds }
+      const { count } = await tools.tx.integrationAccount.updateMany({ where: { id, OR: [{ rateLimitPerMinute: { lt: PUSH_LIMITS.rateLimitPerMinute } }, { rateLimitBurst: { lt: PUSH_LIMITS.rateLimitBurst } }, { circuitFailureThreshold: { lt: circuitFailureThreshold } }] }, data: { ...data, updatedAt: tools.now } })
       if (count > 0) tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: data })
       return { id }
     })
@@ -68,12 +82,12 @@ async function accountOf(caller: CommandCaller, road: PushRoad): Promise<string>
   const known = await find(caller, road)
   if (known?.narrow) await widen(caller, known.id, road)
   if (known) return known.id
-  const { code, label, circuitCooldownSeconds } = PUSH_ROADS[road]
+  const { code, label, circuitFailureThreshold, circuitCooldownSeconds } = PUSH_ROADS[road]
   try {
     await command(caller, { name: 'notifications.connectPush', idempotencyKey: `${code}-account`, input: null }, async (tools) => {
       const id = newId()
       await tools.tx.integrationAccount.create({
-        data: { id, companyId: null, provider: 'WEB_PUSH', code, label, mode: 'LIVE', status: 'ACTIVE', ...PUSH_LIMITS, callTimeoutMs: OPERATION.timeoutMs, circuitFailureThreshold: 20, circuitCooldownSeconds, createdAt: tools.now, updatedAt: tools.now },
+        data: { id, companyId: null, provider: 'WEB_PUSH', code, label, mode: 'LIVE', status: 'ACTIVE', ...PUSH_LIMITS, callTimeoutMs: OPERATION.timeoutMs, circuitFailureThreshold, circuitCooldownSeconds, createdAt: tools.now, updatedAt: tools.now },
         select: { id: true },
       })
       tools.audit({ recordType: 'IntegrationAccount', recordId: id, companyId: null, after: { provider: 'WEB_PUSH', code, mode: 'LIVE', status: 'ACTIVE' } })

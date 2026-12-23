@@ -37,8 +37,10 @@ describe('what the caller may believe', () => {
     const now = new Date().toISOString()
     expect(line({ hurtSince: now, emergency: '112' })).toMatch(/Shout for help now, and call 112\.[^]*No phone could be reached\./)
     expect(line({ hurtSince: now, emergency: null })).toContain('Shout for help now, and call the ambulance.')
+    // Only a computer of the office shows it: perhaps nobody sits there.
+    expect(line({ hurtSince: now, emergency: '112' }, { heard: { ...lost, phones: { sent: 0, shown: 0, office: 1, nobody: false } } })).toMatch(/Shout for help now, and call 112\.[^]*No phone on the floor could be reached\. 1 device in the office shows it\./)
     expect(line({})).not.toContain('Shout')
-    expect(line({ hurtSince: now, emergency: '112' }, { heard: { ...lost, phones: { ...lost.phones, nobody: false } } })).not.toContain('Shout')
+    expect(line({ hurtSince: now, emergency: '112' }, { heard: { ...lost, phones: { sent: 2, shown: 0, office: 0, nobody: false } } })).not.toContain('Shout')
   })
 
   it('somebody comes, or it is closed: nothing more to say', () => {
