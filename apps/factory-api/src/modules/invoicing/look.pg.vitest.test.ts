@@ -225,7 +225,7 @@ describe('only this invoice', () => {
     expect([answer.status, (answer.body as Json).error.issues[0].path]).toEqual([400, 'body/design/account'])
     // A look somebody wrote for everybody and that is in use nowhere is no way around it.
     await admin(`UPDATE "DocumentLook" SET scope = 'EVERYBODY', "partyId" = NULL, revision = 900, key = $2, design = $3::jsonb WHERE id = $1`, [lookId, `look:${company}:everybody:900`, JSON.stringify({ ...look.design, top })])
-    const used = await finance.send('PUT', `/invoicing/invoices/${draft.id}/look`, { lookId })
+    const used = await owner.send('PUT', `/invoicing/invoices/${draft.id}/look`, { lookId })
     expect([used.status, (used.body as Json).error.issues[0].path]).toEqual([400, 'body/design/account'])
     await admin(`DELETE FROM "DocumentLook" WHERE id = $1`, [lookId])
   })
