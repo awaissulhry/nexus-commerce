@@ -502,7 +502,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           companyId: row.companyId,
           partyId: row.partyId,
           partyName: parties.get(row.partyId) ?? '',
-          customerRef: row.customerRef,
+          customerRef: typedFor(actorOf(context), row, row.customerRef),
           customerSeq: row.customerSeq ?? null, // B-SA-070b
           subject: typedFor(actorOf(context), row, subjects.get(row.id)?.subject ?? null), // owr-s2-29
           status: row.status,

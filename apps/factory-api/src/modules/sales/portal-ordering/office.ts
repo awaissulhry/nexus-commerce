@@ -205,7 +205,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
         status: row.status as RequestStatus,
         source: row.source as RequestSource,
         party: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: nameOfParty(parties.get(row.partyId)) }, // od-fx9
-        customerRef: row.customerRef,
+        customerRef: typedFor(actorOf(context), row, row.customerRef),
         requestedDate: dayText(row.requestedDate),
         sentAt: iso(row.sentAt),
         sentBy: names(row, row.sentById),
@@ -360,7 +360,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
       startedAt: iso(row.createdAt)!,
       lastEditedBy: names(row, editorId),
       lastEditedAt: iso(row.lastEditedAt ?? row.updatedAt)!,
-      title: typedFor(actor, scope, row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords)), // B-CP-005: else the line's own words; od-s s.3: the subject first
+      title: row.subject === null && first ? `${first.code} ${first.name}`.trim() : typedFor(actor, scope, row.subject ?? ownWords), // B-CP-005: else the line's own words; od-s s.3: the subject first
       people: roster.length, // B-CP-075
       later, // B-CP-075
       thread: mayOnThread(actor, THREADS_READ, 'PortalOrderRequest', scope) ? { messages: thread?._count.messages ?? 0, lastAt: iso(thread?.lastMessageAt ?? null), designerAsked: false } : null,
@@ -411,7 +411,7 @@ async function listDrafts(caller: CommandCaller, context: OfficeContext, partyId
         status: row.status as RequestStatus,
         source: row.source as RequestSource,
         party: { id: party.id, code: party.code, name: nameOfParty(party) }, // od-fx9
-        customerRef: row.customerRef,
+        customerRef: typedFor(actor, row, row.customerRef),
         requestedDate: dayText(row.requestedDate),
         sentAt: null,
         sentBy: null,
@@ -527,7 +527,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const mayStyleDraft = undecided && row.styleIds.length < STYLE_DRAFTS_MAX && can(actor, PRODUCT_STYLES_MANAGE, { companyId: row.companyId })
   // ---- end od-s s.3
   // The designer's wall: what the customer typed, without a way to a person in it.
-  const typed = sees.people === false ? wordsWithoutContacts({ subject: row.subject, note: row.note }, ['subject', 'note']) : row
+  const typed = sees.people === false ? wordsWithoutContacts({ subject: row.subject, note: row.note, customerRef: row.customerRef }, ['subject', 'note', 'customerRef']) : row
   return {
     request: {
       id: row.id,
@@ -536,7 +536,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
       party: { id: row.partyId, code: party?.code ?? '', name: nameOfParty(party) }, // od-fx9: the name office bands show
-      customerRef: row.customerRef,
+      customerRef: typed.customerRef,
       requestedDate: dayText(row.requestedDate),
       note: typed.note,
       currency: row.currency,

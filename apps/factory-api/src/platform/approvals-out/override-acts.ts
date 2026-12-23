@@ -15,7 +15,7 @@ import { ensureThread, writeMessage } from '../threads/threads'
 import type { RecordAdapter, RecordReverseFacts, ReverseInput } from './adapter'
 import { adapterOf } from './records'
 import { partyLocaleOf, settleInCommand } from './settle'
-import { localeOf, lockRequest, RECORD, refOf, revokeLinksInCommand, sourceKeyOf, type PartnerRow } from './store'
+import { localeOf, lockRequest, RECORD, refOf, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type PartnerRow } from './store'
 
 /**
  * B-PR-30a / B-PR-30b (production plan §3 "Full control: decide for a brand or undo, always with a reason it reads", "No silent
@@ -67,7 +67,7 @@ async function askerOf(tx: Client, requestId: string): Promise<string | null> {
 /** The request's adapter, or 404 (a kind nobody registered is never acted on: fail closed). */
 function adapterFor(row: Pick<PartnerRow, 'kind' | 'recordType'>): RecordAdapter {
   const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
-  if (!adapter) throw new NotFoundError('Approval request not found.')
+  if (!adapter) throw new NotFoundError(REQUEST_GONE)
   return adapter
 }
 

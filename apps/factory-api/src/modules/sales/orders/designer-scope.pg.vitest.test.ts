@@ -256,9 +256,10 @@ describe('DS-9: what the customer typed over its order holds no way to a person 
     const made = newId()
     await planted([
       { sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience, "partyId", "partnerKind") VALUES ($1, $2, 'marta.made.up@example.com', 'Marta Made-up', 'ACTIVE', 'PARTNER', $3, 'CUSTOMER')`, values: [MARTA, tenant, seeded.party] },
-      // The sent order SEED-SO-0002 was made from, and one that still waits (SEED-RQ-0001): Marta sent both, and both are named by hand.
-      { sql: `UPDATE "PortalOrderRequest" SET subject = $2, note = $2, "sentById" = $3, "sentAt" = now() WHERE id = ANY($1::uuid[])`, values: [[seeded.rq1, seeded.rq2], TYPED, MARTA] },
-      { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE'), ($5, $2, 'PortalOrderRequest', $3, $6, 'CHOSE')`, values: [made, tenant, seeded.rq1, PEOPLE.designer, newId(), MARTA] },
+      // The sent order SEED-SO-0002 was made from, and one that still waits (SEED-RQ-0001): Marta sent both, and both are named by hand, their own number too.
+      { sql: `UPDATE "PortalOrderRequest" SET subject = $2, note = $2, "customerRef" = $2, "sentById" = $3, "sentAt" = now() WHERE id = ANY($1::uuid[])`, values: [[seeded.rq1, seeded.rq2], TYPED, MARTA] },
+      { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "partyId") VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'CHOSE', NULL), ($5, $2, 'PortalOrderRequest', $3, $6, 'ADDED', $7)`, values: [made, tenant, seeded.rq1, PEOPLE.designer, newId(), MARTA, seeded.party] },
+      { sql: `UPDATE "SalesOrder" SET "customerRef" = $2 WHERE id = $1`, values: [seeded.so2, TYPED] },
     ])
   })
 
@@ -279,10 +280,11 @@ describe('DS-9: what the customer typed over its order holds no way to a person 
   it('the lists, the sheet, the band, the desk, the chats, the product and the order itself: the words stay, the number and the address are dots', async () => {
     const { styleId } = await one<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 AND "styleId" IS NOT NULL ORDER BY seq LIMIT 1`, [seeded.so2])
     const lists = ['/sales/orders', '/sales/orders/sheet', `/sales/orders/requests/${seeded.rq1}/band`, `/product/styles/${styleId}/orders`]
-    for (const url of [...lists, '/design-desk', '/chat/conversations', `/sales/orders/${seeded.so2}`, `/sales/order-requests/${seeded.rq1}`]) {
+    for (const url of [...lists, '/design-desk', '/chat/conversations', '/sales/order-requests', `/sales/orders/${seeded.so2}`, `/sales/order-requests/${seeded.rq1}`, `/chat/threads/PortalOrderRequest/${seeded.rq1}/people`, `/threads/PortalOrderRequest/${seeded.rq1}/followers`]) {
       const { body, subjects } = await read('designer', url)
       expect(body, url).not.toContain('333 1234567')
       expect(body, url).not.toContain('marta@example.com')
+      expect(body, url).not.toContain('Marta Made-up')
       if (lists.includes(url)) expect(subjects, url).toContain(READ)
     }
     // Sales reads them as they were typed.

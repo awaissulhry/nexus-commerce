@@ -25,7 +25,7 @@ import { moveFilesInCommand } from '../../../platform/files/move-record'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines'
 import { withAutoApply } from '../../production/work-order-changes/auto'
 import { lockOrderLines } from '../../production/work-orders/store'
-import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
+import { nameInstead, officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { lineAskFor } from '../../brand-privacy/mask' // N22
 import { officeContextOf } from '../orders/access'
 import { amendInCommand } from '../orders/amend'
@@ -84,6 +84,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
     const files = await askFilesOf({ door: 'office', preview: false, actor, seesPrices: seesPrices(actor), scoped: here, inTenant: here }, order, asks)
     const names = await readAskNames(client, asks)
     const people = await askersOf(client, asks)
+    const instead = await nameInstead(client, actor, order, order.id) // the designer's wall
     const sizes = await sizeFactsOf(client, asks.flatMap((ask) => (ask.styleId !== null ? [ask.styleId] : [])))
     const all = new Map(asks.map((ask) => [ask.id, ask]))
     const inWords = (ask: AskRow): boolean => ask.status === 'ASKED' && ask.styleId === null
@@ -104,7 +105,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
         return {
           ...lineAskFor(askView(ask, { all, names, ...files, seesSheets }), sees),
           ...(sees.people === false ? { note: null } : {}), // the designer's wall: what the customer wrote with its ask is for the office
-          askedBy: ask.createdById === null ? null : (people.get(ask.createdById) ?? null),
+          askedBy: ask.createdById === null ? null : (instead ?? people.get(ask.createdById) ?? null),
           /** The size its line is made in when its own is none of the product's (the words stay on the line); null: as asked. */
           madeAs: made && made.words !== null ? { size: made.size, words: made.words } : null,
           /** The delivery address the customer added for it: a yes to the line is the yes to it. */
