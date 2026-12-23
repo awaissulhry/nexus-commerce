@@ -4,12 +4,15 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { customsDescription, prepaymentLineText, prepaymentNames, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
 import { Dec, parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { sellerAbroadOf } from '../../invoicing/abroad'
+import { noDepositInvoiceNow } from '../../invoicing/order-vat/facts'
 import { companyBankDetails } from '../../sales/deposits/deposits'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
@@ -260,7 +263,7 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
 
 /** A deposit request (prepayment): the amount asked, VAT included, at its order's (or quote's) rate, due on its day. */
 async function depositFacts(db: CommandTx, depositRequestId: string): Promise<ProformaFacts> {
-  const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { id: true, companyId: true, partyId: true, quoteVersionId: true, orderId: true, kind: true, currency: true, amount: true, dueDate: true, status: true } })
+  const request = await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { id: true, companyId: true, partyId: true, quoteVersionId: true, orderId: true, kind: true, currency: true, amount: true, dueDate: true, status: true, fiscalDocument: true } })
   if (!request) throw new NotFoundError('Deposit request not found.')
   const order = request.orderId ? await db.salesOrder.findUnique({ where: { id: request.orderId }, select: { number: true, customerRef: true, customerSeq: true, orderDate: true, billTo: true, language: true, paymentTerms: true } }) : null
   const version = request.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { revision: true, billTo: true, language: true, quote: { select: { number: true, customerSeq: true } } } }) : null
@@ -274,8 +277,10 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
   // A paper that asks for a payment says where to pay it.
   const bank = await companyBankDetails(db, request.companyId)
   const abroad = (await sellerAbroadOf(db, request.companyId)) !== null
+  // No invoice of its own: from outside Italy, for a business of the EU whose number is checked, or by the rule it was asked with.
+  const noDepositInvoice = abroad || request.fiscalDocument === 'NONE' || (await noDepositInvoiceNow(db, request, serverClock.now()))
   const problems: string[] = []
-  if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? (abroad ? 'This deposit is paid: the invoice of the goods takes it off.' : 'This deposit is paid: its invoice is the document now.') : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
+  if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? (noDepositInvoice ? 'This deposit is paid: the invoice of the goods takes it off.' : 'This deposit is paid: its invoice is the document now.') : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
   // Undecided VAT (no tax details yet): the amount asked, and that VAT is added later.
   const vatLater = vatLine !== null && vatLine.vatRatePct === null
   const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct?.toFixed(2) ?? null, vatLine.vatNature, abroad) : null
@@ -307,8 +312,8 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       basis: vatLater ? 'NET' : 'GROSS',
       ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: order?.paymentTerms ?? null,
-      facts: { dueDate: dayOf(request.dueDate) },
-      payment: bank ? { method: 'MP05', bank } : null,
+      facts: { dueDate: dayOf(request.dueDate), ...(noDepositInvoice ? { noDepositInvoice } : {}) },
+      payment: bank ? { method: 'MP05', bank, reference: depositReference(request.id, { order, quote: version?.quote ?? null }, language) } : null,
     },
   }
 }

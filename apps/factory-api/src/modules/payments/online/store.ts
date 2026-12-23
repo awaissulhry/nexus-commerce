@@ -5,8 +5,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { openOnDeposit, openOnInvoice } from '@nexus/factory-domain/payments/payments'
 import { failureWords, pickAccount, unavailableWords, type AccountRefusal, type IntentMethod, type IntentStatus, type IntentTarget, type OnlineLocale, type StartRefusal } from '@nexus/factory-domain/payments/online/rules'
 import { instalmentsOf, firstOpenDueDate, openInstalments } from '@nexus/factory-domain/receivables/ledger'
-import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
-import { customerOrderRefOf, customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
+import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { CommandTx } from '../../../core/command'
 import { paidOnDeposit } from '../paid-on-deposit'
 import { underpaymentWrittenOff } from '../write-offs/sums'
@@ -87,12 +86,9 @@ export interface TargetFacts {
   readonly open: number
   /** Paid (allocated) and credited so far. */
   readonly settled: number
-  /** "Invoice FT-2026-00012", "Deposit for your order 7" (owr-s3-11: the customer's own number, never the office series; depositLabelOf). */
+  /** "Invoice FT-2026-00012", "Deposit for order #7" (the customer's own number, never the office series; depositLabelOf). */
   readonly label: { readonly it: string; readonly en: string }
   readonly number: string | null
-  /** The office's order number and quote document (SO-…, QT-… vN): the bank reference only, never words a customer reads. */
-  readonly orderNumber: string | null
-  readonly quoteDocument: string | null
   /** The order and the quote as the customer knows them ("#12", else the PO; "#3"), or null: what the pay page names. */
   readonly ownOrder: string | null
   readonly ownQuote: string | null
@@ -104,7 +100,7 @@ export interface TargetFacts {
   /** The IBAN the invoice's payment terms name (bank transfer), when it names one. */
   readonly iban: string | null
   /** The deposit request's fields its bank instructions need. */
-  readonly deposit: { readonly amount: number; readonly currency: string; readonly dueDate: Date; readonly kind: string; readonly fiscalDocument: string; readonly fiscalRule: string; readonly orderId: string | null; readonly createdById: string | null } | null
+  readonly deposit: { readonly amount: number; readonly currency: string; readonly dueDate: Date; readonly kind: string; readonly fiscalDocument: string; readonly fiscalRule: string; readonly orderId: string | null; readonly quoteVersionId: string | null; readonly createdById: string | null } | null
   readonly issuedById: string | null
   /** Why it cannot be paid online now (null: it can, while `open` > 0). */
   readonly refusal: StartRefusal | null
@@ -112,26 +108,18 @@ export interface TargetFacts {
 
 const day = (value: Date | null): string | null => (value ? businessDate(value, 'UTC') : null)
 
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
-
 /** An order as its customer names it, as on every paper and mail to it: its PO, else its own number ("#12"), else null (never the office's SO-…). */
 const ownOrderOf = (order: { readonly customerSeq: number | null; readonly customerRef: string | null } | null | undefined): string | null => (order ? customerOrderRefOf(order) : null)
 
 /**
- * owr-s3-11 (plan § 5 walls): a deposit request's words as the customer reads them (the portal's To pay, the pay link, the card
- * provider's description) — its order by the customer's PO ("Acconto per il vostro ordine PO-7"), by its own number when it gave none
- * ("… 12", customerNumberOf); never the office series (SO-…). A quote's deposit by the customer's own quote number
- * ("Acconto per il vostro preventivo 3"), never the office's QT-… (the office keeps it, and the bank reference); none: the plain word.
+ * A deposit request's words as the customer reads them (the portal's To pay, the pay link, the card provider's description): its order by the
+ * customer's PO, else by its own number ("Deposit for order #12"); a quote's deposit by the customer's own quote number ("Deposit for quote
+ * #3"); none: the plain word. Never the office's series.
  */
 export function depositLabelOf(order: { readonly customerSeq: number | null; readonly customerRef: string | null } | null, quote: { readonly customerSeq: number | null } | null): { readonly it: string; readonly en: string } {
-  if (order) {
-    const po = order.customerRef?.trim()
-    if (po) return { it: `Acconto per il vostro ordine ${po}`, en: `Deposit for your order ${po}` }
-    const own = customerNumberOf('ORDER', order.customerSeq)
-    return own ? { it: `Acconto per ${lowerFirst(own.words.it)}`, en: `Deposit for ${lowerFirst(own.words.en)}` } : { it: 'Acconto', en: 'Deposit' }
-  }
-  const own = customerNumberOf('QUOTE', quote?.customerSeq)
-  return own ? { it: `Acconto per ${lowerFirst(own.words.it)}`, en: `Deposit for ${lowerFirst(own.words.en)}` } : { it: 'Acconto', en: 'Deposit' }
+  const own = order ? customerOrderRefOf(order) : customerRefOf('QUOTE', quote?.customerSeq)
+  if (!own) return { it: 'Acconto', en: 'Deposit' }
+  return order ? { it: `Acconto per l'ordine ${own}`, en: `Deposit for order ${own}` } : { it: `Acconto per l'offerta ${own}`, en: `Deposit for quote ${own}` }
 }
 
 /** A deposit request or an issued invoice, as paying it online needs it; null when it is not there (or not the reader's). */
@@ -141,11 +129,9 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
     const row = await db.depositRequest.findUnique({ where: { id }, select: { id: true, companyId: true, partyId: true, currency: true, amount: true, dueDate: true, status: true, kind: true, fiscalDocument: true, fiscalRule: true, orderId: true, quoteVersionId: true, createdById: true } })
     if (!row) return null
     const allocated = await paidOnDeposit(db, row.id)
-    // owr-s3-11: + the customer's own number and PO (the label's words); the office's number stays for the bank reference only.
-    const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, customerSeq: true, customerRef: true } }) : null
-    const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { revision: true, quoteId: true } }) : null
-    const quote = version ? await db.quote.findUnique({ where: { id: version.quoteId }, select: { number: true, customerSeq: true } }) : null
-    const quoteDocument = version && quote ? quoteDocumentNumber(quote.number, version.revision) : null
+    const order = row.orderId ? await db.salesOrder.findUnique({ where: { id: row.orderId }, select: { customerSeq: true, customerRef: true } }) : null
+    const version = row.quoteVersionId ? await db.quoteVersion.findUnique({ where: { id: row.quoteVersionId }, select: { quoteId: true } }) : null
+    const quote = version ? await db.quote.findUnique({ where: { id: version.quoteId }, select: { customerSeq: true } }) : null
     const open = row.status === 'OPEN' ? openOnDeposit(row.amount, allocated) : 0
     return {
       target,
@@ -158,8 +144,6 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
       settled: allocated,
       label: depositLabelOf(order, quote),
       number: null,
-      orderNumber: order?.number ?? null,
-      quoteDocument,
       ownOrder: ownOrderOf(order),
       ownQuote: customerRefOf('QUOTE', quote?.customerSeq),
       issueDate: null,
@@ -167,7 +151,7 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
       docType: null,
       status: row.status,
       iban: null,
-      deposit: { amount: row.amount, currency: row.currency, dueDate: row.dueDate, kind: row.kind, fiscalDocument: row.fiscalDocument, fiscalRule: row.fiscalRule, orderId: row.orderId, createdById: row.createdById },
+      deposit: { amount: row.amount, currency: row.currency, dueDate: row.dueDate, kind: row.kind, fiscalDocument: row.fiscalDocument, fiscalRule: row.fiscalRule, orderId: row.orderId, quoteVersionId: row.quoteVersionId, createdById: row.createdById },
       issuedById: null,
       refusal: row.status !== 'OPEN' || open <= 0 ? 'NOT_OPEN' : row.currency !== 'EUR' ? 'CURRENCY' : null,
     }
@@ -194,8 +178,6 @@ export async function targetFacts(db: Reader, target: IntentTarget, id: string):
     settled: credited + allocated,
     label: { it: `Fattura ${number}`, en: `Invoice ${number}` },
     number: row.number,
-    orderNumber: row.salesOrder?.number ?? null,
-    quoteDocument: null,
     ownOrder: ownOrderOf(row.salesOrder),
     ownQuote: null,
     issueDate,

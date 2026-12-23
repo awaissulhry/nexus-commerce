@@ -130,6 +130,7 @@ import { CustomerOverrideProvider } from '../../../_shared/customer-override/Cus
 import { askFactsOf, changeFactsOf, readToldChanges, type ToldChanges } from './told'
 import { stillRowsOf } from './changes/model'
 import { WhoWasToldDialog } from './WhoWasTold'
+import { useCameIn } from '../../../finance/money/came-in/use-came-in'
 import { useOrderFlow } from './band/use-order-flow' // owb-of5: the design band's legs, picture, request and strip
 import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
@@ -879,7 +880,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // F-OL-03: what is typed in the Lines tab does not hold the order back — it is rebased on the fresh order (use-office-lines.ts).
   const typedOpen = (): boolean => {
     const open = dialogRef.current
-    return !!open && (open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck')
+    return !!open && (open.kind !== 'depositLink' && open.kind !== 'compare' && open.kind !== 'creditCheck')
   }
   pictureRef.current = () => (typedOpen() ? rereadPage() : void load()) // N9
   runPartsRef.current = (parts) => {
@@ -1104,6 +1105,25 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} empty={<NoCustomFieldCard />} /> : null
   // ---- end F-OO-211
 
+  // Money that came in for a deposit: Finance's one window, on this deposit (never a second one with other words). Once booked, the order and
+  // all that hangs on it is read again; the customer's "I paid" is answered by the money itself.
+  const cameIn = useCameIn({
+    onBooked: () => {
+      void load()
+      afterWriteRef.current()
+    },
+  })
+  const openCameIn = (asked: Extract<RecordDialog, { kind: 'depositPayment' }>) => {
+    const now = current.current
+    if (!now) return
+    const notice = asked.noticeId ? flow.model?.notices?.rows?.find((row) => row.id === asked.noticeId && row.state === 'OPEN') : undefined
+    cameIn.open({
+      customer: { id: now.partyId, companyId: now.companyId, name: now.party ? customerNameOf(now.party) : now.number },
+      invoiceId: asked.requestId,
+      ...(notice ? { noticeId: notice.id, amount: notice.amount ?? null, day: notice.paidOn.slice(0, 10), words: notice.note } : {}),
+    })
+  }
+
   // F-SA-243: "Decide for <customer>" on a counter-offer in the window reads it and the requests again once done. owr-buildc-ns3b (the
   // wave 1 look; lead 43's yes): on the waiting rows 9 / 10 too, so the production read (the waiting list, its changes) and the design's
   // state are read again — the row goes at once, no stale "waits for the customer" words beside "Decided by us".
@@ -1206,6 +1226,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         },
         onDismissNotice: () => setNotice(null),
         onDialog: (next) => {
+          if (next?.kind === 'depositPayment') return openCameIn(next)
           setDialog(next)
           setDialogProblem(null)
           // F-OP-134: each tab's acts clear what their last dialog showed (the cancel reads its impact check as it opens).
@@ -1222,6 +1243,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     />
     {/* owr-s2-f2a (finish row 5): the customer's own columns' window (the Sent page's ONE window), over the page. */}
     {ownColumns.window}
+    {cameIn.element}
     {priceWindow}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}

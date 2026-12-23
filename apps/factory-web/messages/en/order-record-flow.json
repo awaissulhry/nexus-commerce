@@ -477,7 +477,6 @@
     "wordsHint": "The customer reads them with the answer. No amounts.",
     "priceWords": "The words name an amount. Take it out: not everybody at the customer sees prices.",
     "noRequest": "This step has no payment request here. Record the payment in Finance.",
-    "window": "{says}. Check the bank first.",
     "failed": "The notice could not be answered. Try again.",
     "changed": "This notice was answered or changed meanwhile: it was read again.",
     "busy": "Saving…"

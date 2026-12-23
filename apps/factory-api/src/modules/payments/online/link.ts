@@ -44,9 +44,7 @@ const localeOf = (language: string | null | undefined): OnlineLocale => (languag
 /** The bank transfer of a target (W1's words for a deposit; the invoice's IBAN or the company's account for an invoice). */
 export async function bankTransferOf(db: Reader, facts: TargetFacts, locale: OnlineLocale) {
   if (facts.deposit) {
-    const document = facts.orderNumber ?? facts.quoteDocument ?? ''
-    // B-OM-009 (order money tab M3-B7): the reference names the order when the document is its number.
-    const instructions = await instructionsFor(db, { companyId: facts.companyId, amount: facts.open > 0 ? facts.open : facts.total, currency: facts.currency, dueDate: facts.deposit.dueDate, kind: facts.deposit.kind as Parameters<typeof instructionsFor>[1]['kind'] }, document, locale, facts.orderNumber ? 'ORDER' : 'QUOTE')
+    const instructions = await instructionsFor(db, { ...facts.deposit, id: facts.id, companyId: facts.companyId, amount: facts.open > 0 ? facts.open : facts.total, currency: facts.currency, kind: facts.deposit.kind as Parameters<typeof instructionsFor>[1]['kind'] }, locale)
     return { method: 'BANK_TRANSFER' as const, amount: asMoney('price', instructions.amount), currency: instructions.currency, dueDate: instructions.dueDate, reference: instructions.reference, bank: instructions.bank, text: instructions.text }
   }
   const company = await companyBankDetails(db, facts.companyId)
@@ -67,7 +65,7 @@ export const whatView = (facts: TargetFacts, locale: OnlineLocale) => ({
   id: facts.id,
   label: facts.label[locale],
   number: facts.number,
-  // The customer's own numbers ("#12", "#3"): the office's SO-/QT- stay in the bank reference (bankTransferOf) only.
+  // The customer's own numbers ("#12", "#3"), as in the bank's reference; never the office's.
   orderNumber: facts.ownOrder,
   quoteDocument: facts.ownQuote,
   issueDate: facts.issueDate,

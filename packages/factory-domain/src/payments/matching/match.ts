@@ -65,6 +65,8 @@ export interface OpenItem {
   readonly partyId: string
   /** The invoice's number; for a deposit request, its order's number (null when it has none). */
   readonly number: string | null
+  /** A deposit's own code (sales/deposits depositCode), which its page and its mails ask the customer to write: it names this deposit alone. */
+  readonly code?: string | null
   /** A deposit's order as the customer calls it (its PO): its page and its mails ask them to write that. It counts beside another sign only. */
   readonly ownNumber?: string | null
   readonly currency: string
@@ -220,6 +222,7 @@ const byAge = (a: OpenItem, b: OpenItem): number => a.date.localeCompare(b.date)
 function moneyIn(line: LineFacts, facts: MatchFacts): Candidate[] {
   const parties = new Map(facts.parties.map((party) => [party.id, party]))
   const text = [line.referenceText, line.bankReference].filter((value): value is string => value !== null).join(' ')
+  const named = (item: OpenItem): boolean => numberInText(item.number, text) || numberInText(item.code ?? null, text)
   const candidates: Candidate[] = []
   const itemsByParty = new Map<string, OpenItem[]>()
   for (const item of facts.items) {
@@ -229,7 +232,7 @@ function moneyIn(line: LineFacts, facts: MatchFacts): Candidate[] {
   for (const [partyId, all] of itemsByParty) {
     const items = [...all].sort(byAge)
     const clues = partyClues(line, parties.get(partyId))
-    const quoted = items.filter((item) => numberInText(item.number, text) || (clues.length > 0 && numberInText(item.ownNumber ?? null, text)))
+    const quoted = items.filter((item) => named(item) || (clues.length > 0 && numberInText(item.ownNumber ?? null, text)))
     // The items the reference names, together.
     if (quoted.length > 0) {
       const set = quoted.slice(0, MAX_MATCH_ITEMS)
@@ -239,7 +242,7 @@ function moneyIn(line: LineFacts, facts: MatchFacts): Candidate[] {
     // Each item whose open amount is the line's.
     for (const item of items) {
       const amount = amountReason(line.amount, item.open, facts.tolerance)
-      if (amount) candidates.push({ partyId, items: [item], paymentId: null, supplierInvoiceId: null, reasons: ordered([amount, ...(numberInText(item.number, text) || numberInText(item.ownNumber ?? null, text) ? (['NUMBER_IN_REFERENCE'] as const) : []), ...clues]) })
+      if (amount) candidates.push({ partyId, items: [item], paymentId: null, supplierInvoiceId: null, reasons: ordered([amount, ...(named(item) || numberInText(item.ownNumber ?? null, text) ? (['NUMBER_IN_REFERENCE'] as const) : []), ...clues]) })
     }
     if (clues.length > 0 && items.length > 1) {
       // Everything the customer has open, paid at once.
