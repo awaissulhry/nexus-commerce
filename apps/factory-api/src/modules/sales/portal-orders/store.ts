@@ -1,6 +1,7 @@
 import { namesOf as everyNameOf } from '../../product/style-texts/texts'
 import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
-import { DRAFT_REQUEST, LISTED_REQUEST } from './listed'
+import { offerIsOver, offersOf, offerStands, type RequestOffer } from '../portal-ordering/offers'
+import { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST } from './listed'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -13,7 +14,7 @@ import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/ship
 import { piecesOfLine } from '../portal-ordering/people'
 import { readLines as readDraftLines, readPeople as readDraftPeople } from '../portal-ordering/store'
 
-export { DRAFT_REQUEST, LISTED_REQUEST }
+export { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST }
 
 /**
  * The reads of customer orders in the portal (B-W2b-175). Two kinds, never mixed in one query:
@@ -241,18 +242,26 @@ export async function orderSubjects(db: Reader, orderIds: readonly string[]): Pr
   return subjects
 }
 
-/** The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces. */
+/**
+ * The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces; and those the factory answered with an offer
+ * that still stands (`offer`), until its order is made: that one is then their row.
+ */
 export async function sentRequests(db: Reader, companyId: string) {
   const requests = await db.portalOrderRequest.findMany({
-    where: { companyId, ...LISTED_REQUEST },
+    where: { companyId, OR: [LISTED_REQUEST, OFFERED_REQUEST] },
     // pg-fx4: its subject (the draft's title, od- s.3: partner-readable) names the row. NEVER `styleIds` or `decidedById` here: the
     // partner role cannot read them (the whole read would fail).
     // owr-s2-22: + the customer's own number ("Your order 7", partner-readable), given at its first Send.
-    select: { id: true, number: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true },
+    select: { id: true, number: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true, status: true, quoteId: true },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: ORDERS_MAX,
   })
-  return withLineFacts(db, requests)
+  const offers = await offersOf(db, { ids: requests.map((row) => row.quoteId) })
+  const standing = requests.flatMap((row): ((typeof requests)[number] & { readonly offer: RequestOffer | null })[] => {
+    const offer = row.quoteId ? offers.get(row.quoteId) : undefined
+    return row.status === 'SENT' ? [{ ...row, offer: null }] : offerStands(offer) ? [{ ...row, offer }] : []
+  })
+  return withLineFacts(db, standing)
 }
 
 /**
@@ -265,21 +274,25 @@ export const CLOSED_REQUEST_STATUSES = ['WITHDRAWN', 'REFUSED'] as const
 export type ClosedRequestStatus = (typeof CLOSED_REQUEST_STATUSES)[number]
 
 /**
- * PR-16: the party's withdrawn and refused portal requests (CLOSED_REQUEST_STATUSES), the newest first, with sentRequests' facts — read in
+ * PR-16: the party's withdrawn and refused portal requests (CLOSED_REQUEST_STATUSES) and the ones whose offer is over, the newest first, with sentRequests' facts — read in
  * the partner's own scope, the party named too (row-level security: the party's own rows only). The same partner-readable columns as
  * sentRequests and its status; never the office's series (`number`), never who decided or why.
  */
 export async function closedRequests(db: Reader, input: { readonly companyId: string; readonly partyId: string }) {
   const requests = await db.portalOrderRequest.findMany({
-    where: { companyId: input.companyId, partyId: input.partyId, status: { in: [...CLOSED_REQUEST_STATUSES] } },
-    select: { id: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true, status: true },
+    where: { companyId: input.companyId, partyId: input.partyId, OR: [{ status: { in: [...CLOSED_REQUEST_STATUSES] } }, OFFERED_REQUEST] },
+    select: { id: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true, status: true, quoteId: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: ORDERS_MAX,
   })
-  return withLineFacts(
-    db,
-    requests.map((row) => ({ ...row, status: row.status as ClosedRequestStatus })),
-  )
+  const offers = await offersOf(db, { ids: requests.map((row) => row.quoteId), partyId: input.partyId })
+  const closed = requests.flatMap((row): (Omit<(typeof requests)[number], 'status'> & { readonly status: ClosedRequestStatus; readonly offer: RequestOffer | null })[] => {
+    const offer = row.quoteId ? offers.get(row.quoteId) : undefined
+    if (row.status !== 'ACCEPTED') return [{ ...row, status: row.status as ClosedRequestStatus, offer: null }]
+    // Our offer is over and no order came of it. Their own no is a withdrawal, an end or our taking back is the factory's.
+    return offerIsOver(offer) ? [{ ...row, status: (offer.state === 'DECLINED' ? 'WITHDRAWN' : 'REFUSED') as ClosedRequestStatus, offer }] : []
+  })
+  return withLineFacts(db, closed)
 }
 
 /**

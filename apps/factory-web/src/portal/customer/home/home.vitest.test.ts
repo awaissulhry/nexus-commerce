@@ -433,6 +433,19 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
     expect(view).toContain('const said = taskWordsOf(task, locale)')
   })
 
+  it('the quote that answers a sent order: one row with that order\'s picture, counted once', () => {
+    const asked = row(12, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED', page: { kind: 'request', id: UUID(312) }, waitCounts: { forYou: 1, onOther: 0 } })
+    const read = readOf([asked])
+    const task = { id: 'o', kind: 'ACCEPT_QUOTE', href: `${PREFIX}/open/PortalOrderRequest/${UUID(312)}#task:o`, yours: yours(12) }
+    const tasks = taskWaitsOf([{ rows: [task] }], true, read)
+    expect(tasks).toEqual([expect.objectContaining({ kind: 'task', approval: null, picture: expect.objectContaining({ id: UUID(312) }) })])
+    const waits = homeWaitsOf({ orders: read, tasks, prefix: PREFIX, locale: 'en' })
+    expect(waits.rows.filter((entry) => entry.kind !== 'detail').map((entry) => entry.kind)).toEqual(['task'])
+    expect(waits.count).toBe(1)
+    // Before the task is made, or after: the order's own row says it.
+    expect(homeWaitsOf({ orders: read, tasks: [], prefix: PREFIX, locale: 'en' })).toMatchObject({ count: 1 })
+  })
+
   it('the frame passes the two fields through to its rows (absent on an older read: not set)', () => {
     const base = { id: 'a', kind: 'RECONFIRM_ORDER', verb: { it: 'Riconferma', en: 'Re-confirm' }, words: { it: 'Riconferma', en: 'Re-confirm' }, record: { type: 'ApprovalRequest', id: UUID(11), label: 'Revised order · #11 · version 1' }, dueAt: null, due: 'NONE' as const, askedBy: null, status: 'OPEN', area: 'orders', version: 1, link: `/open/ApprovalRequest/${UUID(11)}`, canMarkDone: false, canUndo: false }
     const [withFields] = taskGroupsOf([{ ...base, yours: yours(11), detail: { en: 'version 1', it: 'versione 1' } }], 'en', PREFIX)[0]!.rows
@@ -590,8 +603,8 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     expect(before).toContain('data-life="SENT"')
     expect(textOf(before)).not.toContain('Waits for approval')
     const tasks = textOf(caseHtml('lm-tasks', 'en'))
-    expect(tasks).toContain('Accept quote Overdue since')
-    expect(tasks).not.toContain('Accept quote —')
+    expect(tasks).toContain('Say yes or no to quote Overdue since')
+    expect(tasks).not.toContain('Say yes or no to quote —')
     // owb-po-lm1d: a task of an order says the order first, then its due words.
     expect(tasks).toContain('Upload the document we asked for on #40 Your order 40 · Overdue since')
     expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Il vostro ordine 40 · Scaduto dal')
@@ -600,9 +613,9 @@ describe('SCR-183 design cases (owb-po-lm1)', () => {
     const rows = tasksHtml.split(/<li class="fw-pch-wrow(?: is-done)?">/).slice(1)
     expect(rows).toHaveLength(7)
     for (const row of rows) expect(row).toContain('fw-rpic fw-rpic-phone')
-    expect(tasksHtml).toContain('aria-label="Accept quote has no picture yet"')
+    expect(tasksHtml).toContain('aria-label="Say yes or no to quote has no picture yet"')
     expect(tasksHtml).not.toContain('fw-pch-wicon')
-    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Accettate l’offerta Scaduto dal')
+    expect(textOf(caseHtml('lm-tasks', 'it'))).toContain('Rispondete all’offerta Scaduto dal')
   })
 
   // owb-po-lm1b: the department bar on each card, the "All waiting" door in Waiting for you's head.

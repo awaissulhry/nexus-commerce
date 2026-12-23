@@ -28,28 +28,28 @@
     },
     "offer": {
       "PREPARED": {
-        "head": "The factory makes you an offer",
+        "head": "The factory makes you a quote",
         "next": "It comes by e-mail. Nothing to do now."
       },
       "SENT": {
-        "head": "The factory sent you its offer",
+        "head": "The factory sent you its quote",
         "next": "It waits for your yes or no: the link is in the e-mail.",
         "nextUntil": "It waits for your yes or no until {day}: the link is in the e-mail."
       },
       "ACCEPTED": {
-        "head": "You said yes to the offer",
+        "head": "You said yes to the quote",
         "next": "The factory makes your order of it."
       },
       "DECLINED": {
-        "head": "You said no to the offer",
+        "head": "You said no to the quote",
         "next": "Write to the factory if you want another one."
       },
       "EXPIRED": {
-        "head": "The offer has ended",
+        "head": "The quote has ended",
         "next": "Write to the factory if you want a new one."
       },
       "TAKEN_BACK": {
-        "head": "The factory took its offer back",
+        "head": "The factory took its quote back",
         "next": "Write to the factory: they tell you what comes next."
       }
     },
@@ -185,11 +185,11 @@
   "money": {
     "offer": {
       "waits": {
-        "price": "The price stands in the offer.",
+        "price": "The price stands in the quote.",
         "plan": "The payment plan starts with your yes."
       },
       "yes": {
-        "price": "The price stands in the offer.",
+        "price": "The price stands in the quote.",
         "plan": "The payment plan starts with your order."
       },
       "over": {

@@ -51,7 +51,8 @@ export const TASK_RULES: readonly PartnerRule[] = Object.freeze([
       const payload = payloadOf('partner_task.opened').parse(raw) as { taskId: string; kind: string; recordType?: string }
       // Our yes to a return says it already, with its day (./returns.ts); so does the news of an invoice (./records.ts invoiceIssued): one paper,
       // one notice. A deposit has no paper yet: its request is told here.
-      if (payload.kind === 'SEND_GOODS_BACK' || (payload.kind === 'PAY_INVOICE' && payload.recordType === 'Invoice')) return []
+      // An offer is told by its own message in the chat, and by the mail that holds its link.
+      if (payload.kind === 'SEND_GOODS_BACK' || payload.kind === 'ACCEPT_QUOTE' || (payload.kind === 'PAY_INVOICE' && payload.recordType === 'Invoice')) return []
       return draftsOf(context, payload.taskId, 'portal.task.opened')
     },
   },

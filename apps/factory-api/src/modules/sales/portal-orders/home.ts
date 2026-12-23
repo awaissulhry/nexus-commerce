@@ -1,3 +1,4 @@
+import { OFFERED_REQUEST } from './listed'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
@@ -39,7 +40,7 @@ export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
     const { orders, shipments, standing, requests } = await request.withClient(async (client) => {
       const orders = await readOrders(client, reader.session.company.id)
       // N16 (D1): the steps set by hand the office showed this customer count as the step shown.
-      return { orders, shipments: await readShipments(client, orders.map((order) => order.id)), standing: await standingStepsOf(client, orders.map((order) => order.id), { customer: true }), requests: await client.portalOrderRequest.findMany({ where: { companyId: reader.session.company.id, status: { in: isDraftKeeper(reader) ? ['DRAFT', 'SENT'] : ['SENT'] } }, select: { id: true } }) }
+      return { orders, shipments: await readShipments(client, orders.map((order) => order.id)), standing: await standingStepsOf(client, orders.map((order) => order.id), { customer: true }), requests: await client.portalOrderRequest.findMany({ where: { companyId: reader.session.company.id, OR: [{ status: { in: isDraftKeeper(reader) ? ['DRAFT', 'SENT'] : ['SENT'] } }, OFFERED_REQUEST] }, select: { id: true } }) }
     })
     const waits = await reader.inTenant((client) => orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: orders.map((order) => order.id), requestIds: requests.map((row) => row.id) })) // N14
     const week = weekOf(businessDate(now))

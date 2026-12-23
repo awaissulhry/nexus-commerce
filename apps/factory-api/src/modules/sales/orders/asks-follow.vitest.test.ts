@@ -82,7 +82,8 @@ describe('item 3: which floor question a reply answers', () => {
 describe('the wiring', () => {
   it('each kind of ask has its source, its words and its end with the order', () => {
     // What has its own words and is no ask of an order: a claim on a supplier ends with its answer or its close, never with a sales order.
-    const ofNoOrder = ['SupplierClaim']
+    // Our offer for a sent order ends with its quote (../quotes/offer-task.ts), before there is an order.
+    const ofNoOrder = ['SupplierClaim', 'OrderQuote']
     for (const prefix of Object.keys(TASK_ABOUT)) {
       expect(TASK_SOURCES.find((source) => source.prefix === prefix), prefix).toMatchObject({ partnerDone: false })
       expect(ORDER_ASK_PREFIXES.includes(prefix), prefix).toBe(!ofNoOrder.includes(prefix))

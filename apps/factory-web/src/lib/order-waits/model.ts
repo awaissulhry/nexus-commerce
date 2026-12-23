@@ -18,6 +18,7 @@ export interface WaitFace {
   readonly tone: SectionTone
 }
 const FACE: Readonly<Record<OrderWaitKind, WaitFace>> = Object.freeze({
+  OFFER: { icon: 'check', tone: 'blue' },
   DESIGN: { icon: 'image', tone: 'purple' },
   SAMPLE: { icon: 'image', tone: 'purple' },
   ACCEPT: { icon: 'check', tone: 'blue' },

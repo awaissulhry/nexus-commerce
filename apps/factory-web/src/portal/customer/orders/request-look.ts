@@ -105,9 +105,11 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
 }
 
 // ── Asks & changes ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The page of an offer. */
+export const quoteHrefOf = (prefix: string, quoteId: string): string => `${prefix}/open/Quote/${encodeURIComponent(quoteId)}`
 /** The offer that waits for the customer's yes or no, with the way to it: for who sees prices (an offer is prices, its page is shut for anybody else). */
 export const offerAskOf = (frame: Pick<RequestFrame, 'offer' | 'seesPrices'>, prefix: string): { readonly number: string | null; readonly href: string } | null =>
-  frame.offer?.state === 'SENT' && frame.seesPrices ? { number: frame.offer.number, href: `${prefix}/open/Quote/${encodeURIComponent(frame.offer.id)}` } : null
+  frame.offer?.state === 'SENT' && frame.seesPrices ? { number: frame.offer.number, href: quoteHrefOf(prefix, frame.offer.id) } : null
 
 /**
  * The rows of Asks & changes the server returns for a request, in the words and order of the confirmed order's (OverviewTab waitRowsOf;

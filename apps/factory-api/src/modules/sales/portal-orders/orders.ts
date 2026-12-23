@@ -284,7 +284,11 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     // sees its prices (end check T5/T17). Read for the orders with such an ask only (waitingForTheYes: the same rule, by customer).
     const asked = await waitingForTheYes(client, read.orders)
     const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [...asked] })
+    // A sent order answered with our offer: its yes or no waits, told by the same rule.
+    const offered = read.requests.flatMap((row) => (row.offer?.state === 'SENT' ? [row.id] : []))
+    const offerWaits = offered.length > 0 ? await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [], requestIds: offered }) : null
     return {
+      yourOffer: new Set(offered.filter((id) => offerWaits?.get(id)?.forYou.some((row) => row.kind === 'OFFER') ?? false)),
       said: await promisesSaid(client, read.orders),
       matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
       // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
@@ -375,7 +379,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       currency: request.currency,
       nextShipment: null,
       progressPercent: null as number | null,
-      needsYou: false, // pg-s1 S1.3 (P3): a request's own state chip already says it
+      needsYou: tenant.yourOffer.has(request.id), // pg-s1 S1.3 (P3): a request's own state chip already says it; only our offer asks
     },
   }))
   // owr-s2-fl3: each draft a row — kind DRAFT, no customer status yet (status null), the Sheet's word "Draft", no number (D7: none before

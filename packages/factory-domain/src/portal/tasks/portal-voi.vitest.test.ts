@@ -14,7 +14,7 @@ const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
 /** A "voi" imperative opens the sentence: "Pagate", "Confermate", "Rispondete", "Inviate". */
 const VOI_FIRST = /^\p{Lu}\p{Ll}+(ate|ete|ite)\b/u
 /** A "tu" imperative opens the sentence: the words the portal used to say ("Paga", "Conferma", "Rispondi", "Invia"). */
-const TU_FIRST = /^(Conferma|Accetta|Approva|Invia|Carica|Rispondi|Paga|Comunica|Compila|Riconferma|Rispedisci|Segna)\b/
+const TU_FIRST = /^(Conferma|Accetta|Approva|Invia|Carica|Rispondi|Paga|Comunica|Compila|Riconferma|Rispedisci|Segna|Apri)\b/
 /** A label that says "tu" to a "voi" reader in one breath (PR-3's MIXED_LABEL, widened to these verbs). */
 const MIXED = /\b(vostr[aeio]|voi)\b/
 
@@ -51,7 +51,9 @@ describe('PR-5: the partner reads its requests in "voi", the office keeps "tu"',
   })
 
   it('the words the video shows: Home\'s list, as "Cosa vi aspetta" says them', () => {
-    expect(taskWords('ACCEPT_QUOTE', '#7', 'it')).toBe("Accettate l'offerta #7")
+    expect(taskWords('ACCEPT_QUOTE', '#7', 'it')).toBe("Rispondete all'offerta #7")
+    expect(taskWords('ACCEPT_QUOTE', '#12', 'it', 'OrderQuote:q')).toBe("Rispondete all'offerta per l'ordine #12")
+    expect(taskWords('ACCEPT_QUOTE', '#12', 'en', 'OrderQuote:q')).toBe('Say yes or no to the quote for order #12')
     expect(taskWords('APPROVE', 'Campione · #12', 'it')).toBe('Approvate Campione · #12')
     expect(taskWords('PAY_INVOICE', 'Il vostro ordine 12', 'it', 'RestRequest:r')).toBe('Pagate il resto prima della spedizione per Il vostro ordine 12')
     expect(taskWords('ANSWER_MESSAGE', 'Il vostro ordine 12', 'it', 'FloorAsk:c:m')).toBe('Rispondete alla nostra domanda su Il vostro ordine 12')

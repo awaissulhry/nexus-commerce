@@ -130,7 +130,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
   const offer = frame.offer // the factory answered with an offer: the page says how it stands, and whose turn it is
   const until = offer?.validUntil ? day(offer.validUntil) : null
   const closed = frame.closed // refused or withdrawn: no step, no date, no price and no parcel comes any more
-  const waits = offer ? null : waitsOf(own) // N14: the header's own list; an offer is the page's own row (the header's list knows none)
+  const waits = waitsOf(own) // N14: the header's own list
   const open = openWaitsOf(waits) ?? look.waiting.you.length + look.waiting.factory.length
   const book = look.book ?? null
   const customerHref = (customerId: string) => `${prefix}/customers/${encodeURIComponent(customerId)}`

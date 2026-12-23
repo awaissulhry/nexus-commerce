@@ -72,6 +72,8 @@ export function portalWaitDoorsOf(input: {
   readonly tasks: readonly Pick<OrderTask, 'approval' | 'href'>[]
   /** "Pay by card" of a payment that can start now; null: it cannot (Money says how to pay). */
   readonly pay: (depositId: string) => (() => void) | null
+  /** The page of our offer that answers the sent order; left out: no offer is read here. */
+  readonly quote?: (quoteId: string) => string
   readonly chat: (() => void) | null
   /** The chat at ONE message (a question from the floor); null: the reader has no chat. */
   readonly message: ((messageId: string) => void) | null
@@ -108,6 +110,7 @@ export function portalWaitDoorsOf(input: {
     PROMISE: changes,
     FLOOR_ASK: changes, // the office's own: a customer's read never has one
     PRICE: () => at(input.tab('lines')),
+    QUOTE: (row) => at(input.quote?.(row.door.id) ?? null),
   }
 }
 
