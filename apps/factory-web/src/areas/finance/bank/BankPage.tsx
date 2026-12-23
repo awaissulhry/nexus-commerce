@@ -148,9 +148,9 @@ function Bank() {
           figures.setNotice(null)
         },
         match: {
-          onPick: (matchId) => lines.setMatch((state) => ({ ...state, otherAmount: false, picked: matchId, writeOff: { ...state.writeOff, on: false }, problems: null })),
+          onPick: (matchId) => lines.setMatch((state) => ({ ...state, allTheSame: false, picked: matchId, writeOff: { ...state.writeOff, on: false }, problems: null })),
           onWriteOff: (next) => lines.setMatch((state) => ({ ...state, writeOff: next })),
-          onOtherAmount: (on) => lines.setMatch((state) => ({ ...state, otherAmount: on })),
+          onAllTheSame: (on) => lines.setMatch((state) => ({ ...state, allTheSame: on })),
           onLockReason: (text) => lines.setMatch((state) => ({ ...state, lockReason: text })),
           onAccept: () => void lines.accept(),
           onChoose: () => lines.openChoose(),

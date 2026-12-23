@@ -170,7 +170,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     setMatch((state) => ({ ...state, busy: true, problems: null }))
     try {
       const answer = await acceptMatch(api, picked, {
-        ...(match.otherAmount && besideOf(picked) ? { otherAmount: true } : {}),
+        ...(match.allTheSame && besideOf(picked) ? { allTheSame: true } : {}),
         ...(match.writeOff.on && picked.difference?.writable ? { writeOff: { reason: match.writeOff.reason, ...(match.writeOff.note.trim() ? { note: match.writeOff.note.trim() } : {}) } } : {}),
         ...(match.lockAsked && match.lockReason.trim() ? { periodLockOverride: { reason: match.lockReason.trim() } } : {}),
       })

@@ -179,7 +179,7 @@ export interface PeriodLockOverride {
   reason: string
 }
 
-export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, extra: { writeOff?: WriteOffAsk; periodLockOverride?: PeriodLockOverride; otherAmount?: boolean } = {}): Promise<Accepted> =>
+export const acceptMatch = (api: ApiClient, match: Pick<BankMatch, 'id' | 'version'>, extra: { writeOff?: WriteOffAsk; periodLockOverride?: PeriodLockOverride; allTheSame?: boolean } = {}): Promise<Accepted> =>
   api.post(`/payments/bank/matches/${encodeURIComponent(match.id)}/accept`, { body: { version: match.version, ...extra }, schema: acceptedSchema, idempotencyKey: key() })
 
 export interface ChooseBody {

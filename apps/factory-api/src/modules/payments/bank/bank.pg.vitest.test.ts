@@ -572,7 +572,7 @@ describe("a supplier's invoice that the bank paid already", () => {
     expect((await refused('both', 'POST', ...accept(), 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
     expect((await refused('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: [{ matchId: suggestion!.id, version: suggestion!.version }] }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
     expect((await refused('both', 'POST', `/payments/bank/lines/${line!.id}/match`, { partyId: suggestion!.partyId, supplierInvoiceId: invoiceId() }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
-    const said = await ok('both', 'POST', ...accept({ otherAmount: true }))
+    const said = await ok('both', 'POST', ...accept({ allTheSame: true }))
     expect(said).toMatchObject({ supplierInvoice: 'AMOUNT' })
     expect(await invoice()).toMatchObject({ status: 'APPROVED' })
     expect(await ok('both', 'POST', `/payments/bank/matches/${suggestion!.id}/reverse`, { version: said.version, reason: 'Made-up: two invoices' })).toMatchObject({ unpaid: false })

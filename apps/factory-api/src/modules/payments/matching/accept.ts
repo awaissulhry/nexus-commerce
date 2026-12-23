@@ -166,7 +166,7 @@ async function afterAcceptance(tools: CommandTools, line: LineRow, match: { read
 
 interface AcceptInput {
   /** Money out: another amount than the supplier's invoice asks, and the person says that it is this one all the same. */
-  readonly otherAmount?: boolean | undefined
+  readonly allTheSame?: boolean | undefined
   readonly writeOff?: WriteOffAsk | undefined
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
@@ -177,7 +177,7 @@ async function acceptInCommand(tools: CommandTools, match: MatchRow, input: Acce
   const line = await openLine(tools, match.bankLineId)
   const items = match.invoiceIds.length + match.depositRequestIds.length
   if (input.writeOff && !(line.amount > 0 && items > 0)) throw writeOffRefused('NOTHING_LEFT')
-  if (match.supplierInvoiceId && context && !input.otherAmount) await askOtherAmount(tools, match.supplierInvoiceId, line)
+  if (match.supplierInvoiceId && context && !input.allTheSame) await askOtherAmount(tools, match.supplierInvoiceId, line)
   let paymentId = match.paymentId
   let recorded = false
   if (line.amount > 0 && items > 0) {
@@ -320,7 +320,7 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
         const invoice = isUuid(body.supplierInvoiceId!) ? await tools.tx.supplierInvoice.findUnique({ where: { id: body.supplierInvoiceId! }, select: { id: true, companyId: true, partyId: true, kind: true, status: true, currency: true, number: true, grossTotal: true, withholdingAmount: true } }) : null
         if (!invoice || invoice.companyId !== current.companyId || invoice.partyId !== body.partyId) throw new NotFoundError('Not a supplier invoice of this supplier and company.')
         if (invoice.kind !== 'INVOICE' || invoice.status === 'VOIDED' || invoice.currency !== current.currency) throw new ConflictError(`Money out pays a supplier's invoice that is not voided, in ${current.currency}.`)
-        if (!body.otherAmount) await askOtherAmount(tools, invoice.id, current)
+        if (!body.allTheSame) await askOtherAmount(tools, invoice.id, current)
         open = invoice.grossTotal - (invoice.withholdingAmount ?? 0)
         numbers = [invoice.number]
       }

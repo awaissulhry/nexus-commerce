@@ -27,7 +27,7 @@ export interface MatchState {
   readonly problems: readonly Phrase[] | null
   readonly writeOff: WriteOffDraft
   /** "It is this one all the same": the bank paid another amount than the supplier's invoice asks. */
-  readonly otherAmount: boolean
+  readonly allTheSame: boolean
   /** The month is soft-locked: accepting again asks why it goes in (accounting's override). */
   readonly lockAsked: boolean
   readonly lockReason: string
@@ -35,12 +35,12 @@ export interface MatchState {
   readonly accepted: { readonly lineId: string; readonly paymentId: string | null; readonly recorded: boolean } | null
 }
 
-export const MATCH_IDLE: MatchState = { picked: null, busy: false, problems: null, writeOff: { on: false, reason: 'ROUNDING', note: '' }, otherAmount: false, lockAsked: false, lockReason: '', accepted: null }
+export const MATCH_IDLE: MatchState = { picked: null, busy: false, problems: null, writeOff: { on: false, reason: 'ROUNDING', note: '' }, allTheSame: false, lockAsked: false, lockReason: '', accepted: null }
 
 export interface MatchActions {
   onPick?: (matchId: string) => void
   onWriteOff?: (next: WriteOffDraft) => void
-  onOtherAmount?: (on: boolean) => void
+  onAllTheSame?: (on: boolean) => void
   onLockReason?: (text: string) => void
   onAccept?: () => void
   onChoose?: () => void
@@ -80,7 +80,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
   // The missing right first (it holds every line), then what holds this line.
   const held = !can.match ? { key: 'held.match' } : line && picked ? acceptHeld(line, picked, can) : line && line.state === 'MATCHED' ? { key: 'held.matched' } : { key: 'held.noPick' }
   const beside = besideOf(picked)
-  const acceptHeldWords = state.busy ? t('held.busy') : held ? phrase(held) : beside && !state.otherAmount ? t('beside.held') : state.writeOff.on && state.writeOff.reason === 'OTHER' && state.writeOff.note.trim() === '' ? t('held.writeOffNote') : state.lockAsked && state.lockReason.trim() === '' ? t('held.lockReason') : null
+  const acceptHeldWords = state.busy ? t('held.busy') : held ? phrase(held) : beside && !state.allTheSame ? t('beside.held') : state.writeOff.on && state.writeOff.reason === 'OTHER' && state.writeOff.note.trim() === '' ? t('held.writeOffNote') : state.lockAsked && state.lockReason.trim() === '' ? t('held.lockReason') : null
   const chooseWords = line ? chooseHeld(line, can) : { key: 'held.noLine' }
   const reverseWords = line ? reverseHeld(line, can) : { key: 'held.noLine' }
 
@@ -239,7 +239,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
             )}
             {beside && !line.accepted && (
               <Banner tone="warning" title={t(`beside.${beside}`, { number: picked?.supplierInvoice?.number ?? '—' })}>
-                <Checkbox checked={state.otherAmount} onChange={(event) => actions?.onOtherAmount?.(event.target.checked)} label={t('beside.same')} />
+                <Checkbox checked={state.allTheSame} onChange={(event) => actions?.onAllTheSame?.(event.target.checked)} label={t('beside.same')} />
               </Banner>
             )}
             {state.lockAsked && !line.accepted && (
