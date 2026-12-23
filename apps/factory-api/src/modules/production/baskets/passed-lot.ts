@@ -1,4 +1,4 @@
-import { lookedAt, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
+import { lookedAt, reportOfInspection, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { Inspector } from '../../quality/final/access'
 import { atQuality, type WaitingBasket } from '../../quality/final/waits-inspection'
@@ -37,7 +37,7 @@ export async function passedLotReports(caller: CommandCaller, context: Inspector
           sender,
           bundle,
           scanned: bundle.code,
-          input: { clientScanId: `${lot.id}.${basket.bundleId.slice(-12)}`, bundleId: bundle.id, workOrderOperationId: basket.passStepId, good: basket.garments },
+          input: { clientScanId: reportOfInspection(lot.id, basket.bundleId), bundleId: bundle.id, workOrderOperationId: basket.passStepId, good: basket.garments },
           lines: [],
           counts: { good: basket.garments, scrap: 0, rework: 0 },
           deviceTime: null,
