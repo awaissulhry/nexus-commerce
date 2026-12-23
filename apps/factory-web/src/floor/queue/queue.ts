@@ -1,4 +1,5 @@
 import { QUEUED_ACTIONS, type FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
+import { waitsForNobody } from '@nexus/factory-domain/floor-sync/rules'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
@@ -363,21 +364,23 @@ export class FloorQueue {
       return
     }
     this.sending(1)
-    // The calls for help this run sent: they go first, in a send of their own (model.ts nextSend); one that failed holds nothing else.
+    // The calls for help and the reports of accidents this run sent: they go first, in a send of their own (model.ts nextSend); one that failed or
+    // was refused holds nothing else.
     const called = new Set<string>()
     let failedCall = false
-    /** After a failed send of several, each call goes alone: what one of them does is never said of the others. */
+    /** After a failed send of several, each of them goes alone: what one of them does is never said of the others. */
     let alone = false
     let rest = 0
     try {
       for (let round = 0; round < 20; round++) {
         const next = nextSend(rests(), deviceId, undefined, workerId, called)
-        const calls = next.some(isCall)
-        const batch = calls && alone ? next.filter(isCall).slice(0, 1) : next
+        // Calls, and the reports of accidents: whatever becomes of them (sent, failed, refused), the rest goes after them.
+        const first = next.some((item) => waitsForNobody(item.kind))
+        const batch = first && alone ? [...next.filter(isCall), ...next.filter((item) => !isCall(item) && waitsForNobody(item.kind))].slice(0, 1) : next
         // The tablet's own counts only for the kinds running low (or before it knows its blocks): each top-up is audited.
-        const blocks = calls ? [] : due(this.meta.numbers).map((kind) => ({ kind, remaining: remainingOf(this.meta.numbers, kind) }))
+        const blocks = first ? [] : due(this.meta.numbers).map((kind) => ({ kind, remaining: remainingOf(this.meta.numbers, kind) }))
         if (batch.length === 0 && (rest > 0 || blocks.length === 0)) break
-        if (calls) for (const item of batch) called.add(item.clientEventId)
+        if (first) for (const item of batch) called.add(item.clientEventId)
         else rest++
         for (const item of batch) this.named.add(item.clientEventId)
         const sent = sendQueue(this.api, {
@@ -385,7 +388,7 @@ export class FloorQueue {
           events: batch.map(eventOf),
           ...(blocks.length > 0 ? { blocks } : {}),
         }, sendLimitOf(batch.length))
-        const answer = calls ? await sent.catch((error: unknown) => (isSignedOut(error) || !isAnswered(error) ? Promise.reject(error) : null)) : await sent
+        const answer = first ? await sent.catch((error: unknown) => (isSignedOut(error) || !isAnswered(error) ? Promise.reject(error) : null)) : await sent
         if (answer === null) {
           if (batch.length > 1) {
             alone = true
@@ -399,8 +402,8 @@ export class FloorQueue {
         await this.persist(changed, { lastSentAt: answer.serverTime, numbers })
         this.leave(changed.filter((item) => item.state === 'recorded'))
         this.set({ clock: answer.clock, problem: null })
-        // Everything answered was taken; another round after the calls, and when the send was full.
-        if (calls) continue
+        // Everything answered was taken; another round after what goes first, and when the send was full.
+        if (first) continue
         if (batch.length < 50 || answer.events.every((event) => event.status === 'waiting')) break
       }
       if (failedCall) this.set({ problem: 'unavailable' })

@@ -49,7 +49,7 @@ export function RecordDialogs({ model, incident, actions }: { model: IncidentRec
     case 'photo':
       return <PhotoDialog dialog={dialog} incident={incident} actions={actions} />
     case 'peopleNote':
-      return <PeopleNoteDialog incident={incident} actions={actions} />
+      return <PeopleNoteDialog incident={incident} filings={dialog.then === 'filings'} actions={actions} />
     default:
       return null
   }
@@ -507,14 +507,15 @@ function PhotoDialog({ dialog, incident, actions }: { dialog: Extract<RecordDial
 }
 
 /** Before a protected read the page says what it opens and that the opening is recorded (PrivacyNote), then reads. */
-function PeopleNoteDialog({ incident, actions }: { incident: IncidentRecord; actions?: IncidentRecordActions | undefined }) {
+/** What opens is what was asked for: the filings (with the people in them), or the people alone. */
+function PeopleNoteDialog({ incident, filings, actions }: { incident: IncidentRecord; filings: boolean; actions?: IncidentRecordActions | undefined }) {
   const t = useWords()
   const ds = useDsWords()
   return (
     <Modal
       open
       onClose={() => actions?.onDialog?.(null)}
-      title={t('note.title', { number: incident.number })}
+      title={filings ? t('note.title', { number: incident.number }) : t('people.confirmTitle')}
       size="sm"
       footer={
         <>
@@ -526,8 +527,8 @@ function PeopleNoteDialog({ incident, actions }: { incident: IncidentRecord; act
       }
     >
       <div className="fw-inc-stack">
-        <PrivacyNote level="protected" variant="panel" recorded text={t('note.body')} whoMore={t('people.who')} law={<PeopleLaw />} labels={ds.privacyNote} />
-        <p className="fw-inc-muted">{t('note.what')}</p>
+        <PrivacyNote level="protected" variant="panel" recorded text={t(filings ? 'note.body' : 'people.confirmNote')} whoMore={t('people.who')} law={<PeopleLaw />} labels={ds.privacyNote} />
+        <p className="fw-inc-muted">{t(filings ? 'note.what' : 'note.whatPeople')}</p>
       </div>
     </Modal>
   )
