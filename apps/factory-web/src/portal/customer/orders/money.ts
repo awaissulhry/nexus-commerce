@@ -132,8 +132,27 @@ export type MoneyStand = 'noPrice' | 'cancelled' | 'settled' | 'open'
 /** The design's tones of the money parts (DS group tones). */
 export type MoneyTone = 'slate' | 'blue' | 'emerald' | 'yellow'
 
-/** The steps that are asked now and still open (late, due, part paid): their sum is "due now"; they tint the tab yellow. */
+/** The steps that are asked now and still open (late, due, part paid); they tint the tab yellow. An invoice asks from the day it is written. */
 export const dueNowOf = (plan: readonly PlanStep[]): PlanStep[] => plan.filter((step) => step.state === 'LATE' || step.state === 'DUE' || step.state === 'PART_PAID')
+
+/** Whether its day to pay came (none: now). "Due now" is said only then: an invoice is open before its day, and may be paid early. */
+export const dayCame = (step: Pick<PlanStep, 'due'>, today: string): boolean => step.due === null || step.due <= today
+
+/** What is asked of a step: all that is open on it; of the rest, no more than its invoices still ask (an order may be invoiced in parts). */
+export function askedOf(read: Pick<MoneyRead, 'invoices'>, step: PlanStep): number {
+  if (step.kind !== 'REST') return stepOpen(step)
+  return Math.min(stepOpen(step), read.invoices.reduce((sum, invoice) => sum + (invoice.kind === 'INVOICE' ? invoice.open : 0), 0))
+}
+
+/** What "Still to pay" says under its sum: what is due now, else the next day with its sum, else nothing is asked yet. */
+export function dueHintOf(read: Pick<MoneyRead, 'plan' | 'invoices'>, today: string): { readonly key: 'dueNow' | 'dueBy' | 'notDue'; readonly amount: number; readonly date: string | null } {
+  const sum = (steps: readonly PlanStep[]) => steps.reduce((total, step) => total + askedOf(read, step), 0)
+  const asked = dueNowOf(read.plan)
+  const now = sum(asked.filter((step) => dayCame(step, today)))
+  if (now > 0) return { key: 'dueNow', amount: now, date: null }
+  const next = asked.flatMap((step) => (step.due ? [step.due] : [])).sort()[0]
+  return next ? { key: 'dueBy', amount: sum(asked.filter((step) => step.due === next)), date: next } : { key: 'notDue', amount: 0, date: null }
+}
 
 /** The plan's steps still to pay (every step not paid). */
 export const stepsLeftOf = (plan: readonly PlanStep[]): number => plan.filter((step) => step.state !== 'PAID').length
@@ -170,16 +189,16 @@ export interface HeadPart {
   readonly date: string | null
 }
 
-export function headPartsOf(plan: readonly PlanStep[]): HeadPart[] {
-  return plan.map((step) => {
-    const open = stepOpen(step)
+export function headPartsOf(read: Pick<MoneyRead, 'plan' | 'invoices'>, today: string): HeadPart[] {
+  return read.plan.map((step) => {
+    const open = step.state === 'DUE' || step.state === 'LATE' ? askedOf(read, step) : stepOpen(step)
     switch (step.state) {
       case 'PAID':
         return { key: 'PAID' as const, step, open, date: null }
       case 'PART_PAID':
         return { key: 'PART_PAID' as const, step, open, date: null }
       case 'DUE':
-        return { key: 'DUE' as const, step, open, date: null }
+        return dayCame(step, today) ? { key: 'DUE' as const, step, open, date: null } : { key: 'LATER_DAY' as const, step, open, date: step.due }
       case 'LATE':
         return { key: 'LATE' as const, step, open, date: step.due }
       default:
@@ -201,10 +220,10 @@ export function planLineOf(plan: readonly PlanStep[], orderTotal: number): { rea
 }
 
 /** When a step is due, in words (a key of `money.dueWords.*`): received · with the order: now · now · was due · due on a day · on the invoice. */
-export function stepDueOf(step: PlanStep): { readonly key: 'PAID' | 'DEPOSIT_DUE' | 'DUE' | 'LATE' | 'LATER_DAY' | 'LATER_INVOICE' | 'LATER'; readonly date: string | null } {
+export function stepDueOf(step: PlanStep, today: string): { readonly key: 'PAID' | 'DEPOSIT_DUE' | 'DUE' | 'LATE' | 'LATER_DAY' | 'LATER_INVOICE' | 'LATER'; readonly date: string | null } {
   if (step.state === 'PAID') return { key: 'PAID', date: null }
-  if (step.state === 'LATE') return { key: 'LATE', date: step.due }
-  if (step.state === 'DUE' || (step.state === 'PART_PAID' && (step.due === null || step.kind === 'DEPOSIT'))) return { key: step.kind === 'DEPOSIT' ? 'DEPOSIT_DUE' : 'DUE', date: null }
+  if (step.state === 'LATE' || (step.state === 'PART_PAID' && step.due !== null && step.due < today)) return { key: 'LATE', date: step.due }
+  if ((step.state === 'DUE' || step.state === 'PART_PAID') && dayCame(step, today)) return { key: step.kind === 'DEPOSIT' ? 'DEPOSIT_DUE' : 'DUE', date: null }
   if (step.due) return { key: 'LATER_DAY', date: step.due }
   return { key: step.kind === 'REST' ? 'LATER_INVOICE' : 'LATER', date: null }
 }

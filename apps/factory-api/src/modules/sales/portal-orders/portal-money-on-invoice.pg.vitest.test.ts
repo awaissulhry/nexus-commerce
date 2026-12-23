@@ -116,6 +116,35 @@ describe('owr-s1-money: a step paid on the invoice is due from its invoice (P: t
     expect(step).toMatchObject({ kind: 'MILESTONE', due: null, paid: 0, state: 'LATER' })
   })
 
+  it('an order without steps: its rest has the day of its invoice; what no invoice asks yet is not due, also when the one before was paid', async () => {
+    // Past the guards of an issued invoice, in one go.
+    const past = (...sql: string[]) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql.join('; ')}; COMMIT;`)
+    const money = async (): Promise<Json> => {
+      const answer = await buyer.get(`/portal/sales-orders/${invoiced}/money`)
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      return answer.body as Json
+    }
+    const rest = async () => (await money()).plan.find((step: Json) => step.id === 'REST') as Json
+    const invoice = (await money()).invoices.find((row: Json) => row.kind === 'INVOICE') as Json
+    const termsDay = seedDay('2026-11-30')
+    const dayOf = (day: string) => `UPDATE "Invoice" SET "paymentTerms" = jsonb_set("paymentTerms", '{installments,0,dueDate}', '"${day}"') WHERE id = '${invoice.id}'`
+    expect(await rest()).toMatchObject({ kind: 'REST', due: termsDay, state: 'PART_PAID' })
+    await past(dayOf('2026-11-02'))
+    expect(await rest()).toMatchObject({ due: '2026-11-02' })
+    await past(dayOf(termsDay))
+    // The invoice is paid and more of the order is not invoiced yet: no day, not late, not due now.
+    const added = newId()
+    await past(
+      `UPDATE "SalesOrder" SET "grossAmount" = "grossAmount" + 100000 WHERE id = '${invoiced}'`,
+      `INSERT INTO "PaymentAllocation" (id, "tenantId", "companyId", "partyId", "paymentId", "invoiceId", amount, "createdAt", "createdById")
+       SELECT '${added}', "tenantId", "companyId", "partyId", "paymentId", "invoiceId", ${invoice.open}, "createdAt", "createdById" FROM "PaymentAllocation" WHERE "invoiceId" = '${invoice.id}' LIMIT 1`,
+    )
+    const open = await rest()
+    expect(open).toMatchObject({ due: null, state: 'LATER' })
+    expect(open.paid).toBeGreaterThan(0)
+    await past(`DELETE FROM "PaymentAllocation" WHERE id = '${added}'`, `UPDATE "SalesOrder" SET "grossAmount" = "grossAmount" - 100000 WHERE id = '${invoiced}'`)
+  })
+
   it('its goods invoice issued: asked from the invoice on (the terms’ day), the invoice’s money given out in seq order; its own day past: LATE', async () => {
     const termsDay = seedDay('2026-11-30')
     const first = await goodsStep(invoiced, 1_000_000_000) // more than the invoice's payment: never PAID here, takes all of it

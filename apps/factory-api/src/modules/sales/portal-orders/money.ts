@@ -143,8 +143,18 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found
   const owed = Math.max(0, orderTotal - parts.neverBilled - parts.credited)
   const restAmount = Math.max(0, owed - sum(steps, (step) => step.amount))
   const restPaid = Math.min(restAmount, Math.max(0, parts.paid - sum(steps, (step) => step.paid)))
-  const plan = restAmount > 0 ? [...steps, { id: REST_STEP_ID, kind: 'REST' as const, percent: null, amount: restAmount, due: null, paid: restPaid, state: stepStateOf({ amount: restAmount, paid: restPaid, due: null, settled: false, dueWithoutDay: false }, today), source: { depositRequestId: null, milestoneId: null } }] : steps
+  // It is asked by the invoices still open, from the first of their days (one without a day asks now): the same day the customer reads on
+  // the invoice itself. What no invoice asks yet is due with the next one, also when an earlier one was paid.
   const shareById = new Map(read.shares.map((share) => [share.id, share]))
+  const openOf = (row: { readonly id: string; readonly grossTotal: number }): number => {
+    const share = shareById.get(row.id)
+    return share ? Math.max(0, row.grossTotal - share.placedInAll - share.creditedGross - (share.writtenOff ?? 0)) : 0
+  }
+  const asking = read.invoices.filter((row) => openOf(row) > 0).map(invoiceDueOf)
+  const restDue = asking.includes(null) ? null : ((asking as BusinessDate[]).sort()[0] ?? null)
+  const restState: PlanState =
+    asking.length > 0 ? stepStateOf({ amount: restAmount, paid: restPaid, due: restDue, settled: false, dueWithoutDay: true, asked: true }, today) : restPaid >= restAmount ? 'PAID' : 'LATER'
+  const plan = restAmount > 0 ? [...steps, { id: REST_STEP_ID, kind: 'REST' as const, percent: null, amount: restAmount, due: restDue, paid: restPaid, state: restState, source: { depositRequestId: null, milestoneId: null } }] : steps
   return {
     currency: order.currency,
     vatLater: read.vat.later,
@@ -173,11 +183,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, found
         const paid = row.depositRequestId ? (read.placed.get(row.depositRequestId) ?? 0) : 0
         return { id: row.id, kind: 'DEPOSIT_INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: Math.max(0, row.grossTotal - paid - credited), documentId: row.pdfFileId }
       }),
-      ...read.invoices.map((row) => {
-        const share = shareById.get(row.id)
-        const open = share ? Math.max(0, row.grossTotal - share.placedInAll - share.creditedGross - (share.writtenOff ?? 0)) : 0
-        return { id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open, documentId: row.pdfFileId }
-      }),
+      ...read.invoices.map((row) => ({ id: row.id, kind: 'INVOICE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: openOf(row), documentId: row.pdfFileId })),
       ...read.credits.map((row) => ({ id: row.id, kind: 'CREDIT_NOTE' as const, number: row.number ?? '', date: day(row.issueDate) ?? '', amount: row.grossTotal, open: 0, documentId: row.pdfFileId })),
     ],
   }
