@@ -18,6 +18,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
 import { createOfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
+import { lookedAndGood } from '../checklists/testing/looked'
 
 /**
  * Checks before a scan counts (B-W2b-46; MES-070, MES-097, MES-098, MES-114; design floor.operation "Checks before it
@@ -109,6 +110,8 @@ const counts = async (sql: string, values: unknown[]) => (await admin<{ n: numbe
 const setRules = (rules: { quantityGuard?: string; skippedOperationRule?: string }) =>
   admin(`UPDATE "ProductionSettings" SET "quantityGuard" = COALESCE($2::"FloorRuleMode", "quantityGuard"), "skippedOperationRule" = COALESCE($3::"FloorRuleMode", "skippedOperationRule") WHERE id = $1`, [A.siteA1, rules.quantityGuard ?? null, rules.skippedOperationRule ?? null])
 
+/** The inspector looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) => lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundle.id)
 const scanBody = (bundle: Json, good: number, extra: Json = {}) => ({ clientScanId: clientId(), code: bundle.code, good, ...extra })
 async function reported(session: string, body: Json, status = 201): Promise<Json> {
   const response = await call(session, 'POST', '/production/scans', body)
@@ -397,6 +400,7 @@ describe("STRICT holds in W1's words; a team leader overrides with their PIN and
 
   it('an override when nothing holds any more counts the report and says so; "Other" with words is kept', async () => {
     await reported('sew1', scanBody(BN.strict[1]!, 5))
+    await looked(BN.strict[1]!)
     const response = await override('qc', scanBody(BN.strict[1]!, 5), { workerId: A.leadA1, pin: LEAD_PIN }, 'OTHER', { note: 'Checked by hand' })
     expect(response.statusCode, response.body).toBe(201)
     expect(response.json().override).toBeNull()
@@ -533,7 +537,8 @@ describe('MES-114 protectors and lots scanned per garment at the sewn operation 
     expect(traced.traced).toMatchObject([{ scanId: scan.id, bundle: { code: BN.parts[0]!.code }, operation: { seq: 20 }, garments: 5, components: [{ itemCode: 'SEED-PRO-300', lotId: lotIds.protectorA, garments: 3 }, { lotId: lotIds.protectorB, garments: 2 }] }])
     const recall = await ok('viewer', 'GET', `/production/guards/lots/${lotIds.protectorA}/garments`)
     expect(recall).toMatchObject({ lot: { code: lots.protectorA }, garments: 3, uses: [{ workOrder: { id: WO.parts.id }, bundle: { id: BN.parts[0]!.id }, operation: { seq: 20 }, garments: 3 }] })
-    // Final inspection asks nothing.
+    // Final inspection asks for no lot, only that somebody looked.
+    await looked(BN.parts[0]!)
     await reported('qc', scanBody(BN.parts[0]!, 4))
   })
 
