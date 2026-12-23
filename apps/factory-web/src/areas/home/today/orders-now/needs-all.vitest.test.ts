@@ -5,7 +5,8 @@ import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
 import { mayReady } from './FactoryReady'
-import { queueOf } from './my-queue'
+import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
+import { MINE, queueOf } from './my-queue'
 
 const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
 const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null, first: TodayItem[] = []): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'> => ({
@@ -21,6 +22,12 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(mine.items.map((row) => row.key)).toEqual(['a', 't', 'm'])
     expect([mine.alerts, mine.more]).toEqual([4, true])
     expect(queueOf([answer([])])).toEqual({ items: [], first: new Set(), more: false, alerts: 0 })
+  })
+
+  it('a yes that must be asked again is a row of who asked, never an alert for everybody', () => {
+    expect(MINE).toContain(KIND_RULES.YES_AGAIN.category)
+    const mine = queueOf([answer([item('YES_AGAIN:t-1', KIND_RULES.YES_AGAIN.category)])])
+    expect([mine.items.map((row) => row.key), mine.alerts]).toEqual([['YES_AGAIN:t-1'], 0])
   })
 
   it('where a person was hurt is a row before everything, and no alert that is counted a second time', () => {
@@ -48,9 +55,12 @@ describe('"Needs you" counts everything only this person can solve', () => {
   it('never says that nothing waits while the bell has a new line; every word is there in both languages', () => {
     const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
     expect(page.indexOf('waiting === 0 && unread > 0')).toBeGreaterThan(-1)
-    expect(page.indexOf('waiting === 0 && unread > 0')).toBeLessThan(page.indexOf("t('orders.needsNone')"))
+    expect(page.indexOf('waiting === 0 && unread > 0')).toBeLessThan(page.indexOf("'orders.needsNone')"))
+    // With rows behind the lines it says that nothing is there FOR YOU, never that nothing waits.
+    expect(page).toContain("t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')")
     for (const locale of LOCALES) {
       const t = createTranslator(locale, catalogueFor(locale, 'today', 'office'))
+      for (const need of ['creditAgain', 'yesAgain', 'yesAgainOf', 'yesAgainOrBack', 'yesUnknown', 'measures', 'waitsMeasures', 'waitsMoreMeasures']) expect(t(`orders.need.${need}`, { who: 'Seed Anna' }), `${locale} ${need}`).not.toMatch(/orders\.need|\{/)
       for (const kind of ['CERTIFICATE', 'PRODUCT', 'MATERIAL']) for (const key of [`orders.lacks.${kind}`, `orders.lacks.press.${kind}`]) expect(t(key, { name: 'Seed suit', amount: '3 m' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
       for (const key of ['orders.bell', 'orders.alerts', 'orders.ready.sub', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
     }

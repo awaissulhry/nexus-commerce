@@ -72,7 +72,8 @@ describe('SH-1 one list over both records', () => {
     // N16 (#3250): + byHand, factStatus; N32/N15/N14 (#3260): + unread, snippet, waitCounts — additive.
     // `late`: late by the one rule of Sales; null: it is not.
     // `beingPacked`: Packing still reports a basket of it, so the sheet says "Checked, being packed", not "Ready to ship" (a request: never).
-    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'wantedFor', 'where'])
+    // `waitsFor`: whose yes a waiting order waits for (who manages it); `measuresToReview`: the reader looks at the rider's measures.
+    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))

@@ -63,8 +63,23 @@ describe('owb-of-lm1 — Today is the prototype’s (office.js officeToday): til
     expect(needsOf([ready, trouble, warehouse, confirmed, sent]).map((need) => `${need.kind}:${need.row?.id}`)).toEqual(['confirm:s1', 'print:c1', 'problem:p1', 'ship:r1', 'labelHere:w1'])
     expect(needsOf([readRow({ id: 'd1', life: 'DELIVERED' })])).toEqual([])
     // Somebody else must say yes first (credit, a price): never "Confirm the order", which its page does not offer.
-    expect(needsOf([readRow({ id: 's2', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null } })]).map((need) => need.kind)).toEqual(['waitsYes'])
-    const held = (asked: boolean) => readRow({ id: 's3', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null }, waitsFor: { what: 'CREDIT', asked, role: { key: 'finance', name: 'Finance' }, people: ['Seed Fiona', 'Seed Marco'] } })
+    const kindsOf = (over: Partial<Parameters<typeof readRow>[0]>) => needsOf([readRow({ id: 's2', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null }, ...over })]).map((need) => need.kind)
+    const waits = { what: 'YES' as const, asked: true, changed: null, role: null, people: [] as string[] }
+    // Not known for whom (a long list): to be looked at, never "somebody else".
+    expect(kindsOf({})).toEqual(['yesUnknown'])
+    expect(kindsOf({ waitsFor: { ...waits, asked: null } })).toEqual(['yesUnknown'])
+    // It changed after the yes was asked: it waits for who manages the order.
+    const changed = { by: 'Seed Anna', mine: false, takeBack: true }
+    expect(kindsOf({ waitsFor: { ...waits, changed } })).toEqual(['yesAgain'])
+    expect(kindsOf({ waitsFor: { ...waits, what: 'CREDIT', changed } })).toEqual(['creditAgain'])
+    // The measures of a rider: in front for who reviews them, also beside another yes; for everyone else they wait for somebody.
+    expect(kindsOf({ waitsFor: { ...waits, what: 'MEASUREMENTS' }, measuresToReview: true })).toEqual(['measures'])
+    expect(kindsOf({ waitsFor: { ...waits }, measuresToReview: true })).toEqual(['waitsYes', 'measures'])
+    for (const what of ['MEASUREMENTS', 'MORE_MEASURES'] as const) expect(kindsOf({ waitsFor: { ...waits, what } })).toEqual(['waitsYes'])
+    // The production manager reviews and manages no order: the measures alone.
+    const reviewer = needsOf([readRow({ id: 's2', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null }, measuresToReview: true })])
+    expect(needsOfReader(reviewer, ['orders.view', 'sales.mtm.review']).map((need) => need.kind)).toEqual(['measures'])
+    const held = (asked: boolean) => readRow({ id: 's3', life: 'SENT', may: { confirm: false, deleteDraft: false, editLines: null }, waitsFor: { what: 'CREDIT', asked, changed: null, role: { key: 'finance', name: 'Finance' }, people: ['Seed Fiona', 'Seed Marco'] } })
     expect(needsOf([held(true)]).map((need) => need.kind)).toEqual(['waitsYes'])
     expect(whoseYesText(held(true), (role) => role.name)).toBe('Finance: Seed Fiona, Seed Marco')
     // Nobody asked for it yet: that is the reader's next act.
