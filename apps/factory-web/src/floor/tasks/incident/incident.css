@@ -14,6 +14,28 @@
 /* ── the emergency first: 112, the first aiders, the call for help ───────────────────────────────────────────────────── */
 .fw-in-emergency {
   align-items: flex-start;
+  /* Brought into view after a press: its beginning stands under the frame's bar. */
+  scroll-margin-block-start: 5rem;
+}
+.fw-in-emergency-first {
+  display: contents;
+}
+/* The call is out, on a phone: the number and its button are one line, and how the call stands comes right under it. */
+@media (max-width: 599.98px) {
+  .fw-in-emergency[data-short] :is(.fw-in-emergency-icon, .fw-in-emergency-title, .fw-in-emergency-words, .fw-in-emergency-call > .fw-floor-inline-icon) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .fw-in-emergency[data-short] .fw-in-emergency-first {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--nds-space-12);
+  }
 }
 .fw-in-emergency-icon > svg {
   width: calc(var(--nds-density-icon) * 1.4);
