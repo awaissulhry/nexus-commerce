@@ -51,6 +51,8 @@ export interface TieCandidate {
   /** It asks exactly the credit note's sum, without VAT. */
   readonly fits: boolean
   readonly sameOrder: boolean
+  /** The credit note's own lines are the claim's goods; or it names none, and the invoice it comes off is of one order. */
+  readonly sameGoods: boolean
   /** Nobody knows of which order it is. */
   readonly noOrder: boolean
   /** The credit note is not older than the claim. */
@@ -61,10 +63,10 @@ export interface TieCandidate {
 
 /**
  * The one claim a credit note settles without anybody saying so: supplier, order and sum are the same, and nothing else fits. Two claims that fit,
- * another credit note of the same sum (`twins`), another sum, or a "no" somebody said: nobody guesses, a person says it.
+ * another credit note of the same sum (`twins`), other goods, another sum, or a "no" somebody said: nobody guesses, a person says it.
  */
 export function sureClaim(candidates: readonly TieCandidate[], twins: number): string | null {
   const fitting = candidates.filter((claim) => claim.fits && (claim.sameOrder || claim.noOrder))
   const [only] = fitting
-  return twins === 0 && fitting.length === 1 && only!.accepted && only!.sameOrder && only!.after && !only!.saidNo ? only!.id : null
+  return twins === 0 && fitting.length === 1 && only!.accepted && only!.sameOrder && only!.sameGoods && only!.after && !only!.saidNo ? only!.id : null
 }

@@ -17,6 +17,8 @@ const operation = output({ id: id(), seq: z.number().int(), code: z.string(), na
 
 export const reworkView = output({
   id: id(),
+  /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+  onlyNamed: z.boolean().optional(),
   companyId: id(),
   siteId: id(),
   workOrder: output({ id: id(), number: z.string(), status: z.enum(WORK_ORDER_STATUSES) }),

@@ -7,6 +7,7 @@ import type { Translate } from '../../../../../lib/i18n/messages'
 import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import { useFloorWindowLabels } from '../../../../basket/parts'
 import { TaskLine } from '../../../shared/view/TaskParts'
+import { pieceName } from './parts'
 import type { PackageLine, PackagePiece } from '../api'
 import './box.css'
 
@@ -25,7 +26,7 @@ export function OtherSheet({ line, busy, problem, t, onPick, onClose }: { readon
     <Modal open={line !== null} onClose={onClose} title={t('other.title')} size="md" sheet className="fw-floor-dialog fw-px-dialog" labels={labels} closeHeld={held}>
       {line && other ? (
         <div className="fw-px-other">
-          <p className="fw-px-sub">{line.piece.size ? t('other.forPiece', { name: line.piece.name, size: line.piece.size }) : t('other.forPlain', { name: line.piece.name })}</p>
+          <p className="fw-px-sub">{line.piece.size ? t('other.forPiece', { name: pieceName(t, line.piece.name), size: line.piece.size }) : t('other.forPlain', { name: pieceName(t, line.piece.name) })}</p>
           {other.same ? (
             <FloorButton size="lg" variant="success" block icon={<Repeat2 />} heldReason={held} className="fw-px-pick" onClick={() => onPick({ how: 'same', piece: other.same! })}>
               <PickWords title={t('other.same')} note={t('other.sameHint')} size={other.same.size} />
@@ -39,7 +40,7 @@ export function OtherSheet({ line, busy, problem, t, onPick, onClose }: { readon
           ) : null}
           {other.pieces.map((piece) => (
             <FloorButton key={`${piece.salesOrderLineId}|${piece.sizeKey}`} size="lg" variant="secondary" block icon={<Repeat2 />} heldReason={held} className="fw-px-pick" onClick={() => onPick({ how: 'other', piece })}>
-              <PickWords title={[piece.name, piece.colour].filter(Boolean).join(', ')} note={t('other.ready')} size={piece.size} />
+              <PickWords title={[pieceName(t, piece.name), piece.colour].filter(Boolean).join(', ')} note={t('other.ready')} size={piece.size} />
             </FloorButton>
           ))}
           {other.canLeaveOut ? (

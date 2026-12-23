@@ -202,6 +202,8 @@ export const scanBundleContract = defineContract({
   querystring: input({ code: z.string().trim().min(1).max(60) }),
   response: {
     200: output({
+      /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+      onlyNamed: z.boolean().optional(),
       /** The code as read (canonical when it is a scannable id). */
       scanned: z.string(),
       /** Why this code takes the bundle no more (REPLACED: an old ticket, with the new code; VOIDED), or null. */

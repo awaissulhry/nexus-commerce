@@ -537,6 +537,7 @@
     "namedNone": "Ora non è per nessuna fattura."
   },
   "claims": {
+    "hasCredit": "Un’altra nota di credito chiude già questo reclamo. Prima di’ che quella non è per questo.",
     "restDone": "Quello che è stato trattenuto per questo reclamo è già stato chiuso. Riportalo indietro prima, in quello che dobbiamo pagare.",
     "askNobody": "Qui nessuno può dirlo: il titolare dà il diritto per i reclami e le fatture dei fornitori.",
     "mayBe": "Questa nota di credito può essere per il reclamo {number}: merce difettosa",

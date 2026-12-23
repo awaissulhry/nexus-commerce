@@ -43,6 +43,8 @@ export const floorChainSchema = z.object({
   lots: z.array(
     z.object({
       workOrderSizeId: z.string(),
+      /** Its order is only for named people, and this person is not named: no model, no picture. */
+      onlyNamed: z.boolean().optional(),
       model: z.string(),
       /** owr-s5-20 step 11 (look W-8 (2b)): the model's name ("Hoodie"); null or absent (a server before it): the item label `model`. */
       modelName: z.string().nullable().optional(),

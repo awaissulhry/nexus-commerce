@@ -87,6 +87,7 @@ export type TicketAnswerContent = z.infer<typeof ticket>
 
 const scanAnswer = z.object({
   scanned: z.string(),
+  onlyNamed: z.boolean().optional(),
   refusal: z.object({ code: z.string(), message: z.string() }).nullable(),
   bundle: bundle.extend({ scans: z.number() }),
   workOrder: z.object({ id: z.string(), number: z.string(), batchNumber: z.string().nullable(), status: z.string(), style }),

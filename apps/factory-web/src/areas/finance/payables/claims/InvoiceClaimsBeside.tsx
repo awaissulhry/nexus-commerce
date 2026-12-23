@@ -11,7 +11,7 @@ import type { SupplierInvoice } from '../api'
 import { notForClaim, readInvoiceClaims, settleClaim, type InvoiceClaims } from './api'
 import { ClaimsNote } from './view/ClaimsNote'
 
-const PROBLEMS: Readonly<Record<string, string>> = { IN_PAYMENT_LIST: 'claims.inList', REST_DONE: 'claims.restDone' }
+const PROBLEMS: Readonly<Record<string, string>> = { IN_PAYMENT_LIST: 'claims.inList', REST_DONE: 'claims.restDone', CLAIM_HAS_CREDIT: 'claims.hasCredit' }
 
 /** The claims of an invoice's order, or the claim a credit note is for: read beside the record, and said with one press. */
 export function InvoiceClaimsBeside({ invoice, prefix, onSettled }: { readonly invoice: SupplierInvoice; readonly prefix: string; readonly onSettled: () => void }) {

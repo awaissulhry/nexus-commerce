@@ -107,6 +107,7 @@
   },
   "credit": {
     "ask": {
+      "hasCredit": "Un’altra nota di credito chiude già questo reclamo. Prima di’ che quella non è per questo.",
       "isIt": "La nota di credito {number} è per questo reclamo?",
       "sum": "Dà {amount} con IVA.",
       "fits": "L’importo torna.",

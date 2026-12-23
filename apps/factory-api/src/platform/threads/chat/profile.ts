@@ -11,6 +11,7 @@ import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 import { decodeCursor, encodeCursor } from '@nexus/factory-domain/threads/timeline'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { NOT_A_REPAIR } from '../../../modules/production/work-orders/repair-basket'
 import { basketFacts, ofSalesOrder } from '../../../modules/production/baskets/board-store'
 import { walledForOutside } from '../../files/content-wall'
 import type { AttachmentView } from '../contract'
@@ -160,7 +161,7 @@ async function mayOf(reader: ChatReader, opened: OpenedChat, kind: ChatKind) {
 async function problemOf(reader: ChatReader, opened: OpenedChat): Promise<boolean | null> {
   if (reader.door !== 'office' || opened.key.type !== 'SalesOrder') return null
   if (!can(reader.actor, WORKORDERS_VIEW, { companyId: opened.companyId, partyId: opened.partyId })) return null
-  const { facts } = await reader.caller.withClient((client) => basketFacts(client, ofSalesOrder(opened.key.id), serverClock.now()))
+  const { facts } = await reader.caller.withClient((client) => basketFacts(client, { AND: [ofSalesOrder(opened.key.id), NOT_A_REPAIR] }, serverClock.now()))
   return facts.some((fact) => fact.problem !== null)
 }
 

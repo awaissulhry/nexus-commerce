@@ -28,6 +28,8 @@ const paper = output({
 })
 
 const row = {
+  /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose is left out (quality/final/named-answer.ts). */
+  onlyNamed: z.boolean().optional(),
   shipmentId: id(),
   number: z.string(),
   status: statusSchema,

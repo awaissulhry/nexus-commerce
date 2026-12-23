@@ -272,11 +272,31 @@ export async function keptBackDone(caller: CommandCaller, claimId: string, input
   return { done: result.done, invoiceVersion: after!.version }
 }
 
-/** The purchase orders of what credit notes give back: their own lines', and those of the invoice each comes off. */
-async function ordersOfCredits(db: Reader, credits: readonly { readonly id: string; readonly creditOfId: string | null }[]): Promise<(credit: { readonly id: string; readonly creditOfId: string | null }) => ReadonlySet<string>> {
+/**
+ * What a credit note gives back, as far as it says it: the order lines its own lines name, and their orders. One that names none is of the orders of
+ * the invoice it comes off (`lines` null). Its own word goes before its invoice's: that one may be of several orders, and the credit note of one.
+ */
+interface GivenBack {
+  readonly orders: ReadonlySet<string>
+  readonly lines: ReadonlySet<string> | null
+}
+type Gives = { readonly id: string; readonly creditOfId: string | null }
+async function givenBack(db: Reader, credits: readonly Gives[]): Promise<(credit: Gives) => GivenBack> {
   const lines = await db.supplierInvoiceLine.findMany({ where: { invoiceId: { in: credits.flatMap((credit) => [credit.id, ...(credit.creditOfId ? [credit.creditOfId] : [])]) }, purchaseOrderLineId: { not: null } }, select: { invoiceId: true, purchaseOrderLineId: true } })
   const orderOf = new Map((await db.purchaseOrderLine.findMany({ where: { id: { in: lines.map((line) => line.purchaseOrderLineId!) } }, select: { id: true, purchaseOrderId: true } })).map((row) => [row.id, row.purchaseOrderId]))
-  return (credit) => new Set(lines.filter((line) => line.invoiceId === credit.id || line.invoiceId === credit.creditOfId).flatMap((line) => orderOf.get(line.purchaseOrderLineId!) ?? []))
+  const named = (invoiceId: string | null) => new Set(lines.filter((line) => line.invoiceId === invoiceId).map((line) => line.purchaseOrderLineId!))
+  const orders = (ids: ReadonlySet<string>) => new Set([...ids].flatMap((id) => orderOf.get(id) ?? []))
+  return (credit) => {
+    const own = named(credit.id)
+    return own.size > 0 ? { orders: orders(own), lines: own } : { orders: orders(named(credit.creditOfId)), lines: null }
+  }
+}
+/** The order lines a claim is about. */
+const orderLinesOf = (claim: ClaimFacts): Set<string> => new Set(claim.lines.flatMap((line) => line.receiptLine?.purchaseOrderLineId ?? line.lot?.receiptLine?.purchaseOrderLineId ?? []))
+const sameOrder = (claim: ClaimFacts, given: GivenBack): boolean => [...ordersOf(claim)].some((id) => given.orders.has(id))
+const sameGoods = (claim: ClaimFacts, given: GivenBack): boolean => {
+  const about = orderLinesOf(claim)
+  return given.lines === null ? given.orders.size === 1 : [...given.lines].every((id) => about.has(id))
 }
 const notBefore = (credit: { readonly issueDate: Date }, claim: { readonly sentAt: Date | null }): boolean => claim.sentAt !== null && credit.issueDate.getTime() >= Date.parse(businessDate(claim.sentAt))
 type Credit = Pick<InvoiceRow, 'id' | 'kind' | 'status' | 'claimId' | 'companyId' | 'partyId' | 'currency' | 'creditOfId' | 'issueDate' | 'netTotal' | 'grossTotal'>
@@ -286,9 +306,9 @@ async function claimsFor(db: Reader, credit: Credit) {
   if (credit.kind !== 'CREDIT_NOTE' || credit.claimId !== null || credit.status === 'VOIDED') return []
   const claims = (await readClaims(db, { partyIds: [credit.partyId], companyIds: [credit.companyId], closedToo: true })).filter((claim) => claim.currency === credit.currency)
   if (claims.length === 0) return []
-  const orders = (await ordersOfCredits(db, [credit]))(credit)
+  const given = (await givenBack(db, [credit]))(credit)
   const { notFor } = (await saidOf(db, [credit.id]))(credit.id)
-  return claims.map((claim) => ({ claim, fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: [...ordersOf(claim)].some((id) => orders.has(id)), saidNo: notFor.has(claim.id) }))
+  return claims.map((claim) => ({ claim, fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: sameOrder(claim, given), sameGoods: sameGoods(claim, given), saidNo: notFor.has(claim.id) }))
 }
 
 /** The one claim a credit note settles without anybody saying so (payables/to-pay/claims.ts sureClaim), or null. */
@@ -298,7 +318,7 @@ export async function sureClaimFor(db: Reader, credit: Credit): Promise<{ readon
   const kept = await keptOf(db, found.map(({ claim }) => claim.id))
   const sameSum = (net: number | null): boolean => net !== null && creditSettles(Math.abs(credit.netTotal), net)
   const id = sureClaim(
-    found.map(({ claim, sameThing, saidNo }) => ({ id: claim.id, accepted: claim.status === 'ACCEPTED' && !kept.get(claim.id)?.done, fits: sameSum(claim.expectedCreditAmount), sameOrder: sameThing, noOrder: ordersOf(claim).size === 0, after: notBefore(credit, claim), saidNo })),
+    found.map(({ claim, sameThing, sameGoods: goods, saidNo }) => ({ id: claim.id, accepted: claim.status === 'ACCEPTED' && !kept.get(claim.id)?.done, fits: sameSum(claim.expectedCreditAmount), sameOrder: sameThing, sameGoods: goods, noOrder: ordersOf(claim).size === 0, after: notBefore(credit, claim), saidNo })),
     (await creditsWithoutClaim(db, [credit])).filter((other) => other.id !== credit.id && other.currency === credit.currency && creditSettles(Math.abs(other.netTotal), Math.abs(credit.netTotal))).length,
   )
   return found.find(({ claim }) => claim.id === id)?.claim ?? null
@@ -332,9 +352,9 @@ export async function creditsForClaim(db: Reader, claimId: string) {
   if (!claim || claim.remedy !== 'CREDIT' || (claim.status !== 'ACCEPTED' && claim.status !== 'CLOSED')) return []
   if ((await db.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) return []
   const credits = (await creditsWithoutClaim(db, [claim])).filter((credit) => credit.currency === claim.currency && notBefore(credit, claim))
-  const [orders, said, mine] = [await ordersOfCredits(db, credits), await saidOf(db, credits.map((credit) => credit.id)), ordersOf(claim)]
+  const [given, said] = [await givenBack(db, credits), await saidOf(db, credits.map((credit) => credit.id))]
   return credits
-    .map((credit) => ({ id: credit.id, number: credit.number, version: credit.version, issueDate: credit.issueDate, status: credit.status as string, gross: Math.abs(credit.grossTotal), fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: [...orders(credit)].some((id) => mine.has(id)), saidNo: said(credit.id).notFor.has(claim.id) }))
+    .map((credit) => ({ id: credit.id, number: credit.number, version: credit.version, issueDate: credit.issueDate, status: credit.status as string, gross: Math.abs(credit.grossTotal), fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: sameOrder(claim, given(credit)), saidNo: said(credit.id).notFor.has(claim.id) }))
     .sort((a, b) => Number(a.saidNo) - Number(b.saidNo) || Number(b.fits) - Number(a.fits) || Number(b.sameThing) - Number(a.sameThing) || b.issueDate.getTime() - a.issueDate.getTime())
     .slice(0, 5)
 }

@@ -537,6 +537,7 @@
     "namedNone": "It is for no invoice now."
   },
   "claims": {
+    "hasCredit": "Another credit note settles this claim already. Say first that that one is not for it.",
     "restDone": "What was kept back for this claim was said settled. Take that back first, in what we must pay.",
     "askNobody": "Nobody here may say it: the owner gives the right for claims and supplier invoices.",
     "mayBe": "This credit note may be for claim {number}: broken goods",

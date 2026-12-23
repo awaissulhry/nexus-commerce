@@ -58,6 +58,9 @@ const notAccepted = (claim: { readonly number: string; readonly status: string; 
 async function tieInCommand(tools: CommandTools, invoice: InvoiceRow, claim: Pick<ClaimFacts, 'id' | 'number' | 'siteId'>, byItself: boolean): Promise<boolean> {
   const fresh = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claim.id }, select: { number: true, status: true, remedy: true } })
   if (!settles(fresh)) throw notAccepted(fresh)
+  // One credit note for one claim: with a second one, the first could go and nobody would settle what the second one says.
+  const other = await tools.tx.supplierInvoice.findFirst({ where: { claimId: claim.id, id: { not: invoice.id }, status: { not: 'VOIDED' } }, select: { number: true } })
+  if (other) throw new RefusedError([{ code: 'CLAIM_HAS_CREDIT', message: `Credit note ${other.number} settles claim ${claim.number} already: say first that it is not for this claim.` }])
   const closes = fresh.status === 'ACCEPTED'
   if (closes) await closeClaimInCommand(tools, claim.id, `Credit note ${invoice.number} of ${dayWords(invoice.issueDate.toISOString().slice(0, 10))} settles it.`, invoice.id)
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { claimId: claim.id, claimSiteId: claim.siteId }, select: { id: true } })

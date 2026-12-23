@@ -1,6 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { systemCallerOf } from '../../../platform/files/files'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import {
   addParcelContract,
   changeParcelContract,
@@ -23,6 +24,7 @@ import { addParcel, changeParcel, getPacking, packingQueue, packSerial, packShip
  * garments into parcels, serials, DRAFT ⇄ PACKED. For the office and a floor device at its own site.
  */
 export default defineRoutes('shipping.packing', manifest, async (app) => {
+  onlyForNamedPeople(app)
   app.get('/shipping/packing', { schema: packingQueueContract }, async (request) => packingQueue(request, request.query))
 
   app.get('/shipping/packing/:shipmentId', { schema: packingViewContract }, async (request) => getPacking(request, request.params.shipmentId))

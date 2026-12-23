@@ -13,7 +13,7 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
 import { MADE_WORDS } from '../../files/made'
 import { systemContext } from '../../outbox/system'
 import { companyLegalOf } from '../documents'
@@ -31,6 +31,7 @@ let tenant: TestTenant
 let tenantB: TestTenant
 let walls: FastifyInstance
 let owner: Browser
+let ownerCode: string
 let companyA: string
 let companyA2: string
 const brandOne = newId()
@@ -88,7 +89,7 @@ beforeAll(async () => {
   const user = await addUser(h, tenant, { email: 'owner@looks-a.example.com', role: 'owner' })
   owner = new Browser(h.app)
   await owner.signIn(tenant.slug, user.email, user.password)
-  await enrolTotp(h, owner)
+  ownerCode = await enrolTotp(h, owner)
   walls = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
@@ -379,6 +380,39 @@ describe('the walls', () => {
     // Who may change the company's account may write it; then it was there before the next person writes.
     const written = (await ok('PUT', `/documents/looks/${theirs.id}`, { version: ours.body.look.version, design: strange })).look
     expect((await as('brandOne', 'PUT', `/documents/looks/${theirs.id}`, { version: written.version, design: { ...written.design, letters: 'BOOK' } })).status).toBe(200)
+  })
+
+  it('papers that name another account come into use only with a fresh code, and the event for the Owners goes each time they do; one invoice never names one of its own', async () => {
+    const news = async () => (await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'document_look.account_named' AND "tenantId" = $1 ORDER BY id`, [tenant.id])).map((row) => row.payload)
+    const { look } = await ok('POST', '/documents/looks', { companyId: companyA, fresh: true })
+    const saved = (await ok('PUT', `/documents/looks/${look.id}`, { version: look.version, design: withText(look.design, 'Pay to our new account: DE89 3704 0044 0532 0130 00') })).look
+    h.clock.advance(16 * 60_000) // the code is old
+    const use = () => send('POST', `/documents/looks/${look.id}/use`, { version: saved.version, papers: ['INVOICE'] })
+    const noCode = await use()
+    expect([noCode.status, noCode.body.error.issues.map((issue: Json) => issue.path)]).toEqual([403, ['stepUp']])
+    expect(await news()).toEqual([])
+    await stepUp(h, owner, ownerCode)
+    expect((await use()).status).toBe(200)
+    expect(await news()).toEqual([{ lookId: look.id, companyId: companyA, revision: expect.any(Number), ends: ['3000'], byId: expect.any(String) }])
+    // Words with the company's own account ask nothing and tell nobody.
+    const next = (await ok('POST', '/documents/looks', { companyId: companyA, fresh: true })).look
+    const ours = (await ok('PUT', `/documents/looks/${next.id}`, { version: next.version, design: withText(next.design, 'Pay to IT60 X054 2811 1010 0000 0123 456') })).look
+    h.clock.advance(16 * 60_000) // the code is old
+    await ok('POST', `/documents/looks/${next.id}/use`, { version: ours.version, papers: ['INVOICE'] })
+    expect(await news()).toHaveLength(1)
+    // Taken back: the look before dresses the papers again, and they name the other account again.
+    await ok('POST', `/documents/looks/${next.id}/take-back`, { discard: true })
+    expect(await news()).toHaveLength(2)
+    h.clock.advance(16 * 60_000)
+    // Stopped and in use again: with a code.
+    const { lookIds } = await ok('POST', '/documents/looks/stop', { companyId: companyA })
+    expect((await send('POST', '/documents/looks/resume', { companyId: companyA, lookIds })).status).toBe(403)
+    await stepUp(h, owner, ownerCode)
+    await ok('POST', '/documents/looks/resume', { companyId: companyA, lookIds })
+    expect((await news()).length).toBeGreaterThan(2)
+    await ok('POST', '/documents/looks/stop', { companyId: companyA })
+    const [left] = (await page()).inUse
+    if (!left) await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'CLEAR' })
   })
 
   it('another company, another tenant, the floor and a customer get nothing', async () => {

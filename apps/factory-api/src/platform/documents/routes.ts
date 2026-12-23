@@ -1,6 +1,9 @@
+import type { FastifyRequest } from 'fastify'
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
 import { serverClock } from '../../core/time'
+import { requireStepUp } from '../auth/office/account'
+import { officeAuthOf } from '../auth/sessions/office-auth'
 import { attachmentDisposition } from '../files/rules'
 import { sampleContract } from './contract'
 import { samplePdf } from './documents'
@@ -37,6 +40,9 @@ export default defineRoutes('documents', manifest, async (app) => {
     return reply.type('application/pdf').header('content-disposition', attachmentDisposition(fileName)).header('cache-control', 'no-store').send(pdf)
   })
 
+  /** Asked only for papers that name another bank account than the company's own (looks/looks.ts). */
+  const freshCode = (request: FastifyRequest) => () => requireStepUp(officeAuthOf(app), request)
+
   // How the papers look (looks/looks.ts).
   app.get('/documents/looks', { schema: looksPageContract }, async (request) => looksPageOf(request, request.query.companyId))
   app.get('/documents/looks/versions', { schema: lookVersionsContract }, async (request) => lookVersions(request, request.query))
@@ -58,10 +64,10 @@ export default defineRoutes('documents', manifest, async (app) => {
   })
   app.put('/documents/looks/:lookId', { schema: saveLookContract }, async (request) => saveLook(request, request.params.lookId, request.body, idempotencyKeyFrom(request)))
   app.delete('/documents/looks/:lookId', { schema: deleteLookContract }, async (request) => deleteLook(request, request.params.lookId, request.query.version, idempotencyKeyFrom(request)))
-  app.post('/documents/looks/:lookId/use', { schema: useLookContract }, async (request) => useLook(request, request.params.lookId, request.body, idempotencyKeyFrom(request)))
-  app.post('/documents/looks/use-ready', { schema: useReadyLookContract }, async (request, reply) => reply.code(201).send(await useReadyLook(request, request.body, idempotencyKeyFrom(request))))
-  app.post('/documents/looks/:lookId/use-again', { schema: useLookAgainContract }, async (request, reply) => reply.code(201).send(await useLookAgain(request, request.params.lookId, idempotencyKeyFrom(request))))
+  app.post('/documents/looks/:lookId/use', { schema: useLookContract }, async (request) => useLook(request, request.params.lookId, request.body, freshCode(request), idempotencyKeyFrom(request)))
+  app.post('/documents/looks/use-ready', { schema: useReadyLookContract }, async (request, reply) => reply.code(201).send(await useReadyLook(request, request.body, freshCode(request), idempotencyKeyFrom(request))))
+  app.post('/documents/looks/:lookId/use-again', { schema: useLookAgainContract }, async (request, reply) => reply.code(201).send(await useLookAgain(request, request.params.lookId, freshCode(request), idempotencyKeyFrom(request))))
   app.post('/documents/looks/:lookId/take-back', { schema: takeLookBackContract }, async (request) => takeLookBack(request, request.params.lookId, request.body, idempotencyKeyFrom(request)))
   app.post('/documents/looks/stop', { schema: stopLooksContract }, async (request) => stopLooks(request, request.body, idempotencyKeyFrom(request)))
-  app.post('/documents/looks/resume', { schema: resumeLooksContract }, async (request) => resumeLooks(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/documents/looks/resume', { schema: resumeLooksContract }, async (request) => resumeLooks(request, request.body, freshCode(request), idempotencyKeyFrom(request)))
 })

@@ -5,6 +5,9 @@ import { callerFor } from '../../../core/command'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
+import { runAlarmsAgain } from '../../../platform/notifications/preferences/alarms'
+import { testBrowser, testVapid } from '../../../platform/notifications/push/testing'
+import { createPushRuntime, FakePushService, usePush } from '../../../platform/notifications/push/service'
 import { useSecrets } from '../../../platform/secrets/service'
 
 /**
@@ -24,6 +27,7 @@ type Json = Record<string, any>
 let h: Harness
 let tenant: TestTenant
 let finance: Browser
+let ownerHere: Browser
 let financeCode: string
 let companyA = ''
 const ids: Record<string, string> = {}
@@ -64,7 +68,10 @@ beforeAll(async () => {
   useSecrets(h.secrets)
   tenant = await addTenant(h, 'bank-told', 2)
   companyA = tenant.companies[0]!.id
-  await person('owner', 'owner', 'all')
+  const first = await person('owner', 'owner', 'all')
+  ownerHere = new Browser(h.app)
+  expect((await ownerHere.signIn(tenant.slug, first.email, first.password)).status).toBe(200)
+  await enrolTotp(h, ownerHere)
   await person('quiet', 'owner', [companyA], 'it')
   await person('elsewhere', 'owner', [tenant.companies[1]!.id])
   await person('sales', 'sales', 'all')
@@ -97,11 +104,11 @@ describe('the factory’s own bank account changes', () => {
     expect(text.owner).toContain('Made-up finance changed the bank account of')
     expect(text.owner).toContain(what)
     expect(text.owner).toContain('Open the bank account: ')
-    expect(text.owner).toContain(`/w/${tenant.companies[0]!.code}/finance/settings`)
+    expect(text.owner).toContain(`/w/${tenant.companies[0]!.code}/finance/settings?topic=bank`)
     expect(text.owner).toContain('This mail always comes: it cannot be switched off.')
     expect(text.quiet).toContain('Made-up finance ha cambiato il conto bancario di')
     expect(text.quiet).toContain('non si può disattivare')
-    expect(text.finance).toContain('Every Owner was told. Was it not you?')
+    expect(text.finance).toContain('Not you? Put the account back now, then change your password, and call an Owner: they were told')
     for (const mail of Object.values(text)) for (const iban of [EXAMPLE_IBAN_IT, EXAMPLE_IBAN_DE]) expect(mail).not.toContain(iban)
   })
 
@@ -115,12 +122,68 @@ describe('the factory’s own bank account changes', () => {
     expect(first.mails).toHaveLength(3)
   })
 
+  it('one more account of the company, and papers that name another one: the same people, each with its own words and its own page', async () => {
+    const said = async (type: string, payload: Json) => {
+      const [from, eventId] = [h.ses.mails.length, newId()]
+      await fanOut(callerFor(h.database, systemContext(tenant.id, `test-${newId()}`)), { eventId, type, tenantId: tenant.id, companyId: companyA, occurredAt: new Date().toISOString(), payload } as never)
+      const rows = await admin<{ userId: string; messageKey: string }>(`SELECT "userId", "messageKey" FROM "Notification" WHERE "eventId" = $1`, [eventId])
+      return { keys: Object.fromEntries(rows.map((row) => [Object.entries(ids).find(([, id]) => id === row.userId)![0], row.messageKey])), text: textOf(h.ses.mails.slice(from).find((mail) => mail.to[0] === mailOf('owner'))!.raw) }
+    }
+    const added = await said('bank_account.added', { bankAccountId: newId(), companyId: companyA, ends: '4321', byId: ids.finance })
+    expect(added.keys).toEqual({ owner: 'notifications.bank.added', quiet: 'notifications.bank.added', finance: 'notifications.bank.addedByYou' })
+    expect(added.text).toContain('Made-up finance added a bank account to')
+    expect(added.text).toContain('…4321')
+    expect(added.text).toContain(`/w/${tenant.companies[0]!.code}/finance/bank`)
+    const papers = await said('document_look.account_named', { lookId: newId(), companyId: companyA, revision: 2, ends: ['4321', '8765'], byId: ids.finance })
+    expect(papers.keys).toEqual({ owner: 'notifications.bank.onPapers', quiet: 'notifications.bank.onPapers', finance: 'notifications.bank.onPapersByYou' })
+    expect(papers.text).toContain('…4321, …8765')
+    expect(papers.text).toContain(`/w/${tenant.companies[0]!.code}/admin/documents?company=${companyA}`)
+  })
+
+  it('at night the phone rings all the same; a mail that did not go is tried again until it went, once, in the first turn of the mailbox', async () => {
+    const push = new FakePushService()
+    usePush(createPushRuntime({ vapid: testVapid(), transport: push, quiet: async () => true }))
+    try {
+      const on = await ownerHere.send('POST', '/notifications/push/devices', { label: 'Made-up phone', endpoint: `https://fcm.googleapis.com/fcm/send/${newId()}`, keys: testBrowser().keys })
+      expect(on.status, JSON.stringify(on.body)).toBeLessThan(300)
+      h.ses.failNext = { httpStatus: 400, message: 'Made-up: the mailbox is silent' }
+      const { told, mails } = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_DE })
+      expect(push.sent).toHaveLength(1)
+      expect(mails).toHaveLength(Object.keys(told).length - 1)
+      const failed = async () => admin(`SELECT id, status::text AS status, "templateKey" FROM "EmailOutbound" WHERE "templateKey" = 'alarm.bank_account' AND status = 'FAILED' AND "tenantId" = $1`, [tenant.id])
+      const [lost] = await failed()
+      expect(lost).toBeTruthy()
+      const log = { error: (_: unknown, words: string) => expect.fail(words) }
+      const at = (minutes: number) => ({ database: h.database, log, clock: { now: () => new Date(Date.now() + minutes * 60_000) } })
+      expect(await runAlarmsAgain(at(1)), 'not every minute').toEqual({ tried: 0, mailed: 0 })
+      h.ses.failNext = { httpStatus: 400, message: 'Made-up: still silent' }
+      expect(await runAlarmsAgain(at(6))).toEqual({ tried: 1, mailed: 0 })
+      const before = h.ses.mails.length
+      expect(await runAlarmsAgain(at(12))).toEqual({ tried: 1, mailed: 1 })
+      expect(h.ses.mails).toHaveLength(before + 1)
+      expect(await failed()).toHaveLength(2)
+      expect(h.ses.mails.at(-1)!.to[0]).toBe(await admin(`SELECT "to"[1] AS address FROM "EmailOutbound" WHERE id = $1`, [lost!.id]).then(([row]) => row!.address))
+      expect(await runAlarmsAgain(at(60)), 'it went: never again').toEqual({ tried: 0, mailed: 0 })
+      expect(push.sent, 'the phone rang once').toHaveLength(1)
+    } finally {
+      usePush(undefined)
+    }
+  })
+
+  it('stands alone in the bell: a small change right after it never covers it', async () => {
+    const rows = await admin<{ id: string; groupKey: string }>(`SELECT id, "groupKey" FROM "Notification" WHERE "userId" = $1 AND "messageKey" LIKE 'notifications.bank.%'`, [ids.owner])
+    expect(rows.length).toBeGreaterThan(3)
+    for (const row of rows) expect(row.groupKey).toBe(row.id)
+  })
+
   it('no Owner is there any more: the administrators over every company hear it, never nobody', async () => {
     await admin('SET session_replication_role = replica')
     await admin(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = ANY($1::uuid[])`, [[ids.owner, ids.quiet]])
     await admin('SET session_replication_role = DEFAULT')
-    const { told, mails } = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_DE })
+    const { told, mails } = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_IT })
     expect(Object.keys(told).sort()).toEqual(['admin', 'finance'])
+    // Nobody to call: the sentence names nobody.
+    expect(told.finance).toMatchObject({ messageKey: 'notifications.bank.byYouAlone' })
     expect(mails.map((mail) => mail.to[0]).sort()).toEqual([mailOf('admin'), mailOf('finance')])
   })
 })

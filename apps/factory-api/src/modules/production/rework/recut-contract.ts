@@ -75,6 +75,8 @@ export const recutOptionsContract = defineContract({
   querystring: input({ code: z.string().trim().min(1).max(60).optional(), bundleId: id().optional() }),
   response: {
     200: output({
+      /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+      onlyNamed: z.boolean().optional(),
       bundle: output({ id: id(), code: z.string(), part: z.string().nullable(), status: z.enum(['ACTIVE', 'VOID']), live: z.number().int() }),
       workOrder: output({ id: id(), number: z.string(), status: z.enum(WORK_ORDER_STATUSES) }),
       cell: output({ id: id(), colourwayCode: z.string(), size: z.string() }),

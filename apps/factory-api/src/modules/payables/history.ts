@@ -7,7 +7,6 @@ import type { CommandTools } from '../../core/command'
  * locked: a number that only grows (the record's version, or its step). A row without one was written before this, in its time's order.
  */
 interface Row {
-  readonly recordId: string
   readonly after: Prisma.JsonValue
 }
 const placeOf = (row: Row): number | null => {
@@ -15,11 +14,10 @@ const placeOf = (row: Row): number | null => {
   return typeof after.step === 'number' ? after.step : null
 }
 
-/** Rows read in their time's order, put in the order things happened, each record for itself. */
+/** Rows read in their time's order, put in the order things happened. Rows of several records may stand among each other: each record's own are in order. */
 export function inOrder<Entry extends Row>(rows: readonly Entry[]): Entry[] {
-  const place = new Map(rows.map((row) => [row, placeOf(row) ?? 0] as const))
   // A sort keeps the order of what is equal: the ones without a place stay first, as they were written.
-  return [...rows].sort((a, b) => (a.recordId === b.recordId ? place.get(a)! - place.get(b)! : 0))
+  return [...rows].sort((a, b) => (placeOf(a) ?? 0) - (placeOf(b) ?? 0))
 }
 
 /** The next step in the history of a record that is locked by this command: one more than the rows it has. */

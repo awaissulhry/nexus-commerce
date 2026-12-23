@@ -66,6 +66,8 @@ export const basketRow = output({
   sentBack: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow `restrictedW`): its order is restricted on the floor (need to know): the row's chip. */
   restricted: z.boolean(),
+  /** A garment that came back and is mended: the row's "Repair" chip. */
+  repair: z.boolean(),
   /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold: ONE "On hold" chip in the place of the state (still not worked). */
   onHold: z.boolean(),
 })
@@ -222,7 +224,7 @@ const leaderDayView = output({
   offers: z.array(output({ key: id(), away: z.boolean(), shares: z.array(teamShare) })),
   mayBeLate: z.array(output({ bundleId: id(), why: z.enum(MAY_BE_LATE_WHYS), /** The departments that still follow. */ then: z.array(departmentLook) })),
   /** The team's restricted orders that nobody of Quality is named for today: one row an order, the step to give, and who is here to be named (./named-checks.ts). */
-  toName: z.array(output({ /** CHECK: a basket waits for its final check; IN_LINE: only the checks on the line. */ kind: z.enum(['CHECK', 'IN_LINE']), bundleId: id(), code: z.string(), /** Nothing is cut yet: the two before are the work order's. */ uncut: z.literal(true).optional(), /** The order's quality step: the give names it, and no basket. */ operationId: id(), people: z.array(output({ key: id(), name: z.string() })) })),
+  toName: z.array(output({ /** CHECK: a basket waits for its final check; IN_LINE: only the checks on the line; PACK: an open box that nobody is named to pack (./named-packers.ts). */ kind: z.enum(['CHECK', 'IN_LINE', 'PACK']), bundleId: id(), code: z.string(), /** Nothing is cut yet: the two before are the work order's. */ uncut: z.literal(true).optional(), /** Who was named is not signed in now; somebody else is here. */ away: z.literal(true).optional(), /** The order's quality step: the give names it, and no basket. None for a PACK: the give names the basket. */ operationId: id().optional(), people: z.array(output({ key: id(), name: z.string() })) })),
   /** "Will be late" on the team's baskets: waiting for the office, or answered in the last two days. `whole`: said of the whole work order. */
   late: z.array(output({ id: id(), bundleId: id(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), /** Told by this leader: it may be taken back while it is OPEN. */ mine: z.boolean(), /** The promised day now. */ day: businessDate().nullable(), toldAt: instant(), answeredAt: instant().nullable() })),
 })

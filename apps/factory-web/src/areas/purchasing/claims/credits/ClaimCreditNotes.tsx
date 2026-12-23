@@ -10,7 +10,7 @@ import type { Claim } from '../api'
 import { isForClaim, isNotForClaim, readClaimCredits, type ClaimCredits } from './api'
 import { CreditNotesNote } from './view/CreditNotesNote'
 
-const PROBLEMS: Readonly<Record<string, string>> = { IN_PAYMENT_LIST: 'credit.ask.inList', REST_DONE: 'credit.ask.restDone' }
+const PROBLEMS: Readonly<Record<string, string>> = { IN_PAYMENT_LIST: 'credit.ask.inList', REST_DONE: 'credit.ask.restDone', CLAIM_HAS_CREDIT: 'credit.ask.hasCredit' }
 
 /** The supplier's credit notes beside a claim for a credit: which one it is, said with one press, and the way back. */
 export function ClaimCreditNotes({ claim, prefix, onSaid }: { readonly claim: Claim; readonly prefix: string; readonly onSaid: () => void }) {
