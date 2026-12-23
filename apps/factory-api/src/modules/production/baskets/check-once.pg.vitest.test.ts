@@ -2024,7 +2024,11 @@ describe('a product that is checked on a sampling plan', () => {
     await tracedAs('BATCH')
     await sewnOrder('plan', line, 2, 'H19')
   })
-  afterAll(() => tracedAs(traced))
+  // The plan ends with this part: the product is checked at the bench again.
+  afterAll(async () => {
+    await tracedAs(traced)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "InspectionPlanVersion" SET status = 'RETIRED', "retiredAt" = now(), "retiredById" = "approvedById" WHERE "planId" = (SELECT id FROM "InspectionPlan" WHERE code = 'FIN-LOT'); COMMIT;`)
+  })
 
   it('waits for its final inspection also when its basket stands past the quality step: in the list, on Today, on the order', async () => {
     const [packed, waiting] = BASKETS.plan as [Json, Json]
