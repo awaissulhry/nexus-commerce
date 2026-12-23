@@ -6,6 +6,7 @@ import { PORTAL_HOME_VIEW } from '../tasks/permissions'
 // B-W2b-176: the workshop's jobs.
 import { PORTAL_JOBS_VIEW } from '../../purchasing/portal-jobs/permissions'
 // B-W2b-182: the supplier's ship notices.
+import { PORTAL_CLAIM_READS } from '../../purchasing/claims/portal'
 import { PORTAL_SHIP_NOTICES_VIEW } from '../../purchasing/ship-notices/permissions'
 import { PORTAL_SUPPLIER_DOCUMENTS_VIEW, PORTAL_SUPPLIER_PROFILE_VIEW } from '../../purchasing/portal-profile/permissions'
 // B-W2b-196: the customer's Account page (its colleagues, its delivery addresses).
@@ -35,6 +36,8 @@ import { PORTAL_PRODUCTION_VIEW } from '../../production-brand/permissions'
 
 export interface PartnerLiveRule {
   readonly permission: Permission
+  /** Rights that open the record as well as `permission` does: any one of them is enough. */
+  readonly or?: readonly Permission[]
   readonly party: string
   readonly fields: readonly string[]
   // ---- B-SA-055 (review BW-7: party ids never reach an office browser): where the party is read. 'fields' (left out): the live
@@ -74,6 +77,11 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   // B-W2b-182: a supplier's ship notices (sent, changed, cancelled, received by our warehouse, reopened): its list updates.
   ...Object.fromEntries(
     ['sent', 'changed', 'cancelled', 'received', 'reopened'].map((event) => [`ship_notice.${event}`, { permission: PORTAL_SHIP_NOTICES_VIEW, party: 'partyId', fields: ['shipNoticeId', 'number', 'purchaseOrderId', 'status', 'partyId'] }]),
+  ),
+  // Our claim on the supplier, while its page is open: we closed it, or the goods went back. The claim's id only (never how it was settled), the
+  // party from the payload; whoever opens claims there (purchasing/claims/portal). A send and an answer say it by the request (partner_task.*).
+  ...Object.fromEntries(
+    ['closed', 'goods_returned'].map((event) => [`supplier_claim.${event}`, { permission: PORTAL_CLAIM_READS[0]!, or: PORTAL_CLAIM_READS.slice(1), party: 'partyId', partyFrom: 'payload' as const, fields: ['supplierClaimId'] }]),
   ),
   // B-W2b-189: our check of a supplier's document, and of its profile change (the page's status and values update).
   'supplier_document.uploaded': { permission: PORTAL_SUPPLIER_DOCUMENTS_VIEW, party: 'partyId', fields: ['fileId', 'partyId', 'recordType', 'recordId', 'category'] },
@@ -159,7 +167,7 @@ export function partnerLiveViewFor(message: LiveMessage, viewer: Actor, catalogu
   // B-SA-055: a party kept out of the live fields is the message's server-side parties — exactly one, the viewer's.
   const party = rule.partyFrom === 'payload' ? (message.partyIds?.length === 1 ? message.partyIds[0] : undefined) : message.fields[rule.party]
   if (party !== viewer.partyId) return null
-  if (!can(viewer, rule.permission, { companyId: message.companyId, partyId: viewer.partyId })) return null
+  if (![rule.permission, ...(rule.or ?? [])].some((permission) => can(viewer, permission, { companyId: message.companyId, partyId: viewer.partyId }))) return null
   const fields: Record<string, unknown> = {}
   for (const key of rule.fields) if (!isMoneyField(key) && Object.hasOwn(message.fields, key)) fields[key] = message.fields[key]
   const { tenantId: _tenant, siteId: _site, partyIds: _parties, ...rest } = message

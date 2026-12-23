@@ -1,6 +1,6 @@
 import { can, NO_ROWS, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { Prisma } from '@nexus/factory-db'
-import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { CHECK_CLASS, stopsThePrint, type PrintCheckCode } from '@nexus/factory-domain/production/print-start/checks'
 import { askWords } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
@@ -13,7 +13,7 @@ import { rolesThatMay, type NamedRole } from '../../../platform/auth/roles/who'
 import { KEEPS_ROLES, officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { countryOf } from '../../compliance/gates/facts'
 import { lyingAt } from '../../inventory/stock-now/lying'
-import { coversOf } from '../../planning/readiness/cover'
+import { coversOf, whoseTurn } from '../../planning/readiness/cover'
 import { missingFor } from '../../planning/readiness/missing'
 import { livePlanOf } from '../../planning/readiness/service'
 import { SITE_COLUMNS } from '../../planning/store'
@@ -189,7 +189,7 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
       const live = await livePlanOf(client, site)
       // What is still to buy of it for all the orders of the site: goods that are here and wait for their test are not ordered a second time.
       const covers = coversOf(live, await lyingAt(client, site.id, { itemId: { in: [...new Set(live.plan.requirements.map((line) => line.itemId))] } }))
-      const left = new Map<string, Decimal>()
+      const turns = whoseTurn(live, covers)
       for (const answer of await missingFor(client, site, { orderIds: [...numbers.keys()] }, live)) {
         if (!answer.planned || !answer.orderId) continue
         for (const row of answer.materials) {
@@ -198,9 +198,8 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
           if (!cover) continue
           // Somebody wrote the order and did not send it: said, or it is forgotten. One that waits for a yes waits for that person.
           const written = new Dec(cover.toBuy).gt(0) || !whole(site) ? null : (cover.orders.find((order) => !order.waitsYes) ?? null)
-          const open = left.get(key) ?? new Dec(written ? cover.written : cover.toBuy)
-          const quantity = Dec.min(open, row.toOrder)
-          left.set(key, open.minus(quantity))
+          // For this order: what is here and waits for its check goes to who needs it first, so only the others are named.
+          const quantity = (turns.get(key) ?? []).filter((turn) => turn.orderId === answer.orderId && !turn.sample).reduce((sum, turn) => sum.plus(written ? turn.written : turn.toBuy), new Dec(0))
           const name = [row.item.name, row.colour?.name].filter(Boolean).join(' · ')
           if (quantity.gt(0)) rows.add('MATERIAL', { id: [row.item.id, row.colour?.id ?? '', site.id].join(':'), name }, numbers.get(answer.orderId)!, { quantity: quantity.toFixed(4), uom: row.uom }, written ? { id: written.id, number: written.number } : null)
         }

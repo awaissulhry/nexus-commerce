@@ -254,6 +254,31 @@ describe('our claim in the supplier’s portal', () => {
     expect((await as(anna, 'GET', '/portal/tasks')).items.filter((task: Json) => task.record.id === told.id)).toEqual([])
   })
 
+  it('the buyer hears it too when the warehouse sent the claim: who ordered the goods, else whoever orders from this supplier', async () => {
+    const tenantOf: TestTenant = { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+    const walter = await addUser(h, tenantOf, { email: 'walter.warehouse@seed-a.example.com', role: 'warehouse' })
+    const second = await addUser(h, tenantOf, { email: 'bea.buyer@seed-a.example.com', role: 'buyer' })
+    const heardOf = async (order: string | null) => {
+      const claim = await send(await draft())
+      await admin(`SET session_replication_role = 'replica'`)
+      await admin(`UPDATE "SupplierClaim" SET "sentById" = $2, "createdById" = $2, "purchaseOrderId" = $3 WHERE id = $1`, [claim.id, walter.id, order])
+      await admin('SET session_replication_role = DEFAULT')
+      await as(anna, 'POST', `/portal/claims/${claim.id}/answer`, { version: claim.version, answer: 'CREDIT' })
+      for (const row of await eventsOf(claim.id, ['supplier_claim.answered'])) await fanOut(system(), envelope(row) as never)
+      return (await admin<{ userId: string }>(`SELECT "userId" FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'notifications.claims.credit'`, [claim.id])).map((row) => row.userId).sort()
+    }
+    const [order] = await admin<{ id: string; by: string | null }>(`SELECT id, "createdById" AS by FROM "PurchaseOrder" WHERE "tenantId" = $1 AND "partyId" = $2 LIMIT 1`, [tenant, P2])
+    // Nobody we know ordered it: every buyer hears it, beside the one who sent the claim.
+    expect(await heardOf(null)).toEqual([walter.id, buyerUser.id, second.id].sort())
+    await admin(`SET session_replication_role = 'replica'`)
+    await admin(`UPDATE "PurchaseOrder" SET "createdById" = $2 WHERE id = $1`, [order!.id, second.id])
+    await admin('SET session_replication_role = DEFAULT')
+    expect(await heardOf(order!.id)).toEqual([walter.id, second.id].sort())
+    await admin(`SET session_replication_role = 'replica'`)
+    await admin(`UPDATE "PurchaseOrder" SET "createdById" = $2 WHERE id = $1`, [order!.id, order!.by])
+    await admin('SET session_replication_role = DEFAULT')
+  })
+
   it('no is a no with words; asked again, their old answer stands beside the question; closed, it is over', async () => {
     let other = await send(await draft('REPLACEMENT'))
     await as(anna, 'POST', `/portal/claims/${other.id}/answer`, { version: other.version, answer: 'NO', words: 'It was good when it left (made-up).' })
@@ -268,6 +293,8 @@ describe('our claim in the supplier’s portal', () => {
     expect(row).toEqual({ remedy: 'CREDIT', expected: 4321 })
     const third = await send(await draft())
     await as(buyer, 'POST', `/purchasing/claims/${third.id}/close`, { version: third.version, note: 'Settled (made-up).' })
+    // The open page hears it: the event names the supplier, for the server alone.
+    expect((await eventsOf(third.id, ['supplier_claim.closed'])).map((row) => row.payload)).toEqual([expect.objectContaining({ supplierClaimId: third.id, partyId: P2 })])
     expect((await as(anna, 'GET', `/portal/claims/${third.id}`)).claim).toMatchObject({ state: 'CLOSED', canAnswer: false, answer: null })
     expect((await as(anna, 'GET', '/portal/tasks')).items.filter((task: Json) => task.record.id === third.id)).toEqual([])
   })
