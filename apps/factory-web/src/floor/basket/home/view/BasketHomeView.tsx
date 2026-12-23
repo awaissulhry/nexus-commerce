@@ -87,6 +87,8 @@ export interface BasketHomeViewModel {
   readonly boxesReadAt?: number
   /** How many reports of today this person has; null or 0: no line. */
   readonly doneToday?: number | null
+  /** Of those, the ones whose correction the team leader said no to. */
+  readonly saidNo?: number
   /** A phone that did not say where it stands: the first boxes that wait to be packed, and how many. */
   readonly boxesWait?: Boxes | null
 }
@@ -167,7 +169,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           />
         ) : null}
         {phone && !model.scanField ? (
-          <FloorButton size="lg" variant={model.pickFirst ? 'secondary' : 'primary'} className={`fw-scanbtn ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
+          <FloorButton size="lg" variant={model.pickFirst ? 'secondary' : 'primary'} className={`${model.pickFirst ? 'fw-scanbtn-second' : 'fw-scanbtn'} ${department ? departmentToneClass(department.tone) : ''}`} icon={<ScanLine />} heldReason={model.scanHeld ? t('tile.held.notice') : null} onClick={() => onAction({ type: 'scanPage' })}>
             {fw('homePage.scan')}
           </FloorButton>
         ) : (
@@ -238,13 +240,13 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
           </HomeSection>
         ) : null}
         {model.doneToday ? (
-          <button type="button" className={`fw-fy ${departmentToneClass('slate')}`} onClick={() => onAction({ type: 'doneToday' })}>
+          <button type="button" className={`fw-fy ${departmentToneClass(model.saidNo ? 'orange' : 'slate')}`} onClick={() => onAction({ type: 'doneToday' })}>
             <span className="fw-fy-icon" aria-hidden="true">
               <CheckCheck />
             </span>
             <span className="fw-fy-text">
               <span className="fw-fy-title">{tc('correct.row', { count: model.doneToday })}</span>
-              <span className="fw-fy-words">{tc('correct.rowHint')}</span>
+              <span className="fw-fy-words">{model.saidNo ? tc('correct.rowSaidNo', { count: model.saidNo }) : tc('correct.rowHint')}</span>
             </span>
             <span className="fw-fy-go" aria-hidden="true">
               {rtl ? <ChevronLeft /> : <ChevronRight />}

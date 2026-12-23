@@ -1764,3 +1764,15 @@ button.fw-bk-srow[aria-disabled='true'] {
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* a 320 px phone: the picture gives its room to the words beside it, and "Made to measure" may take two lines */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-bk-page .fw-bk-head {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .fw-bk-page .fw-bk-head-text {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-bk-page .fw-ck-size[data-measure='true'] {
+    white-space: normal;
+  }
+}

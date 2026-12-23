@@ -100,12 +100,16 @@ export function BasketHome() {
 
   // How many reports of today are this person's: read with the lists. A miss is no trouble here: the line is just not drawn.
   const [doneToday, setDoneToday] = useState<number | null>(null)
+  // And how many of their corrections the team leader said no to: nobody else tells them.
+  const [saidNo, setSaidNo] = useState(0)
   const loadedAt = load.state === 'ready' ? load.at : null
   useEffect(() => {
     if (!person || !online || loadedAt === null) return
     let live = true
     void fetchMine(api).then((answer) => {
-      if (live) setDoneToday(answer.ok ? answer.value.targets.length : null)
+      if (!live) return
+      setDoneToday(answer.ok ? answer.value.targets.length : null)
+      setSaidNo(answer.ok ? answer.value.targets.filter((target) => target.saidNo && !target.pending).length : 0)
     })
     return () => {
       live = false
@@ -197,6 +201,7 @@ export function BasketHome() {
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,
         doneToday,
+        saidNo,
         boxesWait: packing.waiting,
       }}
       onFrame={onFrame}

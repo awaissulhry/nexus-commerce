@@ -1,3 +1,4 @@
+import { saidNoOf } from './api'
 import { describe, expect, it } from 'vitest'
 import {
   addReason,
@@ -144,5 +145,16 @@ describe('undo, then a correction', () => {
     expect(correctionHeld(target, moved, 'found')).toBeNull()
     expect(askPayload(target, moved, 'Pieces found later')).toEqual({ scanId: 's-1', good: 19, scrap: [], rework: [], reason: 'Pieces found later' })
     expect(askPayload({ ...target, scanId: null }, moved, 'x').targetClientScanId).toBe('c-1')
+  })
+})
+
+describe('a correction the team leader said no to', () => {
+  const ask = (status: string, decisionNote: string | null = null, scanId = 'scan-1') => ({ scanId, status, decisionNote })
+  it('is told on that count: the newest answer, with why when it says more than no', () => {
+    expect(saidNoOf([ask('REFUSED', 'The recorded count is right')], 'scan-1')).toEqual({ reason: null, words: null })
+    expect(saidNoOf([ask('REFUSED', 'The new counts are wrong')], 'scan-1')).toEqual({ reason: 'COUNTS_WRONG', words: null })
+    expect(saidNoOf([ask('REFUSED', 'Other: count the box again')], 'scan-1')).toEqual({ reason: null, words: 'count the box again' })
+    // Asked again after a no: the newer ask counts. Another count's answer is not this one's.
+    expect([saidNoOf([ask('PENDING'), ask('REFUSED')], 'scan-1'), saidNoOf([ask('APPROVED')], 'scan-1'), saidNoOf([ask('REFUSED', null, 'scan-2')], 'scan-1')]).toEqual([null, null, null])
   })
 })

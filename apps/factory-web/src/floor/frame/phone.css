@@ -332,6 +332,38 @@
     display: none;
   }
 }
+/* a 320 px phone: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
+   the longest name ("Assemblaggio") stays whole, two words take two lines, and none runs under Help */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-fhead {
+    gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-btn {
+    min-width: 44px;
+    padding: 0 var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-dept {
+    flex-shrink: 0;
+    padding-inline: var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-icon,
+  .fw-fhead .fw-fhead-btn ~ .fw-fhead-help .nds-floor-icon {
+    display: none;
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
+    max-width: 8.125rem;
+    font-size: 12px;
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-btn-label {
+    gap: var(--nds-space-4);
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .fw-fhead-dn {
+    width: 24px;
+    height: 24px;
+    font-size: 1rem;
+  }
+}
 @container nds-floor-frame (min-width: 760px) {
   .fw-fbar {
     display: none;

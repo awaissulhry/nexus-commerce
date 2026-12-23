@@ -1,3 +1,4 @@
+import { correctionRefusalOf } from '@nexus/factory-domain/production/scans/correction-refusals'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
@@ -10,7 +11,7 @@ import type { OperationCheck, OperationSteps } from './checks'
 import type { FirstPieceFlag } from './first-piece'
 import { EXTRA_REASON_CODES, type ExtraChoices, type ExtraPay } from './extra'
 import type { OffStandardBlock, OffStandardFloor, OffStandardTile } from './indirect'
-import type { BundleCard, CorrectionTarget } from './model'
+import type { BundleCard, CorrectionTarget, SaidNo } from './model'
 import { TIMING_KINDS, type OpenItem, type Timing } from './timing'
 
 /**
@@ -122,6 +123,8 @@ const mineSchema = z.object({
       correctionPending: z.boolean(),
     }),
   ),
+  /** Their own asks of today to correct a count, the newest first, each with its answer. */
+  requests: z.array(z.object({ scanId: z.string(), status: z.string(), decisionNote: z.string().nullable() })).optional().default([]),
 })
 
 export interface MineReports {
@@ -133,6 +136,14 @@ const perReason = (defects: readonly z.infer<typeof defect>[], kind: 'SCRAP' | '
   const out: Record<string, number> = {}
   for (const line of defects) if (line.kind === kind) out[line.reason] = (out[line.reason] ?? 0) + line.quantity
   return out
+}
+
+/** The team leader said no to the newest ask of this count (the old one stays): why, when that says more than "no". Null: no ask, or it waits, or it was taken. */
+export const saidNoOf = (requests: readonly { readonly scanId: string; readonly status: string; readonly decisionNote: string | null }[], scanId: string): SaidNo | null => {
+  const newest = requests.find((request) => request.scanId === scanId)
+  if (newest?.status !== 'REFUSED') return null
+  const { reason, words } = correctionRefusalOf(newest.decisionNote ?? '')
+  return { reason: reason === 'COUNTS_WRONG' || reason === 'WRONG_REPORT' ? reason : null, words }
 }
 
 /** The person's own reports today, as correction targets (a report a later one voids is left out). */
@@ -153,6 +164,7 @@ export async function fetchMine(api: ApiClient): Promise<TaskOutcome<MineReports
         rework: perReason(row.defects, 'REWORK'),
         at: row.serverTime,
         pending: row.correctionPending,
+        saidNo: saidNoOf(answer.value.requests, row.id),
       }),
     )
   return { ok: true, value: { targets } }

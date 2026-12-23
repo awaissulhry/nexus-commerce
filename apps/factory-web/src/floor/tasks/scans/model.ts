@@ -329,6 +329,11 @@ export function undoClosesIn(last: LastAction | null, now: Date): number | null 
 // ---- a correction -----------------------------------------------------------------------------------------------------------
 
 /** A report the person may ask to correct: one of today's own (server id) or the one just made here (queue id). */
+/** The team leader said no to a correction: why, when it says more than "the old count is right", and the words a person added. */
+export interface SaidNo {
+  readonly reason: 'COUNTS_WRONG' | 'WRONG_REPORT' | null
+  readonly words: string | null
+}
 export interface CorrectionTarget {
   readonly key: string
   readonly scanId: string | null
@@ -341,6 +346,8 @@ export interface CorrectionTarget {
   readonly at: string
   /** A correction of it waits for the team leader. */
   readonly pending: boolean
+  /** The team leader said no to it: the old count stays. */
+  readonly saidNo?: SaidNo | null
 }
 
 export const totalOfTarget = (target: Pick<CorrectionTarget, 'good' | 'scrap' | 'rework'>): number => target.good + sum(target.scrap) + sum(target.rework)

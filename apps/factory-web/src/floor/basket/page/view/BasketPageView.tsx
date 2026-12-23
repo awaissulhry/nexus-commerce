@@ -614,7 +614,9 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
       {/* Nobody checked it: it is not taken here, and goes to Quality. */}
       {model.inspection === 'NOT_CHECKED' ? (
         <p className="fw-bk-dock-note" data-tone="danger">
-          <strong>{fw('check.notChecked')}</strong> {tb('check.notCheckedLine')}
+          <strong>{fw('check.notChecked')}</strong>
+          <br />
+          {tb('check.notCheckedLine')}
         </p>
       ) : null}
       {dock.kind === 'takeHere' ? (

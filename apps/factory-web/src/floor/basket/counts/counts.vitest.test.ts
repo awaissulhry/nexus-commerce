@@ -6,7 +6,7 @@ import type { BasketRow } from '../api'
 import { garmentsHere, myNextOf } from '../model'
 import { takeStart, wishStart } from '../start-next'
 import { correctDoor } from './correct-door'
-import { allGood, balanced, correctHeld, correctPayload, counted, countsOf, draftOf, notAllGoodHeld } from './model'
+import { allGood, balanced, correctHeld, correctPayload, counted, countsOf, draftOf, notAllGoodHeld, partsOf } from './model'
 import { ApiError } from '../../../lib/api/errors'
 import { NOTE_MAX } from '../../tasks/help/model'
 import { joinTold, pieceCallOf, tellPiece, tellWords, wordsAdded } from './tell'
@@ -205,5 +205,11 @@ describe('nothing in the basket is good: it stays, and the team leader is told w
       const words = messagesFor(locale, ['floor-counts'])['floor-counts']!
       for (const key of ['one.title', 'one.stays', 'one.repair', 'one.bad', 'one.noCall', 'one.saved', 'one.notAdded', 'toMeasure', 'sendNone']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
+  })
+})
+
+describe('a line of a count', () => {
+  it('keeps the number with its word in both directions, and leaves out what is not there', () => {
+    expect(partsOf(['Stitching', '1 ٹھیک', null])).toBe('\u2068Stitching\u2069 · \u20681 ٹھیک\u2069')
   })
 })
