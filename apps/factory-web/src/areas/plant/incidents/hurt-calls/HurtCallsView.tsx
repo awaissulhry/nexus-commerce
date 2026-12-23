@@ -63,7 +63,7 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
                 <span>{call.site.name}</span>
                 {call.stillOpen ? <Tag tone="danger">{t('hurtCall.stillOpen')}</Tag> : null}
                 {call.calledTwice ? <Tag tone="warning">{t('hurtCall.calledTwice')}</Tag> : null}
-                {call.calledOff ? <Tag tone="warning">{t(call.callerKnown ? 'hurtCall.calledOff' : 'hurtCall.calledOffHere')}</Tag> : null}
+                {call.calledOff ? <Tag tone="warning">{t(call.mistake ? 'hurtCall.calledOffHere' : 'hurtCall.calledOff')}</Tag> : null}
                 {call.takenBack ? <Tag tone="warning">{t('hurtCall.takenBack')}</Tag> : null}
                 {call.came.length > 0 ? <span>{t('hurtCall.came', { people: cameWords(call.came, t, when.time) })}</span> : null}
                 <span>

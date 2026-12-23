@@ -338,6 +338,7 @@
         "fatalOpenLate": "L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}",
         "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
         "hurtCallMistake": "{record}: il pulsante rosso è stato premuto, poi qualcuno ha detto che era un errore. Di’ se è vero, entro {title}",
+        "hurtCallMistakeLate": "{record}: il pulsante rosso è stato premuto per errore? Nessuno ha ancora risposto. La risposta era da dare entro {title}",
         "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}",
         "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione",
         "reportRefusedDue": "{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}",

@@ -163,7 +163,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         record: { type: 'HelpCall', id: payload.recordId, label: (call.standsElsewhere ? placeOf(userId).place : call.station.name) ?? call.station.site.name },
         companyId: place.companyId,
         anchor: `hurt-call:${payload.recordId}`,
-        messageKey: mistake ? ('notifications.safety.hurtCallMistake' as const) : payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
+        messageKey: mistake ? (payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallMistakeLate' as const) : ('notifications.safety.hurtCallMistake' as const)) : payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
         params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString() },
         actorId: null,
       }))

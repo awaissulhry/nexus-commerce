@@ -42,7 +42,7 @@ describe('the report of a call for a person who is hurt', () => {
   it('a mistake of who called, as far as anybody can tell, is asked about first; what somebody else said, two calls, or one that is over asks for the report', () => {
     const back = { status: 'CANCELLED', lapsed: false, callerId: 'a', closedById: 'a', helped: true, calledTwice: false }
     expect([saidMistake(back), saidMistake({ ...back, callerId: null, closedById: null, helped: false })]).toEqual([true, true])
-    for (const other of [{ helped: false }, { closedById: 'b' }, { calledTwice: true }, { callerId: null, calledTwice: true }, { lapsed: true }, { status: 'SOLVED' }]) expect(saidMistake({ ...back, ...other }), JSON.stringify(other)).toBe(false)
+    for (const other of [{ helped: false }, { closedById: 'b' }, { callerId: null, closedById: 'b' }, { calledTwice: true }, { callerId: null, calledTwice: true }, { lapsed: true }, { status: 'SOLVED' }]) expect(saidMistake({ ...back, ...other }), JSON.stringify(other)).toBe(false)
   })
 
   it('waits until a report names it or somebody says why not', () => {

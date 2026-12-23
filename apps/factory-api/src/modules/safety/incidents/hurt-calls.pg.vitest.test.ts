@@ -204,12 +204,12 @@ describe('a call that was stopped as a mistake', () => {
     const row = candidates.find((candidate) => candidate.record.id === id)
     return row ? [row.sentence.key, row.severity] : null
   }
-  const bellOf = async (id: string) => {
+  const bellOf = async (id: string, key = 'HURT_CALL_REPORT:-24h') => {
     await hurtCallClosed(system(), { callId: id })
-    const [timer] = await admin(`SELECT id FROM "DueTimer" WHERE "recordId" = $1 AND "timerKey" = 'HURT_CALL_REPORT:-24h'`, [id])
+    const [timer] = await admin(`SELECT id FROM "DueTimer" WHERE "recordId" = $1 AND "timerKey" = $2`, [id, key])
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "DueTimer" SET status = 'FIRED', "firedAt" = now() WHERE id = '${timer!.id}'; END $$`)
     const rule = INCIDENT_RULES.find((entry) => entry.name === 'safety.hurtCallReport')!
-    return system().withClient((client) => client.$transaction((tx) => rule.drafts(ruleContext(tx, T.tenant, new Date()), { timerId: timer!.id, timerKey: 'HURT_CALL_REPORT:-24h', ruleId: null, recordType: 'HelpCall', recordId: id } as never)))
+    return system().withClient((client) => client.$transaction((tx) => rule.drafts(ruleContext(tx, T.tenant, new Date()), { timerId: timer!.id, timerKey: key, ruleId: null, recordType: 'HelpCall', recordId: id } as never)))
   }
 
   it('by the caller, as far as anybody can tell: the question is whether it was one, never "make the report"; one press answers it. By somebody else than the caller: the report', async () => {
@@ -220,6 +220,12 @@ describe('a call that was stopped as a mistake', () => {
     expect((await waiting()).find((row) => row.id === nobody)).toMatchObject({ mistake: true, callerKnown: false })
     expect(await sentenceOf(nobody)).toEqual(['HURT_REPORT.CALLED_OFF', 'MEDIUM'])
     for (const draft of await bellOf(nobody)) expect(draft.messageKey).toBe('notifications.safety.hurtCallMistake')
+    const late = await bellOf(nobody, 'HURT_CALL_REPORT')
+    expect([late.length > 0, ...new Set(late.map((draft) => draft.messageKey))]).toEqual([true, 'notifications.safety.hurtCallMistakeLate'])
+    // Nobody is named who called, but somebody of the office or a team leader called it off: they are not the caller. The report.
+    const leader = await stopped(null, T.lead)
+    expect((await waiting()).find((row) => row.id === leader)).toMatchObject({ mistake: false, calledOff: true })
+    expect(await sentenceOf(leader)).toEqual(['HURT_REPORT.WAITS', 'HIGH'])
     await ok('officer', 'POST', `/safety/incidents/calls/${nobody}/no-report`, { reason: 'BY_MISTAKE' })
     expect([await waits(nobody), await sentenceOf(nobody), await pending(nobody)]).toEqual([false, null, []])
     const another = await stopped(T.operator, T.lead)
