@@ -3,7 +3,8 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { certificatesOfCells } from '../../compliance/certificates/of-cell'
-import type { Reader } from './store'
+import type { FactoryClient } from '@nexus/factory-db'
+import type { CommandTx } from '../../../core/command'
 
 /**
  * What the start of a made-to-measure piece says of it before the leather is cut, by whatever door ("Print and start the work", "Make one first",
@@ -19,6 +20,7 @@ export const NO_START_SIZE = 'NO_START_SIZE'
 export const MEASURES_NOT_COMPARED = 'MEASURES_NOT_COMPARED'
 export const NO_MEASURE_COMPARED = 'NO_MEASURE_COMPARED'
 
+type Reader = FactoryClient | CommandTx
 type Unit = { readonly id: string }
 const said = (words: Words) => ({ workOrderNumber: null, words: words.en, said: words })
 
