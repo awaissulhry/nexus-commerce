@@ -58,6 +58,12 @@ export function nextTurn(before: Turn | null, id: string | null): Turn | null {
   return before?.id === id ? before : { id, another: before !== null }
 }
 
+/** Of the calls this person goes to, those that are still open: a call that is over has nothing to say any more. */
+export function stillOpen<T extends { readonly id: string }>(coming: readonly T[], calls: readonly Pick<Call, 'id' | 'open'>[]): readonly T[] {
+  const left = coming.filter((one) => calls.some((call) => call.id === one.id && call.open))
+  return left.length === coming.length ? coming : left
+}
+
 /** "1:05" since it was sent. */
 export const elapsedOf = (sentAt: string, now: number): string => {
   const seconds = Math.max(0, Math.floor((now - Date.parse(sentAt)) / 1000))
