@@ -311,8 +311,10 @@ async function photoOf(recordType: string, recordId: string): Promise<string> {
   return (await storeGeneratedFile(world.h.files, system(), { companyId: world.w.companyId, recordType, recordId, kind: 'PHOTO', originalName: `Made-up ${recordType} photo.png`, contentType: 'image/png', body: PNG })).id
 }
 /** The owner asks customer A to approve a record (its photo with it, no mail): the request. */
+/** The made-up photo is the same picture on every record: the office's yes to that goes with each question. */
+const KNOWN = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
 async function askApproval(kind: string, recordType: string, recordId: string): Promise<Json> {
-  return (await ok(owner, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false }, 201)).request as Json
+  return (await ok(owner, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false, override: KNOWN }, 201)).request as Json
 }
 /** A DRAFT work order of an order's goods line, by the planner through the real route. */
 async function workOrderOf(lineId: string): Promise<{ id: string; number: string }> {

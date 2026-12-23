@@ -22,12 +22,14 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
   it('ONE askApproval: kind ARTWORK, recordType SalesOrder, recordId the order, the picture as its file, sent; nothing while one runs', () => {
     const flow = read('./use-order-flow.ts')
     // owr-s1-f12b (pin moved): the body is the ONE builder (model designAskBodyOf), shared with the design desk; what it holds is pinned there.
-    expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(),')
+    expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId: look.fileIds[0]!, language: look.language, today: romeToday(),')
+    // What the look showed is what goes: the drawing a designer handed over, read at the press, before the order's own picture.
+    expect(flow).toContain("nextDesignOf(api, { type: 'SalesOrder', id: orderId }, own)")
     const model = read('./model.ts')
     // owr-s1-r5-3: the record type is the caller's (a Draft / Sent order's request), SalesOrder when none is given.
     expect(model).toContain("return { kind: 'ARTWORK', recordType: input.recordType ?? 'SalesOrder', recordId: input.orderId,")
     expect(model).toContain('fileIds: [...new Set([input.pictureFileId, ...(input.others ?? [])])], send: recipient !== null') // gh-s1-ask-links: an e-mail only to a known recipient
-    expect(flow).toContain('if (!orderId || !pictureFileId || design.busy || !mayDesign) return')
+    expect(flow).toContain('if (!orderId || !look || design.busy || !mayDesign) return')
     expect(flow.match(/askApproval\(/g)?.length).toBe(1)
   })
   it('drawn only for who may (partners.approvals.ask + orders.manage, or the designer on the order): sales yes, the designer yes', () => {

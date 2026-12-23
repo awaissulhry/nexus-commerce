@@ -73,7 +73,7 @@ export function claimMail(input: ClaimMailInput): { readonly subject: string; re
       : it
         ? `vi segnaliamo un problema con la merce${of}${ddt} indicata qui sotto.`
         : `we report a problem with the goods${of}${ddt} listed below.`
-  const reason = [input.reason.label, input.reason.note].filter((part): part is string => Boolean(part && part.trim())).join(': ')
+  const reason = [input.reason.label, input.reason.note].filter((part): part is string => Boolean(part && part.trim())).join(': ').trim().replace(/[.\s]+$/, '')
   const why = reason ? (it ? `Motivo: ${reason}.` : `Reason: ${reason}.`) : null
   const ask =
     input.remedy === 'REPLACEMENT'

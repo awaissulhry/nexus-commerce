@@ -120,6 +120,8 @@ export const todayContract = defineContract({
         total: notMoney(z.number().int()),
         /** Overdue or urgent. */
         now: z.number().int(),
+        /** Of the alerts, those that are urgent (without the rows of `first`): they stand behind one line on Today. */
+        urgentAlerts: z.number().int(),
         /** The design's three tiles, always: ALL (every row), APPROVAL, ALERT; `complete` false: a count is a lower bound. */
         tiles: z.array(output({ tile: z.enum(['ALL', ...CATEGORIES, 'DUE_TODAY', 'OVERDUE']), count: z.number().int(), complete: z.boolean() })),
         /** Per kind the reader acts on (0 is an answer), for a deep link's chip. */

@@ -11,7 +11,7 @@ import { Banner, Field, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
-import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { draftTitleOf, draftViewOf, productRowsOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
@@ -69,6 +69,7 @@ import { useSearchParams } from 'next/navigation' // owb-of-lm14
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
 import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
 import './office-draft.css'
+import { CustomerPick } from './CustomerPick'
 
 /**
  * The office's draft order page (THE SIMPLE ORDER START, od-w2.1–w2.2; R1; 10-design-r1 § 3.7 / § 4): its page
@@ -146,6 +147,8 @@ export interface OfficeDraftModel {
 
 export interface OfficeDraftActions {
   onCustomer?: (partyId: string) => void
+  /** A customer that is not in the list: its window, with the typed name (absent: this person may not add one). */
+  onNewCustomer?: (name: string) => void
   onContinue?: (id: string) => void
   onHeader?: (field: HeaderField, value: string) => void
   onHeaderLeave?: (field: HeaderField) => void
@@ -304,7 +307,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
                   {model.writeHeld ? (
                     <Input value="" readOnly />
                   ) : (
-                    <Combobox options={start.customers.rows.map((row) => ({ value: row.id, label: row.label }))} value={start.partyId ?? ''} labelledBy="od-customer" onChange={(value) => actions?.onCustomer?.(value)} />
+                    <CustomerPick rows={start.customers.rows} partyId={start.partyId} newWords={(name) => t('start.newCustomer', { name })} {...(actions?.onCustomer ? { onPick: actions.onCustomer } : {})} {...(actions?.onNewCustomer ? { onNew: actions.onNewCustomer } : {})} />
                   )}
                 </Field>
               ),
@@ -432,6 +435,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           <DraftOverview
             page={model.page ?? null /* N32 (Session 3) */}
             record={record}
+            ours={model.band?.ours === true}
             life={life.life}
             number={number}
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}

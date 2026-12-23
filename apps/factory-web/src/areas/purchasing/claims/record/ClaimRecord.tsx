@@ -206,7 +206,7 @@ function Container({ claimId }: { claimId: string }) {
         }
       }
     } catch (error) {
-      setDialogProblem(dialogRefusal(dialog.kind, error))
+      setDialogProblem(dialogRefusal(dialog, error, current))
       key.current = newIdempotencyKey()
       if ((isApiError(error) && error.kind === 'conflict') || dialog.kind === 'removeLines') void load()
     } finally {

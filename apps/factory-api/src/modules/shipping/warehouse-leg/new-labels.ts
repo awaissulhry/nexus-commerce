@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
+import { heardOf, notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
 import { BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON } from '@nexus/factory-domain/shipping/leaving/door'
 import { askedAddressesOf } from '../packages/store'
 import { partsStand } from '../warehouse-parts/store'
@@ -51,7 +51,7 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
     where: { recordType: 'Shipment', recordId: { in: sent.map((shipment) => shipment.id) }, at: { gte: since }, OR: [BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT].map((code) => ({ after: { path: ['overridden', 'codes'], array_contains: [code] } })) },
     select: { recordId: true, at: true },
   })
-  const jobs = await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, printedAt: true } })
+  const jobs = await heardOf(db, await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, printerId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, printedAt: true } }))
   const gone = legs.flatMap((leg) => (leg.forwardedAt ? [leg.shipmentId] : []))
   const sentTo = await sentToOf(db, gone)
   const now = serverClock.now()
@@ -84,6 +84,6 @@ export const newLabelView = (boxes: readonly NewLabelBox[]) => ({ boxes: boxes.l
 /** Whether the warehouse has a printer the labels come out of by themselves; else the page opens them as one PDF. */
 export async function printsLabelsAt(db: CommandTx, siteIds: readonly string[]): Promise<ReadonlySet<string>> {
   const settings = await db.shippingSettings.findMany({ where: { id: { in: [...new Set(siteIds)] }, labelPrinterId: { not: null } }, select: { id: true, labelPrinterId: true } })
-  const printers = new Set((await db.printer.findMany({ where: { id: { in: settings.map((row) => row.labelPrinterId!) }, kind: 'LABEL_ZPL', status: 'ACTIVE' }, select: { id: true } })).map((printer) => printer.id))
+  const printers = new Set((await db.printer.findMany({ where: { id: { in: settings.map((row) => row.labelPrinterId!) }, kind: 'LABEL_ZPL', status: 'ACTIVE', mode: { not: 'PDF' } }, select: { id: true } })).map((printer) => printer.id))
   return new Set(settings.filter((row) => printers.has(row.labelPrinterId!)).map((row) => row.id))
 }

@@ -783,7 +783,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
               shipment: value,
               prefix,
               stops: papers?.stops ?? 0,
-              note: liveDdt ? { number: liveDdt.number, at: liveDdt.issuedAt } : null,
+              notes: (ddts.value ?? []).map((row) => ({ number: row.number, at: row.issuedAt, annulledAt: row.cancelledAt })),
               tracking: numberOnIt(value, tracking?.value ?? null),
               expectedAt: tracking?.value?.shipment.expectedDeliveryAt ?? null,
               papers: papers ? <PapersList papers={papers} prefix={prefix} shipmentId={value.id} busy={asking.busy} onAsk={asking.ask} /> : null,
@@ -909,7 +909,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
           issue(ddtForm.ship && handOverAsks ? { overrides: handOverAsks } : {})
         },
         onAnnulDdt: (ddtId, reason) => void write(async () => void (await annulDdt(api, ddtId, version(), reason)), 'notice.ddtAnnulled'),
-        onDownloadDdt: (ddtId) => void write(async () => openPresigned(await ddtPdfLink(api, ddtId)), null),
+        onDownloadDdt: (ddtId) =>
+          void write(async () => {
+            openPresigned(await ddtPdfLink(api, ddtId))
+            // The paper comes from here: a print of it that is lost is not asked about at the door. Reading the page's own preview says nothing of that.
+            void printDdtAgain(api, ddtId).catch(() => undefined)
+          }, null),
         onPrintDdtAgain: (ddtId) => void write(async () => void (await printDdtAgain(api, ddtId)), 'notice.ddtPdf'),
         onAttach: () => void write(async () => void (await attachDocuments(api, shipmentId)), 'notice.attached'),
         onSendLink: (picked, expiresInDays) => {

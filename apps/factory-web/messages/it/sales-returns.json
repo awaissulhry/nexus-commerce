@@ -207,7 +207,8 @@
       "RESTOCK": "Questa sede non ha ancora un posto per i prodotti finiti.",
       "QUARANTINE": "Questa sede non ha ancora un posto per la merce in attesa della qualità.",
       "SECOND_QUALITY": "Questa sede non ha ancora un posto per la seconda scelta."
-    }
+    },
+    "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -246,7 +247,8 @@
     "workOrder": "Ordine di lavoro di riparazione {number} creato: rilascialo in Produzione.",
     "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito.",
     "authorised": "{number} è autorizzato.",
-    "rejected": "{number} è rifiutato."
+    "rejected": "{number} è rifiutato.",
+    "sheet": "La scheda è pronta per la stampa. Non si conserva: stampala di nuovo qui quando serve."
   },
   "effect": {
     "credit": "Un accredito",
@@ -286,7 +288,8 @@
     "byCauseOpen": "Secondo la causa: noto dopo il controllo",
     "now": {
       "COMPANY": "Noi",
-      "CUSTOMER": "Il cliente"
+      "CUSTOMER": "Il cliente",
+      "DIFFERS": "Dipende: guarda la causa di ogni capo"
     }
   },
   "grade": {
@@ -303,7 +306,12 @@
     "gradeOf": "Valutazione della riga {seq}",
     "causeOf": "Causa della riga {seq}",
     "noteOf": "Cosa hai trovato sulla riga {seq}",
-    "noteHint": "Solo per l’ufficio. Il cliente non lo legge."
+    "noteHint": "Solo per l’ufficio. Il cliente non lo legge.",
+    "pickFor": "Scegli una valutazione per la riga {seq}",
+    "nothingNew": "Ancora niente di nuovo",
+    "oneForAll": "{count} pezzi, una valutazione per tutti.",
+    "gone_one": "Qualcuno ha guardato la riga {lines} nel frattempo. È sulla pagina come l’ha scritta, e non è più in questa finestra.",
+    "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra."
   },
   "held": {
     "authoriseFirst": "Prima autorizza o rifiuta il reso.",
@@ -1108,5 +1116,20 @@
       "REMAKE": "rifatto",
       "NOTICE_ONLY": "solo dirvelo"
     }
+  },
+  "sheet": {
+    "print": "Scheda di modifica…",
+    "title": "La scheda per chi modifica il capo",
+    "what": "Va con il capo. Mostra il numero del capo e il nome di nessuno.",
+    "points": "Sulla scheda:",
+    "notes": "Chi ha fatto la prova ha scritto. Non è sulla scheda:",
+    "take": "Usa queste parole",
+    "words": "Altre parole per la scheda",
+    "wordsHint": "Quello che deve sapere chi cuce. Nessun nome, e niente sulla persona.",
+    "needed": "La prova non nomina nessun punto: scrivi cosa fare.",
+    "language": "Lingua della scheda",
+    "it": "Italiano",
+    "en": "Inglese",
+    "go": "Stampa"
   }
 }

@@ -9,7 +9,7 @@ import {
   effectWords,
   expectsGoods,
   followUpOf,
-  freightPayerOf,
+  freightPayerNow,
   isSafetyReturn,
   restockHeldWords,
   returnActions,
@@ -549,7 +549,7 @@ export function returnView(facts: RecordFacts, now: Date) {
     }),
     // B-W2b-16: said in the close dialog before the click (the close answers the same warnings).
     closeWarnings: closeWarningsFor(facts.lines, facts.repairs, facts.ddts.live.length > 0),
-    policy: { ...facts.policy, freightPaidByNow: freightPayerOf(facts.policy, (received.find((line) => line.cause)?.cause as ReturnCause | undefined) ?? null) },
+    policy: { ...facts.policy, freightPaidByNow: freightPayerNow(facts.policy, received.map((line) => line.cause as ReturnCause | null)) },
     stockOutcomes: [...STOCK_OUTCOMES],
     version: rma.version,
     createdAt: toUtcIso(rma.createdAt),

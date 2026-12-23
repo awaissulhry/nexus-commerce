@@ -768,10 +768,18 @@ export interface SendDraft {
   message: string
   /** Chosen now when the claim asked for nothing yet. */
   remedy: ClaimRemedy | ''
+  /** The photos the supplier gets. */
+  photoIds: string[]
 }
 
-export function sendDraftOf(claim: Pick<Claim, 'remedy'>): SendDraft {
-  return { check: LOADING, withMail: true, contactIds: [], cc: '', subject: '', message: '', remedy: claim.remedy ?? '' }
+/** So many photos go to the supplier at most (the API holds the same). */
+export const PHOTOS_AT_MOST = 5
+/** The photos of the claim a person may send: those that arrived, for who may see files (nobody sends what they cannot look at). */
+export const photosToOffer = (claim: Pick<Claim, 'photos'>, can: Pick<ClaimsCan, 'files'>): Claim['photos'] => (can.files ? claim.photos.filter((photo) => photo.status === 'AVAILABLE') : [])
+
+/** Every photo the person may see is ticked; they untick what the supplier should not see. */
+export function sendDraftOf(claim: Pick<Claim, 'remedy' | 'photos'>, can: Pick<ClaimsCan, 'files'>): SendDraft {
+  return { check: LOADING, withMail: true, contactIds: [], cc: '', subject: '', message: '', remedy: claim.remedy ?? '', photoIds: photosToOffer(claim, can).slice(0, PHOTOS_AT_MOST).map((photo) => photo.id) }
 }
 
 /** The check read: the suggested contacts ticked, the standard subject and text in the supplier's language. */
@@ -791,6 +799,7 @@ export function sendHeld(draft: SendDraft, claim: Pick<Claim, 'status' | 'kind' 
   const held = actHeld(claim, 'send', can)
   if (held) return held
   if (claim.remedy === null && draft.remedy === '') return words('send.held.remedy')
+  if (draft.photoIds.length > PHOTOS_AT_MOST) return words('send.held.photos', { count: PHOTOS_AT_MOST })
   if (!draft.withMail) return null
   if (draft.check.problem) return words('send.held.checkFailed')
   if (!draft.check.value) return words('held.loading')
@@ -818,6 +827,7 @@ export function sendBody(draft: SendDraft, claim: Pick<Claim, 'version' | 'remed
             language: check.language,
           }
         : null,
+    ...(draft.photoIds.length > 0 ? { photoIds: draft.photoIds } : {}),
   }
 }
 
@@ -896,12 +906,16 @@ export function simpleHeld(dialog: ClaimDialog, claim: Claim, can: ClaimsCan): W
 }
 
 /** A dialog's write refused, in our words. */
-export function dialogRefusal(dialog: ClaimDialog['kind'], error: unknown): Words {
+export function dialogRefusal(open: ClaimDialog, error: unknown, claim: Pick<Claim, 'photos'>): Words {
+  const dialog = open.kind
   if (dialog === 'returnGoods') return returnRefusal(error)
   if (dialog === 'removePhoto') return evidenceRefusal(error)
   const paths = pathsOf(error)
   if (dialog === 'send') {
     if (has(paths, 'remedy')) return words('send.held.remedy')
+    // Which photo, by the number it has in the window, and why (the API's code).
+    const [, at, why] = paths.map((path) => /^body\/photoIds\/(\d+)\/([A-Z_]+)$/.exec(path)).find((found) => found !== null) ?? []
+    if (at !== undefined && open.kind === 'send') return words(`send.refused.photo.${why}`, { n: photosToOffer(claim, { files: true }).findIndex((photo) => photo.id === open.draft.photoIds[Number(at)]) + 1 })
     if (has(paths, 'contactIds') || has(paths, 'mail')) return words('send.refused.mail')
     if (has(paths, 'cc')) return words('send.held.cc', { list: '' })
   }

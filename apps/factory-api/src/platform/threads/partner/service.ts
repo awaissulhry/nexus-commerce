@@ -33,6 +33,7 @@ import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../files/files'
 import { keepVoiceLength } from '../floor/voice-length'
 import { assertOutsideUploadsOpen, outsideUploadsWordsIn } from '../../files/multipart/outside'
+import { ownerOf } from '../../files/owned'
 import { normaliseContentType } from '../../files/rules'
 import type { FilesRuntime } from '../../files/service'
 // ---- end B-TH-085
@@ -870,7 +871,9 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   // the announce, owr-s1-23; the portal's own read answers it since owr-s1-25) and its own
   // cap (PORTAL_VOICE_PER_RECORD), counted apart from the 50 files — a voice never fills the files' room, nor a file the voices'.
   const contentType = normaliseContentType(body.contentType)
-  const kind = portalFileKindOf(contentType, { voice: true })
+  const asSent = portalFileKindOf(contentType, { voice: true })
+  // A photo of a record whose photos are its module's own evidence (a claim's: files/owned.ts) goes with the conversation as any other file.
+  const kind = ownerOf(ref.type, asSent) ? 'ATTACHMENT' : asSent
   if (kind === 'AUDIO' && !voiceLengthFits(body.durationSeconds)) throw voiceTooLong('portal', caller.session.person.locale)
   // The party's own uploads on the record (made by the system for the portal: no office person made them), voice and the rest apart.
   const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: LIVE_FILE_STATUS /* s3-files: a removed file frees its room (put back never counts again) */, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))

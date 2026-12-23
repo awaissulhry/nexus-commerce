@@ -1116,7 +1116,7 @@
       },
       "sales": {
         "name": "Commerciale",
-        "description": "Clienti, offerte e ordini; vede i prezzi di vendita, non costi o margini."
+        "description": "Clienti, offerte e ordini; non vede i prezzi: una riga prende il listino del suo cliente, il resto lo mette chi vede i prezzi."
       },
       "planner": {
         "name": "Pianificatore",
@@ -1124,7 +1124,7 @@
       },
       "buyer": {
         "name": "Acquisti",
-        "description": "Fornitori e ordini d'acquisto; vede i prezzi d'acquisto (i costi)."
+        "description": "Fornitori e ordini d'acquisto; vede quanto paghiamo, non i nostri prezzi di vendita."
       },
       "warehouse": {
         "name": "Magazzino",

@@ -13,6 +13,7 @@ import {
   expectedPieces,
   expectsGoods,
   followUpOf,
+  freightPayerNow,
   freightPayerOf,
   goodsDueByOf,
   isSafetyReturn,
@@ -76,6 +77,12 @@ describe('the return policy', () => {
     expect(freightPayerOf({ freightPaidBy: 'BY_CAUSE' }, 'OUR_DEFECT')).toBe('COMPANY')
     expect(freightPayerOf({ freightPaidBy: 'BY_CAUSE' }, 'NO_FAULT')).toBe('CUSTOMER')
     expect(freightPayerOf({ freightPaidBy: 'BY_CAUSE' }, null)).toBeNull()
+    // Garments with causes of their own: one payer for all of them, or it differs.
+    expect(freightPayerNow({ freightPaidBy: 'BY_CAUSE' }, ['OUR_DEFECT', null, 'TRANSIT'])).toBe('COMPANY')
+    expect(freightPayerNow({ freightPaidBy: 'BY_CAUSE' }, ['OUR_DEFECT', 'NO_FAULT'])).toBe('DIFFERS')
+    expect(freightPayerNow({ freightPaidBy: 'BY_CAUSE' }, [null, null])).toBeNull()
+    expect(freightPayerNow({ freightPaidBy: 'CUSTOMER' }, ['OUR_DEFECT', 'NO_FAULT'])).toBe('CUSTOMER')
+    expect(freightPayerNow({ freightPaidBy: 'COMPANY' }, [])).toBe('COMPANY')
     expect(freightPayerOf({ freightPaidBy: 'CUSTOMER' }, 'OUR_DEFECT')).toBe('CUSTOMER')
   })
 })

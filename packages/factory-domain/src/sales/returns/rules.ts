@@ -207,6 +207,12 @@ export function freightPayerOf(policy: Pick<ReturnPolicy, 'freightPaidBy'>, caus
   return cause === 'OUR_DEFECT' || cause === 'TRANSIT' ? 'COMPANY' : 'CUSTOMER'
 }
 
+/** Of a return whose garments have causes of their own: the one payer they all give, or that it differs; null: nothing says it yet. */
+export function freightPayerNow(policy: Pick<ReturnPolicy, 'freightPaidBy'>, causes: readonly (ReturnCause | null)[]): 'CUSTOMER' | 'COMPANY' | 'DIFFERS' | null {
+  const payers = new Set((causes.length === 0 ? [null] : causes).flatMap((cause) => freightPayerOf(policy, cause) ?? []))
+  return payers.size > 1 ? 'DIFFERS' : ([...payers][0] ?? null)
+}
+
 // ---- what may come back ---------------------------------------------------------------------------------------------
 
 /** Pieces of a sold line (an invoice line, or an order line and size) and how many may still come back. */

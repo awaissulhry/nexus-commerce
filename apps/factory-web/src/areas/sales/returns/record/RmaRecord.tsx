@@ -54,7 +54,7 @@ import {
   type Words,
 } from '../model'
 import { useWhichGarment } from './use-which-garment'
-import { gradesOf, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
+import { gradesOf, gradesStillOpen, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
 import { finishOptionsOf } from '../depth/model'
@@ -367,7 +367,14 @@ function Container({ returnId }: { returnId: string }) {
       }
     } catch (error) {
       setDialogProblem(refusalOf(error))
-      void load()
+      const now = await load()
+      if (dialog.kind === 'grade' && now) {
+        const still = gradesStillOpen(dialog.lines, now.lines)
+        if (still.gone.length > 0) {
+          setDialog(still.lines.length > 0 ? { ...dialog, lines: still.lines } : null)
+          setDialogProblem({ key: 'grade.gone', params: { count: still.gone.length, lines: still.gone.map((id) => now.lines.find((line) => line.id === id)?.seq ?? '?').join(', ') } })
+        }
+      }
     } finally {
       setDialogBusy(false)
     }

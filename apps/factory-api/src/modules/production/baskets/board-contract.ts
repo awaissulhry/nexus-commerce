@@ -221,6 +221,8 @@ const leaderDayView = output({
   /** The baskets of a person, proposed to the others; `away`: not signed in today. */
   offers: z.array(output({ key: id(), away: z.boolean(), shares: z.array(teamShare) })),
   mayBeLate: z.array(output({ bundleId: id(), why: z.enum(MAY_BE_LATE_WHYS), /** The departments that still follow. */ then: z.array(departmentLook) })),
+  /** The team's restricted baskets at their final check that nobody of Quality is named for today, and who of Quality is here to be named (./named-checks.ts). */
+  toName: z.array(output({ bundleId: id(), code: z.string(), people: z.array(output({ key: id(), name: z.string() })) })),
   /** "Will be late" on the team's baskets: waiting for the office, or answered in the last two days. `whole`: said of the whole work order. */
   late: z.array(output({ id: id(), bundleId: id(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), /** Told by this leader: it may be taken back while it is OPEN. */ mine: z.boolean(), /** The promised day now. */ day: businessDate().nullable(), toldAt: instant(), answeredAt: instant().nullable() })),
 })

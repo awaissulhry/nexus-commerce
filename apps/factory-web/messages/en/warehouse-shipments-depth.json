@@ -58,7 +58,7 @@
   "match": {
     "NUMBER": "Shipment number",
     "ORDER": "Order",
-    "CUSTOMER_PO": "Customer PO",
+    "CUSTOMER_PO": "Customer's order number",
     "CUSTOMER": "Customer",
     "TRACKING": "Tracking number",
     "CARTON": "Carton label",
@@ -236,7 +236,7 @@
     "status": "State",
     "risk": "Risk",
     "order": "Order",
-    "customerPo": "Customer PO",
+    "customerPo": "Customer's order number",
     "customer": "Customer",
     "carrier": "Carrier",
     "shipBy": "Ship by",

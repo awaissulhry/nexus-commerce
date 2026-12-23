@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { printPdf } from '../../../../lib/print-pdf'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -10,6 +11,7 @@ import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../../qua
 import { problemKey } from '../../../quality/_shared/model'
 import { RecordProblem, RecordSkeleton } from '../../../quality/_shared/parts'
 import {
+  alterationSheet,
   cancelRepair,
   scrapRepair,
   changeRepair,
@@ -242,6 +244,13 @@ function Container({ repairId }: { repairId: string }) {
           setDialog(null)
           setRepair(answer.repair)
           setReceipt({ tone: answer.warnings.length > 0 ? 'warning' : 'success', words: { key: answer.warnings.length > 0 ? 'done.shippedWarning' : 'done.shipped', params: { number: answer.ddt.number } } })
+          break
+        }
+        case 'sheet': {
+          const sheet = await alterationSheet(api, current.id, { language: dialog.language, ...(dialog.words.trim() ? { words: dialog.words.trim() } : {}) }, newIdempotencyKey())
+          setDialog(null)
+          setReceipt({ tone: 'success', words: { key: 'done.sheet' } })
+          await printPdf(sheet)
           break
         }
         case 'cancel': {
