@@ -348,5 +348,6 @@
       "unavailable": "L’ufficio non risponde. Riprova",
       "other": "Non ha funzionato. Dillo all’ufficio"
     }
-  }
+  },
+  "goesItself": "Ancora nessuna risposta. Parte da solo quando torna la rete. Fino ad allora i numeri restano fermi."
 }

@@ -14,6 +14,7 @@ import type { Reader } from '../receipts/store'
 import { receiverOf } from '../receiving/read'
 import { queueLotLabels } from '../receiving/tags'
 import { deliveryRefused, keyFor } from './delivery'
+import { withUndoLeft } from './undo-left'
 
 /**
  * WHAT A CUSTOMER GIVES FOR ITS OWN ORDER (its zips, its labels), taken in on the warehouse's phone (inventory.receive at the device's own
@@ -156,5 +157,5 @@ export async function takeCustomerGoodsIn(caller: CommandCaller & { readonly log
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the lot labels were not printed')
     return new Set<string>()
   })
-  return { ...result, waiting: null, onHold: [], placed: [], faultsWritten: true, labels: printed.size > 0 ? printed.size : null, toMark: result.toMark.filter((lot) => !printed.has(lot.code)) }
+  return { ...withUndoLeft(result), waiting: null, onHold: [], placed: [], faultsWritten: true, labels: printed.size > 0 ? printed.size : null, toMark: result.toMark.filter((lot) => !printed.has(lot.code)) }
 }

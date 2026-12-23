@@ -348,5 +348,6 @@
       "unavailable": "The office does not answer. Try again",
       "other": "This did not work. Tell the office"
     }
-  }
+  },
+  "goesItself": "No answer yet. It goes by itself when the network is back. The numbers wait until then."
 }

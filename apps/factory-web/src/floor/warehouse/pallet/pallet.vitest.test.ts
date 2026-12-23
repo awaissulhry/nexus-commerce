@@ -42,6 +42,11 @@ describe('a pallet between our plants', () => {
     const done = text({ done: { came, undoUntil: came.undoUntil }, undoOpen: true, told: 'told' })
     for (const said of ['HD-9', 'HD-1', 'Missing: Demo zip', 'The office has it', 'Undo', 'Put them away']) expect(done, said).toContain(said)
     expect(text({ online: false })).toContain('This needs the network')
+    // Nobody answered: the numbers are held, and it says what happens.
+    const waits = text({ online: false, waits: true })
+    expect(waits).toContain('It goes by itself when the network is back')
+    expect(waits).toContain('inert')
+    expect(waits).not.toContain('This needs the network')
     expect(text({}, 'it')).toContain('È arrivato')
     expect(text({}, 'ur')).toContain('آ گیا')
   })

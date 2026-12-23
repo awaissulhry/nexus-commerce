@@ -20,7 +20,7 @@ import { WAREHOUSE_NS } from '../view/parts'
  */
 
 const base = (hideId: string): string => `/inventory/warehouse-phone/hides/${seg(hideId)}`
-const said = z.object({ hideId: z.string(), code: z.string(), defects: z.string().nullable(), undoUntil: z.string().optional() })
+const said = z.object({ hideId: z.string(), code: z.string(), defects: z.string().nullable(), undoSeconds: z.number().optional() })
 
 export interface HideHoleModel {
   readonly online: boolean
@@ -110,7 +110,7 @@ export function HideHole({ hide, api, online, onSignedOut }: { readonly hide: { 
     keys.current = { say: null, back: null }
     feedback('success')
     setNow(Date.now())
-    setUntil(answer.value.undoUntil ?? null)
+    setUntil(answer.value.undoSeconds === undefined ? null : new Date(Date.now() + answer.value.undoSeconds * 1_000).toISOString())
     if (action === 'back') setPhoto(null)
   }
   const send = async (blob: Blob) => {
