@@ -4,6 +4,7 @@ import { orderEndedWords } from '../../../platform/approvals-out/adapter'
 import { TASK_SOURCES } from '../../../platform/portal/tasks/sources'
 import { noStepUp } from '../change-requests/refuse-agreed'
 import { floorAskKey, floorAskKeysOf, ORDER_ASK_PREFIXES, payRequestKey } from './ask-sources'
+import { reasonForCustomer, TURNED_DOWN_REASON } from '@nexus/factory-domain/sales/orders/turned-down'
 import { askHandlers, endedWhy, payMovesOf, questionAnswered } from './asks-follow'
 import { revisedQuestion } from './ask-revised'
 import { orderHandlers } from './handlers'
@@ -49,6 +50,9 @@ describe('item 13: one task per deposit or rest asked for', () => {
 describe('item 6: an ended order asks nothing', () => {
   it('says why in the customer’s language, one full stop', () => {
     expect(endedWhy('CANCELLED', 'The season was called off.', 'en')).toBe('The order was cancelled: The season was called off.')
+    // Our second person turned it down: the customer reads that the order was cancelled, never our words for it.
+    expect(endedWhy('CANCELLED', reasonForCustomer(TURNED_DOWN_REASON), 'en')).toBe('The order was cancelled.')
+    expect([reasonForCustomer(`${TURNED_DOWN_REASON}: Made-up: too cheap`), reasonForCustomer('The season was called off.')]).toEqual([null, 'The season was called off.'])
     expect(endedWhy('CLOSED', null, 'it')).toBe('L’ordine è stato chiuso.')
     expect(endedWhy('WITHDRAWN', '  ', null)).toBe('L’ordine è stato ritirato.')
     expect(endedWhy('REFUSED', 'x'.repeat(900), 'en').length).toBeLessThanOrEqual(500)
