@@ -8,10 +8,15 @@ export interface LabelledCell {
   readonly styleId: string
   readonly colourwayId: string
   readonly size: string
-  readonly measurementProfileId?: string | null
+  /** Made to one person's measures: the size its pattern started from, if any, is not its size. */
+  readonly madeToMeasure: boolean
+  readonly measurementProfileId: string | null
 }
 
-/** What every garment label asks of the certificate, at this one place: does it cover the garment on that day. */
+/**
+ * What every garment label asks of the certificate, at this one place: does it cover the garment on that day. Of a garment made to measure the
+ * client has to be able to read a person's measures: the floor asks before its command, through the tenant's system view (production/serials/facts).
+ */
 export const labelCertificate = (client: Reader, cell: LabelledCell, date: BusinessDate): Promise<GateAnswer> => certificateGateFor(client, { styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size }, date)
 
 /**

@@ -28,6 +28,7 @@ import { serverClock } from '../../../core/time'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { readPrinter } from '../../../platform/print/printers'
+import type { GateAnswer } from '../../compliance/certificates/gate'
 import { labelCertificate, personsOnLabels } from '../../compliance/labels/cell'
 import { garmentLabelFor } from '../../compliance/labels/preview'
 import { classLabelHoldFor } from '../../compliance/type-changes/reviews'
@@ -254,7 +255,7 @@ export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<Cel
     styleRevisionId: header.styleRevisionId,
     colourwayId: cell.colourwayId,
     size: cell.size,
-    ...(isMadeToMeasure(header, cell) ? { person: cell.measurementProfileId === null ? [] : (forWhom.persons.get(cell.measurementProfileId) ?? []) } : {}),
+    ...(isMadeToMeasure(header, cell) ? { person: cell.measurementProfileId === null ? [] : (forWhom.persons.get(cell.measurementProfileId) ?? []), covered: forWhom.covered.get(garmentKey(cell)) } : {}),
     identification,
     manufactured: header.releasedAt ? { date: businessDate(header.releasedAt), recordType: 'WorkOrder', recordId: header.id, reference: header.number } : null,
     date,
@@ -265,23 +266,38 @@ export async function renderCell(db: Reader, header: LabelHeader, cell: Pick<Cel
 /** One garment for one person: its order says so, or it has no size at all. The size its pattern started from, if any, is not its size. */
 const isMadeToMeasure = (header: Pick<LabelHeader, 'kind'>, cell: Pick<CellFacts, 'size' | 'measurementProfileId'>): boolean => header.kind === 'MADE_TO_MEASURE' || cell.measurementProfileId !== null || cell.size === TO_MEASURE_SIZE
 
+/** A garment made to measure, as the certificate is asked about it. */
+const garmentKey = (cell: Pick<CellFacts, 'colourwayId' | 'size' | 'measurementProfileId'>): string => [cell.colourwayId, cell.size, cell.measurementProfileId ?? ''].join('|')
+async function coveredToMeasure(client: Reader, header: Pick<LabelHeader, 'kind' | 'styleId'>, cells: readonly Pick<CellRow, 'colourwayId' | 'size' | 'measurementProfileId'>[]): Promise<Map<string, GateAnswer>> {
+  const own = new Map(cells.filter((cell) => isMadeToMeasure(header, cell)).map((cell) => [garmentKey(cell), cell]))
+  const answers = new Map<string, GateAnswer>()
+  for (const [key, cell] of own) answers.set(key, await certificateFor(client, header, cell, printDay(serverClock.now())))
+  return answers
+}
+/** Does a certificate cover a garment of this cell; `forWhom`: of one made to measure it was asked before. */
+export const certificateFor = async (db: Reader, header: Pick<LabelHeader, 'kind' | 'styleId'>, cell: Pick<CellFacts, 'colourwayId' | 'size' | 'measurementProfileId'>, date: BusinessDate, forWhom?: ForWhom): Promise<GateAnswer> =>
+  forWhom?.covered.get(garmentKey(cell)) ?? labelCertificate(db, { styleId: header.styleId, colourwayId: cell.colourwayId, size: cell.size, madeToMeasure: isMadeToMeasure(header, cell), measurementProfileId: cell.measurementProfileId }, date)
+
 /** Who the garments are for, as their labels need it. */
 export interface ForWhom {
   /** The buyers' languages (partyId → language). */
   readonly languages: ReadonlyMap<string, string>
   /** The measures of the garments made to one person (measurementProfileId → its revisions); of a garment in a size: none. */
   readonly persons: ReadonlyMap<string, readonly PersonMeasures[]>
+  /** What the certificate says of them today (garmentKey → answer): it compares those measures, which the floor's own role may not read. */
+  readonly covered: ReadonlyMap<string, GateAnswer>
   /** Of the baskets of these sizes: how many of their garments left already (no label goes on them any more). */
   readonly gone: ReadonlyMap<string, number>
 }
 
 /** For whom these cells are made: the office reads it, the floor through the tenant's system context. */
-export async function forWhomOf(caller: CommandCaller, cells: readonly Pick<CellRow, 'id' | 'partyId' | 'size' | 'measurementProfileId'>[]): Promise<ForWhom> {
+export async function forWhomOf(caller: CommandCaller, header: Pick<LabelHeader, 'kind' | 'styleId'>, cells: readonly Pick<CellRow, 'id' | 'partyId' | 'colourwayId' | 'size' | 'measurementProfileId'>[]): Promise<ForWhom> {
   const context = workerOf(caller)
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
     languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
     persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
+    covered: await coveredToMeasure(client, header, cells),
     gone: byBasket([...(await partsOf(client, cells.map((cell) => cell.id), GONE)).values()].flat()),
   }))
 }
@@ -293,8 +309,8 @@ export async function forWhomOf(caller: CommandCaller, cells: readonly Pick<Cell
 export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, forWhom?: ForWhom): Promise<LabelRefusal | null> {
   const cell = (await caller.withClient((client) => readCells(client, header.id))).find((row) => row.id === cellId)
   if (!cell) return null
-  if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell))
-  const needed = forWhom ?? (await forWhomOf(caller, [cell]))
+  const needed = forWhom ?? (await forWhomOf(caller, header, [cell]))
+  if (!header.labelTemplateId) return caller.withClient((client) => typeChangeStop(client, header, cell, needed))
   const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, tenantOf(caller))
   const label = await caller.withClient((client) => renderCell(client, header, cell, identification, printDay(serverClock.now()), needed))
   return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, label)
@@ -305,8 +321,8 @@ const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
  * An order without a label asks the certificate itself: a change to the approved type that waits for its answer holds the garment, with or
  * without a label (the label's own gate says the same, compliance/labels/preview). A certificate that covers nothing is the release's to say.
  */
-async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow): Promise<LabelRefusal | null> {
-  const answer = await labelCertificate(db, { ...cell, styleId: header.styleId }, printDay(serverClock.now()))
+async function typeChangeStop(db: Reader, header: LabelHeader, cell: CellRow, forWhom: ForWhom): Promise<LabelRefusal | null> {
+  const answer = await certificateFor(db, header, cell, printDay(serverClock.now()), forWhom)
   const words = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(db, header.styleRevisionId, answer.certificate.id) : null
   return words ? { code: 'CERTIFICATE', message: words, fix: 'Tell quality: the change to the approved type waits for its answer.', cellId: cell.id } : null
 }

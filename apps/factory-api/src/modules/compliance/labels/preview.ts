@@ -15,7 +15,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { processEmail } from '../../../platform/email-out/service'
 import { queueModuleLabel } from '../../../platform/print/jobs'
-import { labelMeasuresOf } from '../certificates/gate'
+import { labelMeasuresOf, type GateAnswer } from '../certificates/gate'
 import { classLabelHoldFor } from '../type-changes/reviews'
 import { labelCertificate } from './cell'
 import { renderGarmentLabelPdf } from './pdf'
@@ -69,7 +69,7 @@ async function revisionFor(client: Reader, styleId: string, templateId: string, 
 }
 
 /** The cell's records, read with this client (a request's, or a command's transaction). The style is given, already checked. */
-async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; date: BusinessDate }): Promise<Cell> {
+async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; /** The certificate's answer, where it was asked before. */ covered?: GateAnswer | undefined; date: BusinessDate }): Promise<Cell> {
   const revision = await revisionFor(client, style.id, templateId, ask.revisionId)
   const colourway = ask.colourwayId
     ? await client.colourway.findFirst({ where: { id: ask.colourwayId, styleId: style.id }, select: { id: true, code: true, name: true } })
@@ -92,7 +92,7 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
   }
   let certificate: CellCertificate | null = null
   if (colourway && size) {
-    const answer = await labelCertificate(client, { styleId: style.id, colourwayId: colourway.id, size: size.code, measurementProfileId: ask.person?.[0]?.profileId ?? null }, ask.date)
+    const answer = ask.covered ?? (await labelCertificate(client, { styleId: style.id, colourwayId: colourway.id, size: size.code, madeToMeasure: ask.person !== undefined || size.code === TO_MEASURE_SIZE, measurementProfileId: ask.person?.[0]?.profileId ?? null }, ask.date))
     // B-W2a-66 (PRD-285, Annex V 7.2): a change to the approved type holds the class label until the notified body's answer.
     const held = answer.outcome === 'covered' && answer.certificate ? await classLabelHoldFor(client, revision?.id ?? null, answer.certificate.id) : null
     certificate = {
@@ -288,6 +288,8 @@ export interface GarmentLabelQuestion {
   readonly size: string
   /** A garment made to measure: whose measures it is cut to (./cell personsOnLabels), empty where nobody's are named. Left out: made in a size. */
   readonly person?: readonly PersonMeasures[] | undefined
+  /** What the certificate says of it (./cell labelCertificate), where the caller asked before: this client may not read a person's measures. */
+  readonly covered?: GateAnswer | undefined
   /** The work order's batch number, or the garment's serial. */
   readonly identification: Identification
   /** The work order's release day (the batch's date of manufacture). */
@@ -307,7 +309,7 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
   if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, question.styleId)
   if (!style) throw new NotFoundError('Style not found.')
-  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, date: question.date })
+  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, date: question.date })
   return renderLabel(factsOf(row), {
     style: labelStyleOf(style),
     colourway: cell.colourway,

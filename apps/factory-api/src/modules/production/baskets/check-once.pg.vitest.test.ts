@@ -236,7 +236,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
+type Orders = 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1483,6 +1483,43 @@ describe('a label is on the basket it was printed for', () => {
   it('the database takes no basket of another size', async () => {
     const other = BASKETS.ahead.find((basket) => basket.size === '52')!
     await expect(admin(row('Made up', other.id, cellOf('ahead')))).rejects.toThrow(/of another size/)
+  })
+})
+
+describe('a garment made to one person, at the bench', () => {
+  const replica = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT;`)
+  const allowed = (style: boolean, covers: string) => replica(`UPDATE "Style" SET "mtmAllowed" = ${style} WHERE id = '${A.style}'; UPDATE "CertificateCoverage" SET "allowsMadeToMeasure" = ${covers} WHERE "styleId" = '${A.style}'`)
+  let before: { style: boolean; covers: string[] }
+
+  beforeAll(async () => {
+    const [style] = await admin<{ allowed: boolean }>('SELECT "mtmAllowed" AS allowed FROM "Style" WHERE id = $1', [A.style])
+    before = { style: style!.allowed, covers: (await admin<{ id: string }>('SELECT id::text FROM "CertificateCoverage" WHERE "styleId" = $1 AND "allowsMadeToMeasure"', [A.style])).map((row) => row.id) }
+    await addLot('SUIT', ['H28'])
+    await sewnOrder('suit', await salesOrderLine(16, 'SO-SUIT'), 1, 'H28')
+    await allowed(true, 'true')
+  }, 120_000)
+  afterAll(() => allowed(before.style, before.covers.length === 0 ? 'false' : `id IN (${before.covers.map((id) => `'${id}'`).join(', ')})`))
+
+  it('its label prints with the measures it was cut to: they are read before the press, by nobody of the floor', async () => {
+    const [size] = await admin<{ m: Record<string, { min: string; max: string }> }>(`SELECT s."bodyMeasures" AS m FROM "Size" s JOIN "Style" y ON y."sizeScaleId" = s."scaleId" WHERE y.id = $1 AND s.code = '50'`, [A.style])
+    const cm = (point: string, other: string) => ({ value: size!.m[point] ? String((Number(size!.m[point].min) + Number(size!.m[point].max)) / 2) : other, unit: 'cm' })
+    const [record, body] = [newId(), { chest: cm('chest', '100'), waist: cm('waist', '88'), height: cm('height', '179'), sleeve: { value: '64.5', unit: 'cm' } }]
+    await admin(
+      `INSERT INTO "MeasurementProfile" (id, "tenantId", "partyId", "riderName", "garmentType", revision, measurements, "takenAt", "takenBy", "privacyNoticeRef", "privacyNoticeAt") VALUES ($1, $2, $3, 'Seed Rider', 'SUIT', 1, $4::jsonb, now(), 'Seed fitter', 'seed-notice', now())`,
+      [record, A.tenant, A.brand, JSON.stringify(body)],
+    )
+    await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [record, newId()])
+    await replica(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = '${WO.suit.id}'; UPDATE "WorkOrderSize" SET "measurementProfileId" = '${record}' WHERE id = '${cellOf('suit')}'`)
+    // The floor's own login has no right to a person's measures: a label that asked with it would not print.
+    expect(await admin(`SELECT has_table_privilege('factory_floor_runtime', '"MeasurementProfile"', 'SELECT') AS may`)).toEqual([{ may: false }])
+    const basket = BASKETS.suit[0]!
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([])
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ released: true, labels: { printed: 1, problem: null } })
+    const [job] = await admin<{ zpl: string }>(`SELECT zpl FROM "PrintJob" WHERE "labelKind" = 'GARMENT' AND "recordId" = $1`, [cellOf('suit')])
+    expect(job!.zpl).toContain('Made to measure')
+    expect(job!.zpl).toContain(`${body.chest.value} cm`)
+    expect(job!.zpl).not.toMatch(/Seed Rider|64\.5 cm/)
   })
 })
 

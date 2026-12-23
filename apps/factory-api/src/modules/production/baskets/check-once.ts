@@ -190,7 +190,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   }
 
   const printer = await pressPrinter(caller, header, body.printerId)
-  const forWhom = await forWhomOf(caller, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
+  const forWhom = await forWhomOf(caller, header, (await caller.withClient((db: Reader) => readCells(db, header.id))).filter((cell) => cell.id === bundle.workOrderSizeId))
   const labels = await labelPrintGate(caller, gatedLabel(header), [bundle.workOrderSizeId])
   const gate = await caller.withClient(async (db: Reader) =>
     cellGate(db, { tenantId: context.tenantId, header, cellId: bundle.workOrderSizeId, basketId: bundle.id, inspection, quantity: garments, serialIds: [], releaser: identity, inspector: inspection ? pre.inspector : identity, documents: pre.documents ?? (await documentBlockers(db, header)), today: businessDate(serverClock.now()), makers: facts.makers }),

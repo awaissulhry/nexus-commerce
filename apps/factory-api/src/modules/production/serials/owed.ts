@@ -336,7 +336,7 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
   const cells = body.workOrderSizeId === undefined ? all : all.filter((cell) => cell.id === body.workOrderSizeId)
   const tracking = (await caller.withClient((client) => readStyle(client, header.styleId)))?.tracking ?? 'BATCH'
   const printer = await pressPrinter(caller, header, body.printerId)
-  const forWhom = await forWhomOf(caller, all)
+  const forWhom = await forWhomOf(caller, header, all)
   const gate = await labelPrintGate(caller, gatedLabel(header), cells.map((cell) => cell.id))
   // What has left gets no label any more (the floor's own login sees no shipment).
   const gone = await asTenantSystem(caller).withClient((db: Reader) => leftOf(db, cells.map((cell) => cell.id)))

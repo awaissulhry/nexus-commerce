@@ -9,7 +9,6 @@ import { gateRefusal, workOrderRefusal, type LabelRefusal } from '@nexus/factory
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { labelCertificate } from '../../compliance/labels/cell'
 import { labelView } from '../../compliance/labels/preview'
 import {
   batchIdentification,
@@ -17,6 +16,7 @@ import {
   labelFacts,
   labelSize,
   labelWorkOrder,
+  certificateFor,
   forWhomOf,
   mayLabel,
   officeOf,
@@ -94,7 +94,7 @@ export async function cellStateView(caller: CommandCaller, header: LabelHeader) 
 export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: string, query: { readonly cellId?: string | undefined }) {
   const context = workerOf(caller)
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
-  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   const floorReady = context.audience === 'floor' ? await floorReadyRefusal(caller, header.siteId) : null
   const date = printDay(serverClock.now())
   return caller.withClient(async (db) => {
@@ -106,7 +106,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
     const cells = []
     let preview = null
     for (const cell of facts.cells) {
-      const gate = await labelCertificate(db, { ...cell, styleId: header.styleId }, date)
+      const gate = await certificateFor(db, header, cell, date, forWhom)
       const words =
         gate.outcome === 'covered' && gate.certificate
           ? `${gate.certificate.standard}${gate.certificate.ppeClass ? ` class ${gate.certificate.ppeClass}` : ''} · certificate ${gate.certificate.number} valid until ${gate.certificate.validTo}.`

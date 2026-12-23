@@ -198,7 +198,7 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
 
 async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
-  const forWhom = await forWhomOf(caller, [...cells.values()])
+  const forWhom = await forWhomOf(caller, header, [...cells.values()])
   const date = printDay(serverClock.now())
   const statusOf = new Map<string, GarmentSerialStatus>()
   const serialIds = lines.flatMap((line) => line.serials.map((serial) => serial.id))
@@ -436,7 +436,7 @@ export async function printLabels(caller: CommandCaller, workOrderId: string, bo
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
   await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   // B-W2b-254: decided before the step with the tenant's system client (the floor role reads less); the refused sizes' GateEvents after it.
   const compliance = await labelPrintGate(caller, gatedLabel(header))
   const outcome = await withGateRecords(
@@ -472,7 +472,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
   const header = await labelWorkOrder(caller, workOrderId, PRODUCTION_SERIALS)
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   const reason = body.reason.trim()
   // B-W2b-254: a reprint stands before the label gate too.
   const compliance = await labelPrintGate(caller, gatedLabel(header), [body.workOrderSizeId])
@@ -522,7 +522,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
   const { header } = await namedSerial(caller, serialId, options.checked)
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const printer = await labelPrinter(caller, header, body.printerId)
-  const forWhom = await forWhomOf(caller, await caller.withClient((client) => readCells(client, header.id)))
+  const forWhom = await forWhomOf(caller, header, await caller.withClient((client) => readCells(client, header.id)))
   const reason = body.reason.trim()
   // B-W2b-254: a reprint stands before the label gate too.
   const compliance = await labelPrintGate(caller, gatedLabel(header))
