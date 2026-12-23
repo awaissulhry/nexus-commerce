@@ -124,8 +124,8 @@
       "stock-value": {
         "title": "Valore del magazzino",
         "question": "Quanto valgono al costo il magazzino e i semilavorati in corso?",
-        "definition": "Ogni riga di magazzino (articolo, colore, lotto) di ogni stabilimento con giacenza ora, e il costo finora registrato di ogni ordine di produzione aperto (semilavorati), sommati per stabilimento e categoria. Una riga non del tutto valorizzata ha movimenti che la valorizzazione non ha ancora potuto prezzare (Amministrazione › Report indica quali).",
-        "sources": "Movimenti di magazzino e la loro valorizzazione, costi degli ordini di produzione",
+        "definition": "Ogni riga di magazzino (articolo, colore, lotto) di ogni stabilimento con giacenza ora, e il costo finora registrato di ogni ordine di lavoro aperto (semilavorati), sommati per stabilimento e categoria. Una riga non del tutto valorizzata ha movimenti che la valorizzazione non ha ancora potuto prezzare (Amministrazione › Report indica quali).",
+        "sources": "Movimenti di magazzino e la loro valorizzazione, costi degli ordini di lavoro",
         "col": {
           "site": "Stabilimento",
           "category": "Categoria",
@@ -141,11 +141,11 @@
     "planning": {
       "shortages": {
         "title": "Mancanze",
-        "question": "Quale materiale manca per i nostri ordini di produzione?",
-        "definition": "Ogni materiale che serve ancora a un ordine di produzione e che l’ultimo piano non riesce a coprire in tempo: Insufficiente (nessuna giacenza o ordine lo copre) o In ritardo (un ordine lo copre ma arriva dopo che serve). Per impostazione predefinita, ordini rilasciati o avviati.",
-        "sources": "L’ultima pianificazione di ogni stabilimento, ordini di produzione, magazzino e ordini di acquisto",
+        "question": "Quale materiale manca per i nostri ordini di lavoro?",
+        "definition": "Ogni materiale che serve ancora a un ordine di lavoro e che l’ultimo piano non riesce a coprire in tempo: Insufficiente (nessuna giacenza o ordine lo copre) o In ritardo (un ordine lo copre ma arriva dopo che serve). Per impostazione predefinita, ordini rilasciati o avviati.",
+        "sources": "L’ultima pianificazione di ogni stabilimento, ordini di lavoro, magazzino e ordini di acquisto",
         "col": {
-          "workOrder": "Ordine di produzione",
+          "workOrder": "Ordine di lavoro",
           "style": "Modello",
           "status": "Stato",
           "site": "Stabilimento",
@@ -158,7 +158,7 @@
         },
         "filter": {
           "site": "Stabilimento",
-          "workOrders": "Ordini di produzione"
+          "workOrders": "Ordini di lavoro"
         },
         "choice": {
           "workOrders": {
@@ -173,7 +173,7 @@
         "title": "Produzione giornaliera",
         "question": "Cosa ha prodotto ogni linea nell’ultimo giorno lavorativo?",
         "definition": "Uno stabilimento e un giorno (il primo stabilimento che vedi, se non ne scegli uno). Buoni = capi passati dall’ultima operazione della linea; scarti e rilavorazioni in qualsiasi sua operazione. Efficienza = minuti standard guadagnati ÷ (persone × minuti lavorativi della linea), nascosta per una linea con meno di 5 persone.",
-        "sources": "Scansioni di reparto, ordini di produzione, capacità delle linee e calendario dello stabilimento",
+        "sources": "Scansioni di reparto, ordini di lavoro, capacità delle linee e calendario dello stabilimento",
         "col": {
           "lane": "Linea o centro di lavoro",
           "kind": "Tipo",
@@ -204,7 +204,7 @@
           "kind": "Tipo",
           "pieces": "Capi",
           "events": "Dichiarazioni",
-          "workOrders": "Ordini di produzione",
+          "workOrders": "Ordini di lavoro",
           "scrapCost": "Valore al costo"
         },
         "filter": {
@@ -222,10 +222,10 @@
       "wip-by-stage": {
         "title": "Semilavorati per fase",
         "question": "Quanto lavoro è in corso in ogni fase?",
-        "definition": "Ogni ordine di produzione in bozza, rilasciato, in lavorazione o in sospeso. Capi = ordinati nelle sue celle; tagliati, cuciti e finiti = capi passati finora da quelle fasi (nessuno per una bozza). In ritardo = consegna prima di oggi.",
-        "sources": "Ordini di produzione, le loro celle e le scansioni di reparto",
+        "definition": "Ogni ordine di lavoro in bozza, rilasciato, in lavorazione o in sospeso. Capi = ordinati nelle sue celle; tagliati, cuciti e finiti = capi passati finora da quelle fasi (nessuno per una bozza). In ritardo = consegna prima di oggi.",
+        "sources": "Ordini di lavoro, le loro celle e le scansioni di reparto",
         "col": {
-          "workOrder": "Ordine di produzione",
+          "workOrder": "Ordine di lavoro",
           "style": "Modello",
           "site": "Stabilimento",
           "status": "Fase",
@@ -333,8 +333,8 @@
       "margin-by-order": {
         "title": "Margine per ordine",
         "question": "Che margine facciamo su ogni ordine?",
-        "definition": "Ogni ordine (esclusi gli annullati) con data ordine nel periodo. Margine quotato = imponibile meno il costo quotato; margine attuale = imponibile meno la stima attuale (ordini di produzione chiusi al costo effettivo, gli altri al maggiore tra piano ed effettivo); margine finora = il costo registrato fino a oggi. Un margine vuoto: nessun costo è ancora noto.",
-        "sources": "Ordini di vendita, le loro offerte, ordini di produzione e costi registrati",
+        "definition": "Ogni ordine (esclusi gli annullati) con data ordine nel periodo. Margine quotato = imponibile meno il costo quotato; margine attuale = imponibile meno la stima attuale (ordini di lavoro chiusi al costo effettivo, gli altri al maggiore tra piano ed effettivo); margine finora = il costo registrato fino a oggi. Un margine vuoto: nessun costo è ancora noto.",
+        "sources": "Ordini di vendita, le loro offerte, ordini di lavoro e costi registrati",
         "col": {
           "order": "Ordine",
           "customer": "Cliente",
@@ -580,7 +580,7 @@
   },
   "lens": {
     "ORDERS": "ordini di vendita",
-    "WORK_ORDERS": "ordini di produzione",
+    "WORK_ORDERS": "ordini di lavoro",
     "PURCHASE_ORDERS": "ordini di acquisto",
     "INVOICES": "fatture",
     "LOTS": "lotti e qualità"
@@ -665,21 +665,21 @@
       "label": "Margine del mese",
       "definition": "Il margine medio degli ordini acquisiti questo mese, dalla stima attuale.",
       "formula": "Media del margine % stimato degli ordini con data ordine in questo mese (esclusi quelli senza un costo noto).",
-      "sources": "Ordini di vendita, i loro ordini di produzione e i costi registrati",
+      "sources": "Ordini di vendita, i loro ordini di lavoro e i costi registrati",
       "period": "Questo mese, dal primo a oggi."
     },
     "workorders.late": {
-      "label": "Ordini di produzione in ritardo",
-      "definition": "Ordini di produzione aperti oltre la data di consegna.",
-      "formula": "Numero di ordini di produzione in bozza, rilasciati, in lavorazione o in sospeso con consegna prima di oggi.",
-      "sources": "Ordini di produzione",
+      "label": "Ordini di lavoro in ritardo",
+      "definition": "Ordini di lavoro aperti oltre la data di consegna.",
+      "formula": "Numero di ordini di lavoro in bozza, rilasciati, in lavorazione o in sospeso con consegna prima di oggi.",
+      "sources": "Ordini di lavoro",
       "period": "Adesso."
     },
     "planning.shortages": {
       "label": "Senza materiale",
-      "definition": "Ordini di produzione rilasciati a cui manca un materiale necessario.",
+      "definition": "Ordini di lavoro rilasciati a cui manca un materiale necessario.",
       "formula": "Numero di ordini rilasciati o avviati con almeno un materiale mancante o in arrivo dopo che serve, nell’ultimo piano.",
-      "sources": "L’ultima pianificazione, ordini di produzione e ordini di acquisto",
+      "sources": "L’ultima pianificazione, ordini di lavoro e ordini di acquisto",
       "period": "Adesso, secondo l’ultima pianificazione."
     },
     "planning.loadNextWeek": {
@@ -693,7 +693,7 @@
       "label": "Capi buoni, ultimo giorno lavorativo",
       "definition": "Capi usciti da linee e centri di lavoro nell’ultimo giorno lavorativo.",
       "formula": "Capi buoni passati dall’ultima operazione di ogni linea, sommati su linee e centri di lavoro dei tuoi stabilimenti.",
-      "sources": "Scansioni di reparto, ordini di produzione e calendari degli stabilimenti",
+      "sources": "Scansioni di reparto, ordini di lavoro e calendari degli stabilimenti",
       "period": "L’ultimo giorno lavorativo del calendario di ogni stabilimento."
     },
     "purchasing.notConfirmed": {
@@ -742,7 +742,7 @@
       "label": "Valore del magazzino",
       "definition": "Quanto valgono al costo il magazzino e i semilavorati in corso.",
       "formula": "Somma del valore di ogni movimento di magazzino fino a ora (pelle, materiali, accessori, imballaggi, prodotti finiti) più i costi dei semilavorati in corso.",
-      "sources": "Movimenti di magazzino e la loro valorizzazione, costi degli ordini di produzione",
+      "sources": "Movimenti di magazzino e la loro valorizzazione, costi degli ordini di lavoro",
       "period": "Adesso."
     },
     "quality.lotsOnHold": {

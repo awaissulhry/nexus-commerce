@@ -6,6 +6,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { OfficeMe } from '../../../lib/api/office'
 import { readCookie, writeCookie } from '../../../lib/cookies'
+import { AUTHENTICATOR_SETUP_HREF } from '../../../lib/session/authenticator-door'
 import { companyPrefix } from '../../../lib/session/session'
 import { forgetInAddress } from '../../../lib/links/forget-in-address'
 import { officeSignIn, officeSignOut, openFromMail, readOfficeMe } from './api'
@@ -33,7 +34,7 @@ export function OfficeApproval({ signedIn }: { signedIn: boolean }) {
   const open = useCallback(
     async (me: OfficeMe) => {
       const own = me.company ?? me.companies[0] ?? null
-      if (me.mfa.required && !me.mfa.enabled) return show({ kind: 'setup-2fa', href: own ? `${companyPrefix(own.code)}/me#authenticator` : '/sign-in' })
+      if (me.mfa.required && !me.mfa.enabled) return show({ kind: 'setup-2fa', href: own ? `${companyPrefix(own.code)}${AUTHENTICATOR_SETUP_HREF}` : '/sign-in' })
       if (!key.current) return show({ kind: 'missing' })
       show({ kind: 'opening' })
       try {

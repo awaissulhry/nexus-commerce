@@ -72,9 +72,11 @@ export async function reopenDiscrepancies(tools: CommandTools, claim: Pick<Claim
   for (const receiptId of receipts) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.receipt-discrepancy', ${claim.companyId}::uuid, ${receiptId}::uuid), 0))`
   }
-  const rows = await tx.receiptDiscrepancy.findMany({ where: { id: { in: ids }, status: 'CLOSED' }, select: { id: true, seq: true, kind: true, receiptId: true, resolutionNote: true }, orderBy: [{ receiptId: 'asc' }, { seq: 'asc' }] })
-  const history = await tx.auditLog.findMany({ where: { recordType: 'ReceiptDiscrepancy', recordId: { in: rows.map((row) => row.id) }, action: 'purchasing.claims.followDiscrepancy' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, before: true, after: true } })
-  const last = new Map(history.map((row) => [row.recordId, { before: (row.before ?? {}) as { status?: unknown }, after: (row.after ?? {}) as { status?: unknown; claimId?: unknown } }]))
+  const rows = await tx.receiptDiscrepancy.findMany({ where: { id: { in: ids }, status: 'CLOSED' }, select: { id: true, seq: true, kind: true, receiptId: true, resolutionNote: true, closedAt: true }, orderBy: [{ receiptId: 'asc' }, { seq: 'asc' }] })
+  const history = await tx.auditLog.findMany({ where: { recordType: 'ReceiptDiscrepancy', recordId: { in: rows.map((row) => row.id) }, action: 'purchasing.claims.followDiscrepancy' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, at: true, before: true, after: true } })
+  // The close that stands is the one of its time: a row's time says when its press began, not which one was the last.
+  const closedAt = new Map(rows.map((row) => [row.id, row.closedAt?.getTime()]))
+  const last = new Map(history.filter((row) => row.at.getTime() === closedAt.get(row.recordId)).map((row) => [row.recordId, { before: (row.before ?? {}) as { status?: unknown }, after: (row.after ?? {}) as { status?: unknown; claimId?: unknown } }]))
   const said = `Claim ${claim.number}${claim.closeNote?.trim() ? `: ${claim.closeNote.trim()}` : ''}`
   let opened = 0
   for (const row of rows) {

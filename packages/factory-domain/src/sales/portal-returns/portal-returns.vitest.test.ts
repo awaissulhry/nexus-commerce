@@ -1,3 +1,5 @@
+import { dayWords } from '../change-requests/rules'
+import type { ReturnDisposition } from '../returns/rules'
 import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { partnerTemplateOf } from '../../auth/roles/templates'
@@ -54,6 +56,17 @@ describe('a return in customer words', () => {
     expect(returnNextStep({ ...facts, status: 'REQUESTED', answerBy: '2026-11-10' })).toMatchObject({ forYou: false, code: 'WE_DECIDE', words: { en: 'We look at your request and answer by 10 Nov.' } })
     expect(returnNextStep({ ...facts, status: 'AUTHORISED', goodsDueBy: '2026-11-30' })).toMatchObject({ forYou: true, code: 'SEND_IT_BACK', words: { it: 'Stampate le istruzioni di reso e rispeditelo entro il 30 nov.' } })
     expect(returnNextStep({ ...facts, status: 'INSPECTED', dispositions: ['CREDIT_ONLY', 'REPAIR'] }).words.en).toBe('Inspected: a credit note; we repair it and send it back.')
+    // A repaired garment left: the return says so. It counts garments, never lines: one line may hold several.
+    const day = '2026-12-23', en = dayWords(day, 'en'), it = dayWords(day, 'it')
+    const left = (dispositions: ReturnDisposition[], pieces: number, days: string[], status: 'INSPECTED' | 'CLOSED' = 'INSPECTED') => returnNextStep({ ...facts, status, dispositions, sentBack: { pieces, days } })
+    expect(left(['REPAIR'], 1, [day])).toEqual({ forYou: false, code: 'SENT_BACK', words: { en: `Sent back to you on ${en}.`, it: `Rispedito a voi il ${it}.` } })
+    expect(left(['REPAIR'], 2, [day])).toMatchObject({ code: 'PARTLY_SENT_BACK', words: { en: `Inspected: we repair it and send it back. For repair: 1 of 2 sent back to you, the last one on ${en}.` } })
+    expect(left(['REPAIR', 'REPAIR'], 4, [day])).toMatchObject({ code: 'PARTLY_SENT_BACK', words: { it: expect.stringContaining('rispedito a voi 1 di 4') } })
+    expect(left(['REPAIR'], 3, [day, day]).words.it).toContain('rispediti a voi 2 di 3')
+    expect(left(['REPAIR', 'REPAIR'], 2, [day, '2026-12-21']).words.it).toBe(`Rispediti a voi tutti e 2, l’ultimo il ${it}.`)
+    expect(left(['CREDIT_ONLY', 'REPAIR'], 1, [day]).words.en).toBe(`Inspected: a credit note. For repair: sent back to you on ${en}.`)
+    expect(left(['REPAIR'], 1, [])).toMatchObject({ code: 'WE_CARRY_OUT' })
+    expect(left(['REPAIR'], 1, [day], 'CLOSED').code).toBe('DONE')
     expect(returnNextStep({ ...facts, status: 'REJECTED', rejectReason: 'Outside the return window.' }).words.en).toBe('Not accepted: Outside the return window.')
     // A question of ours comes first while the case is open.
     expect(returnNextStep({ ...facts, status: 'RECEIVED', openTask: true })).toMatchObject({ forYou: true, code: 'ANSWER_US' })
@@ -173,7 +186,7 @@ describe('the office: publish an answer, share an 8D', () => {
 
 describe('the return instructions', () => {
   it('lays out where it goes, by when, the number on the parcel and what goes in it, never a price', () => {
-    const report = returnInstructions({
+    const ARGS = {
       language: 'en',
       date: '2026-11-07',
       company: { name: 'Example Leather Srl', lines: ['Via Example 1, 00100 Roma RM'], legal: 'VAT IT00000000000' },
@@ -184,12 +197,19 @@ describe('the return instructions', () => {
       freightPaidBy: 'BY_CAUSE',
       lines: [{ seq: 10, description: 'Jacket JKT-01 BLK', size: '50', quantity: 1, serial: 'SN-1' }],
       conditions: 'Goods unworn.\n\nTags on.',
-    })
+    } as const
+    const report = returnInstructions(ARGS)
     expect(report.title).toBe('Return instructions')
     expect(report.facts).toContainEqual({ label: 'Send it by', value: '22 Nov 2026' })
     expect(report.sections[0]!.lines).toContain('Write Example Racing Ltd #4 clearly on the parcel and put a copy of this page inside.')
     expect(report.sections[1]!.table!.rows).toEqual([['10', 'Jacket JKT-01 BLK', '50', '1', 'SN-1']])
     expect(report.sections.map((section) => section.heading)).toEqual(['Label to put on the parcel', 'What goes in the parcel', 'Transport', 'Return conditions'])
+    // A broken garment is not asked to be unworn; with others beside it, each part says which lines it is about.
+    const input = { ...ARGS }
+    const headings = (lines: readonly object[]) => returnInstructions({ ...input, lines } as never).sections.slice(3).map((section) => [section.heading, section.lines[0]])
+    const [one] = input.lines
+    expect(headings([{ ...one, faulty: true }])).toEqual([['A garment with a fault', 'Send it as it is. It may be worn, and it needs no packaging of its own: it comes back because something is wrong with it.']])
+    expect(headings([{ ...one, seq: 10, faulty: true }, { ...one, seq: 20 }, { ...one, seq: 30 }])).toEqual([['A garment with a fault', 'This is about line 10.'], ['Return conditions', 'This is about lines 20, 30.']])
     expect(report.fileName).toMatch(/-4\.pdf$/)
     expect(JSON.stringify(report)).not.toMatch(/price|€/i)
   })

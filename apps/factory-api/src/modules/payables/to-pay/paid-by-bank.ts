@@ -13,7 +13,7 @@ import { serverClock } from '../../../core/time'
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
 import type { LineRow } from '../../payments/bank/store'
 import { paidInCommand } from '../approval'
-import { openCreditsOf, putCreditsBack, transferOf } from '../pay-with'
+import { lockCredits, openCreditsOf, putCreditsBack, transferOf } from '../pay-with'
 import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
 import { bankSaysOf, namesSupplierInvoice } from './bank-says'
 import { putClaimsBack, wentOutFor } from './claims'
@@ -88,6 +88,8 @@ export async function askOtherAmount(tools: Pick<CommandTools, 'tx'>, invoiceIds
 
 /** After the acceptance, in its command: each invoice the line names is paid with it, when it can be. */
 export async function payWithLines(tools: CommandTools, context: OfficeContext, invoiceIds: readonly string[], line: LineFacts, override: PeriodLockOverride | undefined): Promise<PaidWithLine[]> {
+  // The credit notes of all of them first: a press on one of these holds it, and then asks for the payment lists.
+  for (const id of [...invoiceIds].sort()) await lockCredits(tools, id)
   const did: PaidWithLine[] = []
   for (const id of invoiceIds) did.push(await payWithLine(tools, context, id, line, override))
   return did

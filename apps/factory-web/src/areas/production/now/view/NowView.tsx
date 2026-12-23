@@ -266,7 +266,7 @@ function Row({ row, open, rights, say, actions, prefix }: { readonly row: NowRow
   const why = whyOf(row, say)
   const title = titleOf(row, say)
   const act = actFor(row, rights)
-  const ship = row.act === 'SHIP'
+  const ship = row.act === 'SHIP' && !row.repair
   return (
     <li className="fw-pn-row" data-on={open || undefined} data-late={row.late?.why === 'DAY_OVER' || undefined}>
       {row.kind === 'CALL' ? (
@@ -308,6 +308,12 @@ function Row({ row, open, rights, say, actions, prefix }: { readonly row: NowRow
       </span>
       {ship && !rights.ship ? (
         <span className="fw-pn-act fw-pn-muted">{t('act.warehouse')}</span>
+      ) : row.repair && row.reason === 'READY' && row.workOrders[0] ? (
+        <Button asChild className="fw-pn-act">
+          <Link href={`${prefix}/production/work-orders/${encodeURIComponent(row.workOrders[0].id)}`} aria-label={t('act.of', { act: t('panel.openWork'), name: title })}>
+            {t('panel.openWork')}
+          </Link>
+        </Button>
       ) : ship && row.orderId ? (
         <Button asChild className="fw-pn-act">
           <Link href={`${prefix}/sales/orders/${encodeURIComponent(row.orderId)}?tab=shipments`} aria-label={t('act.of', { act: t('act.SHIP'), name: title })}>

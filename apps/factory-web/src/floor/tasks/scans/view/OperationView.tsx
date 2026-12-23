@@ -14,6 +14,7 @@ import { FloorState } from '../../../frame/view/FloorState'
 import type { LabelType } from '../../../scan/scan-model'
 import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, ProblemState, TaskCard, TaskLine, Ticks, UndoStrip, type TickState } from '../../shared/view/TaskParts'
+import { OnlyNamedHere } from '../../shared/view/OnlyNamed'
 import { fromScanReason } from '../../reasons/model'
 import { ReasonPickerBody, type ReasonPickerAction, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
 import type { PickerList, PickerReason } from '../../reasons/model'
@@ -67,6 +68,7 @@ import {
   type CorrectionTarget,
   type Counts,
   type DefectKind,
+  orderNameOf,
 } from '../model'
 import '../scans.css'
 
@@ -515,7 +517,7 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
       const params = {
         code: card?.bundle.code ?? step.scanned,
         scanned: step.scanned,
-        number: card?.workOrder.number ?? '',
+        number: card ? orderNameOf(card) : '',
         status: card ? statusWord(card.workOrder.status).toLocaleLowerCase(locale) : '',
         seq: next?.seq ?? '',
         operation: next ? `${next.code} · ${next.name}` : '',
@@ -1106,6 +1108,7 @@ function BundleFacts({ card, operation, asOf, t, shared, locale, time, lifted = 
       flags={
         <>
           <p className="fw-scans-size">{colourSize}</p>
+          <OnlyNamedHere on={card.onlyNamed} />
           {card.workOrder.rush ? (
             <TaskLine tone="danger" icon={<Flame />}>
               {t('fact.rush')}
@@ -1130,8 +1133,12 @@ function BundleFacts({ card, operation, asOf, t, shared, locale, time, lifted = 
         </>
       }
       facts={[
-        { label: t('fact.style'), value: `${card.workOrder.style.code} · ${card.workOrder.style.name}` },
-        { label: t('fact.workOrder'), value: card.workOrder.batchNumber ? `${card.workOrder.number} · ${card.workOrder.batchNumber}` : card.workOrder.number },
+        ...(card.onlyNamed
+          ? []
+          : [
+              { label: t('fact.style'), value: `${card.workOrder.style.code} · ${card.workOrder.style.name}` },
+              { label: t('fact.workOrder'), value: card.workOrder.batchNumber ? `${card.workOrder.number} · ${card.workOrder.batchNumber}` : card.workOrder.number },
+            ]),
         ...(card.bundle.part ? [{ label: t('fact.part'), value: card.bundle.part }] : []),
       ]}
     />

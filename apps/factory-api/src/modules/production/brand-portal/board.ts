@@ -85,7 +85,7 @@ type OwnBaskets = { readonly facts: readonly BasketFact[]; readonly departments:
 async function ownBaskets(read: ProductionRead, orderIds: readonly string[], now: Date): Promise<OwnBaskets> {
   const of = async (client: FactoryClient, ids: readonly string[]): Promise<OwnBaskets> => {
     if (ids.length === 0) return { facts: [], departments: [], more: false }
-    const found = await basketFacts(client, { workOrder: { partyId: read.partyId }, workOrderSize: { salesOrderLine: { orderId: { in: [...ids] }, takenOut: false } } }, now, {}, true)
+    const found = await basketFacts(client, { workOrder: { partyId: read.partyId, kind: { not: 'REPAIR' } }, workOrderSize: { salesOrderLine: { orderId: { in: [...ids] }, takenOut: false } } }, now, {}, true)
     if (!found.more || ids.length === 1) return { ...found, facts: found.facts.filter((basket) => basket.partyId === read.partyId && basket.salesOrderId !== null && ids.includes(basket.salesOrderId)).map((basket) => asCustomerSees(basket, found.departments)) }
     const half = Math.ceil(ids.length / 2)
     const first = await of(client, ids.slice(0, half))

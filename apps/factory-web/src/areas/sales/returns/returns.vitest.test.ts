@@ -26,6 +26,8 @@ import {
   minorOf,
   intakeOf,
   newRepairBody,
+  askInstead,
+  draftOrderOf,
   nextRepairAct,
   nextReturnAct,
   repairPatchOf,
@@ -139,17 +141,25 @@ describe('the dialogs’ drafts and what they send', () => {
     const repair = (over: object) => ({ stage: 'RECEIVED', workOrder: null, safety: { required: true, state: 'NOT_CHECKED' }, source: { returnLine: null, complaint: null }, ...over }) as unknown as Parameters<typeof nextRepairAct>[0]
     const order = (status: string) => ({ workOrder: { id: 'w', number: 'WO-1', status } })
     const fromReturn = { source: { returnLine: { id: 'l' }, complaint: null } }
-    expect([nextRepairAct(repair({})), nextRepairAct(repair(fromReturn)), nextRepairAct(repair(fromReturn), true), nextRepairAct(repair(order('RELEASED'))), nextRepairAct(repair(order('CANCELLED')))]).toEqual(['estimate', 'makeWorkOrder', 'estimate', 'startRepair', 'estimate'])
+    expect([nextRepairAct(repair({})), nextRepairAct(repair(fromReturn)), nextRepairAct(repair(fromReturn), 'DRAFT'), nextRepairAct(repair(order('RELEASED'))), nextRepairAct(repair(order('CANCELLED')))]).toEqual(['estimate', 'makeWorkOrder', 'estimate', 'startRepair', 'estimate'])
     const done = (required: boolean, state: string) => nextRepairAct(repair({ stage: 'REPAIRED', safety: { required, state } }))
     expect([done(true, 'NOT_CHECKED'), done(true, 'OUTDATED'), done(true, 'FAILED'), done(true, 'PASSED'), done(false, 'NOT_REQUIRED')]).toEqual(['safetyCheck', 'safetyCheck', 'reopenRepair', 'ship', 'ship'])
     expect(nextRepairAct(repair({ stage: 'SHIPPED' }))).toBeNull()
+    // Nobody of ours acts: what the page waits for. The customer said no: back it goes. More work was found: a new work order.
+    expect([nextRepairAct(repair({ stage: 'ESTIMATED' }), 'SENT'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('IN_PROGRESS') })), nextRepairAct(repair({ stage: 'ESTIMATED' }), 'DECLINED'), nextRepairAct(repair({ stage: 'IN_REPAIR', ...order('COMPLETED'), reworkWaits: true }))]).toEqual(['approve', 'finishRepair', 'ship', 'makeWorkOrder'])
     expect(nextRepairAct(repair({ fitting: { profileId: 'p' } }))).toBe('makeWorkOrder')
-    const returned = (allowed: string[], over: { decided?: boolean; leaves?: string[] } = {}) =>
-      ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]
+    // Whose right it takes: a price, or the way back after the customer's no.
+    const sales = { repairsManage: true, repairsShip: false, price: false }
+    expect([askInstead(repair({}), null, sales), askInstead(repair({}), null, { ...sales, price: true }), askInstead(repair({ stage: 'ESTIMATED' }), 'DECLINED', sales), askInstead(repair({ stage: 'ESTIMATED' }), 'DECLINED', { ...sales, repairsShip: true }), askInstead(repair({}), null, { ...sales, repairsManage: false }), askInstead(repair(fromReturn), null, sales)]).toEqual(['REPAIR_PRICE', null, 'REPAIR_SEND', null, null, null])
+    expect([draftOrderOf(repair({ stage: 'APPROVED', ...order('DRAFT') }), null), draftOrderOf(repair({ stage: 'APPROVED', ...order('RELEASED') }), null)]).toEqual(['w', null])
+    const returned = (allowed: string[], over: { decided?: boolean; leaves?: string[]; runs?: string[] } = {}) =>
+      ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: over.decided === false ? null : 'REPAIR' }], stillRuns: over.runs ?? [], closeWarnings: (over.leaves ?? []).map((code) => ({ code, seqs: [10], lineIds: [] })) }) as unknown as Parameters<typeof nextReturnAct>[0]
     // What is here comes first, also while more is on its way; then the replacement, then the goods still expected.
     expect([nextReturnAct(returned(['receive'], { decided: false })), nextReturnAct(returned(['receive', 'makeReplacement'])), nextReturnAct(returned(['receive']))]).toEqual(['inspect', 'makeReplacement', 'receive'])
     // Three asked for, two here and decided: the third may never come, so what is here is not kept behind it.
     expect([nextReturnAct(returned(['receive'], { leaves: ['REPAIR_WITHOUT_ORDER'] })), nextReturnAct(returned(['receive'], { leaves: ['BACK_WITHOUT_DDT'] }))]).toEqual(['makeRepair', 'returnNote'])
+    // The repair has not begun, the credit note is a draft: nothing to press now.
+    expect([nextReturnAct(returned(['close'], { runs: ['REPAIR'] })), nextReturnAct(returned(['close'], { runs: ['CREDIT_NOTE'] }))]).toEqual([null, null])
     // Decided "Repair" and no repair made, or goods that go back without their note: not "Close" yet.
     expect([nextReturnAct(returned(['close'], { leaves: ['REPAIR_WITHOUT_ORDER', 'BACK_WITHOUT_DDT'] })), nextReturnAct(returned(['close'], { leaves: ['BACK_WITHOUT_DDT'] })), nextReturnAct(returned(['close'])), nextReturnAct(returned([]))]).toEqual(['makeRepair', 'returnNote', 'close', null])
   })

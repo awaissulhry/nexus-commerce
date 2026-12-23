@@ -107,6 +107,7 @@
   },
   "credit": {
     "ask": {
+      "hasCredit": "Un’altra nota di credito chiude già questo reclamo. Prima di’ che quella non è per questo.",
       "isIt": "La nota di credito {number} è per questo reclamo?",
       "sum": "Dà {amount} con IVA.",
       "fits": "L’importo torna.",
@@ -592,7 +593,7 @@
       "otherSupplier": "Questa merce viene da un altro fornitore: fai un reso per fornitore.",
       "places": "La merce è in più posti: indica quanto parte da ciascuno.",
       "reason": "Quel motivo non è nell’elenco dei reclami (o non è più usato): scegline un altro.",
-      "reserved": "Una pelle è riservata a un ordine o a un ordine di produzione: libera prima la prenotazione.",
+      "reserved": "Una pelle è riservata a un ordine o a un ordine di lavoro: libera prima la prenotazione.",
       "numbering": "La serie dei DDT ha già un documento con una data successiva a oggi: oggi non si può dare il numero successivo. Controlla la serie in Sistema › Documenti e numerazioni.",
       "company": "I dati legali dell’azienda non sono completi per un DDT: completali in Sistema › Società e stabilimenti."
     },

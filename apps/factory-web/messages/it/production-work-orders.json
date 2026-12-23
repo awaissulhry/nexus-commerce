@@ -35,7 +35,7 @@
       "DELAYED": "Una parte del materiale arriva in ritardo: un ordine d’acquisto è scaduto o arriva dopo il fabbisogno.",
       "REQUESTED": "Una parte del materiale è solo in un ordine d’acquisto in bozza o in un ordine pianificato confermato: invia l’ordine.",
       "EXPECTED": "Il materiale che oggi manca arriva in tempo con un ordine d’acquisto inviato.",
-      "NOT_BOOKED": "Le scorte ci sono ma non sono prenotate per questo ordine di produzione: prenotale.",
+      "NOT_BOOKED": "Le scorte ci sono ma non sono prenotate per questo ordine di lavoro: prenotale.",
       "RECEIVED": "Ogni materiale è prelevato o prenotato per questo ordine.",
       "NOT_PLANNED": "Il piano non ha fabbisogni per questo ordine (il suo ordine non è pianificato, oppure è una riparazione): decidono i controlli sopra."
     }
@@ -44,7 +44,7 @@
     "title": "Blocchi",
     "put": "Metti in sospeso",
     "release": "Togli il blocco",
-    "none": "Nessun blocco riguarda questo ordine di produzione.",
+    "none": "Nessun blocco riguarda questo ordine di lavoro.",
     "noRight": "I blocchi qualità sono visibili a chi ha il ruolo blocchi qualità.",
     "since_one": "dal {date} ({count} giorno)",
     "since_other": "dal {date} ({count} giorni)",
@@ -71,8 +71,8 @@
   },
   "hold": {
     "title": "Metti {number} in sospeso",
-    "titleMany_one": "Metti in sospeso {count} ordine di produzione",
-    "titleMany_other": "Metti in sospeso {count} ordini di produzione",
+    "titleMany_one": "Metti in sospeso {count} ordine di lavoro",
+    "titleMany_other": "Metti in sospeso {count} ordini di lavoro",
     "body": "Un blocco ferma il lavoro: rilascio, prelievi, taglio, cesti e scansioni aspettano finché la qualità non lo toglie.",
     "reason": "Motivo",
     "reasonPick": "Scegli un motivo…",
@@ -278,7 +278,7 @@
       "REWORK": "Rilavorazione"
     },
     "piecesOpen": "{pieces} ({open} aperti)",
-    "none": "Nessuno scarto e nessuna rilavorazione su questo ordine di produzione.",
+    "none": "Nessuno scarto e nessuna rilavorazione su questo ordine di lavoro.",
     "hint": "Contati dalle scansioni del reparto e dagli ordini di rilavorazione; per operazione, mai per persona."
   },
   "flow": {
@@ -287,7 +287,7 @@
   "reserve": {
     "button": "Prenota pelle…",
     "title": "Prenota pelle: {material}",
-    "body": "Spunta le pelli da tenere da parte per questo ordine di produzione, intere ({needed} ancora da prelevare). Una pelle tenuta da un altro ordine, in blocco qualità o con il lotto non rilasciato non si può spuntare.",
+    "body": "Spunta le pelli da tenere da parte per questo ordine di lavoro, intere ({needed} ancora da prelevare). Una pelle tenuta da un altro ordine, in blocco qualità o con il lotto non rilasciato non si può spuntare.",
     "tableLabel": "Pelli",
     "count_one": "{count} pelle, {free} libere",
     "count_other": "{count} pelli, {free} libere",
@@ -322,7 +322,7 @@
       "title": "Nessuna pelle di questo tipo nella sede",
       "body": "Ricevi la pelle, oppure spostala da un’altra sede."
     },
-    "hint": "Una prenotazione tiene le scorte per questo ordine di produzione: il reparto le preleva con la scansione."
+    "hint": "Una prenotazione tiene le scorte per questo ordine di lavoro: il reparto le preleva con la scansione."
   },
   "split": {
     "menu": "Dividi…",
@@ -408,13 +408,13 @@
   },
   "notice": {
     "held": "Messo in sospeso: il reparto rifiuta il suo lavoro finché la qualità non toglie il blocco.",
-    "heldMany_one": "{count} ordine di produzione messo in sospeso.",
-    "heldMany_other": "{count} ordini di produzione messi in sospeso.",
+    "heldMany_one": "{count} ordine di lavoro messo in sospeso.",
+    "heldMany_other": "{count} ordini di lavoro messi in sospeso.",
     "holdReleased": "Blocco tolto: il lavoro prosegue.",
     "finished_one": "{count} capo caricato nei prodotti finiti.",
     "finished_other": "{count} capi caricati nei prodotti finiti.",
-    "reserved_one": "{count} pelle prenotata per questo ordine di produzione.",
-    "reserved_other": "{count} pelli prenotate per questo ordine di produzione.",
+    "reserved_one": "{count} pelle prenotata per questo ordine di lavoro.",
+    "reserved_other": "{count} pelli prenotate per questo ordine di lavoro.",
     "split_one": "{count} capo separato in un nuovo cesto.",
     "split_other": "{count} capi separati in un nuovo cesto.",
     "heldProduction": "Messo in blocco di produzione: il reparto rifiuta il lavoro finché non lo togliamo.",

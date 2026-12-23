@@ -120,6 +120,23 @@ const clean = async () => {
 }
 beforeEach(clean)
 
+/**
+ * `first` begins first and waits for its turn: the row of this invoice is held, as a press holds it; `then` begins later and is through before it. So the press that came
+ * first has the earlier time and is the last one to be written.
+ */
+async function overtaken<T>(heldId: string, first: () => Promise<T>, then: () => Promise<unknown>): Promise<T> {
+  await admin('BEGIN')
+  await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [heldId])
+  const early = first()
+  for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  try {
+    await then()
+  } finally {
+    await admin('COMMIT')
+  }
+  return early
+}
+
 const seen = new Set<string>()
 /** The worker's fan-out, on every event nobody read yet; who heard what since then. */
 async function ring(): Promise<Json[]> {
@@ -134,9 +151,23 @@ async function ring(): Promise<Json[]> {
 const claimRow = async (id: string) => (await admin<Json>(`SELECT status::text AS status, "closedAt" AS closed, "closeNote" AS note FROM "SupplierClaim" WHERE id = $1`, [id]))[0]!
 const named = async (id: string) => (await admin<{ c: string | null }>('SELECT "claimId" AS c FROM "SupplierInvoice" WHERE id = $1', [id]))[0]!.c
 /** A credit note as the tax office's channel brings it: the lines of the same order, no yes yet. */
-async function arrives(net: number, over: Json = {}, withOrder = true): Promise<string> {
+async function arrives(net: number, over: Json = {}, withOrder = true, orderLineId: string | null = null): Promise<string> {
   const id = await newCredit(Math.round(net * 1.22), { status: 'RECEIVED', approvedAt: null, approvedById: null, netTotal: net, vatTotal: Math.round(net * 1.22) - net, ...over })
-  await free('SupplierInvoiceLine', `INSERT INTO "SupplierInvoiceLine" SELECT (jsonb_populate_record(NULL::"SupplierInvoiceLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'invoiceId', $2::text) || CASE WHEN $3::boolean THEN '{}'::jsonb ELSE jsonb_build_object('purchaseOrderLineId', NULL) END)).* FROM "SupplierInvoiceLine" l WHERE l."invoiceId" = $1`, [accounting.supplierInvoiceId, id, withOrder])
+  await free('SupplierInvoiceLine', `INSERT INTO "SupplierInvoiceLine" SELECT (jsonb_populate_record(NULL::"SupplierInvoiceLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'invoiceId', $2::text) || CASE WHEN l."purchaseOrderLineId" IS NULL OR ($3::boolean AND $4::text IS NULL) THEN '{}'::jsonb ELSE jsonb_build_object('purchaseOrderLineId', $4::text) END)).* FROM "SupplierInvoiceLine" l WHERE l."invoiceId" = $1`, [accounting.supplierInvoiceId, id, withOrder, orderLineId])
+  return id
+}
+/** Another line of the claim's order, or of quite another order of the same supplier. */
+async function otherOrderLine(ofAnotherOrder: boolean): Promise<string> {
+  const [line] = await admin<{ id: string; of: string }>(`SELECT l."purchaseOrderLineId" AS id, p."purchaseOrderId" AS of FROM "SupplierInvoiceLine" l JOIN "PurchaseOrderLine" p ON p.id = l."purchaseOrderLineId" WHERE l."invoiceId" = $1 LIMIT 1`, [accounting.supplierInvoiceId])
+  const [id, order] = [newId(), ofAnotherOrder ? newId() : line!.of]
+  if (ofAnotherOrder) await free('PurchaseOrder', `INSERT INTO "PurchaseOrder" SELECT (jsonb_populate_record(NULL::"PurchaseOrder", to_jsonb(o) || jsonb_build_object('id', $2::text, 'number', $3::text))).* FROM "PurchaseOrder" o WHERE o.id = $1`, [line!.of, order, `T-PO-${++counter}`])
+  await free('PurchaseOrderLine', `INSERT INTO "PurchaseOrderLine" SELECT (jsonb_populate_record(NULL::"PurchaseOrderLine", to_jsonb(l) || jsonb_build_object('id', $2::text, 'purchaseOrderId', $3::text, 'seq', $4::int))).* FROM "PurchaseOrderLine" l WHERE l.id = $1`, [line!.id, id, order, 900 + ++counter])
+  return id
+}
+/** An invoice of the claim's order and of another one. */
+async function ofTwoOrders(): Promise<string> {
+  const { id } = await newInvoice()
+  await free('SupplierInvoiceLine', `INSERT INTO "SupplierInvoiceLine" SELECT (jsonb_populate_record(NULL::"SupplierInvoiceLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'seq', 900, 'purchaseOrderLineId', $2::text))).* FROM "SupplierInvoiceLine" l WHERE l."invoiceId" = $1 AND l."purchaseOrderLineId" IS NOT NULL LIMIT 1`, [id, await otherOrderLine(true)])
   return id
 }
 const approve = async (id: string, who = 'franco', status = 200) => ok(who, 'POST', `/payables/invoices/${id}/approve`, { version: await version(id) }, status)
@@ -186,6 +217,9 @@ describe('with its yes, the app ties a credit note to its claim by itself', () =
       ['a claim a person closed, of that sum', async () => (await newClaim(), await free('SupplierClaim', `UPDATE "SupplierClaim" SET status = 'CLOSED', "closedAt" = now(), "closeNote" = 'Made up' WHERE id = $1`, [await newClaim()]), arrives(NET))],
       ['older than the claim', async () => (await newClaim(), arrives(NET, { issueDate: '2026-10-01' }))],
       ['a claim that is not answered beside it', async () => (await newClaim(), await free('SupplierClaim', `UPDATE "SupplierClaim" SET status = 'SENT', "answeredAt" = NULL, "supplierAnswer" = NULL WHERE id = $1`, [await newClaim()]), arrives(NET))],
+      ['its own lines are of another order than its claim, though its invoice is of both', async () => (await newClaim(), arrives(NET, { creditOfId: await ofTwoOrders() }, true, await otherOrderLine(true)))],
+      ['other goods of the same order', async () => (await newClaim(), arrives(NET, {}, true, await otherOrderLine(false)))],
+      ['it names no order, and its invoice is of two', async () => (await newClaim(), arrives(NET, { creditOfId: await ofTwoOrders() }, false))],
       ['another currency', async () => (await newClaim(), arrives(NET, { currency: 'USD' }))],
     ]
     for (const [name, make] of cases) {
@@ -194,6 +228,22 @@ describe('with its yes, the app ties a credit note to its claim by itself', () =
       await approve(credit)
       expect([name, await named(credit), (await stands(credit)).status]).toEqual([name, null, 'APPROVED'])
     }
+  })
+
+  it('it names no order, and its invoice is of one: that one counts', async () => {
+    const [invoice, claim] = [await newInvoice(), await newClaim()]
+    const credit = await arrives(NET, { creditOfId: invoice.id }, false)
+    await approve(credit)
+    expect(await named(credit)).toBe(claim)
+  })
+
+  it('one credit note for one claim: a second one is refused until somebody says that the first is not for it', async () => {
+    const [claim, first, second] = [await newClaim(), await newCredit(GROSS), await newCredit(5_000)]
+    const tie = async (credit: string, status = 200) => ok('bruno', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: claim }, status)
+    await tie(first)
+    expect((await tie(second, 409)).error.issues[0].path).toBe('refusal/CLAIM_HAS_CREDIT')
+    await notFor(first, claim, 'bruno')
+    expect(await tie(second)).toMatchObject({ claimClosed: true })
   })
 
   it('a person ties it at the very moment of its yes: one tie, one close, five times over', async () => {
@@ -321,4 +371,39 @@ describe('the database holds it too', () => {
     await free('ReceiptDiscrepancy', `INSERT INTO "ReceiptDiscrepancy" SELECT (jsonb_populate_record(NULL::"ReceiptDiscrepancy", to_jsonb(d) || jsonb_build_object('id', $2::text, 'seq', 901, 'status', 'CLOSED', 'sentAt', now(), 'closedAt', now()))).* FROM "ReceiptDiscrepancy" d WHERE d.id = $1`, [sourcing.discrepancyId, difference])
     await expect(admin(`UPDATE "ReceiptDiscrepancy" SET status = 'AGREED', "closedAt" = NULL WHERE id = $1`, [difference])).rejects.toThrow(/only with the accepted claim/)
   })
+})
+
+describe('two presses that cross: the one that began first is written last', () => {
+  it('one credit note is not for the claim, another one is: what was kept back is settled with the second', async () => {
+    const [invoice, claim] = [await newInvoice(), await newClaim()]
+    await pay(invoice.id, { lessClaims: [claim] })
+    const [wrong, right] = [await newCredit(GROSS), await newCredit(GROSS)]
+    const tie = async (credit: string) => ok('bruno', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: claim })
+    await tie(wrong)
+    await overtaken(right, () => tie(right), () => notFor(wrong, claim, 'bruno'))
+    expect([await kept(claim), await out(invoice.id)]).toEqual([undefined, invoice.amount - GROSS])
+    expect([(await stands(wrong)).status, await stands(right)]).toEqual(['APPROVED', { status: 'PAID', day: TODAY, of: invoice.id }])
+    // It goes back as itself: the first one is no part of it any more.
+    await notFor(right, claim, 'bruno')
+    expect(await kept(claim)).toMatchObject({ state: 'WAITS', open: GROSS, credit: null })
+  })
+
+  it('the same by chance, fifty times, each side first in turn: the claim has one credit note at most, and the sums are right', async () => {
+    for (let round = 0; round < 50; round += 1) {
+      await clean()
+      const [invoice, claim] = [await newInvoice(), await newClaim()]
+      await pay(invoice.id, { lessClaims: [claim] })
+      const [wrong, right] = [await newCredit(GROSS), await newCredit(GROSS)]
+      await ok('bruno', 'POST', `/payables/invoices/${wrong}/settle-claim`, { version: await version(wrong), claimId: claim })
+      const [a, b] = [await version(wrong), await version(right)]
+      const press = (credit: string, url: string, at: number, who: string) => app.inject({ method: 'POST', url: `/payables/invoices/${credit}/${url}`, headers: { 'x-test-session': who, 'idempotency-key': `cross-${newId()}` }, payload: { version: at, claimId: claim } })
+      const presses = [() => press(wrong, 'not-for-claim', a, 'bruno'), () => press(right, 'settle-claim', b, 'olga')]
+      const answers = await Promise.all((round % 2 === 0 ? presses : presses.toReversed()).map((entry) => entry()))
+      expect(answers.map((answer) => answer.statusCode).filter((code) => code >= 500)).toEqual([])
+      // Whichever was through first: with the second one settled nothing waits, else the whole sum does; the bank's sum never moves.
+      expect(await out(invoice.id)).toBe(invoice.amount - GROSS)
+      if ((await stands(right)).status === 'PAID') expect(await kept(claim)).toBeUndefined()
+      else expect((await kept(claim))?.open).toBe(GROSS)
+    }
+  }, 120_000)
 })

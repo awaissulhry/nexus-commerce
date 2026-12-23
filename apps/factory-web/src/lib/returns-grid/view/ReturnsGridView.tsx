@@ -46,6 +46,7 @@ import {
   isTab,
   ownColumn,
   rowsOf,
+  sameOf,
   say,
   theirColumn,
   type ActAnswer,
@@ -552,7 +553,7 @@ function Sheet(props: ReturnsGridViewProps) {
 
   // ---- the parts around the sheet ----------------------------------------------------------------------------------------------------------
   const lines = useMemo(() => cases.flatMap((item) => item.lines), [cases])
-  const differ = seesPrices ? lines.filter((line) => line.money?.match === 'NOT_EQUAL').length : 0
+  const differ = seesPrices ? lines.filter((line) => sameOf(line.money).kind === 'differs').length : 0
   const taken = useMemo(() => cases.flatMap((item) => item.out.map((line) => ({ item, line }))), [cases])
   const lastChange = useMemo(() => cases.reduce<string | null>((latest, item) => (latest === null || item.lastUpdate > latest ? item.lastUpdate : latest), null), [cases])
   const time = (at: string) => momentWords(at, locale)

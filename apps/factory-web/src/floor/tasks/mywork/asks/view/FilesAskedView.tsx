@@ -8,6 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { HeldLine, TaskLine } from '../../../shared/view/TaskParts'
+import { useNamedShort } from '../../../shared/view/OnlyNamed'
 import { askPhotoHeld, floorAskCards, type AskPhotoOutcome, type FloorAsk } from '../model'
 import './asked.css'
 
@@ -31,6 +32,7 @@ export interface FilesAskedModel {
  */
 export function FilesAskedView({ model, onAction }: { model: FilesAskedModel; onAction?: (action: FilesAskedAction) => void }) {
   const t = useT('floor-mywork')
+  const named = useNamedShort()
   const locale = useLocale()
   const send = (action: FilesAskedAction) => onAction?.(action)
   if (!model.asks || model.asks.length === 0) return null
@@ -64,7 +66,7 @@ export function FilesAskedView({ model, onAction }: { model: FilesAskedModel; on
               {ask.step ? t('asked.forStep', { seq: ask.step.seq, name: ask.step.name }) : t('asked.forOrder')}
             </p>
             <p className="fw-floor-muted">
-              <span className="fw-floor-code">{ask.workOrder.number}</span>
+              <span className="fw-floor-code">{named(ask.workOrder.number)}</span>
               {ask.customer ? ` · ${t('asked.customer', { code: ask.customer })}` : ''} · {t('asked.due', { date: formatDate(ask.dueOn, { locale }) })}
               {ask.lateDays > 0 ? (
                 <span className="fw-floor-pill" data-tone="warning">

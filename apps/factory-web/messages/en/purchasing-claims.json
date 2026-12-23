@@ -107,6 +107,7 @@
   },
   "credit": {
     "ask": {
+      "hasCredit": "Another credit note settles this claim already. Say first that that one is not for it.",
       "isIt": "Is credit note {number} for this claim?",
       "sum": "It gives {amount} with VAT.",
       "fits": "The sum fits.",

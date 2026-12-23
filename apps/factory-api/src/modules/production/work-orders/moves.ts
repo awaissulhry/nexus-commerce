@@ -75,7 +75,8 @@ export async function moveWorkOrder(
     // B-OP-024 (R-16): pieces already cut — the way out named is Lower to the order (never below what is cut). owr-ov-b4 (BLOCKS B33;
     // the override kit): a warning now — "Cancel anyway" with a reason (CUT_PIECES on the audit rows); the database does not refuse it.
     if (to === 'CANCELLED') {
-      const cut = (await cutCellsOf(tools.tx, tenantId, workOrder.id)).reduce((sum, cell) => sum + cell.cut, 0)
+      // A repair cut nothing: its one garment came back whole.
+      const cut = workOrder.kind === 'REPAIR' ? 0 : (await cutCellsOf(tools.tx, tenantId, workOrder.id)).reduce((sum, cell) => sum + cell.cut, 0)
       if (cut > 0) await passChecks(tools, [{ code: CUT_PIECES, words: CUT_PIECES_WORDS(cut).en, overridable: true }], body.override)
     }
     // owr-ov-b2 (BLOCKS B32): completed with pieces not finished and a reason ("Complete short"): the override kit's note on its audit
@@ -132,7 +133,7 @@ export async function workOrderCancelCheck(caller: CommandCaller, workOrderId: s
   const context = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId)
   return caller.withClient(async (client) => {
-    const cells = await cutCellsOf(client, context.tenantId, workOrder.id)
+    const cells = workOrder.kind === 'REPAIR' ? [] : await cutCellsOf(client, context.tenantId, workOrder.id)
     const pieces = cells.reduce((sum, cell) => sum + cell.cut, 0)
     const issued = [...(await readIssued(client, workOrder.siteId, [workOrder.id])).entries()].flatMap(([key, quantity]) => {
       if (!quantity.gt(0)) return []

@@ -57,6 +57,7 @@ const card = z.object({
   material: z.string().nullable().optional(),
   /** owr-s5-6 (F5): its order is restricted on the floor; its work is on hold (the row's chips). Absent: an older answer (no chip). */
   restricted: z.boolean().optional(),
+  repair: z.boolean().optional(),
   onHold: z.boolean().optional(),
 })
 export type FloorBoardCard = z.infer<typeof card>

@@ -286,6 +286,7 @@
       "BANK_LINE_CHANGED": "il movimento della banca è cambiato nel frattempo: guarda di nuovo",
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
+      "CREDIT_CHANGED": "la sua nota di credito è cambiata nel frattempo: guarda di nuovo",
       "CLAIM_CHANGED": "il suo reclamo è cambiato nel frattempo, o era già trattenuto: guarda di nuovo",
       "CLAIM_CREDIT_HERE": "una nota di credito di questo fornitore non dice per quale reclamo è: dillo prima",
       "CLAIMS_OVER": "i reclami valgono quanto la fattura, o di più: pagala intera, o aspetta la nota di credito",

@@ -393,7 +393,14 @@
         "changed": "{actor} changed the bank account of {record} ({time}): {what}. Your customers pay to the new one from now on. Not right? Change it back at once",
         "removed": "{actor} took away the bank account of {record} ({time}): {what}. Not right? Write it again at once",
         "details": "{actor} changed the name or the bank on the account of {record} ({time}): {what}. The number is the same. Not right? Change it back at once",
-        "byYou": "You changed the bank account of {record} ({time}): {what}. Every Owner was told. Was it not you? Change your password now and call them"
+        "byYou": "The bank account of {record} changed under your name ({time}): {what}. Not you? Put the account back now, then change your password, and call an Owner: they were told",
+        "byYouAlone": "The bank account of {record} changed under your name ({time}): {what}. Not you? Put the account back now, then change your password",
+        "added": "{actor} added a bank account to {record} ({time}): {what}. Invoices may name it from now on. You do not know it? Send no invoice with it, and ask {actor} now",
+        "addedByYou": "A bank account was added to {record} under your name ({time}): {what}. Not you? Change your password now, and call an Owner: they were told",
+        "addedByYouAlone": "A bank account was added to {record} under your name ({time}): {what}. Not you? Change your password now",
+        "onPapers": "{actor} put papers of {record} into use that name another bank account ({time}): {what}. Customers may pay to it. Not right? Take that look back at once",
+        "onPapersByYou": "Papers of {record} that name another bank account came into use under your name ({time}): {what}. Not you? Take that look back now, then change your password, and call an Owner: they were told",
+        "onPapersByYouAlone": "Papers of {record} that name another bank account came into use under your name ({time}): {what}. Not you? Take that look back now, then change your password"
       },
       "money": {
         "sdiRejected": "Invoice {record} was rejected by SDI: fix it and send it again with the same number and date",

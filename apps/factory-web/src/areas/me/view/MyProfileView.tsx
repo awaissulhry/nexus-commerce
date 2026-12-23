@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
+import { Banner, Card, Field, KeyValue, useNarrow } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { PageHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
@@ -315,13 +315,54 @@ function AuthenticatorBody({ model, onAction }: MyProfileViewProps) {
   }
 }
 
+/**
+ * The first step: the key into the app. A phone cannot scan its own screen: there the link opens its app, and the key can be copied. A tablet
+ * shows both, because the app may be on the person's phone; so does the change to a new phone, which may be this one or another.
+ */
+function PutKeyIntoApp({ uri, secret, replace }: { uri: string; secret: string; replace: boolean }) {
+  const t = useT('me')
+  const link = (
+    <div className="fw-me-actions">
+      <a className="nds-btn primary" href={uri}>
+        {t('authenticator.openApp')}
+      </a>
+    </div>
+  )
+  return (
+    <>
+      {!replace && (
+        <div className="fw-me-stack fw-me-onphone">
+          <p className="fw-me-step">{t('authenticator.open')}</p>
+          {link}
+        </div>
+      )}
+      <p className={replace ? 'fw-me-step' : 'fw-me-step fw-me-offphone'}>{t('authenticator.scan')}</p>
+      <div className={replace ? 'fw-me-qr' : 'fw-me-qr fw-me-qr-key'}>
+        <QrCode
+          value={uri}
+          code={groupedSecret(secret)}
+          label={t('authenticator.qrLabel')}
+          size={184}
+          labels={{ copy: t('qr.copy'), copied: t('qr.copied'), copyFailed: t('qr.copyFailed'), loading: t('qr.loading'), tooLong: t('qr.tooLong') }}
+        />
+      </div>
+      <div className={replace ? 'fw-me-stack fw-me-touch' : 'fw-me-stack fw-me-touch fw-me-offphone'}>
+        <p className="fw-me-step">{t(replace ? 'authenticator.openNew' : 'authenticator.openHere')}</p>
+        {link}
+      </div>
+    </>
+  )
+}
+
 const CODE_FIELDS = ['code'] as const
 
 function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel['authenticator'], { state: 'setup' }> } & MyProfileViewProps) {
   const t = useT('me')
   const ds = useDsWords()
   const [code, setCode] = useState('')
-  const fields = useFields(card.fieldErrors, model.autoFocus ?? false, CODE_FIELDS)
+  // On a phone the first step comes first: the cursor would push it off the screen, but for who comes back with the code.
+  const narrow = useNarrow()
+  const fields = useFields(card.fieldErrors, (model.autoFocus ?? false) && (!narrow || card.key === null), CODE_FIELDS)
   // ds-controls 2026-12-19 (PR-B): the code from the app is the DS CodeInput, as at the sign-in — the sixth digit sends it, a
   // wrong code is said under the boxes and they clear for the next try (until the person types again).
   const wrongCode = card.problem === 'wrongCode'
@@ -344,17 +385,8 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
     <form method="post" className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={wrongCode ? null : card.problem} t={t} />
       {card.replace && <Banner tone="info">{t('authenticator.replaceBody')}</Banner>}
-      <p className="fw-me-step">{t('authenticator.scan')}</p>
-      <div className="fw-me-qr">
-        <QrCode
-          value={card.otpauthUri}
-          code={groupedSecret(card.secret)}
-          label={t('authenticator.qrLabel')}
-          size={184}
-          labels={{ copy: t('qr.copy'), copied: t('qr.copied'), copyFailed: t('qr.copyFailed'), loading: t('qr.loading'), tooLong: t('qr.tooLong') }}
-        />
-      </div>
-      <p className="fw-me-step">{t('authenticator.enter')}</p>
+      {card.key ? <PutKeyIntoApp uri={card.key.otpauthUri} secret={card.key.secret} replace={card.replace === true} /> : null}
+      <p className="fw-me-step">{t(card.key ? 'authenticator.enter' : 'authenticator.enterBack')}</p>
       {/* The DS CodeInput holds ONE real input under its boxes: the form's focus rules reach it through this wrapper. */}
       <div ref={(node) => fields.bind('code')(node?.querySelector('input') ?? null)}>
         <CodeInput
@@ -376,6 +408,11 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
         <Button type="submit" variant="primary" heldReason={held}>
           {t(card.replace ? 'authenticator.replaceConfirm' : 'authenticator.confirm')}
         </Button>
+        {!card.key && (
+          <Button heldReason={held} onClick={() => onAction?.({ type: card.replace ? 'totp-replace' : 'totp-setup' })}>
+            {t('authenticator.again')}
+          </Button>
+        )}
         <Button heldReason={held} onClick={() => onAction?.({ type: 'totp-cancel' })}>
           {t('authenticator.cancel')}
         </Button>

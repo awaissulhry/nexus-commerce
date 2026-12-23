@@ -93,7 +93,7 @@ describe('sign-in (PLT-047, PLT-048)', () => {
       'POST /auth/office/sign-in': { status: 200, body: { status: 'signed_in' } },
       'GET /auth/office/me': { status: 200, body: ME({ enabled: false, required: true, satisfied: false }) },
     })
-    expect(await signIn(api, { company: 'demo', email: 'alex.demo@example.com', password: 'p' })).toMatchObject({ to: '/w/DEMO/me#authenticator', entry: '/w/DEMO' })
+    expect(await signIn(api, { company: 'demo', email: 'alex.demo@example.com', password: 'p' })).toMatchObject({ to: '/w/DEMO/me?setup=1#authenticator', entry: '/w/DEMO' })
   })
 
   it('opens the company this person last worked in on this device, else the session\'s, else the first their roles reach', () => {
@@ -166,7 +166,7 @@ describe('an invitation (PLT-015)', () => {
       'GET /auth/office/me': { status: 200, body: ME({ enabled: false, required: false, satisfied: true }) },
     })
     const outcome = await acceptInvitation(api, { token: TOKEN, displayName: ' New Person ', password: 'calm-meadow-river-91' })
-    expect(outcome).toMatchObject({ kind: 'open', entry: '/w/DEMO', authenticator: '/w/DEMO/me#authenticator', mfaRequired: false })
+    expect(outcome).toMatchObject({ kind: 'open', entry: '/w/DEMO', authenticator: '/w/DEMO/me?setup=1#authenticator', mfaRequired: false })
     expect(calls.find((call) => call.url.endsWith('/accept'))).toMatchObject({ csrf: 'csrf-1', body: { token: TOKEN, displayName: 'New Person', password: 'calm-meadow-river-91' } })
   })
 

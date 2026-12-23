@@ -402,6 +402,8 @@ export const saveRuleContract = defineContract({
 
 const floorPiece = output({ salesOrderLineId: id(), sizeKey: z.string(), styleId: id(), colourwayId: id(), name: z.string(), colour: z.string(), size: z.string().nullable() })
 const floorPackage = output({
+  /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose is left out (quality/final/named-answer.ts). */
+  onlyNamed: z.boolean().optional(),
   id: id(),
   version: z.number().int(),
   seq: z.number().int().nullable(),

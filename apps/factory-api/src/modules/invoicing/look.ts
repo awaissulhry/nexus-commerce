@@ -17,7 +17,7 @@ import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { designOf } from '../../platform/documents/looks/in-use'
-import { basicsOf, changeableLook, companyWearing, draftForInvoice, putIntoUse, readableLook, refuseLook, strangeAccountsIn } from '../../platform/documents/looks/looks'
+import { basicsOf, changeableLook, companyWearing, draftForInvoice, putIntoUse, readableLook, refuseForOnePaper, refuseLook, strangeAccountsIn } from '../../platform/documents/looks/looks'
 import { lookRefused } from '../../platform/documents/looks/rights'
 import { renderDocumentPdf } from '../../platform/documents/pdf'
 import { onDraft } from './drafts'
@@ -181,6 +181,7 @@ export async function useInvoiceLook(caller: CommandCaller, invoiceId: string, b
   if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.')
   if (look.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
   await refuseLook(caller, look)
+  await refuseForOnePaper(caller, look, invoice.buyerPartyId)
   return onDraft(caller, invoice, { name: 'invoices.useLook', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     const draft = await tools.tx.documentLook.findUnique({ where: { id: look.id }, select: { usedAt: true } })
     if (!draft || draft.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')

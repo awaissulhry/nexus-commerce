@@ -255,6 +255,8 @@ describe('a CSV statement: upload, dry run, import, the same lines refused (FIN-
     const [made] = await accounts(iban)
     expect(made).toMatchObject({ id: imported.account.id, holder: 'Made-up Tannery Ltd', bankName: 'Made-up Bank', bic: 'WESTGB22', currency: 'EUR', active: true })
     expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'payments.bank.addAccount' AND "recordId" = $1`, [made!.id]))[0]!.n).toBe(1)
+    // Every Owner hears it: the event with its last four and who said yes (platform/notifications/rules/bank-account).
+    expect(await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'bank_account.added' AND subject = $1`, [made!.id])).toEqual([{ payload: { bankAccountId: made!.id, companyId: expect.any(String), ends: iban.slice(-4), byId: expect.any(String) } }])
     // The next one goes in without a question.
     expect(await ok('finance', 'POST', '/payments/bank/statements/dry-run', { fileId: await upload('second.xml', camt(iban, 'CAMT-FIRST-2')) })).toMatchObject({ account: { id: made!.id }, asks: null })
     // Two people with a first file of the same account in the same moment.

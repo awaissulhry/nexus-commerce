@@ -18,7 +18,8 @@ import { detailInCommand, RefusedError } from '../invoices'
 import { refreshDraftLines } from '../pay-with'
 import { dayOf, invoiceInCommand, officeInvoice, officeOf, RECORD, type InvoiceRow, type Reader } from '../store'
 import { claimsBeside, claimsForCredit, creditsForClaim, keptRows, keptView, likelyClaims, lockClaims, settleWithKept, sureClaimFor } from './claims'
-import { CLAIM_RECORD, KEPT_ACTIONS, keptOf } from './kept-state'
+import { inOrder } from '../history'
+import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptStep } from './kept-state'
 import { saidOf, TIE_ACTIONS } from './tie-state'
 
 /**
@@ -57,10 +58,13 @@ const notAccepted = (claim: { readonly number: string; readonly status: string; 
 async function tieInCommand(tools: CommandTools, invoice: InvoiceRow, claim: Pick<ClaimFacts, 'id' | 'number' | 'siteId'>, byItself: boolean): Promise<boolean> {
   const fresh = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claim.id }, select: { number: true, status: true, remedy: true } })
   if (!settles(fresh)) throw notAccepted(fresh)
+  // One credit note for one claim: with a second one, the first could go and nobody would settle what the second one says.
+  const other = await tools.tx.supplierInvoice.findFirst({ where: { claimId: claim.id, id: { not: invoice.id }, status: { not: 'VOIDED' } }, select: { number: true } })
+  if (other) throw new RefusedError([{ code: 'CLAIM_HAS_CREDIT', message: `Credit note ${other.number} settles claim ${claim.number} already: say first that it is not for this claim.` }])
   const closes = fresh.status === 'ACCEPTED'
   if (closes) await closeClaimInCommand(tools, claim.id, `Credit note ${invoice.number} of ${dayWords(invoice.issueDate.toISOString().slice(0, 10))} settles it.`, invoice.id)
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { claimId: claim.id, claimSiteId: claim.siteId }, select: { id: true } })
-  tools.audit({ action: TIE_ACTIONS.TIED, recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, ...(byItself ? { reason: 'By itself: supplier, order and sum are the same.' } : {}), after: { supplierClaimId: claim.id, claimNumber: claim.number, claimClosed: closes, ...(byItself ? { byItself: true } : {}) } })
+  tools.audit({ action: TIE_ACTIONS.TIED, recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, ...(byItself ? { reason: 'By itself: supplier, order and sum are the same.' } : {}), after: { step: invoice.version, supplierClaimId: claim.id, claimNumber: claim.number, claimClosed: closes, ...(byItself ? { byItself: true } : {}) } })
   tools.emit({ type: closes ? 'supplier_invoice.claim_settled' : 'supplier_invoice.claim_matched', subject: invoice.id, companyId: invoice.companyId, payload: payloadOf(invoice, claim.id) })
   return closes
 }
@@ -101,7 +105,7 @@ export async function settleClaim(caller: CommandCaller, invoiceId: string, inpu
 
 /** The invoice a credit note came off before its claim moved it to the payment that kept the sum back; none when that one is voided or counted in a list with its yes. */
 async function whereItWas(tools: CommandTools, credit: InvoiceRow, claimId: string): Promise<string | null | undefined> {
-  const moved = await tools.tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: credit.id, action: 'payables.nameInvoice' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { before: true, after: true } })
+  const moved = inOrder(await tools.tx.auditLog.findMany({ where: { recordType: RECORD, recordId: credit.id, action: 'payables.nameInvoice' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, before: true, after: true } })).at(-1)
   const [before, after] = [(moved?.before ?? {}) as { creditOfId?: unknown }, (moved?.after ?? {}) as { creditOfId?: unknown; forClaim?: unknown }]
   if (after.forClaim !== claimId || after.creditOfId !== credit.creditOfId) return undefined
   if (typeof before.creditOfId !== 'string') return null
@@ -116,7 +120,7 @@ export async function untieInCommand(tools: CommandTools, creditId: string, reas
   const claimId = credit.claimId
   if (claimId === null) return null
   await lockClaims(tools, [claimId])
-  const claim = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claimId }, select: { number: true, status: true } })
+  const claim = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claimId }, select: { number: true, status: true, closedAt: true } })
   const kept = (await keptOf(tools.tx, [claimId])).get(claimId)
   if (kept?.creditId === credit.id) {
     if (kept.done) throw new DomainError('conflict', `What was kept back for claim ${claim.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', message: 'What was kept back was said settled.' }])
@@ -124,21 +128,21 @@ export async function untieInCommand(tools: CommandTools, creditId: string, reas
     await honourPeriodLocks(tools, [{ companyId: credit.companyId, day, refused: `credit note ${credit.number} of ${dayWords(day)} is not opened again`, path, record: { type: RECORD, id: credit.id } }])
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null }, select: { id: true } })
     tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, reason, before: { status: 'PAID', paidOn: day, paymentRef: credit.paymentRef }, after: { status: 'APPROVED', takenOff: kept.invoiceId } })
-    tools.audit({ action: KEPT_ACTIONS.UNSETTLED, recordType: CLAIM_RECORD, recordId: claimId, companyId: credit.companyId, reason, after: { supplierInvoiceId: kept.invoiceId, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
+    tools.audit({ action: KEPT_ACTIONS.UNSETTLED, recordType: CLAIM_RECORD, recordId: claimId, companyId: credit.companyId, reason, after: { step: await keptStep(tools, claimId), supplierInvoiceId: kept.invoiceId, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
     tools.emit({ type: 'supplier_invoice.payment_taken_back', subject: credit.id, companyId: credit.companyId, payload: { supplierInvoiceId: credit.id, partyId: credit.partyId, status: 'APPROVED', matchStatus: credit.matchStatus as MatchStatus } })
   }
   const back = kept ? await whereItWas(tools, credit, claimId) : undefined
   await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { claimId: null, claimSiteId: null, ...(back === undefined ? {} : { creditOfId: back }) }, select: { id: true } })
-  if (back !== undefined) tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { creditOfId: credit.creditOfId }, after: { creditOfId: back } })
-  // Closed by a credit note, and none names it any more: it is open again. One that a person closed stays closed.
+  if (back !== undefined) tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { creditOfId: credit.creditOfId }, after: { step: credit.version, creditOfId: back } })
+  // Closed by a credit note, and none names it any more: it is open again. One that a person closed stays closed. The close that stands is the one of its time.
   const tie = (await saidOf(tools.tx, [credit.id]))(credit.id).tie
-  const close = await tools.tx.auditLog.findFirst({ where: { recordType: CLAIM_RECORD, recordId: claimId, action: 'purchasing.claims.close' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { after: true } })
+  const close = claim.closedAt && (await tools.tx.auditLog.findFirst({ where: { recordType: CLAIM_RECORD, recordId: claimId, action: 'purchasing.claims.close', at: claim.closedAt }, orderBy: { id: 'desc' }, select: { after: true } }))
   const byCredit = typeof (close?.after as { creditNoteId?: unknown } | null | undefined)?.creditNoteId === 'string' || (tie?.claimId === claimId && tie.claimClosed)
   const opened = claim.status === 'CLOSED' && byCredit && (await tools.tx.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) === 0
   if (opened) await reopenClaimInCommand(tools, claimId, reason)
   const after = await invoiceInCommand(tools.tx, credit.id)
   if (after.status === 'APPROVED' && after.creditOfId) await refreshDraftLines(tools, { id: after.creditOfId, companyId: after.companyId })
-  tools.audit({ action: TIE_ACTIONS.UNTIED, recordType: RECORD, recordId: credit.id, companyId: credit.companyId, reason, after: { supplierClaimId: claimId, claimNumber: claim.number, claimOpened: opened } })
+  tools.audit({ action: TIE_ACTIONS.UNTIED, recordType: RECORD, recordId: credit.id, companyId: credit.companyId, reason, after: { step: credit.version, supplierClaimId: claimId, claimNumber: claim.number, claimOpened: opened } })
   tools.emit({ type: 'supplier_invoice.claim_untied', subject: credit.id, companyId: credit.companyId, payload: { ...payloadOf(after, claimId), claimOpened: opened } })
   return { claimId, number: claim.number, opened }
 }
@@ -170,7 +174,7 @@ export async function notForClaim(caller: CommandCaller, invoiceId: string, inpu
     const untied = tied ? await untieInCommand(tools, invoiceId, 'It is not for this claim.', 'body') : null
     if (!untied) {
       const claim = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: input.claimId }, select: { number: true } })
-      tools.audit({ action: TIE_ACTIONS.NOT_FOR, recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, after: { supplierClaimId: input.claimId, claimNumber: claim.number } })
+      tools.audit({ action: TIE_ACTIONS.NOT_FOR, recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, after: { step: invoice.version, supplierClaimId: input.claimId, claimNumber: claim.number } })
       tools.emit({ type: 'supplier_invoice.changed', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: invoice.status as InvoiceStatus, matchStatus: invoice.matchStatus as MatchStatus, fields: ['claimId'] } })
     }
     return { invoice: await detailInCommand(tools, invoiceId), claimOpened: untied?.opened ?? false }

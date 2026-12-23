@@ -44,12 +44,11 @@ describe('"Needs you" counts everything only this person can solve', () => {
     }
   })
 
-  it('on a phone what waits for the reader stands before the factory: the rows of the page say their order', () => {
-    const css = readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')
-    const phone = css.slice(css.indexOf('@container fw-onow (max-width: 599px)'))
-    expect(phone).toMatch(/\.fw-onow-grid2 > :first-child \{\s*order: 1;/)
-    expect(phone).toMatch(/\.fw-onow-factory \{\s*order: 2;/)
-    expect(phone).toMatch(/\.fw-onow-grid2 > :not\(:first-child\) \{\s*order: 3;/)
+  it('on a phone what waits for the reader stands before the factory, in the page itself: the Tab key and a reader\'s voice meet it first', () => {
+    const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('{narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}')
+    // The look never says another order than the page.
+    expect(readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')).not.toMatch(/(^|[\s;{])order:/)
   })
 
   it('a yes that must be asked again is a row of who asked, never an alert for everybody', () => {

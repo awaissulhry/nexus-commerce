@@ -193,7 +193,8 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
   const cellIds = await askedCells(db, on, companyId)
   if (cellIds.length === 0) return { total: 0, lines: [] }
   const cells = await db.workOrderSize.findMany({
-    where: { id: { in: cellIds } },
+    // A garment that came back to be mended has its label: the work order of a repair owes none.
+    where: { id: { in: cellIds }, workOrder: { is: { kind: { not: 'REPAIR' } } } },
     select: { id: true, size: true, colourway: { select: { code: true, name: true } }, workOrder: { select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, style: { select: { id: true, code: true, name: true, garmentTracking: true } } } } },
   })
   const batch = cells.filter((cell) => cell.workOrder.style.garmentTracking === 'BATCH').map((cell) => cell.id)

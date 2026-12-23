@@ -537,6 +537,7 @@
     "namedNone": "It is for no invoice now."
   },
   "claims": {
+    "hasCredit": "Another credit note settles this claim already. Say first that that one is not for it.",
     "restDone": "What was kept back for this claim was said settled. Take that back first, in what we must pay.",
     "askNobody": "Nobody here may say it: the owner gives the right for claims and supplier invoices.",
     "mayBe": "This credit note may be for claim {number}: broken goods",
@@ -577,6 +578,7 @@
     "failed": "It did not work. Look again: the claim or the credit note changed meanwhile."
   },
   "refusal": {
+    "CREDIT_CHANGED": "The credit note changed meanwhile. Look again.",
     "CREDIT_NOTE_NOT_PAID": "A credit note is not paid: it comes off what we pay.",
     "WITH_ITS_INVOICE": "It was taken off when its invoice was paid: take that payment back, and it is open again.",
     "NOT_PAID": "It is not paid: there is nothing to take back.",

@@ -22,6 +22,8 @@ export interface BackState {
 
 export interface QualityCheckModel {
   readonly prefix: string
+  /** The reader sees the stock: a door to what lies on hold. */
+  readonly mayStock?: boolean
   readonly tab: CheckTab
   readonly checks: Read<Checks>
   readonly live: LiveState

@@ -1,6 +1,6 @@
 'use client'
 
-import { Lock, Pause } from 'lucide-react'
+import { Check, Lock, Pause, Wrench } from 'lucide-react'
 import { useFloorWords } from '../../lib/floor-words/FloorWords'
 import { BASKET_NS, ToneFlag } from './parts'
 
@@ -19,6 +19,16 @@ export function RestrictedFlag() {
   return (
     <ToneFlag tone="slate" icon={<Lock />}>
       {fw('flag.restricted')}
+    </ToneFlag>
+  )
+}
+
+/** A garment that came back and is mended; `done`: it is, and goes back with its repair, never with an order. */
+export function RepairFlag({ done = false }: { readonly done?: boolean }) {
+  const fw = useFloorWords(BASKET_NS)
+  return (
+    <ToneFlag tone={done ? 'emerald' : 'orange'} icon={done ? <Check /> : <Wrench />}>
+      {fw(done ? 'flag.repairDone' : 'flag.repair')}
     </ToneFlag>
   )
 }

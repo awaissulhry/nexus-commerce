@@ -1,3 +1,4 @@
+import { inOrder } from '../history'
 import type { Reader } from '../store'
 import { RECORD } from '../store'
 
@@ -30,7 +31,7 @@ export async function saidOf(db: Reader, creditIds: readonly string[]): Promise<
   const said = new Map<string, { tie: Tie | null; notFor: Set<string> }>()
   if (creditIds.length > 0) {
     const rows = await db.auditLog.findMany({ where: { recordType: RECORD, recordId: { in: [...creditIds] }, action: { in: Object.values(TIE_ACTIONS) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, action: true, actorId: true, after: true } })
-    for (const row of rows) {
+    for (const row of inOrder(rows)) {
       const after = (row.after ?? {}) as { supplierClaimId?: unknown; byItself?: unknown; claimClosed?: unknown }
       if (typeof after.supplierClaimId !== 'string') continue
       const now = said.get(row.recordId) ?? { tie: null, notFor: new Set<string>() }

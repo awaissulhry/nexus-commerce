@@ -13,10 +13,10 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
-import { keptByApprovedList, refreshDraftLines, settleCreditOf, settledWithInvoice } from '../pay-with'
+import { keptByApprovedList, lockCredits, refreshDraftLines, settleCreditOf, settledWithInvoice } from '../pay-with'
 import { RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
-import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, type Kept } from './kept-state'
+import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, keptStep, type Kept } from './kept-state'
 import { saidOf } from './tie-state'
 
 /**
@@ -126,10 +126,6 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
 export async function lockClaims(tools: Pick<CommandTools, 'tx'>, claimIds: readonly string[]): Promise<void> {
   for (const id of [...new Set(claimIds)].sort()) await tools.tx.$queryRaw`SELECT id FROM "SupplierClaim" WHERE id = ${id}::uuid FOR UPDATE`
 }
-/** The credit notes of an invoice, taken before the claims: the order everybody takes them in (a credit note that names its claim holds its own row already). */
-const lockCredits = async (tools: Pick<CommandTools, 'tx'>, invoiceId: string): Promise<void> => {
-  await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ${invoiceId}::uuid ORDER BY id FOR UPDATE`
-}
 const claimChanged = () => new DomainError('conflict', 'This claim is not one that can be kept back from this invoice any more: look again.', [{ path: 'refusal/CLAIM_CHANGED', message: 'The claim changed meanwhile.' }])
 
 /**
@@ -148,7 +144,7 @@ export async function takeClaimsOff(tools: CommandTools, invoice: InvoiceRow, cl
     return { id: claim.id, number: claim.number, amount: claim.gross }
   })
   if (taken.reduce((sum, claim) => sum + claim.amount, 0) >= goesOut) throw new DomainError('conflict', `The claims are as much as invoice ${invoice.number} asks, or more: pay it whole, or wait for the credit note.`, [{ path: 'refusal/CLAIMS_OVER', message: 'The claims are as much as the invoice.' }])
-  for (const claim of taken) tools.audit({ action: KEPT_ACTIONS.TAKEN, recordType: CLAIM_RECORD, recordId: claim.id, companyId: invoice.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, kept: markMoney('cost', claim.amount) } })
+  for (const claim of taken) tools.audit({ action: KEPT_ACTIONS.TAKEN, recordType: CLAIM_RECORD, recordId: claim.id, companyId: invoice.companyId, after: { step: await keptStep(tools, claim.id), supplierInvoiceId: invoice.id, invoice: invoice.number, kept: markMoney('cost', claim.amount) } })
   return taken
 }
 
@@ -166,7 +162,7 @@ export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, re
   for (const kept of await keptWith(tools.tx, invoice)) {
     if (kept.done) throw new DomainError('conflict', `What was kept back from invoice ${invoice.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', message: 'What was kept back was said settled.' }])
     if (kept.creditId) credits.push(kept.creditId)
-    tools.audit({ action: KEPT_ACTIONS.BACK, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: invoice.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number }, reason })
+    tools.audit({ action: KEPT_ACTIONS.BACK, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: invoice.companyId, after: { step: await keptStep(tools, kept.claimId), supplierInvoiceId: invoice.id, invoice: invoice.number }, reason })
   }
   return credits
 }
@@ -204,7 +200,7 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
     await keptByApprovedList(tools.tx, credit)
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { creditOfId: invoice.id }, select: { id: true } })
     // Said in its history, so that it goes back where it was when it turns out to be for something else (./claim-tie.ts).
-    tools.audit({ action: 'payables.nameInvoice', recordType: 'SupplierInvoice', recordId: credit.id, companyId: credit.companyId, before: { creditOfId: credit.creditOfId }, after: { creditOfId: invoice.id, forClaim: credit.claimId } })
+    tools.audit({ action: 'payables.nameInvoice', recordType: 'SupplierInvoice', recordId: credit.id, companyId: credit.companyId, before: { creditOfId: credit.creditOfId }, after: { step: credit.version, creditOfId: invoice.id, forClaim: credit.claimId } })
     if (credit.creditOfId) await refreshDraftLines(tools, { id: credit.creditOfId, companyId: credit.companyId })
   }
   if (credit.status !== 'APPROVED') return
@@ -213,7 +209,7 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
   const day = (await periodLockPreview(tools.tx, { companyId: credit.companyId, day: later, refused: '' })) ? today : later
   await honourPeriodLocks(tools, [{ companyId: credit.companyId, day, refused: `credit note ${credit.number} is not settled on ${dayWords(day)}`, path: 'body', record: { type: 'SupplierInvoice', id: credit.id } }])
   await settleCreditOf(tools, credit.id, invoice.id, { paidOn: day, paymentRef: invoice.paymentRef })
-  tools.audit({ action: KEPT_ACTIONS.SETTLED, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: credit.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
+  tools.audit({ action: KEPT_ACTIONS.SETTLED, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: credit.companyId, after: { step: await keptStep(tools, kept.claimId), supplierInvoiceId: invoice.id, invoice: invoice.number, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
 }
 
 /** Refused: this credit note belongs to the payment its claim was kept back from. */
@@ -275,7 +271,7 @@ export async function keptBackDone(caller: CommandCaller, claimId: string, input
     if (input.done) await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day, refused: `the rest of invoice ${invoice.number} is not recorded on ${dayWords(day)}`, path: 'body/paidOn', record: { type: 'SupplierInvoice', id: invoice.id } }], input.periodLockOverride)
     // A claim that was free again meanwhile (its credit note came, or it was kept back another time) is not kept back a second time.
     else if (kept.creditId === null && (await tools.tx.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) throw new DomainError('conflict', 'A credit note names this claim now: this cannot be taken back.', [{ path: 'refusal/KEPT_CHANGED', message: 'A credit note names the claim now.' }])
-    tools.audit({ action: input.done ? KEPT_ACTIONS.DONE : KEPT_ACTIONS.UNDONE, recordType: CLAIM_RECORD, recordId: claimId, companyId: invoice.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, open: markMoney('cost', open), ...(input.done ? { paidOn: day, paymentRef: input.paymentRef?.trim() || null } : {}) } })
+    tools.audit({ action: input.done ? KEPT_ACTIONS.DONE : KEPT_ACTIONS.UNDONE, recordType: CLAIM_RECORD, recordId: claimId, companyId: invoice.companyId, after: { step: await keptStep(tools, claimId), supplierInvoiceId: invoice.id, invoice: invoice.number, open: markMoney('cost', open), ...(input.done ? { paidOn: day, paymentRef: input.paymentRef?.trim() || null } : {}) } })
     tools.audit({ action: input.done ? 'payables.keptBackDone' : 'payables.keptBackUndone', recordType: 'SupplierInvoice', recordId: invoice.id, companyId: invoice.companyId, after: { supplierClaimId: claimId, open: markMoney('cost', open) } })
     return { done: input.done }
   })
@@ -283,11 +279,31 @@ export async function keptBackDone(caller: CommandCaller, claimId: string, input
   return { done: result.done, invoiceVersion: after!.version }
 }
 
-/** The purchase orders of what credit notes give back: their own lines', and those of the invoice each comes off. */
-async function ordersOfCredits(db: Reader, credits: readonly { readonly id: string; readonly creditOfId: string | null }[]): Promise<(credit: { readonly id: string; readonly creditOfId: string | null }) => ReadonlySet<string>> {
+/**
+ * What a credit note gives back, as far as it says it: the order lines its own lines name, and their orders. One that names none is of the orders of
+ * the invoice it comes off (`lines` null). Its own word goes before its invoice's: that one may be of several orders, and the credit note of one.
+ */
+interface GivenBack {
+  readonly orders: ReadonlySet<string>
+  readonly lines: ReadonlySet<string> | null
+}
+type Gives = { readonly id: string; readonly creditOfId: string | null }
+async function givenBack(db: Reader, credits: readonly Gives[]): Promise<(credit: Gives) => GivenBack> {
   const lines = await db.supplierInvoiceLine.findMany({ where: { invoiceId: { in: credits.flatMap((credit) => [credit.id, ...(credit.creditOfId ? [credit.creditOfId] : [])]) }, purchaseOrderLineId: { not: null } }, select: { invoiceId: true, purchaseOrderLineId: true } })
   const orderOf = new Map((await db.purchaseOrderLine.findMany({ where: { id: { in: lines.map((line) => line.purchaseOrderLineId!) } }, select: { id: true, purchaseOrderId: true } })).map((row) => [row.id, row.purchaseOrderId]))
-  return (credit) => new Set(lines.filter((line) => line.invoiceId === credit.id || line.invoiceId === credit.creditOfId).flatMap((line) => orderOf.get(line.purchaseOrderLineId!) ?? []))
+  const named = (invoiceId: string | null) => new Set(lines.filter((line) => line.invoiceId === invoiceId).map((line) => line.purchaseOrderLineId!))
+  const orders = (ids: ReadonlySet<string>) => new Set([...ids].flatMap((id) => orderOf.get(id) ?? []))
+  return (credit) => {
+    const own = named(credit.id)
+    return own.size > 0 ? { orders: orders(own), lines: own } : { orders: orders(named(credit.creditOfId)), lines: null }
+  }
+}
+/** The order lines a claim is about. */
+const orderLinesOf = (claim: ClaimFacts): Set<string> => new Set(claim.lines.flatMap((line) => line.receiptLine?.purchaseOrderLineId ?? line.lot?.receiptLine?.purchaseOrderLineId ?? []))
+const sameOrder = (claim: ClaimFacts, given: GivenBack): boolean => [...ordersOf(claim)].some((id) => given.orders.has(id))
+const sameGoods = (claim: ClaimFacts, given: GivenBack): boolean => {
+  const about = orderLinesOf(claim)
+  return given.lines === null ? given.orders.size === 1 : [...given.lines].every((id) => about.has(id))
 }
 const notBefore = (credit: { readonly issueDate: Date }, claim: { readonly sentAt: Date | null }): boolean => claim.sentAt !== null && credit.issueDate.getTime() >= Date.parse(businessDate(claim.sentAt))
 type Credit = Pick<InvoiceRow, 'id' | 'kind' | 'status' | 'claimId' | 'companyId' | 'partyId' | 'currency' | 'creditOfId' | 'issueDate' | 'netTotal' | 'grossTotal'>
@@ -297,9 +313,9 @@ async function claimsFor(db: Reader, credit: Credit) {
   if (credit.kind !== 'CREDIT_NOTE' || credit.claimId !== null || credit.status === 'VOIDED') return []
   const claims = (await readClaims(db, { partyIds: [credit.partyId], companyIds: [credit.companyId], closedToo: true })).filter((claim) => claim.currency === credit.currency)
   if (claims.length === 0) return []
-  const orders = (await ordersOfCredits(db, [credit]))(credit)
+  const given = (await givenBack(db, [credit]))(credit)
   const { notFor } = (await saidOf(db, [credit.id]))(credit.id)
-  return claims.map((claim) => ({ claim, fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: [...ordersOf(claim)].some((id) => orders.has(id)), saidNo: notFor.has(claim.id) }))
+  return claims.map((claim) => ({ claim, fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: sameOrder(claim, given), sameGoods: sameGoods(claim, given), saidNo: notFor.has(claim.id) }))
 }
 
 /** The one claim a credit note settles without anybody saying so (payables/to-pay/claims.ts sureClaim), or null. */
@@ -309,7 +325,7 @@ export async function sureClaimFor(db: Reader, credit: Credit): Promise<{ readon
   const kept = await keptOf(db, found.map(({ claim }) => claim.id))
   const sameSum = (net: number | null): boolean => net !== null && creditSettles(Math.abs(credit.netTotal), net)
   const id = sureClaim(
-    found.map(({ claim, sameThing, saidNo }) => ({ id: claim.id, accepted: claim.status === 'ACCEPTED' && !kept.get(claim.id)?.done, fits: sameSum(claim.expectedCreditAmount), sameOrder: sameThing, noOrder: ordersOf(claim).size === 0, after: notBefore(credit, claim), saidNo })),
+    found.map(({ claim, sameThing, sameGoods: goods, saidNo }) => ({ id: claim.id, accepted: claim.status === 'ACCEPTED' && !kept.get(claim.id)?.done, fits: sameSum(claim.expectedCreditAmount), sameOrder: sameThing, sameGoods: goods, noOrder: ordersOf(claim).size === 0, after: notBefore(credit, claim), saidNo })),
     (await creditsWithoutClaim(db, [credit])).filter((other) => other.id !== credit.id && other.currency === credit.currency && creditSettles(Math.abs(other.netTotal), Math.abs(credit.netTotal))).length,
   )
   return found.find(({ claim }) => claim.id === id)?.claim ?? null
@@ -343,9 +359,9 @@ export async function creditsForClaim(db: Reader, claimId: string) {
   if (!claim || claim.remedy !== 'CREDIT' || (claim.status !== 'ACCEPTED' && claim.status !== 'CLOSED')) return []
   if ((await db.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) return []
   const credits = (await creditsWithoutClaim(db, [claim])).filter((credit) => credit.currency === claim.currency && notBefore(credit, claim))
-  const [orders, said, mine] = [await ordersOfCredits(db, credits), await saidOf(db, credits.map((credit) => credit.id)), ordersOf(claim)]
+  const [given, said] = [await givenBack(db, credits), await saidOf(db, credits.map((credit) => credit.id))]
   return credits
-    .map((credit) => ({ id: credit.id, number: credit.number, version: credit.version, issueDate: credit.issueDate, status: credit.status as string, gross: Math.abs(credit.grossTotal), fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: [...orders(credit)].some((id) => mine.has(id)), saidNo: said(credit.id).notFor.has(claim.id) }))
+    .map((credit) => ({ id: credit.id, number: credit.number, version: credit.version, issueDate: credit.issueDate, status: credit.status as string, gross: Math.abs(credit.grossTotal), fits: fitsClaim(credit, claim.expectedCreditAmount), sameThing: sameOrder(claim, given(credit)), saidNo: said(credit.id).notFor.has(claim.id) }))
     .sort((a, b) => Number(a.saidNo) - Number(b.saidNo) || Number(b.fits) - Number(a.fits) || Number(b.sameThing) - Number(a.sameThing) || b.issueDate.getTime() - a.issueDate.getTime())
     .slice(0, 5)
 }

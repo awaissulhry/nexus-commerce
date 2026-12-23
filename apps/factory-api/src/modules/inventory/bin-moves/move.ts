@@ -154,7 +154,7 @@ export async function moveByScan(caller: CommandCaller, body: MoveByScanBody, pu
   const fromLocationId = body.fromLocationId ?? (await caller.withClient((db) => impliedFrom(db, hand, body.taskId, purpose)))
   const plan = await caller.withClient((db) => planMove(db, hand, { ...body, fromLocationId }, purpose, occurredAt))
   const { result } = await command(caller, { name, idempotencyKey, input: { ...body, purpose }, ...deviceTime }, async (tools) => {
-    const posted = await postMoves(tools, plan.drafts, { key: idempotencyKey ? `${name}:${idempotencyKey}` : null, issuePath: () => 'body' })
+    const posted = await postMoves(tools, plan.drafts, { key: idempotencyKey ? `${name}:${idempotencyKey}` : null, issuePath: () => 'body', byHand: true })
     const tasks = await settleMoveTasksInCommand(tools, hand.siteId, plan.moved, body.taskId)
     const after = await handOf(tools.tx, tools.context as ReturnType<typeof stockContextOf>, body.code, INVENTORY_TRANSFER)
     return { moveIds: posted.map((move) => move.id), moves: posted.map(moveViewOf), from: placeShort(plan.from), to: placeShort(plan.to), hand: handView(after), tasks: await tasksAnswer(tools, tasks) }

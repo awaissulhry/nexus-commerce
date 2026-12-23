@@ -184,7 +184,8 @@ beforeAll(async () => {
   expect([w.a.partyId, w.b.partyId]).toEqual([ids.a, ids.b])
   rows.so2 = seedUuid(ns, 'production:sales-order:SO-0002')
   for (const [key, userId] of Object.entries(PEOPLE)) {
-    await admin('INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, $5)', [userId, w.tenantId, `sa060-${key}@example.com`, `Madeup office ${key}`, 'ACTIVE'])
+    // Here for years: what this file writes in the past is new to them.
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "createdAt") VALUES ($1, $2, $3, $4, $5, now() - interval '3 years')`, [userId, w.tenantId, `sa060-${key}@example.com`, `Madeup office ${key}`, 'ACTIVE'])
   }
 
   // ---- never in the feed: the internal records' notes through the real route (the factory writes everywhere) -----------------
@@ -370,6 +371,14 @@ describe('B-SA-060 what is new to the reader (the feed never moves a mark)', { t
     expect(isNew.get(m.o4!)).toBe(false)
     expect([isNew.get(m.s1!), isNew.get(m.p2!), isNew.get(m.p1!)]).toEqual([true, true, true])
     expect(await marks()).toBe(before)
+  })
+
+  it('a colleague who began after all of it was written: nothing of it is new to them', async () => {
+    await admin('UPDATE "User" SET "createdAt" = now() WHERE id = $1', [PEOPLE.p1])
+    const { entries } = await everyPage('office.p1', w.a.partyId, '')
+    const isNew = new Map(entries.map((entry) => [entry.message.id as string, entry.new as boolean]))
+    expect([isNew.get(m.s1!), isNew.get(m.p2!), isNew.get(m.p1!)]).toEqual([false, false, false])
+    await admin(`UPDATE "User" SET "createdAt" = now() - interval '3 years' WHERE id = $1`, [PEOPLE.p1])
   })
 })
 

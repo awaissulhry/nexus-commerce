@@ -159,6 +159,11 @@
     "title_line": "{code}: chi della Qualità?",
     "why_line": "Ordine riservato: scegli chi lo controlla oggi, anche in linea.",
     "window": "Chi controlla {code} oggi",
-    "who": "Chi lo controlla?"
+    "who": "Chi lo controlla?",
+    "why_away": "Ordine riservato: chi hai scelto adesso non ha fatto l’accesso. Scegli qualcuno che è qui.",
+    "title_pack": "{code} aspetta l’imballaggio",
+    "why_pack": "Ordine riservato: chi imballa non vede né la foto né il cliente finché non lo scegli.",
+    "window_pack": "Chi imballa {code} oggi",
+    "who_pack": "Chi lo imballa?"
   }
 }
