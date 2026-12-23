@@ -44,7 +44,7 @@ import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/desi
 import type { ApprovalRecord, RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
-import { orderPicturesOf, pictureMovedSince } from './picture-before'
+import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
 import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
@@ -209,8 +209,8 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const marked = rows.filter((row) => row.markupFileId !== null)
   const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
-  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sourceFileId: true, id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
-  const pictures = await orderPicturesOf(client, rows)
+  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  const before = await askedAboutBefore(client, rows)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
   const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
   const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
@@ -225,7 +225,7 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
-      pictureBefore: pictureMovedSince(row, pictures.get(`${row.recordType}:${row.recordId}`), files.filter((file) => file.recordId === row.id)),
+      pictureBefore: before.has(row.id),
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }

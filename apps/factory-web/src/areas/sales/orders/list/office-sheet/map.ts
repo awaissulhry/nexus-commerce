@@ -119,6 +119,7 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, wai
   if (news.next === 'PRINT_AGAIN') add('danger', 'printer', t('office.chip.printAgain'), windowDoor('printAgain', key), t('office.chip.printAgainHint'))
   if (news.design === 'WAITS') add('info', 'hourglass', t('office.chip.designWaits'), home, t('office.chip.designWaitsHint'))
   if (news.design === 'APPROVED') add('success', 'check', t('office.chip.designApproved'), home)
+  if (news.design === 'BEFORE') add('warning', 'image', t('office.chip.designBefore'), home, t('office.chip.designBeforeHint'))
   if (news.design === 'CHANGE') add('info', 'image', t('office.chip.designChange'), home)
   if (news.problems > 0) add('danger', 'alert-triangle', t('office.chip.problems', { count: news.problems }), page(pageOf(prefix, row, 'production')))
   if (news.next === 'SHIP') add('success', 'truck', t('office.chip.ship'), windowDoor('ship', key))

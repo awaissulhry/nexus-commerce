@@ -4,7 +4,7 @@ import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permis
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { newDesignsOf } from '../../sales/orders/floor-designs'
 import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
-import { lineDesigns } from '../../sales/configurator/artwork'
+import { lineDesigns } from '../../sales/configurator/line-designs'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { filePictures } from '../../product/images/small-pictures'

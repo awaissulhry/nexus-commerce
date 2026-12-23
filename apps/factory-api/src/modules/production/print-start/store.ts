@@ -8,7 +8,7 @@ import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-s
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { lineDesigns } from '../../sales/configurator/artwork'
+import { lineDesigns } from '../../sales/configurator/line-designs'
 import { designFileOk, designImageOf, mainImageOf, type DesignImageRow } from '../baskets/design-sheet'
 import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
@@ -19,7 +19,7 @@ import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/pro
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
-import { yesForPictureBefore } from '../../../platform/approvals-out/picture-before'
+import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
 
 /**
  * The reads of "Print and start the work", "Print again" and the print sheet (owb- order workflow, S3 ss2; settles L1, L6, L7, L8):
@@ -358,5 +358,5 @@ export async function designAnswerOf(db: CommandTx, orderId: string, lineIds: re
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  return { waits: newest?.status === 'OPEN', before: await yesForPictureBefore(db, newest) }
+  return { waits: newest?.status === 'OPEN', before: newest !== null && (await yesesForBefore(db, [newest])).size > 0 }
 }
