@@ -1,9 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
+import { releasedOfCells } from './released'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { riskOf, type RiskState } from '@nexus/factory-domain/planning/promise-keep/risk'
 import { computedHealth, type BrandHealth } from '@nexus/factory-domain/production-brand/health'
-import { mostAtOnce } from '@nexus/factory-domain/production-brand/board'
 import { orderStageOf, type LineStageFacts, type OrderStage } from '@nexus/factory-domain/production-brand/stages'
 import { reachedStageOf, type BrandStage } from '@nexus/factory-domain/production-brand/stages' // B-MS-004
 import { waitingOn, type Blocker, type Waiting } from '@nexus/factory-domain/production-brand/waiting'
@@ -209,35 +209,14 @@ export function lineStageFactsOf(rows: readonly LineSizeRow[], reached: OrderFre
 
 const sizeKey = (lineId: string, size: string | null): string => `${lineId}|${size ?? ''}`
 
-/**
- * The most pieces of each cell that quality had let go at one time: THE one answer of a customer's stage, its counts and its quality. A release
- * its own inspector undid at once never was one.
- */
-export async function mostReleasedOfCells(db: Reader, cellIds: readonly string[]): Promise<Map<string, number>> {
-  const inCells = { workOrderSizeId: { in: [...cellIds] } }
-  const given = cellIds.length === 0 ? [] : await db.qualityRelease.findMany({ where: inCells, select: { id: true, workOrderSizeId: true, quantity: true, createdAt: true } })
-  const back = given.length === 0 ? [] : await db.qualityReleaseReversal.findMany({ where: inCells, select: { releaseId: true, workOrderSizeId: true, quantity: true, quiet: true, createdAt: true } })
-  const undone = new Map<string, number>()
-  for (const row of back) if (row.quiet) undone.set(row.releaseId, (undone.get(row.releaseId) ?? 0) + row.quantity)
-  return new Map(
-    cellIds.map((cellId) => [
-      cellId,
-      mostAtOnce([
-        ...given.filter((row) => row.workOrderSizeId === cellId).map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity - (undone.get(row.id) ?? 0) })),
-        ...back.filter((row) => row.workOrderSizeId === cellId && !row.quiet).map((row) => ({ at: row.createdAt.getTime(), quantity: -row.quantity })),
-      ]),
-    ]),
-  )
-}
-
 /** Per line and size, the most pieces quality had let go at one time; empty: it never took a release back. */
 async function mostReleasedOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, number>> {
   const cells = lineIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { id: true, salesOrderLineId: true, size: true } })
   const cellIds = cells.map((cell) => cell.id)
   if (cellIds.length === 0 || (await db.qualityReleaseReversal.count({ where: { workOrderSizeId: { in: cellIds } } })) === 0) return new Map()
-  const most = await mostReleasedOfCells(db, cellIds)
+  const most = await releasedOfCells(db, cellIds)
   const out = new Map<string, number>()
-  for (const cell of cells) for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + (most.get(cell.id) ?? 0))
+  for (const cell of cells) for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + (most.get(cell.id)?.most ?? 0))
   return out
 }
 
