@@ -106,6 +106,7 @@
     "cells": "رنگ اور سائز",
     "start": "جانچ شروع کریں",
     "continue": "جانچ جاری رکھیں",
+    "showOpen": "دکھائیں کیا باقی ہے ({count})",
     "toRelease": "بھیجنے کے لیے منظور کریں",
     "othersOpen": "{label} کھلی ہے: دوسرا انسپکٹر اس پر کام کر رہا ہے۔ آپ ایک اور جانچ شروع کر سکتے ہیں۔",
     "held": {
@@ -116,7 +117,8 @@
     "ready": "منظوری کے لیے تیار",
     "open_one": "{count} چیک کھلا ہے",
     "open_other": "{count} چیک کھلے ہیں",
-    "counts": "{pieces} پیس · {released} منظور · {releasable} ابھی منظور ہو سکتے ہیں",
+    "counts_one": "{count} پیس · {released} منظور · {releasable} ابھی منظور ہو سکتے ہیں",
+    "counts_other": "{count} پیس · {released} منظور · {releasable} ابھی منظور ہو سکتے ہیں",
     "checksOk_one": "{count} چیک ٹھیک",
     "checksOk_other": "{count} چیک ٹھیک",
     "release": "منظور کریں"
@@ -190,6 +192,8 @@
     "groupPasses": "پورا گروپ پاس",
     "groupAnswered": "اس گروپ کے ہر چیک کا جواب ہو گیا: اگلا گروپ چنیں۔",
     "sign": "نتیجے پر دستخط کریں: {result}",
+    "notChecked": "ابھی جانچ نہیں ہوئی: {total} میں سے 0۔",
+    "checkedSome": "{total} میں سے {done} کی جانچ ہوئی۔ سب کے جواب پر نتیجہ آئے گا۔",
     "resultPass": "ابھی نتیجہ: پاس — کوئی چیک فیل نہیں، نقص پلان کی حد میں۔",
     "resultFail": "ابھی نتیجہ: فیل — {failed} چیک فیل، {defects} نقص درج۔"
   },

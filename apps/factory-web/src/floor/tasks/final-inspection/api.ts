@@ -48,7 +48,7 @@ export const benchRowSchema = z.object({
 export type BenchRow = z.infer<typeof benchRowSchema>
 const benchAnswer = z.object({ workOrders: z.array(benchRowSchema) })
 
-const check = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), fix: z.string().nullable() })
+const check = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
 
 /** A quality hold of the work order as the bench shows it (B-W2a-75): why (both languages), since when, the NCR deciding it. */
 export const benchHoldSchema = z.object({
@@ -83,7 +83,7 @@ export const finalStateSchema = z.object({
     }),
   ),
   maker: z.object({ made: z.boolean(), words: z.string() }),
-  documents: z.array(z.object({ code: z.string(), message: z.string() })),
+  documents: z.array(z.object({ code: z.string(), message: z.string(), messageIt: z.string().optional() })),
   rule: z.object({ rule: z.enum(FOUR_EYES_RULES), source: z.string(), words: z.string(), customerListed: z.boolean() }),
   /** B-W2a-75: the work order's ACTIVE quality holds (releasing and packing wait for quality). */
   holds: z.array(benchHoldSchema).default([]),

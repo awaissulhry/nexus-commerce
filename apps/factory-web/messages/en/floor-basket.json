@@ -542,6 +542,7 @@
     "size": "Size",
     "sizeWords": "size {size}",
     "back": "Back",
+    "lookFirst": "First look at these points",
     "allGood": "All good",
     "takeOff": "Take the tick off",
     "pointsLook": "Look at each point on the garment. Then press All good.",

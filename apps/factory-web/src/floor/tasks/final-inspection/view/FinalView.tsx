@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, Ban, Check as CheckIcon, CircleAlert, CircleCheck, CircleMinus, ClipboardCheck, House, Lock, PackageCheck, Pencil, Printer, RotateCcw, ScanLine, ShieldAlert, ShieldCheck, Tag, UserRoundX, X } from 'lucide-react'
 import { LABEL_PRINT_TONE } from '@nexus/ui/components/LabelPreview/index'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, QuantityPad, ScanInput, type CameraScanner, type FloorAction, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -15,7 +15,7 @@ import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, Task
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
 import { mostNumbers } from '@nexus/factory-domain/quality/release/numbers'
-import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReadySerial, type ReleaseHeld, serialsHeld } from '../model'
+import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReadySerial, type ReleaseHeld, serialsHeld, answeredOf, releaseWaitsOf } from '../model'
 import { allTaken, type LotPick } from '../model'
 import { LooksAt, LotPicks } from './LotPicks'
 import { SerialPicks } from './SerialPicks'
@@ -239,8 +239,9 @@ const GROUP_ICON: Readonly<Record<ChecklistGroup, ReactNode>> = { LABELS: <Tag /
 
 const actions = (list: (FloorAction | null | false)[]): FloorActions => list.filter((entry): entry is FloorAction => Boolean(entry)).slice(-3) as unknown as FloorActions
 
-/** A check's words: its name in the screen's words, the API's sentence, the fix in the screen's words (else the API's). */
+/** A check's words: its name in the screen's words, the API's sentence in Italian or English, the fix in the screen's words (else the API's). */
 function CheckLine({ check, t }: { check: Check; t: Translate }) {
+  const locale = useLocale()
   const icon = check.state === 'OK' ? <CircleCheck /> : check.state === 'OPEN' ? <CircleAlert /> : <CircleMinus />
   const tone = check.state === 'OK' ? 'success' : check.state === 'OPEN' ? 'danger' : 'info'
   return (
@@ -252,10 +253,29 @@ function CheckLine({ check, t }: { check: Check; t: Translate }) {
         <strong>
           {t(`check.${check.code}`)} · {t(`checkState.${check.state}`)}
         </strong>
-        <span>{check.message}</span>
+        <span>{locale === 'it' && check.messageIt ? check.messageIt : check.message}</span>
         {check.state === 'OPEN' ? <span className="fw-final-check-fix">{t(`fix.${check.code}`)}</span> : null}
       </span>
     </li>
+  )
+}
+
+/** The head of the group on the screen. Another group opens at its top: never at its end, under the finger that just pressed "Group passes". */
+function GroupHead({ group, words }: { group: ChecklistGroup; words: string }) {
+  const head = useRef<HTMLHeadingElement>(null)
+  const shown = useRef(group)
+  useEffect(() => {
+    if (shown.current === group) return
+    shown.current = group
+    head.current?.scrollIntoView({ block: 'start' })
+  }, [group])
+  return (
+    <h2 ref={head} id="fw-final-group" className="fw-floor-section-title">
+      <span className="fw-floor-inline-icon" aria-hidden="true">
+        {GROUP_ICON[group]}
+      </span>
+      {words}
+    </h2>
   )
 }
 
@@ -385,7 +405,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
           )}
         </>
       )
-      bar = [{ label: tt('action.home'), icon: <House />, onPress: () => send({ type: 'home' }) }]
+      bar = [{ label: tt('action.home'), icon: <House />, onPress: () => send({ type: 'home' }), variant: 'secondary' }]
       break
     }
 
@@ -460,7 +480,13 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
         holdAction,
         main === 'release' ? null : { label: main ? mainLabel[main] : t('gate.start'), icon: <ClipboardCheck />, onPress: () => send({ type: 'start' }), heldReason: heldOf(main) },
       ])
-      if (main === 'release') bar = actions([back, holdAction, { label: t('gate.toRelease'), icon: <PackageCheck />, onPress: () => send({ type: 'start' }), heldReason: model.online ? null : order.holds.length > 0 ? t('hold.releaseWaits') : null }])
+      if (main === 'release') {
+        // Nothing can be released while each size has something open: the button says so, and shows the first of them.
+        const waits = releaseWaitsOf(order)
+        const release = { label: t('gate.toRelease'), icon: <PackageCheck />, onPress: () => send({ type: 'start' }), heldReason: model.online ? null : order.holds.length > 0 ? t('hold.releaseWaits') : null }
+        const show = waits && { label: t('gate.showOpen', { count: waits.open }), icon: <CircleAlert />, onPress: () => document.getElementById(`fw-final-open-${waits.cellId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+        bar = actions([back, holdAction, show ?? release])
+      }
       break
     }
 
@@ -546,12 +572,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
             })}
           </div>
           <section className="fw-floor-stack" aria-labelledby="fw-final-group">
-            <h2 id="fw-final-group" className="fw-floor-section-title">
-              <span className="fw-floor-inline-icon" aria-hidden="true">
-                {GROUP_ICON[group]}
-              </span>
-              {t(`group.${group}`)} · {t(`groupState.${state}`)}
-            </h2>
+            <GroupHead group={group} words={`${t(`group.${group}`)} · ${t(`groupState.${state}`)}`} />
             {step.failing ? (
               <>
                 <p className="fw-floor-lead">{t('checklist.whatIsWrong', { check: t(`item.${step.failing}`) })}</p>
@@ -580,6 +601,14 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
                 })}
               </ul>
             )}
+            {/* One press for the group stands under its last check: who presses it has them all on the screen */}
+            {step.failing ? null : unanswered ? (
+              <FloorButton size="lg" variant="primary" block icon={<CheckIcon />} heldReason={held} onClick={() => send({ type: 'pass-group' })}>
+                {t('checklist.groupPasses')}
+              </FloorButton>
+            ) : complete ? null : (
+              <p className="fw-floor-lead">{t('checklist.groupAnswered')}</p>
+            )}
           </section>
           <ResultLine inspection={inspection} t={t} />
           {offlineHeld ? <HeldLine text={offlineHeld} /> : null}
@@ -588,9 +617,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
       bar = actions([
         step.failing ? { ...back, label: t('checklist.cancelFail'), onPress: () => send({ type: 'fail-item', code: null }) } : back,
         holdOf(step.order),
-        complete && !unanswered
-          ? { label: t('checklist.sign', { result: t(`result.${inspection.result}`) }), icon: <Lock />, onPress: () => send({ type: 'sign' }), heldReason: held }
-          : { label: t('checklist.groupPasses'), icon: <CheckIcon />, onPress: () => send({ type: 'pass-group' }), heldReason: held ?? (unanswered ? null : t('checklist.groupAnswered')) },
+        complete && !unanswered ? { label: t('checklist.sign', { result: t(`result.${inspection.result}`) }), icon: <Lock />, onPress: () => send({ type: 'sign' }), heldReason: held } : null,
       ])
       break
     }
@@ -955,9 +982,9 @@ function CellCard({ cell, t, send, online }: { cell: CellModel; t: Translate; se
           {open.length === 0 ? t('cell.ready') : t('cell.open', { count: open.length })}
         </span>
       </header>
-      <p className="fw-floor-muted">{t('cell.counts', { pieces: cell.pieces, released: cell.released, releasable: cell.releasable })}</p>
+      <p className="fw-floor-muted">{t('cell.counts', { count: cell.pieces, released: cell.released, releasable: cell.releasable })}</p>
       {open.length > 0 ? (
-        <ul className="fw-final-checks">
+        <ul id={`fw-final-open-${cell.id}`} className="fw-final-checks">
           {open.map((check) => (
             <CheckLine key={check.code} check={check} t={t} />
           ))}
@@ -992,9 +1019,17 @@ function HoldLines({ order, t, time }: { order: OrderModel; t: Translate; time: 
   )
 }
 
+/** What the result would be now. PASS is said only once every check of the inspection is answered: before that it says how many are. */
 function ResultLine({ inspection, t }: { inspection: InspectionModel; t: Translate }) {
   const failed = inspection.checklist.filter((answer) => answer.ok === false).length
   const defects = inspection.defects.reduce((sum, line) => sum + line.quantity, 0)
+  const { done, total } = answeredOf(inspection.checklist, inspection.groups ?? CHECKLIST_GROUPS)
+  if (inspection.result === 'PASS' && done < total)
+    return (
+      <TaskLine tone="info" icon={<ClipboardCheck />}>
+        {done === 0 ? t('checklist.notChecked', { total }) : t('checklist.checkedSome', { done, total })}
+      </TaskLine>
+    )
   return inspection.result === 'PASS' ? (
     <TaskLine tone="success" icon={<CircleCheck />}>
       {t('checklist.resultPass')}
