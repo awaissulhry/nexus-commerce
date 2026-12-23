@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { cancelRefusal, closeRefusal, hasWhere, INCIDENT_LIMITS, refusalOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
@@ -158,17 +158,18 @@ export async function markSeen(caller: CommandCaller, incidentId: string, idempo
 const unnamedOf = (tx: CommandTx, incidentId: string) => tx.incidentPerson.count({ where: { incidentId, ...UNNAMED_HURT } })
 
 async function holds(tx: CommandTx, incidentId: string) {
-  const [actionsOpen, filingsWaiting] = await Promise.all([
+  const [actionsOpen, filingsWaiting, filed] = await Promise.all([
     tx.incidentAction.count({ where: { incidentId, status: 'OPEN' } }),
     tx.inailFiling.count({ where: { incidentId, status: { in: ['WAITING_CERTIFICATE', 'DUE'] } } }),
+    tx.inailFiling.count({ where: { incidentId, status: 'FILED' } }),
   ])
-  return { actionsOpen, filingsWaiting }
+  return { actionsOpen, filingsWaiting, filed }
 }
 
 /** POST /safety/incidents/:id/close: it asks what Today's row asks (./owed.ts), else one press would end what the law still wants. */
 export function closeIncident(caller: CommandCaller, incidentId: string, body: { readonly version: number }, idempotencyKey?: string) {
   return onIncident(caller, incidentId, 'safety.closeIncident', body, idempotencyKey, async (tools, row) => {
-    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)), unnamed: await unnamedOf(tools.tx, row.id), question: (await questionOf(tools.tx, row.id)).question }))
+    refuse(closeRefusal({ status: row.status as IncidentStatus, kind: row.kind as IncidentKind, severity: row.severity as IncidentSeverity | null, ...(await holds(tools.tx, row.id)), unnamed: await unnamedOf(tools.tx, row.id), question: (await questionOf(tools.tx, row.id)).question }))
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CLOSED', closedAt: tools.now, closedById: actorIdOf(tools.context), version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.closeIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CLOSED' } })
     changed(tools, row, 'CLOSED', 'CLOSED')
@@ -188,10 +189,10 @@ export function reopenIncident(caller: CommandCaller, incidentId: string, body: 
   })
 }
 
-/** POST /safety/incidents/:id/cancel: a duplicate or a mistake; held like close (an open action or a waiting filing); final. */
+/** POST /safety/incidents/:id/cancel: a duplicate or a mistake; final, so it is no way round the close (cancelRefusal). */
 export function cancelIncident(caller: CommandCaller, incidentId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   return onIncident(caller, incidentId, 'safety.cancelIncident', body, idempotencyKey, async (tools, row) => {
-    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)) }))
+    refuse(cancelRefusal({ status: row.status as IncidentStatus, severity: row.severity as IncidentSeverity | null, ...(await holds(tools.tx, row.id)) }))
     const reason = body.reason.trim().slice(0, INCIDENT_LIMITS.reason)
     // Made of a call for help and taken back as a mistake: the call has no report any more and waits again.
     const { helpCallId } = await tools.tx.incident.findUniqueOrThrow({ where: { id: row.id }, select: { helpCallId: true } })
