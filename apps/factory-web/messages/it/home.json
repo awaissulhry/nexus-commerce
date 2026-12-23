@@ -426,6 +426,8 @@
       "INVOICE_SDI.CREDIT_DRAFT": "La nota di credito per {customer} sulla fattura {number} è scritta e nessuno l’ha inviata: guardala ed emettila.",
       "INVOICE_SDI.CREDIT_DRAFT_FREE": "Una nota di credito per {customer} è scritta e nessuno l’ha inviata: guardala ed emettila.",
       "INVOICE_SDI.CREDIT_DRAFT.blocks": "Fino ad allora per il cliente non vale.",
+      "INVOICE_SDI.NOTE_ANNULLED": "La bozza di fattura per {customer} cita il DDT {number}, che è stato annullato: elimina la bozza e rifalla dal nuovo DDT.",
+      "INVOICE_SDI.NOTE_ANNULLED.blocks": "Così non si può emettere.",
       "INVOICE_SDI.FILES_PENDING": "La fattura {number} per {customer} è emessa, ma il suo XML o PDF non è ancora archiviato.",
       "INVOICE_SDI.FILES_PENDING.blocks": "Non può andare allo SDI senza il suo XML.",
       "QUOTE_APPROVAL.PENDING": "L'offerta {number} per {customer} aspetta un'approvazione: {reasons}.",
