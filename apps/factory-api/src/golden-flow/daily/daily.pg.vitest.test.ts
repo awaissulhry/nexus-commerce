@@ -604,26 +604,25 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     await settle()
   })
 
-  it('M11 every bundle is reported through every operation, each at its own station: all garments finished', async () => {
-    expect(mOps().map((op) => op.workCentreKind)).toEqual([...M_KINDS])
-    let n = 0
+  /** Every bundle reported at the operations of these kinds, each at its own station. */
+  const reportAt = async (kinds: readonly string[]) => {
     for (const bundle of G.mBundles as Json[]) {
-      for (const op of mOps()) {
-        const clientScanId = `dm-scan-${++n}-${bundle.code}`
+      for (const op of mOps().filter((one) => kinds.includes(one.workCentreKind))) {
+        const clientScanId = `dm-scan-${op.workCentreKind}-${bundle.code}`
         const scan = await ok(G.tablets[op.workCentreKind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 201, { 'idempotency-key': clientScanId })
         expect(scan.scan.goodQuantity).toBe(bundle.quantity)
       }
     }
-    const wip = await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)
-    expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
-    await settle()
-  })
+  }
 
-  it('M12 the garment labels (batch number) are printed at the packing bench on the 100x100 printer', async () => {
-    const printed = await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${G.wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
-    expect(printed).toMatchObject({ tracking: 'BATCH', refused: [] })
-    expect((printed.printed as Json[]).reduce((sum, entry) => sum + entry.count, 0)).toBe(M_PIECES)
-    expect(new Set((printed.printed as Json[]).map((entry) => entry.batchNumber))).toEqual(new Set([G.wo.batchNumber]))
+  it('M11 every bundle is cut and sewn, each at its own station; then it waits for the final inspection, and nobody reports it past that', async () => {
+    expect(mOps().map((op) => op.workCentreKind)).toEqual([...M_KINDS])
+    await reportAt(['CUTTING', 'SEWING'])
+    const [bundle] = G.mBundles as Json[]
+    const early = { clientScanId: `dm-scan-early-${bundle!.code}`, code: bundle!.code, workOrderOperationId: mOpOf('INSPECTION').id, good: bundle!.quantity }
+    const refused = await ok(G.tablets.INSPECTION, 'POST', '/production/scans', early, 409, { 'idempotency-key': early.clientScanId })
+    expect(refused.error.issues[0].path).toBe('refusal/WAITS_INSPECTION')
+    expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: false, readyToComplete: false })
     await settle()
   })
 
@@ -722,9 +721,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
 
   it('M17 the NCR creates the rework order (back to sewing, found at the final inspection); the sewing tablet starts and finishes it: the garment comes back good', async () => {
     const decision = G.ncr.decisions[0]
-    // By cell, no bundle: every bundle was packed already, so a rework of a bundle found at Op 30 is refused (NEXT_REPORTED:
-    // Op 40 took it), and one found at Op 40 would split a child bundle WIP never sees finished (scans/progress.ts counts a
-    // child's own scans only). The garment is taken off the packing bench and re-stitched at sewing.
+    // By cell, no bundle: the one garment is taken off the inspection's table and re-stitched at sewing; its bundle stays whole there.
     const made = await ok(P.inspector, 'POST', `/quality/ncr/${G.ncr.ncr.id}/decisions/${decision.id}/rework`, {
       version: decision.version,
       reworkAtOperationId: mOpOf('SEWING').id,
@@ -745,8 +742,6 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     expect(started.rework).toMatchObject({ status: 'IN_PROGRESS' })
     const finishedRework = await ok(G.tablets.SEWING, 'POST', `/production/rework/${made.reworkId}/done`, { version: started.rework.version, good: 1, scrap: 0 }, 201)
     expect(finishedRework.rework).toMatchObject({ status: 'DONE', goodQuantity: 1, scrapQuantity: 0 })
-    const wip = await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)
-    expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
     await settle()
   })
 
@@ -757,6 +752,14 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     const decided = (await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: M_CHECKS.map((code) => ({ code, ok: true })) })).inspection
     expect(decided).toMatchObject({ status: 'PASSED', computed: { result: 'PASS' }, overridden: false })
     G.reinspection = decided
+    await settle()
+  })
+
+  it('M12 the garment labels (batch number) are printed once the inspection passed, at the packing bench on the 100x100 printer', async () => {
+    const printed = await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${G.wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
+    expect(printed).toMatchObject({ tracking: 'BATCH', refused: [] })
+    expect((printed.printed as Json[]).reduce((sum, entry) => sum + entry.count, 0)).toBe(M_PIECES)
+    expect(new Set((printed.printed as Json[]).map((entry) => entry.batchNumber))).toEqual(new Set([G.wo.batchNumber]))
     await settle()
   })
 
@@ -781,6 +784,12 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
       keep(release.id)
     }
     expect((G.releases as Json[]).reduce((sum, release) => sum + release.quantity, 0)).toBe(M_PIECES)
+    await settle()
+  })
+
+  it('M20b let go by quality, every bundle is packed: all garments finished', async () => {
+    await reportAt(['PACKING'])
+    expect(await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)).toMatchObject({ allFinished: true, readyToComplete: true })
     await settle()
   })
 
