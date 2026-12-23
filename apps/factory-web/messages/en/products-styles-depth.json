@@ -70,7 +70,7 @@
     },
     "means": {
       "CONCEPT": "An idea, before development.",
-      "DEVELOPMENT": "Being developed: pattern, BOM and routing take shape.",
+      "DEVELOPMENT": "Being developed: pattern, list of materials and route take shape.",
       "SAMPLING": "Samples are being made and reviewed.",
       "APPROVED": "Approved: it goes into production once a version is released.",
       "IN_PRODUCTION": "In production: work orders use its released version.",
@@ -92,7 +92,7 @@
       "DETAILS": "Name, names per language, description, season, GTINs",
       "SPEC": "The spec: sizes, colourways, PPE, product type, private label",
       "NEW_REVISION": "Start a new version",
-      "DRAFT": "Change the draft version (BOM, routing, pieces)",
+      "DRAFT": "Change the draft version (list of materials, route, pieces)",
       "RELEASE": "Release a version"
     },
     "held": {
@@ -321,8 +321,8 @@
     "first": "first: {item} — {state}",
     "fix": "Fix",
     "item": {
-      "BOM": "Materials (BOM)",
-      "ROUTING": "Operations (routing)",
+      "BOM": "Materials",
+      "ROUTING": "Route",
       "SMV": "Standard minutes",
       "MATERIALS": "Materials approved",
       "PRICES": "Every material priced",

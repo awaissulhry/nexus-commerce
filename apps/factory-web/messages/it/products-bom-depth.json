@@ -8,12 +8,12 @@
     "tree": "Albero"
   },
   "depth": {
-    "failed": "Impossibile leggere struttura e alternative della distinta: le righe si vedono senza."
+    "failed": "Impossibile leggere struttura e alternative della lista dei materiali: le righe si vedono senza."
   },
   "hold": {
-    "noManage": "Il tuo ruolo legge questa distinta; per cambiarla serve il diritto di modifica della distinta.",
-    "loading": "Attendi che la struttura della distinta sia letta.",
-    "archived": "Il prodotto è archiviato: riattivalo per cambiarne la distinta.",
+    "noManage": "Il tuo ruolo legge questa lista; per cambiarla serve il diritto di cambiare i materiali.",
+    "loading": "Attendi che la struttura della lista dei materiali sia letta.",
+    "archived": "Il prodotto è archiviato: riattivalo per cambiarne la lista dei materiali.",
     "frozen": "Questa versione non è una bozza: avvia una nuova versione per cambiarla.",
     "offline": "Offline — non si invia nulla finché la connessione non torna.",
     "busy": "Attendi il salvataggio in corso."
@@ -145,7 +145,7 @@
     "add": "Aggiungi un materiale",
     "views": "Vista successiva (Righe, Per taglia, Per variante, Albero)",
     "move": "Sposta la riga su o giù (Alt+↑ / Alt+↓)",
-    "openSub": "Apri la distinta del sottoassieme"
+    "openSub": "Apri la lista dei materiali del sottoassieme"
   },
   "line": {
     "title": "Riga {line}",
@@ -171,7 +171,7 @@
     "sectionKindHint": "Si vede nella sezione del suo materiale ({kind}) finché non la scegli.",
     "sectionFiled": "Scelta a mano.",
     "group": "Raggruppata sotto",
-    "groupHint": "Una riga di questa distinta a cui appartiene (un kit, una tasca, un inserto).",
+    "groupHint": "Una riga di questa lista dei materiali a cui appartiene (un kit, una tasca, un inserto).",
     "groupRow": "Le righe {lines} sono raggruppate sotto di lei.",
     "notGrouped": "Non raggruppata",
     "sub": {
@@ -181,12 +181,12 @@
       "another": "Prendi un'altra versione o un altro prodotto",
       "change": "Scegli un altro",
       "search": "Prodotto del sottoassieme",
-      "searchHint": "La distinta di un altro prodotto che la riga {line} usa (una fodera staccabile, un inserto protettivo).",
+      "searchHint": "La lista dei materiali di un altro prodotto che la riga {line} usa (una fodera staccabile, un inserto protettivo).",
       "placeholder": "Fodera, inserto, polsino…",
       "reading": "Lettura delle versioni del prodotto…",
       "failed": "Impossibile leggere le versioni di quel prodotto.",
       "revision": "Versione",
-      "revisionHint": "Prima le rilasciate; una bozza blocca il rilascio di questa distinta finché non è rilasciata.",
+      "revisionHint": "Prima va messa in uso; una bozza ferma questo prodotto finché non è in uso.",
       "noRevision": "Quel prodotto non ha ancora una versione.",
       "take": "Prendi la versione {revision}",
       "held": {
@@ -253,17 +253,17 @@
     "count_other": "{count} sottoassiemi · {levels} livelli",
     "inside": "Dentro il sottoassieme sopra",
     "level": "Livello {level} · riga {seq}",
-    "makes": "la sua distinta fa {qty} {unit}",
+    "makes": "la sua lista dei materiali fa {qty} {unit}",
     "revision": "Versione {revision} ({status})",
     "itsBom": "{lines} righe · {subs} sottoassiemi",
-    "open": "Apri la sua distinta",
-    "openOne": "Apri la distinta di {code} versione {revision}",
+    "open": "Apri la sua lista dei materiali",
+    "openOne": "Apri la lista dei materiali di {code} versione {revision}",
     "col": {
       "part": "Parte",
       "qty": "Quantità",
       "sub": "Sottoassieme",
       "revision": "Versione",
-      "bom": "La sua distinta",
+      "bom": "La sua lista dei materiali",
       "open": "Apri"
     },
     "empty": {
@@ -361,7 +361,7 @@
         "who": "Chi lo porta",
         "out": "Toglilo"
       },
-      "more": "Altro per la distinta",
+      "more": "Altro per la lista dei materiali",
       "add": "Aggiungi un materiale",
       "titlePlain": "Lista dei materiali",
       "who": {

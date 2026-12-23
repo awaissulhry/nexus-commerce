@@ -92,7 +92,7 @@
     "now": "Now",
     "version": "Version {number}",
     "own": "The operation’s own",
-    "noRoutings": "No routing uses this operation.",
+    "noRoutings": "No route uses this operation.",
     "step": "step {seq}",
     "field": {
       "basic": "Basic minutes",
@@ -154,7 +154,7 @@
   "section": {
     "revision": "Version",
     "bom": "Bill of materials",
-    "routing": "Routing and minutes",
+    "routing": "Route and minutes",
     "measurements": "Measurement spec",
     "protectors": "Protector placement",
     "pieces": "Pattern pieces"
@@ -220,7 +220,7 @@
     "pieces": {
       "seq": "Place",
       "quantity": "Per garment",
-      "line": "BOM line",
+      "line": "Material",
       "minGrade": "Lowest leather grade",
       "grain": "Grain",
       "sizes": "Sizes",
@@ -622,7 +622,7 @@
     "releaseBody": "Version {to} becomes the released one and version {from} obsolete, through the release check; the requests it carries are done.",
     "releaseSubmit": "Release",
     "startTitle": "Start the draft version",
-    "startBody": "A copy of version {from} becomes the draft that holds this change; edit its BOM, spec and routing in the Product studio.",
+    "startBody": "A copy of version {from} becomes the draft that holds this change; edit its materials, spec and route in the Product studio.",
     "startSubmit": "Start draft",
     "changeNote": "Change note",
     "changeNoteHint": "What the version changes (kept with the version)."

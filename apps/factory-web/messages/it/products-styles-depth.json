@@ -70,7 +70,7 @@
     },
     "means": {
       "CONCEPT": "Un'idea, prima dello sviluppo.",
-      "DEVELOPMENT": "In sviluppo: cartamodello, distinta e ciclo prendono forma.",
+      "DEVELOPMENT": "In sviluppo: cartamodello, lista dei materiali e percorso prendono forma.",
       "SAMPLING": "Si fanno e si valutano i campioni.",
       "APPROVED": "Approvato: va in produzione quando una versione è rilasciata.",
       "IN_PRODUCTION": "In produzione: gli ordini di lavoro usano la sua versione rilasciata.",
@@ -92,7 +92,7 @@
       "DETAILS": "Nome, nomi per lingua, descrizione, stagione, GTIN",
       "SPEC": "La scheda: taglie, varianti colore, DPI, tipo di prodotto, marchio privato",
       "NEW_REVISION": "Avviare una nuova versione",
-      "DRAFT": "Modificare la versione in bozza (distinta, ciclo, pezzi)",
+      "DRAFT": "Modificare la versione in bozza (lista dei materiali, percorso, pezzi)",
       "RELEASE": "Rilasciare una versione"
     },
     "held": {
@@ -321,8 +321,8 @@
     "first": "prima: {item} — {state}",
     "fix": "Correggi",
     "item": {
-      "BOM": "Materiali (distinta)",
-      "ROUTING": "Operazioni (ciclo)",
+      "BOM": "Materiali",
+      "ROUTING": "Percorso",
       "SMV": "Minuti standard",
       "MATERIALS": "Materiali approvati",
       "PRICES": "Ogni materiale con prezzo",
