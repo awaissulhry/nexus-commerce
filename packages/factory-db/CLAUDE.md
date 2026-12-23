@@ -939,7 +939,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_answer_proof_guards` (the proof of an answer is not kept for ever, 2026-12-23, no schema folder: the hashed address and the browser of an
    answered ApprovalRequest and of a LinkEvidence row go only inside the APPLY sweep of a switched-on keeping rule
    (`factory_privacy_ops_proof_swept_ok`); LinkEvidence stays append-only, the sweep goes through the one door `factory_link_proof_emptied(ids)`;
-   it redefines `factory_approval_request_guard` and `factory_refuse_audit_change` whole),
+   it redefines `factory_approval_request_guard`, `factory_refuse_audit_change` and `factory_retention_rule_guard` whole: a rule for either type
+   keeps 120 months or more, factory-domain LEAST_KEEP_MONTHS),
    `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
    or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
    UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines
