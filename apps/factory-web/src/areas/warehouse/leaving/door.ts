@@ -3,7 +3,7 @@ import { PACK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/rule
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { PLATE, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
-import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
+import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
@@ -11,13 +11,13 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
  * "Send on", "Send pieces" and the shipment's window show the same list, the most important first, each line with its way to put it right,
  * one reason for all that need one, and one press. A paper of the LAW is never passed with that reason: it has a tick and words of its own. Nor is an old label on a box. Pure.
  */
-export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
+export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
 
 /**
  * How a line is answered. STOP: only by putting it right. LAW: a paper of the law, passed with a tick and a reason of its own. WORDS: put
  * right, or a reason. TICK: its own yes. WHO: who took the goods the
- * customer fetches. PASS: the press itself is the yes (a payment, a price). LABEL: a label on a box that is not true any more: a new one, or words
- * about that label; the reason for the others never passes it. OWN: the same for the tag, the paper and the bag: words about them alone.
+ * customer fetches. PASS: the press itself is the yes (a payment, a price). LABEL: a label on a box that is not true any more, or a delivery note
+ * that never came out: a new one, or words about it alone; the reason for the others never passes it. OWN: the same for the tag, the paper and the bag: words about them alone.
  */
 export type DoorWay = 'STOP' | 'LAW' | 'WORDS' | 'TICK' | 'WHO' | 'PASS' | 'LABEL' | 'OWN'
 export interface DoorStop {
@@ -63,7 +63,7 @@ export function doorStopsOf(error: unknown): DoorStop[] | null {
     const passable = after(path, 'override/')
     const stop = after(path, 'check/')
     if (warning && isKind(warning)) stops.push({ code: warning, ...said, said: ORDER_WARNING_WORDS[warning], way: 'PASS' })
-    else if (passable) stops.push({ code: passable, ...said, way: passable === WHO_TOOK ? 'WHO' : passable === PAPERS_NOT_ON_FILE ? 'LAW' : passable === BOX_LABEL_AGAIN || passable === BOX_LABEL_OLD_ON ? 'LABEL' : passable === PACK_POINTS_NOT_TICKED ? 'OWN' : tickPasses(passable) ? 'TICK' : 'WORDS' })
+    else if (passable) stops.push({ code: passable, ...said, way: passable === WHO_TOOK ? 'WHO' : passable === PAPERS_NOT_ON_FILE ? 'LAW' : passable === BOX_LABEL_AGAIN || passable === BOX_LABEL_OLD_ON || passable === NOTE_NOT_OUT ? 'LABEL' : passable === PACK_POINTS_NOT_TICKED ? 'OWN' : tickPasses(passable) ? 'TICK' : 'WORDS' })
     else if (stop === PAPERS_NOT_ON_FILE) stops.push({ code: stop, ...said, way: 'STOP' })
     else return null
   }
@@ -155,7 +155,7 @@ export interface DoorLine {
 }
 /** The lines, each stop once, in the order the server says them (the most important first). */
 export function doorLines(items: readonly DoorItem[], draft: DoorDraft): DoorLine[] {
-  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT]
+  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT]
   const codes = [...new Set(items.flatMap((item) => item.stops.map((stop) => stop.code)))]
   const rank = (code: string): number => (order.includes(code) ? order.indexOf(code) : isKind(code) ? 100 + ORDER_WARNING_KINDS.indexOf(code) : 10)
   return codes
@@ -181,7 +181,7 @@ export function doorHeld(items: readonly DoorItem[], draft: DoorDraft): string |
     if (draft.who.plate.trim() !== '' && !PLATE.test(plateOf(draft.who.plate))) return 'took.plateWrong'
   }
   if (open.some((stop) => stop.way === 'LAW') && (!draft.law.yes || draft.law.reason.trim().length < OVERRIDE_REASON.min)) return 'door.held.law'
-  if (open.some((stop) => stop.way === 'LABEL')) return 'door.held.box'
+  if (open.some((stop) => stop.way === 'LABEL')) return open.some((stop) => stop.way === 'LABEL' && stop.code !== NOTE_NOT_OUT) ? 'door.held.box' : 'door.held.note'
   if (open.some((stop) => stop.way === 'TICK' && !draft.ticks[stop.code])) return 'door.held.tick'
   if (open.some((stop) => stop.way === 'OWN') && draft.pack.reason.trim().length < OVERRIDE_REASON.min) return 'door.held.pack'
   if (open.some((stop) => stop.way === 'WORDS') && draft.reason.trim().length < OVERRIDE_REASON.min) return 'door.held.why'

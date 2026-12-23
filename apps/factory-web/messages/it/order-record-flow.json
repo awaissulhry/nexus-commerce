@@ -49,6 +49,8 @@
   "next": {
     "title": "Prossimo passo",
     "DRAFT": "Il cliente lo sta ancora scrivendo.",
+    "fillLines": "Compila le righe: che cosa ordinano e quanti capi.",
+    "confirmOurs": "Controlla le righe, poi conferma l’ordine.",
     "SENT": "Leggilo e conferma l’ordine.",
     "CONFIRMED": "Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
     "IN_PRODUCTION": "Ogni cesto segue il percorso della sua riga.",
@@ -183,7 +185,7 @@
         "title": "{customer} dà sempre un numero d’ordine",
         "words": "Scrivilo, o vai avanti senza.",
         "without": "Vai avanti senza. La fattura lo chiederà di nuovo.",
-        "field": "Il loro numero"
+        "field": "Numero d'ordine del cliente"
       },
       "SIZES_TO_FOLLOW": {
         "title_one": "Riga {lines}: le taglie non ci sono ancora",
@@ -269,6 +271,11 @@
       "WAITS_MEASURES": "Questo ordine aspetterà: le misure non sono ancora controllate",
       "who": "È creato, non confermato. Lo chiediamo a {who}. Il cliente legge “confermato” solo dopo.",
       "nobody": "È creato, non confermato. Il cliente legge “confermato” solo dopo."
+    },
+    "becomesMeasured": {
+      "title_one": "Riga {seqs}: un capo si fa su misura",
+      "title_other": "Righe {seqs}: dei capi si fanno su misura",
+      "words": "La loro persona ha mandato un foglio di misure. Ognuno ha una riga propria e si taglia secondo quel foglio."
     },
     "yesWhenPriced": {
       "title": "Quando c’è il prezzo si chiede a una seconda persona",
@@ -1121,7 +1128,7 @@
     "planHint": "date, materiale, fogli, il percorso di ogni riga",
     "facts": {
       "title": "Dati e collegamenti",
-      "theirNumber": "Il loro numero",
+      "theirNumber": "Numero d'ordine del cliente",
       "goesTo": "Va a",
       "madeFrom": "Nato da",
       "quote": "Offerta {number}",

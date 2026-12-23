@@ -12,7 +12,7 @@ import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SectionTone } from '../../../../../lib/record-sections/Kit' // owr-s1-fx18: a group's count chip (P rec.js:532 .s2n)
 import { useCellWords } from '../../../../../lib/order-cells/words'
-import { productRowsOf, rowLabelOf, shipToOptions, type ProductRow } from '../../../../../lib/order-draft/model'
+import { productRowsOf, rowLabelOf, shipToOptions, type ProductRow, saysNothing } from '../../../../../lib/order-draft/model'
 import { MessageSection } from '../../record/view/overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
 import type { OrderPageModel } from '../../record/page/use-order-page'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
@@ -52,6 +52,8 @@ export function rowPiecesOf(row: Pick<ProductRow, 'pieces'>): number {
 }
 
 export interface DraftOverviewProps {
+  /** A person of the office started this draft: it waits for us. */
+  readonly ours?: boolean
   readonly record: DraftRecord
   readonly life: OrderLife
   readonly number: string | null
@@ -144,7 +146,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, page = null, life, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, ours = false, page = null, life, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -185,6 +187,7 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
           read={picture}
           life={life}
           departments={null}
+          {...(ours ? { next: { draft: saysNothing(rows) ? 'EMPTY' : 'FILLED' } } : {})}
           facts={facts}
           tone={TONE[life] ?? 'slate'}
           lines={

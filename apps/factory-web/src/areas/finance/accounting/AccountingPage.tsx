@@ -96,7 +96,7 @@ const EXPORT_IDLE: ExportingState = { busy: false, startedAt: null, problem: nul
  * the Intrastat rows when Intrastat goes in, makes the batch (one request: files first, then the number), and locks the
  * month (soft, or hard with the typed phrase). Live: a batch or a lock moves the history and the band; anything behind a
  * check reads the month again in the background ("N checks fixed since you opened this · Check again"). Lifting a hard
- * lock asks a fresh authenticator code first. Nothing is sent to the accountant or any authority.
+ * lock asks a fresh authenticator code first. Nothing is sent to any authority.
  */
 export function AccountingPage() {
   const api = useOfficeApi()

@@ -1,12 +1,12 @@
 import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { finishRefusalPath, planBoxes, serialNeeds, serialPlan, serialsNeededWords, weightsNeededWords, type FinishPiece, type FinishRefusalCode, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
+import { finishRefusalPath, phoneBeganWords, planBoxes, serialNeeds, serialPlan, serialsNeededWords, weightsNeededWords, type FinishPiece, type FinishRefusalCode, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
 import { arrangementProblems, arrangeRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { mayOn, type ShippingContext } from '../access'
-import { settleBoxes } from '../cartons/store'
+import { cartonLinesOf, readBench, settleBoxes } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { arrangeInCommand, factsOf } from '../own-transport/own-transport'
 import { addParcelInCommand, changeParcelInCommand, packSerialInCommand, placeInCommand, refuseIfHeld, removeParcelInCommand } from '../packing/packing'
@@ -15,8 +15,8 @@ import type { FinishBody } from './contract'
 
 /** The steps of the one press inside its command (./finish.ts): the pieces into the boxes, their numbers, the weights, who brings it. */
 
-export function finishRefused(code: FinishRefusalCode, message: string): never {
-  throw new DomainError('conflict', message, [{ path: finishRefusalPath(code), message }])
+export function finishRefused(code: FinishRefusalCode, message: string, words?: { readonly en: string; readonly it: string }): never {
+  throw new DomainError('conflict', message, [{ path: finishRefusalPath(code), message, ...(words ? { words } : {}) }])
 }
 
 type Contents = Awaited<ReturnType<typeof readContents>>
@@ -43,6 +43,17 @@ export async function freeSerialsOf(tx: CommandTx, cellIds: readonly string[]): 
   const rows = await tx.garmentSerial.findMany({ where: { workOrderSizeId: { in: [...new Set(cellIds)] }, status: 'RELEASED', shipmentLineId: null }, select: { serial: true, workOrderSizeId: true }, orderBy: { serial: 'asc' } })
   for (const row of rows) free.set(row.workOrderSizeId, [...(free.get(row.workOrderSizeId) ?? []), row.serial])
   return free
+}
+
+/** A kind of piece that the phone scanned in part would not add up when the box is packed: said now, in words with the way out. */
+async function refuseHalfScanned(tools: CommandTools, shipmentId: string): Promise<void> {
+  const bench = await readBench(tools.tx, shipmentId)
+  const lines = cartonLinesOf(bench)
+  const begun = bench.parcels.filter((parcel) => lines.some((line) => line.parcelId === parcel.id && line.scanned > 0 && line.scanned !== line.quantity))
+  if (begun.length === 0) return
+  const sum = (parcelId: string, of: (line: (typeof lines)[number]) => number) => lines.filter((line) => line.parcelId === parcelId).reduce((all, line) => all + of(line), 0)
+  const words = phoneBeganWords(begun.map((parcel) => ({ seq: parcel.seq, scanned: sum(parcel.id, (line) => line.scanned), pieces: sum(parcel.id, (line) => line.quantity) })))
+  finishRefused('PHONE_BEGAN', words.en, words)
 }
 
 /** The pieces into the boxes the person said, and only those boxes stay (factory-domain planBoxes). */
@@ -102,6 +113,7 @@ export async function putInBoxes(tools: CommandTools, shipment: ShipmentHeader, 
   }
   ;({ parcels } = await readContents(tx, shipment.id))
   for (const parcel of parcels.filter((entry) => !targets.has(entry.id))) await removeParcelInCommand(tools, shipment, parcel.id)
+  await refuseHalfScanned(tools, shipment.id)
 
   // The weights, in the order of the boxes said (a box made now has none yet).
   for (const [index, parcelId] of [...targets.keys()].entries()) {

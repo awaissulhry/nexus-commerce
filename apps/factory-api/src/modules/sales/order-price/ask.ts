@@ -82,14 +82,14 @@ export async function askPriceInCommand(tools: CommandTools, context: OfficeCont
 type Client = FactoryClient | CommandTx
 const kindOf = (recordType: string) => (recordType === ORDER_REQUEST_RECORD ? ('REQUEST' as const) : ('ORDER' as const))
 
-async function factsOf(client: Client, request: Pick<RequestRef, 'recordType' | 'recordId'>, now = new Date()): Promise<PriceFacts | null> {
+async function factsOf(client: Client, request: Pick<RequestRef, 'recordType' | 'recordId'>, locale?: ApprovalLocale): Promise<PriceFacts | null> {
   const record = await priceRecordOf(client, kindOf(request.recordType), request.recordId)
-  return record ? priceFactsOf(client, record, now, { holds: false }) : null
+  return record ? priceFactsOf(client, record, new Date(), { holds: false, ...(locale ? { locale } : {}) }) : null
 }
 
 /** The lines with the prices they were shown at the ask, and their sum: facts that say an amount, gone without the price right. */
 async function pricesShown(client: Client, request: RequestRef, locale: ApprovalLocale) {
-  const facts = await factsOf(client, request)
+  const facts = await factsOf(client, request, locale)
   const asked = facts ? (await askedLinesOf(client, facts.record, [request.id])).get(request.id) : undefined
   if (!facts || !asked) return []
   const { money, line: partsOf } = pricesIn(facts.record.currency, locale)

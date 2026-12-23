@@ -28,6 +28,7 @@ export const RECORD_TYPE_WORDS: readonly string[] = [
   'Invoice',
   'Ddt',
   'PurchaseOrder',
+  'SupplierClaim',
   'SubcontractOrder',
   'ShipNotice',
   'Party',

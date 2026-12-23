@@ -94,6 +94,7 @@ export function PieceLine({ t, piece, under, aside, struck }: { readonly t: Tran
       <span className="fw-ppk-piece-words">
         <strong className={struck ? 'is-struck' : undefined}>{pieceName(t, piece)}</strong>
         <span>{under}</span>
+        {piece.paperName ? <small>{t('onPapers', { name: piece.paperName })}</small> : null}
       </span>
       {aside ? <span className="fw-ppk-piece-aside">{aside}</span> : null}
     </div>

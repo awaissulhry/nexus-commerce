@@ -246,7 +246,7 @@
       "changeTerms": "Change terms…",
       "changeDelivery": "Change delivery…",
       "setTermsFor": "Set terms for {company}…",
-      "poAct": "Customer PO number…",
+      "poAct": "Customer's order number…",
       "endedFold": "Ended company terms ({count})",
       "hideEnded": "Hide the ended company terms",
       "endedList": "Ended company terms",
@@ -272,7 +272,7 @@
       "info": {
         "what": "Commercial terms: what a NEW quote or order of this customer takes. Each quote and order keeps its own copy: changing the terms here never changes them.",
         "companies": "With two or more of our companies, a company may have its own payment terms, price list, deposit and PO rule; the rest comes from the customer (“Customer default”).",
-        "po": "Customer PO number: when it is required, an order without it waits (the order of an accepted quote) or is refused (a typed or imported order).",
+        "po": "Customer's order number: when it is required, an order without it waits (the order of an accepted quote) or is refused (a typed or imported order).",
         "copies": "The currency is the one of its price lists and portal; the delivery terms feed Intrastat. Neither is copied to a quote or order yet."
       }
     },
@@ -384,7 +384,7 @@
         "pickList": "Its price list",
         "pickOne": "Pick one",
         "depositHint": "Percent of the gross total, above 0 and at most 100",
-        "po": "Customer PO number required",
+        "po": "Customer's order number required",
         "poHint": "An order with {company} without it waits (from a quote) or is refused (typed).",
         "oneCommand": "One command for {company} (its terms row, at its version); the result is said for {company} only.",
         "foot": "New quotes and orders with {company} take these; open ones keep their own.",

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -233,7 +234,10 @@ describe('triage and the safety escalation (QHS-113, QHS-115)', () => {
     expect(triaged.safetyRaised).toBe(true)
     expect(triaged.register).toMatchObject({ opened: true, reference: expect.stringMatching(new RegExp(`^REG-${YEAR}-`)) })
     expect(triaged.complaint).toMatchObject({ status: 'TRIAGED', category: 'SAFETY', severity: 'CRITICAL', ownerId: qualityUserId, answerDueOn: plusDays(2), safety: { state: 'RAISED' }, register: { id: triaged.register.entryId, risk: 'ASSESSING' } })
-    const [entry] = await admin('SELECT kind::text AS kind, "sourceType", "sourceId", "partyId", "batchNumbers", serials FROM "PpeRegisterEntry" WHERE id = $1', [triaged.register.entryId])
+    const [entry] = await admin('SELECT kind::text AS kind, "sourceType", "sourceId", "partyId", "batchNumbers", serials, description FROM "PpeRegisterEntry" WHERE id = $1', [triaged.register.entryId])
+    // The customer's words stand behind their mark, so a notice to an authority leaves them out.
+    expect(entry!.description).toBe(`Customer complaint ${complaint.number}. The customer: The elbow protector moved in a crash.`)
+    expect(withoutCustomerWords(entry!.description, [])).toBe(`Customer complaint ${complaint.number}.`)
     expect(entry).toMatchObject({ kind: 'COMPLAINT', sourceType: 'Complaint', sourceId: complaint.id, partyId: P1, batchNumbers: ['SEED-BT-0003'], serials: ['SEED-SN-0003'] })
     expect(await events('complaint.safety_raised', complaint.id)).toEqual([expect.objectContaining({ complaintId: complaint.id, registerEntryId: triaged.register.entryId })])
     expect(await events('compliance.register_entry_opened', triaged.register.entryId)).toHaveLength(1)

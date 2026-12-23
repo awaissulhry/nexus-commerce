@@ -508,7 +508,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)
   const tenant = await reader.inTenant(async (client) => ({
     history: await orderHistory(client, order.id),
-    names: await namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set([...read.lines.map((line) => line.colourwayId), ...askedColourwaysOf(read.states)])]),
+    names: await namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set([...read.lines.map((line) => line.colourwayId), ...askedColourwaysOf(read.states)])], reader.locale),
     walledFiles: await contentWalledFor(client, reader.session.partyId, read.lineFiles.map((file) => file.id)), // s2-lines-tabs
     released: await firstRelease(client, read.lines.map((line) => line.id)),
     // B-PR-40: the customer's share level, in the answer (the old progress switch dropped).
@@ -519,7 +519,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // owr-b-83 (F16, S6; prototype rec.js:118 / :372 / :378): each goods line's LEATHER by name — the ONE reader the office's order page and
     // the price read (pricing/agreed-or-list orderLineLeatherNames). The partner role cannot read option values: read here, in the tenant's
     // scope, for the order's own lines only (the partner read above found them). The name only, never its id; never a price.
-    leathers: await orderLineLeatherNames(client, read.lines.filter((line) => line.kind !== 'FEE').map((line) => line.id)),
+    leathers: await orderLineLeatherNames(client, read.lines.filter((line) => line.kind !== 'FEE').map((line) => line.id), reader.locale),
   }))
   // owb-po-lms1: each goods line's small picture — read in the tenant's scope after the partner read found the order, through the
   // content wall (portalLinePictureFiles); the small previews presigned as the system (the change rules' way, B-SA-046d).

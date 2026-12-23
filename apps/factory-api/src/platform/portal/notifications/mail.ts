@@ -43,6 +43,8 @@ export interface MailPerson {
   readonly displayName: string
   readonly locale: 'it' | 'en'
   readonly partyId: string
+  /** The accountant. */
+  readonly guest?: boolean
 }
 
 export type PartnerMailBody =
@@ -75,7 +77,7 @@ export async function sendPartnerMail(caller: CommandCaller, input: { readonly t
   const companyName = facts.company ? (facts.company.tradeName ?? facts.company.legalName) : ''
   const mail: ComposedMail =
     body.kind === 'notification'
-      ? composeNotificationMail({ recipientName: person.displayName, item: body.item, links, footer, locale: person.locale })
+      ? composeNotificationMail({ recipientName: person.displayName, item: body.item, links, footer, locale: person.locale, guest: person.guest === true })
       : body.kind === 'templated'
         ? composeTemplatedNotificationMail({ words: body.words, link: body.link, links, footer, locale: person.locale }) // th-backend-g step 2
         : composeDigestMail({ recipientName: person.displayName, company: companyName, weekly: body.weekly, items: body.items, more: body.more, links, footer, locale: person.locale })

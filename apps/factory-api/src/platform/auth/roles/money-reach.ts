@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { isGrain } from '@nexus/factory-domain/auth/grains/grains'
+import { isGrain, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { MONEY_REACHES_FURTHER, moneyReachesFurther, moneyReachIssues, reachesOf, type MoneyReach, type NamedRole, type RoleInTime } from '@nexus/factory-domain/auth/roles/money-reach'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -72,25 +72,43 @@ export async function lockPeople(tx: CommandTx, userIds: readonly string[]): Pro
  */
 export async function assertMoneyStaysWhereGiven(tx: CommandTx, userIds: readonly string[], changed: ReadonlySet<string>, now: Date, path: (assignmentId: string) => string, named = false): Promise<void> {
   if (userIds.length === 0) return
+  const found = await firstPair(tx, userIds, now, (reaches) => reachesOf(reaches, changed), changed)
+  if (!found) return
+  const { names, showing, wider, more } = found
+  throw new DomainError('conflict', MONEY_REACHES_FURTHER.message, moneyReachIssues(path(changed.has(showing) ? showing : wider), named ? names : { ...names, person: undefined }, more))
+}
+
+/** Of these people the first by name with two roles that do not go together, and that pair with every kind of money it shows; `more`: how many others there are. */
+async function firstPair(tx: CommandTx, userIds: readonly string[], now: Date, of: (reaches: readonly MoneyReach[]) => readonly MoneyReach[], first: ReadonlySet<string> = new Set()) {
   const people = await rolesInTime(tx, { userId: { in: [...userIds] } }, now)
   const siteCompanies = await companiesOfSites(tx, [...people.values()].flatMap((person) => person.held))
-  const refused: { readonly person: PersonsRoles; readonly reaches: MoneyReach[] }[] = []
-  for (const person of people.values()) {
-    const reaches = reachesOf(moneyReachesFurther(person.held, siteCompanies, now), changed)
-    if (reaches.length > 0) refused.push({ person, reaches })
-  }
-  const first = refused.sort((a, b) => a.person.name.localeCompare(b.person.name))[0]
-  if (!first) return
-  // One pair of roles is said, with every kind of money that goes from the one to the other.
-  const { wider, limited } = first.reaches[0]!
-  const showing = limited.find((id) => changed.has(id)) ?? limited[0]!
-  const nameOf = (id: string) => first.person.held.find((one) => one.id === id)!.named
-  const issues = moneyReachIssues(
-    path(changed.has(showing) ? showing : wider),
-    { grains: first.reaches.filter((reach) => reach.wider === wider && reach.limited.includes(showing)).map((reach) => reach.grain), limited: nameOf(showing), wider: nameOf(wider), ...(named ? { person: first.person.name } : {}) },
-    refused.length - 1,
-  )
-  throw new DomainError('conflict', MONEY_REACHES_FURTHER.message, issues)
+  const found = [...people.values()]
+    .map((person) => ({ person, reaches: of(moneyReachesFurther(person.held, siteCompanies, now)) }))
+    .filter(({ reaches }) => reaches.length > 0)
+    .sort((a, b) => a.person.name.localeCompare(b.person.name))
+  const [one] = found
+  if (!one) return null
+  const { wider, limited } = one.reaches[0]!
+  const showing = limited.find((id) => first.has(id)) ?? limited[0]!
+  const nameOf = (id: string) => one.person.held.find((role) => role.id === id)!.named
+  const grains = one.reaches.filter((reach) => reach.wider === wider && reach.limited.includes(showing)).map((reach) => reach.grain)
+  return { names: { grains, limited: nameOf(showing), wider: nameOf(wider), person: one.person.name }, showing, wider, more: found.length - 1 }
+}
+
+/** What a role or a right that was taken away leaves: who still sees which money, and because of which two roles. null: nobody. */
+export interface StillShows {
+  readonly grains: Grain[]
+  readonly limited: NamedRole
+  readonly wider: NamedRole
+  readonly person: string
+  readonly more: number
+}
+
+/** Asked after something was taken away from these people; `grains`: only this money (what a role lost), else all of it. */
+export async function stillShows(tx: CommandTx, userIds: readonly string[], now: Date, grains: readonly Grain[] | null = null): Promise<StillShows | null> {
+  if (userIds.length === 0 || grains?.length === 0) return null
+  const found = await firstPair(tx, userIds, now, (reaches) => (grains === null ? reaches : reaches.filter((reach) => grains.includes(reach.grain))))
+  return found && { ...found.names, more: found.more }
 }
 
 interface OldRole {

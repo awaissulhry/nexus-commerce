@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import { countedPrices, type CountedOrder } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
@@ -413,7 +414,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // style: ./choice-leather requestLineLeathersOf) — in the tenant's scope (the partner role cannot read option values), for this request's
   // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway). s2-lines-tabs (PR 4): + its value's id,
   // which the customer's agreed prices name it by already ("Ask for a price": pricing/portal-agreed.ts `ref`).
-  const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines))
+  const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines, writer.door === 'portal' ? writer.locale : null))
   const leatherOf = (lineId: string): { name: string; valueId: string } | null => {
     const leather = leathers.get(lineId)
     return leather ? { name: leather.name, valueId: leather.valueId } : null
@@ -705,7 +706,7 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
   const drafts = ordered.filter((row) => row.status === 'DRAFT')
   const firstLines = new Map(drafts.map((row) => [row.id, lines.filter((line) => line.requestId === row.id).sort((a, b) => a.seq - b.seq)[0]]))
   const firstStyles = [...new Set([...firstLines.values()].flatMap((line) => (line && isCatalogueLine(line) ? [line.styleId] : [])))]
-  const styleNames = firstStyles.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: firstStyles } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
+  const styleNames = firstStyles.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await namedFor(db, await db.style.findMany({ where: { id: { in: firstStyles } }, select: { id: true, code: true, name: true } }), writer.door === 'portal' ? writer.locale : null)).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
   const whoSaved = await savedByAll(writer, writer.partyId, drafts.flatMap((row) => [row.createdById, row.lastEditedById]))
   // od-s s.4 (lead addition B): each draft's Still open count (information only) for the "Continue a draft" row.
   const addresses = drafts.length === 0 ? [] : await shipToAddresses(writer)
@@ -1279,7 +1280,7 @@ async function removedLinesOf(writer: DraftWriter, row: RequestRow): Promise<{ i
   const removed = (await writer.scoped((client) => readRemovedLines(client, [row.id]))).filter((line) => mayComeBack(row, line))
   if (removed.length === 0) return []
   const styleIds = [...new Set(removed.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
-  const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
+  const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await namedFor(db, await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } }), writer.door === 'portal' ? writer.locale : null)).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
   return removed.map((line) => ({ id: line.id, seq: line.seq, words: removedLineWords({ seq: line.seq, styleWords: line.styleId ? (styles.get(line.styleId) ?? null) : null, description: line.description, garmentType: line.garmentType }), removedAt: iso(line.removedAt)! }))
 }
 

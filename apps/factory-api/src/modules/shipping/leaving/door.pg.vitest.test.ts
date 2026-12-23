@@ -98,7 +98,7 @@ beforeAll(async () => {
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
   const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
   useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
-  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 80 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
+  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 120 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
   await w.admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [w.companyId])
   await w.filePapers()
 }, 600_000)
@@ -452,10 +452,83 @@ describe('"It left"', () => {
     const { id: paper } = await packed()
     await printOn(paper)
     const states = async () => (await w.office('warehouse', 'GET', `/shipping/shipments/${paper}/mark-values`)).body.prints
-    expect(await states()).toEqual([{ parcelId: await box(paper), state: 'WAITS' }])
+    expect(await states()).toEqual([{ parcelId: await box(paper), state: 'WAITS', late: false }])
     expect((await post(`/shipping/packing/${paper}/cartons/marks/pdf`, { parcelIds: [await box(paper)] })).status).toBe(200)
     expect(await states()).toEqual([])
     expect((await finish(paper, { leaves: true })).body).toMatchObject({ left: true, labels: { toPaper: [], coming: [] } })
+  })
+
+  it('a delivery note that never came out of the paper printer is asked about; its print, a PDF or an answer about it passes it, no other reason does', async () => {
+    const printer = newId()
+    await w.admin(`UPDATE "NumberSeries" SET "lastIssuedDate" = NULL WHERE "tenantId" = $1 AND kind = 'DDT'`, [w.tenantId])
+    const noted = async () => {
+      const cellId = await w.release(w.lines.alpha2.BLK, '50', 1)
+      const { shipment } = (await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 1 }] })).body
+      if ((await w.admin(`SELECT 1 FROM "Printer" WHERE id = $1`, [printer])).length === 0) {
+        await w.admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget") SELECT $1, s."tenantId", s."companyId", s."siteId", 'A4-DOOR', 'Demo paper printer', 'A4_PDF', 'FAKE', 'test-paper' FROM "Shipment" s WHERE s.id = $2`, [printer, shipment.id])
+        await w.force(`UPDATE "ShippingSettings" SET "documentPrinterId" = $1 WHERE id = (SELECT "siteId" FROM "Shipment" WHERE id = $2)`, [printer, shipment.id])
+      }
+      const done = await finish(shipment.id, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' } })
+      expect(done.body.note, done.text).toMatchObject({ state: 'MADE', printed: true })
+      return shipment.id as string
+    }
+    /** What the printer said of its note, sent half a minute ago. */
+    const said = (id: string, status: string) => w.force(`UPDATE "PrintJob" SET status = $2::"PrintJobStatus", "sentAt" = now(), "createdAt" = "createdAt" - interval '30 seconds' WHERE "recordType" = 'Ddt' AND "recordId" IN (SELECT id FROM "Ddt" WHERE "shipmentId" = $1)`, [id, status])
+    const state = async (id: string) => (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/mark-values`)).body.note?.state ?? null
+    const ship = (id: string, override?: Json) => post(`/shipping/shipments/${id}/ship`, override ? { override } : {})
+    try {
+      // A printer that never said "printed" of anything may never say it: nobody is asked about what it took.
+      const mute = await noted()
+      await said(mute, 'SENT')
+      expect(await state(mute)).toBeNull()
+      expect((await ship(mute)).status).toBe(200)
+      // One of its prints came out: the note never changes, so it is on paper whatever became of another copy.
+      const twice = await noted()
+      await said(twice, 'PRINTED')
+      expect((await post(`/shipping/packing/${twice}/documents/print`, { documents: ['DDT'] })).status).toBe(201)
+      await w.force(`UPDATE "PrintJob" SET "createdAt" = "createdAt" - interval '25 seconds' WHERE status = 'QUEUED' AND "recordType" = 'Ddt'`)
+      expect(await state(twice)).toBe('PRINTED')
+      expect((await ship(twice)).status).toBe(200)
+      // Sent this moment: too fresh to ask about, and the page that watches it reads that it waits.
+      const fresh = await noted()
+      expect(await state(fresh)).toBe('WAITS')
+      expect((await ship(fresh)).status).toBe(200)
+      const lost = await noted()
+      await said(lost, 'SENT')
+      const asked = await ship(lost)
+      expect(asks(asked)).toEqual(['override/NOTE_NOT_OUT'])
+      expect(asked.body.error.issues[0].words.en).toMatch(/^Delivery note .+ did not come out of the printer\.$/)
+      // Another reason passes it not, also when it names the question itself: only the word that it is with the goods.
+      for (const code of ['GARMENT_LABELS_OWED', 'NOTE_NOT_OUT']) expect(asks(await ship(lost, { reason: 'The customer puts the labels on', codes: [code] }))).toEqual(['override/NOTE_NOT_OUT'])
+      expect((await ship(lost, { reason: 'The delivery note is with the goods', codes: ['NOTE_WITH_GOODS'] })).status).toBe(200)
+      expect(await lastOf(lost, 'shipping.ship')).toMatchObject({ overridden: { codes: ['NOTE_NOT_OUT'], reason: 'The delivery note is with the goods' } })
+      // Opened as a PDF since, with the papers or from the shipment's documents: the paper comes from there, and the version on the page stays good.
+      const versionOf = async (id: string) => (await w.admin<{ version: number }>(`SELECT version FROM "Shipment" WHERE id = $1`, [id]))[0]!.version
+      for (const open of [
+        (id: string) => post(`/shipping/packing/${id}/papers`, { labels: false }),
+        async (id: string) => w.office('warehouse', 'POST', `/shipping/ddts/${(await w.admin<{ id: string }>(`SELECT id FROM "Ddt" WHERE "shipmentId" = $1`, [id]))[0]!.id}/pdf`, {}),
+      ]) {
+        const opened = await noted()
+        await said(opened, 'FAILED')
+        const version = await versionOf(opened)
+        expect([await state(opened), asks(await ship(opened))]).toEqual(['FAILED', ['override/NOTE_NOT_OUT']])
+        const answer = await open(opened)
+        expect(answer.status, answer.text).toBe(200)
+        expect([await state(opened), await versionOf(opened)]).toEqual([null, version])
+        expect((await post(`/shipping/shipments/${opened}/ship`, { version })).status).toBe(200)
+      }
+      // A printer that prints from the browser is none: no job goes there, the page opens the PDF, and nothing is asked.
+      await w.force(`UPDATE "Printer" SET mode = 'PDF' WHERE id = $1`, [printer])
+      const cellId = await w.release(w.lines.alpha2.BLK, '50', 1)
+      const { shipment } = (await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 1 }] })).body
+      expect((await w.office('warehouse', 'GET', `/shipping/packing/${shipment.id}/finish`)).body.printers).toEqual({ labels: false, papers: false })
+      const done = await finish(shipment.id, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' } })
+      expect(done.body.note, done.text).toMatchObject({ state: 'MADE', printed: false, problem: expect.stringContaining('browser') })
+      expect(await state(shipment.id)).toBeNull()
+      expect((await ship(shipment.id)).status).toBe(200)
+    } finally {
+      await w.force(`UPDATE "ShippingSettings" SET "documentPrinterId" = NULL WHERE "documentPrinterId" = $1`, [printer])
+    }
   })
 
   it('the old one was a PDF: the same; the new one as a PDF is on paper', async () => {

@@ -30,7 +30,7 @@ import {
  * the count), the packages a person may put in (W2a, the right month, their grain), the checks the chosen packages
  * carry and their explanations, the body of an export, the lock state of a month, the typed phrase of the final close,
  * a history row's actions, the API's refusals as this page's words, and which live events concern it. No fetching, no
- * React: the tests hold them. Nothing is sent to the accountant or to any authority: a person hands the files over.
+ * React: the tests hold them. Nothing is sent to any authority; an accountant with access has the month on their own page from its export.
  */
 
 /** A message key and its values, translated by the view (`finance-accounting` catalogue). */

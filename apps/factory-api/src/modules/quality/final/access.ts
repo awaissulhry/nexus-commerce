@@ -8,6 +8,7 @@ import { withOwnLabel } from '../../compliance/labels/own-label'
 import { LABEL_HEADER, type LabelHeader } from '../../production/serials/store'
 // B-PR-06: the brand wall (a work order's customer, as B-PR-03's reachesWorkOrder).
 import { mayOnWorkOrder, workOrderReachOf } from '../wall'
+import { closedWorkOrders, NamedOnlyError } from './named-only'
 import type { Reader } from './store'
 
 /**
@@ -43,12 +44,15 @@ export type FinalHeader = LabelHeader & { readonly partyId: string | null }
  * The work order of a final inspection or release, as the caller may reach it with the permission. B-PR-06 (the brand wall):
  * its customer too — a work order of another customer (or of none, for a person who does not reach every customer) is not
  * found, in the words of the record asked (`missing`: an inspection's or a release's route says its own), as an unknown one.
+ * On the floor a restricted order is only for who is named (./named-only.ts): said, with who names them; `closed` UNKNOWN: a single basket's own page
+ * says it already, and its acts answer as for an unknown basket.
  */
-export async function finalWorkOrder(caller: CommandCaller, workOrderId: string, permission: Permission, missing = 'Work order not found.'): Promise<FinalHeader> {
+export async function finalWorkOrder(caller: CommandCaller, workOrderId: string, permission: Permission, missing = 'Work order not found.', closed: 'SAID' | 'UNKNOWN' = 'SAID'): Promise<FinalHeader> {
   const context = inspectorOf(caller)
   const header = isUuid(workOrderId) ? await caller.withClient(async (client) => withOwnLabel(client, await client.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } }))) : null
   if (!header || !(mayOnWorkOrder(context, QUALITY_INSPECTIONS_VIEW, header) || mayOnWorkOrder(context, permission, header))) throw new NotFoundError(missing)
   if (!mayOnWorkOrder(context, permission, header)) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.")
+  if (context.audience === 'floor' && (await closedWorkOrders(caller, context, [header.id])).size > 0) throw closed === 'UNKNOWN' ? new NotFoundError(missing) : new NamedOnlyError()
   return header
 }
 

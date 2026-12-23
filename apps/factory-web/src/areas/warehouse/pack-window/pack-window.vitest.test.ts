@@ -142,6 +142,8 @@ describe('orders nobody planned yet', () => {
 describe('what the server says no to', () => {
   const refusal = (path: string, message = 'words') => new ApiError('conflict', 409, 'conflict', message, null, [{ path, message }])
   it('has its own words by the code, and never the code itself', () => {
+    const began = new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/PHONE_BEGAN', message: 'x', words: { en: 'The phone has begun box 1: 1 of 2 scanned.', it: 'Il telefono ha iniziato la scatola 1: 1 di 2 letti.' } }])
+    expect([packProblem(began), packProblem(began, 'it').detail]).toEqual([{ key: 'problem.PHONE_BEGAN', detail: 'The phone has begun box 1: 1 of 2 scanned.', reload: false }, 'Il telefono ha iniziato la scatola 1: 1 di 2 letti.'])
     expect(packProblem(refusal('refusal/PACKED_BY_OTHER'))).toEqual({ key: 'problem.PACKED_BY_OTHER', detail: null, reload: false })
     expect(packProblem(refusal('refusal/NOT_IN_A_BOX', '2 pieces are in no box yet.'))).toMatchObject({ detail: '2 pieces are in no box yet.' })
     expect(packProblem(refusal('version')).reload).toBe(true)

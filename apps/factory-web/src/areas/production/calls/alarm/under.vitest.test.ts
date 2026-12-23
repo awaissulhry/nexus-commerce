@@ -64,6 +64,25 @@ describe('what lies under the page', () => {
     expect(heard).toEqual(['keydown Tab'])
   })
 
+  it('on the answer and on the number a press counts sooner than on the rest: the page asks what lies under the finger', () => {
+    const on = (what: string) => ({ target: { closest: (where: string) => (where.split(', ').includes(what) ? {} : null) } })
+    for (const [what, counts] of [['.fw-hurt-come', true], ['a[href^="tel:"]', true], ['.nds-btn', false]] as const) {
+      const { page, later, stop } = stand()
+      const send = (kind: string, more: object = {}) => {
+        const event = Object.assign(new Event(kind, { cancelable: true }), more)
+        Object.defineProperty(event, 'target', { value: on(what).target })
+        page.dispatchEvent(event)
+        return event
+      }
+      later(3_200)
+      send('pointerdown')
+      later(300)
+      send('pointerdown')
+      expect(send('click', { detail: 1 }).defaultPrevented, what).toBe(!counts)
+      stop()
+    }
+  })
+
   it('a click that does not count is said and arrives nowhere; closed, the page listens to nothing any more', () => {
     const { send, heard, said, stop } = stand()
     send('pointerdown')
@@ -143,6 +162,11 @@ describe('what a person makes on a page', () => {
     expect(act('change', [])).toBe(1)
     expect(act('drop', [])).toBe(1)
     for (const role of ['option', 'radio', 'checkbox', 'switch', 'menuitemradio', 'menuitemcheckbox']) expect(act('click', [`[role="${role}"]`]), role).toBe(1)
+    // A number made with + and − or on the pad: the parts of the kit that they name are still called so.
+    for (const [part, file] of [['nds-nstep', 'primitives/NumberStepper.tsx'], ['nds-floor-qty', 'floor/QuantityPad/QuantityPad.tsx']] as const) {
+      expect(act('click', [`.${part} button`]), part).toBe(1)
+      expect(readFileSync(new URL(`../../../../../../../packages/ui/src/${file}`, import.meta.url), 'utf8')).toMatch(new RegExp(`['"]${part}['"]`))
+    }
   })
   it('a usual click, the page number of a list, and an act on the page itself: nothing', () => {
     expect(act('click', [])).toBe(0)

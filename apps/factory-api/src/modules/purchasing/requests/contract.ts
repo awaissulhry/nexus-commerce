@@ -124,6 +124,8 @@ const requestView = output({
     orderedSince: output({ orders: z.array(output({ id: id(), number: z.string() })) }).nullable(),
     /** What the orders still miss of it now, in the unit of `quantity`; null: nothing, or the reader does not reach every customer. */
     forOrders: z.string().nullable(),
+    /** What is here of it already, in `baseUom`: good to use, and what only waits for its check; null: it is decided, or the reader does not reach every customer. */
+    here: output({ usable: z.string(), waiting: z.string() }).nullable(),
     workOrder: output({ id: id(), number: z.string() }).nullable(),
     shortage: output({ word: z.enum(['NOT_ENOUGH', 'DELAYED']), short: z.string(), uom: z.string(), needDate: z.string(), runId: z.string().nullable(), workOrderNumber: z.string() }).nullable(),
     approvalTaskId: id().nullable(),

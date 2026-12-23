@@ -95,7 +95,7 @@ function assertYear(year: number): void {
 
 const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> =>
   scope.reader.inTenant(async (client) => {
-    const whole = await readSheet(client, { party: scope.party, year, companyId: scope.companyId })
+    const whole = await readSheet(client, { party: scope.party, year, companyId: scope.companyId, locale: scope.locale })
     // The office picks from every product without a label; the customer only from what it may name.
     const named = await namedByCustomer(client, { companyId: scope.companyId, partyId: scope.party.id, day: scope.today })
     const sheet = { ...whole, choices: whole.choices.filter((choice) => named.has(choice.styleId)) }

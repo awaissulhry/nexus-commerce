@@ -11,7 +11,9 @@ import type { WordList } from './word-lists'
  *   reading while drawing   a list that is not here all the same makes the drawing wait for it (a thrown promise, as Suspense wants).
  *   reading in a press      nothing can wait: "…" stands where a word would, the list is asked for, and the console names the reader that forgot it.
  *   a list does not come    it is asked again (a little later each time, when the network is back, by "Try again"), and `<html data-words="late">` shows the
- *                           line that says so (words-line.tsx) once a part waits for it. "other": words of another version of the app came.
+ *                           line that says so (WordsLine.tsx) once a part waits for it. "other": words of another version of the app came; "new": the
+ *                           server serves a new version (lib/new-version). Words of another version are asked for again a few times: while servers
+ *                           change, a new page may have been answered by the old one.
  */
 export type { WordList } from './word-lists'
 
@@ -34,6 +36,8 @@ interface Held {
   missed: number
   /** Its words are of another version of the app than this page. */
   other: boolean
+  /** So often it was asked for again since. */
+  corrected: number
 }
 
 let mine = '0'
@@ -46,7 +50,7 @@ const heldOf = (name: string): Held => {
   if (!held) {
     let came = () => undefined as void
     const coming = new Promise<void>((resolve) => (came = resolve))
-    HELD.set(name, (held = { words: {}, state: 'new', asked: null, coming, came, waited: false, missed: 0, other: false }))
+    HELD.set(name, (held = { words: {}, state: 'new', asked: null, coming, came, waited: false, missed: 0, other: false, corrected: 0 }))
   }
   return held
 }
@@ -57,10 +61,18 @@ export function onList(tell: () => void): () => void {
   return () => void tellers.delete(tell)
 }
 
-/** Says on the page what is wrong with its words, if anything (words-line.tsx draws it). */
+let newVersion = false
+/** The server serves another version than this page is of (lib/new-version, the floor's own watch): the page's one line says it. */
+export function sayNewVersion(is: boolean): void {
+  if (newVersion === is) return
+  newVersion = is
+  sayTrouble()
+}
+
+/** Says on the page what is wrong with its words, or that there is a new version, if anything (WordsLine.tsx draws it). */
 function sayTrouble(): void {
   const all = [...HELD.values()]
-  const trouble = all.some((held) => held.waited && held.state !== 'here' && held.missed > 1) ? 'late' : all.some((held) => held.other) ? 'other' : null
+  const trouble = all.some((held) => held.waited && held.state !== 'here' && held.missed > 1) ? 'late' : newVersion ? 'new' : all.some((held) => held.other) ? 'other' : null
   if (typeof document === 'undefined') return
   if (trouble) document.documentElement.dataset.words = trouble
   else delete document.documentElement.dataset.words
@@ -93,6 +105,7 @@ async function bring(name: string, held: Held, given: Promise<Answer> | undefine
       Object.assign(held, { state: 'here', other: answer.version !== mine, missed: 0 })
       held.came()
       changed()
+      if (held.other) later()
       return
     } catch (error) {
       if (held.state === 'here') return // the words of another version stay
@@ -119,9 +132,27 @@ function ask(name: string, given?: Promise<Answer>): Held {
   return held
 }
 
-/** Asks again for every list that did not come. */
+/** So often a list of another version is asked for again: servers change in minutes, not in hours. */
+const CORRECT_MAX = 10
+/** The right words in the place of those of another version. */
+async function correct(name: string, held: Held): Promise<void> {
+  held.corrected++
+  const answer = await words(name).catch(() => null)
+  if (!held.other) return
+  if (answer?.version === mine) {
+    for (const key of Object.keys(held.words)) if (!(key in answer.words)) delete held.words[key]
+    Object.assign(held.words, answer.words)
+    held.other = false
+    changed()
+  } else later()
+}
+
+/** Asks again for every list that did not come, and for those of another version. */
 export function askAgain(): void {
-  for (const [name, held] of [...HELD]) if (held.state === 'late') ask(name)
+  for (const [name, held] of [...HELD]) {
+    if (held.state === 'late') ask(name)
+    else if (held.other && held.corrected < CORRECT_MAX) void correct(name, held)
+  }
 }
 let waiting = false
 const later = () => {

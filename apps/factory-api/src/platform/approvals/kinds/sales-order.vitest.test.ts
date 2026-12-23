@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import '../engine' // first, as in the program: the kinds stand in the engine's list before one of them is read
 import { pricesAsked } from './sales-order'
 
 /** What a second person was asked about: how many pieces of what at which price. The same pieces said in another way are the same question. */

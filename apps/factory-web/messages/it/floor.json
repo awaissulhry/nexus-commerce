@@ -947,6 +947,9 @@
     "late": "Una parte di questa pagina non è arrivata: il nostro servizio non ha risposto.",
     "again": "Riprovare",
     "other": "C’è una nuova versione di questa pagina. Prima salvare il lavoro.",
-    "load": "Ricaricare la pagina"
+    "load": "Ricaricare la pagina",
+    "later": "Più tardi",
+    "asked": "Il lavoro in questa pagina è salvato? Quello che non è salvato va perso.",
+    "loadAll": "Ricaricare lo stesso"
   }
 }

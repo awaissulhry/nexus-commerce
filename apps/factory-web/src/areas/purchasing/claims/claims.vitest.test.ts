@@ -23,6 +23,7 @@ import {
   claimsAddress,
   claimsCan,
   ddtHeld,
+  dialogRefusal,
   defaultView,
   filtersOf,
   formHeld,
@@ -198,7 +199,7 @@ describe('the Claim tab’s form and the dialogs’ bodies', () => {
 
   it('sends a claim with the contacts ticked, the supplier’s language and only the words that differ', () => {
     const draft = claim('CLAIM', 'DRAFT')
-    const send = withCheck(sendDraftOf(draft), ready(SEND_CHECK))
+    const send = withCheck(sendDraftOf(draft, { files: true }), ready(SEND_CHECK))
     expect(send.contactIds).toEqual([SEND_CHECK.recipients[0]!.contactId])
     expect(sendHeld(send, draft, buyer)).toBeNull()
     expect(sendBody(send, draft)).toEqual({ version: draft.version, mail: { contactIds: send.contactIds, language: 'it' } })
@@ -206,6 +207,17 @@ describe('the Claim tab’s form and the dialogs’ bodies', () => {
     expect(sendHeld({ ...send, cc: 'nope' }, draft, buyer)).toEqual({ key: 'send.held.cc', params: { list: 'nope' } })
     expect(sendHeld({ ...send, contactIds: [] }, draft, buyer)).toEqual({ key: 'send.held.noContact' })
     expect(sendBody({ ...send, withMail: false }, draft)).toEqual({ version: draft.version, mail: null })
+    // Its photos go too, all ticked; at most five; none from who may not see files.
+    const photo = (n: number, status = 'AVAILABLE') => ({ id: `photo-${n}`, originalName: `${n}.jpg`, contentType: 'image/jpeg', sizeBytes: 1, status, version: 1, createdAt: '', createdById: null })
+    const pictured = { ...draft, photos: [photo(1), photo(2, 'QUARANTINED'), photo(3)] }
+    expect(sendBody({ ...send, withMail: false, photoIds: sendDraftOf(pictured, { files: true }).photoIds }, pictured)).toEqual({ version: draft.version, mail: null, photoIds: ['photo-1', 'photo-3'] })
+    expect(sendDraftOf(pictured, { files: false }).photoIds).toEqual([])
+    expect(sendDraftOf({ ...draft, photos: [1, 2, 3, 4, 5, 6].map((n) => photo(n)) }, { files: true }).photoIds).toHaveLength(5)
+    expect(sendHeld({ ...send, photoIds: ['1', '2', '3', '4', '5', '6'] }, draft, buyer)).toEqual({ key: 'send.held.photos', params: { count: 5 } })
+    // A photo that was refused is named by its number in the window, with why; every reason has words in both languages.
+    const refused = (why: string) => dialogRefusal({ kind: 'send', draft: { ...send, photoIds: ['photo-3'] } }, new ApiError('invalid', 400, 'invalid_input', 'x', 'req', [{ path: `body/photoIds/0/${why}`, message: 'x' }]), pictured)
+    expect(refused('SHOWS_PRICES')).toEqual({ key: 'send.refused.photo.SHOWS_PRICES', params: { n: 2 } })
+    for (const locale of LOCALES) for (const why of ['NOT_HERE', 'OTHER_CUSTOMER', 'SHOWS_PRICES', 'NOT_OPEN', 'TOO_BIG']) expect(say(t(locale), refused(why)), `${locale} ${why}`).toContain('2')
     const open = { ...draft, remedy: null }
     expect(sendHeld({ ...send, remedy: '' }, open, buyer)).toEqual({ key: 'send.held.remedy' })
     expect(sendBody({ ...send, remedy: 'REPLACEMENT', withMail: false }, open)).toEqual({ version: draft.version, remedy: 'REPLACEMENT', mail: null })
@@ -340,6 +352,11 @@ describe('every design case draws in both languages with no key left on screen',
     expect(html('dialog-send', 'it')).toContain('Invia al fornitore')
     expect(html('dialog-goods-back', 'en')).toContain('Send 3 lines back')
     expect(html('return-refused', 'en')).toContain('release that reservation first')
+    // What the supplier answered in its portal: by when, in its words, with its file to open.
+    for (const text of ['New goods come by', 'La pelle nuova parte lunedì.', 'What the supplier sent', 'pelle-nuova-demo.jpg']) expect(html('record-claim-portal', 'en'), text).toContain(text)
+    expect(html('record-claim-accepted', 'en')).not.toContain('What the supplier sent')
+    for (const text of ['Photos for the supplier', 'Photo 1', 'Photo 2']) expect(html('w2b-send-letter', 'en'), text).toContain(text)
+    expect(html('dialog-send', 'en')).not.toContain('Photos for the supplier')
   })
 
   it('has words for every state, kind, view, tile, remedy and found-at in both languages', () => {

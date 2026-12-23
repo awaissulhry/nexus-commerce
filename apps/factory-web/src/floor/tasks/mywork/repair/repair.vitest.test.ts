@@ -1,5 +1,11 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../../../../lib/i18n/messages'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { FLOOR_NAMESPACES } from '../../routes'
 import { countsOf, doneStill, isRowCode, outCounts, reasonWords, repairHeld, repairTile, rowOfCode, withDone, type RepairQueue, type RepairRow } from './model'
+import { RepairLine, type RepairLineModel } from './view/RepairViews'
 
 const row = (id: string, code: string | null, extra: Partial<RepairRow> = {}): RepairRow => ({
   reworkId: id,
@@ -67,5 +73,14 @@ describe("My work's repair queue (MES-132)", () => {
     expect(outCounts(row('a', 'B-1'), 3)).toBeNull()
     expect(reasonWords(row('a', 'B-1'), 'it')).toBe('Cucitura aperta')
     expect(reasonWords(row('a', 'B-1', { reason: { code: 'OLD', it: null, en: null } }), 'en')).toBe('OLD')
+  })
+})
+
+describe('scanned out', () => {
+  const said = (line: Partial<RepairLineModel>) => renderToString(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', [...FLOOR_NAMESPACES]), children: createElement(RepairLine, { line: { code: 'B-000131', step: 'OUT', good: 2, scrap: 0, ticks: 'recorded', ...line } }) }))
+
+  it('who mended it reads where it goes: to Quality when the office put it back there, and nothing of it else', () => {
+    expect(said({ toQuality: true })).toContain('Portalo in Qualità')
+    for (const line of [{ toQuality: false }, {}, { step: 'IN' as const }]) expect(said(line)).not.toContain('Portalo in Qualità')
   })
 })

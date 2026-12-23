@@ -14,6 +14,7 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
  *   BOX_LABEL_OLD_ON          a box with an old label on it, or it may be, whose new one was sent and never called printed: the same answers, or
  *                             "The new label is on the box"
  *   BOX_LABEL_NOT_OUT         a box whose good label never came out of the printer: print it, or say that it is on the box
+ *   NOTE_NOT_OUT              the delivery note that never came out of the paper printer: print it, or say that it is with the goods
  *   PACK_POINTS_NOT_TICKED    the tag, the paper for the user and the bag that nobody looked at: words about them (withPackAnswer)
  *   the others of the door    who fetched them, the customer's answer that is still to come
  *   the warnings of the order a payment, a price (sales/warnings/kinds): one press passes them
@@ -24,15 +25,18 @@ export const GARMENT_LABELS_OWED = 'GARMENT_LABELS_OWED'
 export const BOX_LABEL_AGAIN = 'BOX_LABEL_AGAIN'
 export const BOX_LABEL_OLD_ON = 'BOX_LABEL_OLD_ON'
 export const BOX_LABEL_NOT_OUT = 'BOX_LABEL_NOT_OUT'
+export const NOTE_NOT_OUT = 'NOTE_NOT_OUT'
 /** The answers that pass an old label, named beside the codes of the press: a new one was sent and is on the box; or somebody put it right by hand. */
 export const BOX_LABEL_NEW_ON = 'BOX_LABEL_NEW_ON'
 export const BOX_LABEL_BY_HAND = 'BOX_LABEL_BY_HAND'
+/** The answer about a delivery note that never came out: it is with the goods all the same. */
+export const NOTE_WITH_GOODS = 'NOTE_WITH_GOODS'
 /** The answer that passes the tag, the paper and the bag that nobody looked at, named beside the codes of the press: the reason says something of them. */
 export const PACK_POINTS_SAID = 'PACK_POINTS_SAID'
-/** A label comes out in seconds. After this it did not: for the window that waits, and for the server that is asked later. */
+/** A label, or a delivery note, comes out in seconds. After this it did not: for the window that waits, and for the server that is asked later. */
 export const LABEL_COMES_WITHIN_MS = 20_000
 
-const FIRST: readonly string[] = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT]
+const FIRST: readonly string[] = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT]
 const place = (code: string): number => (FIRST.includes(code) ? FIRST.indexOf(code) : FIRST.length)
 /** The stops in the order a person reads them; those with no place of their own stay as they came. */
 export const inDoorOrder = <T extends { readonly code: string }>(stops: readonly T[]): T[] => [...stops].sort((a, b) => place(a.code) - place(b.code))
@@ -95,16 +99,20 @@ export function boxLabelsCheck(boxes: readonly DoorBox[]): CheckResult[] {
   ]
 }
 
+/** The delivery note was sent to a printer that never called it printed: goods do not travel without it. */
+export const noteNotOutCheck = (number: string): CheckResult =>
+  check(NOTE_NOT_OUT, { en: `Delivery note ${number} did not come out of the printer.`, it: `Il documento di trasporto ${number} non è uscito dalla stampante.` })
+
 /** The codes an answer about a label stands for; the codes of the questions themselves pass nothing. */
-const ANSWERS: Readonly<Record<string, readonly string[]>> = { [BOX_LABEL_BY_HAND]: [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON], [BOX_LABEL_NEW_ON]: [BOX_LABEL_OLD_ON] }
-const ABOUT_OLD: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON]
+const ANSWERS: Readonly<Record<string, readonly string[]>> = { [BOX_LABEL_BY_HAND]: [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON], [BOX_LABEL_NEW_ON]: [BOX_LABEL_OLD_ON], [NOTE_WITH_GOODS]: [NOTE_NOT_OUT] }
+const BY_ANSWER: readonly string[] = [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, NOTE_NOT_OUT]
 /**
- * What a press passes about old labels. A reason passes one only when the press names an answer about the LABEL: a reason given for something else
+ * What a press passes about old labels, and about a delivery note that never came out. A reason passes one only when the press names an answer about the LABEL: a reason given for something else
  * (the garments) never does. "The new label is on the box" holds only where a new one was sent.
  */
 export function withBoxAnswer<T extends OverrideInput | null | undefined>(override: T): T {
   if (!override) return override
-  return { ...override, codes: [...new Set(override.codes.filter((code) => !ABOUT_OLD.includes(code)).flatMap((code) => ANSWERS[code] ?? [code]))] }
+  return { ...override, codes: [...new Set(override.codes.filter((code) => !BY_ANSWER.includes(code)).flatMap((code) => ANSWERS[code] ?? [code]))] }
 }
 
 /** The same for the tag, the paper and the bag: "The customer puts the labels on" passes no missing bag, whoever sends it. */

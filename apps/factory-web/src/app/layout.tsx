@@ -19,6 +19,8 @@ import interLatin from './fonts/inter/inter-latin-wght-normal.woff2'
 import monoLatin from './fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2'
 import { WordLists } from '../lib/i18n/lists'
 import { WordsLine } from '../lib/i18n/WordsLine'
+import { NewVersion } from '../lib/new-version/NewVersion'
+import { floorAppVersion } from '../floor/install'
 import { wordsVersion } from '../lib/i18n/word-version'
 import { LocaleSwitchHost } from '../lib/i18n/LocaleSwitchHost'
 import { ErrorReporting } from '../observability/ErrorReporting'
@@ -68,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </WordLists>
         </I18nProvider>
         <WordsLine />
+        <NewVersion version={floorAppVersion()} />
       </body>
     </html>
   )

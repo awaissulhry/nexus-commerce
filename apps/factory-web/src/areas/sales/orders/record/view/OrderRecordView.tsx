@@ -487,6 +487,8 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
               { id: 'lines', label: t('lineMenu.changeLines'), disabled: !!amendWait, description: held(amendWait), onSelect: () => actions?.linesTab?.onLand?.({ lineId: null, box: 'first' }) },
               // F-OL-04 (pick D7): Change ship-to… opens the Ship to window (the address alone, no edit mode).
               { id: 'shipTo', label: t('bandMenu.changeShipTo'), disabled: !!amendWait, description: held(amendWait), onSelect: () => actions?.onChangeShipTo?.() },
+              // Their own number stands on every paper and box label: its small window, as beside the fact itself.
+              { id: 'customerRef', label: t('bandMenu.changeCustomerRef'), disabled: !!amendWait, description: held(amendWait), onSelect: () => actions?.onCustomerRefChange?.() },
               // F-OP-111: Split into new orders… (the parts become orders of their own; the deposit stays here).
               { id: 'split', label: t('split.action'), disabled: !!splitWait, description: held(splitWait), onSelect: () => actions?.onDialog?.({ kind: 'split' }) },
               { id: 'closeLines', label: t('action.closeLines'), disabled: !!closeLinesWait, description: held(closeLinesWait), onSelect: () => actions?.onDialog?.({ kind: 'closeLines' }) },

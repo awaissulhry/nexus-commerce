@@ -130,6 +130,8 @@ export type ExportRow = z.infer<typeof exportRowSchema>
 const heldSchema = z.object({ allowed: z.boolean() })
 
 export const exportRecordSchema = exportRowSchema.extend({
+  /** The accountants who have it on their page now, by name. */
+  seenBy: z.array(z.string()),
   checks: z.array(checkSchema),
   lock: z.object({ id: z.string(), level: z.enum(LOCK_LEVELS), status: z.enum(LOCK_STATUSES) }).nullable(),
   actions: z.object({ reExport: heldSchema, cancel: heldSchema, lock: heldSchema, download: heldSchema }),

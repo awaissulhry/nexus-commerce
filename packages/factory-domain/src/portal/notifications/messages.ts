@@ -103,6 +103,9 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.box_not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} has not left yet: we marked it too early. We tell you when it goes', it: 'Una scatola di {label} non è ancora partita: l’abbiamo segnata troppo presto. Vi diciamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
+  // The accountant's: a month was handed over (its numbered export), or handed over again with what changed ({number}: that export's).
+  'portal.accounting.ready': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: '{label} is ready: the accounting files of {company}', it: 'È pronto {label}: i file contabili di {company}' },
+  'portal.accounting.changed': { topic: 'DOCUMENTS', category: 'FOLLOWING', en: 'Something changed in {label}: the new files of {company} are in {number}', it: 'Qualcosa è cambiato in {label}: i nuovi file di {company} sono in {number}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },
   // B-W2b-183: the office's answer to a change or cancel request from the portal (the words are on the order's page).
   'portal.order.change_accepted': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Your change request on {yours} was accepted', it: 'La vostra richiesta di modifica per {yours} è stata accettata' },
@@ -252,6 +255,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{inYours}', () => inYours)
     .replace('{more}', () => more)
     .replace('{gate}', () => gate)
+    .replace('{number}', () => (typeof params.number === 'string' ? params.number : ''))
     .replace('{leaves}', () => pack.leaves)
     .replace('{carrier}', () => pack.carrier)
     .replace('{comes}', () => pack.comes)
