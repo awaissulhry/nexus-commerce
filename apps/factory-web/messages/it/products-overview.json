@@ -358,7 +358,7 @@
     },
     "more": {
       "answer": "Il confronto delle versioni, ogni versione per intero, le richieste e gli ordini di modifica, e gli ordini su versioni più vecchie.",
-      "info": "Confronta due versioni parte per parte; ogni versione con il perché della modifica, chi l’ha rilasciata e che cosa ne è stato fatto; le richieste e gli ordini di modifica di questo prodotto; i preventivi e gli ordini aperti che usano ancora una versione più vecchia. Chiusa per tenere la pagina corta."
+      "info": "Confronta due versioni parte per parte; ogni versione con il perché della modifica, chi l’ha rilasciata e che cosa ne è stato fatto; le richieste e gli ordini di modifica di questo prodotto; le offerte e gli ordini aperti che usano ancora una versione più vecchia. Chiusa per tenere la pagina corta."
     }
   }
 }

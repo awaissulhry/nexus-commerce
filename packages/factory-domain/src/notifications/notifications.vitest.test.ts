@@ -50,7 +50,7 @@ describe('the notification centre (B-W2a-20: PLT-138, PLT-142, PLT-152)', () => 
     expect(sentenceOf({ ...base, params: { actorId: MARCO } }, names, 'en')).toBe('Marco asks you to approve quote Q-2026-0142')
     const priced = { actorId: MARCO, netAmount: markMoney('price', { minor: 624000, currency: 'EUR' }), marginPct: markMoney('margin', '18.2500') }
     expect(sentenceOf({ ...base, params: priced }, names, 'en')).toBe('Marco asks you to approve quote Q-2026-0142 (EUR 6240.00, margin 18.3 %)')
-    expect(sentenceOf({ ...base, params: priced }, names, 'it')).toBe('Marco ti chiede di approvare il preventivo Q-2026-0142 (EUR 6240.00, margine 18.3 %)')
+    expect(sentenceOf({ ...base, params: priced }, names, 'it')).toBe('Marco ti chiede di approvare l\'offerta Q-2026-0142 (EUR 6240.00, margine 18.3 %)')
     // A reader who lost a grain: the API's grain filter dropped the marked value, so the sentence has none.
     expect(sentenceOf({ ...base, params: { actorId: MARCO } }, names, 'it')).not.toMatch(/EUR|margine/)
     expect(sentenceOf({ messageKey: 'notifications.mentioned', params: {}, recordLabel: 'PO-1', actorId: null }, names, 'en')).toBe('The system mentioned you on PO-1')

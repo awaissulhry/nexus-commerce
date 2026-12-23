@@ -256,7 +256,7 @@ export const approvalRow = (overrides: Partial<ApprovalRow> = {}): ApprovalRow =
 })
 
 const sentAt = at(29, 11, 2)
-const document = { fileId: '0190f0e2-9999-7000-8000-300000000001', name: 'Preventivo Q-2026-0142 v1.pdf', sha256: '3f9a1c0e7b2d4a6f8e1c3b5d7f9a0c2e4b6d8f0a1c3e5b7d9f1a3c5e7b9d1f3a', sizeBytes: 48211, status: 'AVAILABLE' }
+const document = { fileId: '0190f0e2-9999-7000-8000-300000000001', name: 'Offerta Q-2026-0142 v1.pdf', sha256: '3f9a1c0e7b2d4a6f8e1c3b5d7f9a0c2e4b6d8f0a1c3e5b7d9f1a3c5e7b9d1f3a', sizeBytes: 48211, status: 'AVAILABLE' }
 
 export function version(overrides: Partial<QuoteVersionRow> = {}): QuoteVersionRow {
   return {
@@ -345,7 +345,7 @@ export const PARTY: PartyDetail = {
   warnings: [],
 }
 
-const PDF = samplePdf(['Preventivo Q-2026-0142 v1 - ESEMPIO', 'Officina Demo S.r.l. - documento di prova', 'Squadra Corse Fittizia S.r.l.', 'DEMO-JKT-01 Nero  50x2 52x4 54x2   8 x 450,00 = 3.600,00', 'DEMO-JKT-01 Rosso 50x1 52x3 54x2   6 x 440,00 = 2.640,00', 'Imponibile 6.240,00  IVA 22% 1.372,80  Totale 7.612,80', 'Acconto 30% 2.283,84'])
+const PDF = samplePdf(['Offerta Q-2026-0142 v1 - ESEMPIO', 'Officina Demo S.r.l. - documento di prova', 'Squadra Corse Fittizia S.r.l.', 'DEMO-JKT-01 Nero  50x2 52x4 54x2   8 x 450,00 = 3.600,00', 'DEMO-JKT-01 Rosso 50x1 52x3 54x2   6 x 440,00 = 2.640,00', 'Imponibile 6.240,00  IVA 22% 1.372,80  Totale 7.612,80', 'Acconto 30% 2.283,84'])
 
 export function model(overrides: Partial<QuoteRecordViewModel> = {}): QuoteRecordViewModel {
   return {
@@ -396,7 +396,7 @@ export function sendModel(overrides: Partial<DocumentSendModel> = {}, locale: Lo
     how: { kind: 'acceptLink', until: '2026-12-12T22:59:59.000Z' },
     freezeNote: t('send.freeze', { revision: 1, next: 2 }),
     recipientCan: [t('send.can.accept'), t('send.can.deposit')],
-    fields: { cc: '', subject: 'Preventivo Q-2026-0142 v1', message: '' },
+    fields: { cc: '', subject: 'Offerta Q-2026-0142 v1', message: '' },
     checks: { status: 'ready', items: sendItems({ checks }, t, (tab) => `${PREFIX}/sales/quotes/${QUOTE_ID}?tab=${tab}`) },
     preview: { src: PDF, openHref: null, problem: null, fileName: 'Q-2026-0142-v1.pdf' },
     sending: false,

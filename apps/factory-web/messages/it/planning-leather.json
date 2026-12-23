@@ -285,7 +285,7 @@
     "confirm": "Cambia a {to}",
     "fromTo_one": "Da {from} a {to}; in base a {count} taglio.",
     "fromTo_other": "Da {from} a {to}; in base a {count} tagli.",
-    "affects": "Vale per la prossima pianificazione e i nuovi preventivi; un ordine rilasciato non cambia mai.",
+    "affects": "Vale per la prossima pianificazione e le nuove offerte; un ordine rilasciato non cambia mai.",
     "intoDraft": "Va nella versione {revision} (bozza): la resa pelle prevista e lo sfrido della pelle. La versione rilasciata {released} e i suoi ordini di lavoro restano come sono.",
     "noDraft": "{style} non ha una versione in bozza: la modifica resta registrata e Prodotti apre la versione {next} per portarla (poi accetta di nuovo).",
     "back": "Accetta un'altra proposta più avanti, o cambia la bozza in Prodotti"

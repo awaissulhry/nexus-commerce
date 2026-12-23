@@ -13,7 +13,7 @@
     "customer": "Un cliente",
     "customerHint": "Uno dei clienti per cui fai richieste",
     "prospect": "Un nuovo potenziale cliente",
-    "prospectHint": "Non ancora cliente: diventa cliente prima del preventivo",
+    "prospectHint": "Non ancora cliente: diventa cliente prima dell'offerta",
     "pick": "Cliente",
     "pickPlaceholder": "Cerca tra i tuoi clienti per nome o codice",
     "pickReading": "Lettura dei tuoi clienti…",
@@ -29,7 +29,7 @@
     "contactsFailed": "Non è stato possibile leggere i contatti del cliente",
     "basis": "Base giuridica",
     "basisChoose": "Scegli la base giuridica",
-    "basisWhy": "Perché possiamo conservare i loro dati (GDPR art. 6). Una richiesta di preventivo è una misura chiesta da loro, quindi “Misure su loro richiesta” va bene per la maggior parte delle richieste.",
+    "basisWhy": "Perché possiamo conservare i loro dati (GDPR art. 6). Una richiesta di offerta è una misura chiesta da loro, quindi “Misure su loro richiesta” va bene per la maggior parte delle richieste.",
     "match": "{name} è già uno dei tuoi clienti.",
     "matchBody": "Usa il cliente: una seconda anagrafica della stessa azienda dividerebbe le sue richieste e la sua posta.",
     "matchUse": "Usa {name}"

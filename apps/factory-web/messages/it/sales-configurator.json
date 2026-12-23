@@ -74,7 +74,7 @@
     "title": "Grafica del cliente",
     "empty": "Ancora nessuna grafica su questa riga.",
     "add": "Aggiungi grafica (PDF o immagine)",
-    "fromQuote": "Dal preventivo",
+    "fromQuote": "Dall'offerta",
     "uploading": "Invio di {name}…",
     "pending": "Non ancora inviato",
     "quarantined": "Rifiutato dal controllo file",

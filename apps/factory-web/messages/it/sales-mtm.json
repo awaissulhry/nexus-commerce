@@ -34,8 +34,8 @@
     "review": "controllare le misure (il controllo della fabbrica)",
     "link": "inviare link per le misure",
     "fittings": "fissare e registrare le prove",
-    "quotes": "gestire i preventivi",
-    "quotesView": "vedere i preventivi",
+    "quotes": "gestire le offerte",
+    "quotesView": "vedere le offerte",
     "ordersView": "vedere gli ordini",
     "styles": "vedere la libreria dei modelli",
     "parties": "vedere i clienti",
@@ -62,12 +62,12 @@
   "off": {
     "on": "Su misura attivo",
     "off": "Su misura spento",
-    "template": "Il su misura non è ancora partito per il modello di misura {template}: non si controlla nulla e nessun capo si mette in preventivo o in prova finché non parte.",
+    "template": "Il su misura non è ancora partito per il modello di misura {template}: non si controlla nulla e nessun capo si mette in offerta o in prova finché non parte.",
     "noTemplate": "Questo tipo di capo non ha un modello di misura: il modello indica i punti da misurare.",
     "none": "Il su misura non è ancora partito per nessun modello di misura",
-    "noneBody": "Le schede misure si possono registrare, inviare con un link e controllare. Un capo va in preventivo, in ordine o in prova solo quando il su misura parte per il suo modello (lo fa partire il titolare, modello per modello).",
+    "noneBody": "Le schede misure si possono registrare, inviare con un link e controllare. Un capo va in offerta, in ordine o in prova solo quando il su misura parte per il suo modello (lo fa partire il titolare, modello per modello).",
     "some": "Il su misura è partito per: {templates}",
-    "someBody": "Gli altri tipi di capo restano spenti: le schede si registrano e si controllano, ma nessun capo va in preventivo o in prova.",
+    "someBody": "Gli altri tipi di capo restano spenti: le schede si registrano e si controllano, ma nessun capo va in offerta o in prova.",
     "where": "Modelli di misure",
     "recordBody": "Le misure si possono comunque registrare, inviare con un link e controllare. Il titolare fa partire il su misura per ogni modello in Prodotti › Impostazione prodotti › Taglie › Modelli di misure."
   },
@@ -108,7 +108,7 @@
     "offTitle": "Nessun ordine su misura",
     "offBody": "Il su misura non è ancora partito per nessun modello di misura: fallo partire in Prodotti › Impostazione prodotti › Taglie › Modelli di misure.",
     "noneTitle": "Ancora nessun ordine su misura",
-    "noneBody": "Nascono da un preventivo con un capo su misura (Piloti › Usa in un nuovo preventivo)."
+    "noneBody": "Nascono da un'offerta con un capo su misura (Piloti › Usa in una nuova offerta)."
   },
   "keys": {
     "new": "Nuove misure"
@@ -168,7 +168,7 @@
     "open": "Apri",
     "openNewTab": "Apri in una nuova scheda",
     "revision": "Nuova versione",
-    "quote": "Usa in un nuovo preventivo",
+    "quote": "Usa in una nuova offerta",
     "worksheet": "Stampa scheda di lavoro",
     "openOrders_one": "{count} ordine aperto di {rider}: vedilo",
     "openOrders_other": "{count} ordini aperti di {rider}: vedili"
@@ -329,7 +329,7 @@
     "newRevision": "Nuova versione",
     "link": "Invia un link per le misure",
     "fitting": "Fissa una prova",
-    "quote": "Usa in un nuovo preventivo",
+    "quote": "Usa in una nuova offerta",
     "repeat": "Riordina dall’ultima scheda",
     "worksheet": "Stampa scheda di lavoro",
     "customer": "Apri {customer}"
@@ -434,8 +434,8 @@
     "certificateNo_one": "Il certificato non lo copre ({count} motivo; punti: {points}).",
     "certificateNo_other": "Il certificato non lo copre ({count} motivi; punti: {points}).",
     "certificateLook": "Non si sa ancora: le taglie hanno le misure del corpo usuali da uomo, e nessuno le ha guardate. Prima guardale, nella lista delle taglie.",
-    "outsideMeans": "Fuori: la riga del preventivo mostra un errore e «Crea ordine» resta in attesa finché un modellista non lo controlla.",
-    "outsideQuote": "Fuori dall’intervallo certificato: la riga del preventivo mostrerà un errore e l’ordine resterà in attesa."
+    "outsideMeans": "Fuori: la riga dell'offerta mostra un errore e «Crea ordine» resta in attesa finché un modellista non lo controlla.",
+    "outsideQuote": "Fuori dall’intervallo certificato: la riga dell’offerta mostrerà un errore e l’ordine resterà in attesa."
   },
   "finding": {
     "STYLE_NOT_MTM": "{style} non è su misura (prima va segnato il modello).",
@@ -750,7 +750,7 @@
     }
   },
   "quote": {
-    "title": "Usa in un nuovo preventivo",
+    "title": "Usa in una nuova offerta",
     "sub": "{rider} · {customer} · versione {revision}",
     "style": "Modello",
     "styleHint": "Un modello segnato come su misura",
@@ -761,15 +761,15 @@
     "baseSize": "Taglia base",
     "baseSizeHint": "Vuoto: la taglia indicata dalle misure",
     "checking": "Controllo del modello rispetto alle misure…",
-    "create": "Crea il preventivo",
+    "create": "Crea l'offerta",
     "held": {
       "style": "Scegli il modello.",
       "colourway": "Scegli la variante colore.",
       "checking": "Controllo del modello…"
     },
-    "after": "Si apre un nuovo preventivo in bozza del cliente con il capo: un pezzo della sua taglia base.",
+    "after": "Si apre una nuova offerta in bozza del cliente con il capo: un pezzo della sua taglia base.",
     "problem": {
-      "unitRefused": "Il preventivo {number} è stato creato, ma il capo è stato rifiutato:",
+      "unitRefused": "L'offerta {number} è stata creata, ma il capo è stato rifiutato:",
       "notStarted": "Il su misura non è partito per il modello di misura del modello, o il modello non è su misura."
     },
     "openQuote": "Apri {number}",
@@ -784,10 +784,10 @@
     "anyway": "Ordina comunque su queste misure",
     "from": "Copia il capo",
     "fromHint": "Il suo modello, la variante e la taglia base",
-    "after": "Si apre un nuovo preventivo in bozza del cliente con il capo sulla versione più recente.",
-    "create": "Crea il preventivo",
+    "after": "Si apre una nuova offerta in bozza del cliente con il capo sulla versione più recente.",
+    "create": "Crea l'offerta",
     "held": {
-      "noEarlier": "Nessun capo precedente da ripetere: usalo in un nuovo preventivo.",
+      "noEarlier": "Nessun capo precedente da ripetere: usalo in una nuova offerta.",
       "old": "Misurato {months} mesi fa: spunta «Ordina comunque su queste misure» o rimisura."
     },
     "problem": {
@@ -795,31 +795,31 @@
     }
   },
   "orders": {
-    "title": "Preventivi e ordini",
+    "title": "Offerte e ordini",
     "sub": "Ogni riga su misura fatta per questo pilota, con la versione usata.",
     "none": "Non ancora usate",
-    "noneBody": "Usa le misure in un nuovo preventivo.",
+    "noneBody": "Usa le misure in una nuova offerta.",
     "col": {
-      "document": "Preventivo o ordine",
+      "document": "Offerta o ordine",
       "style": "Modello",
       "baseSize": "Taglia base",
       "revision": "Versione usata",
       "status": "Stato",
       "at": "Creato"
     },
-    "quote": "Preventivo",
+    "quote": "Offerta",
     "order": "Ordine",
     "newer": "La versione {revision} è più recente",
     "status": {
       "QUOTE": {
         "DRAFT": "Bozza",
         "PENDING_APPROVAL": "In attesa di approvazione",
-        "APPROVED": "Approvato",
-        "SENT": "Inviato",
-        "ACCEPTED": "Accettato",
-        "DECLINED": "Rifiutato",
-        "EXPIRED": "Scaduto",
-        "CANCELLED": "Annullato"
+        "APPROVED": "Approvata",
+        "SENT": "Inviata",
+        "ACCEPTED": "Accettata",
+        "DECLINED": "Rifiutata",
+        "EXPIRED": "Scaduta",
+        "CANCELLED": "Annullata"
       },
       "ORDER": {
         "CONFIRMED": "Confermato",
@@ -835,21 +835,21 @@
     }
   },
   "proofs": {
-    "intro": "Bozze di colori e grafiche inviate al pilota per un sì: viaggiano con il preventivo con cui si firmano.",
+    "intro": "Bozze di colori e grafiche inviate al pilota per un sì: viaggiano con l'offerta con cui si firmano.",
     "send": "Invia bozza (su {number})",
     "sendNone": "Invia bozza",
-    "sendHeld": "Le bozze vanno con un preventivo: prima usa le misure in un nuovo preventivo.",
-    "noRight": "Non puoi vedere i preventivi",
+    "sendHeld": "Le bozze vanno con un'offerta: prima usa le misure in una nuova offerta.",
+    "noRight": "Non puoi vedere le offerte",
     "none": "Nessuna bozza inviata",
-    "noneBody": "Ancora nessun preventivo porta un capo di questo pilota.",
-    "noneOnQuotes": "I preventivi del pilota non hanno ancora bozze: aggiungile nella scheda Documenti del preventivo.",
+    "noneBody": "Ancora nessuna offerta porta un capo di questo pilota.",
+    "noneOnQuotes": "Le offerte del pilota non hanno ancora bozze: aggiungile nella scheda Documenti dell'offerta.",
     "failed": "Impossibile leggere le bozze",
     "title": "Bozze grafiche",
-    "sub_one": "Su {count} preventivo di questo pilota",
-    "sub_other": "Su {count} preventivi di questo pilota",
+    "sub_one": "Su {count} offerta di questo pilota",
+    "sub_other": "Su {count} offerte di questo pilota",
     "col": {
       "proof": "Bozza",
-      "quote": "Preventivo",
+      "quote": "Offerta",
       "sent": "Inviata",
       "decision": "Decisione"
     },
@@ -882,7 +882,7 @@
     "needMore": "Chiesto altro sulla versione {revision} da {by}",
     "worksheet": "Scheda di lavoro versione {version} salvata (versione {revision} delle misure)",
     "by": "Da {name}",
-    "quoteUnit": "Preventivo {number}: un capo sulla versione {revision}",
+    "quoteUnit": "Offerta {number}: un capo sulla versione {revision}",
     "orderUnit": "Ordine {number}: un capo sulla versione {revision}",
     "style": "{style} · {colourway}"
   },

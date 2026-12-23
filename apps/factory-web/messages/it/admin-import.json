@@ -300,8 +300,8 @@
         "fills": "Una riga per cliente e campo personalizzato: il codice del cliente, il codice del campo e il suo valore."
       },
       "fields_quotes": {
-        "name": "Campi personalizzati dei preventivi",
-        "fills": "Una riga per preventivo e campo personalizzato: il numero del preventivo, il codice del campo e il suo valore."
+        "name": "Campi personalizzati delle offerte",
+        "fills": "Una riga per offerta e campo personalizzato: il numero dell'offerta, il codice del campo e il suo valore."
       },
       "fields_orders": {
         "name": "Campi personalizzati degli ordini",

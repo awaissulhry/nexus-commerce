@@ -350,7 +350,7 @@
       "repairsReceive": "Ricevere un capo in riparazione richiede il permesso ricevere (vendite, magazzino).",
       "repairsShip": "Rispedire un capo riparato spetta al magazzino.",
       "repairsView": "Il tuo ruolo non vede le riparazioni.",
-      "settingsView": "Le impostazioni vendite richiedono il permesso preventivi.",
+      "settingsView": "Le impostazioni vendite richiedono il permesso offerte.",
       "threadsRead": "Il tuo ruolo non legge le conversazioni.",
       "view": "Il tuo ruolo non vede i resi.",
       "workOrdersManage": "Creare l’ordine di lavoro di riparazione spetta al responsabile di produzione.",

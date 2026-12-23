@@ -212,7 +212,7 @@ describe('the order on RecordFrame', () => {
       const html = draw('th-228-made-from', locale)
       expect(html).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000041')
       expect(textOf(html)).toContain(locale === 'en' ? 'Made from INQ-2026-0041 — Open' : 'Creato da INQ-2026-0041 — Apri')
-      expect(textOf(html)).toContain(locale === 'en' ? 'Made from request INQ-2026-0041 (no quote)' : 'Creato dalla richiesta INQ-2026-0041 (senza preventivo)')
+      expect(textOf(html)).toContain(locale === 'en' ? 'Made from request INQ-2026-0041 (no quote)' : 'Creato dalla richiesta INQ-2026-0041 (senza offerta)')
       expect(textOf(html)).not.toContain(locale === 'en' ? 'Typed by the office' : "Inserito dall'ufficio")
     }
     const reading = textOf(draw('th-228-made-from-reading'))

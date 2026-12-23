@@ -8,8 +8,8 @@
     "samples_other": "{count} campionature in corso ›",
     "newRequest": "Nuova richiesta per {customer}…",
     "newRequestShort": "Nuova richiesta…",
-    "newQuote": "Nuovo preventivo per {customer}…",
-    "newQuoteShort": "Nuovo preventivo…",
+    "newQuote": "Nuova offerta per {customer}…",
+    "newQuoteShort": "Nuova offerta…",
     "segTitle": "Mostra i {count} in «{group}» · aspetta {who}",
     "segTitleClosed": "Mostra i {count} in «{group}»",
     "waitsOn": "aspetta {who}",
@@ -18,35 +18,35 @@
       "customer": "il cliente",
       "approver": "un approvatore"
     },
-    "info": "Tutto ciò che questo cliente ha prima dell’ordine, ogni record in un solo gruppo: quello che il cliente sta ancora scrivendo, quello che tocca a noi, i preventivi in corso, quello che aspetta il cliente — poi quello che si è chiuso. Ogni numero apre esattamente le sue righe qui sotto.",
+    "info": "Tutto ciò che questo cliente ha prima dell’ordine, ogni record in un solo gruppo: quello che il cliente sta ancora scrivendo, quello che tocca a noi, le offerte in corso, quello che aspetta il cliente — poi quello che si è chiuso. Ogni numero apre esattamente le sue righe qui sotto.",
     "failed": "Non è stato possibile leggere i conteggi adesso: le liste qui sotto mostrano comunque ogni record.",
     "retry": "Riprova"
   },
   "group": {
     "WRITING": "Il cliente sta scrivendo",
     "TO_ANSWER": "Da rispondere",
-    "PREPARING": "Preventivo in preparazione",
+    "PREPARING": "Offerta in preparazione",
     "APPROVAL": "In attesa di approvazione",
     "WAITING_CUSTOMER": "In attesa di {customer}",
-    "ORDER_WAITS": "Accettati, l’ordine aspetta",
+    "ORDER_WAITS": "Accettate, l’ordine aspetta",
     "WON": "Vinti",
-    "MOVED": "Passati a preventivo",
+    "MOVED": "Passate a offerta",
     "LOST": "Persi",
-    "OPEN_QUOTES": "Preventivi aperti"
+    "OPEN_QUOTES": "Offerte aperte"
   },
   "door": {
     "showAll": "Mostra tutto ({count})",
     "why": {
       "WRITING": "bozze nel portale del cliente: aprine una per completarla o confermarla, mai contate come cose che toccano a noi",
       "TO_ANSWER": "richieste Nuove o In lavorazione, e ordini dal portale inviati: aspettano noi",
-      "PREPARING": "preventivi in Bozza, o Approvati e non ancora inviati",
-      "APPROVAL": "preventivi su cui decide un approvatore",
-      "WAITING_CUSTOMER": "preventivi inviati, e richieste per cui abbiamo chiesto più informazioni",
+      "PREPARING": "offerte in Bozza, o Approvate e non ancora inviate",
+      "APPROVAL": "offerte su cui decide un approvatore",
+      "WAITING_CUSTOMER": "offerte inviate, e richieste per cui abbiamo chiesto più informazioni",
       "ORDER_WAITS": "il cliente ha detto sì; il suo ordine non è ancora stato creato",
-      "WON": "preventivi accettati con il loro ordine, richieste e ordini dal portale diventati ordini",
-      "MOVED": "richieste e ordini dal portale diventati un preventivo: il preventivo continua",
-      "LOST": "preventivi rifiutati, scaduti o annullati; richieste rifiutate, perse o ritirate; ordini dal portale non accettati o ritirati",
-      "OPEN_QUOTES": "preventivi in Bozza, in attesa di approvazione, Approvati o Inviati"
+      "WON": "offerte accettate con il loro ordine, richieste e ordini dal portale diventati ordini",
+      "MOVED": "richieste e ordini dal portale diventati un'offerta: l'offerta continua",
+      "LOST": "offerte rifiutate, scadute o annullate; richieste rifiutate, perse o ritirate; ordini dal portale non accettati o ritirati",
+      "OPEN_QUOTES": "offerte in Bozza, in attesa di approvazione, Approvate o Inviate"
     }
   },
   "sec": {
@@ -58,23 +58,23 @@
     "countAll": "{count}, ogni stato"
   },
   "empty": {
-    "tab": "{customer} non ha ancora niente prima dell’ordine: nessuna richiesta, nessun preventivo, nessuna bozza.",
+    "tab": "{customer} non ha ancora niente prima dell’ordine: nessuna richiesta, nessuna offerta, nessuna bozza.",
     "tabBody": "Una richiesta dal portale di {customer} arriva qui da sola.",
     "incomingNone": "Ancora nessuna richiesta o ordine dal portale da {customer}.",
-    "quotesNone": "Ancora nessun preventivo per {customer}.",
+    "quotesNone": "Ancora nessuna offerta per {customer}.",
     "incomingNoLive": "Niente di {customer} è in attesa ora.",
     "closedDoors": "Chiusi ({count}):",
-    "quotesNoLive": "Nessun preventivo aperto per {customer}."
+    "quotesNoLive": "Nessuna offerta aperta per {customer}."
   },
   "fold": {
     "incoming": "Nessuna richiesta o ordine dal portale in questo gruppo.",
-    "quotes": "Nessun preventivo in questo gruppo.",
+    "quotes": "Nessuna offerta in questo gruppo.",
     "drafts": "Nessuna bozza in questo gruppo."
   },
   "note": {
     "noRequests": "Richieste e ordini dal portale non sono mostrati: il tuo ruolo non legge le richieste.",
-    "noQuotes": "I preventivi non sono mostrati: il tuo ruolo non legge i preventivi.",
-    "noTab": "Preventivi e in arrivo richiede il diritto di leggere preventivi o richieste: questa è la scheda Lavori, che il tuo ruolo può aprire."
+    "noQuotes": "Le offerte non sono mostrate: il tuo ruolo non legge le offerte.",
+    "noTab": "Offerte e in arrivo richiede il diritto di leggere offerte o richieste: questa è la scheda Lavori, che il tuo ruolo può aprire."
   },
   "foot": {
     "closedLeftOut": "I chiusi restano fuori ({count}):",
@@ -90,7 +90,7 @@
       "askAboutAny": "Chiedi su {count}…"
     },
     "held": {
-      "notOpen": "Nessuno dei {count} è aperto: un preventivo chiuso non si annulla.",
+      "notOpen": "Nessuna delle {count} è aperta: un'offerta chiusa non si annulla.",
       "notDraft": "Nessuno dei {count} è una bozza.",
       "noWait": "Nessuno dei {count} aspetta il suo ordine.",
       "notSent": "Nessuno dei {count} è inviato e in attesa del cliente.",
@@ -111,12 +111,12 @@
     "records": "I record",
     "notOnWhy": "No: {why}",
     "title": {
-      "askApproval_one": "Chiedi l’approvazione per {count} preventivo",
-      "askApproval_other": "Chiedi l’approvazione per {count} preventivi",
-      "makeOrders_one": "Crea l’ordine di {count} preventivo",
-      "makeOrders_other": "Crea gli ordini di {count} preventivi",
-      "newLink_one": "Invia un nuovo link a {count} preventivo",
-      "newLink_other": "Invia un nuovo link a {count} preventivi",
+      "askApproval_one": "Chiedi l’approvazione per {count} offerta",
+      "askApproval_other": "Chiedi l’approvazione per {count} offerte",
+      "makeOrders_one": "Crea l’ordine di {count} offerta",
+      "makeOrders_other": "Crea gli ordini di {count} offerte",
+      "newLink_one": "Invia un nuovo link a {count} offerta",
+      "newLink_other": "Invia un nuovo link a {count} offerte",
       "markLost_one": "Segna {count} richiesta come persa",
       "markLost_other": "Segna {count} richieste come perse",
       "askInfo_one": "Chiedi su {count} richiesta",
@@ -134,23 +134,23 @@
     },
     "body": {
       "askApproval": "Ogni bozza va a un approvatore; le sue righe restano bloccate finché qualcuno decide. La nota va con ognuna.",
-      "makeOrders": "L’ordine di ogni preventivo accettato si crea ora, dalla versione che il cliente ha accettato. Un cliente in sospeso o un numero d’ordine del cliente che arriverà dopo vanno avanti con il tuo motivo, che resta nella storia di ogni ordine.",
-      "newLink": "Una mail per preventivo con il PDF con i prezzi e un nuovo link di accettazione; il link precedente si ferma.",
+      "makeOrders": "L’ordine di ogni offerta accettata si crea ora, dalla versione che il cliente ha accettato. Un cliente in sospeso o un numero d’ordine del cliente che arriverà dopo vanno avanti con il tuo motivo, che resta nella storia di ogni ordine.",
+      "newLink": "Una mail per offerta con il PDF con i prezzi e un nuovo link di accettazione; il link precedente si ferma.",
       "markLost": "Ogni richiesta si chiude come persa con questa nota; una richiesta dal portale lì si legge «Chiusa».",
       "askInfo": "Ogni richiesta aspetta il suo cliente: quella dal portale riceve la domanda lì («Ci serve qualcosa da voi»), le altre per e-mail al loro contatto."
     },
     "why": {
-      "quoteClosed": "Chiuso: un preventivo chiuso non si annulla.",
+      "quoteClosed": "Chiusa: un'offerta chiusa non si annulla.",
       "firmOffer": "Un’offerta ferma: non si ritira prima del suo ultimo giorno ({date}).",
       "waitingAlready": "È già in attesa di approvazione.",
       "approvedAlready": "È già approvato.",
       "notDraft": "Non è una bozza.",
-      "approvalRefused": "Non chiesto: apri il preventivo per vedere cosa lo ferma.",
+      "approvalRefused": "Non chiesto: apri l'offerta per vedere cosa la ferma.",
       "notAccepted": "Non ancora accettato.",
       "hasOrder": "Il suo ordine è già creato.",
       "readAgain": "La sua versione non è ancora nota: rileggi l’elenco.",
       "notSent": "Non è inviato e in attesa del cliente.",
-      "mailFailed": "Non è stato possibile inviare la mail: apri il preventivo e riprova.",
+      "mailFailed": "Non è stato possibile inviare la mail: apri l'offerta e riprova.",
       "portalOwn": "Un ordine dal portale si decide a sé (menu Azioni sulla riga).",
       "closed": "È già chiusa.",
       "askPortal": "Un ordine dal portale: chiedi nella sua conversazione.",
@@ -183,16 +183,16 @@
   },
   "tasks": {
     "quote": {
-      "title_one": "Nuova attività su {count} preventivo",
-      "title_other": "Nuova attività su {count} preventivi",
-      "assigneeHint": "Tu, o una persona che può leggere questi preventivi.",
-      "supervisor": "Il responsabile di produzione del cliente di ogni preventivo",
-      "noSupervisor_one": "{count} preventivo non ha un responsabile di produzione per il suo cliente: scegli una persona, o la sua attività resta fuori.",
-      "noSupervisor_other": "{count} preventivi non hanno un responsabile di produzione per il loro cliente: scegli una persona, o le loro attività restano fuori.",
-      "where": "Ogni attività è sul suo preventivo: nella sua conversazione e in Home › Le mie attività di chi la riceve.",
+      "title_one": "Nuova attività su {count} offerta",
+      "title_other": "Nuova attività su {count} offerte",
+      "assigneeHint": "Tu, o una persona che può leggere queste offerte.",
+      "supervisor": "Il responsabile di produzione del cliente di ogni offerta",
+      "noSupervisor_one": "{count} offerta non ha un responsabile di produzione per il suo cliente: scegli una persona, o la sua attività resta fuori.",
+      "noSupervisor_other": "{count} offerte non hanno un responsabile di produzione per il loro cliente: scegli una persona, o le loro attività restano fuori.",
+      "where": "Ogni attività è sulla sua offerta: nella sua conversazione e in Home › Le mie attività di chi la riceve.",
       "held": {
-        "none": "Spunta prima i preventivi.",
-        "tooMany": "Al massimo {max} preventivi alla volta."
+        "none": "Spunta prima le offerte.",
+        "tooMany": "Al massimo {max} offerte alla volta."
       },
       "made": "Attività creata · per {name}",
       "due": "entro il {date}"
@@ -249,7 +249,7 @@
   "dock": {
     "cameFromRequest": "Viene da: richiesta {number} ›",
     "cameFromPortal": "Viene da: ordine dal portale {number} ›",
-    "becameQuote": "Ora è: preventivo {number} ›",
+    "becameQuote": "Ora è: offerta {number} ›",
     "becameOrder": "Ora è: ordine {number} ›",
     "line": "Da dove viene e dove è andato"
   },

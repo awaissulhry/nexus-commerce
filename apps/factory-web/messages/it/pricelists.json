@@ -70,7 +70,7 @@
     "archived": "Archiviati"
   },
   "list": {
-    "intro": "Listini clienti per versione datata: un preventivo prende i prezzi delle righe dal listino del cliente e tiene la versione con cui è stato prezzato.",
+    "intro": "Listini clienti per versione datata: un'offerta prende i prezzi delle righe dal listino del cliente e tiene la versione con cui è stata prezzata.",
     "new": "Nuovo listino",
     "table": "Listini",
     "search": "Cerca codice o nome",
@@ -198,7 +198,7 @@
     "titleMany_one": "Archivia {count} listino",
     "titleMany_other": "Archivia {count} listini",
     "title": "Archivia {code}",
-    "body": "Un listino archiviato non prezza nessuno ed esce dalle scelte; le sue versioni e i preventivi prezzati restano come sono. Si può riattivare.",
+    "body": "Un listino archiviato non prezza nessuno ed esce dalle scelte; le sue versioni e le offerte prezzate restano come sono. Si può riattivare.",
     "skipped_one": "{count} listino selezionato resta fuori: prezza clienti o è archiviato.",
     "skipped_other": "{count} listini selezionati restano fuori: prezzano clienti o sono archiviati.",
     "done": "{code} archiviato.",
@@ -310,7 +310,7 @@
   "remove": {
     "title_one": "Togli {count} prezzo",
     "title_other": "Togli {count} prezzi",
-    "body": "Queste righe escono dalla bozza: un preventivo non troverà qui il loro prezzo di listino.",
+    "body": "Queste righe escono dalla bozza: un'offerta non troverà qui il loro prezzo di listino.",
     "bodyFallback": "Queste righe escono dalla bozza: i loro modelli saranno prezzati da {base}.",
     "done": "{count} prezzi tolti dalla bozza."
   },
@@ -327,7 +327,7 @@
     "colour": "Per",
     "colourHint": "Ogni variante, o una con un prezzo diverso (vale sopra quello del modello).",
     "price": "Prezzo unitario netto ({currency})",
-    "priceHint": "Netto al pezzo; un preventivo al consumatore aggiunge l’IVA.",
+    "priceHint": "Netto al pezzo; un’offerta al consumatore aggiunge l’IVA.",
     "go": "Aggiungi il prezzo",
     "held": {
       "style": "Scegli prima un modello",
@@ -361,7 +361,7 @@
     },
     "fallbackOf": "Listini che usano questo come riserva: {lists}.",
     "addTitle": "Dai {code} ai clienti",
-    "addBody": "Ogni cliente scelto avrà questo listino come predefinito (in {currency}); i nuovi preventivi prenderanno i prezzi da qui.",
+    "addBody": "Ogni cliente scelto avrà questo listino come predefinito (in {currency}); le nuove offerte prenderanno i prezzi da qui.",
     "search": "Cliente",
     "searchPlaceholder": "Nome, codice o partita IVA",
     "none": "Nessun cliente trovato",
@@ -376,7 +376,7 @@
     },
     "removeTitle_one": "Togli il listino a {count} cliente",
     "removeTitle_other": "Togli il listino a {count} clienti",
-    "removeBody": "Saranno prezzati dal listino base; i loro preventivi aperti tengono la versione con cui sono stati prezzati.",
+    "removeBody": "Saranno prezzati dal listino base; le loro offerte aperte tengono la versione con cui sono state prezzate.",
     "added_one": "Listino dato a {count} cliente.",
     "added_other": "Listino dato a {count} clienti.",
     "removed_one": "Listino tolto a {count} cliente.",
@@ -389,7 +389,7 @@
     "refusedDay": "Non modificato: il listino di un cliente cambia al massimo una volta al giorno (lo storico tiene un listino per giorno). Riprova domani."
   },
   "versions": {
-    "intro": "Ogni versione ha le sue date; i preventivi aperti tengono la versione con cui sono stati prezzati.",
+    "intro": "Ogni versione ha le sue date; le offerte aperte tengono la versione con cui sono state prezzate.",
     "table": "Versioni",
     "name": "Versione {revision}",
     "col": {
@@ -416,7 +416,7 @@
   },
   "activate": {
     "title": "Attiva la versione {revision}",
-    "body": "Dal suo primo giorno questa versione prezza i nuovi preventivi; la versione in vigore termina il giorno prima.",
+    "body": "Dal suo primo giorno questa versione prezza le nuove offerte; la versione in vigore termina il giorno prima.",
     "from": "Primo giorno",
     "fromHint": "Oggi o dopo, mai nel passato.",
     "to": "Ultimo giorno",
@@ -428,7 +428,7 @@
     "starts": "In vigore",
     "startsRange": "{from} – {to}",
     "startsOpen": "Dal {from}, senza fine",
-    "quotesKeep": "I preventivi prezzati fino al {before} tengono la versione con cui sono stati prezzati.",
+    "quotesKeep": "Le offerte prezzate fino al {before} tengono la versione con cui sono state prezzate.",
     "go": "Attiva",
     "held": {
       "from": "Scegli il primo giorno",

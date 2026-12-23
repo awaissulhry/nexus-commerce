@@ -64,7 +64,7 @@
   },
   "ref": {
     "CUSTOMER_ORDER": "Ordine cliente",
-    "QUOTE": "Preventivo",
+    "QUOTE": "Offerta",
     "SALES_ORDER": "Ordine",
     "RETURN_AUTHORISATION": "Reso cliente",
     "PURCHASE_ORDER": "Ordine d'acquisto",

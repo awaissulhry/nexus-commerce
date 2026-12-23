@@ -60,3 +60,32 @@ describe('one word for a version', () => {
     expect(files.flatMap((file) => parse(file).filter(({ text, label }) => label || says(text)).map(({ line, text }) => `${path.relative(root, file)}:${line} ${text.slice(0, 120)}`))).toEqual([])
   }, 120_000)
 })
+
+/** Italian: a quote is "offerta" (its paper, its mails, its pages). Here "preventivo" stays only in what is not a quote of ours. */
+const ESTIMATES_LEFT = [
+  /\/(repairs[\w-]*|email-in|safety|quality|plant)\//, // a repair's estimate; a customer's own mail; the plant's preventive work
+  /\/files\/priced-name\.ts$/, // the words a customer's file name is searched for
+]
+const quoteOld = (text: string): boolean => /preventiv(o|i|at[oiae])(?![a-z])/i.test(text)
+
+describe('one Italian word for a quote', () => {
+  it('no sentence of the server says "preventivo" of a quote', () => {
+    const root = path.resolve(API, '../../..')
+    const files = [API, DOMAIN].flatMap((from) => readdirSync(from, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts')).map((name) => path.join(from, name))).filter((file) => !ESTIMATES_LEFT.some((left) => left.test(file)))
+    const found = files.flatMap((file) => {
+      const code = readFileSync(file, 'utf8')
+      if (!quoteOld(code)) return []
+      const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true)
+      const at: string[] = []
+      const visit = (node: ts.Node): void => {
+        const text = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((span) => `…${span.literal.text}`).join('') : null
+        const line = source.getLineAndCharacterOfPosition(node.getStart()).line
+        if (text !== null && quoteOld(text) && !/\bESTIMATED\b/.test(code.split('\n')[line]!)) at.push(`${path.relative(root, file)}:${line + 1} ${text.slice(0, 120)}`)
+        ts.forEachChild(node, visit)
+      }
+      visit(source)
+      return at
+    })
+    expect(found).toEqual([])
+  }, 120_000)
+})

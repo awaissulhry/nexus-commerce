@@ -80,7 +80,7 @@
       }
     }
   },
-  "intro": "Ogni richiesta che aspetta il tuo sì, in un unico posto. Le richieste delle regole di approvazione, i preventivi, le richieste dei clienti e le modifiche degli ordini di lavoro si decidono qui; ogni altro tipo apre la sua pagina.",
+  "intro": "Ogni richiesta che aspetta il tuo sì, in un unico posto. Le richieste delle regole di approvazione, le offerte, le richieste dei clienti e le modifiche degli ordini di lavoro si decidono qui; ogni altro tipo apre la sua pagina.",
   "notYet": "Non ancora letta",
   "waitingForYou": "{count} in attesa di te",
   "offline": "Non in linea",
@@ -107,8 +107,8 @@
     "approved": "Approvata: {request}",
     "signed": "Firmata e approvata: {request}",
     "rejected": "Rifiutata: {request}",
-    "quoteApproved": "Preventivo {number} approvato.",
-    "quoteRejected": "Preventivo {number} rifiutato.",
+    "quoteApproved": "Offerta {number} approvata.",
+    "quoteRejected": "Offerta {number} rifiutata.",
     "requestAccepted": "Accettata: {request}",
     "requestRushed": "Accettata e segnata urgente in reparto: {request}",
     "requestRefused": "Rifiutata: {request}. Il cliente legge le tue parole.",
@@ -152,7 +152,7 @@
     "company": "Azienda"
   },
   "kind": {
-    "QUOTE_APPROVAL": "Preventivo",
+    "QUOTE_APPROVAL": "Offerta",
     "ORDER_CHANGE_REQUEST": "Richiesta del cliente"
   },
   "row": {
@@ -263,7 +263,7 @@
       "reading": "Lettura della richiesta…",
       "answerAlone": "A una richiesta del cliente si risponde nella sua finestra: aprila.",
       "changeAlone": "Una modifica dell'ordine di lavoro si decide nella sua finestra: aprila.",
-      "quoteAlone": "Un preventivo si decide nella sua finestra: aprilo."
+      "quoteAlone": "Un'offerta si decide nella sua finestra: aprila."
     }
   },
   "refusal": {
@@ -391,7 +391,7 @@
     "locked": "Bloccata",
     "allOff": "Ogni regola è spenta: nessuna richiesta chiede un sì finché qualcuno non accende una regola.",
     "empty": "Nessuna regola di approvazione.",
-    "emptyBody": "I preventivi usano ancora il margine minimo di Vendite › Impostazioni.",
+    "emptyBody": "Le offerte usano ancora il margine minimo di Vendite › Impostazioni.",
     "error": "Non è stato possibile leggere le regole di approvazione.",
     "kindsError": "Non è stato possibile leggere cosa può controllare una regola.",
     "everyCompany": "Ogni azienda",

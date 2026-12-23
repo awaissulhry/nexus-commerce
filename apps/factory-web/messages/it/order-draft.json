@@ -229,7 +229,7 @@
       "continue": "Continua una bozza di {customer}"
     },
     "cf": {
-      "quoteNext": "Quando il cliente accetta il preventivo, diventa l’ordine."
+      "quoteNext": "Quando il cliente accetta l’offerta, diventa l’ordine."
     },
     "lines": {
       "fromOwn": "dall’ordine {seq} del cliente",
@@ -362,18 +362,18 @@
     "body": "La invia per il cliente se è ancora una bozza, e ne fa un ordine. La finestra chiede quello che le righe hanno lasciato aperto.",
     "choices": "Le opzioni aperte vanno sulla riga d’ordine come parole; le scegli sull’ordine.",
     "done": "Confermata come ordine {number}.",
-    "doneQuote": "Confermata come preventivo {number}.",
+    "doneQuote": "Confermata come offerta {number}.",
     "fromDraft": "Come nella bozza",
     "go": "Conferma ordine…",
     "noRows": "Un ordine ha bisogno di almeno un prodotto: aggiungine prima uno.",
     "nothingAsked": "Niente: ogni riga è pronta.",
     "open": "Apri l’ordine",
-    "openQuote": "Apri il preventivo",
-    "quote": "La riga {seq} è su misura: confermala come preventivo, o come ordine con un motivo.",
-    "quoteNext": "Quando accettate il preventivo, diventa l’ordine.",
+    "openQuote": "Apri l'offerta",
+    "quote": "La riga {seq} è su misura: confermala come offerta, o come ordine con un motivo.",
+    "quoteNext": "Quando accettate l’offerta, diventa l’ordine.",
     "title": "Conferma ordine",
     "travel": "Sulla riga d’ordine come parole: {words}",
-    "travelQuote": "Sulla riga del preventivo come parole: {words}",
+    "travelQuote": "Sulla riga dell'offerta come parole: {words}",
     "window": "Conferma {title} come ordine"
   },
   "dw": {

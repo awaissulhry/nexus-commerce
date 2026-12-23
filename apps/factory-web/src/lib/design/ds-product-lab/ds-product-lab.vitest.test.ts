@@ -39,7 +39,7 @@ describe('the /design/ds-product-parts lab', () => {
 
   it('the Italian page shows no DS English', () => {
     const html = render('it', {})
-    for (const word of ['Versione 3 a confronto con Versione 4', 'Usa come nota di modifica', 'Assente in Versione 3', 'Un preventivo va approvato quando il margine è sotto 20 %', 'Almeno una (O)', 'Aggiungi una condizione', 'Riempi dalla taglia base…', 'Nessuna zona scelta', 'Difetti per zona negli ultimi 30 giorni', 'Impatto (livello 2)'])
+    for (const word of ['Versione 3 a confronto con Versione 4', 'Usa come nota di modifica', 'Assente in Versione 3', 'Un&#x27;offerta va approvata quando il margine è sotto 20 %', 'Almeno una (O)', 'Aggiungi una condizione', 'Riempi dalla taglia base…', 'Nessuna zona scelta', 'Difetti per zona negli ultimi 30 giorni', 'Impatto (livello 2)'])
       expect(html).toContain(word)
     expect(html).not.toMatch(/compared with|Use as change note|Not in Version|is under|Any of them|Add a condition|No zone picked|Marked zones|Jacket, front/)
   })
