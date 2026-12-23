@@ -36,7 +36,7 @@ export const cartonScanContract = defineContract({
   response: {
     200: output({
       carton: output({
-        /** On the floor: its order is only for named people, and this person is not named (../named-box.ts). */
+        /** On the floor: its order is only for named people, and this person is not named (quality/final/named-answer.ts). */
         onlyNamed: z.boolean().optional(),
         shipmentId: id(),
         shipmentNumber: z.string(),

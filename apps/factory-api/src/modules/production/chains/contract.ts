@@ -43,6 +43,8 @@ export const chainContract = defineContract({
        */
       order: output({
         salesOrderId: id(),
+        /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+        onlyNamed: z.boolean().optional(),
         number: z.string(),
         customerCode: z.string().nullable(),
         /**
@@ -58,6 +60,8 @@ export const chainContract = defineContract({
       lots: z.array(
         output({
           workOrderSizeId: id(),
+          /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+          onlyNamed: z.boolean().optional(),
           workOrderId: id(),
           /** The model: the style's code and the colourway's. */
           model: z.string(),

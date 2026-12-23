@@ -4,7 +4,7 @@ import { systemCallerOf } from '../../../platform/files/files'
 import { attachmentDisposition } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
 import { processCarrier } from '../labels/carrier'
-import { boxesForNamedPeople } from '../named-box'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { finishContract, finishNewContract, labelFileContract, labelFileDoneContract, lookContract, lookNewContract, papersContract, takeBackContract } from './contract'
 import { finishBox, finishNew, takeBack } from './finish'
 import { look, lookNew } from './look'
@@ -16,7 +16,7 @@ import { addLabelFile, labelFileCame, papersPdf } from './papers'
  * labels), its way back until the goods leave, and the papers as one PDF.
  */
 export default defineRoutes('shipping.finish', manifest, async (app) => {
-  boxesForNamedPeople(app)
+  onlyForNamedPeople(app)
   app.get('/shipping/packing/:shipmentId/finish', { schema: lookContract }, async (request) => look(request, request.params.shipmentId))
 
   app.post('/shipping/finish/look', { schema: lookNewContract }, async (request) => lookNew(request, request.body))

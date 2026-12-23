@@ -3,7 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { packingWorld, sha256, type Json, type Method, type Order, type Session, type World } from './testing/world'
 
 /**
- * The box of an order that is only for named people, asked at EVERY door of the bench that a floor device may use (../named-box.ts). The doors are read
+ * The box of an order that is only for named people, asked at EVERY door of the bench that a floor device may use (quality/final/named-answer.ts). The doors are read
  * from the app's own list: one that somebody adds is red here until this file knows how to ask it. Nobody named reads what the garment is or whose; they
  * still pack. Named for the order today, and the leader of the order's team, read it all. World: ./testing/world.ts. Run with
  * `node scripts/factory/run-pg-tests.mjs shipping/packing-phone/named-box`.
@@ -227,7 +227,7 @@ describe('every door of the bench, for who is not named', () => {
   })
 
   it('no door of the manifests is left out', () => {
-    // Papers that a printer or a viewer draws: the words on a label or a slip that goes with the box stay on it (../named-box.ts).
+    // Papers that a printer or a viewer draws: the words on a label or a slip that goes with the box stay on it (quality/final/named-answer.ts).
     const PAPER = ['GET /shipping/shipments/:shipmentId/pack/pdf', 'POST /shipping/packing/:shipmentId/cartons/marks/pdf']
     const doors = doorsOf(w)
     expect(doors.filter((door) => !seen.has(door))).toEqual(PAPER)

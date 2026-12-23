@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { FastifyPluginAsync, RouteOptions } from 'fastify'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../../packages/factory-db/seed/_core'
@@ -14,6 +15,7 @@ import { seed as seedQuality } from '../../../../../../../packages/factory-db/se
 import { seed as seedShipping } from '../../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../../core/app'
+import { routesFiles } from '../../../../core/autoload'
 import { testAuthenticator, type SessionContext } from '../../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../../platform/auth/roles/system-roles'
@@ -30,7 +32,7 @@ import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../document
 
 export type Json = Record<string, any>
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-export type Session = 'planner' | 'sales' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pia' | 'omar' | 'table' | 'elsewhere' | 'worker' | 'lead' | 'otherLead'
+export type Session = 'planner' | 'sales' | 'cutter' | 'sew1' | 'docs' | 'warehouse' | 'pia' | 'omar' | 'table' | 'elsewhere' | 'worker' | 'lead' | 'otherLead' | 'hands'
 
 const POINTS = ['EN17092_CLASS_LABEL', 'SIZE_LABEL', 'CE_MARK', 'CARE_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'ZIPS', 'REFLECTIVES', 'ARMOUR_FITTED']
 const PACKER: Permission[] = ['floor.work', 'production.scan', 'shipping.pack', 'print.view', 'print.labels']
@@ -61,11 +63,26 @@ export interface World {
   order(pieces: number, options?: { readonly bundleSize?: number; readonly passed?: number }): Promise<Order>
   pass(order: Order, count: number): Promise<void>
   papers(order: Order): Promise<void>
+  /** The rights of the session `hands`, a worker of the site. */
+  hands(permissions: readonly Permission[]): void
   shipment(order: Order, quantity: number): Promise<Json>
   close(): Promise<void>
 }
 
-export async function packingWorld(ns: string): Promise<World> {
+/** The app's own route files, behind a plugin that shows each route as it registers. */
+async function seenRoutes(root: string, see: (route: RouteOptions) => void): Promise<FastifyPluginAsync[]> {
+  const spy: FastifyPluginAsync = async (instance) => {
+    instance.addHook('onRoute', see)
+  }
+  // It must see the routes of the files after it: not encapsulated.
+  Object.defineProperty(spy, Symbol.for('skip-override'), { value: true })
+  const files: FastifyPluginAsync[] = []
+  for (const file of routesFiles(root)) files.push(((await import(pathToFileURL(file).href)) as { default: FastifyPluginAsync }).default)
+  return [spy, ...files]
+}
+
+/** `see`: called with each route of the app as it registers (a test that asks every door reads its schemas here). */
+export async function packingWorld(ns: string, see?: (route: RouteOptions) => void): Promise<World> {
   useTestWebOrigin()
   const idOf = (key: string) => seedUuid(ns, key)
   const A = {
@@ -128,6 +145,8 @@ export async function packingWorld(ns: string): Promise<World> {
     // Two team leaders who may pack; which team each leads is for the test to say.
     lead: floor(A.lead, A.leadPhone, [...PACKER, 'floor.lead']),
     otherLead: floor(A.otherLead, A.otherLeadPhone, [...PACKER, 'floor.lead']),
+    // A worker at the sewing station whose rights a test gives (`hands`).
+    hands: floor(A.operatorA1, A.sew1, []),
   }
   for (const [deviceId, stationId, name] of [
     [A.sew1, idOf('site:A1:station:SEW-01'), 'Sewing tablet'],
@@ -154,9 +173,10 @@ export async function packingWorld(ns: string): Promise<World> {
     )
   await admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") VALUES ($1, $2, $3, $4, 'LBL-BOX', 'Made-up box label printer', 'LABEL_ZPL', 'FAKE', 'test-box:9100', 203, 100, 150)`, [A.labelPrinter, A.tenant, A.companyA, A.siteA1])
 
+  const root = fileURLToPath(new URL('../../../..', import.meta.url))
   const app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session']) as Session] ?? null) },
+    { database: h.database, clock: h.clock, ...(see ? { routes: await seenRoutes(root, see) } : { routesRoot: root }), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session']) as Session] ?? null) },
   )
   let keys = 0
   const press = () => `press-${run}-${++keys}`
@@ -268,6 +288,7 @@ export async function packingWorld(ns: string): Promise<World> {
     order,
     pass,
     papers,
+    hands: (permissions) => void (sessions.hands = floor(A.operatorA1, A.sew1, [...permissions])),
     shipment,
     async close() {
       await app.close()

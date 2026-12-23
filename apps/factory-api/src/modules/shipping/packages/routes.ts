@@ -1,7 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { processFiles } from '../../../platform/files/service'
-import { boxesForNamedPeople } from '../named-box'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import {
   floorListContract,
   floorPieceContract,
@@ -47,7 +47,7 @@ import { getPackageRules, productsWithoutKind, savePackageRule } from './rule-se
 
 /** Packages (./manifest.ts says who; ./acts.ts holds every act once, for all three doors). */
 export default defineRoutes('shipping.packages', manifest, async (app) => {
-  boxesForNamedPeople(app)
+  onlyForNamedPeople(app)
   // ---- the office
   app.get('/shipping/packages', { schema: officeListContract }, async (request) => listPackages(request, request.query))
   app.post('/shipping/packages', { schema: officeAskContract }, async (request, reply) => reply.code(201).send(await makeForCustomer(request, request.body, idempotencyKeyFrom(request))))

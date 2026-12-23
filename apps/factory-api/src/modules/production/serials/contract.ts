@@ -181,7 +181,7 @@ export const labelsOwedContract = defineContract({
       toLook: z.number().int(),
       lines: z.array(
         output({
-          /** On the floor: its order is only for named people, and this person is not named: what it is, is left out (shipping/named-box.ts). */
+          /** On the floor: its order is only for named people, and this person is not named: what it is, is left out (quality/final/named-answer.ts). */
           onlyNamed: z.boolean().optional(),
           workOrder: output({ id: id(), number: z.string() }),
           style: output({ id: id(), code: z.string(), name: z.string() }),

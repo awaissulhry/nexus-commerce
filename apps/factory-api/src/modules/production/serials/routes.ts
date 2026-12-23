@@ -5,7 +5,7 @@ import { serverClock } from '../../../core/time'
 import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
-import { boxesForNamedPeople } from '../../shipping/named-box'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { elsewhereContract, elsewhereUndoContract, lookedContract, lookedUndoContract, notGoodContract, labelsOwedContract, labelsViewContract, printLabelsContract, printOwedContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
 import { printLabels, reprintCellLabels, reprintSerial, voidSerial } from './labels'
 import { manifest } from './manifest'
@@ -21,7 +21,7 @@ import { labelsOfWorkOrder, scanForLabels, workOrderSerials } from './views'
  */
 export default defineRoutes('production.serials', manifest, async (app) => {
   // The labels still to print stand on the packing bench's page: the same rule as its box.
-  boxesForNamedPeople(app, '/production/serials/owed')
+  onlyForNamedPeople(app, '/production/serials/owed')
   // A release's own signature: the PIN on the floor, the app's code in the office.
   const sign = (request: FastifyRequest) => () => (request.factoryContext?.audience === 'floor' ? requireFloorStepUp(officeAuthOf(app), request) : requireStepUp(officeAuthOf(app), request))
 

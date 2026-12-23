@@ -18,6 +18,7 @@ import {
   unloadTrolleyContract,
 } from './contract'
 import { manifest } from './manifest'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { addProcesses, bundleProcesses, listProcesses, moveProcess } from './secondary'
 import { cancelTrolley, listTrolleys, loadTrolley, openTrolleys, receiveTrolley, scanTrolley, sendTrolley, trolleyRecord, unloadTrolley } from './trolleys'
 
@@ -27,6 +28,8 @@ import { cancelTrolley, listTrolleys, loadTrolley, openTrolleys, receiveTrolley,
  * repeated Idempotency-Key answers from its receipt. Recut tickets (MES-044) are in ../rework.
  */
 export default defineRoutes('production.cutissue', manifest, async (app) => {
+  // Need to know: a trolley and a bundle's extra processes are looked up by their code.
+  onlyForNamedPeople(app)
   app.get('/production/secondary-processes', { schema: listProcessesContract }, async (request) => listProcesses(request, request.query))
   app.get('/production/secondary-processes/bundle', { schema: bundleProcessesContract }, async (request) => bundleProcesses(request, request.query))
   app.post('/production/secondary-processes', { schema: addProcessesContract }, async (request, reply) => reply.code(201).send(await addProcesses(request, request.body, idempotencyKeyFrom(request))))

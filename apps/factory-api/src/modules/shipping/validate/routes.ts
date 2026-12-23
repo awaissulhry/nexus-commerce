@@ -1,5 +1,5 @@
 import { defineRoutes } from '../../../core/manifest'
-import { boxesForNamedPeople } from '../named-box'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { checkLabelsContract } from './contract'
 import { manifest } from './manifest'
 import { checkLabels } from './validate'
@@ -9,6 +9,6 @@ import { checkLabels } from './validate'
  * rules, in words. A label buy refuses on the same rules (labels/labels.ts).
  */
 export default defineRoutes('shipping.validate', manifest, async (app) => {
-  boxesForNamedPeople(app)
+  onlyForNamedPeople(app)
   app.get('/shipping/shipments/:shipmentId/labels/check', { schema: checkLabelsContract }, async (request) => checkLabels(request, request.params.shipmentId))
 })

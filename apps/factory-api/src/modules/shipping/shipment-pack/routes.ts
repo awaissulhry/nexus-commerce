@@ -3,7 +3,7 @@ import { defineRoutes } from '../../../core/manifest'
 import { systemCallerOf } from '../../../platform/files/files'
 import { attachmentDisposition } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
-import { boxesForNamedPeople } from '../named-box'
+import { onlyForNamedPeople } from '../../quality/final/named-answer'
 import { makePackContract, packPdfContract, packStateContract } from './contract'
 import { manifest } from './manifest'
 import { makePack, packPdf, packState } from './pack'
@@ -13,7 +13,7 @@ import { makePack, packPdf, packState } from './pack'
  * the tablet's viewer.
  */
 export default defineRoutes('shipping.shipmentPack', manifest, async (app) => {
-  boxesForNamedPeople(app)
+  onlyForNamedPeople(app)
   app.get('/shipping/shipments/:shipmentId/pack', { schema: packStateContract }, async (request) => packState({ caller: request, system: systemCallerOf(request) }, request.params.shipmentId))
 
   app.post('/shipping/shipments/:shipmentId/pack', { schema: makePackContract }, async (request) =>

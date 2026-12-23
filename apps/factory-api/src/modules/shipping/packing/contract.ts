@@ -43,7 +43,7 @@ const packingShipment = output({
   }).nullable(),
 })
 
-/** On the floor: its order is only for named people, and this person is not named: what the garments are is left out (../named-box.ts). */
+/** On the floor: its order is only for named people, and this person is not named: what the garments are is left out (quality/final/named-answer.ts). */
 const onlyNamed = z.boolean().optional()
 const onePacking = { 200: output({ shipment: packingShipment, onlyNamed }) }
 const shipmentParams = input({ shipmentId: id() })
