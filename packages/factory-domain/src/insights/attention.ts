@@ -20,6 +20,7 @@ import type { BusinessDate } from '../core/time'
 import type { EventType } from '../events/catalogue'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '../invoicing/permissions'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '../privacy/permissions'
+import { PRIVACY_REQUESTS_MANAGE } from '../privacy/retention/permissions'
 import { PRODUCT_BOM_RELEASE } from '../product/bom/permissions'
 import { DECLARATIONS_MANAGE } from '../product/compliance/permissions'
 import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
@@ -323,9 +324,9 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     category: 'ALERT',
     label: 'Companies with privacy duties open',
     view: PRIVACY_VIEW,
-    act: [PRIVACY_MANAGE],
+    act: [PRIVACY_MANAGE, PRIVACY_REQUESTS_MANAGE],
     decide: 'OPEN',
-    live: ['privacy.notice_published', 'privacy.dpia_stored'],
+    live: ['privacy.notice_published', 'privacy.dpia_stored', 'privacy.request_changed'],
   }),
   STYLE_COMPLIANCE: rule({
     kind: 'STYLE_COMPLIANCE',

@@ -361,7 +361,7 @@ function Now() {
             <p className="fw-onow-quiet">
               {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}
               {mine.value.more && mine.value.alerts > 0 ? ' · ' : null}
-              {mine.value.alerts > 0 ? <Link href={`${prefix}/home/today?tile=ALERT`}>{t('orders.alerts', { count: mine.value.alerts })}</Link> : null}
+              {mine.value.alerts > 0 ? <Link href={`${prefix}/home/today?tile=ALERT`}>{t('orders.alerts', { count: mine.value.alerts })}{mine.value.urgent > 0 ? <strong className="fw-onow-red">, {t('orders.moreUrgent', { count: mine.value.urgent })}</strong> : null}</Link> : null}
             </p>
           ) : null}
           {queued && queue.status === 'ready' && queue.value.cursor ? (

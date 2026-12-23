@@ -1115,7 +1115,7 @@
       },
       "sales": {
         "name": "Sales",
-        "description": "Customers, quotes and orders; sees selling prices, not costs or margins."
+        "description": "Customers, quotes and orders; sees no prices: a line takes the price list of its customer, and whoever may see prices sets the rest."
       },
       "planner": {
         "name": "Planner",
@@ -1123,7 +1123,7 @@
       },
       "buyer": {
         "name": "Buyer",
-        "description": "Suppliers and purchase orders; sees purchase prices (the cost grain)."
+        "description": "Suppliers and purchase orders; sees what we pay, not our selling prices."
       },
       "warehouse": {
         "name": "Warehouse",
