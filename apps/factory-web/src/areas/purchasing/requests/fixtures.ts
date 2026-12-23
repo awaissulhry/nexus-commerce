@@ -201,7 +201,7 @@ const BLOCKED = reorder({
   siteId: SITE_SOUTH.id,
   site: { code: SITE_SOUTH.code, name: SITE_SOUTH.name },
   hold: { code: 'SUPPLIER_BLOCKED', message: 'x' },
-  reorder: { method: 'MIN_MAX', position: '30', usable: '30', onOrder: '0', reserved: '0', level: '40', triggered: true, quantity: '70', why: 'below min', note: 'Scorta per le riparazioni.' },
+  reorder: { method: 'MIN_MAX', position: '30', usable: '30', waiting: '0', onOrder: '0', reserved: '0', level: '40', triggered: true, quantity: '70', why: 'below min', note: 'Scorta per le riparazioni.' },
   quantity: '70',
   rounding: [{ rule: 'UP_TO_MAXIMUM', quantity: '70' }],
 })
