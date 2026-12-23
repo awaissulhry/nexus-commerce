@@ -386,6 +386,13 @@
         "yesSaid": "{actor} said yes to invoice {record} of {title}: it can be paid",
         "noSaid": "{actor} said no to invoice {record} of {title}: the reason is on it"
       },
+      "bank": {
+        "set": "{actor} wrote a bank account for {record} ({time}): {what}. Your customers pay to it from now on. Not right? Change it back at once",
+        "changed": "{actor} changed the bank account of {record} ({time}): {what}. Your customers pay to the new one from now on. Not right? Change it back at once",
+        "removed": "{actor} took away the bank account of {record} ({time}): {what}. Not right? Write it again at once",
+        "details": "{actor} changed the name or the bank on the account of {record} ({time}): {what}. The number is the same. Not right? Change it back at once",
+        "byYou": "You changed the bank account of {record} ({time}): {what}. Every Owner was told. Was it not you? Change your password now and call them"
+      },
       "money": {
         "sdiRejected": "Invoice {record} was rejected by SDI: fix it and send it again with the same number and date",
         "overdue": "{record}: {count} overdue invoices, a reminder waits for a yes",

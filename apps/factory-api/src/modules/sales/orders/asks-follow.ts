@@ -1,6 +1,7 @@
 import { businessDayRange, businessDate } from '@nexus/factory-domain/core/time'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 import { closeOne, closeTasksInCommand, moveDueInCommand, openTaskInCommand, reopenInCommand, TASK_COLUMNS, tasksOfRecord, type TaskRow } from '../../../platform/portal/tasks/store'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -84,10 +85,11 @@ async function payFacts(db: Client, orderId: string) {
 export async function followPayRequests(caller: CommandCaller, orderId: string, causationId?: string): Promise<number> {
   const planned = await caller.withClient((db) => payFacts(db, orderId))
   if (!planned || planned.moves.length === 0) return 0
-  const { result } = await command(caller, { name: 'orders.payRequestTasks', input: { orderId }, ...(causationId ? { causationId } : {}) }, async (tools) => {
+  const done = await command(caller, { name: 'orders.payRequestTasks', input: { orderId }, ...(causationId ? { causationId } : {}) }, async (tools) => {
     await lockOrder(tools.tx, orderId)
     const facts = await payFacts(tools.tx, orderId)
-    if (!facts) return { moved: 0 }
+    // Another event of the same order was quicker: nothing is left to do, and nothing is written.
+    if (!facts || facts.moves.length === 0) throw new NothingChanged()
     for (const move of facts.moves) {
       const task = facts.tasks.find((row) => row.sourceKey === move.key)
       if (move.do === 'open') await openTaskInCommand(tools, { companyId: facts.order.companyId, partyId: facts.order.partyId, kind: 'PAY_INVOICE', record: { type: 'SalesOrder', id: orderId, label: facts.order.number }, sourceKey: move.key, dueAt: move.dueAt, askedBy: null })
@@ -100,8 +102,8 @@ export async function followPayRequests(caller: CommandCaller, orderId: string, 
     }
     tools.audit({ action: 'orders.payRequestTasks', recordType: 'SalesOrder', recordId: orderId, companyId: facts.order.companyId, after: { moves: facts.moves.map((move) => ({ key: move.key, do: move.do })) } })
     return { moved: facts.moves.length }
-  })
-  return result.moved
+  }).catch(ifNothingChanged(() => null))
+  return done?.result.moved ?? 0
 }
 
 // ---- item 6: an ended order asks nothing --------------------------------------------------------------------------------------------
@@ -164,7 +166,7 @@ async function waitingOnEnded(db: Client, record: EndedRecord): Promise<Ended | 
 export async function endAsksOf(caller: CommandCaller, record: EndedRecord, causationId?: string): Promise<number> {
   const planned = await caller.withClient((db) => waitingOnEnded(db, record))
   if (!planned || planned.approvals.length + planned.tasks.length + planned.lineAsks + planned.changeRequests === 0) return 0
-  const { result } = await command(caller, { name: 'orders.endAsks', input: { recordType: record.type, recordId: record.id }, ...(causationId ? { causationId } : {}) }, async (tools) => {
+  const done = await command(caller, { name: 'orders.endAsks', input: { recordType: record.type, recordId: record.id }, ...(causationId ? { causationId } : {}) }, async (tools) => {
     if (record.type === 'SalesOrder') {
       // s2-lines-tabs: the lines' locks first, as a Confirm of new lines and the cancel take them (it holds the asks, then the order).
       const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : ''
@@ -172,7 +174,7 @@ export async function endAsksOf(caller: CommandCaller, record: EndedRecord, caus
       await lockOrder(tools.tx, record.id)
     }
     const ended = await waitingOnEnded(tools.tx, record)
-    if (!ended) return { ended: 0 }
+    if (!ended || ended.approvals.length + ended.tasks.length + ended.lineAsks + ended.changeRequests === 0) throw new NothingChanged()
     const withdrawn: string[] = []
     for (const id of ended.approvals) if (await withdrawOpenInCancel(tools, id, null, ended.why)) withdrawn.push(id)
     for (const task of ended.tasks) await closeOne(tools, task, 'CANCELLED', null, false)
@@ -180,8 +182,8 @@ export async function endAsksOf(caller: CommandCaller, record: EndedRecord, caus
     const requests = record.type === 'SalesOrder' ? await endRequestsWithOrder(tools, { id: record.id, companyId: ended.companyId }, ended.why) : { ended: [], agreed: [] } // s2-lines-tabs
     tools.audit({ action: 'orders.endAsks', recordType: record.type, recordId: record.id, companyId: ended.companyId, reason: ended.why, after: { approvalRequestIds: withdrawn, taskIds: ended.tasks.map((task) => task.id), ...(lineAskIds.length > 0 ? { lineAskIds } : {}), ...(requests.ended.length > 0 ? { changeRequestIds: requests.ended } : {}), ...(requests.agreed.length > 0 ? { agreedRequestIds: requests.agreed } : {}) } })
     return { ended: withdrawn.length + ended.tasks.length + lineAskIds.length + requests.ended.length }
-  })
-  return result.ended
+  }).catch(ifNothingChanged(() => null))
+  return done?.result.ended ?? 0
 }
 
 // ---- item 3: a worker's question to the customer ------------------------------------------------------------------------------------
@@ -215,16 +217,16 @@ async function answeredBy(db: Client, input: { readonly orderId: string; readonl
 /** The customer's reply in the order's chat: the question it answers is done, and the call's history names the reply. */
 export async function followFloorReply(caller: CommandCaller, input: { readonly orderId: string; readonly messageId: string }, causationId?: string): Promise<boolean> {
   if (!(await caller.withClient((db) => answeredBy(db, input)))) return false
-  const { result } = await command(caller, { name: 'orders.floorAsk.customerReplied', input, ...(causationId ? { causationId } : {}) }, async (tools: CommandTools) => {
+  const done = await command(caller, { name: 'orders.floorAsk.customerReplied', input, ...(causationId ? { causationId } : {}) }, async (tools: CommandTools) => {
     await lockOrder(tools.tx, input.orderId)
     const found = await answeredBy(tools.tx, input)
-    if (!found) return { answered: false }
+    if (!found) throw new NothingChanged()
     const { callId, messageId } = keyParts(found.task.sourceKey)
     await closeOne(tools, found.task, 'DONE', found.authorId, false)
     tools.audit({ action: 'orders.floorAsk.customerReplied', recordType: 'HelpCall', recordId: callId, companyId: found.task.companyId, after: { orderId: input.orderId, questionMessageId: messageId, replyMessageId: input.messageId } })
     return { answered: true }
-  })
-  return result.answered
+  }).catch(ifNothingChanged(() => null))
+  return done?.result.answered ?? false
 }
 
 /** A call no longer open: its question waits for nobody. */
@@ -232,12 +234,14 @@ export async function endFloorQuestion(caller: CommandCaller, callId: string, ca
   const find = (db: Client) => db.partnerTask.findMany({ where: { recordType: 'SalesOrder', kind: 'ANSWER_MESSAGE', status: 'OPEN', sourceKey: { startsWith: floorAskKeysOf(callId) } }, select: { id: true, recordId: true, sourceKey: true } })
   const open = await caller.withClient(find)
   if (open.length === 0) return 0
-  const { result } = await command(caller, { name: 'orders.floorAsk.end', input: { callId }, ...(causationId ? { causationId } : {}) }, async (tools) => {
+  const done = await command(caller, { name: 'orders.floorAsk.end', input: { callId }, ...(causationId ? { causationId } : {}) }, async (tools) => {
     let closed = 0
     for (const task of await find(tools.tx)) closed += await closeTasksInCommand(tools, { recordType: 'SalesOrder', recordId: task.recordId, kinds: ['ANSWER_MESSAGE'], sourceKey: task.sourceKey, status: 'CANCELLED', doneById: null })
+    // Another event of the same call was quicker.
+    if (closed === 0) throw new NothingChanged()
     return { closed }
-  })
-  return result.closed
+  }).catch(ifNothingChanged(() => null))
+  return done?.result.closed ?? 0
 }
 
 // ---- the handlers -------------------------------------------------------------------------------------------------------------------

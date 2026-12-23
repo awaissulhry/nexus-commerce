@@ -126,7 +126,7 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
       const current = (await readInvoice(tools.tx, invoice.id))!
       await shareWithParty(tools, current.pdfFileId!, invoice.buyerPartyId)
       const sent = await sendEmail(tools, { record: { type: 'Invoice', id: invoice.id }, sender: { userId: context.actorId, name: facts.user.displayName, email: facts.user.email }, to: [to.email], subject: text.subject, body: text.body, attachments: [current.pdfFileId!], locale: language })
-      tools.audit({ action: 'invoices.mail', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { outboundId: sent.outbound.id, contactId: to.id } })
+      tools.audit({ action: 'invoices.mail', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { outboundId: sent.outbound.id, contactId: to.id, ...(input.message?.trim() ? { withWords: true } : {}) } })
       return { emailId: sent.outbound.id, to: [to.email] }
     })
     return result

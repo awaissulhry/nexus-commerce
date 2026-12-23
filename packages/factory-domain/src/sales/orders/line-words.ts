@@ -12,6 +12,8 @@ export interface LineWordsOf {
 }
 
 export interface UnwrittenWords {
+  /** What the server puts before them on a line made for a return ("Replacement for return #4 line 10: "): '' on every other line. */
+  readonly head: string
   /** They begin with the product's code, or with its name alone. */
   readonly begins: 'CODE' | 'NAME'
   /** The name in them is one the product has now; false: one of before, or a person's words in its place. */
@@ -21,6 +23,24 @@ export interface UnwrittenWords {
   /** What stands behind the colour, the server's own words (", made to measure", ", size 50", " - size 60 out of the chart") or a person's: '' when nothing. */
   readonly tail: string
 }
+
+/** What the server itself puts before the words of a line made for a return (sales/returns/replacement, sales/fittings/remake), and how its customer reads it in Italian. */
+const OWN_HEADS: readonly { readonly en: RegExp; readonly it: RegExp; readonly inItalian: string }[] = [
+  { en: /^Replacement for return (\S+) line (\d+): /, it: /^Sostituzione per il reso \S+, riga \d+: /, inItalian: 'Sostituzione per il reso $1, riga $2: ' },
+  { en: /^Remake for return (\S+) line (\d+): /, it: /^Rifacimento per il reso \S+, riga \d+: /, inItalian: 'Rifacimento per il reso $1, riga $2: ' },
+  { en: /^Size exchange for return (\S+) line (\d+): size ([^,]+) instead of ([^,]+), /, it: /^Cambio di taglia per il reso \S+, riga \d+: taglia [^,]+ invece di [^,]+, /, inItalian: 'Cambio di taglia per il reso $1, riga $2: taglia $3 invece di $4, ' },
+]
+/** Those words of the server at the beginning, in either language; '' when it wrote none. */
+export function ownHeadOf(words: string): string {
+  const said = words.trimStart()
+  for (const { en, it } of OWN_HEADS) {
+    const head = en.exec(said)?.[0] ?? it.exec(said)?.[0]
+    if (head !== undefined) return head
+  }
+  return ''
+}
+/** The same beginning in the language of its reader (it is kept in English). */
+export const ownHeadIn = (head: string, locale: 'it' | 'en'): string => (locale === 'it' ? OWN_HEADS.reduce((said, { en, inItalian }) => said.replace(en, inItalian), head) : head)
 
 /** What the server itself puts behind the colour. */
 const OWN_TAIL = /^(?: - size [^,]+ out of the chart)?(?:, size [^,]+)?(?:, made to measure)?$/
@@ -34,7 +54,8 @@ const nameAtStart = (words: string, names: readonly string[]): string | null =>
 
 /** The words taken apart; null: a person wrote them. A name between the code and the colour that the product does not have now is one of before. */
 export function unwrittenWordsOf(words: string, line: LineWordsOf): UnwrittenWords | null {
-  const said = words.trim()
+  const head = ownHeadOf(words)
+  const said = words.trim().slice(head.length)
   const ends = (rest: string): boolean => rest === '' || rest.startsWith(', ') || rest.startsWith(' - ')
   const code = `${line.code} `
   const colour = ` - ${line.colour}`
@@ -42,11 +63,11 @@ export function unwrittenWordsOf(words: string, line: LineWordsOf): UnwrittenWor
   if (at > 0 && ends(said.slice(at + colour.length))) {
     const middle = said.slice(code.length, at)
     const name = nameAtStart(middle, line.names)
-    return { begins: 'CODE', known: name !== null, added: middle.slice((name ?? middle).length), tail: said.slice(at + colour.length) }
+    return { head, begins: 'CODE', known: name !== null, added: middle.slice((name ?? middle).length), tail: said.slice(at + colour.length) }
   }
   const name = nameAtStart(said, line.names)
   const short = name === null || line.colour === '' ? null : `${name}, ${line.colour}`
-  return short !== null && said.startsWith(short) && ends(said.slice(short.length)) ? { begins: 'NAME', known: true, added: '', tail: said.slice(short.length) } : null
+  return short !== null && said.startsWith(short) && ends(said.slice(short.length)) ? { head, begins: 'NAME', known: true, added: '', tail: said.slice(short.length) } : null
 }
 
 /**
@@ -56,5 +77,5 @@ export function unwrittenWordsOf(words: string, line: LineWordsOf): UnwrittenWor
 export function wordsMovedTo(words: string, line: LineWordsOf, to: { readonly code: string; readonly name: string; readonly colour: string }): { readonly words: string; readonly look: boolean } {
   const parts = unwrittenWordsOf(words, line)
   if (parts === null || !parts.known) return { words, look: true }
-  return { words: parts.begins === 'CODE' ? `${to.code} ${to.name}${parts.added} - ${to.colour}${parts.tail}` : `${to.name}, ${to.colour}${parts.tail}`, look: parts.added !== '' || !OWN_TAIL.test(parts.tail) }
+  return { words: `${parts.head}${parts.begins === 'CODE' ? `${to.code} ${to.name}${parts.added} - ${to.colour}${parts.tail}` : `${to.name}, ${to.colour}${parts.tail}`}`, look: parts.added !== '' || !OWN_TAIL.test(parts.tail) }
 }

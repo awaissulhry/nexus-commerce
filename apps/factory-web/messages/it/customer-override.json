@@ -136,6 +136,7 @@
     "REVERSED": "La risposta è già stata revocata.",
     "PENDING": "Ciò che facciamo qui per il cliente aspetta già una seconda persona: la trovi in Home › Approvazioni.",
     "HELD": "Da quando è stato chiesto il documento è cambiato (deciso in altro modo, una versione più nuova, o annullato): rileggilo.",
+    "DESIGN_CHANGED": "La grafica è cambiata dopo questa domanda. Chiedi di nuovo al cliente.",
     "NO_APPROVER": "Per questo cliente serve una seconda persona e nessun ruolo dell’ufficio può approvarla: dai a un ruolo il permesso di decidere per i clienti e di decidere le approvazioni, oppure spegni la seconda persona sulla sua scheda dei limiti.",
     "CUT": "Il taglio delle righe interessate è iniziato: non si può più revocare.",
     "LEATHER_CUT": "La pelle delle righe interessate è stata tagliata: non si può più revocare.",

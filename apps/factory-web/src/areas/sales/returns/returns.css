@@ -239,3 +239,47 @@ a.fw-rr-policy {
   margin: 0;
   white-space: pre-line;
 }
+
+/* The photos of each garment, side by side over the table of lines; nothing sent: no empty place. */
+.fw-rr-lines-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-12) var(--nds-space-24);
+}
+.fw-rr-lines-photos:empty {
+  display: none;
+}
+.fw-rr-line-photos {
+  display: grid;
+  gap: var(--nds-space-6);
+}
+
+/* The photos of a garment, where somebody judges it: small ones, a press shows them large. */
+.fw-rr-photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-rr-photo {
+  display: grid;
+  place-items: center;
+  inline-size: 72px;
+  block-size: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nds-border-default);
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.fw-rr-photo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.fw-rr-photo:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}

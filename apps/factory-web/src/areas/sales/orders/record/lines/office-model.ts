@@ -8,7 +8,7 @@ import type { AskRefusal } from '../../../../../lib/lines-grid/order/asks'
 import { ownWordsOf, type OrderCell } from '../../../../../lib/lines-grid/order/cells'
 import { isOrderLine, sizeKey, type OrderGridLine, type OrderLineIn } from '../../../../../lib/lines-grid/order/model'
 import type { OrderGridPrices } from '../../../../../lib/lines-grid/order/OrderLinesGrid'
-import { productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../../../lib/lines-grid/order/schema'
+import { noteStandsInDescription, productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../../../lib/lines-grid/order/schema'
 import { isNewKey, isTypedOut, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { lineTotalOf, priceCheckOf, type PriceCheck } from '../../../../../lib/lines-grid/prices'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
@@ -382,7 +382,7 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
     if (sizes && sizeList(sizes).length === 0) continue // every size to 0: taken out
     const price = seesPrices ? numberIn(typed['price:factory']) : null
     // The customer's words stand where they are: an older line has them in its description.
-    const inDescription = !!typed.note && line.customerNote == null && typedDescriptionOf(line) !== null
+    const inDescription = !!typed.note && line.customerNote == null && noteStandsInDescription(line)
     of.push(line.id)
     lines.push({
       id: line.id,

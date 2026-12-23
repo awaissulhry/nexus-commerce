@@ -1,3 +1,4 @@
+import { ownHeadOf } from '@nexus/factory-domain/sales/orders/line-words'
 import { CELL_OF_CODE, cellOfIssue } from '../../../../lib/lines-grid/draft/model'
 import type { AskRowInput, LineAskRules } from '../../../../lib/lines-grid/order/asks'
 import { isOrderLine, type OrderAskIn, type OrderLineIn, type Words } from '../../../../lib/lines-grid/order/model'
@@ -38,7 +39,8 @@ export function portalLinesIn(record: Pick<OrderRecord, 'lines'>, known: (styleI
       madeToMeasure: line.kind === 'MADE_TO_MEASURE',
       person: line.measurement?.riderName ?? null,
       // An older line carries the customer's words in its description.
-      note: line.customerNote ?? (line.style ? typedDescriptionOf(line) : null),
+      // A line made for a return says so here ("Replacement for return #4 line 10"): nothing else on the page does.
+      note: line.customerNote ?? (line.style ? (typedDescriptionOf(line) ?? (ownHeadOf(line.description ?? '').replace(/[:,] $/, '') || null)) : null),
       shipTo: line.shipTo,
       shipToAddressId: line.shipToAddressId ?? null,
       filesCount: line.filesCount ?? 0,

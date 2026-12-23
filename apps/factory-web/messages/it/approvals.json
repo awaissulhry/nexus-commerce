@@ -200,7 +200,7 @@
     "review": {
       "title": "{kind} · {order}",
       "titleUnknown": "Richiesta del cliente",
-      "po": "Ordine cliente {ref}",
+      "po": "Loro numero {ref}",
       "notFound": "Questa richiesta non c’è più.",
       "forbidden": "Questa richiesta è fuori dai tuoi permessi.",
       "inBatch": "Una di {count} chieste insieme",
@@ -260,7 +260,7 @@
       "orders": "Gli ordini del gruppo",
       "col": {
         "order": "Ordine",
-        "po": "Loro ordine",
+        "po": "Loro numero d'ordine",
         "state": "Dove si trova",
         "asked": "Chiesta",
         "answer": "Risposta"

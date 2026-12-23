@@ -46,7 +46,8 @@ export interface DeskWay {
   readonly number: string | null
   readonly subject: string | null
   readonly party: string
-  readonly who: 'OFFICE' | 'CUSTOMER'
+  /** AGAIN: the order has another design since the customer was asked: the office asks again. */
+  readonly who: 'OFFICE' | 'AGAIN' | 'CUSTOMER'
   readonly since: string
   /** Their own design at the office: "take it back". */
   readonly waits: { readonly passId: string; readonly version: number } | null
@@ -128,7 +129,8 @@ export function deskWorkOf(read: DeskRead): DeskWork[] {
   return [...back, ...work.filter((row) => !row.back)]
 }
 
-/** On the way to a yes: the office's look first, then the customer's, the oldest first in each. */
+const WHO_FIRST: readonly DeskWay['who'][] = ['OFFICE', 'AGAIN', 'CUSTOMER']
+/** On the way to a yes: the office's look first, then what the office asks again, then the customer's look, the oldest first in each. */
 export function deskWayOf(read: DeskRead): DeskWay[] {
   const way = new Map<string, DeskWay>()
   const take = (row: DeskWay) => {
@@ -137,8 +139,8 @@ export function deskWayOf(read: DeskRead): DeskWay[] {
   }
   for (const row of read.asked) if (row.waits) take({ key: row.waits.passId, kind: row.kind, id: row.id, number: row.number, subject: row.subject, party: row.party.name, who: 'OFFICE', since: row.waits.since ?? row.since, waits: { passId: row.waits.passId, version: row.waits.version } })
   for (const row of read.approvals) if (row.waits) take({ key: row.waits.passId, kind: kindOf(row), id: row.orderId, number: row.number || null, subject: row.subject, party: row.party?.name ?? '', who: 'OFFICE', since: row.waits.since ?? row.sentAt, waits: { passId: row.waits.passId, version: row.waits.version } })
-  for (const row of read.approvals) if (waitsForApproval(row.state)) take({ key: row.approvalId, kind: kindOf(row), id: row.orderId, number: row.number || null, subject: row.subject, party: row.party?.name ?? '', who: 'CUSTOMER', since: row.sentAt, waits: null })
-  return [...way.values()].sort((a, b) => (a.who === b.who ? a.since.localeCompare(b.since) : a.who === 'OFFICE' ? -1 : 1))
+  for (const row of read.approvals) if (waitsForApproval(row.state)) take({ key: row.approvalId, kind: kindOf(row), id: row.orderId, number: row.number || null, subject: row.subject, party: row.party?.name ?? '', who: row.changed ? 'AGAIN' : 'CUSTOMER', since: row.sentAt, waits: null })
+  return [...way.values()].sort((a, b) => WHO_FIRST.indexOf(a.who) - WHO_FIRST.indexOf(b.who) || a.since.localeCompare(b.since))
 }
 
 /** A design dropped on a card: a picture a browser shows, or a PDF, of this size at most. */

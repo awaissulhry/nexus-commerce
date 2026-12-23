@@ -1,4 +1,5 @@
 import { KeyRound } from 'lucide-react'
+import { AUTHENTICATOR_SETUP_HREF } from '../../lib/session/authenticator-door'
 import type { AreaNav, AreaNavArea } from '@nexus/ui/patterns/shell/index'
 
 /**
@@ -11,8 +12,8 @@ import type { AreaNav, AreaNavArea } from '@nexus/ui/patterns/shell/index'
  */
 
 export const MFA_HINT_ID = 'authenticator-first'
-/** Me › Authenticator (company-free, as every navigation address). */
-export const MFA_HINT_HREF = '/me#authenticator'
+/** Me › Authenticator, its set-up begun (company-free, as every navigation address). */
+export const MFA_HINT_HREF = AUTHENTICATOR_SETUP_HREF
 
 export interface MfaState {
   enabled: boolean

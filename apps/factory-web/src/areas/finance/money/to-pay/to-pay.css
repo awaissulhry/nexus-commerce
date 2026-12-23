@@ -243,7 +243,8 @@
 
 /* A phone, or the list beside an open invoice: whom and how much, then the day, where it stands and what to press. */
 /* The first invoice of a supplier nobody typed in yet: who it is, how much, and the press. */
-.fw-mtp-row.is-new {
+.fw-mtp-row.is-new,
+.fw-mtp-row.is-kept {
   grid-template-columns: 20px minmax(0, 1fr) auto auto;
 }
 
@@ -280,19 +281,23 @@
     grid-column: 4;
   }
 
-  .fw-mtp-row.is-new {
+  .fw-mtp-row.is-new,
+  .fw-mtp-row.is-kept {
     grid-template-columns: 20px minmax(0, 1fr) auto;
   }
 
-  .fw-mtp-row.is-new > .fw-mtp-who {
+  .fw-mtp-row.is-new > .fw-mtp-who,
+  .fw-mtp-row.is-kept > .fw-mtp-who {
     grid-column: 2;
   }
 
-  .fw-mtp-row.is-new > .fw-mtp-amount {
+  .fw-mtp-row.is-new > .fw-mtp-amount,
+  .fw-mtp-row.is-kept > .fw-mtp-amount {
     grid-column: 3;
   }
 
-  .fw-mtp-row.is-new > .fw-mtp-act {
+  .fw-mtp-row.is-new > .fw-mtp-act,
+  .fw-mtp-row.is-kept > .fw-mtp-act {
     grid-column: 2 / -1;
     justify-content: flex-start;
   }

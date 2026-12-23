@@ -25,7 +25,7 @@
   },
   "list": {
     "tableLabel": "Work orders",
-    "search": "Search number, batch, style, customer, PO or SO",
+    "search": "Search number, batch, style, customer, our order number or theirs",
     "viewLabel": "Rows",
     "new": "New work order",
     "keyNew": "New work order",
@@ -60,7 +60,7 @@
     "viewing": "Showing: {view}",
     "doneNotCounted": "Finished not counted here",
     "doneLabel": "Done of {number}: {figure}",
-    "po": "PO {po}",
+    "po": "Their number {po}",
     "noCustomer": "No customer"
   },
   "view": {
@@ -134,8 +134,8 @@
     "number": "It will get number {number}",
     "numberDrawn": "It will get a number like {number}: the last digits are drawn at random when you save.",
     "order": "Sales order",
-    "orderHint": "Confirmed orders not shipped yet, by number or customer reference.",
-    "orderSearch": "Number or customer reference",
+    "orderHint": "Confirmed orders not shipped yet, by our number or the customer’s.",
+    "orderSearch": "Our number or the customer’s",
     "noOrderFound": "No confirmed order matches.",
     "noOrders": "Finding a sales order needs the right to see sales orders: ask an administrator.",
     "ref": "Ref. {ref}",
@@ -1106,7 +1106,7 @@
     "showFailed": "Couldn't show {name}",
     "noPreview": "No preview for this kind of file: download it.",
     "back": "Back to the files",
-    "orderName": "PO {po} · {number}"
+    "orderName": "Their number {po} · {number}"
   },
   "thread": {
     "pickLabel": "Which thread",
@@ -1237,7 +1237,7 @@
     "mixedBlock_other": "Made before the one-customer rule: this block holds {count} orders of this customer only.",
     "failed": "{part} could not be read: {why}",
     "someone": "someone",
-    "po": "PO {po} · {number}",
+    "po": "Their number {po} · {number}",
     "row": {
       "requests": "Requests",
       "approvals": "Asked of the customer",

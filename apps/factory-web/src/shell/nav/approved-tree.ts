@@ -204,7 +204,7 @@ export const OFFICE: readonly TreeArea[] = [
           // Production plan F-PR-04 (2026-11-16, the Owner's yes 11-17): Overview, the area's first page until owb-fl-lm9 (06-tree A.1).
           { id: 'production.overview', title: 'Overview', titleIt: 'Panoramica', wave: 'W2b', href: '/production/overview' },
           { id: 'production.floor', title: 'Floor now', titleIt: 'Reparto ora', wave: 'W1', href: '/production/floor' },
-          { id: 'production.workorders', title: 'Work orders', titleIt: 'Ordini di produzione', wave: 'W1', href: '/production/work-orders' },
+          { id: 'production.workorders', title: 'Work orders', titleIt: 'Ordini di lavoro', wave: 'W1', href: '/production/work-orders' },
           // W2b: B-W2b-56 Dispatch (SCR-138).
           { id: 'production.dispatch', title: 'Dispatch', titleIt: 'Assegnazione lavoro', wave: 'W2b', href: '/production/dispatch' },
           // S5 N26 (owner round 2026-12-17, plan § 2): Who had what.

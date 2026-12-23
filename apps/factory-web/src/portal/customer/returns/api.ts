@@ -100,7 +100,7 @@ export const returnRecordSchema = z.object({
     sendToAddress: words.nullish(),
     instructions: z.boolean(),
     parcels: z.array(z.object({ receivedAt: z.string(), parcels: z.number(), carrier: z.string().nullable(), trackingNumber: z.string().nullable() })),
-    inspection: z.array(z.object({ seq: z.number(), received: z.number(), grade: codeWords.nullable(), outcome: codeWords.nullable() })),
+    inspection: z.array(z.object({ seq: z.number(), received: z.number(), grade: codeWords.nullable(), outcome: codeWords.nullable(), repairs: z.array(z.object({ id: z.string().nullable(), sentBack: z.string().nullable() })).optional(), sentBack: words.nullable().optional() })),
     creditNotes: z.array(z.object({ id: z.string(), number: z.string().nullable(), issueDate: z.string().nullable(), pdfFileId: z.string().nullable() })),
     replacementOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
   }),

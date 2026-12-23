@@ -174,6 +174,7 @@ export async function sendKitAs(
         drafts.length > 0
           ? await postMoves(tools, drafts, {
               key: `purchasing.subcontract.sendKit:${idempotencyKey ?? newId()}`,
+              byHand: true,
               issuePath: (index) => `body/lines/${index}`,
               periodLockOverride: input.periodLockOverride,
             })

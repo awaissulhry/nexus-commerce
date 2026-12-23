@@ -97,13 +97,13 @@ type Words = { readonly en: string; readonly it: string }
  */
 export const ONE_CUSTOMER_WORDS: Words = Object.freeze({
   en: 'These order lines are of two customers: one customer per work order.',
-  it: "Queste righe d'ordine sono di due clienti: un solo cliente per ordine di produzione.",
+  it: "Queste righe d'ordine sono di due clienti: un solo cliente per ordine di lavoro.",
 })
 
 /** A work order of no single customer takes no order line (the guards refuse its new or changed cells). */
 export const NO_CUSTOMER_WORDS: Words = Object.freeze({
   en: 'This work order is of no single customer, so it takes no order line: make a new work order for these lines.',
-  it: "Questo ordine di produzione non è di un solo cliente, quindi non accetta righe d'ordine: crea un nuovo ordine di produzione per queste righe.",
+  it: "Questo ordine di lavoro non è di un solo cliente, quindi non accetta righe d'ordine: crea un nuovo ordine di lavoro per queste righe.",
 })
 // ── end B-PR-02 ───────────────────────────────────────────────────────────────────────────────────────────────────────
 

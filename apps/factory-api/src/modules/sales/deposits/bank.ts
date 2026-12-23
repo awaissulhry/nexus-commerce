@@ -2,7 +2,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { bankDetailsOf, maskIban, type BankDetailsInput, type CompanyAccount } from '@nexus/factory-domain/sales/deposits/bank'
+import { accountEnds, bankDetailsOf, maskIban, type BankDetailsInput, type CompanyAccount } from '@nexus/factory-domain/sales/deposits/bank'
 import { COMPANY_BANK_MANAGE, COMPANY_BANK_VIEW } from '@nexus/factory-domain/sales/deposits/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -68,7 +68,7 @@ export async function saveBankDetails(caller: CommandCaller, companyId: string, 
     if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'The bank account is already this.' }])
     const row = await tools.tx.company.update({ where: { id: companyId }, data: { bankAccountHolder: after.accountHolder, iban: after.iban, bankAccountNumber: after.accountNumber ?? null, bic: after.bic, bankName: after.bankName }, select: COLUMNS })
     tools.audit({ action: 'companies.bank.save', recordType: 'Company', recordId: companyId, companyId, before, after: { ...after } })
-    tools.emit({ type: 'company.bank_details_changed', subject: companyId, companyId, payload: { companyId, fields, ibanBefore: maskIban(before.iban), ibanAfter: maskIban(after.iban) } })
+    tools.emit({ type: 'company.bank_details_changed', subject: companyId, companyId, payload: { companyId, fields, ibanBefore: maskIban(before.iban), ibanAfter: maskIban(after.iban), endsBefore: accountEnds(before), endsAfter: accountEnds(after), byId: context.actorId } })
     return viewOf(row)
   })
   return result

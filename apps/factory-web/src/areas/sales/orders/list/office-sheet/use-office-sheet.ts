@@ -27,7 +27,7 @@ import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFi
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
 import { newOrderWindowOf } from './new-order' // FR-11 (R2 #6): `?new=1&party=` opens New order with that customer chosen
-import { tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
+import { asksProblems, tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
@@ -681,7 +681,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
   // owr-s5-f1011 (row 39): the paperclip and × for a person with files.upload (the server checks it over the order's customer).
   const uploads = session.permissions.includes('files.upload')
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep, waitsWordsFor(locale, reader))), [rows, prefix, t, products, uploads, mayStep, locale, reader])
+  const problemFirst = asksProblems(officeBar.term(address))
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep, waitsWordsFor(locale, reader), problemFirst)), [rows, prefix, t, products, uploads, mayStep, locale, reader, problemFirst])
   ordersRef.current = orders
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 

@@ -70,7 +70,7 @@ describe('the plan in our words', () => {
     const words = summaryWords(plan.counts, en)
     expect(words.head).toBe('Hold 1 lot, 1 hide, 2 work orders, 1 shipment and 126 garments')
     expect(words.shipped).toBe('18 garments already shipped to 1 customer')
-    expect(summaryWords(plan.counts, it_).head).toBe('Blocca 1 lotto, 1 pelle, 2 ordini di produzione, 1 spedizione e 126 capi')
+    expect(summaryWords(plan.counts, it_).head).toBe('Blocca 1 lotto, 1 pelle, 2 ordini di lavoro, 1 spedizione e 126 capi')
     expect(summaryWords(planOf(GENEALOGY, []).counts, en)).toMatchObject({ nothing: true, head: 'Nothing ticked can be held' })
   })
 

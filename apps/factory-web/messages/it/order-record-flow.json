@@ -28,7 +28,7 @@
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
     "REMAKE": "Rifacimento",
-    "DESIGN_BEFORE": "Approvata: l’immagine precedente"
+    "DESIGN_BEFORE": "Grafica: chiedi di nuovo"
   },
   "people": {
     "button": "Persone",
@@ -626,7 +626,7 @@
       "customer": "Cliente",
       "facts": "Dati dell’ordine",
       "order": "Ordine",
-      "theirPo": "Il loro ordine",
+      "theirPo": "Il loro numero d'ordine",
       "overview": "Panoramica",
       "lines": "Righe",
       "tabs": "Le schede dell’ordine"

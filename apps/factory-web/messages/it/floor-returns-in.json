@@ -174,7 +174,7 @@
     "usedPpe": "Un capo di protezione usato non torna mai a magazzino come nuovo.",
     "notNew": "Solo un capo nuovo o come nuovo torna a magazzino come nuovo.",
     "fault": "È stato indicato un difetto: non torna a magazzino senza un motivo.",
-    "look": "Un capo di protezione: qualcuno dice prima che non ha difetti, o perché torna a magazzino."
+    "look": "Un capo di protezione: l’ufficio dice prima che cosa è stato trovato."
   },
   "route": {
     "type": "Dove va",

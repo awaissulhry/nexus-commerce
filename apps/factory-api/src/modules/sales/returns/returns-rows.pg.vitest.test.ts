@@ -598,7 +598,7 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
     }
   })
 
-  it('a protective garment goes to second quality or back to the customer only after somebody said what was found', async () => {
+  it('a protective garment goes to the stock, to second quality or back to the customer only after somebody said what was found', async () => {
     const style = await one<{ styleId: string; category: string }>('SELECT s.id AS "styleId", s."ppeCategory"::text AS category FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" WHERE l.id = $1', [RED_LINE])
     await force(`UPDATE "ShipmentLine" SET quantity = quantity + 1 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
     await force(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [style.styleId])
@@ -607,7 +607,14 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
       const garment = await arrived({ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'Si è aperta sotto il braccio.' }, { grade: 'GOOD' })
       const asked = [{ path: 'body/lines/0/cause', message: expect.stringMatching(/say first what was found/) }]
       for (const line of [{ lineId: garment.lineId, disposition: 'REPLACE', goodsOutcome: 'SECOND_QUALITY' }, { lineId: garment.lineId, disposition: 'RETURN_UNCHANGED' }] as const) await expect(decideReturn(officeCaller(), garment.id, { version: garment.version, lines: [line] }), JSON.stringify(line)).rejects.toMatchObject({ issues: expect.arrayContaining(asked) })
-      const looked = await gradeReturn(officeCaller(), garment.id, { version: garment.version, lines: [{ lineId: garment.lineId, grade: 'GOOD', cause: 'WEAR' }] as never })
+      const asNew = await gradeReturn(officeCaller(), garment.id, { version: garment.version, lines: [{ lineId: garment.lineId, grade: 'NEW' }] as never })
+      await expect(decideReturn(officeCaller(), garment.id, { version: asNew.return.version, lines: [{ lineId: garment.lineId, disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'Looks fine.' }] })).rejects.toMatchObject({ issues: expect.arrayContaining(asked) })
+      // "No fault found" and a fault in the same words: asked which is right, taken with one more press, and the history keeps that it was asked.
+      const slip = { lineId: garment.lineId, grade: 'NEW', cause: 'NO_FAULT', conditionNote: 'A seam is open.' } as const
+      await expect(gradeReturn(officeCaller(), garment.id, { version: asNew.return.version, lines: [slip] as never })).rejects.toMatchObject({ issues: [{ path: 'body/lines/0/noFaultStands', message: expect.stringMatching(/which is right/) }] })
+      const stands = await gradeReturn(officeCaller(), garment.id, { version: asNew.return.version, lines: [{ ...slip, noFaultStands: true }] as never })
+      expect((await one(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'returns.gradeLine' ORDER BY "at" DESC, id DESC LIMIT 1`, [garment.lineId])).after).toMatchObject({ cause: 'NO_FAULT', noFaultStands: true })
+      const looked = await gradeReturn(officeCaller(), garment.id, { version: stands.return.version, lines: [{ lineId: garment.lineId, grade: 'GOOD', cause: 'WEAR' }] as never })
       const back = await decideReturn(officeCaller(), garment.id, { version: looked.return.version, lines: [{ lineId: garment.lineId, disposition: 'RETURN_UNCHANGED' }] })
       expect(back.return.lines[0]).toMatchObject({ goodsOutcome: 'BACK_TO_CUSTOMER' })
     } finally {
