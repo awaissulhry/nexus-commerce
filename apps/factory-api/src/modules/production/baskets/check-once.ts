@@ -205,10 +205,11 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     garments = facts.good - facts.out
     if (garments < 1) return refuse(releasedBasketRefusal(bundle.code))
     stageOf = (labelToCome) => {
-      // Without a label nobody can look at one: the record says that it is not there, and why, whatever was ticked or written of its points.
+      // Without a label nobody can look at one: the record says that it is not there, and why, whatever was ticked of its points. A fault of a point
+      // the law asks for is still no pass, unless the order went out without a label at all.
       const notThere: NotThere | null = labelToCome ? { codes: LABEL_POINTS, note: noLabel ?? labelToComeNote } : null
       const answered = notThere ? labelStillToCome(ticked) : ticked
-      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => !notThere?.codes.includes(fault.code)), notThere)
+      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), notThere)
       if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
       if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
         return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))

@@ -232,6 +232,8 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
   const left = await leftOf(db, batch)
   const shipment = on.shipmentId ? await onShipment(db, batch, on.shipmentId, left) : null
   const stands = await standOf(db, batch, left, shipment?.leaves)
+  // What is to be looked at stands on released garments alone, as the press counts it: what goes before its release is no part of it.
+  const released = shipment ? await standOf(db, batch, left) : stands
   const since = await countedFrom(db, cellIds)
   const elsewhere = await elsewhereNotes(db, batch, since)
   const looks = await looksOf(db, batch, since, left)
@@ -259,7 +261,7 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
       printerFailed: stand.printerFailed,
       serials: [],
       elsewhere: elsewhere.get(cell.id) ?? [],
-      ...looksSaid(looks.get(cell.id) ?? [], stand, on.bundleId ? new Set([on.bundleId]) : shipment ? lookedOn(shipment, cell.id, looks.get(cell.id) ?? []) : null),
+      ...looksSaid(looks.get(cell.id) ?? [], released.get(cell.id)!, on.bundleId ? new Set([on.bundleId]) : shipment ? lookedOn(shipment, cell.id, looks.get(cell.id) ?? []) : null),
     }
   })
   const open = lines.filter((line) => line.owed > 0 || line.left > 0 || line.elsewhere.length > 0 || line.toLook > 0 || line.looked.length > 0).sort((a, b) => a.workOrder.number.localeCompare(b.workOrder.number, undefined, { numeric: true }) || a.colourway.code.localeCompare(b.colourway.code) || a.size.localeCompare(b.size, undefined, { numeric: true }))
