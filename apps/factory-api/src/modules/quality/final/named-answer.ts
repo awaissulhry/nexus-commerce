@@ -13,7 +13,7 @@ import type { Reader } from './store'
  * and whose it is are left out until the person is named for the order today, or leads its team (./named-only.ts: the one rule). A basket this person
  * works on now is theirs to read.
  *
- * It works on the way OUT, for a refusal too: a command keeps its whole answer for a press that is sent again, and the next one who asks may be somebody
+ * It works on the way OUT, for a refusal about a box too (the address says which): a command keeps its whole answer for a press that is sent again, and the next one who asks may be somebody
  * else. What a printer prints is not touched: it goes on the box and on the basket.
  *
  *   what it is about   the ids in the answer and the address (ID, PART, LIST). The nearest one above a word decides; one that names a customer, or
