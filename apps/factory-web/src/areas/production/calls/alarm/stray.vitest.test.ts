@@ -103,6 +103,16 @@ it('the page takes the cursor itself and gives it to no answer', () => {
   expect(view).not.toMatch(/autofocus/i)
 })
 
+it('on a touch screen no answer stands at the foot of the page, where the keyboard of a person who types had its Enter', () => {
+  const css = readFileSync(new URL('./hurt-screen.css', import.meta.url), 'utf8')
+  const touch = css.slice(css.indexOf('@media (max-width: 760px), (pointer: coarse) {'))
+  expect(touch).toMatch(/\.fw-hurt-screen > \.nds-modal-f \{\s*display: none;/)
+  expect(touch).toMatch(/\.fw-hurt-touch \{\s*display: grid;/)
+  expect(Number(touch.match(/\.fw-hurt-come \{[^}]*min-height: (\d+)px;/)?.[1])).toBeGreaterThanOrEqual(56)
+  // At the desk only the foot shows them.
+  expect(css.slice(0, css.indexOf('@media'))).toMatch(/\.fw-hurt-touch \{\s*display: none;/)
+})
+
 it("the call's own window: the letters A and D never answer for a person hurt, and are not offered", () => {
   const detail = readFileSync(new URL('../view/CallDetail.tsx', import.meta.url), 'utf8')
   const listens = detail.slice(detail.indexOf('const onKey'), detail.indexOf("window.addEventListener('keydown'"))
