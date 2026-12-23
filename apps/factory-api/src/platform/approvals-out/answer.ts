@@ -33,7 +33,7 @@ import { partnerPage } from './page'
 import { adapterOf } from './records'
 import { settleRequest } from './settle'
 import { namesOfApprovals } from './shown'
-import { filesOf, localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
+import { filesOf, localeOf, lockRequest, readOpenOfCompany, readPartner, RECORD, refOf, REQUEST_GONE, sharedWithParty, sourceKeyOf, type PartnerRow } from './store' // owr-buildc-ns9f: + sharedWithParty
 import { clientAddressOf } from '../../core/client-address'
 // B-PR-26: a priced counter-offer is answered only by a customer role with prices, in the portal.
 import { grainPermission, heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -117,7 +117,7 @@ const sameFiles = (seen: readonly string[], now: readonly string[]): boolean => 
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
 export async function prepare(ground: AnswerGround, who: Answerer, requestId: string, body: AnswerBody) {
   const row = await ground.caller.withClient((client) => readPartner(client, requestId))
-  if (!row || row.partyId !== who.partyId) throw who.via === 'LINK' ? linkUnavailable() : new NotFoundError('Approval request not found.')
+  if (!row || row.partyId !== who.partyId) throw who.via === 'LINK' ? linkUnavailable() : new NotFoundError(REQUEST_GONE)
   const kind = row.kind as ApprovalKind
   const { system } = ground
   const now = ground.clock.now()
@@ -476,7 +476,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
 async function portalRow(request: FastifyRequest, requestId: string): Promise<PartnerRow> {
   const who = portalWho(request)
   const row = isUuid(requestId) ? await request.withClient((client) => readPartner(client, requestId)) : null
-  if (!row || row.companyId !== who.companyId || !sees(request, row)) throw new NotFoundError('Approval request not found.')
+  if (!row || row.companyId !== who.companyId || !sees(request, row)) throw new NotFoundError(REQUEST_GONE)
   return row
 }
 

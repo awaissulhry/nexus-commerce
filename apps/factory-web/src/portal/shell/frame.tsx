@@ -122,7 +122,7 @@ export interface PortalBand {
    * The lifecycle pill. owb-po5.1: an order (or a draft / sent request) names its life (`life` + `note`, the nine words): the shell
    * draws the SHARED StateChip (lib/order-cells, `{ life, note }`: the same chip as the orders sheet and the office); absent: the pill.
    */
-  status?: { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; life?: OrderLife; note?: LifeNote | null } | null
+  status?: { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; life?: OrderLife; note?: LifeNote | null; /** the board's word for an order in the work */ stage?: string | null } | null
   /** At most two; the primary last (on a phone it moves to the action bar above the bottom bar, unless its `phone` is `band`). */
   actions?: readonly PortalBandAction[]
   /** One hand's width: one button (what waits, else the primary), the chat as its icon and ⋯; the page puts the other acts in ⋯ (`more`). */

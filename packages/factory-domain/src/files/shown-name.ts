@@ -20,7 +20,7 @@ const NOUNS: Readonly<Record<ShownNoun, Words>> = Object.freeze({
 })
 const OF: Readonly<Record<CustomerNumberKind, Words>> = Object.freeze({
   REQUEST: { en: 'of your request', it: 'della vostra richiesta' },
-  QUOTE: { en: 'of your quote', it: 'del vostro preventivo' },
+  QUOTE: { en: 'of your quote', it: 'della vostra offerta' },
   ORDER: { en: 'of your order', it: 'del vostro ordine' },
   RETURN: { en: 'of your return', it: 'del vostro reso' },
   COMPLAINT: { en: 'of your complaint', it: 'del vostro reclamo' },

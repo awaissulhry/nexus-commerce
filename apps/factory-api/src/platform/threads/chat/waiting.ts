@@ -53,10 +53,11 @@ const extraShape = z.object({
   mentions: z.array(z.uuid()).optional(),
   about: z.object({ kind: z.string(), id: z.string() }).optional(),
   namesNoOtherCustomer: z.boolean().optional(),
+  sameFileOk: z.boolean().optional(),
   pricesInWordsOk: notMoney(z.boolean().optional()),
   remindInDays: z.number().int().optional(),
 })
-type Extra = Pick<ReplyInput, 'replyToMessageId' | 'correctsMessageId' | 'mentions' | 'about' | 'namesNoOtherCustomer' | 'pricesInWordsOk'>
+type Extra = Pick<ReplyInput, 'replyToMessageId' | 'correctsMessageId' | 'mentions' | 'about' | 'namesNoOtherCustomer' | 'sameFileOk' | 'pricesInWordsOk'>
 
 export const WAIT = { id: true, version: true, companyId: true, partyId: true, recordType: true, recordId: true, authorId: true, fromPortal: true, portalCompanyId: true, bodyText: true, attachmentFileIds: true, extra: true, state: true, goesAt: true, messageId: true, problem: true, createdAt: true, updatedAt: true } as const satisfies Prisma.ChatWaitSelect
 export type WaitRow = Prisma.ChatWaitGetPayload<{ select: typeof WAIT }>
@@ -180,9 +181,9 @@ function systemOver(caller: CommandCaller): CommandCaller {
 async function postAsWriter(system: CommandCaller, row: Row, record: RecordRef, shown: FilesToShow, now: Date): Promise<{ readonly id: string }> {
   const writer = await asWriter(system, row.authorId, now)
   // The right to show these files is asked again, before the customer sees one: it may have been taken away in the seconds since.
-  await mayShowFiles(writer, record, shown.fileIds, row.createdAt)
-  if (shown.fileIds.length > 0) await showFiles(writer, writer.factoryContext as OfficeContext, shown)
   const { remindInDays, ...extra } = extraShape.parse(row.extra)
+  await mayShowFiles(writer, record, shown.fileIds, row.createdAt, extra.sameFileOk === true)
+  if (shown.fileIds.length > 0) await showFiles(writer, writer.factoryContext as OfficeContext, { ...shown, sameFileOk: extra.sameFileOk === true })
   const { message } = await postPortalReply(writer, record, { ...(extra as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, waitKey(row.id))
   if (remindInDays !== undefined) await remindWriter(writer, record, message.id, new Date(now.getTime() + remindInDays * 86_400_000), row.id)
   return message

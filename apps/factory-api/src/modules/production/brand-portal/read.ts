@@ -31,7 +31,7 @@ import {
   BRAND_WAITING_WORDS,
   CHANGED_BY_US_WORDS,
   HEALTH_REASON_WORDS,
-  HEALTH_WORDS,
+  CUSTOMER_HEALTH_WORDS,
   LEVEL_WORDS,
   SEWING_NOT_COUNTED_WORDS,
   setBackWords,
@@ -115,7 +115,7 @@ const CHIP_WORDS: Readonly<Record<ProductionChip, Words>> = Object.freeze({
   ALL: { it: 'Tutti in produzione', en: 'All in production' },
   URGENT: { it: 'Urgenti', en: 'Urgent' },
   WAITING_ON_YOU: { it: 'Tocca a voi', en: 'Waiting on you' },
-  AT_RISK: { it: 'A rischio', en: 'At risk' },
+  AT_RISK: { it: 'Data a rischio', en: 'Date at risk' },
   LATE: { it: 'In ritardo', en: 'Late' },
   ON_HOLD: { it: 'In sospeso', en: 'On hold' },
   READY: { it: 'Pronti per la spedizione', en: 'Ready to ship' },
@@ -204,7 +204,7 @@ function healthOf(row: PartnerProductionRow | undefined, today: BusinessDate) {
   const raise: HealthRaise | null = row.healthSet !== null && row.healthReasonCode !== null && until !== null && today < until ? { reasonCode: row.healthReasonCode, until } : null
   const effective = effectiveHealth(row.health, raise)
   if (effective.health === null) return null
-  return { code: effective.health, words: HEALTH_WORDS[effective.health], reason: effective.reasonCode ? { code: effective.reasonCode, words: HEALTH_REASON_WORDS[effective.reasonCode] } : null }
+  return { code: effective.health, words: CUSTOMER_HEALTH_WORDS[effective.health], reason: effective.reasonCode ? { code: effective.reasonCode, words: HEALTH_REASON_WORDS[effective.reasonCode] } : null }
 }
 
 /** You or Us (a supplier or a workshop reads as us), since when. */

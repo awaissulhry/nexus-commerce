@@ -6,17 +6,17 @@
     "label": "A che punto è",
     "since": "dal {when}",
     "madeOrder": "Diventata {order}",
-    "madeQuote": "Preventivo: {quote} (inviato per e-mail)",
+    "madeQuote": "Offerta: {quote} (inviata per e-mail)",
     "theOrder": "il vostro ordine",
-    "theQuote": "il vostro preventivo"
+    "theQuote": "la vostra offerta"
   },
   "hint": {
     "SENT": "L'abbiamo ricevuta; nessuno l'ha ancora presa in carico. Potete aggiungere qualcosa qui sotto.",
     "BEING_REVIEWED": "Una persona dell'ufficio vendite ci sta lavorando. Potete aggiungere qualcosa qui sotto.",
     "NEED_INFO": "Vi abbiamo chiesto qualcosa: rispondete qui sotto.",
-    "QUOTE_BEING_PREPARED": "Stiamo preparando un preventivo. Vi arriva per e-mail quando è pronto.",
-    "QUOTE_SENT": "Vi abbiamo inviato un preventivo per e-mail. Lo accettate da quella e-mail.",
-    "QUOTE_ACCEPTED": "Avete accettato il preventivo: ne facciamo l'ordine.",
+    "QUOTE_BEING_PREPARED": "Stiamo preparando un’offerta. Vi arriva per e-mail quando è pronta.",
+    "QUOTE_SENT": "Vi abbiamo inviato un’offerta per e-mail. La accettate da quella e-mail.",
+    "QUOTE_ACCEPTED": "Avete accettato l’offerta: ne facciamo l’ordine.",
     "ORDER_WAITING": "L'ordine attende la nostra approvazione. Non è ancora confermato.",
     "ORDER_CONFIRMED": "Il vostro ordine è confermato. Seguitelo in Ordini e richieste.",
     "DECLINED": "Non possiamo accettare questa richiesta. Il nostro messaggio, se l'abbiamo scritto, è qui sotto.",

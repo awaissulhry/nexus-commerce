@@ -175,7 +175,7 @@ export async function sendRequestReceipt(system: CommandCaller, runtime: EmailRu
   if (made === 'SUPPRESSED' || made === 'NO_SENDER') return { sent: false, reason: made }
   const legal = await companyLegalOf(system, receipt.companyId)
   const footer = footerOf(legal, privacyNoticeUrl(runtime.webOrigin, receipt.companyId), receipt.language === 'it' ? 'it' : 'en')
-  const mail = composeWordsMail(receipt.filled, { text: ['', footer.text], html: footer.html })
+  const mail = composeWordsMail(receipt.filled, { text: ['', footer.text], html: footer.html, link: { site: runtime.webOrigin, label: receipt.language === 'it' ? 'Apri la pagina' : 'Open the page' } })
   const replyTo = receipt.replyToken && made.replyDomain ? replyAddress(receipt.replyToken, made.replyDomain) : null
   const delivered = await deliverOutbound(runtime, system, made.id, {
     retry: false,

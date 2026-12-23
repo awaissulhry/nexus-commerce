@@ -23,6 +23,7 @@ import {
   TASK_COLUMNS,
   visibleTasks,
   customerWall, // B-PR-10
+  reachesSubject,
   waitingFor,
   type HeldApproverRole,
   type Reader,
@@ -162,7 +163,7 @@ export async function getTask(caller: CommandCaller, taskId: string) {
 async function refuse(db: Reader, context: OfficeContext, task: TaskRow, code: 'NOT_PENDING' | 'OWN_REQUEST' | 'NOT_APPROVER', now: Date): Promise<never> {
   if (code === 'NOT_PENDING') throw new DomainError('conflict', APPROVAL_REFUSALS.NOT_PENDING, [{ path: 'refusal/NOT_PENDING', message: APPROVAL_REFUSALS.NOT_PENDING }])
   if (code === 'OWN_REQUEST') {
-    const deciders = await decidersOf(db, context.tenantId, task, task, await askersOfTask(db, task), now)
+    const deciders = await decidersOf(db, context.tenantId, task, task, await askersOfTask(db, task), now, task)
     const words = ownRequestWords(deciders.map((entry) => entry.name))
     throw new DomainError('forbidden', words, [{ path: 'refusal/OWN_REQUEST', message: words }])
   }
@@ -270,6 +271,8 @@ export async function askForApproval(caller: CommandCaller, body: { kind: Approv
   if (!kind.ask) throw new DomainError('conflict', APPROVAL_REFUSALS.NOT_ASKABLE, [{ path: 'body/kind', message: APPROVAL_REFUSALS.NOT_ASKABLE }])
   const subject = await caller.withClient((db) => kind.read(db, body.recordId))
   if (!subject || !can(actor, kind.view, { companyId: subject.companyId, siteId: subject.siteId })) throw new NotFoundError()
+  // As the inbox: a record of a customer out of their reach is one nobody has.
+  if (!(await caller.withClient((db) => reachesSubject(db, actor, kind.recordType, body.recordId)))) throw new NotFoundError()
   if (!can(actor, kind.ask, { companyId: subject.companyId, siteId: subject.siteId }) || !can(actor, APPROVALS_REQUEST, { companyId: subject.companyId, siteId: subject.siteId })) throw new ForbiddenError()
   const { result } = await guarded(() =>
     command(caller, { name: 'approvals.request', idempotencyKey, input: body }, async (tools) => {

@@ -429,7 +429,7 @@
         "already_one": "Già pubblicato su {count} preventivo: {orders}",
         "already_other": "Già pubblicato su {count} preventivi: {orders}",
         "each": "La conversazione di ogni preventivo riceve il proprio messaggio; niente viene copiato tra i preventivi.",
-        "your": "Il vostro preventivo {seq} ({number})",
+        "your": "La vostra offerta {seq} ({number})",
         "result": {
           "title_one": "Pubblicato su {count} preventivo: {customer} lo legge nella conversazione del preventivo.",
           "title_other": "Pubblicato su {count} preventivi: {customer} lo legge nella conversazione di ogni preventivo.",

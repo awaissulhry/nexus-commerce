@@ -47,7 +47,7 @@ const WAREHOUSES = [
   { key: 'site:rotterdam', code: 'PROTO-WH-RT', name: 'Rotterdam warehouse', address: { line1: 'Havenweg 1 (made-up)', postalCode: '3011', city: 'Rotterdam', province: null, country: 'NL' } },
 ] as const
 
-interface Who {
+export interface Who {
   readonly sam: string
   readonly olivia: string
   readonly inspector: string
@@ -93,7 +93,7 @@ async function cellsOf(ctx: ProtoContext, client: FactoryClient, order: string, 
 }
 
 /** One inspection a work order (PASSED by the A1 floor lead), then one release a cell (Olivia, under the style's certificate if PPE). */
-async function release(ctx: ProtoContext, client: FactoryClient, who: Who, spec: (typeof RELEASED)[number]): Promise<void> {
+export async function release(ctx: ProtoContext, client: FactoryClient, who: Who, spec: (typeof RELEASED)[number]): Promise<void> {
   const model = must(await client.inspection.findUnique({ where: { id: ctx.base('quality:inspection:WO-0001:2') }, select: { inspectionLevel: true, aqlMajor: true, aqlMinor: true, checklist: true } }), "the Owner's model inspection (seed/quality.ts:384)")
   const checklist = (Array.isArray(model.checklist) ? model.checklist : []).map((item) => ({ ...(item as Record<string, unknown>), ok: true, note: null })) as Prisma.InputJsonValue
   const days = spec.order === '0101' ? 24 : spec.order === '0102' ? 11 : spec.order === '0106' ? 5 : 4

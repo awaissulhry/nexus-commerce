@@ -31,6 +31,8 @@
     "floorPrice": "“{found}” looks like a price. The floor never reads prices.",
     "floorOver": "This work is finished: the floor reads no new note about it. Take the reply off to write to the work that still runs",
     "namesOther": "The text names another customer: change it, or tick “This text names no other customer”.",
+    "sameFile": "The same file is in the factory already. Is it right for {party}?",
+    "sameFileStays": "The same file is in the factory already, so it does not go out as a new one. Take it off, or ask a colleague who may share files.",
     "crossed": {
       "office": "You wrote this for the office. Send it to {party}?",
       "floor": "You wrote this for the floor. Send it to {party}?"
@@ -88,6 +90,9 @@
   },
   "amount": {
     "add": "Amount"
+  },
+  "sameFile": {
+    "tick": "Yes, it is right for {party}"
   },
   "namesOther": {
     "tick": "This text names no other customer",

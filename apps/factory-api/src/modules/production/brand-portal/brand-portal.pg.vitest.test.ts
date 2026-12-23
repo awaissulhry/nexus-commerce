@@ -392,7 +392,7 @@ describe('B-PR-18 My production (GET /portal/production)', { timeout: SLOW_TEST_
     // The keeper's row: Quality check, the raise to At risk with its curated reason (never the note), waiting on us since the
     // problem; held under our hold; locked by us with the reason B reads.
     expect(first.stage).toMatchObject({ code: 'QUALITY', words: { en: 'Quality check' }, next: { code: 'READY' } })
-    expect(first.health).toEqual({ code: 'AT_RISK', words: { it: 'A rischio', en: 'At risk' }, reason: { code: 'MATERIAL_LATE', words: PROMISE_REASON_WORDS.MATERIAL_LATE } })
+    expect(first.health).toEqual({ code: 'AT_RISK', words: { it: 'Data a rischio', en: 'Date at risk' }, reason: { code: 'MATERIAL_LATE', words: PROMISE_REASON_WORDS.MATERIAL_LATE } })
     expect(first.waiting).toEqual({ code: 'US', words: { it: 'Tocca a noi', en: 'Waiting on us' }, since: '2026-10-29' })
     expect(first.marks).toMatchObject({ onHold: true, paused: false, partlyShipped: false, changePending: false })
     expect(first.urgency).toEqual({

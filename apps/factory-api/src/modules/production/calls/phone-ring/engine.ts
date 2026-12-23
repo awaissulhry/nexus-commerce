@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { claimedUntil, isUnanswered, nextRingAt, nextRoundAt, phoneIsDue, rangOf, ringKindOf, ringsAll, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
+import { claimedUntil, isUnanswered, nextRingAt, nextRoundAt, phoneIsDue, pressedSince, rangOf, ringKindOf, ringsAll, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
 import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
 import { hereSince, hurtNow, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
@@ -187,7 +187,7 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
   const { quiet } = ringState(facts)
   // For everybody: something happened (its command writes a history row). Else the clock alone: each phone whose turn it is, without one.
   const all = ringsAll(facts, known, now)
-  const starts = all && (known === null || known.rounds === 0 || known.endedAt !== null || (known.lastRoundAt !== null && known.lastRoundAt.getTime() < facts.pressedAt.getTime()))
+  const starts = all && (known === null || known.rounds === 0 || known.endedAt !== null || pressedSince(facts, known))
   const lines = known === null ? [] : await linesOf(caller, known.id)
   const was = known === null || known.rounds === 0 ? null : rangOf(lines, { kind, ...known })
   // The office hears the first ring, and that nobody came, after its bell (ringOffice). What goes on rings there too; at night only while no
@@ -201,9 +201,10 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
     .filter((target) => all || phoneIsDue(kind, startedAt, facts, lineOfPhone.get(targetKey(target)) ?? null, quiet === null, now))
     .sort((one, two) => Number(lineOfPhone.get(targetKey(one))?.outcome === 'FAILED') - Number(lineOfPhone.get(targetKey(two))?.outcome === 'FAILED'))
   // Until its answers are written down, it counts as lost (claimedUntil). Somebody is on the way and everybody is called anew: one ring, and quiet
-  // again (../ring.ts says when the next one is due), for each phone that took it.
+  // again (../ring.ts says when the next one is due), for each phone that took it. A try for one phone does not move that moment: who said
+  // "I am here" meanwhile is told to all.
   const next = earliest(quiet === null ? nextRingAt(kind, startedAt, facts, now) : null, claimedUntil(kind, facts, now))
-  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, nextRoundAt: next, ...(quiet === null ? { endedAt: null, endReason: null } : { endedAt: now, endReason: 'COMING' as const }), updatedAt: now })
+  const data = (rounds: number) => ({ startedAt, rounds: rounds + 1, lastRoundAt: now, nextRoundAt: next, ...(quiet === null ? { endedAt: null, endReason: null } : { endedAt: all ? now : known!.endedAt, endReason: 'COMING' as const }), updatedAt: now })
   let claimed: Claimed
   if (!all) {
     const { count } = await caller.withClient((db) => db.callAlarm.updateMany({ where: { id: known!.id, rounds: known!.rounds, endedAt: known!.endedAt }, data: data(known!.rounds) }))

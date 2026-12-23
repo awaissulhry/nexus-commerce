@@ -107,7 +107,7 @@ describe('what waits and the decision', () => {
   })
 
   it('titles the dialog by the round ("Decide on Fit · round 2") or by the kind and style, and steps through the queue', () => {
-    const round = { kind: 'SAMPLE', round: { id: id(1), number: 'SR-2026-0001', kind: 'FIT', roundNo: 2, label: { it: 'SR-2026-0001 · Fit · giro 2', en: 'SR-2026-0001 · Fit · round 2' } }, style: null } as unknown as WaitingRead
+    const round = { kind: 'SAMPLE', round: { id: id(1), order: null, kind: 'FIT', roundNo: 2, label: { it: 'Fit · giro 2', en: 'Fit · round 2' } }, style: null } as unknown as WaitingRead
     expect(decisionTitle(round, t, 'en')).toBe('Decide on Fit · round 2')
     const leather = { kind: 'LEATHER', round: null, style: { id: id(2), code: 'BA-JKT-27', name: 'x' } } as unknown as WaitingRead
     expect(decisionTitle(leather, t, 'en')).toBe('Decide on Leather · BA-JKT-27')
@@ -130,6 +130,17 @@ describe('the rows and the band', () => {
   it('offers "Decide N waiting samples" only when some wait', () => {
     expect(samplesBandOf({ t, asOf: '10:42', waiting: 3, onDecideFirst: () => undefined, held: null }).actions.map((action) => action.label)).toEqual(['Decide 3 waiting samples'])
     expect(samplesBandOf({ t, asOf: null, waiting: 0, onDecideFirst: () => undefined, held: null }).actions).toEqual([])
+  })
+
+  it('who may only look is not asked to decide: a colleague is, and the row opens to look; the order stands beside the round', () => {
+    const draw = (id: string) => {
+      const entry = designScreen.cases.find((one) => one.id === id)!
+      return renderToStaticMarkup(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['shell', 'portal']) }, createElement(designScreen.view, { model: entry.model })))
+    }
+    const [buyer, viewer] = [draw('buyer'), draw('viewer')]
+    for (const text of ['In attesa della vostra decisione', 'Decidi', 'Il vostro ordine 1']) expect(buyer).toContain(text)
+    for (const text of ['Aspettano il sì di un collega', 'Guarda']) expect(viewer).toContain(text)
+    for (const text of ['Decidi', 'Decidete', 'da fare']) expect(viewer).not.toContain(text)
   })
 
   it('has words for every status, stage and tech pack state in both languages', () => {

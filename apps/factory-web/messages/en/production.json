@@ -939,6 +939,7 @@
       "lateBy": "Late · {count} d",
       "floorSays": "Late · the floor says {count} d",
       "AT_RISK": "At risk",
+      "customerAtRisk": "Date at risk",
       "NOT_PROMISED": "No date yet",
       "ON_TIME": "On track",
       "none": "No plan yet",

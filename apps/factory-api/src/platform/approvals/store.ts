@@ -133,6 +133,7 @@ async function customerSubjects(db: Reader, actor: Actor, only?: string): Promis
   const others = ids(await db.party.findMany({ where: { AND: [{ roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, { NOT: reachedParties }] }, select: { id: true } }))
   if (others.length === 0) return { reached, hidden: {} }
   const hidden: Record<string, string[]> = {
+    StockAdjustment: await adjustmentsOf(db, others, only),
     PurchaseOrder: ids(await db.purchaseOrder.findMany({ where: { ...one, partyId: { in: others } }, select: { id: true } })),
     GoodsReceiptLine: ids(await db.goodsReceiptLine.findMany({ where: { ...one, receipt: { is: { supplierId: { in: others } } } }, select: { id: true } })),
     SupplierBankAccount: ids(await db.supplierBankAccount.findMany({ where: { ...one, partyId: { in: others } }, select: { id: true } })),
@@ -140,6 +141,27 @@ async function customerSubjects(db: Reader, actor: Actor, only?: string): Promis
   }
   return { reached, hidden }
   // ── end fix-pr-3 ──
+}
+
+/** The adjustments of stock that is one of these customers': the finished goods of its own style, a lot it gave. By the request's own item; `only`: a posted one too, by its move. */
+async function adjustmentsOf(db: Reader, parties: readonly string[], only: string | undefined): Promise<string[]> {
+  const one = only ?? null
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    WITH asked AS (
+      SELECT t."tenantId", t."recordId" AS id, c->'to'->>'itemId' AS item, c->'to'->>'lotId' AS lot
+        FROM "ApprovalTask" t CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t."preview"->'changes') = 'array' THEN t."preview"->'changes' ELSE '[]'::jsonb END) c
+       WHERE t."recordType" = 'StockAdjustment' AND c->>'field' = 'adjustment' AND (${one}::uuid IS NULL OR t."recordId" = ${one}::uuid)
+      UNION ALL
+      SELECT m."tenantId", m."id", m."itemId"::text, m."lotId"::text FROM "StockMove" m WHERE m."id" = ${one}::uuid)
+    SELECT DISTINCT a.id::text AS id
+      FROM asked a
+      LEFT JOIN "Item" i ON i."tenantId" = a."tenantId" AND i."id"::text = a.item
+      LEFT JOIN "Variant" v ON v."tenantId" = i."tenantId" AND v."id" = i."variantId"
+      LEFT JOIN "Colourway" w ON w."tenantId" = v."tenantId" AND w."id" = v."colourwayId"
+      LEFT JOIN "Style" s ON s."tenantId" = w."tenantId" AND s."id" = w."styleId"
+      LEFT JOIN "Lot" l ON l."tenantId" = a."tenantId" AND l."id"::text = a.lot
+     WHERE s."brandPartyId" = ANY(${[...parties]}::uuid[]) OR l."ownerPartyId" = ANY(${[...parties]}::uuid[])`
+  return rows.map((row) => row.id)
 }
 // ── end B-PR-10 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -216,9 +238,19 @@ export function decideCheck(context: OfficeContext, task: Pick<TaskRow, 'status'
   return { allowed: true }
 }
 
-/** Whether a person (their live office roles, two-factor taken as proved) holds the permission over a place. */
-export async function personMay(db: Reader, tenantId: string, userId: string, permission: Permission, place: { readonly companyId: string | null; readonly siteId?: string | null }, now: Date): Promise<boolean> {
+/**
+ * What a request is about, for the wall between customers: its record; its customer, while the record is not made yet; null: no record at all
+ * (a rule by itself). Who is kept to other customers is not one of the people who may say yes: they could not open it.
+ */
+export type RequestAbout = { readonly recordType: string; readonly recordId: string } | { readonly partyId: string } | null
+
+const reachesAbout = async (db: Reader, actor: Actor, companyId: string | null, about: RequestAbout): Promise<boolean> =>
+  about === null || ('partyId' in about ? can(actor, APPROVALS_VIEW, { companyId, partyId: about.partyId }) : await reachesSubject(db, actor, about.recordType, about.recordId))
+
+/** Whether a person (their live office roles, two-factor taken as proved) holds the permission over a place, and reaches what it is about. */
+export async function personMay(db: Reader, tenantId: string, userId: string, permission: Permission, place: { readonly companyId: string | null; readonly siteId?: string | null }, now: Date, about: RequestAbout): Promise<boolean> {
   const actor: Actor = { audience: 'office', tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(db, userId, now), true) }
+  if (!(await reachesAbout(db, actor, place.companyId, about))) return false
   if (place.companyId === null) return actor.grants.some((grant) => grant.companies === 'all' && grant.permissions.includes(permission))
   return can(actor, permission, { companyId: place.companyId, siteId: place.siteId ?? null })
 }
@@ -228,7 +260,7 @@ const MAX_DECIDERS = 50
 /**
  * Who may decide a request (design "Why is this mine?": "who else can decide"; the held Approve's "Lucia or Marco can
  * approve it"): the person named, or the active office holders of the role named whose assignment reaches the place, who
- * hold approvals.decide there, never one who asked it. At most 50, by name.
+ * hold approvals.decide there and reach the customer it is about (`about`), never one who asked it. At most 50, by name.
  */
 export async function decidersOf(
   db: Reader,
@@ -237,6 +269,7 @@ export async function decidersOf(
   place: { readonly companyId: string; readonly siteId: string | null },
   askers: readonly string[],
   now: Date,
+  about: RequestAbout,
 ): Promise<Array<{ id: string; name: string }>> {
   let candidates: string[]
   if (approver.approverUserId) candidates = [approver.approverUserId]
@@ -252,7 +285,7 @@ export async function decidersOf(
   const people: string[] = []
   for (const userId of candidates.filter((id) => !askers.includes(id))) {
     if (people.length >= MAX_DECIDERS) break
-    if (await personMay(db, tenantId, userId, APPROVALS_DECIDE, place, now)) people.push(userId)
+    if (await personMay(db, tenantId, userId, APPROVALS_DECIDE, place, now, about)) people.push(userId)
   }
   const users = people.length ? await db.user.findMany({ where: { id: { in: people }, status: 'ACTIVE' }, select: { id: true, displayName: true } }) : []
   return users.map((user) => ({ id: user.id, name: user.displayName })).sort((a, b) => a.name.localeCompare(b.name, 'it') || (a.id < b.id ? -1 : 1))

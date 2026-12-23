@@ -108,18 +108,18 @@ export const BLOCK_KEY = 'block:bundle:s5'
  * (apps/factory-api/src/platform/numbering/scan-ids.ts) — under the same advisory lock, after the ledger's highest `toRef`; never a
  * counter UPDATE. Run 2 finds the block by its pack id and takes nothing again. Returns the codes, the i-th for BASKETS[i].
  */
-export async function takeCardCodes(ctx: ProtoContext, client: FactoryClient): Promise<readonly string[]> {
-  const blockId = ctx.key(BLOCK_KEY)
-  const count = BASKETS.length
+export async function takeCardCodes(ctx: ProtoContext, client: FactoryClient, block: { readonly key: string; readonly count: number; readonly request: string } = { key: BLOCK_KEY, count: BASKETS.length, request: 'request:s5-floor' }): Promise<readonly string[]> {
+  const blockId = ctx.key(block.key)
+  const count = block.count
   const found = await client.numberBlock.findUnique({ where: { id: blockId }, select: { fromRef: true, toRef: true } })
   if (found) return scanCodes(ctx.tenantId, 'BUNDLE', found)
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.scan-ids', ${ctx.tenantId}::uuid, 'BUNDLE'), 0))`
     const highest = (await tx.numberBlock.aggregate({ where: { kind: 'BUNDLE' }, _max: { toRef: true } }))._max.toRef ?? null
     const range = nextRange(highest, count)
-    await ctx.put(tx as unknown as FactoryClient, 'NumberBlock', BLOCK_KEY, (id) =>
+    await ctx.put(tx as unknown as FactoryClient, 'NumberBlock', block.key, (id) =>
       tx.numberBlock.create({
-        data: { id, kind: 'BUNDLE', purpose: 'ONLINE', ...range, deviceId: null, requestId: ctx.key('request:s5-floor'), createdAt: ctx.now, updatedAt: ctx.now },
+        data: { id, kind: 'BUNDLE', purpose: 'ONLINE', ...range, deviceId: null, requestId: ctx.key(block.request), createdAt: ctx.now, updatedAt: ctx.now },
         select: { id: true },
       }),
     )
@@ -131,7 +131,7 @@ const ID = { id: true } as const
 const SAM_EMAIL = 'ot.sales@example.com'
 
 /** When each order's work went to the floor (days ago): the oldest first, as P's life of each order. */
-const RELEASED_DAYS_AGO: Readonly<Record<string, number>> = Object.freeze({ '0101': 60, '0102': 50, '0106': 20, '0109': 15, '0100': 6, '0103': 5, '0104': 4 })
+const RELEASED_DAYS_AGO: Readonly<Record<string, number>> = Object.freeze({ '0101': 60, '0102': 50, '0106': 20, '0109': 15, '0100': 6, '0103': 5, '0104': 4, /* 85-walk */ '0110': 6, '0113': 14 })
 
 function must<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) throw new Error(`40-floor: ${what} is missing (an earlier pack file writes it)`)
@@ -305,11 +305,11 @@ export async function printOrder(
   return baskets
 }
 
-/** Who scans each department's steps: P's crew, and Design (7) Petra — A1's FIN work centre (Patch & print 3 + Design 7) is hers. */
-const SCANNED_BY: Readonly<Record<number, string>> = Object.freeze({ ...CREW, 7: 'petra' })
+/** Who scans each department's steps: P's crew, and Design (7) and Molding (8) Petra — A1's FIN work centre (Patch & print 3 + Design 7) is hers. */
+const SCANNED_BY: Readonly<Record<number, string>> = Object.freeze({ ...CREW, 7: 'petra', 8: 'petra' })
 
 /** When each finished order's work was done (days ago): 50-shipping (S2) inspects it at these days + 6 h; its work orders complete 2 h before. */
-const COMPLETED_DAYS_AGO: Readonly<Record<string, number>> = Object.freeze({ '0101': 24, '0102': 11, '0106': 5, '0109': 4 })
+const COMPLETED_DAYS_AGO: Readonly<Record<string, number>> = Object.freeze({ '0101': 24, '0102': 11, '0106': 5, '0109': 4, /* 85-walk */ '0113': 4 })
 
 const MINUTE = 60_000
 

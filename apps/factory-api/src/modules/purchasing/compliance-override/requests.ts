@@ -44,7 +44,7 @@ export async function pendingTaskOf(db: Reader, orderId: string) {
  * asking who may decide over the order's place; else the first such role (the request waits, "nobody else can approve it
  * yet"); none → null.
  */
-export async function deciderRoleOf(tools: CommandTools, place: { readonly companyId: string; readonly siteId: string | null }, askers: readonly string[]): Promise<string | null> {
+export async function deciderRoleOf(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly siteId: string | null }, askers: readonly string[]): Promise<string | null> {
   const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : undefined
   if (!tenantId) return null
   const roles = await tools.tx.role.findMany({
@@ -54,7 +54,7 @@ export async function deciderRoleOf(tools: CommandTools, place: { readonly compa
   })
   const ordered = [...roles.filter((role) => role.key !== 'owner'), ...roles.filter((role) => role.key === 'owner')]
   for (const role of ordered) {
-    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, place, askers, tools.now)).length > 0) return role.id
+    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, order, askers, tools.now, { recordType: 'PurchaseOrder', recordId: order.id })).length > 0) return role.id
   }
   return ordered[0]?.id ?? null
 }

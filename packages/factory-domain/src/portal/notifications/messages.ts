@@ -74,8 +74,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // F-PR-15's ask (06-tree §0.5): a gate passed or started before, only at + Gates & dates ({gate}: ": PP sample", the gate in the
   // customer's words; never the reason we went ahead); a final inspection's result, only at + Quality & photos and only of work made
   // for it alone ({more}: its other orders the same work order makes). Never a work order, a lot, a sample size or a person.
-  'portal.production.gate_passed': { topic: 'PRODUCTION', category: 'FOLLOWING', en: 'A gate of {yours} is passed{gate}', it: 'Una tappa per {yours} è superata{gate}' },
-  'portal.production.gate_started_before': { topic: 'PRODUCTION', category: 'FOLLOWING', en: 'We started work on {yours} before a gate was passed{gate}', it: 'Abbiamo avviato la lavorazione per {yours} prima che una tappa fosse superata{gate}' },
+  'portal.production.gate_passed': { topic: 'PRODUCTION', category: 'FOLLOWING', en: 'A step of {yours} is done{gate}', it: 'Una tappa per {yours} è superata{gate}' },
+  'portal.production.gate_started_before': { topic: 'PRODUCTION', category: 'FOLLOWING', en: 'We started work on {yours} before a step was done{gate}', it: 'Abbiamo avviato la lavorazione per {yours} prima che una tappa fosse superata{gate}' },
   'portal.production.qc_passed': { topic: 'PRODUCTION', category: 'FOLLOWING', en: 'The final inspection of {yours}{more} passed', it: "L'ispezione finale per {yours}{more} è superata" },
   'portal.production.qc_failed': { topic: 'PRODUCTION', category: 'FOLLOWING', en: 'The final inspection of {yours}{more} did not pass', it: "L'ispezione finale per {yours}{more} non è superata" },
   // ---- end B-PR-31

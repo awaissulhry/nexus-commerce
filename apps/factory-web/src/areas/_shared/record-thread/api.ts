@@ -1,3 +1,4 @@
+import { withAnyway } from '../../../lib/window-shell/ask-anyway'
 import { z } from 'zod'
 import { oksSchema } from '../../../lib/record-thread/oks'
 import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
@@ -263,13 +264,14 @@ export async function postPortalReplyKeyed(api: ApiClient, record: RecordKey, in
 }
 
 /** What a message to the customer says: at once (Reply to N), or from the box, where it waits its ten seconds first (./waiting.ts). */
-export type ReplyBody = { body: string; attachments: readonly string[]; namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] } & MessageLinks
+export type ReplyBody = { body: string; attachments: readonly string[]; namesNoOtherCustomer?: boolean; /** A file the factory has already is right for this customer. */ sameFileOk?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] } & MessageLinks
 export const replyBodyOf = (input: ReplyBody) => ({
   body: input.body,
   attachments: [...input.attachments],
   ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
   ...(input.correctsMessageId ? { correctsMessageId: input.correctsMessageId } : {}),
   ...(input.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), // F-SA-282a
+  ...(input.sameFileOk ? { sameFileOk: true } : {}),
   ...(input.pricesInWordsOk ? { pricesInWordsOk: true } : {}), // F-CP-147 (B-CP-020): "Send anyway" after the price warning
   ...(input.about ? { about: { kind: input.about.kind, id: input.about.id } } : {}), // F-SA-265
   // owr-s1-7b (S1-contract § 4): the people of the chat the reply names (400 refusal/MENTION_NOT_IN_CHAT for anyone outside it).
@@ -356,7 +358,7 @@ export async function shareWithParty(api: ApiClient, file: { id: string; version
   const visibility = visibilityTo(file.visibility as readonly FileAudience[], 'CUSTOMER')
   const floor = floorSiteFor(visibility, floorSiteId)
   if (!floor) throw new FloorSiteHeld()
-  await api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId, ...(floor.site ? { floorSiteId: floor.site } : {}), version: file.version }, schema: fileAnswer, idempotencyKey: globalThis.crypto.randomUUID() })
+  await withAnyway((override) => api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId, ...(floor.site ? { floorSiteId: floor.site } : {}), version: file.version, ...(override ? { override } : {}) }, schema: fileAnswer, idempotencyKey: globalThis.crypto.randomUUID() }))
 }
 
 // ---- B-TH-300: the Files view's bulk work (the API checks each file's record and right again) ----
@@ -385,11 +387,13 @@ export function readUseOnTargets(api: ApiClient, fileId: string, q: string, sign
  * the target's own customer (files.manage). The caller's key: "Retry" after a lost answer never copies twice.
  */
 export async function useFileOn(api: ApiClient, fileId: string, target: { recordType: string; recordId: string; share: boolean }, idempotencyKey: string): Promise<{ id: string }> {
-  const answer = await api.post(`/files/${enc(fileId)}/use-on`, {
-    body: { recordType: target.recordType, recordId: target.recordId, visibility: target.share ? ['OFFICE', 'PARTNER'] : ['OFFICE'] },
-    schema: z.object({ file: z.object({ id: z.string() }).passthrough() }),
-    idempotencyKey,
-  })
+  const answer = await withAnyway((override) =>
+    api.post(`/files/${enc(fileId)}/use-on`, {
+      body: { recordType: target.recordType, recordId: target.recordId, visibility: target.share ? ['OFFICE', 'PARTNER'] : ['OFFICE'], ...(override ? { override } : {}) },
+      schema: z.object({ file: z.object({ id: z.string() }).passthrough() }),
+      idempotencyKey,
+    }),
+  )
   return { id: answer.file.id }
 }
 // ---- end B-TH-231

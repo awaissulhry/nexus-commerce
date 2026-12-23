@@ -284,6 +284,8 @@ export const recordContract = defineContract({
          * not read approvals (portal.approvals.view). Never an office series.
          */
         designApproval: output({ requestId: id() }).nullable().optional(),
+        /** For who may not answer it: the names of the colleagues who may (none: nobody of the customer may); null: the reader may, or no design waits. */
+        designWaitsFor: z.array(z.string()).nullable().optional(),
         /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
         delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
         /** owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): how many of its shipments at our warehouse wait for the customer's label. */
@@ -633,7 +635,7 @@ export const moneyContract = defineContract({
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */
       plan: z.array(output({ id: z.string(), kind: z.enum(PLAN_STEP_KINDS), percent: z.number().nullable(), amount: money.price(z.number().int()), due: day.nullable(), state: z.enum(PLAN_STATES), paid: amount, noticeOpen: z.boolean() })),
       /** The order's invoices and their credit notes (the customer's own documents: their numbers shown). */
-      invoices: z.array(output({ id: id(), kind: z.enum(MONEY_DOCUMENT_KINDS), number: z.string(), date: z.string(), amount: money.price(z.number().int()), open: amount, documentId: id().nullable() })),
+      invoices: z.array(output({ id: id(), kind: z.enum(MONEY_DOCUMENT_KINDS), number: z.string(), date: z.string(), amount: money.price(z.number().int()), open: amount, documentId: id().nullable(), /** how many of their orders this one bill is for (absent: this one) */ orders: z.number().int().optional() })),
       notices: z.array(notice),
       may: output({ notify: z.boolean() }),
       /** While something is still to pay: the factory's account (null: none on record) and what to write in the transfer. */

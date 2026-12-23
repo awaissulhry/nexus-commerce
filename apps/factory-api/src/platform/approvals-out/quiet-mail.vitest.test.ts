@@ -21,7 +21,7 @@ vi.mock('../email-out/outbound', () => ({ suppressedAmong: async (_tx: unknown, 
 vi.mock('../portal/notifications/mailed', () => ({ noticeMailedTo: async () => noticed }))
 vi.mock('../portal/tasks/partner-label', () => ({
   partnerRefsOf: async () => ({ own: (text: string) => text.replaceAll('SO-2026-0007', '#12') }),
-  partnerRecordWords: () => ({ it: '#12 · revisione 3', en: '#12 · revision 3' }),
+  partnerMailWords: () => ({ it: 'Il vostro ordine 12 · revisione 3', en: 'Your order 12 · revision 3' }),
 }))
 vi.mock('../../core/command', () => ({ command: async (_caller: unknown, _spec: unknown, work: (tools: unknown) => Promise<unknown>) => ({ result: await work({ tx: {} }), replayed: state.replayed }) }))
 
@@ -52,7 +52,7 @@ describe('the mail of a quiet ask', () => {
     expect(queued).toEqual([expect.objectContaining({ to: 'ordini@cliente.example', locale: 'it', record: { type: 'OneOffLink', id: links[0]!.id }, sender: { userId: 'user-1', name: 'Ada Conti', email: 'ada@pelletteria.example' } })])
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('https://factory.example/l#token=fresh')
-    expect(sent[0]).toContain('#12')
+    expect(sent[0]).toContain('12')
     expect(sent[0]).not.toContain('SO-2026-0007')
   })
 

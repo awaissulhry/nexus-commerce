@@ -8,7 +8,7 @@ const T = Date.parse('2026-12-22T10:00:00.000Z')
 const at = (seconds: number) => new Date(T + seconds * 1000)
 const call = (code: string, over: Partial<RingCallFacts> = {}): RingCallFacts => ({ code, status: 'SENT', pressedAt: at(0), arrivedAt: at(0), escalatedAt: null, rungAt: null, comers: [], replaced: false, old: false, ...over })
 const comes = (coming: number, here: number | null = null) => ({ comingAt: at(coming), hereAt: here === null ? null : at(here) })
-const rang = (over: Partial<AlarmFacts> = {}): AlarmFacts => ({ rounds: 1, lastRoundAt: at(1), nextRoundAt: at(11), endedAt: null, ...over })
+const rang = (over: Partial<AlarmFacts> = {}): AlarmFacts => ({ rounds: 1, startedAt: at(1), lastRoundAt: at(1), nextRoundAt: at(11), endedAt: null, ...over })
 
 describe('does it ring at this moment', () => {
   it('the first time at once; the same moment asked again is no second ring; then when its next ring is due', () => {
@@ -100,6 +100,23 @@ describe('each phone has its own turn', () => {
     expect(ringsAll(call('SAFETY', { pressedAt: at(5) }), due, at(10))).toBe(true)
     expect(ringsAll(call('MACHINE', { escalatedAt: at(5) }), due, at(10))).toBe(true)
     expect(ringsAll(hurt, rang({ nextRoundAt: at(9), endedAt: at(1) }), at(10))).toBe(true)
+  })
+
+  it('a press is never swallowed by a try for one phone between the tap and its way to the office; after the ring it is no news any more', () => {
+    // Open for eleven minutes; the tap at 754 s, the try for one phone at 755 s, and the press is here at 756 s.
+    const again = call('SAFETY', { pressedAt: at(754) })
+    const tried = rang({ lastRoundAt: at(755), nextRoundAt: at(772) })
+    expect([ringsNow(again, tried, at(756)), ringsAll(again, tried, at(756)), ringsAll(again, tried, at(775))]).toEqual([true, true, true])
+    const rung = rang({ startedAt: at(756), lastRoundAt: at(756), nextRoundAt: at(763) })
+    expect([ringsNow(again, rung, at(757)), ringsAll(again, rung, at(764))]).toEqual([false, false])
+  })
+
+  it('"I am here", tapped before a lost ring was tried again and read after it: the phones are told, and the tries end', () => {
+    const here = { quiet: 'HERE' as const, since: at(133) }
+    expect(tellsQuiet(here, rang({ lastRoundAt: at(135), endedAt: at(131), nextRoundAt: at(152) }))).toBe(true)
+    // Also when the tap was before the ring for everybody.
+    expect(tellsQuiet(here, rang({ lastRoundAt: at(134), endedAt: at(134), nextRoundAt: at(137) }))).toBe(true)
+    expect(tellsQuiet(here, rang({ lastRoundAt: at(134), endedAt: at(136), nextRoundAt: null }))).toBe(false)
   })
 
   it('somebody is on the way: a ring that a phone lost is made up for; one that all took is not repeated, nor once somebody is there', () => {
