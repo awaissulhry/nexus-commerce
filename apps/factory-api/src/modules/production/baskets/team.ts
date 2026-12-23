@@ -159,13 +159,14 @@ export async function teamHome(caller: CommandCaller) {
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
     const { facts: found, departments, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
-    const reached = await notLeft(db, found) // what left the house is nobody's work any more
+    const reached = await notLeft(db, found, now) // what left the house is nobody's work any more
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
     const own = await onlyTeamBaskets(db, team.id, rows, reached)
     // The baskets of the site's orders no team has: nobody else hands them out.
-    const nobodys = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: NO_TEAM_ON_THE_FLOOR } } } } }, now, { profiles: true })
+    const noTeam = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: NO_TEAM_ON_THE_FLOOR } } } } }, now, { profiles: true })
+    const nobodys = { ...noTeam, facts: await notLeft(db, noTeam.facts, now) }
     const noTeamOrders = new Set(nobodys.facts.map((fact) => fact.salesOrderId))
     const facts = [...own, ...nobodys.facts]
     const more = moreOwn || nobodys.more
