@@ -243,10 +243,10 @@ describe('B-OC-012: serverReasonOf — the automatic words, an accepted request,
   it('the templates say what the writers wrote before (one source, the words unchanged)', () => {
     expect(requestReasonWords({ kind: 'CHANGE', reasonCode: null, askedOn: '2026-11-19', reason: 'Made-up: two fewer.' })).toBe("The customer's change request of 2026-11-19 from the portal: Made-up: two fewer.")
     expect(requestReasonWords({ kind: 'CANCEL', reasonCode: 'NO_LONGER_NEEDED', askedOn: '2026-11-19', reason: null })).toBe("The customer's cancel request (NO_LONGER_NEEDED) of 2026-11-19 from the portal")
-    expect(putBackReasonWords(2, 'YES_REFUSED')).toBe('Put back as before revision 2: its yes was refused.')
-    expect(putBackReasonWords(2, 'CUSTOMER_REFUSED')).toBe('Put back as before revision 2: the customer refused it.')
+    expect(putBackReasonWords(2, 'YES_REFUSED')).toBe('Put back as before version 2: its yes was refused.')
+    expect(putBackReasonWords(2, 'CUSTOMER_REFUSED')).toBe('Put back as before version 2: the customer refused it.')
     // B-OC-013 (Owner D5): silence is not a yes — restored after the customer's ask expired.
-    expect(putBackReasonWords(2, 'CUSTOMER_SILENT')).toBe('Put back as before revision 2: the customer did not answer in time.')
+    expect(putBackReasonWords(2, 'CUSTOMER_SILENT')).toBe('Put back as before version 2: the customer did not answer in time.')
   })
 })
 // ── end B-OC-012 ──

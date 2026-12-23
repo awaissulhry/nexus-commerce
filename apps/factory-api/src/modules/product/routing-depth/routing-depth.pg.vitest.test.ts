@@ -242,7 +242,7 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
     await ok('engineer', 'POST', `${revisionUrl(jacket, draft1)}/release`, { version: await revisionVersion(draft1) })
     expect((await ok('viewer', 'GET', depthUrl(jacket, draft1))).routing.revision).toMatchObject({ status: 'RELEASED', effectiveFrom: '2026-11-20', effectiveTo: null, fromSource: 'RELEASE' })
 
-    await ok('engineer', 'POST', `${revisionUrl(jacket, draft1)}/copy`, { changeNote: 'Second revision.' }, 201)
+    await ok('engineer', 'POST', `${revisionUrl(jacket, draft1)}/copy`, { changeNote: 'Second version.' }, 201)
     draft2 = await revisionOf(jacket, 2)
     const { routing } = await ok('viewer', 'GET', depthUrl(jacket, draft2))
     expect(stepOf(routing, 'SEED-FIN-QC').variants.sizes).toEqual([{ code: '54', label: expect.any(String) }])
@@ -267,7 +267,7 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
   it('refuses a release planned for another day; the next release the same day leaves the old one no end of its own', async () => {
     await admin(`UPDATE "StyleRevision" SET "effectiveFrom" = '2026-12-01' WHERE id = $1`, [draft2])
     const refusal = await no('engineer', 'POST', `${revisionUrl(jacket, draft2)}/release`, { version: await revisionVersion(draft2) }, 409)
-    expect(refusal.message).toContain('Revision 2 is planned to take effect on 2026-12-01')
+    expect(refusal.message).toContain('Version 2 is planned to take effect on 2026-12-01')
     await admin(`UPDATE "StyleRevision" SET "effectiveFrom" = NULL WHERE id = $1`, [draft2])
     await ok('engineer', 'POST', `${revisionUrl(jacket, draft2)}/release`, { version: await revisionVersion(draft2) })
     const [first] = await admin<Json>('SELECT status::text AS status, "effectiveTo" FROM "StyleRevision" WHERE id = $1', [draft1])
@@ -294,7 +294,7 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
     expect(effectivity.revisions[0]).toMatchObject({ revision: 1, effectiveFrom: '2026-11-10', effectiveTo: '2026-11-20', inEffect: true, workOrders: { open: 1, drafts: 0, numbers: [expect.stringContaining('WO-0001')] } })
     // (Released goes into use: what is only prepared takes the new version, product/save-and-use.)
     expect(await admin(`SELECT status::text AS status, "styleRevisionId"::text AS revision FROM "WorkOrder" WHERE number LIKE '%WO-0002' AND "styleId" = $1`, [jacket2])).toEqual([{ status: 'DRAFT', revision: next }])
-    expect(effectivity.words.en).toBe("Revision 2 applies to new work orders since 2026-11-20. 1 work order made before keeps revision 1's routing.")
+    expect(effectivity.words.en).toBe("Version 2 applies to new work orders since 2026-11-20. 1 work order made before keeps version 1's routing.")
     // Without workorders.view: the counts, no numbers.
     expect((await ok('viewer', 'GET', `/product/styles/${jacket2}/routing/effectivity`)).effectivity.revisions[0].workOrders.numbers).toBeNull()
 
@@ -302,7 +302,7 @@ describe('the copies carry the depth, the release closes the days (PRD-124)', ()
     const frozen = (await ok('engineer', 'GET', `/production/work-orders/${WO1}/routing`)).routing
     expect(frozen).toMatchObject({ frozen: true, revision: { revision: 1, status: 'OBSOLETE', effectiveTo: '2026-11-20', current: { revision: 2, since: '2026-11-20' } }, leftOut: [] })
     expect(frozen.operations.map((op: Json) => op.code)).toEqual(['SEED-CUT-LEA', 'SEED-SEW-ASM', 'SEED-FIN-QC', 'SEED-PACK'])
-    expect(frozen.revision.words.en).toContain("1 work order made before keeps revision 1's routing")
+    expect(frozen.revision.words.en).toContain("1 work order made before keeps version 1's routing")
 
     // SEED-WO-0002 (a DRAFT of BLK 52: prepared, not started) went along to revision 2 with its release: its copy leaves out the step only for size 54.
     const planned = (await ok('engineer', 'GET', `/production/work-orders/${WO2}/routing`)).routing

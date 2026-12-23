@@ -31,12 +31,12 @@ export interface RowWords {
 
 /** The English words of the codes a phrase may list (the web's catalogue has `today.w.code.<param>.<code>`). */
 export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
-  checks: { REVISION: 'revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate', WORK_CENTRES: 'work centres', BOM: 'bill of materials', CELLS: 'cells', MATERIAL: 'material', BATCH_NUMBER: 'batch number series' },
+  checks: { REVISION: 'version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate', WORK_CENTRES: 'work centres', BOM: 'bill of materials', CELLS: 'cells', MATERIAL: 'material', BATCH_NUMBER: 'batch number series' },
   reasons: { MARGIN_FLOOR: 'margin under the floor', DISCOUNT_LIMIT: 'discount over the limit', AMOUNT_LIMIT: 'amount over the limit', SPECIAL_ITEM: 'a special item' },
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
   privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
-  complianceChecks: { REVISION: 'no released revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
+  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
     DMARC_FAIL: 'we could not prove who sent it',
@@ -295,7 +295,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.box.pieces': 'Pieces in the box: {pieces}.',
   'PAPER_MISSING.box.more': 'Pieces in the box: {pieces}. More packed boxes that wait for it: {more}.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
-  'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
+  'CHANGE_ORDER.blocks': 'Its new version is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
   'SMV_CHANGE.blocks': 'Routings, piece rates and costs keep the current minutes until a second person approves it.',
   'PLAN_VERSION.SUBMITTED': 'Inspection plan {code} version {number} waits for your approval.',
@@ -333,7 +333,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.STYLE_COMPLIANCE.compliance_declarations_manage': "You file the styles' Declarations of Conformity and leaflets.",
   'why.STYLE_COMPLIANCE.compliance_certificates_manage': 'You keep the type-examination certificates.',
   'why.STYLE_COMPLIANCE.compliance_labels_manage': 'You keep the garment label templates.',
-  'why.STYLE_COMPLIANCE.product_bom_release': 'You release style revisions.',
+  'why.STYLE_COMPLIANCE.product_bom_release': 'You release the versions of a product.',
   'why.MAIL_TO_SORT.email_triage': "You sort this company's received mail.",
   'why.NCR_DECISION.quality_ncr_approve': "You approve NCR decisions at this site, and someone else decided it.",
   'why.PORTAL_ORDER_REQUEST.orders_manage': "You take this customer's orders.",
@@ -550,7 +550,7 @@ export function poConfirmationWords(facts: { readonly number: string; readonly s
 }
 
 export function quoteAnswerWords(facts: { readonly number: string; readonly revision: number; readonly customer: string }): string {
-  return `Quote ${facts.number} (revision ${facts.revision}) you sent to ${facts.customer} is not answered yet.`
+  return `Quote ${facts.number} (version ${facts.revision}) you sent to ${facts.customer} is not answered yet.`
 }
 
 /** B-W2b-189: a supplier's change of its profile waiting for the buyer, in words: "one address, the website" (B-W2b-F15: the website says itself). */

@@ -21,9 +21,9 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   title: 'Style studio: Cost',
   view: StyleDesign,
   cases: [
-    { id: 'owner', label: 'Released revision 2, base size', model: cost(), note: 'Every figure with ⓘ "How is this made?"; each step opens to its lines; bars show the share.' },
+    { id: 'owner', label: 'Released version 2, base size', model: cost(), note: 'Every figure with ⓘ "How is this made?"; each step opens to its lines; bars show the share.' },
     { id: 'product', label: 'Product office', model: cost({}, 'product') },
-    { id: 'draft', label: 'Draft revision 3: estimate, change vs rev 2', model: cost({ ...{ style: { status: 'ready', value: demoStyle() } }, revisionId: REV.r3, bom: { status: 'ready', value: demoBom() }, routing: { status: 'ready', value: demoRouting() }, cost: { status: 'ready', value: demoCost() }, costCompare: demoCompare() }), note: 'Size 58 cannot be costed (no leather quantity): "—", never 0, and it says why.' },
+    { id: 'draft', label: 'Draft version 3: estimate, change vs rev 2', model: cost({ ...{ style: { status: 'ready', value: demoStyle() } }, revisionId: REV.r3, bom: { status: 'ready', value: demoBom() }, routing: { status: 'ready', value: demoRouting() }, cost: { status: 'ready', value: demoCost() }, costCompare: demoCompare() }), note: 'Size 58 cannot be costed (no leather quantity): "—", never 0, and it says why.' },
     { id: 'other-cell', label: 'ROSSO size 56', model: cost({ costCell: { colourwayId: COLOURWAY_IDS.RED, size: '56' } }) },
     { id: 'missing-price', label: 'A material without a price', model: cost({ cost: { status: 'ready', value: demoCost({ revision: REVISIONS[1], noPrice: true }) } }), note: 'The cost is not complete: what is known so far, and the missing input in words.' },
     { id: 'production', label: 'Production manager (no cost grain)', model: cost({ cost: { status: 'ready', value: withoutCost(releasedCost) } }, 'production'), note: 'owb-pd4: no Cost tab without the cost grain — the page opens on the Overview; no figure reaches it.' },

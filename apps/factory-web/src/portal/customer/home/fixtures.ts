@@ -91,7 +91,7 @@ const REVISED_ID = id(102)
 const TASKS: readonly FixtureTask[] = [
   // fix-portal-numbers-1 (B-TH-303): the customer's own numbers ("#42"), as GET /portal/tasks relabels them — never the office's SO-….
   // owr-s2-36 step 6: + owr-s3-21's fields — the revised order names the customer's own order 42 ("revision 2" after it); the sample none.
-  { id: id(1), kind: 'RECONFIRM_ORDER', record: { it: 'Ordine modificato · #42 · revisione 2', en: 'Revised order · #42 · revision 2' }, recordType: 'ApprovalRequest', recordId: REVISED_ID, due: 'today', dueIn: 5, askedBy: 'Marta Verdi', inline: false, yours: { kind: 'ORDER', seq: 42, words: { it: 'Il vostro ordine 42', en: 'Your order 42' } }, detail: { it: 'revisione 2', en: 'revision 2' } },
+  { id: id(1), kind: 'RECONFIRM_ORDER', record: { it: 'Ordine modificato · #42 · versione 2', en: 'Revised order · #42 · version 2' }, recordType: 'ApprovalRequest', recordId: REVISED_ID, due: 'today', dueIn: 5, askedBy: 'Marta Verdi', inline: false, yours: { kind: 'ORDER', seq: 42, words: { it: 'Il vostro ordine 42', en: 'Your order 42' } }, detail: { it: 'versione 2', en: 'version 2' } },
   { id: id(2), kind: 'APPROVE', record: { it: 'Campione · JKT-ESEMPIO-01', en: 'Sample · JKT-ESEMPIO-01' }, recordType: 'ApprovalRequest', recordId: SAMPLE_ID, due: 'soon', dueIn: 52, askedBy: 'Marta Verdi', inline: false, yours: null, detail: null },
   { id: id(3), kind: 'UPLOAD_DOCUMENT', record: '#40', recordType: 'SalesOrder', recordId: id(40), due: 'overdue', dueIn: -30, askedBy: 'Marta Verdi', inline: true, yours: { kind: 'ORDER', seq: 40, words: { it: 'Il vostro ordine 40', en: 'Your order 40' } }, detail: null },
   { id: id(4), kind: 'ANSWER_MESSAGE', record: '#38', recordType: 'SalesOrder', recordId: id(38), due: 'later', dueIn: 24 * 6, askedBy: null, inline: false, yours: { kind: 'ORDER', seq: 38, words: { it: 'Il vostro ordine 38', en: 'Your order 38' } }, detail: null },
@@ -229,7 +229,7 @@ function revisedPage(locale: Locale, priced = true): ApprovalRead {
     request: {
       id: REVISED_ID,
       kind: 'REVISED_ORDER',
-      label: 'SO-2026-0042 · revision 2',
+      label: 'SO-2026-0042 · version 2',
       question: locale === 'it' ? "Confermate l'ordine con le nuove quantità?" : 'Please confirm the order with the new quantities.',
       from: { companyName: 'Pelletteria Esempio' },
       dueAt: at(5),

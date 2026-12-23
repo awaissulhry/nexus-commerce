@@ -538,7 +538,7 @@ describe('the standard review (MES-251; c.c. art. 2101)', () => {
     expect(pathOf(await no('reviewer', 'POST', decideUrl(routing), { siteId: siteA1, decision: 'KEEP', reason: 'Made-up.', basedOn: null }, 409))).toBe('refusal/REVIEW_MOVED')
     const change = await ok('reviewer', 'POST', decideUrl(routing), { siteId: siteA1, decision: 'CHANGE', reason: 'Made-up: method changed.', proposedMinutes: '110.000', basedOn: during.lastDecision.id })
     expect(change).toMatchObject({ decision: 'CHANGE', proposedMinutes: '110.000', style: { revisionId: during.revisionId } })
-    expect(change.words[0]).toContain('new routing revision')
+    expect(change.words[0]).toContain('new version of the routing')
     expect((await ok('viewer', 'GET', queueUrl)).queue.some((row: Json) => row.routingOperationId === routing)).toBe(false)
     const rows = await audits('people.decideStandardReview', routing)
     expect(rows).toHaveLength(2)

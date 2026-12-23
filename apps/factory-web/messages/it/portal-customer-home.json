@@ -126,7 +126,7 @@
     "fileLoading": "Apertura di {name}…",
     "fileFailed": "Non è stato possibile aprire {name}.",
     "fileClose": "Chiudi il file",
-    "order": "Ordine {number}, revisione {revision}",
+    "order": "Ordine {number}, versione {revision}",
     "header": {
       "customerRef": "Il vostro riferimento",
       "requestedDate": "Data richiesta"

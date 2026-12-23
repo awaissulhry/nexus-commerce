@@ -160,8 +160,8 @@ describe('a style revised, compared and released (PRD-166, PRD-168, PRD-085, VS1
     await admin(`UPDATE "PatternPiece" SET quantity = 2 WHERE "revisionId" = $1 AND name = 'Front left'`, [rev2])
 
     const { compare } = await ok('developer', 'GET', `/product/styles/${jacket}/versions/compare?from=${rev1}&to=${rev2}`)
-    expect(compare.before).toMatchObject({ id: rev1, revision: 1, status: 'RELEASED', label: 'Rev 1' })
-    expect(compare.after).toMatchObject({ id: rev2, revision: 2, status: 'DRAFT', label: 'Rev 2', note: 'DRAFT', changeNote: 'Longer sleeves, faster sewing.' })
+    expect(compare.before).toMatchObject({ id: rev1, revision: 1, status: 'RELEASED', label: 'v1' })
+    expect(compare.after).toMatchObject({ id: rev2, revision: 2, status: 'DRAFT', label: 'v2', note: 'DRAFT', changeNote: 'Longer sleeves, faster sewing.' })
     expect(compare.sections.map((entry: Json) => entry.id)).toEqual(['revision', 'bom', 'routing', 'measurements', 'protectors', 'pieces'])
     // VersionCompare's input as it is: fields with their words, lines matched across, sizes, totals.
     const bom = section(compare, 'bom')
@@ -218,7 +218,7 @@ describe('a style revised, compared and released (PRD-166, PRD-168, PRD-085, VS1
     for (const row of drift.rows) {
       expect(row).toMatchObject({ state: 'DIFFERENT', revision: { id: rev1, revision: 1, status: 'OBSOLETE' }, against: { id: rev2, revision: 2 } })
       expect(row.differs.length).toBeGreaterThan(0)
-      expect(row.words).toMatch(/is on revision 1; revision 2 is the spec in force: /)
+      expect(row.words).toMatch(/is on version 1; version 2 is the spec in force: /)
       // The cost grain: as priced against now.
       expect(row).toHaveProperty('cost')
     }
@@ -236,7 +236,7 @@ describe('a style revised, compared and released (PRD-166, PRD-168, PRD-085, VS1
       [2, 'RELEASED', true],
       [1, 'OBSOLETE', true],
     ])
-    expect(versions.revisions[0].lockedReason).toBe('Revision 2 is released and locked: it cannot change. Start a new revision (a copy of it, as a draft) to change it.')
+    expect(versions.revisions[0].lockedReason).toBe('Version 2 is released and locked: it cannot change. Start a new version (a copy of it, as a draft) to change it.')
     expect(versions.revisions[0].releasedAt).not.toBeNull()
   })
 
@@ -255,19 +255,19 @@ describe('a style revised, compared and released (PRD-166, PRD-168, PRD-085, VS1
     ]
     for (const [method, url, payload] of writes) {
       const error = await no('developer', method, url, payload, 409)
-      expect(error.message, url).toMatch(/revision 2|Revision 2/)
+      expect(error.message, url).toMatch(/revision 2|Version 2/)
     }
     // The database's own guard (W1's …_product_guards) still refuses, for every login.
     const caller = callerFor(database, systemContext(T, `lock-${run}`))
     const direct = () => caller.withClient((client) => client.bomLine.update({ where: { id: line }, data: { note: 'sneaked in' }, select: { id: true } }))
     const raw = await direct().catch((error: unknown) => error)
-    expect(mapError(raw)).toMatchObject({ status: 409, code: 'conflict', message: 'This revision is released and locked: its BOM cannot change. Start a new revision (a copy of it, as a draft) to change it.', unexpected: false })
+    expect(mapError(raw)).toMatchObject({ status: 409, code: 'conflict', message: 'This version is released and locked: its BOM cannot change. Start a new version (a copy of it, as a draft) to change it.', unexpected: false })
     await expect(revisionLockGuarded(direct, 2)).rejects.toBeInstanceOf(RevisionLockedError)
     expect((await admin<{ note: string | null }>('SELECT note FROM "BomLine" WHERE id = $1', [line]))[0]!.note).not.toBe('sneaked in')
     // A later write path asks first: refused on the released revision, passed on a new draft.
     const draft3 = await copy(jacket, 2, 'Next season.')
     await expect(caller.withClient((client) => assertRevisionOpen(client as unknown as CommandTx, jacket, rev2, 'MeasurementSpec'))).rejects.toMatchObject({
-      message: 'Revision 2 is released and locked: its measurement spec cannot change. Start a new revision (a copy of it, as a draft) to change it.',
+      message: 'Version 2 is released and locked: its measurement spec cannot change. Start a new version (a copy of it, as a draft) to change it.',
       issues: [{ path: 'refusal/REVISION_LOCKED' }],
     })
     await expect(caller.withClient((client) => assertRevisionOpen(client as unknown as CommandTx, jacket, draft3, 'MeasurementSpec'))).resolves.toMatchObject({ id: draft3, revision: 3 })
@@ -294,7 +294,7 @@ describe('a newer spec for a work order (PRD-195) and the drift at its release (
     expect(spec.revision).toMatchObject({ revision: 1, status: 'OBSOLETE' })
     expect(spec.released).toMatchObject({ id: rev2, revision: 2 })
     expect(spec.newer).toMatchObject({ state: 'NEWER_RELEASED', banner: true, newPages: false, newer: { id: rev2, revision: 2 }, decision: null })
-    expect(spec.newer.message).toBe('A newer spec exists: revision 2. This work order is made to revision 1. Keep to revision 1 until the office decides.')
+    expect(spec.newer.message).toBe('A newer spec exists: version 2. This work order is made to version 1. Keep to version 1 until the office decides.')
     expect(spec.differs.map((entry: Json) => entry.section)).toEqual(['bom'])
     expect(spec.words).toBe('BOM: 1 changed')
     // The tablet at the work order's site reads the same banner; another site's tablet does not find the work order.
@@ -309,7 +309,7 @@ describe('a newer spec for a work order (PRD-195) and the drift at its release (
     await fixture(`UPDATE "ChangeOrder" SET status = 'APPROVED', "submittedAt" = now(), "decidedAt" = now() WHERE "tenantId" = '${T}' AND number = 'SEED-ECO-0001'`)
     const finish = (await ok('floor', 'GET', `/production/work-orders/${wo1}/spec/newer`)).spec.newer
     expect(finish).toMatchObject({ banner: true, newPages: false, decision: { disposition: 'FINISH_OLD', changeOrder: 'SEED-ECO-0001' } })
-    expect(finish.message).toContain('Decided in SEED-ECO-0001: finish this work order on revision 1.')
+    expect(finish.message).toContain('Decided in SEED-ECO-0001: finish this work order on version 1.')
     await fixture(`UPDATE "ChangeOrderItem" SET disposition = 'REWORK' WHERE "tenantId" = '${T}' AND "workOrderId" = '${wo1}'`)
     const rework = (await ok('planner', 'GET', `/production/work-orders/${wo1}/spec/versions`)).spec.newer
     expect(rework).toMatchObject({ newPages: true, decision: { disposition: 'REWORK' } })
@@ -321,7 +321,7 @@ describe('a newer spec for a work order (PRD-195) and the drift at its release (
     const planner = (await ok('planner', 'GET', `/production/work-orders/${wo1}/spec/versions`)).spec
     expect(planner.orders).toHaveLength(1)
     expect(planner.orders[0]).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0002', seq: 10, state: 'DIFFERENT', revision: { revision: 2 }, against: { revision: 1 } })
-    expect(planner.orders[0].words).toBe("Order SEED-SO-0002 line 10 is on revision 2; revision 1 is this work order's spec: BOM: 1 changed.")
+    expect(planner.orders[0].words).toBe("Order SEED-SO-0002 line 10 is on version 2; version 1 is this work order's spec: BOM: 1 changed.")
     // No cost grain: no cost.
     expect('cost' in planner.orders[0]).toBe(false)
     const developer = (await ok('developer', 'GET', `/production/work-orders/${wo1}/spec/versions`)).spec

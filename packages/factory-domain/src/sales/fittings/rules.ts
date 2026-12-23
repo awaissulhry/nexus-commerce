@@ -86,7 +86,7 @@ export function appointmentProblems(draft: AppointmentDraft, now: Date, timesCha
   if (draft.riderName !== null && (draft.riderName.trim() === '' || draft.riderName.length > FITTING_LIMITS.name || !oneLine(draft.riderName))) problems.push({ path: 'body/riderName', message: `The rider's name: 1 to ${FITTING_LIMITS.name} characters of one line.` })
   if (draft.withName !== null && (draft.withName.trim() === '' || draft.withName.length > FITTING_LIMITS.name || !oneLine(draft.withName))) problems.push({ path: 'body/withName', message: `Who it is with: 1 to ${FITTING_LIMITS.name} characters of one line.` })
   if (draft.notes !== null && (draft.notes.trim() === '' || draft.notes.length > FITTING_LIMITS.notes)) problems.push({ path: 'body/notes', message: `Notes: 1 to ${FITTING_LIMITS.notes} characters.` })
-  if (draft.kind === 'FITTING' && !draft.hasProfile) problems.push({ path: 'body/measurementProfileId', message: "A fitting is of a rider's measurement profile revision: name it." })
+  if (draft.kind === 'FITTING' && !draft.hasProfile) problems.push({ path: 'body/measurementProfileId', message: "A fitting is of a rider's measurement profile version: name it." })
   return problems
 }
 
@@ -217,7 +217,7 @@ export function pointChangesOf(asked: Readonly<Record<string, PointChangeInput>>
     }
     const measure = measured[code]
     if (!measure) {
-      problems.push({ path: at, message: `Point ${code} is not one of the measures of the revision fitted.` })
+      problems.push({ path: at, message: `Point ${code} is not one of the measures of the version fitted.` })
       continue
     }
     const change = entry.change.trim()
@@ -258,8 +258,8 @@ export function alterationWords(changes: Readonly<Record<string, PointChange>>, 
 export function nextStepOf(result: { readonly verdict: FittingVerdict; readonly alterationRepairId: string | null; readonly newProfileId: string | null; readonly salesOrderLineId: string | null }): string | null {
   if (result.verdict === 'OK') return null
   if (result.verdict === 'ALTER') return result.alterationRepairId ? null : 'Open the alteration (the garment goes to the alteration workshop with the changes asked).'
-  if (!result.newProfileId) return 'Measure the rider again (a new revision of the measures), then make the remake from the return of the unit.'
-  return 'Make the remake from the return of the unit, on the new revision once the factory confirmed it.'
+  if (!result.newProfileId) return 'Measure the rider again (a new version of the measures), then make the remake from the return of the unit.'
+  return 'Make the remake from the return of the unit, on the new version once the factory confirmed it.'
 }
 
 // ---- a remake --------------------------------------------------------------------------------------------------------------
@@ -275,7 +275,7 @@ export function remakeOutcomeProblem(outcome: string): string | null {
  */
 export function remakeProfileProblem(madeTo: { readonly id: string; readonly revision: number; readonly partyId: string; readonly riderName: string; readonly garmentType: string }, named: { readonly id: string; readonly revision: number; readonly partyId: string; readonly riderName: string; readonly garmentType: string }, newestRevision: number): string | null {
   if (named.id === madeTo.id) return null
-  if (named.partyId !== madeTo.partyId || named.riderName !== madeTo.riderName || named.garmentType !== madeTo.garmentType) return `A remake is made to ${madeTo.riderName}'s ${madeTo.garmentType} measures: the revision it was made to (${madeTo.revision}) or the newest.`
-  if (named.revision !== newestRevision) return `Revision ${named.revision} is not the newest (revision ${newestRevision} is): remake to the revision it was made to (${madeTo.revision}) or to the newest.`
+  if (named.partyId !== madeTo.partyId || named.riderName !== madeTo.riderName || named.garmentType !== madeTo.garmentType) return `A remake is made to ${madeTo.riderName}'s ${madeTo.garmentType} measures: the version it was made to (${madeTo.revision}) or the newest.`
+  if (named.revision !== newestRevision) return `Version ${named.revision} is not the newest (version ${newestRevision} is): remake to the version it was made to (${madeTo.revision}) or to the newest.`
   return null
 }

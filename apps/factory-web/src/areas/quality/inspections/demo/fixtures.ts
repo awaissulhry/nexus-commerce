@@ -272,7 +272,7 @@ const okChecks = (cell: string, releasable: number): GateCheck[] => [
   check('SERIALS', 'NOT_NEEDED', 'The style traces its garments by batch: no serial is named.'),
   check('LABELS', 'OK', `${cell} has its garment labels printed.`),
   check('CERTIFICATE', 'OK', `Covered: certificate CERT-DEMO-0001 (EN 17092-4:2020, AA) covers ${cell} today; valid until 2029-03-12.`),
-  check('DOCUMENTS', 'OK', 'The DoC and the user information of revision 2 are on file in it, en.'),
+  check('DOCUMENTS', 'OK', 'The DoC and the user information of version 2 are on file in it, en.'),
   check('LOTS', 'OK', 'No material lot the work order took is on hold.'),
   check('MAKER', 'OK', "Made by (from the floor's records): 6 people. You are not among them."),
   check('SECOND_PERSON', 'NOT_NEEDED', 'An inspector who made none of the garments releases alone.'),
@@ -303,7 +303,7 @@ export const FINAL: FinalState = {
     cell(CELL.a54, '54', 16, 6, 10, [
       ...okChecks('BLK 54', 10).filter((entry) => entry.code !== 'LABELS' && entry.code !== 'DOCUMENTS'),
       check('LABELS', 'OPEN', 'BLK 54 has 6 garment label(s) printed and 6 garment(s) released: no more can be released until 10 more label(s) are printed.', 'Print the garment labels first.'),
-      check('DOCUMENTS', 'OPEN', 'The user information leaflet for revision 2 is not on file in de (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4).', "Put the signed DoC and leaflet of the style's revision on file (Compliance)."),
+      check('DOCUMENTS', 'OPEN', 'The user information leaflet for version 2 is not on file in de (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4).', "Put the signed DoC and leaflet of the style's version on file (Compliance)."),
     ]),
   ],
   maker: { made: false, words: 'x' },

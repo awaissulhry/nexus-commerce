@@ -108,7 +108,7 @@ describe('MES-019: a repair work order from a repair order', () => {
   it('refuses in words: no right, no step, a step the routing has not', async () => {
     expect((await refused('viewer', 'POST', '/production/work-orders/repairs', { repairOrderId: repairId(), routingSeqs: [20] }, 403)).code).toBe('forbidden')
     const unknown = await refused('planner', 'POST', '/production/work-orders/repairs', { repairOrderId: repairId(), routingSeqs: [20, 99] }, 400)
-    expect(unknown.issues).toEqual([{ path: 'body/routingSeqs/1', message: "Revision 1's routing has no step 99." }])
+    expect(unknown.issues).toEqual([{ path: 'body/routingSeqs/1', message: "Version 1's routing has no step 99." }])
     expect(await admin(`SELECT 1 FROM "WorkOrder" WHERE kind = 'REPAIR'`)).toEqual([])
   })
 
@@ -151,7 +151,7 @@ describe('MES-019: a repair work order from a repair order', () => {
       HOLDS: 'OK',
     })
     const sizeRun = (await admin<{ id: string }>(`SELECT id FROM "WorkOrder" WHERE kind = 'SIZE_GRID' AND status = 'DRAFT' LIMIT 1`))[0]!.id
-    expect((await refused('planner', 'PUT', `/production/work-orders/${sizeRun}/repair-steps`, { routingSeqs: [20] }, 409)).message).toContain("it takes its revision's whole routing at the release; only a repair chooses its steps.")
+    expect((await refused('planner', 'PUT', `/production/work-orders/${sizeRun}/repair-steps`, { routingSeqs: [20] }, 409)).message).toContain("it takes its version's whole routing at the release; only a repair chooses its steps.")
   })
 
   it('the release freezes the chosen step only, with its batch number and no material; its garment never goes into finished goods', async () => {

@@ -119,7 +119,7 @@ const WORDS = {
     facts: {
       status: 'Stato',
       style: 'Modello',
-      revision: 'Revisione',
+      revision: 'Versione',
       site: 'Stabilimento',
       due: 'Consegna',
       noDue: 'non indicata',
@@ -172,7 +172,7 @@ const WORDS = {
     facts: {
       status: 'Status',
       style: 'Style',
-      revision: 'Revision',
+      revision: 'Version',
       site: 'Site',
       due: 'Due date',
       noDue: 'not set',

@@ -65,7 +65,7 @@ describe('the actions row (B-TH-218)', () => {
   it('Make quote says the quote is a DRAFT and the customer reads "Quote being prepared" (not told yet)', () => {
     expect(words['done.quote']).toContain('as a draft')
     expect(words['done.quote']).toContain('Quote being prepared')
-    expect(CATALOGUE.it['sales-inquiries']!['done.quote']).toContain('Preventivo in preparazione')
+    expect(CATALOGUE.it['sales-inquiries']!['done.quote']).toContain('Offerta in preparazione')
     expect(words['pane.ask.portal']).toContain('portal')
   })
 })

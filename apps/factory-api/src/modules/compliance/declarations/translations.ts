@@ -54,7 +54,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
       for (const plan of plans) await insertTranslation(tools, original, fresh.read, plan)
       return documentId
     },
-    { taken: 'This revision has a generated DoC in one of these languages already.' },
+    { taken: 'This version has a generated DoC in one of these languages already.' },
   )
   return detailAfter(caller, documentId)
 }

@@ -6,7 +6,7 @@
     "title": "Condizioni commerciali",
     "edit": "Modifica",
     "save": "Salva condizioni",
-    "saved": "Condizioni commerciali salvate. I preventivi aperti tengono le loro; i nuovi preventivi e ordini prendono queste.",
+    "saved": "Condizioni commerciali salvate. Le offerte aperte tengono le loro; le nuove offerte e ordini prendono queste.",
     "unsaved_one": "{count} modifica non salvata",
     "unsaved_other": "{count} modifiche non salvate",
     "fixFirst_one": "Correggi prima {count} campo",
@@ -24,8 +24,8 @@
     "noPrice": "Il valore minimo d'ordine non è nel tuo ruolo (niente prezzi di vendita).",
     "listHint": "Listini attivi in {currency} di questa azienda o di tutte.",
     "depositHint": "Percentuale del totale lordo; vuoto: dai termini di pagamento, altrimenti dalle impostazioni vendite.",
-    "minimumHint": "Netto, in {currency}; un preventivo sotto lo segnala.",
-    "languageHint": "La lingua di preventivi, PDF e mail.",
+    "minimumHint": "Netto, in {currency}; un'offerta sotto lo segnala.",
+    "languageHint": "La lingua di offerte, PDF e mail.",
     "choicesFailed": "Impossibile leggere i termini di pagamento o i listini da scegliere: gli altri campi si salvano lo stesso.",
     "held": {
       "notCustomer": "Le condizioni commerciali sono per i clienti",
@@ -114,8 +114,8 @@
     "language": "{name}",
     "answer": {
       "with": "Con {company}:",
-      "nothingSet": "ancora niente di impostato: un nuovo preventivo prende le impostazioni vendite",
-      "noTerms": "nessun termine di pagamento (un nuovo preventivo prende le impostazioni vendite)",
+      "nothingSet": "ancora niente di impostato: una nuova offerta prende le impostazioni vendite",
+      "noTerms": "nessun termine di pagamento (una nuova offerta prende le impostazioni vendite)",
       "deposit": "acconto {pct}",
       "depositSettings": "acconto dalle impostazioni vendite",
       "po": "numero d'ordine del cliente obbligatorio",
@@ -135,10 +135,10 @@
     "chip": {
       "hold": "In blocco: {reason}",
       "holds": "In blocco: {count} blocchi",
-      "waitHold_one": "{count} preventivo accettato attende lo sblocco",
-      "waitHold_other": "{count} preventivi accettati attendono lo sblocco",
-      "waitPo_one": "{count} preventivo accettato attende il numero d'ordine",
-      "waitPo_other": "{count} preventivi accettati attendono il numero d'ordine",
+      "waitHold_one": "{count} offerta accettata attende lo sblocco",
+      "waitHold_other": "{count} offerte accettate attendono lo sblocco",
+      "waitPo_one": "{count} offerta accettata attende il numero d'ordine",
+      "waitPo_other": "{count} offerte accettate attendono il numero d'ordine",
       "noIdentity": "Ancora nessun dato fiscale: aggiungilo prima della prima fattura",
       "noSdi": "Nessun codice SDI o PEC",
       "viesEnds_one": "La prova VIES scade tra {count} giorno",
@@ -169,7 +169,7 @@
       "stops": {
         "every": "I nuovi ordini di {customer} attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
         "with": "I nuovi ordini con {companies} attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
-        "desc": "I preventivi proseguono, ognuno con un avviso. Fatture e pagamenti proseguono come sempre."
+        "desc": "Le offerte proseguono, ognuna con un avviso. Fatture e pagamenti proseguono come sempre."
       },
       "releasedOn": "Tolto il {date} da {name}: “{words}”",
       "releasedOnBare": "Tolto il {date} da {name}",
@@ -179,7 +179,7 @@
       "releasedFold": "Tolti in passato ({count})",
       "releasedInline": "Tolti in passato ({count}) ›",
       "hideReleased": "Nascondi i blocchi tolti",
-      "orderWaitsDoor": "Preventivi › Accettati, l’ordine aspetta ›",
+      "orderWaitsDoor": "Offerte › Accettate, l’ordine aspetta ›",
       "since": "Dal",
       "sinceDate": "Dal {date}",
       "by": "da {name}",
@@ -189,27 +189,27 @@
       "causeMenu": "La causa: Identità fiscale e fattura elettronica ↓",
       "copyLink": "Copia il link a questo blocco",
       "rowMore": "Azioni per il blocco {reason}",
-      "waitingTitle_one": "In attesa dello sblocco: {count} preventivo accettato senza ordine",
-      "waitingTitle_other": "In attesa dello sblocco: {count} preventivi accettati senza ordine",
-      "waitingList": "Preventivi accettati in attesa dello sblocco",
+      "waitingTitle_one": "In attesa dello sblocco: {count} offerta accettata senza ordine",
+      "waitingTitle_other": "In attesa dello sblocco: {count} offerte accettate senza ordine",
+      "waitingList": "Offerte accettate in attesa dello sblocco",
       "theirPo": "Loro ordine {ref}",
       "noPo": "Ancora nessun numero d'ordine",
       "waitsTag": "Attende lo sblocco",
       "waitingHint": "Lo sblocco non crea ordini: creali in",
       "info": {
-        "what": "Blocco: ferma i nuovi ordini di questo cliente e la conferma dell’ufficio — per un’azienda o per tutte — con un motivo che si legge sul preventivo e sull’ordine. Gli ordini in corso proseguono e si spediscono. I preventivi proseguono con un avviso; fatture e pagamenti proseguono.",
-        "release": "Togliere un blocco non crea ordini: i preventivi accettati in attesa diventano ordini da Preventivi › Accettati, l’ordine aspetta.",
+        "what": "Blocco: ferma i nuovi ordini di questo cliente e la conferma dell’ufficio — per un’azienda o per tutte — con un motivo che si legge sull’offerta e sull’ordine. Gli ordini in corso proseguono e si spediscono. Le offerte proseguono con un avviso; fatture e pagamenti proseguono.",
+        "release": "Togliere un blocco non crea ordini: le offerte accettate in attesa diventano ordini da Offerte › Accettate, l’ordine aspetta.",
         "block": "Un solo blocco: Altre azioni › Metti in blocco… sulla scheda apre questa stessa finestra. Il fido è di Importi."
       }
     },
     "com": {
-      "answer": "I nuovi preventivi e ordini prendono queste; quelli aperti tengono le loro.",
+      "answer": "Le nuove offerte e ordini prendono queste; quelli aperti tengono le loro.",
       "shownFor": "Mostrate per {company}, l'azienda in cui lavori; ogni azienda è più sotto.",
-      "nothingSet": "Ancora niente di impostato: un nuovo preventivo prende termini di pagamento e acconto dalle impostazioni vendite, in EUR e in italiano, fatturato per spedizione (TD01); il trasporto lo paghiamo noi.",
+      "nothingSet": "Ancora niente di impostato: una nuova offerta prende termini di pagamento e acconto dalle impostazioni vendite, in EUR e in italiano, fatturato per spedizione (TD01); il trasporto lo paghiamo noi.",
       "setFor": "Impostato per {company}",
       "customerDefault": "Predefinito del cliente",
       "depositFromTerms": "{pct} — dai suoi termini di pagamento",
-      "ptNone": "Nessuno: un nuovo preventivo prende le impostazioni vendite",
+      "ptNone": "Nessuno: una nuova offerta prende le impostazioni vendite",
       "ptNoneShort": "Nessuno",
       "list": "{code} · {name}",
       "listDoor": "{code} · {name} ›",
@@ -222,9 +222,9 @@
       "poNot": "Non obbligatorio",
       "poNotWith": "Non con {companies}",
       "changed": "Modificato il {date}",
-      "languageSub": "Preventivi, PDF e mail, quando il contatto non ha una lingua",
+      "languageSub": "Offerte, PDF e mail, quando il contatto non ha una lingua",
       "incoterm": "Termini di consegna (Intrastat)",
-      "incotermSub": "Per l'Intrastat; preventivo e ordine tengono i loro",
+      "incotermSub": "Per l'Intrastat; offerta e ordine tengono i loro",
       "incotermNone": "Nessuno: l'Intrastat li chiede",
       "carrier": "Corriere",
       "carrierService": "{carrier} · {service}",
@@ -267,13 +267,13 @@
       "poTag": "Numero d'ordine obbligatorio",
       "change": "Modifica…",
       "waitsForIt": "lo attende",
-      "waitsForCount_one": "{count} preventivo accettato lo attende",
-      "waitsForCount_other": "{count} preventivi accettati lo attendono",
+      "waitsForCount_one": "{count} offerta accettata lo attende",
+      "waitsForCount_other": "{count} offerte accettate lo attendono",
       "info": {
-        "what": "Condizioni commerciali: quello che prende un NUOVO preventivo o ordine di questo cliente. Ogni preventivo e ordine tiene la sua copia: cambiare le condizioni qui non li cambia mai.",
+        "what": "Condizioni commerciali: quello che prende una Nuova offerta o ordine di questo cliente. Ogni offerta e ordine tiene la sua copia: cambiare le condizioni qui non li cambia mai.",
         "companies": "Con due o più delle nostre aziende, un’azienda può avere termini di pagamento, listino, acconto e regola del numero d’ordine propri; il resto viene dal cliente (“Predefinito del cliente”).",
-        "po": "Numero d'ordine del cliente: quando è obbligatorio, un ordine senza il numero attende (l'ordine di un preventivo accettato) o viene rifiutato (un ordine scritto a mano o importato).",
-        "copies": "La valuta è quella dei suoi listini e del portale; i termini di consegna servono all’Intrastat. Nessuno dei due si copia ancora su preventivi o ordini."
+        "po": "Numero d'ordine del cliente: quando è obbligatorio, un ordine senza il numero attende (l'ordine di un'offerta accettata) o viene rifiutato (un ordine scritto a mano o importato).",
+        "copies": "La valuta è quella dei suoi listini e del portale; i termini di consegna servono all’Intrastat. Nessuno dei due si copia ancora su offerte o ordini."
       }
     },
     "freight": {
@@ -314,8 +314,8 @@
       "terms": "Termini di pagamento: {own} → quelli del cliente, {theirs}",
       "deposit": "Acconto: {own} → {theirs}",
       "po": "Va via anche la regola del numero d'ordine: gli ordini con {company} non chiederanno più il numero d'ordine del cliente.",
-      "openKeep": "Preventivi e ordini aperti tengono i loro.",
-      "done": "Le condizioni con {company} sono terminate: i nuovi preventivi e ordini prendono quelle del cliente.",
+      "openKeep": "Offerte e ordini aperti tengono i loro.",
+      "done": "Le condizioni con {company} sono terminate: le nuove offerte e ordini prendono quelle del cliente.",
       "refusedCredit": "Nel frattempo con questa azienda è stato impostato un fido: le condizioni proprie restano finché c'è il fido."
     },
     "copied": "Copiato: un link che apre questa parte della scheda.",
@@ -328,9 +328,9 @@
       "listByColleague": "Il listino lo assegna un collega che gestisce i listini.",
       "terms": {
         "title": "Modifica le condizioni di {customer}",
-        "sub": "Le condizioni proprie del cliente: quello che prende un nuovo preventivo o ordine",
+        "sub": "Le condizioni proprie del cliente: quello che prende una nuova offerta o ordine",
         "note": "{companies} tengono termini di pagamento o acconto propri: restano. Cambiali con Imposta condizioni per {company}…",
-        "ptHint": "Vuoto: un nuovo preventivo prende le impostazioni vendite",
+        "ptHint": "Vuoto: una nuova offerta prende le impostazioni vendite",
         "ptNone": "Nessuno (le impostazioni vendite)",
         "currencyHint": "I suoi listini e il portale; un listino in un’altra valuta cambia con essa",
         "timing": {
@@ -385,9 +385,9 @@
         "pickOne": "Scegline uno",
         "depositHint": "Percentuale del totale lordo, sopra 0 e al massimo 100",
         "po": "Numero d'ordine del cliente obbligatorio",
-        "poHint": "Un ordine con {company} senza il numero attende (da preventivo) o viene rifiutato (scritto a mano).",
+        "poHint": "Un ordine con {company} senza il numero attende (da offerta) o viene rifiutato (scritto a mano).",
         "oneCommand": "Un solo comando per {company} (la sua riga di condizioni, alla sua versione); il risultato si dice solo per {company}.",
-        "foot": "I nuovi preventivi e ordini con {company} prendono queste; quelli aperti tengono le loro.",
+        "foot": "Le nuove offerte e ordini con {company} prendono queste; quelli aperti tengono le loro.",
         "save": "Salva per {company}"
       },
       "po": {
@@ -398,7 +398,7 @@
       "end": {
         "title": "Tornare alle condizioni del cliente con {company}?",
         "sub": "{customer} · condizioni proprie dal {date}",
-        "what": "{company} smette di usare le sue condizioni: i nuovi preventivi e ordini con essa prendono quelle del cliente. Le condizioni terminate restano in “Condizioni di azienda terminate”.",
+        "what": "{company} smette di usare le sue condizioni: le nuove offerte e ordini con essa prendono quelle del cliente. Le condizioni terminate restano in “Condizioni di azienda terminate”.",
         "confirm": "Torna alle condizioni del cliente"
       }
     },
@@ -455,7 +455,7 @@
       "searchStylesHint": "I modelli di questo cliente e la nostra collezione, cercati sul server",
       "info": {
         "what": "Requisiti: le regole del marchio per imballo, etichette, documenti, spedizione, qualità e fatturazione. Una regola non si modifica: un cambio termina la vecchia e inizia una nuova versione in un solo passo.",
-        "where": "Solo le regole di spedizione stanno su un documento: nelle note del documento di trasporto. Preventivo, ordine, imballo e fattura non mostrano le regole: leggile qui.",
+        "where": "Solo le regole di spedizione stanno su un documento: nelle note del documento di trasporto. Offerta, ordine, imballo e fattura non mostrano le regole: leggile qui.",
         "styles": "Una regola nomina solo modelli di questo cliente o della nostra collezione."
       }
     },

@@ -1018,14 +1018,14 @@ describe('F-CQ-201 / 203 / 204: the Incoming list acts', () => {
     expect(view).not.toContain("colId: 'production'")
   })
 
-  it('the words in both languages; Italian "Accetta come preventivo" (C30), the true decline words (Q4-B5)', () => {
+  it('the words in both languages; Italian "Accetta come offerta" (C30), the true decline words (Q4-B5)', () => {
     for (const locale of LOCALES) {
       const all = words(locale)
       for (const key of ['row.makeOrder', 'row.assign', 'row.decline', 'row.addTask', 'bulk.plan_one', 'bulk.plan_other', 'bulk.planOthers_one', 'bulk.planOthers_other', 'bulk.refusedOne']) expect(all[key], `${locale} ${key}`).toBeTruthy()
     }
-    expect(words('it')['catalogue.acceptQuote']).toBe('Accetta come preventivo')
-    expect(words('it')['catalogue.acceptQuoteTitle']).toContain('preventivo')
-    expect(words('it')['catalogue.acceptQuoteHint']).toContain('Un preventivo in bozza')
+    expect(words('it')['catalogue.acceptQuote']).toBe('Accetta come offerta')
+    expect(words('it')['catalogue.acceptQuoteTitle']).toContain('offerta')
+    expect(words('it')['catalogue.acceptQuoteHint']).toContain('Un\'offerta in bozza')
     expect(words('en')['decline.message.many']).toContain('tells its customer it was declined')
   })
 })

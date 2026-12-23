@@ -76,7 +76,7 @@ const join = (parts: readonly Words[], sep = ' · '): Words => ({ en: parts.map(
 export const APPLY_WORDS = {
   /** AMEND: what this Accept does, by the request's kind. */
   amend: (kind: OrderRequestKind, facts: { readonly wholeCancel: boolean; readonly revision: number | null }): Words => {
-    const done = facts.revision !== null ? { en: ` (revision ${facts.revision})`, it: ` (revisione ${facts.revision})` } : { en: '', it: '' }
+    const done = facts.revision !== null ? { en: ` (version ${facts.revision})`, it: ` (versione ${facts.revision})` } : { en: '', it: '' }
     if (kind === 'CANCEL') return facts.wholeCancel ? { en: 'This Accept: the order is cancelled', it: "Questa accettazione: l'ordine viene annullato" } : { en: 'This Accept: the lines asked are closed short', it: 'Questa accettazione: le righe richieste vengono chiuse' }
     if (kind === 'DESIGN') return { en: 'This Accept: the design change is accepted', it: 'Questa accettazione: la modifica del design viene accettata' }
     if (kind === 'SPLIT_SHIPMENT') return { en: 'This Accept: the order ships what is ready first', it: "Questa accettazione: l'ordine spedisce prima ciò che è pronto" }

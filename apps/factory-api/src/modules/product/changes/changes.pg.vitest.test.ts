@@ -379,7 +379,7 @@ describe('a change order with one approval stage (PRD-170, MES-006)', () => {
     expect((await admin('SELECT id, status::text AS status FROM "WorkOrder" WHERE id = ANY($1::uuid[]) ORDER BY id', [[wo1, wo2]])).every((row) => row.status === 'ON_HOLD')).toBe(true)
     expect((await one('SELECT status::text AS status FROM "WorkOrder" WHERE id = $1', [wo3])).status).toBe('DRAFT')
     const tasks = await admin('SELECT "recordId"::text AS wo, title, status::text AS status, "assigneeId"::text AS assignee FROM "Task" WHERE "recordType" = $1 AND "recordId" = ANY($2::uuid[])', ['WorkOrder', [wo1, wo2, wo3]])
-    expect(tasks.filter((row) => row.title.startsWith('Open the rework'))).toEqual([{ wo: wo1, title: 'Open the rework of SEED-WO-0001 to revision 2', status: 'OPEN', assignee: PEOPLE.manager }])
+    expect(tasks.filter((row) => row.title.startsWith('Open the rework'))).toEqual([{ wo: wo1, title: 'Open the rework of SEED-WO-0001 to version 2', status: 'OPEN', assignee: PEOPLE.manager }])
     expect(tasks.filter((row) => row.wo === wo2 || row.wo === wo3)).toEqual([])
     // The production hold reason a release places is a standard one (added to the list when it had none).
     expect(await one('SELECT code, active FROM "ReasonCode" WHERE "tenantId" = $1 AND list = $2 AND code = $3', [T, 'PRODUCTION_HOLD', 'CHANGE_ORDER'])).toMatchObject({ code: 'CHANGE_ORDER', active: true })

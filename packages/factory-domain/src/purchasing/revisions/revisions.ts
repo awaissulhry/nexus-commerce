@@ -117,7 +117,7 @@ export function changeProblem(status: PurchaseOrderStatus): string | null {
     case 'PENDING_APPROVAL':
       return 'The order waits for a yes before it is sent: withdraw the request to change it.'
     case 'CHANGES_PROPOSED':
-      return "The supplier proposed changes: accept them, refuse them, or counter-propose (a new revision from what you asked)."
+      return "The supplier proposed changes: accept them, refuse them, or counter-propose (a new version from what you asked)."
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
       return GOODS_CAME
@@ -386,14 +386,14 @@ export function changeWords(diff: RevisionDiff, language: DocumentLanguage, labe
 const MAIL = {
   it: {
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Buongiorno,'),
-    intro: (number: string, previous: string) => `vi inviamo la revisione ${number} del nostro ordine di acquisto, che sostituisce ${previous}: il documento è in allegato. Vi preghiamo di confermarla di nuovo.`,
+    intro: (number: string, previous: string) => `vi inviamo la versione ${number} del nostro ordine di acquisto, che sostituisce ${previous}: il documento è in allegato. Vi preghiamo di confermarla di nuovo.`,
     changed: 'Cosa cambia:',
     unchanged: 'Le quantità e le date non cambiano.',
     why: (note: string) => `Il motivo: ${note}`,
   },
   en: {
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Hello,'),
-    intro: (number: string, previous: string) => `please find attached revision ${number} of our purchase order, which replaces ${previous}. Please confirm it again.`,
+    intro: (number: string, previous: string) => `please find attached version ${number} of our purchase order, which replaces ${previous}. Please confirm it again.`,
     changed: 'What changed:',
     unchanged: 'The quantities and dates do not change.',
     why: (note: string) => `Why: ${note}`,

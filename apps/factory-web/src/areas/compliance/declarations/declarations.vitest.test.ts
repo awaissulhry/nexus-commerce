@@ -235,8 +235,8 @@ describe('withdraw, translate, check', () => {
     const phrase = withdrawPhrase(RECORD_DRAFT, 'WITHDRAW')
     expect(phrase).toBe(DRAFT_IT.number)
     expect(withdrawHeld(RECORD_DRAFT, 'no', phrase, phrase, false)).toBe('held.reason')
-    expect(withdrawHeld(RECORD_DRAFT, 'Replaced by revision 3', 'DoC', phrase, false)).toBe('held.phrase')
-    expect(withdrawHeld(RECORD_DRAFT, 'Replaced by revision 3', phrase, phrase, false)).toBeNull()
+    expect(withdrawHeld(RECORD_DRAFT, 'Replaced by version 3', 'DoC', phrase, false)).toBe('held.phrase')
+    expect(withdrawHeld(RECORD_DRAFT, 'Replaced by version 3', phrase, phrase, false)).toBeNull()
     expect(withdrawHeld(RECORD_SIGNED, 'Replaced', phrase, phrase, false)).toBe('held.signedWithdraw')
   })
   it('translations are added to the original only, with a language chosen', () => {

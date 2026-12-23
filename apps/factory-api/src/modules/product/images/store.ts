@@ -113,7 +113,7 @@ export function assertMayWrite(caller: CommandCaller, permission: Permission, co
 /** A revision of this style (another style's is not found). */
 export async function findRevision(client: Client, styleId: string, revisionId: string): Promise<RevisionRow> {
   const row = isUuid(revisionId) ? await client.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS }) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Revision not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.')
   return row
 }
 
@@ -248,11 +248,11 @@ export async function seriesOf(client: Client, files: readonly FileRow[]): Promi
 
 /** Whether a stored file may be a pattern file of this revision (StyleRevisionFile_guard, in words first), or why not. */
 export function patternFileProblem(styleId: string, revisionId: string, file: FileRow | undefined): string | null {
-  if (!file || file.status === 'DELETED') return 'The file was not found: send it to the revision first.'
+  if (!file || file.status === 'DELETED') return 'The file was not found: send it to the version first.'
   if (file.status !== 'AVAILABLE') return `The file ${file.originalName} is not available yet (${file.status === 'PENDING_UPLOAD' ? 'still uploading' : 'waiting for its check'}): name it once it is.`
   if (!['DOCUMENT', 'ATTACHMENT', 'PHOTO'].includes(file.kind)) return `The file ${file.originalName} is not a document or a drawing.`
   const ofRevision = (file.recordType === 'StyleRevision' && file.recordId === revisionId) || (file.recordType === 'Style' && file.recordId === styleId)
-  return ofRevision ? null : 'The file belongs to another record: send it to this revision first.'
+  return ofRevision ? null : 'The file belongs to another record: send it to this version first.'
 }
 
 /** Files & patterns › Pattern files of one revision. */

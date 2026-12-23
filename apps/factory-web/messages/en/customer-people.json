@@ -268,7 +268,7 @@
     "refused": "The delivery address “{name}” was refused: the customer reads why.",
     "copied": "Copied.",
     "copyFailed": "Couldn't copy: select the text and copy it by hand.",
-    "measured": "New measurements saved (revision {revision}): they wait for the factory review.",
+    "measured": "New measurements saved (version {revision}): they wait for the factory review.",
     "openProfile": "Open the profile ›",
     "riderAdded": "{name} is a rider of {team} now: its own page is ready for measurements.",
     "teamMoved": "{name} now rides for {team}.",
@@ -327,7 +327,7 @@
     "ownProfiles_one": "{count} profile on its own page ›",
     "ownProfiles_other": "{count} profiles on its own page ›",
     "profile": {
-      "rev": "{garment} · Rev. {revision} ›",
+      "rev": "{garment} · Version {revision} ›",
       "size": "Closest size {size}",
       "measured": "Measured {date}",
       "openOrders_one": "{count} open order ›",

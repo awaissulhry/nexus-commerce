@@ -229,7 +229,7 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
     const nothing = termsInForce({ commercial: own({ paymentTermsId: null, paymentTerms: null, defaultDepositPct: null }), companies: { tenantWide: false, companies: [entry(A, null, own())] }, companyId: A.id, typed: null }, 'en')
     const blank = termsAnswer(facts({ blank: true, inForce: nothing, requirements: 0, identity: identityFactsOf(partyWith({ taxIdentities: [], warnings: [], vies: { ...MODA.vies, state: 'NOT_APPLICABLE' } })) }))
     expect(sentence(blank, 'en')).toBe('Nothing set yet: a new quote takes the sales settings · no special requirements · no tax details yet.')
-    expect(sentence(blank, 'it')).toBe('Ancora niente di impostato: un nuovo preventivo prende le impostazioni vendite · nessun requisito particolare · ancora nessun dato fiscale.')
+    expect(sentence(blank, 'it')).toBe('Ancora niente di impostato: una nuova offerta prende le impostazioni vendite · nessun requisito particolare · ancora nessun dato fiscale.')
     expect(blank.chips.map((chip) => [chip.id, chip.tone, chip.section])).toEqual([['noIdentity', 'info', 'party-identity']])
     expect(said1(blank.chips[0]!.label, 'it')).toBe('Ancora nessun dato fiscale: aggiungilo prima della prima fattura')
     // A quiet note: it colours nothing.
@@ -246,7 +246,7 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
     ])
     expect(answer.chips.map((chip) => said1(chip.label, 'en'))).toEqual(['On hold: data missing', '1 accepted quote waits for the hold', '1 accepted quote waits for a PO number', 'No tax details yet: add them before the first invoice'])
     const reasonIt = said1(said('sales-customers-depth:reason.DATA_MISSING'), 'it').toLocaleLowerCase('it-IT')
-    expect(answer.chips.map((chip) => said1(chip.label, 'it'))).toEqual([`In blocco: ${reasonIt}`, '1 preventivo accettato attende lo sblocco', "1 preventivo accettato attende il numero d'ordine", 'Ancora nessun dato fiscale: aggiungilo prima della prima fattura'])
+    expect(answer.chips.map((chip) => said1(chip.label, 'it'))).toEqual([`In blocco: ${reasonIt}`, '1 offerta accettata attende lo sblocco', "1 offerta accettata attende il numero d'ordine", 'Ancora nessun dato fiscale: aggiungilo prima della prima fattura'])
     expect(answer.tone).toBe('danger')
   })
 
@@ -304,7 +304,7 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
     expect(said1(one.answer!, 'en')).toBe(`On hold since 20/11/2026, for every company (${said1(said('sales-customers-depth:reason.DATA_MISSING'), 'en').toLowerCase()}).`)
     expect(said1(one.answer!, 'it').startsWith('In blocco dal 20/11/2026, per tutte le aziende (')).toBe(true)
     expect(said1(one.stops!.title, 'en')).toBe('New orders of Seed Customer One S.r.l. wait until the hold is released. Running orders go on and ship.') // owr-s2-21
-    expect(said1(one.stops!.desc, 'it')).toBe('I preventivi proseguono, ognuno con un avviso. Fatture e pagamenti proseguono come sempre.')
+    expect(said1(one.stops!.desc, 'it')).toBe('Le offerte proseguono, ognuna con un avviso. Fatture e pagamenti proseguono come sempre.')
     expect(one.inForce[0]!.cause).toBe(true)
     expect(holdSection(holdsInput({ hasIdentity: true })).inForce[0]!.cause).toBe(false)
     expect(one.placeInHead).toBe(false) // Z22; owr-s2-29: no "Put on hold for another company…" (the ONE hold is the customer's)
@@ -316,7 +316,7 @@ describe('Hold (holds.ts, 10-design §5.1; Z10, Z22)', () => {
 
   it('the waiting quotes by reason, with their numbers only with quotes.view (else the counts)', () => {
     const owner = holdSection(holdsInput())
-    expect(owner.waiting.hold.map((row) => said1(row.quote))).toEqual(['Q-2026-0118 rev. 2'])
+    expect(owner.waiting.hold.map((row) => said1(row.quote))).toEqual(['Q-2026-0118 v2'])
     expect(owner.waiting.po.map((row) => row.ref)).toEqual([null])
     expect(owner.waitingForHold).toBe(1)
     const pm = holdSection(holdsInput({ can: PM }))

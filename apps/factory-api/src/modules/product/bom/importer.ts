@@ -78,7 +78,7 @@ function styleRefusal(code: string, style: StyleFacts | undefined, scope: Import
       : `Style ${code} belongs to another company: import its BOM with that company.`
   }
   if (style.status === 'ARCHIVED') return `Style ${code} is archived: reactivate it before importing its BOM.`
-  if (style.draft === null) return `Style ${code} has no draft revision (a released revision is frozen): start one, or copy the released one, before importing its BOM.`
+  if (style.draft === null) return `Style ${code} has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.`
   return null
 }
 
@@ -302,7 +302,7 @@ export const bomImportAdapter = Object.freeze({
     const { style, current } = resolved.row
     if ((row.action === 'UPDATE') !== (current !== null) || (current !== null && current.id !== row.recordId)) throw new ImportRowRefused(what, 'the line was added or removed')
     const revision = await tx.styleRevision.update({ where: { id: style.draft.id }, data: { version: { increment: 1 }, updatedAt: now }, select: { version: true, status: true } })
-    if (revision.status !== 'DRAFT') throw new ImportRowRefused(what, `revision ${style.draft.revision} is no longer a draft`)
+    if (revision.status !== 'DRAFT') throw new ImportRowRefused(what, `version ${style.draft.revision} is no longer a draft`)
     // The material held, and read again under the lock: it is not archived nor its units changed under this write.
     await lockMaterials(tx, [resolved.row.material.id])
     const material = (await readMaterials(tx, [resolved.row.material.id])).materials.get(resolved.row.material.id)

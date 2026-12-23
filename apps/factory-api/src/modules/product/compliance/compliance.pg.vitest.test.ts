@@ -315,7 +315,7 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
       ['en', 'MISSING'],
     ])
     const blocker = view.blockers.find((check: Json) => check.code === 'DECLARATION_OF_CONFORMITY')
-    expect(blocker).toMatchObject({ blocks: ['SHIPPING'], message: 'The EU Declaration of Conformity for revision 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(8), art. 15): 2 of 2 language(s).' })
+    expect(blocker).toMatchObject({ blocks: ['SHIPPING'], message: 'The EU Declaration of Conformity for version 1 is not on file in it, en (Reg. (EU) 2016/425 art. 8(8), art. 15): 2 of 2 language(s).' })
   })
 
   it('uploads the signed Italian DoC for revision 1: a DRAFT, the PDF confirmed, then ISSUED and kept ten years', async () => {
@@ -355,7 +355,7 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
       ['en', 'CURRENT'],
       ['de', 'CURRENT'],
     ])
-    expect(view.checks.find((check: Json) => check.code === 'USER_INFORMATION')).toMatchObject({ state: 'OK', message: 'The user information leaflet for revision 1 is on file in it, en, de.' })
+    expect(view.checks.find((check: Json) => check.code === 'USER_INFORMATION')).toMatchObject({ state: 'OK', message: 'The user information leaflet for version 1 is on file in it, en, de.' })
     expect(view.checks.find((check: Json) => check.code === 'DECLARATION_OF_CONFORMITY')).toMatchObject({ state: 'BLOCKED', problems: [{ path: 'documents/DECLARATION_OF_CONFORMITY/en' }] })
     const listed = await ok('viewer', 'GET', `/product/styles/${jacket}/compliance/documents?kind=USER_INFORMATION`)
     expect(listed.documents.map((document: Json) => document.language)).toEqual(['de', 'en', 'it'])
@@ -461,7 +461,7 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
     ])
     const italian = view.documents.declarations[0]
     expect(italian).toMatchObject({ language: 'it', state: 'OLDER_REVISION', revision: 2, document: { id: doc1.id, revision: 1 } })
-    expect(italian.message).toBe('The EU Declaration of Conformity in it is for revision 1, an older revision: upload the signed one for revision 2.')
+    expect(italian.message).toBe('The EU Declaration of Conformity in it is for version 1, an older version: upload the signed one for version 2.')
     expect(statusesOf(view.documents.leaflets)).toEqual([
       ['it', 'OLDER_REVISION'],
       ['en', 'OLDER_REVISION'],
@@ -501,11 +501,11 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
     expect(wrong.json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/language', 'body/contentType'])
     const other = await call('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, body({ revisionId: vestRev }))
     expect(other.statusCode).toBe(400)
-    expect(other.json().error.issues).toEqual([{ path: 'body/revisionId', message: 'Not a revision of the style.' }])
+    expect(other.json().error.issues).toEqual([{ path: 'body/revisionId', message: 'Not a version of the style.' }])
     // A brand's style without a label template: the brand is the maker, and it has no registered office on record.
     const unknown = await call('manager', 'POST', `/product/styles/${branded}/compliance/documents`, body({ revisionId: brandedRev }))
     expect(unknown.statusCode).toBe(409)
-    expect(unknown.json().error.message).toMatch(/The maker the document names is not known: set a garment label template on revision 1, or give the brand its registered address/)
+    expect(unknown.json().error.message).toMatch(/The maker the document names is not known: set a garment label template on version 1, or give the brand its registered address/)
     expect(await admin('SELECT 1 FROM "ComplianceDocument" WHERE "styleId" = $1', [branded])).toEqual([])
   })
 })

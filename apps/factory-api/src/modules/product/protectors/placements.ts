@@ -132,7 +132,7 @@ export async function addPlacement(caller: CommandCaller, styleId: string, revis
       const fields = { pocket: body.pocket, standard, level, sizes: body.sizes, positionNote: body.positionNote }
       const problems: Issue[] = prefixed(fieldProblems(fields, range))
       const existing = await readPlacements(tx, revisionId)
-      if (existing.length >= PLACEMENT_LIMITS.placements) problems.push({ path: 'body', message: `A revision has at most ${PLACEMENT_LIMITS.placements} protector placements.` })
+      if (existing.length >= PLACEMENT_LIMITS.placements) problems.push({ path: 'body', message: `A version has at most ${PLACEMENT_LIMITS.placements} protector placements.` })
       const id = newId()
       const seq = existing.reduce((top, row) => Math.max(top, row.seq), 0) + 1
       if (problems.length === 0) problems.push(...prefixed(overlapProblems([...existing.map(shapeOf), { id, seq, pocket: body.pocket, sizes: body.sizes }], id, range)))

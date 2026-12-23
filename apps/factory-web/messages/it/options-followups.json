@@ -17,7 +17,7 @@
     "materialHint": "La pelle per articolo e colore: si offre solo la scelta del materiale.",
     "oneCustomer": "Ogni cliente con prodotti che offrono questo gruppo ne legge tutti i nomi. Una pelle per un solo cliente va in un gruppo a parte, offerto solo sui suoi prodotti.",
     "newGroup": "Nuovo gruppo",
-    "picking": "Scelti su preventivi e ordini: {colours} con un colore della libreria, {materials} con un materiale.",
+    "picking": "Scelti su offerte e ordini: {colours} con un colore della libreria, {materials} con un materiale.",
     "save": "Salva",
     "discard": "Annulla",
     "saved": "Salvato: il configuratore offre ora ciò che il gruppo prende.",
@@ -99,7 +99,7 @@
       "ambiguous": "Riga {row}: un'opzione è in più di un gruppo: scrivila come GRUPPO:VALORE.",
       "twice": "Riga {row}: un'opzione è scritta due volte.",
       "refused": "Riga {row}: le opzioni sono state lasciate fuori (le regole del modello le rifiutano): sceglile nelle Opzioni della riga.",
-      "kept": "Riga {row}: una riga già nel preventivo tiene le sue opzioni: cambiale nelle sue Opzioni."
+      "kept": "Riga {row}: una riga già nell'offerta tiene le sue opzioni: cambiale nelle sue Opzioni."
     }
   }
 }

@@ -27,7 +27,7 @@ const warning = (over: Partial<QuoteWarning> = {}): QuoteWarning => ({
   severity: 'WARNING',
   source: 'LINE_RULE',
   check: 'released-scope',
-  message: 'Line 20: DEMO-JKT revision 2 is not released for colourway ROSSO yet.',
+  message: 'Line 20: DEMO-JKT version 2 is not released for colourway ROSSO yet.',
   lineIds: ['line-2'],
   seqs: [20],
   open: { recordType: 'Style', recordId: STYLE, tab: 'release' },

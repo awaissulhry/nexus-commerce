@@ -69,8 +69,8 @@
     "netOf": "Net unit of line {line}",
     "cost": "Unit cost",
     "source": "Cost source",
-    "revReleased": "Rev {revision} released",
-    "revDraft": "Draft rev {revision}, estimate",
+    "revReleased": "Version {revision} released",
+    "revDraft": "Draft version {revision}, estimate",
     "pricedOn": "priced {date}",
     "marginAmount": "Margin €",
     "margin": "Margin %"
