@@ -13,6 +13,9 @@ import { downloadLink } from '../../../record-panels/api'
 import type { ThreadMediaPort } from '../../../lib/record-thread/card/use-thumbnails'
 import { chatThumbnails } from './api'
 import type { RecordThreadBase } from './use-record-thread'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('chat-panel')
 
 /**
  * owr-s1-5 step 5.4 (S1-contract § 3; D1 a) — the office's delete of a message: the bin / "Delete…" opens "Delete this message?" (only the

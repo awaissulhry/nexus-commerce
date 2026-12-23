@@ -12,6 +12,9 @@ import type { AreaNav } from '@nexus/ui/patterns/shell/index'
 import { saveStartPage } from '../scope/start/api'
 import { startHereOf, startLabelOf, TODAY, type StartHere } from '../scope/start/start-page'
 import { lastPageOf } from './phone-bar'
+import { readsLists } from '../../lib/i18n/program-lists'
+
+readsLists('shell')
 
 /** What the person's own menu shows of their choices and what a press does. */
 export interface OwnMenu {

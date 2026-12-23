@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { baseLocaleOf, isFloorLocale } from '../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -14,6 +13,7 @@ import { uploadDdtPhoto } from '../../tasks/receive/api'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { unanswered, type TaskProblem } from '../../tasks/shared/task-api'
 import { tellOffice } from '../api'
+import { officeLanguage } from '../office-words'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { readCustomerGoods, readDelivery, takeCustomerGoods, takeIn, takeInBack, type DeliveryPage as Page, type TakenIn } from './api'
 import { PhotoWindow } from './PhotoWindow'
@@ -117,24 +117,21 @@ export function DeliveryPage() {
   )
 
   /** The office's own language: who reads it is not who holds the phone. */
-  const officeLocale = () => {
-    const site = store.device?.defaultLocale
-    return baseLocaleOf(isFloorLocale(site) ? site : 'en')
+  const officeWords = async () => {
+    const office = await officeLanguage(store.device?.defaultLocale, store.floorLocale)
+    return { office, to: createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office')), unit: createTranslator(office, catalogueFor(office, 'floor-issue', 'office')) }
   }
   const tell = async (key: string, facts: Readonly<Record<string, string>>) => {
-    const office = officeLocale()
-    const to = createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))
     setTold('sending')
+    const { to } = await officeWords()
     const outcome = await tellOffice(api, queue, online, to(key, facts)).catch(() => null)
     setTold(outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed')
   }
-  const troubleOf = (answer: TakenIn, extra: ReturnType<typeof overOf>): string | null => {
+  const troubleOf = async (answer: TakenIn, extra: ReturnType<typeof overOf>): Promise<string | null> => {
     // What is not good stands on the receipt already; only where that failed the phone tells it.
     const bad = answer.faultsWritten ? [] : answer.onHold
     if (answer.missing.length === 0 && bad.length === 0 && extra.length === 0) return null
-    const office = officeLocale()
-    const unit = createTranslator(office, catalogueFor(office, 'floor-issue', 'office'))
-    const to = createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))
+    const { office, to, unit } = await officeWords()
     return [
       ...answer.missing.map((part) => to('tell.missing', { thing: part.name, quantity: amount(unit, part.quantity, part.uom, office) })),
       ...extra.map(({ line, over: more }) => to('tell.extra', { thing: [line.name, line.colour].filter(Boolean).join(' '), quantity: amount(unit, more, asksArea(line) ? line.uom : unitOf(line), office) })),
@@ -185,9 +182,10 @@ export function DeliveryPage() {
     setDone(answer.value)
     setNow(Date.now())
     if (photos.length > 0) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
-    const trouble = troubleOf(answer.value, extra.current)
+    const over = extra.current
     extra.current = []
-    if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.customer ? createTranslator(officeLocale(), catalogueFor(officeLocale(), WAREHOUSE_NS, 'office'))('customer.who') : page.order.supplier, number: answer.value.number, trouble })
+    const trouble = await troubleOf(answer.value, over)
+    if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.customer ? (await officeWords()).to('customer.who') : page.order.supplier, number: answer.value.number, trouble })
     else setTold(null)
   }
 

@@ -4,6 +4,7 @@ import { catalogueFor, createTranslator, type Reader, type Translate } from '../
 import { useLocale, useReader } from '../i18n/provider'
 import { useFloorLanguage } from '../floor-words/provider'
 import { urduWordsFor } from '../floor-words/urdu-words'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * owb-b5 (w5.3) — the window frame's own words (Cancel, Close, Working on it…), read straight from the catalogue as the shared order
@@ -11,6 +12,7 @@ import { urduWordsFor } from '../floor-words/urdu-words'
  * them the same way (outside: `outside-words.json` wins key by key). Everything else a window says is its host's.
  */
 export const WINDOW_SHELL_NS = 'window-shell'
+readsLists(WINDOW_SHELL_NS)
 
 const CACHE = new Map<string, Translate>()
 

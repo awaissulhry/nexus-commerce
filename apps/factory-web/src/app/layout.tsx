@@ -17,6 +17,9 @@ import './fonts/fonts.css'
 import interLatinExt from './fonts/inter/inter-latin-ext-wght-normal.woff2'
 import interLatin from './fonts/inter/inter-latin-wght-normal.woff2'
 import monoLatin from './fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2'
+import { WordLists } from '../lib/i18n/lists'
+import { WordsLine } from '../lib/i18n/WordsLine'
+import { wordsVersion } from '../lib/i18n/word-version'
 import { LocaleSwitchHost } from '../lib/i18n/LocaleSwitchHost'
 import { ErrorReporting } from '../observability/ErrorReporting'
 import { RouterGuard } from '../lib/router-guard/RouterGuard' // fx-12
@@ -58,10 +61,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* fx-12: the Next router never loops against a server of another build, nor on one address it cannot read. */}
         <RouterGuard />
         <I18nProvider locale={locale} messages={messagesFor(locale, ['shell'])}>
-          <LocaleSwitchHost>
-            <PdfProvider>{children}</PdfProvider>
-          </LocaleSwitchHost>
+          <WordLists version={wordsVersion()}>
+            <LocaleSwitchHost>
+              <PdfProvider>{children}</PdfProvider>
+            </LocaleSwitchHost>
+          </WordLists>
         </I18nProvider>
+        <WordsLine />
       </body>
     </html>
   )

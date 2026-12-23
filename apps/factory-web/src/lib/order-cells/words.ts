@@ -5,6 +5,7 @@ import { useLocale, useReader } from '../i18n/provider'
 import { useFloorLanguage } from '../floor-words/provider'
 import { urduWordsFor } from '../floor-words/urdu-words'
 import { ORDER_LIST_NS } from '../order-groups/groups'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * pg-w1 (18-lead-settles Z2: one source, read where they live) — the words the shared order cells say themselves, read straight from
@@ -23,6 +24,7 @@ export interface CellWords {
 
 /** owb-b4 w4.1: the catalogue of the nine words. */
 export const ORDER_LIFE_NS = 'order-life'
+readsLists('orders', 'orders-sheet', ORDER_LIFE_NS, ORDER_LIST_NS)
 
 const CACHE = new Map<string, CellWords>()
 

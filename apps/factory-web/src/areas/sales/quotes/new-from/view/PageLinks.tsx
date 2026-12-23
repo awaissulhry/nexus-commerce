@@ -6,6 +6,9 @@ import { Menu } from '@nexus/ui/components'
 import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { DEPTH_NS } from '../../record/lines-depth/model'
+import { readsLists } from '../../../../../lib/i18n/program-lists'
+
+readsLists(DEPTH_NS)
 
 export interface QuotesPageLinksModel {
   /** `/w/<company>` */

@@ -10,7 +10,7 @@ import { askApproval, readRecordRequests, type OfficeRequest } from '../../../..
 import { getParty } from '../../quotes/api'
 import { confirmationRecipient } from '../depth/model'
 import { romeToday } from '../model'
-import { designQuestion, useFlowWords } from '../record/flow-words'
+import { bringDesignWords, designQuestion, useFlowWords } from '../record/flow-words'
 import type { RequestBand } from '../record/band/api'
 import { designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
 import { isDesigner } from '../../../../lib/session/designer' // the designer's wall
@@ -96,7 +96,8 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       setWithOffice(false)
       // The confirmation's recipient (a party read refused or failed: none — the portal task, and the link once).
       const recipient = partyId ? getParty(api, partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
-      recipient
+      bringDesignWords()
+        .then(() => recipient)
         .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: send.pictureFileId, language: send.language, today: romeToday(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
         .then((answer) => {
           setWarnings(null)

@@ -48,6 +48,9 @@ import { companySwitchHref } from '../../switcher/switcher-model'
 import { OfficeChatButton } from '../chat/OfficeChatButton'
 import { OfficeChatPanel, OfficeChatPanelHost } from '../chat/OfficeChatPanel'
 import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-b-59
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('ds-words')
 // ---- end owr-b-3
 
 /**
