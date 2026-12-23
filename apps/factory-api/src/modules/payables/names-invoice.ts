@@ -23,7 +23,7 @@ export async function nameInvoice(caller: CommandCaller, invoiceId: string, inpu
     const creditOfId = input.creditOfId ? await creditedOf(tx, input.creditOfId, before) : null
     await tx.supplierInvoice.update({ where: { id: invoiceId }, data: { creditOfId }, select: { id: true } })
     if (before.status === 'APPROVED') for (const id of new Set([before.creditOfId, creditOfId])) if (id) await refreshDraftLines(tools, { id, companyId: before.companyId })
-    tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: invoiceId, companyId: before.companyId, before: { creditOfId: before.creditOfId }, after: { creditOfId } })
+    tools.audit({ action: 'payables.nameInvoice', recordType: RECORD, recordId: invoiceId, companyId: before.companyId, before: { creditOfId: before.creditOfId }, after: { step: before.version, creditOfId } })
     tools.emit({ type: 'supplier_invoice.changed', subject: invoiceId, companyId: before.companyId, payload: { supplierInvoiceId: invoiceId, partyId: before.partyId, status: before.status, matchStatus: before.matchStatus, fields: ['creditOfId'] } })
     return { invoice: await detailInCommand(tools, invoiceId) }
   })

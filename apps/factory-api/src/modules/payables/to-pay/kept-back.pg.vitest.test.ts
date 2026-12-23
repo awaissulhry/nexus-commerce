@@ -118,6 +118,23 @@ const clean = async () => {
 }
 beforeEach(clean)
 
+/**
+ * `first` begins first and waits for its turn: the row of this invoice is held, as a press holds it; `then` begins later and is through before it. So the press that came
+ * first has the earlier time and is the last one to be written.
+ */
+async function overtaken<T>(heldId: string, first: () => Promise<T>, then: () => Promise<unknown>): Promise<T> {
+  await admin('BEGIN')
+  await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [heldId])
+  const early = first()
+  for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  try {
+    await then()
+  } finally {
+    await admin('COMMIT')
+  }
+  return early
+}
+
 describe('an invoice paid less a claim', () => {
   it('two people, two invoices, one claim, the same moment: it is kept back once, five times over', async () => {
     for (let round = 0; round < 5; round += 1) {
@@ -307,4 +324,31 @@ describe('an invoice paid less a claim', () => {
     await ok('sara', 'POST', `/payables/claims/${claim}/kept-back`, { invoiceVersion: seen.invoice.version, done: true, paidOn: TODAY }, 403)
     await ok('franco', 'POST', `/payables/claims/${newId()}/kept-back`, { invoiceVersion: 1, done: true }, 404)
   })
+})
+
+describe('two presses that cross: the one that began first is written last', () => {
+  it('one invoice is taken back, another is paid less the same claim: what is kept back stands with the second', async () => {
+    const [first, second, claim] = [await newInvoice(), await newInvoice(), await newClaim()]
+    expect(await pay(first.id, { lessClaims: [claim] })).toMatchObject({ paid: true })
+    expect(await overtaken(second.id, () => pay(second.id, { lessClaims: [claim] }, TODAY, 'lucia'), async () => expect(await back(first.id)).toMatchObject({ takenBack: true }))).toMatchObject({ paid: true })
+    expect(await kept(claim)).toMatchObject({ state: 'WAITS', open: GROSS, invoice: { id: second.id } })
+    expect(await out(second.id)).toBe(second.amount - GROSS)
+    // And it is not free a second time.
+    expect(await pay(first.id, { lessClaims: [claim] })).toMatchObject({ paid: false, refusals: [{ code: 'CLAIM_CHANGED' }] })
+  })
+
+  it('the same by chance, fifty times, each side first in turn: never free while it is kept back, never kept back twice', async () => {
+    for (let round = 0; round < 50; round += 1) {
+      await clean()
+      const [first, second, claim] = [await newInvoice(), await newInvoice(), await newClaim()]
+      await pay(first.id, { lessClaims: [claim] })
+      const presses = [() => back(first.id), () => pay(second.id, { lessClaims: [claim] }, TODAY, 'lucia')]
+      const answers = await Promise.all((round % 2 === 0 ? presses : presses.toReversed()).map((press) => press()))
+      const paid = answers.find((answer) => 'paid' in answer)!
+      expect(answers.find((answer) => 'takenBack' in answer)).toMatchObject({ takenBack: true })
+      const now = await kept(claim)
+      if (paid.paid) expect([now?.invoice.id, await out(second.id)]).toEqual([second.id, second.amount - GROSS])
+      else expect([now, (await stands(second.id)).status]).toEqual([undefined, 'APPROVED'])
+    }
+  }, 120_000)
 })
