@@ -73,6 +73,31 @@ export function basketPlace(route: readonly RouteOperation[], standing: Readonly
 }
 
 /**
+ * The farthest place the basket was ever at, for who reads its way without its steps back (the customer): where it stood after each report and
+ * each move, and the one farthest on its route. An undone move and a report taken back count for nothing: the basket never was there. Null:
+ * it never went back, so the farthest is where it is.
+ */
+export function farthestPlace(route: readonly RouteOperation[], standing: ReadonlyMap<string, Pick<ScanFact, 'serverTime'>>, bundleId: string, moves: readonly MoveFact[]): { readonly operationId: string | null } | null {
+  const counted = effectiveMoves(moves)
+  if (counted.length === 0) return null // reports alone only walk on
+  const scanned = scannedSteps(route)
+  const own = scanned.flatMap((operation) => {
+    const report = standing.get(standingKey(bundleId, operation.id))
+    return report ? [{ key: standingKey(bundleId, operation.id), report }] : []
+  })
+  const times = [...new Set([...counted.map((move) => move.serverTime.getTime()), ...own.map(({ report }) => report.serverTime.getTime())])].sort((a, b) => a - b)
+  let far = -1
+  let back = false
+  for (const time of times) {
+    const at = basketPlace(route, new Map(own.filter(({ report }) => report.serverTime.getTime() <= time).map(({ key, report }) => [key, report])), bundleId, counted.filter((move) => move.serverTime.getTime() <= time)).operationId
+    const index = at === null ? scanned.length : scanned.findIndex((operation) => operation.id === at)
+    if (index < far) back = true
+    far = Math.max(far, index)
+  }
+  return back ? { operationId: scanned[far]?.id ?? null } : null
+}
+
+/**
  * owr-s5-ov-c3 (BLOCKS.md C38): whether a hand move had put the basket INTO `report`'s step when that report was taken — basketPlace as
  * of just before it (only the moves and the standing reports older than it). The report was then judged as moved in (production/guards
  * GuardFacts.movedInto: no step before it skipped, no earlier report capping it); a correction of that report is judged the same way.

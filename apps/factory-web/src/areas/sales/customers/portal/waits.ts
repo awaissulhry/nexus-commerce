@@ -20,7 +20,7 @@ export type CustomerWaitKind = (typeof CUSTOMER_WAIT_KINDS)[number]
 
 const thingSchema = z.object({ kind: z.enum(CUSTOMER_WAIT_KINDS), words: z.object({ en: z.string(), it: z.string() }) })
 const orderSchema = z.object({ orderId: z.string(), number: z.string(), things: z.array(thingSchema) })
-export const customerWaitsSchema = z.object({ partyId: z.string(), /** What the customer finds: a list, only its own products (there was never a list), or nothing. */ offer: z.enum(['LISTED', 'OWN', 'NOTHING']).default('LISTED'), orders: z.array(orderSchema) })
+export const customerWaitsSchema = z.object({ partyId: z.string(), /** What the customer finds: a list, only its own products (there was never a list), or nothing. */ offer: z.enum(['LISTED', 'OWN', 'EVERYONE', 'NOTHING']).default('LISTED'), orders: z.array(orderSchema) })
 
 export type CustomerWaitOrder = z.infer<typeof orderSchema>
 export type CustomerWaits = z.infer<typeof customerWaitsSchema>

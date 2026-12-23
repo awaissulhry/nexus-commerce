@@ -113,3 +113,5 @@
 .fw-sdp-mono {
   font-family: var(--nds-font-mono);
 }
+/* The tick "For every customer" under the grid of Product facts, its words over the whole width. */
+.fw-sdp-every.nds-kv { grid-template-columns: minmax(0, 1fr); margin-top: var(--nds-space-14); padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border); }

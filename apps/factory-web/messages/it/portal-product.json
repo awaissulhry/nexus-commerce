@@ -167,7 +167,8 @@
     "waitsPrice": "Aspetta il suo prezzo",
     "last_one": "Ultimo: {order} · {day} · {count} pezzo",
     "last_other": "Ultimo: {order} · {day} · {count} pezzi",
-    "anOrder": "il vostro ordine"
+    "anOrder": "il vostro ordine",
+    "oneSize": "taglia unica"
   },
   "newDesign": {
     "title": "Un nuovo design",

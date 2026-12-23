@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { operationFor, standingKey, type ScanFact, type ScanOperation } from '../scans/rules'
-import { basketPlace, effectiveMoves, lastMove, type MoveFact } from './place'
+import { basketPlace, effectiveMoves, farthestPlace, lastMove, type MoveFact } from './place'
 import { basketRoute, ownRoute, standingEdits, type RouteEditFact } from './route'
 import { departmentOfStep, hereDepartmentOf, hereOf, nextOfPlace, stepStates, type DepartmentLook } from './steps'
 
@@ -182,5 +182,31 @@ describe('the steps of a basket', () => {
     expect(hereOf(OPS, place, departmentOf, 'd-quality')).toEqual({ departmentId: 'd-quality', sameDepartment: false, onRoute: true, takeHereOperationId: 'qc' })
     expect(hereOf(OPS, place, departmentOf, 'd-cut')).toEqual({ departmentId: 'd-cut', sameDepartment: false, onRoute: true, takeHereOperationId: 'cut' })
     expect(hereOf(OPS, place, departmentOf, 'd-patch')).toEqual({ departmentId: 'd-patch', sameDepartment: false, onRoute: false, takeHereOperationId: null })
+  })
+})
+
+describe('farthestPlace: the farthest a basket ever was at', () => {
+  const done = standingOf(report('cut', 1), report('sew', 2), report('qc', 3))
+  const far = (standing: Map<string, ScanFact>, moves: MoveFact[]) => farthestPlace(OPS, standing, B, moves)
+  it('says nothing while it only walks on', () => {
+    expect(far(done, [])).toBeNull()
+    expect(far(standingOf(report('cut', 1)), [move('m1', 'FORWARD', 'sew', 'qc', 2)])).toBeNull()
+  })
+  it('back from Quality to Stitching: Quality stays, also while it is mended and when it comes there again', () => {
+    const back = move('m1', 'BACK', 'qc', 'sew', 5)
+    const once = standingOf(report('cut', 1), report('sew', 2))
+    expect(far(once, [back])).toEqual({ operationId: 'qc' })
+    expect(far(once, [back, move('m2', 'FORWARD', 'sew', 'qc', 6)])).toEqual({ operationId: 'qc' })
+    expect(far(once, [back, move('m2', 'FORWARD', 'sew', 'qc', 6), move('m3', 'FORWARD', 'qc', 'pack', 7)])).toEqual({ operationId: 'pack' })
+  })
+  it('back from Ready to ship; back twice: the farthest of all', () => {
+    const all = standingOf(report('cut', 1), report('sew', 2), report('qc', 3), report('pack', 4))
+    expect(far(all, [move('m1', 'BACK', null, 'sew', 5)])).toEqual({ operationId: null })
+    expect(far(done, [move('m1', 'BACK', 'pack', 'sew', 5), move('m2', 'BACK', 'sew', 'cut', 6)])).toEqual({ operationId: 'pack' })
+  })
+  it('a move that was undone never was: neither forward nor back', () => {
+    const wrong = [move('m1', 'FORWARD', 'sew', 'pack', 5), move('m2', 'UNDO', 'pack', 'sew', 6, 'm1')]
+    expect(far(standingOf(report('cut', 1)), wrong)).toBeNull()
+    expect(far(done, [move('m1', 'BACK', 'pack', 'sew', 5), move('m2', 'UNDO', 'sew', 'pack', 6, 'm1')])).toBeNull()
   })
 })

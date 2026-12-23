@@ -1,7 +1,4 @@
-/**
- * The two states of a customer's order that are asked everywhere. In a file of their own that imports nothing: files that build a rule from them
- * while they load (product/styles/used.ts) must not wait for the whole store, or the background program does not start.
- */
+// Imports nothing: read while the modules load, also inside a ring of imports (product/styles/used).
 
 /**
  * owr-s4-29 (F1; S2's yes): ONE rule for the requests the portal's order list shows (GET /portal/sales-orders, every chip) and the

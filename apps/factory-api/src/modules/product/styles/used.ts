@@ -5,7 +5,7 @@ import type { StyleUsedView } from '@nexus/factory-domain/product/styles/contrac
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandTx } from '../../../core/command'
 import { readPeople } from '../../sales/portal-ordering/store'
-import { DRAFT_REQUEST, LISTED_REQUEST } from '../../sales/portal-orders/request-states'
+import { DRAFT_REQUEST, LISTED_REQUEST } from '../../sales/portal-orders/listed'
 import { orderSubjects } from '../../sales/portal-orders/store'
 
 /**

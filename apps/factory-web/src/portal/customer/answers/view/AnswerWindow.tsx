@@ -33,8 +33,6 @@ export interface AnswerWindowProps {
   readonly held?: string | null
   /** The facts of the one shown big (a new date, the changed lines); absent while they are read. */
   readonly facts?: ReactNode
-  /** The facts of a question are not on the screen yet: nobody says yes to what is not shown. */
-  readonly unseen?: boolean
   /** How many are asked after this one. */
   readonly left?: number
   readonly onClose: () => void
@@ -53,7 +51,7 @@ export function AnswerWindow(props: AnswerWindowProps) {
   const shown = alone ? asks[0]! : (asks.find((ask) => ask.id === props.big) ?? null)
   const send = sendKeyOf(asks, answersOf(asks, drafts))
   const noun = nounOf(asks.map((ask) => ask.kind))
-  const held = props.held ?? (busy ? t('window.sending') : props.unseen ? t('window.reading') : send ? null : t('window.nothing'))
+  const held = props.held ?? (busy ? t('window.sending') : send ? null : t('window.nothing'))
   return (
     <Modal
       open
@@ -104,6 +102,11 @@ function Grid({ asks, drafts, files, busy, onBig, onTick, onWrite, onWords }: An
               <span className="fw-pans-about">{words.aboutOf(ask)}</span>
               {ask.question.trim() ? <span className="fw-pans-asks">{ask.question}</span> : null}
             </SelectableCard>
+            {face && files.of(face)?.state === 'error' ? (
+              <Button size="sm" onClick={() => files.want(face, true)}>
+                {t('window.again')}
+              </Button>
+            ) : null}
             {face || ask.question.trim() ? (
               <Button size="sm" variant="quiet" onClick={() => onBig(ask.id)}>
                 <Maximize2 size={14} aria-hidden />
@@ -190,7 +193,7 @@ function Face({ file, files, name }: { readonly file: AskFile | null; readonly f
   const state = file ? files.of(file) : null
   return (
     <span className="fw-pans-face">
-      {state?.state === 'picture' ? <img src={state.url} alt={name} /> : file && (state === null || state.state === 'loading') ? <Skeleton height={150} /> : file && state?.state === 'pdf' ? <FileText size={40} aria-hidden /> : <ImageIcon size={40} aria-hidden />}
+      {state?.state === 'picture' ? <img src={state.url} alt={name} onError={() => file && files.lost?.(file)} /> : file && (state === null || state.state === 'loading') ? <Skeleton height={150} /> : file && state?.state === 'pdf' ? <FileText size={40} aria-hidden /> : <ImageIcon size={40} aria-hidden />}
     </span>
   )
 }
@@ -201,8 +204,20 @@ function Large({ file, files, name }: { readonly file: AskFile; readonly files: 
   const { want } = files
   useEffect(() => want(file), [file, want])
   const state = files.of(file)
-  if (state?.state === 'picture') return <img className="fw-pans-large" src={state.url} alt={`${name}: ${file.originalName}`} />
+  if (state?.state === 'picture') return <img className="fw-pans-large" src={state.url} alt={`${name}: ${file.originalName}`} onError={() => files.lost?.(file)} />
   if (state?.state === 'pdf') return <PdfViewer src={state.bytes} title={file.originalName} fileName={file.originalName} labels={pdfViewerLabels(shell)} height="min(60vh, 640px)" />
+  if (state?.state === 'other' || state?.state === 'opened')
+    return (
+      <Banner
+        tone={state.state === 'opened' ? 'success' : 'info'}
+        title={t(state.state === 'opened' ? 'window.opened' : 'window.cannotShow', { name: file.originalName })}
+        action={
+          <Button size="sm" onClick={() => files.open?.(file)}>
+            {t('window.openFile')}
+          </Button>
+        }
+      />
+    )
   if (state?.state === 'error')
     return (
       <Banner

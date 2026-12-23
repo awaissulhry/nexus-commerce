@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { orderStageOf } from '@nexus/factory-domain/production-brand/stages'
 import { lineStageFactsOf, type LineSizeRow } from './facts'
-import { brandKeeperHandler, HOLD_EVENTS, KEEPER_EVENTS, planChanges, planKeep, STAGE_EVENTS, type KeeperRow, type KeeperTarget } from './keeper'
+import { brandKeeperHandler, HOLD_EVENTS, KEEPER_EVENTS, planChanges, planKeep, STAGE_EVENTS, type KeepPlan, type KeeperRow, type KeeperTarget } from './keeper'
 import { customerMaterialWaits, earliestMissingOf } from './facts' // B-PT-016
 import { hasProductionPart } from './facts' // next round D3
 import { styleApprovalsWhere } from './facts' // PR-24
@@ -22,7 +22,9 @@ const NOW = new Date('2026-11-20T09:00:00.000Z')
 const TODAY = '2026-11-20'
 const EARLIER = new Date('2026-11-10T08:00:00.000Z')
 
+/** `farthestStage`: unless a case says it, the stage itself (it never went back), none under a stage set by hand. */
 const row = (over: Partial<KeeperRow> = {}): KeeperRow => ({
+  farthestStage: over.stageSet ? null : (over.stage ?? 'PREPARING'),
   id: '0195a000-0000-7000-8000-000000000001',
   partyId: '0195a000-0000-7000-8000-0000000000aa',
   salesOrderId: '0195a000-0000-7000-8000-0000000000bb',
@@ -38,14 +40,16 @@ const row = (over: Partial<KeeperRow> = {}): KeeperRow => ({
   version: 3,
   ...over,
 })
-const target = (over: Partial<KeeperTarget> = {}): KeeperTarget => ({ stage: 'PREPARING', reached: 'PREPARING' /* B-MS-004 */, computed: 'ON_TRACK', waiting: { on: 'US', since: EARLIER }, ...over })
+const target = (over: Partial<KeeperTarget> = {}): KeeperTarget => ({ farthest: over.stage === undefined ? 'PREPARING' : over.stage, stage: 'PREPARING', reached: 'PREPARING' /* B-MS-004 */, computed: 'ON_TRACK', waiting: { on: 'US', since: EARLIER }, ...over })
+/** What a plan writes beside the farthest stage, which has its own case. */
+const stageOnly = ({ farthestStage: _stage, farthestAt: _at, ...rest }: KeepPlan['data']) => rest
 const plan = (r: KeeperRow | null, t: KeeperTarget, today = TODAY) => planKeep({ row: r, target: t, now: NOW, today })
 
 describe('the row is made when the order is CONFIRMED (R-21)', () => {
   it('a confirmed order with an open goods line gets its row: PREPARING, its health and who it waits on, the first stage told', () => {
     const made = plan(null, target({ computed: 'NO_DATE', waiting: { on: 'BRAND', since: null } }))!
     expect(made.create).toBe(true)
-    expect(made.data).toEqual({ stage: 'PREPARING', stageAt: NOW, health: 'NO_DATE', healthAt: NOW, waitingOn: 'BRAND', waitingSince: NOW })
+    expect(stageOnly(made.data)).toEqual({ stage: 'PREPARING', stageAt: NOW, health: 'NO_DATE', healthAt: NOW, waitingOn: 'BRAND', waitingSince: NOW })
     expect(made.stageReached).toEqual({ stage: 'PREPARING', previous: null })
     expect(made.healthChanged).toEqual({ health: 'NO_DATE', previous: null, byNote: false })
   })
@@ -59,14 +63,28 @@ describe('the row is made when the order is CONFIRMED (R-21)', () => {
 describe('the stage: forward only (R-20)', () => {
   it('a forward move is written and told, with the stage before', () => {
     const moved = plan(row(), target({ stage: 'CUTTING' }))!
-    expect(moved.data).toEqual({ stage: 'CUTTING', stageAt: NOW })
+    expect(stageOnly(moved.data)).toEqual({ stage: 'CUTTING', stageAt: NOW })
     expect(moved.stageReached).toEqual({ stage: 'CUTTING', previous: 'PREPARING' })
   })
 
   it('a stage going back is written (only true states) and never told', () => {
     const back = plan(row({ stage: 'QUALITY' }), target({ stage: 'SEWING' }))!
-    expect(back.data).toEqual({ stage: 'SEWING', stageAt: NOW })
+    expect(stageOnly(back.data)).toEqual({ stage: 'SEWING', stageAt: NOW })
     expect(back.stageReached).toBeNull()
+  })
+
+  it('what the customer reads never walks back: the farthest is kept beside the stage, told once; new pieces to make end it', () => {
+    const forward = plan(row({ stage: 'SEWING' }), target({ stage: 'READY' }))!
+    expect(forward.data).toMatchObject({ stage: 'READY', farthestStage: 'READY', farthestAt: NOW })
+    // A release is taken back, a piece is mended: the office reads the stage of now, the farthest stays as it is.
+    const mended = plan(row({ stage: 'READY' }), target({ stage: 'QUALITY', farthest: 'READY' }))!
+    expect(mended.data).toEqual({ stage: 'QUALITY', stageAt: NOW })
+    expect(plan(row({ stage: 'QUALITY', farthestStage: 'READY' }), target({ stage: 'READY' }))!.data).toEqual({ stage: 'READY', stageAt: NOW })
+    // More pieces were ordered: they are still to be made, and the customer reads so.
+    expect(plan(row({ stage: 'READY' }), target({ stage: 'PREPARING' }))!.data).toMatchObject({ stage: 'PREPARING', farthestStage: 'PREPARING', farthestAt: NOW })
+    // A person sets the stage: that is what the customer reads. Everything left: it stays as it was.
+    expect(plan(row({ stage: 'SEWING', stageSet: 'SEWING', farthestStage: 'QUALITY', handFloor: 'CUTTING' }), target({ stage: 'CUTTING' }))!.data).toMatchObject({ farthestStage: null, farthestAt: null })
+    expect(plan(row({ stage: 'READY' }), target({ stage: null, computed: null }))!.data).not.toHaveProperty('farthestStage')
   })
 
   it('an order whose open lines are all done keeps its last stage and tells nothing', () => {
@@ -84,7 +102,7 @@ describe('the stage: forward only (R-20)', () => {
 describe('the health', () => {
   it('a computed change is written and told (not by a note)', () => {
     const late = plan(row(), target({ computed: 'LATE' }))!
-    expect(late.data).toEqual({ health: 'LATE', healthAt: NOW })
+    expect(stageOnly(late.data)).toEqual({ health: 'LATE', healthAt: NOW })
     expect(late.healthChanged).toEqual({ health: 'LATE', previous: 'ON_TRACK', byNote: false })
   })
 
@@ -96,14 +114,14 @@ describe('the health', () => {
   it('the raise drops after its 7 days: the customer reads the computed health again, told as a note change', () => {
     const raised = row({ healthSet: 'AT_RISK', healthReasonCode: 'CAPACITY', healthSetUntil: '2026-11-20' })
     const dropped = plan(raised, target())!
-    expect(dropped.data).toEqual({ raiseDropped: true })
+    expect(stageOnly(dropped.data)).toEqual({ raiseDropped: true })
     expect(dropped.healthChanged).toEqual({ health: 'ON_TRACK', previous: 'AT_RISK', byNote: true })
   })
 
   it('the raise drops as soon as the computed health changes; a computed LATE is never lowered by it', () => {
     const raised = row({ healthSet: 'AT_RISK', healthReasonCode: 'MATERIAL_LATE', healthSetUntil: '2026-11-25' })
     const late = plan(raised, target({ computed: 'LATE' }))!
-    expect(late.data).toEqual({ health: 'LATE', healthAt: NOW, raiseDropped: true })
+    expect(stageOnly(late.data)).toEqual({ health: 'LATE', healthAt: NOW, raiseDropped: true })
     expect(late.healthChanged).toEqual({ health: 'LATE', previous: 'AT_RISK', byNote: false })
   })
 })
@@ -170,14 +188,14 @@ describe('B-MS-004: the stage set by hand (design A: `stage` is the shown one; e
 
   it('the floor reaches it: the hand stage ends (its columns cleared in the same write), the stage stays, nothing told', () => {
     const reached = plan(hand('SEWING'), target({ stage: 'SEWING', reached: 'SEWING' }))!
-    expect(reached.data).toEqual({ handDropped: 'REACHED' })
+    expect(stageOnly(reached.data)).toEqual({ handDropped: 'REACHED' })
     expect(reached.stageReached).toBeNull()
     expect(planChanges(reached)).toBe(true)
   })
 
   it("the floor passes it: it ends, and the floor's stage is written and told from the hand stage", () => {
     const passed = plan(hand('SEWING'), target({ stage: 'QUALITY', reached: 'QUALITY' }))!
-    expect(passed.data).toEqual({ handDropped: 'REACHED', stage: 'QUALITY', stageAt: NOW })
+    expect(stageOnly(passed.data)).toEqual({ handDropped: 'REACHED', stage: 'QUALITY', stageAt: NOW })
     expect(passed.stageReached).toEqual({ stage: 'QUALITY', previous: 'SEWING' })
   })
 
@@ -193,20 +211,20 @@ describe('B-MS-004: the stage set by hand (design A: `stage` is the shown one; e
   it('the floor goes back under it: nothing written, nothing told; once it ended, a step back is written and never told', () => {
     expect(planChanges(plan(hand('SEWING'), target({ stage: 'PREPARING', reached: 'PREPARING' })))).toBe(false)
     const back = plan(row({ stage: 'SEWING' }), target({ stage: 'CUTTING', reached: 'CUTTING' }))!
-    expect(back.data).toEqual({ stage: 'CUTTING', stageAt: NOW })
+    expect(stageOnly(back.data)).toEqual({ stage: 'CUTTING', stageAt: NOW })
     expect(back.stageReached).toBeNull()
   })
 
   it('a raise and a hand stage dropped in one update', () => {
     const both = plan(hand('SEWING', { healthSet: 'AT_RISK', healthReasonCode: 'CAPACITY', healthSetUntil: TODAY }), target({ stage: 'QUALITY', reached: 'QUALITY' }))!
-    expect(both.data).toEqual({ handDropped: 'REACHED', stage: 'QUALITY', stageAt: NOW, raiseDropped: true })
+    expect(stageOnly(both.data)).toEqual({ handDropped: 'REACHED', stage: 'QUALITY', stageAt: NOW, raiseDropped: true })
     expect(both.stageReached).toEqual({ stage: 'QUALITY', previous: 'SEWING' })
     expect(both.healthChanged).toEqual({ health: 'ON_TRACK', previous: 'AT_RISK', byNote: true })
   })
 
   it("a person's Clear: it ends, the floor's stage is written back and never told; without a hand stage Clear changes nothing", () => {
     const cleared = planKeep({ row: hand('SEWING'), target: target({ stage: 'PREPARING' }), now: NOW, today: TODAY, clearHand: true })!
-    expect(cleared.data).toEqual({ handDropped: 'CLEARED', stage: 'PREPARING', stageAt: NOW })
+    expect(stageOnly(cleared.data)).toEqual({ handDropped: 'CLEARED', stage: 'PREPARING', stageAt: NOW })
     expect(cleared.stageReached).toBeNull()
     expect(planChanges(planKeep({ row: row(), target: target(), now: NOW, today: TODAY, clearHand: true }))).toBe(false)
   })
@@ -214,11 +232,11 @@ describe('B-MS-004: the stage set by hand (design A: `stage` is the shown one; e
   // ── B-SC-003 (stage control B, end rule E1: the floor agrees or moves on) ──
   it('B-SC-003: set ahead with the floor known at the set — as before: stands below it, ends when the floor reaches or passes it', () => {
     expect(planChanges(plan(hand('QUALITY', { handFloor: 'CUTTING' }), target({ stage: 'SEWING', reached: 'SEWING' })))).toBe(false)
-    expect(plan(hand('QUALITY', { handFloor: 'CUTTING' }), target({ stage: 'QUALITY', reached: 'QUALITY' }))!.data).toEqual({ handDropped: 'REACHED' })
+    expect(stageOnly(plan(hand('QUALITY', { handFloor: 'CUTTING' }), target({ stage: 'QUALITY', reached: 'QUALITY' }))!.data)).toEqual({ handDropped: 'REACHED' })
     // Ready by hand over a floor at Quality check: stands until quality releases every piece; then the floor's Ready, untold (same stage).
     expect(planChanges(plan(hand('READY', { handFloor: 'QUALITY' }), target({ stage: 'QUALITY', reached: 'QUALITY' })))).toBe(false)
     const released = plan(hand('READY', { handFloor: 'QUALITY' }), target({ stage: 'READY', reached: 'READY' }))!
-    expect(released.data).toEqual({ handDropped: 'REACHED' })
+    expect(stageOnly(released.data)).toEqual({ handDropped: 'REACHED' })
     expect(released.stageReached).toBeNull()
   })
 
@@ -233,21 +251,21 @@ describe('B-MS-004: the stage set by hand (design A: `stage` is the shown one; e
 
   it("B-SC-003: set back — ends when the floor equals it (nothing told) or moves past where it stood at the set (the floor's stage written and told)", () => {
     const agrees = plan(hand('SEWING', { handFloor: 'QUALITY' }), target({ stage: 'SEWING', reached: 'SEWING' }))!
-    expect(agrees.data).toEqual({ handDropped: 'REACHED' })
+    expect(stageOnly(agrees.data)).toEqual({ handDropped: 'REACHED' })
     expect(agrees.stageReached).toBeNull()
     const past = plan(hand('SEWING', { handFloor: 'QUALITY' }), target({ stage: 'READY', reached: 'READY' }))!
-    expect(past.data).toEqual({ handDropped: 'REACHED', stage: 'READY', stageAt: NOW })
+    expect(stageOnly(past.data)).toEqual({ handDropped: 'REACHED', stage: 'READY', stageAt: NOW })
     expect(past.stageReached).toEqual({ stage: 'READY', previous: 'SEWING' })
     const prepared = plan(hand('PREPARING', { handFloor: 'CUTTING' }), target({ stage: 'SEWING', reached: 'SEWING' }))!
-    expect(prepared.data).toEqual({ handDropped: 'REACHED', stage: 'SEWING', stageAt: NOW })
+    expect(stageOnly(prepared.data)).toEqual({ handDropped: 'REACHED', stage: 'SEWING', stageAt: NOW })
     expect(prepared.stageReached).toEqual({ stage: 'SEWING', previous: 'PREPARING' })
     // Without the floor at the set (a row written before B): read as set ahead — a hand Sewing under a floor at Quality check ends.
-    expect(plan(hand('SEWING'), target({ stage: 'QUALITY', reached: 'QUALITY' }))!.data).toEqual({ handDropped: 'REACHED', stage: 'QUALITY', stageAt: NOW })
+    expect(stageOnly(plan(hand('SEWING'), target({ stage: 'QUALITY', reached: 'QUALITY' }))!.data)).toEqual({ handDropped: 'REACHED', stage: 'QUALITY', stageAt: NOW })
   })
 
   it('B-SC-003: a set back cleared by a person: the floor\'s stage again, a forward move (told as the usual notice)', () => {
     const cleared = planKeep({ row: hand('SEWING', { handFloor: 'QUALITY' }), target: target({ stage: 'QUALITY', reached: 'QUALITY' }), now: NOW, today: TODAY, clearHand: true })!
-    expect(cleared.data).toEqual({ handDropped: 'CLEARED', stage: 'QUALITY', stageAt: NOW })
+    expect(stageOnly(cleared.data)).toEqual({ handDropped: 'CLEARED', stage: 'QUALITY', stageAt: NOW })
     expect(cleared.stageReached).toEqual({ stage: 'QUALITY', previous: 'SEWING' })
   })
   // ── end B-SC-003 ──

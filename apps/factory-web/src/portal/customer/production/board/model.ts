@@ -111,6 +111,11 @@ export function unplacedOf(board: ProductionBoard, sent: ReadonlySet<string> = N
   return { notStarted: rows.filter((row) => !started(row)), elsewhere: rows.filter(started) }
 }
 
+/** Orders are there and no piece of them stands in a column yet: the board says so, instead of leaving its empty columns to explain themselves. */
+export function nothingBegun(board: ProductionBoard, sent: ReadonlySet<string> = NONE): boolean {
+  return shares(board.level, 'progress') && board.items.length > 0 && board.lanes.every((lane) => lane.cards.length === 0) && unplacedOf(board, sent).elsewhere.length === 0
+}
+
 /** "Urgent 1" of an order marked urgent (nothing while urgency is off, for a Regular one or one only asked of us). */
 export const urgentChipOf = (row: ProductionRow, urgencyOn: boolean, locale: Locale): string | null => (urgencyOn && row.urgency?.code === 'URGENT' ? urgencyCell(row.urgency, locale).text : null)
 
