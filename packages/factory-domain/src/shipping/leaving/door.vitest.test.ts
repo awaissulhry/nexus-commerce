@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckResult } from '../../core/overrides'
-import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer, withPackAnswer } from './door'
+import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, noteNotOutCheck, withBoxAnswer, withPackAnswer } from './door'
 
 const papers: CheckResult = { code: 'PPE_PAPERS_NOT_ON_FILE', words: 'The declaration is not on file.', overridable: false }
 const fetched: CheckResult = { code: 'COLLECTION_INCOMPLETE', words: 'Who took it?', overridable: true }
@@ -26,6 +26,12 @@ describe('what is asked where goods leave', () => {
   it('an old label on the box while the new one is lost is a question of its own', () => {
     expect(boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }]).map((check) => [check.code, check.words])).toEqual([['BOX_LABEL_OLD_ON', 'The new label of box 1 has not come out of the printer. What the old one says is not true any more.']])
     expect(boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }, { seq: 2, printedBefore: true }, { seq: 3, printedBefore: true, neverCame: true }]).map((check) => check.code)).toEqual(['BOX_LABEL_AGAIN', 'BOX_LABEL_OLD_ON', 'BOX_LABEL_NOT_OUT'])
+  })
+
+  it('a delivery note that never came out of the printer stands after the labels, and names itself', () => {
+    const note = noteNotOutCheck('154/2026')
+    expect([note.code, note.said?.en, note.said?.it]).toEqual(['NOTE_NOT_OUT', 'Delivery note 154/2026 did not come out of the printer.', 'Il documento di trasporto 154/2026 non è uscito dalla stampante.'])
+    expect(inDoorOrder([fetched, note, ...boxLabelsCheck([{ seq: 1, printedBefore: true }]), papers]).map((stop) => stop.code)).toEqual(['PPE_PAPERS_NOT_ON_FILE', 'BOX_LABEL_AGAIN', 'NOTE_NOT_OUT', 'COLLECTION_INCOMPLETE'])
   })
 
   it('an old label is passed only by an answer about the label', () => {

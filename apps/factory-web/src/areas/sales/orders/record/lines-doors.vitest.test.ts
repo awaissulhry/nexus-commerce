@@ -18,7 +18,7 @@ vi.mock('@nexus/ui/components', async (original) => {
 /**
  * F-OL-04 (Order LINES lane; 11-design-dialogs §1.1–§1.5, D-a; 18-lead-settles F1, F24, F26): the row ⋯ opens TODAY's windows (the
  * options window by its door, the promise dialog on the line, close / reopen with the line ticked and the reason optional, the split
- * with the line's pieces), and the doors land in place — the band's "Change the lines", Money's "Change our price ›", Order facts' Customer PO and Ship to windows, the
+ * with the line's pieces), and the doors land in place — the band's "Change the lines", Money's "Change our price ›", Order facts' windows of the customer's order number and Ship to, the
  * requested date's Why optional. Every name and number is made up.
  */
 
@@ -35,12 +35,12 @@ describe('F-OL-04: Order facts\' small windows and the requested date — the am
     expect(requestedProblem({ date: '2026-12-20', reason: '', today: '2026-10-29', current: '2026-12-10' })).toBeNull()
   })
 
-  it('Customer PO of SO-2026-0088: the PO, Why (optional), "Applies at once"; held while it is the PO already (en, it)', () => {
+  it('the customer\'s order number of SO-2026-0088: the number, Why (optional), "Applies at once"; held while it is that number already (en, it)', () => {
     const draw = (model: OrderRecordModel, locale: (typeof LOCALES)[number]) => render(createElement(CustomerRefDialog, { order: production, model: { ...model, dialog: { kind: 'customerRef' } } }), locale)
     const en = draw(sales, 'en')
-    for (const words of ['Customer PO of SO-2026-0088', 'Why (optional)', 'Applies at once — no approval']) expect(textOf(en), words).toContain(words)
-    expect(en).toContain('aria-description="It is the customer PO already"')
-    expect(textOf(draw(sales, 'it'))).toContain('Ordine del cliente di SO-2026-0088')
+    for (const words of ["Customer's order number for SO-2026-0088", 'Why (optional)', 'Applies at once — no approval']) expect(textOf(en), words).toContain(words)
+    expect(en).toContain('aria-description="It is the customer&#x27;s order number already"')
+    expect(textOf(draw(sales, 'it'))).toContain("Numero d'ordine del cliente per SO-2026-0088")
   })
 
   it('Where SO-2026-0088 ships: held in words without the right to see customers; the addresses as cards when read', () => {
