@@ -9,6 +9,7 @@ import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/ship
 // pg-fx4: a sent draft's pieces by the od- lane's ONE rule, over its own partner reads of the lines and their people.
 import { piecesOfLine } from '../portal-ordering/people'
 import { readLines as readDraftLines, readPeople as readDraftPeople } from '../portal-ordering/store'
+import { DRAFT_REQUEST, LISTED_REQUEST } from './request-lives'
 
 /**
  * The reads of customer orders in the portal (B-W2b-175). Two kinds, never mixed in one query:
@@ -234,21 +235,7 @@ export async function orderSubjects(db: Reader, orderIds: readonly string[]): Pr
 }
 
 /** The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces. */
-/**
- * owr-s4-29 (F1; S2's yes): ONE rule for the requests the portal's order list shows (GET /portal/sales-orders, every chip) and the
- * catalogue card counts with its orders (portal-ordering/catalogue-pictures ordersWith; design prod.js:36 `prodOrders`, ONE list): the
- * SENT ones — a draft is no row of it (owr-s2-fl3: a draft keeper's list and count add DRAFT_REQUEST), an ACCEPTED one is its order's
- * row (counted once), a REFUSED or WITHDRAWN one is gone.
- */
-export const LISTED_REQUEST = { status: 'SENT' } as const
-
-/**
- * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts, ui.js:137 the menu's Orders count too): the requests a reader who
- * keeps drafts (./access isDraftKeeper) is shown and counted besides LISTED_REQUEST — GET /portal/sales-orders with drafts=true and the
- * catalogue card's count (portal-ordering/catalogue-pictures ordersWith): the DRAFT ones, never one its person deleted (`discardAt`: gone for
- * them at once, though Undo may still bring it back).
- */
-export const DRAFT_REQUEST = { status: 'DRAFT', discardAt: null } as const
+export { DRAFT_REQUEST, LISTED_REQUEST }
 
 export async function sentRequests(db: Reader, companyId: string) {
   const requests = await db.portalOrderRequest.findMany({

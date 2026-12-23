@@ -19,6 +19,7 @@ import { readCancelFacts } from './impact'
 import { floorSaysOf, orderLateOf } from './late'
 import { dayOf, dayOrNull, moveFactsOf, readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-023 (order page plan N5): each shipment's carrier, tracking, DDT and whether its number may be typed in place.
+import { buysLabelsOf } from './buys-labels'
 import { readShipmentDetails, type ShipmentDetails, type ShipmentLink } from './store'
 // B-OS-001 (order shipments tab): each row's contents, holds, split and merge, parcels and what the reader may do there.
 import type { ShipmentDetailRow } from './store'
@@ -548,7 +549,7 @@ const NO_TRACKING_RIGHT: MayTrack = { allowed: false, code: 'NO_RIGHT', why: NO_
  * reader of the order; the carrier and its tracking only with shipping.view over its site (else withheld); and whether the reader
  * may type its tracking number here — the shipment's own refusal first (the warehouse's rule), then the right.
  */
-function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Actor | null, own: OwnLines /* B-OS-001 */) {
+function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Actor | null, own: OwnLines /* B-OS-001 */, buysLabels: ReadonlySet<string>) {
   // Read in the same client as the order's chain: every shipment of the chain is there.
   const row = details.shipments.get(link.id)!
   const place = { companyId: row.companyId, siteId: row.siteId }
@@ -574,7 +575,7 @@ function shipmentRowOf(link: ShipmentLink, details: ShipmentDetails, viewer: Act
     expectedDeliveryAt: row.expectedDeliveryAt ? toUtcIso(row.expectedDeliveryAt) : null,
     ddt: details.ddts.get(link.id) ?? null,
     mayTypeTracking,
-    buysLabels: details.buysLabels.has(row.id),
+    buysLabels: buysLabels.has(row.id),
     withheld: sees ? [] : ['shipments.detail' as const],
     ...shipmentRowAdditions(row, details, viewer, sees, parcels, own), // B-OS-001
   }
@@ -717,6 +718,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const promiseDate = dayOrNull(order.promiseDate)
   const approvals = await openApprovalsOf(db, order.id, office) // B-OP-020
   const shipmentDetails = await readShipmentDetails(db, facts.shipments.map((row) => row.id)) // B-OP-023
+  const buysLabels = await buysLabelsOf(db, shipmentDetails.shipments.values())
   const ownLines = ownLinesOf(facts.lines) // B-OS-001: this order's lines (a shared shipment counts the others' apart)
   const money = await orderMoneyRead(db, order, viewer) // B-OM-002
 
@@ -856,7 +858,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         status: row.status,
         shippedAt: instantOrNull(row.shippedAt),
         deliveredAt: instantOrNull(row.deliveredAt),
-        ...shipmentRowOf(row, shipmentDetails, viewer, ownLines /* B-OS-001 */),
+        ...shipmentRowOf(row, shipmentDetails, viewer, ownLines /* B-OS-001 */, buysLabels),
         // ── B-OP-043 (order page N6): every order it carries, how it was made, the paper DDT of one made elsewhere ──
         orders: [...row.orders], // op-fx1: the contract's array (the store's is readonly)
         origin: row.origin,

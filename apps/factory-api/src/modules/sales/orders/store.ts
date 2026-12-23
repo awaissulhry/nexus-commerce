@@ -9,7 +9,6 @@ import { StaleVersionError, type CommandTx } from '../../../core/command'
 import { orderRefsOfShipments, shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 // B-OS-001 (order shipments tab): each shipment's holds in force, by Warehouse's own reader.
 import { holdsInForceBy, type HoldRow } from '../../shipping/holds/store'
-import { carrierAccountIdOf } from '../../shipping/labels/store'
 // B-OS-002 (order shipments tab): planned and ready now by Warehouse's own backorder reader (one rule).
 import { readBackorders } from '../../shipping/shipments/backorder'
 // B-OS-022 (os-fx3): when the shipping notice last went to the customer ("Customer told {day}"), by the shipping module's reader.
@@ -354,8 +353,6 @@ export interface ShipmentDetails {
   // ── end B-OS-001 ──
   /** B-OS-022 (os-fx3): when each shipment's shipping notice last went to the customer (absent: never). */
   readonly noticeSentAt: ReadonlyMap<string, Date>
-  /** The packed ones whose carrier label is bought here: the site or its company has a connection to a carrier (Warehouse's own rule). */
-  readonly buysLabels: ReadonlySet<string>
 }
 
 // ── B-OS-001 (order shipments tab; 13-backend §1) ──
@@ -423,7 +420,7 @@ async function readMergedInto(db: Reader, cancelledIds: readonly string[]): Prom
  * DDT. The view decides what each reader may see of it.
  */
 export async function readShipmentDetails(db: Reader, shipmentIds: readonly string[]): Promise<ShipmentDetails> {
-  if (shipmentIds.length === 0) return { shipments: new Map(), parcels: [], ddts: new Map(), /* B-OS-001 */ lineCounts: [], parcelCounts: [], holds: new Map(), parents: new Map(), mergedInto: new Map(), /* os-fx3 */ noticeSentAt: new Map(), buysLabels: new Set() }
+  if (shipmentIds.length === 0) return { shipments: new Map(), parcels: [], ddts: new Map(), /* B-OS-001 */ lineCounts: [], parcelCounts: [], holds: new Map(), parents: new Map(), mergedInto: new Map(), /* os-fx3 */ noticeSentAt: new Map() }
   const rows = await db.shipment.findMany({ where: { id: { in: [...shipmentIds] } }, select: SHIPMENT_DETAIL })
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: PARCEL_DETAIL, orderBy: [{ shipmentId: 'asc' }, { seq: 'asc' }] })
   const ddts = await db.ddt.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: { id: true, shipmentId: true, number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
@@ -438,17 +435,7 @@ export async function readShipmentDetails(db: Reader, shipmentIds: readonly stri
   const mergedInto = await readMergedInto(db, rows.filter((row) => row.status === 'CANCELLED').map((row) => row.id))
   // ── end B-OS-001 ──
   const noticeSentAt = await noticeSentAtOf(db, shipmentIds) // B-OS-022 (os-fx3): one read for all the order's shipments
-  const buysLabels = await buysLabelsOf(db, rows.filter((row) => row.status === 'PACKED' && row.transportBy === 'CARRIER'))
-  return { shipments: new Map(rows.map((row) => [row.id, row])), parcels, ddts: live, /* B-OS-001 */ ...pieces, holds, parents, mergedInto, /* os-fx3 */ noticeSentAt, buysLabels }
-}
-
-/** Without a connection to a carrier nobody here can buy a label: the carrier brings its own, and its number is typed or scanned. */
-async function buysLabelsOf(db: Reader, rows: readonly { readonly id: string; readonly companyId: string; readonly siteId: string; readonly integrationAccountId: string | null }[]): Promise<ReadonlySet<string>> {
-  if (rows.length === 0) return new Set()
-  const settings = new Map((await db.shippingSettings.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.siteId))] } }, select: { id: true, integrationAccountId: true } })).map((row) => [row.id, row.integrationAccountId]))
-  const out = new Set<string>()
-  for (const row of rows) if ((await carrierAccountIdOf(db as CommandTx, row, settings.get(row.siteId) ?? null)) !== null) out.add(row.id)
-  return out
+  return { shipments: new Map(rows.map((row) => [row.id, row])), parcels, ddts: live, /* B-OS-001 */ ...pieces, holds, parents, mergedInto, /* os-fx3 */ noticeSentAt }
 }
 // ── end B-OP-023 ──
 
