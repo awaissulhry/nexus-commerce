@@ -38,6 +38,8 @@ export const orderTeamsOut = output({
   orderId: id(),
   version: z.number().int(),
   printed: z.boolean(),
+  /** Restricted on the floor: only the team leaders and who is named for it see its baskets, with a team or without. */
+  restricted: z.boolean(),
   mode: z.enum(ORDER_TEAM_MODES),
   plannedBaskets: z.number().int(),
   rows: z.array(output({ team: teamFaceOut, inCharge: z.boolean(), basketShare: z.number().int().nullable(), givenBy: z.enum(['USER', 'RULE']), facts: factsOut })),

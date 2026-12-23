@@ -34,7 +34,7 @@ describe('owb-of5 step 2: Restrict on the floor', () => {
     expect(facts).toContain("f('floor.open')")
     expect(facts).toContain('{mayRestrict ? <RestrictDoor ')
   })
-  it('a restricted order says Only named workers (who and when in its title) and offers Open it to the department; a refusal is said in words', () => {
+  it('a restricted order says Only team leaders and named people (who and when in its title) and offers Open it to the department; a refusal is said in words', () => {
     expect(html(createElement(RestrictDoor, { restricted: true, busy: false }))).toContain('Open it to the department')
     const facts = read('./FactsCard.tsx')
     expect(facts).toContain("title={f('floor.by', { name: restrict.now.by, at: formatDate(restrict.now.at, { locale }) })}")

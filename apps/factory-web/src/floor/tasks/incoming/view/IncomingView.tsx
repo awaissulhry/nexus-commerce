@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -788,7 +789,7 @@ function RecordCard({ record, asOf, t, number, unitWord, time, locale }: { recor
   const resultTone: FloorTone = decided ? 'info' : record.result.resultNow === 'PASS' ? 'success' : 'danger'
   const sampleText =
     sample.kind === 'rolls'
-      ? t('sample.rollsShort', { count: sample.sample, lot: number(sample.lot), uom: sample.uom.toLowerCase() })
+      ? t('sample.rollsShort', { count: sample.sample, lot: number(sample.lot), uom: unitShort(sample.uom, locale) })
       : sample.all
         ? t('sample.allShort', { lot: number(sample.lot), unit: unitWord(sample.uom, sample.lot) })
         : t('sample.short', { sample: number(sample.sample), lot: number(sample.lot), unit: unitWord(sample.uom, sample.lot) })
@@ -912,6 +913,7 @@ function HidesSection({ record, wrong, scan, online, t, number, send }: { record
 }
 
 function RollsSection({ record, wrong, scan, online, t, number, send }: { record: IncomingRecord; wrong: ReactNode; scan: ReactNode; online: boolean; t: Translate; number: Num; send: (action: IncomingAction) => void }) {
+  const locale = useLocale()
   const open = record.inspection.status === 'OPEN'
   const summary = record.rollSummary
   const limit = numberOf(record.choices.fourPointLimit) || 40
@@ -953,7 +955,7 @@ function RollsSection({ record, wrong, scan, online, t, number, send }: { record
           </h3>
           <FloorList label={t('rolls.candidates', { count: free.length })}>
             {free.slice(0, 8).map((candidate) => (
-              <FloorListRow key={candidate.rollId} icon={<Layers />} title={<span className="fw-floor-code">{candidate.code}</span>} meta={`${number(numberOf(candidate.length), 2)} ${candidate.uom.toLowerCase()}${candidate.widthCm ? ` · ${number(numberOf(candidate.widthCm), 2)} cm` : ''}`} onPress={() => send({ type: 'openRoll', code: candidate.code })} />
+              <FloorListRow key={candidate.rollId} icon={<Layers />} title={<span className="fw-floor-code">{candidate.code}</span>} meta={`${number(numberOf(candidate.length), 2)} ${unitShort(candidate.uom, locale)}${candidate.widthCm ? ` · ${number(numberOf(candidate.widthCm), 2)} cm` : ''}`} onPress={() => send({ type: 'openRoll', code: candidate.code })} />
             ))}
           </FloorList>
         </section>
@@ -1104,7 +1106,7 @@ function ChecksSection({ record, busy, t, locale, lang, send }: { record: Incomi
                 tone={answer ? (answer.outcome === 'PASS' ? 'success' : answer.outcome === 'FAIL' ? 'danger' : 'neutral') : check.mandatory ? 'warning' : 'neutral'}
                 title={checkWords(check, lang)}
                 meta={[
-                  check.nominal !== null ? t('checks.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: check.uom ?? '' }) : check.type === 'CHOICE' ? t('checks.choice', { count: check.choices.length }) : null,
+                  check.nominal !== null ? t('checks.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: unitShort(check.uom, locale) }) : check.type === 'CHOICE' ? t('checks.choice', { count: check.choices.length }) : null,
                   answer ? t(`checks.result.${answer.outcome}`, { value: answer.value ?? '' }) : check.mandatory ? t('checks.toDo') : t('checks.optional'),
                 ]
                   .filter(Boolean)

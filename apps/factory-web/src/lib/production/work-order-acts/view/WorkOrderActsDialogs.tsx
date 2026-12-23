@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useState } from 'react'
 import { Ban, StickyNote } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
@@ -179,7 +180,7 @@ function CancelDialog({ dialog, actions }: { dialog: ActsDialog; actions?: WorkO
         )}
         {check && (check.issued.length > 0 || check.atWorkshop.length > 0) && (
           <ul className="fw-woa-list">
-            {check.issued.length > 0 && <li>{t('wo.cancel.issued', { items: check.issued.map((row) => `${row.label} ${row.quantity}${row.baseUom ? ` ${row.baseUom}` : ''}`).join(', ') })}</li>}
+            {check.issued.length > 0 && <li>{t('wo.cancel.issued', { items: check.issued.map((row) => `${row.label} ${row.quantity}${row.baseUom ? ` ${unitShort(row.baseUom, locale)}` : ''}`).join(', ') })}</li>}
             {check.atWorkshop.length > 0 && <li>{t('wo.cancel.atWorkshop', { numbers: check.atWorkshop.map((row) => row.number).join(', ') })}</li>}
           </ul>
         )}

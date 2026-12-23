@@ -108,20 +108,20 @@ describe('the band: the next step, held with its reason', () => {
 
 describe('the release check in this app’s words (never the API’s sentences)', () => {
   it('each problem by where it is: the cell, the material with its held stock, the kind of work centre (owr-s2-f15dep: no deposit check)', () => {
-    const items = checkItems(releaseCheck('blocked'), workOrder('DRAFT'))
+    const items = checkItems(releaseCheck('blocked'), workOrder('DRAFT'), 'en')
     const byCode = Object.fromEntries(items.map((item) => [item.code, item]))
     expect(byCode.REVISION!.words).toEqual({ key: 'check.REVISION.OK', params: expect.objectContaining({ revision: 3 }) })
     expect(byCode.CERTIFICATE!.problems).toEqual([{ key: 'problem.certificate', params: { cell: 'RED 52' } }])
     expect(byCode).not.toHaveProperty('DEPOSIT')
     expect(byCode.WORK_CENTRES!.problems).toEqual([{ key: 'problem.workCentre', params: { kind: 'kind.FINISHING', site: 'STAB-N' } }])
     expect(byCode.MATERIAL!.problems).toEqual([
-      { key: 'problem.material.short', params: { material: 'Pelle nappa demo ROSSO', short: '208.96', uom: 'FT2', needed: '288.96', available: '80.00' } },
-      { key: 'problem.material.held', params: { quantity: '165.00', uom: 'FT2', reason: 'reason.CR_VI_PENDING' } },
+      { key: 'problem.material.short', params: { material: 'Pelle nappa demo ROSSO', short: '208.96', uom: 'ft²', needed: '288.96', available: '80.00' } },
+      { key: 'problem.material.held', params: { quantity: '165.00', uom: 'ft²', reason: 'reason.CR_VI_PENDING' } },
     ])
     expect(byCode.BATCH_NUMBER!.problems).toEqual([])
   })
   it('a style without a released revision: the checks that follow from it say so, not a made-up cause', () => {
-    const items = checkItems(releaseCheck('noRevision'), workOrder('DRAFT', { revision: null, labelTemplate: null }))
+    const items = checkItems(releaseCheck('noRevision'), workOrder('DRAFT', { revision: null, labelTemplate: null }), 'en')
     const byCode = Object.fromEntries(items.map((item) => [item.code, item.words.key]))
     expect(byCode).toMatchObject({ REVISION: 'check.REVISION.none', LABEL_TEMPLATE: 'check.noRevision', BOM: 'check.noRevision', WORK_CENTRES: 'check.WORK_CENTRES.noSteps' })
     expect(items.every((item) => item.problems.length === 0)).toBe(true)

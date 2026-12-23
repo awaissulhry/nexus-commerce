@@ -70,8 +70,8 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         subcontract: (order) => t('lines.optionSubcontract', { order }),
         service: t('lines.optionService'),
         charge: t('lines.optionCharge'),
-      }),
-    [model.candidates, t],
+      }, locale),
+    [model.candidates, t, locale],
   )
 
   const columns = useMemo<ColDef<InvoiceLine>[]>(() => {

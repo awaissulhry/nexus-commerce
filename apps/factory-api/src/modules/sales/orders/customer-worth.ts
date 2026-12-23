@@ -18,6 +18,7 @@ import { serverClock } from '../../../core/time'
 import { PARTY_SCOPE } from '../../parties/store'
 import { priceChecksOf } from '../brand-prices/columns'
 import { officeContextOf } from './access'
+import { hearsWaitsOf } from './money-waits'
 import { ownOrdersOf } from './on-the-order'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from './later-columns' // step 5c
@@ -70,7 +71,7 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
     const where: Prisma.SalesOrderWhereInput = {
       AND: [whereOf(context, { partyId, ...(query.companyId ? { companyId: query.companyId } : {}) }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...NO_WORTH] } }],
     }
-    const orders = await db.salesOrder.findMany({ where, select: { id: true, number: true, status: true, currency: true, netAmount: true, grossAmount: true }, orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }] })
+    const orders = await db.salesOrder.findMany({ where, select: { id: true, companyId: true, partyId: true, number: true, status: true, currency: true, netAmount: true, grossAmount: true }, orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }] })
     const facts = await shippedFactsOf(
       db,
       orders.filter((order) => order.status === 'SHIPPED').map((order) => order.id),
@@ -85,7 +86,12 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
       countedIds.push(order.id)
       if (group === 'IN_WORK') inWork.push(order)
     }
-    const collect = await collectOf(db, inWork, businessDate(serverClock.now()))
+    // What is still to pay, step by step: only the orders of which this person hears that they wait for money.
+    const collect = await collectOf(
+      db,
+      inWork.filter((order) => hearsWaitsOf(actor, order)),
+      businessDate(serverClock.now()),
+    )
     const currencies = worthByCurrency(counted).map((entry) => ({
       currency: entry.currency,
       inWork: { orders: entry.inWork.orders, ...(withPrice ? { amount: asMoney('price', entry.inWork.net) } : {}) },

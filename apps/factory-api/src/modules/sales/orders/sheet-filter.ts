@@ -17,7 +17,7 @@ import { LIVE_WORK, orderDepartmentsIn } from '../portal-orders/departments'
 import { mayOn, officeContextOf } from './access'
 import { floorLateWhere, floorSaysOf } from './late'
 import { ordersUserIsOn } from './on-the-order'
-import { depositOpenWhere } from './orders' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
+import { depositOpenFor } from './money-waits' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
 import { officeSeenReader, rowNewsFor } from './seen'
 import { officeWaitsReader, orderWaitsOf } from './waits'
 
@@ -30,7 +30,7 @@ import { officeWaitsReader, orderWaitsOf } from './waits'
  * states (`lives`) never stand in the counts.
  * FR-11 (fix round 2026-12-21, R2 #4–#5): `deposit` and `stage`, the doors' own terms (Today's flow strip and deposit panel, Sales
  * reports' backlog), are asked of the order's FACTS — its status and its deposit requests, the same wheres those pages count with
- * (orders.ts depositOpenWhere, insights/flow.ts, sales-reports BACKLOG_STATUSES) — so a door opens exactly what it counted, whatever step
+ * (money-waits.ts depositOpenFor, insights/flow.ts, sales-reports BACKLOG_STATUSES) — so a door opens exactly what it counted, whatever step
  * is set by hand. A Draft or Sent order has neither: no request row.
  */
 
@@ -96,8 +96,8 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
         wanted: (ask) => dayWhere<OrderWhere>(ask, { today, column: (requestedDate) => ({ requestedDate }) }),
         ordered: (ask) => dayWhere<OrderWhere>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
         problem: () => problems,
-        deposit: () => depositOpenWhere,
-        stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OrderSheetStage)) }),
+        deposit: () => depositOpenFor(actor),
+        stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OrderSheetStage, actor)) }),
       }),
     ],
   }
@@ -172,9 +172,9 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
 }
 
 /** FR-11: a stage of ORDER_SHEET_STAGES by the facts — its statuses; Waiting for deposit also its open deposit (as Today's flow counts it). */
-const stageWhere = (stage: OrderSheetStage): OrderWhere => {
+const stageWhere = (stage: OrderSheetStage, actor: Actor): OrderWhere => {
   const facts: OrderWhere = { status: { in: [...ORDER_SHEET_STAGE_FACTS[stage]] } }
-  return stage === 'deposit' ? { AND: [facts, depositOpenWhere] } : facts
+  return stage === 'deposit' ? { AND: [facts, depositOpenFor(actor)] } : facts
 }
 
 /** The only orders whose work can be in a department now (orderDepartmentsIn: live work on a line that is still on the order). */

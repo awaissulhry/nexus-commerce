@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import { Boxes, CircleAlert, CircleSlash, House, Layers, Lock, MapPin, OctagonX, Package, ScanLine, ScanSearch, Scissors, Tag, Truck, WifiOff, Wrench } from 'lucide-react'
 import { FloorActionBar, FloorList, FloorListRow, ScanInput, type CameraScanner, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -269,7 +270,7 @@ function HideFacts({ card, t }: { card: HideCard; t: Translate; locale: 'it' | '
       }
       facts={[
         { label: t('scan.fact.item'), value: card.colour ? `${card.item} · ${card.colour}` : card.item },
-        { label: t('scan.fact.area'), value: `${decimalText(card.area, locale)} ${card.areaUom}` },
+        { label: t('scan.fact.area'), value: `${decimalText(card.area, locale)} ${unitShort(card.areaUom, locale)}` },
         { label: t('scan.fact.grade'), value: card.grade ?? '—' },
         { label: t('scan.fact.thickness'), value: card.thicknessMm ? `${decimalText(card.thicknessMm, locale)} mm` : '—' },
         { label: t('scan.fact.shade'), value: card.shade ?? '—' },

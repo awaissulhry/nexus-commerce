@@ -77,6 +77,7 @@ export const TOGETHER: OrderTeams = {
   orderId: 'order-100',
   version: 3,
   printed: false,
+  restricted: false,
   mode: 'TOGETHER',
   plannedBaskets: 12,
   rows: [
@@ -91,6 +92,7 @@ export const SPLIT_PRINTED: OrderTeams = {
   orderId: 'order-104',
   version: 5,
   printed: true,
+  restricted: false,
   mode: 'SPLIT',
   plannedBaskets: 12,
   rows: [
@@ -101,13 +103,14 @@ export const SPLIT_PRINTED: OrderTeams = {
 }
 
 /** SO-2026-0107: no team yet. */
-export const NO_TEAM: OrderTeams = { orderId: 'order-107', version: 1, printed: false, mode: 'NONE', plannedBaskets: 8, rows: [], may: { give: true, ask: false } }
+export const NO_TEAM: OrderTeams = { orderId: 'order-107', version: 1, printed: false, restricted: false, mode: 'NONE', plannedBaskets: 8, rows: [], may: { give: true, ask: false } }
 
 /** SO-2026-0103: one team, given by its order structure; as sales reads it. */
 export const BY_RULE_SALES: OrderTeams = {
   orderId: 'order-103',
   version: 2,
   printed: false,
+  restricted: false,
   mode: 'ONE',
   plannedBaskets: 4,
   rows: [{ team: KIAN, inCharge: true, basketShare: null, givenBy: 'RULE', facts: facts({ inWork: 14, overLimit: true }) }],

@@ -216,7 +216,7 @@ describe('F-CP-108 — never a system move, no free status', () => {
     // The doors: real links to the order's own tabs, under the order page's own heading "Go to".
     expect(view).toContain("{ id: 'head-go', heading: true, label: t('menu.group.goTo') },")
     expect(view).toContain("...(['production', 'shipments', 'files'] as const).map((tab) => ({ id: `go-${tab}`, label: `${t(`tab.${tab}`)} ›`, href: orderHref(prefix, row, tab) })),")
-    expect(view).toContain("{ id: 'deposit', label: `${t('tab.money')} ›`, href: orderHref(prefix, row, 'money') },")
+    expect(view).toContain("...(hearsMoneyWaits(can) && row.deposit !== null ? [{ id: 'deposit', label: `${t('tab.money')} ›`, href: orderHref(prefix, row, 'money') }] : []),")
     const { orderHref } = await import('../sheet/model')
     for (const tab of ['production', 'shipments', 'files', 'money'] as const) expect(orderHref('/w/DEMO', { id: 'o1' }, tab)).toBe(`/w/DEMO/sales/orders/o1?tab=${tab}`)
     // Set priority…: only for a person who may change orders; a closed or cancelled order holds it in words (a state).

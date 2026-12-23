@@ -16,6 +16,7 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
 import { basketsAtPrintBySite, customerAsksProblems, priceYesProblems, draftGroupsOf, goodsLinesOf, orderNow, type PrintLine, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { untoldOf } from '../print-start/untold'
+import { sheetsKeptBack } from '../print-start/kept-back'
 import { stopNames } from '../print-start/names'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
@@ -79,7 +80,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const own = drafts.filter((draft) => draft.made)
         const numbers = new Set(own.map((draft) => draft.number))
         const mine = checks.filter((check) => check.workOrderNumber !== null && numbers.has(check.workOrderNumber))
-        const answer = printProblems(mine, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await priceYesProblems(tx, current.id)), ...(await untoldOf(tx, context, current, [line]))], releaseRightsOf(context, current.companyId))
+        const answer = printProblems(mine, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await priceYesProblems(tx, current.id)), ...(await untoldOf(tx, context, current, [line])), ...(await sheetsKeptBack(tx, context, current, [line], true))], releaseRightsOf(context, current.companyId))
         const names = await stopNames(tx, mine, [line.styleId])
         if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words, ...wordsOf(stopSaid(problem, names)) })))
         const problemOf = (code: string) => answer.problems.find((problem) => problem.code === code)

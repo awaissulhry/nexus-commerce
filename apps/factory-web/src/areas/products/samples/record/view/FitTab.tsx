@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useMemo } from 'react'
 import { Banner, Card, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -46,7 +47,7 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
         <span className="fw-smp-cell">
           <span className="fw-smp-code">{data.code}</span>
           <span className="fw-smp-hint">
-            {data.name} · {data.uom}
+            {data.name} · {unitShort(data.uom, locale)}
             {!data.inSpec ? ` · ${t('fit.notInSpec')}` : ''}
           </span>
         </span>
