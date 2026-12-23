@@ -10,6 +10,8 @@ import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { DoorDraft, Passed } from '../../../../../warehouse/leaving/door'
 import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useDoor } from '../../../../../warehouse/leaving/use-door'
+import { versionNow } from '../../../../../warehouse/leaving/version-now'
+import { newLabelsCame } from '../../../../../warehouse/leaving/labels-came'
 import { SendPieces } from '../../../../../warehouse/send-pieces/SendPieces'
 import { openPdfWhenMade } from '../../../../../warehouse/box-labels/open-pdf'
 import { BorderPapers } from '../../../../../warehouse/papers-needed/BorderPapers'
@@ -127,7 +129,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   // Asked at once (no window drawn): closing the question closes the act.
   const door = useDoor({ busy, act: t('leg.sendOn.act'), who: 'later', onDismiss: () => (drawn ? undefined : onClose()) })
   /** What became of the new box labels of this press. */
-  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[]; readonly why?: 'RIGHT' | 'PRINTER' | null | undefined } | null>(null)
+  const sent = useRef<{ readonly boxes: number; readonly missing: readonly { readonly seq: number }[]; readonly why?: 'RIGHT' | 'PRINTER' | null | undefined; /** The boxes whose label the press sent there. */ readonly sent?: readonly string[] | undefined; /** They were sent to the printer there: whether they come out is not known yet. */ readonly atPrinter?: boolean } | null>(null)
   // It goes on, and each box gets its new label in the same press: from the warehouse's printer, else as one PDF in the tab this press opens.
   const sendOn = async (target: Leg, body: Parameters<typeof forwardShipment>[2]) => {
     let answer: Forwarded | null = null
@@ -144,7 +146,8 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       return
     }
     await forward()
-    sent.current = (answer as Forwarded | null)?.newLabels ?? null
+    const labels = (answer as Forwarded | null)?.newLabels ?? null
+    sent.current = labels ? { ...labels, atPrinter: labels.missing.length === 0 && (labels.sent ? labels.sent.length > 0 : labels.boxes > 0) } : null
   }
   const run = async (target: Leg, overrides: readonly OrderWarningKind[], passed: Passed = {}, who: DoorDraft['who'] | null = null) => {
     if (busy) return
@@ -157,15 +160,26 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
       else await sendOn(target, { ...sendOnBody(target, all), ...(passed.override ? { override: passed.override } : {}), ...(who?.name.trim() ? { collectedBy: { name: who.name.trim(), ...(plateOf(who.plate) ? { plate: plateOf(who.plate) } : {}) } } : {}) })
       // To another state of the EU: what is to keep from now on is said with it.
       const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
-      const label = act === 'SEND_ON' && sent.current ? newLabelSaid(sent.current.boxes, sent.current.missing) : null
+      const waits = act === 'SEND_ON' && sent.current?.atPrinter === true
+      const label = act !== 'SEND_ON' || !sent.current ? null : waits ? { key: 'leg.newLabel.sent', params: { count: sent.current.boxes } } : newLabelSaid(sent.current.boxes, sent.current.missing, sent.current.sent)
       const words = [abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), label ? t(label.key, label.params) : null, label?.key === 'leg.newLabel.missing' && sent.current?.why ? t(`leg.newLabel.why.${sent.current.why}`) : null].filter(Boolean).join(' ')
       toast(words, label?.key === 'leg.newLabel.missing' ? 'danger' : 'success')
+      // A label sent is no label on the box: what the printer says of it comes after, when the page may be another one.
+      const boxes = sent.current?.boxes ?? 1
+      if (waits)
+        void newLabelsCame(api, target.shipmentId, sent.current?.sent ?? []).then((said) => {
+          if (said === 'CAME') toast(t('leg.newLabel.over', { count: boxes }), 'success', { duration: 6_000 })
+          if (said === 'LATE') {
+            toast(t('leg.newLabel.late', { count: boxes }), 'danger', { duration: 15_000 })
+            onDone?.()
+          }
+        })
       onDone?.()
       onClose()
     } catch (error) {
       const own = legRefusalOf(error)
       const item = { id: target.shipmentId, number: facts.get(target.shipmentId)?.number ?? '', gone: true }
-      if (act === 'SEND_ON' && door.ask(error, item, (next, said) => void run(target, overrides, next, said.who), passed)) return
+      if (act === 'SEND_ON' && door.ask(error, item, (next, said) => void versionNow(api, said, target.shipmentId, target.version).then((version) => run({ ...target, version }, overrides, next, said.who)), passed)) return
       door.close()
       setAtOnce((value) => (value === 'running' ? 'failed' : value))
       if (own === 'NO_SALE_DDT' && withNote === 'no') setWithNote('open')

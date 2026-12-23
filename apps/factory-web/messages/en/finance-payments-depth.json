@@ -327,6 +327,8 @@
     },
     "create_one": "Make the proposal ({count})",
     "create_other": "Make the proposal ({count})",
+    "bankPaid": "the bank paid it on {date}",
+    "bankOther": "The bank has a payment for {numbers} already. This is another one.",
     "creditWaits": "credit note {numbers} does not come off: it has no yes yet, or names no invoice",
     "discount": "Early-payment discount on {number}",
     "discountHint": "Optional, as the supplier grants it, for example 43,01",
@@ -356,6 +358,7 @@
     "fourEyes": "Approver ≠ the person who made it: someone else approves this proposal.",
     "held": {
       "company": "Choose a company first.",
+      "bankPaid": "The bank has a payment for {numbers} already. Take it out, or tick that this is another one.",
       "creditWaits": "Credit note {numbers} does not come off: it has no yes yet, or names no invoice. Settle that first, or tick that they are paid whole.",
       "discount": "The discount on {number} is not an amount above zero, or it is more than the invoice.",
       "failed": "The proposal could not be read.",
@@ -457,6 +460,7 @@
       "NOTHING_TO_CLAIM": "There is nothing to claim: the area measured is within the tolerance or above what was invoiced."
     },
     "proposal": {
+      "BANK_SAYS_PAID": "The bank has a payment for one of these already. Take it out, or tick that this is another one.",
       "CREDITS_CHANGED": "A credit note changed what is to be paid: open the lines and save them again.",
       "CREDITS_COVER": "Its credit notes are as much as the invoice, or more: nothing is transferred. Settle it under We must pay.",
       "CREDIT_NOTE_WAITS": "A credit note of one of these suppliers has no yes yet, or names no invoice: settle that first, or tick that they are paid whole.",

@@ -1,3 +1,4 @@
+import { widenOnce } from '../gateway/wide-account'
 import type { AdapterAccount } from '@nexus/factory-domain/ports/provider'
 import type { CommandCaller } from '../../core/command'
 import { gatewayAccount, ProviderError, type Gateway } from '../gateway/gateway'
@@ -52,6 +53,15 @@ export interface StoreReadOptions {
   readonly maxRateWaitMs?: number
 }
 
+/**
+ * How many calls the store's account takes: three people with twenty photos each are some three hundred calls in one moment (a photo is looked at, read,
+ * and written twice: its clean copy and its small one). An account that still has the two numbers nobody chose (the table's own, 60 and 10) gets these with
+ * its first call; numbers that a person changed stay.
+ */
+export const FILE_STORE_LIMITS = Object.freeze({ rateLimitPerMinute: 1_200, rateLimitBurst: 300 })
+const NOBODY_CHOSE = Object.freeze({ rateLimitPerMinute: 60, rateLimitBurst: 10 })
+export const wideStore = (caller: CommandCaller, accountId: string): Promise<void> => widenOnce(caller, accountId, { action: 'files.widenStore', narrow: { provider: 'R2', ...NOBODY_CHOSE }, data: FILE_STORE_LIMITS })
+
 export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): FileStorage {
   function adapterFor(account: AdapterAccount): FileStoreAdapter {
     if (account.provider !== 'R2') throw new ProviderError('This account is not a file store (provider R2).', { retryable: false })
@@ -76,25 +86,30 @@ export function fileStorage(gateway: Gateway, adapters: FileStoreAdapters): File
     },
     // B-W2b-F56: a key storageKeyFor could not have made holds no object: null at once. Sent on, the store refuses the key,
     // the gateway counts that as a failed call and enough of them open the account's circuit: every file call an outage.
-    head: async (caller, accountId, key) =>
-      isStorageKey(key) ? gateway.call(gatewayAccount(caller, accountId), { name: 'files.head', idempotent: true, request: { key } }, (call) => adapterFor(call.account).head(call, key)) : null,
-    put: (caller, accountId, target) =>
-      gateway.call(
+    head: async (caller, accountId, key) => {
+      if (!isStorageKey(key)) return null
+      await wideStore(caller, accountId)
+      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.head', idempotent: true, request: { key } }, (call) => adapterFor(call.account).head(call, key))
+    },
+    async put(caller, accountId, target) {
+      await wideStore(caller, accountId)
+      await gateway.call(
         gatewayAccount(caller, accountId),
         { name: 'files.put', idempotent: true, request: { key: target.key, contentType: target.contentType, sizeBytes: target.body.byteLength } },
         (call) => adapterFor(call.account).put(call, target),
-      ),
+      )
+    },
     async remove(caller, accountId, file, now) {
       const blockers = deleteBlockers(file, now)
       if (blockers.length > 0) throw new RetainedFileError(`The object is retained; deleting it needs ${blockers.join(' and ')}.`)
+      await wideStore(caller, accountId)
       await gateway.call(gatewayAccount(caller, accountId), { name: 'files.delete', idempotent: true, request: { key: file.key } }, (call) => adapterFor(call.account).remove(call, file.key))
     },
     // B-W2b-F56: as head, a key no upload could have made reads as no object (null), never a failed store call.
-    read: async (caller, accountId, key, maxBytes, options = {}) =>
-      isStorageKey(key)
-        ? gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, request: { key, maxBytes } }, (call) =>
-            adapterFor(call.account).read(call, key, maxBytes),
-          )
-        : null,
+    read: async (caller, accountId, key, maxBytes, options = {}) => {
+      if (!isStorageKey(key)) return null
+      await wideStore(caller, accountId)
+      return gateway.call(gatewayAccount(caller, accountId), { name: 'files.read', idempotent: true, maxRateWaitMs: options.maxRateWaitMs, request: { key, maxBytes } }, (call) => adapterFor(call.account).read(call, key, maxBytes))
+    },
   } satisfies FileStorage)
 }

@@ -110,7 +110,7 @@ export function plannedOrderViewOf(row: PlannedRow, facts: Context, office: Offi
   // The routing's outside steps a MAKE row does not send out (no usable workshop): said, never hidden.
   const outsideSteps = steps.filter((step) => step.supplierId !== null)
   const status = row.status as PlannedOrderStatus
-  const held = convertProblem({ status, demand, workOrderNumber: workOrder?.number ?? null }) ?? (planned ? null : 'Its style has no released revision to make it to.')
+  const held = convertProblem({ status, demand, workOrderNumber: workOrder?.number ?? null }) ?? (planned ? null : 'Its style has no released version to make it to.')
   return {
     id: row.id,
     kind: row.kind as PlannedOrderKind,

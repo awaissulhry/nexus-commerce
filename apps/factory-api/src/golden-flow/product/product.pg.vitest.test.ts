@@ -342,7 +342,7 @@ describe('the W2b-4 golden flow: a style from concept to release with a change o
     const { privateLabel } = await ok(P.manager, 'GET', `/product/styles/${style.id}/private-label`)
     expect(privateLabel).toMatchObject({ shownTo: 'BRAND_ONLY', declarationSender: 'BRAND', brand: { id: id('party:P1') } })
 
-    const { revision } = await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First revision of the W2b-4 golden jacket' }, 201)
+    const { revision } = await ok(P.manager, 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First version of the W2b-4 golden jacket' }, 201)
     G.revision = revision
     keep(revision.id)
     const { lifecycle } = await ok(P.manager, 'GET', `/product/styles/${style.id}/lifecycle`)
@@ -1189,7 +1189,9 @@ describe('the W2b-4 golden flow: a style from concept to release with a change o
     const documentId = copy.version.id ?? copy.version.documentId
     const samples = await as(R.brand, 'GET', '/portal/samples')
     expect(JSON.stringify(samples)).toContain('GF4-JKT-01')
-    expect(JSON.stringify(samples)).toContain(G.round.number)
+    // Its round is there, named by what it is; never by our own number, which counts the samples of every customer.
+    expect(JSON.stringify(samples)).toContain(G.round.id)
+    expect(JSON.stringify(samples)).not.toContain(G.round.number)
     const download = await as(R.brand, 'POST', `/portal/samples/tech-packs/${documentId}/download`, { mode: 'preview' })
     expect(JSON.stringify(download)).toMatch(/url/)
     // Another customer: neither the style in the catalogue (nor by its id), nor its round, nor the brand's copy.

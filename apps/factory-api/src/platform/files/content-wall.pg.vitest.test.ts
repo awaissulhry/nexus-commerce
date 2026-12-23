@@ -105,9 +105,11 @@ function jpeg(seed: number): Buffer {
   for (let at = 0; at < data.length; at++) data[at] = (at * 7 + seed * 53) % 256
   return Buffer.from(encodeJpeg({ width, height, channels: 3, data }, 90))
 }
+/** The office's yes to a picture the factory has from somewhere else already: these photos are the same on purpose. */
+const KNOWN = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
 /** A photo uploaded by the office through the real routes (announce, put in the local store, confirm). */
 async function photo(name: string, record: { recordType: string; recordId: string }, bytes: Buffer, visibility?: string[]): Promise<Json> {
-  const announced = await asOffice('POST', '/files', { companyId: w.companyId, kind: 'PHOTO', originalName: name, contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha(bytes), ...record, ...(visibility ? { visibility } : {}) })
+  const announced = await asOffice('POST', '/files', { companyId: w.companyId, kind: 'PHOTO', originalName: name, contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha(bytes), ...record, ...(visibility ? { visibility, override: KNOWN } : {}) })
   expect(announced.status, JSON.stringify(announced.body)).toBe(201)
   expect((await officeApp.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })).statusCode).toBe(200)
   const done = await asOffice('POST', `/files/${announced.body.file.id}/complete`)

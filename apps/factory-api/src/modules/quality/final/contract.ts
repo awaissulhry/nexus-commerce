@@ -3,6 +3,7 @@ import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { CHECKLIST_CODES, DEFECT_CLASSES, INSPECTION_RESULTS, INSPECTION_STATUSES, MAX_DEFECT_LINES, NOTE_MAX, REASON_MAX } from '@nexus/factory-domain/quality/final/rules'
+import { NUMBERS_AT_ONCE } from '@nexus/factory-domain/quality/release/numbers'
 import { CHECK_STATES, FOUR_EYES_RULES, RELEASE_CHECKS, REVERSAL_REASONS, SECOND_PERSON_REASONS, SERIALS_TO } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-97: the final inspection by plan.
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -102,7 +103,7 @@ export const inspectionOut = output({
 })
 
 const makerOut = output({ made: z.boolean(), words: z.string() })
-const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), fix: z.string().nullable() })
+const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
 
 const reversalOut = output({
   id: id(),
@@ -194,7 +195,8 @@ export const workOrderFinalContract = defineContract({
           labelsPrinted: z.number().int(),
           /** Garments of the check answered for (`inspectionId`) this cell can still release. */
           releasable: z.number().int(),
-          readySerials: z.array(output({ id: id(), serial: z.string() })),
+          /** `looked`: the inspection looked at its garment; false: nobody wrote in which basket it lies now, so a person reads it on the garment. */
+          readySerials: z.array(output({ id: id(), serial: z.string(), looked: z.boolean() })),
           /** "Ready to release" / "Release · 2 checks open", for the viewer as the releaser. */
           summary: z.string(),
           checks: z.array(checkOut),
@@ -202,7 +204,7 @@ export const workOrderFinalContract = defineContract({
         }),
       ),
       maker: makerOut,
-      documents: z.array(output({ code: z.string(), message: z.string() })),
+      documents: z.array(output({ code: z.string(), message: z.string(), messageIt: z.string() })),
       rule: output({ rule: z.enum(FOUR_EYES_RULES), source: z.enum(['COMPANY', 'TENANT', 'DEFAULT']), words: z.string(), customerListed: z.boolean() }),
       /** What a new inspection of this order can look at. */
       waiting: lotToPickOut,
@@ -488,7 +490,7 @@ const releaseAnswer = output({ release: releaseOut, words: z.string() })
 export const releaseContract = defineContract({
   // owr-ov-d1 (BLOCKS D15): `override` — "The papers travel": PPE papers not on file passed with the reason (the override kit;
   // compliance.gates.override).
-  body: input({ inspectionId: id(), workOrderSizeId: id(), quantity: garments, serialIds: z.array(id()).max(500).optional(), note: note().nullable().optional(), override: overrideField().optional() }),
+  body: input({ inspectionId: id(), workOrderSizeId: id(), quantity: garments, serialIds: z.array(id()).max(NUMBERS_AT_ONCE).optional(), note: note().nullable().optional(), override: overrideField().optional() }),
   response: { 200: releaseAnswer, 201: releaseAnswer },
 })
 

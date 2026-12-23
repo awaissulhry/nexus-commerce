@@ -164,7 +164,7 @@ export async function revisionsOf(client: Client, styleId: string): Promise<Sour
 
 export function chosenRevision(revisions: readonly SourceRevision[], fromRevisionId: string | undefined): SourceRevision | null {
   const revision = sourceRevisionOf(revisions, fromRevisionId)
-  if (fromRevisionId !== undefined && revision === null) throw new NotFoundError('Revision not found.')
+  if (fromRevisionId !== undefined && revision === null) throw new NotFoundError('Version not found.')
   return revision
 }
 

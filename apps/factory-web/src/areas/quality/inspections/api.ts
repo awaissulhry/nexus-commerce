@@ -226,7 +226,7 @@ export const finalStateSchema = z.object({
       released: z.number(),
       labelsPrinted: z.number(),
       releasable: z.number(),
-      readySerials: z.array(z.object({ id: z.string(), serial: z.string() })),
+      readySerials: z.array(z.object({ id: z.string(), serial: z.string(), /** Optional: an older API leaves it out. */ looked: z.boolean().optional() })),
       summary: z.string(),
       checks: z.array(checkSchema),
       secondPersonReasons: z.array(z.enum(SECOND_PERSON_REASONS)),

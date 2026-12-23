@@ -48,7 +48,7 @@ export function recordRefusal(facts: RecordFacts): { code: string; message: stri
   if (document.status === 'SUPERSEDED' && !madeWhileInForce(facts)) {
     return {
       code: 'NOT_IN_FORCE',
-      message: `This document was superseded: only a batch made while it was in force ships with it (a work order made to its revision ${document.revision}, or a batch recorded with it before). Record this batch with the declaration in force.`,
+      message: `This document was superseded: only a batch made while it was in force ships with it (a work order made to its version ${document.revision}, or a batch recorded with it before). Record this batch with the declaration in force.`,
     }
   }
   if (document.status !== 'ISSUED' && document.status !== 'SUPERSEDED') {
@@ -62,7 +62,7 @@ export function recordRefusal(facts: RecordFacts): { code: string; message: stri
     if (workOrder.frozenRevision !== document.revision) {
       return {
         code: 'OTHER_REVISION',
-        message: `Work order ${workOrder.number} made revision ${workOrder.frozenRevision ?? '(none)'}; this document is of revision ${document.revision}: record the batch with its own revision's document.`,
+        message: `Work order ${workOrder.number} made version ${workOrder.frozenRevision ?? '(none)'}; this document is of version ${document.revision}: record the batch with its own version's document.`,
       }
     }
   } else {

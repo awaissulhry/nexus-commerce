@@ -62,12 +62,12 @@ export interface HeldLine {
  * approvals.decide (the buyer's template; the Owner's role last), the first with someone other than the receiver who may
  * decide at the receipt's place; else the first such role; none → null.
  */
-async function deciderRoleOf(tools: CommandTools, place: { readonly companyId: string; readonly siteId: string }, askers: readonly string[]): Promise<string | null> {
+async function deciderRoleOf(tools: CommandTools, place: { readonly companyId: string; readonly siteId: string }, lineId: string, askers: readonly string[]): Promise<string | null> {
   const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : undefined
   if (!tenantId) return null
   const roles = await tools.tx.role.findMany({ where: { audience: 'OFFICE', permissions: { hasEvery: [PURCHASING_MANAGE, APPROVALS_DECIDE] } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, key: true } })
   const ordered = [...roles.filter((role) => role.key !== 'owner'), ...roles.filter((role) => role.key === 'owner')]
-  for (const role of ordered) if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, place, askers, tools.now)).length > 0) return role.id
+  for (const role of ordered) if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, place, askers, tools.now, { recordType: 'GoodsReceiptLine', recordId: lineId })).length > 0) return role.id
   return ordered[0]?.id ?? null
 }
 
@@ -78,7 +78,8 @@ async function deciderRoleOf(tools: CommandTools, place: { readonly companyId: s
 export async function holdReceiptInCommand(tools: CommandTools, input: { readonly receipt: { readonly id: string; readonly number: string; readonly companyId: string; readonly siteId: string; readonly purchaseOrderId: string }; readonly body: ReceiptBody; readonly held: readonly { readonly lineId: string; readonly seq: number; readonly reason: string }[] }): Promise<HeldLine[]> {
   const context = tools.context
   if (context.audience !== 'office') throw new InvalidStateError('A receipt beyond its tolerance waits for a yes only when the office records it.')
-  const roleId = await deciderRoleOf(tools, input.receipt, [context.actorId])
+  // Every line is of the one receipt, so of the one supplier.
+  const roleId = input.held[0] ? await deciderRoleOf(tools, input.receipt, input.held[0].lineId, [context.actorId]) : null
   const out: HeldLine[] = []
   for (const line of input.held) {
     const asked = await askApproval(tools, { kind: KIND, recordId: line.lineId, requester: { userId: context.actorId }, note: line.reason, ...(roleId ? { whenNoRule: { approverRoleId: roleId, requireStepUp: false } } : {}) })

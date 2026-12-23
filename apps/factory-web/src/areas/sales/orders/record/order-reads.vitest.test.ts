@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { ORDER_FIRST_LISTS } from './first-lists'
+import { RECORD_NAMESPACES } from './OrderRecord'
 import { orderReadsOf } from './order-reads'
 
 /**
@@ -46,12 +48,39 @@ describe('nr-file-acts (D2): what the order page reads beside the order', () => 
   it('the page and the band\'s hook ask it before each of the five reads', () => {
     const page = read('./OrderRecord.tsx')
     expect(page).toContain('const reads = useMemo(() => orderReadsOf(session.permissions), [session.permissions])')
-    expect(page).toContain('      if (reads.schedule) {\n        setSchedule((known) => known ?? PART_LOADING)\n        partRead(() => getSchedule(api, value.id))') // FR-10 (R2 #10): its one quiet 429 retry
+    expect(page).toContain('      if (reads.schedule && money) {\n        setSchedule((known) => known ?? PART_LOADING)\n        partRead(() => getSchedule(api, value.id))') // FR-10 (R2 #10): its one quiet 429 retry
     expect(page).toContain('    if (reads.requests) {\n      setRequests((known) => known ?? PART_LOADING)\n      listOrderRequests(api, readyId)')
     expect(page).toContain('customFields={reads.fields ? customFields : null}')
     const flow = read('./band/use-order-flow.ts')
     expect(flow).toContain('const reads = useMemo(() => orderReadsOf(permissions), [permissions])')
     expect(flow).toContain('if (!orderId || !status || !FLOOR_STATUSES.has(status) || !reads.baskets) {')
     expect(flow).toContain('if (!reads.notices) return Promise.resolve()')
+  })
+})
+
+describe('the order’s page asks only for what it shows', () => {
+  const page = readFileSync(new URL('./OrderRecord.tsx', import.meta.url), 'utf8')
+  it('the work, the money’s and the quote’s parts are owed until their tab or window shows, and read again with the order while it does', () => {
+    expect(page).toContain("const draws = { work: tab === 'production', money: tab === 'money' || (dialog !== null && MONEY_WINDOWS.has(dialog.kind)), quote: tab === 'changes' }")
+    expect(page).toContain('owed.current = { work: true, money: true, quote: true }\n')
+    expect(page).toContain('}, [draws.work, draws.money, draws.quote, readDrawn])')
+  })
+  it('what does not show when the order moves is dropped: back on its tab it says that it reads, never the numbers of before', () => {
+    expect(page).toContain("      if (!shows.work) setWorkOrders(can.viewWorkOrders ? PART_LOADING : null)\n      if (!shows.money) {\n        setSettlement(can.viewInvoices ? PART_LOADING : null)")
+    expect(page).toContain('      if (!shows.quote) setVersions(null)\n      readDrawn(value)')
+  })
+  it('every window of the money tab that draws the schedule, the settlement or an invoice’s state reads them where it opens', () => {
+    const windows = readFileSync(new URL('./money/view/MoneyDialogs.tsx', import.meta.url), 'utf8')
+    const kinds = [...windows.matchAll(/(?:dialog\??\.kind|kind) === '([A-Za-z]+)'/g)].map((hit) => hit[1]!)
+    const listed = /MONEY_WINDOWS[^=]*= new Set\(\[([^\]]*)\]\)/.exec(page)![1]!
+    // The price's and the costs' windows draw the margin and the order itself, nothing of the three.
+    for (const kind of new Set(kinds)) if (!['priceAccept', 'priceUnaccept', 'costLine', 'costLineRemove', 'marginTarget'].includes(kind)) expect(listed, kind).toContain(`'${kind}'`)
+    expect(kinds.length).toBeGreaterThan(3)
+  })
+  it('the list of orders brings the words this page names, so the first click into an order waits for none of them', () => {
+    for (const list of RECORD_NAMESPACES) expect(ORDER_FIRST_LISTS, list).toContain(list)
+  })
+  it('the first look is asked beside the order, once for an order', () => {
+    expect(page).toContain('useEffect(() => bringFirstLook(api, company, orderId), [api, company, orderId])')
   })
 })

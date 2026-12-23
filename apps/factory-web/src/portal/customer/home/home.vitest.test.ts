@@ -263,6 +263,10 @@ describe('Waiting for you', () => {
     expect(waits.rows.map((entry) => entry.kind)).toEqual(['question', 'prices', 'deposit'])
     expect(waits.rows.flatMap((entry) => ('href' in entry ? [entry.href] : []))).toEqual([`${PREFIX}/agreed-prices?year=2027`, `${PREFIX}/documents?deposit=d1`])
     expect(waits.count).toBe(2 + 1 + 3 + 1)
+    // Who may not change a line is not asked for its leather: the page behind it would only say no.
+    const open = readOf([row(23, { lines: [line(1, { material: null, toTell: ['leather'] })] })])
+    expect(homeWaitsOf({ orders: open, tasks: [], prefix: PREFIX, locale: 'en' }).rows.map((entry) => entry.kind)).toEqual(['detail'])
+    expect(homeWaitsOf({ orders: open, tasks: [], prefix: PREFIX, locale: 'en', mayTell: false }).rows).toEqual([])
     // One that waits with an answer already is said by nobody: its order does not count it again.
     expect(homeWaitsOf({ orders: readOf([row(14, { waitCounts: { forYou: 1, onOther: 0 } })]), tasks: [], asks: [], about: [UUID(214)], prefix: PREFIX, locale: 'en' })).toEqual({ looks: [], rows: [], count: 0 })
     // One deposit, one row: its task is the same thing. The task of another deposit, not in the list, stays.
@@ -355,7 +359,7 @@ describe('a task row (owb-po-lm1c)', () => {
     expect(taskWordsOf({ title: 'Accept quote —', record: '—' })).toEqual({ title: 'Accept quote', record: null, order: null })
     expect(taskWordsOf({ title: 'Accept quote ', record: '' })).toEqual({ title: 'Accept quote', record: null, order: null })
     expect(taskWordsOf({ title: 'Accept quote #3', record: '#3' })).toEqual({ title: 'Accept quote #3', record: null, order: null })
-    expect(taskWordsOf({ title: 'Review the revised order', record: '#42 · revision 2' })).toEqual({ title: 'Review the revised order', record: '#42 · revision 2', order: null })
+    expect(taskWordsOf({ title: 'Review the revised order', record: '#42 · version 2' })).toEqual({ title: 'Review the revised order', record: '#42 · version 2', order: null })
     // A title whose own words end with a dash but names its record keeps them.
     expect(taskWordsOf({ title: 'Answer — #38', record: '#38' })).toEqual({ title: 'Answer — #38', record: null, order: null })
   })
@@ -365,7 +369,7 @@ describe('a task row (owb-po-lm1c)', () => {
     const order = (href: string, record: string, title = 'Upload the document') => taskWordsOf({ title, record, href })
     expect(order(`${PREFIX}/open/SalesOrder/${UUID(40)}#task:a`, '#40', 'Upload the document we asked for on #40')).toEqual({ title: 'Upload the document we asked for on #40', record: null, order: { no: 40 } })
     expect(order(`${PREFIX}/open/SalesOrderLine/${UUID(41)}`, '#12 · line 30')).toEqual({ title: 'Upload the document', record: 'line 30', order: { no: 12 } })
-    expect(order(`${PREFIX}/open/SalesOrderAmendment/${UUID(42)}`, '#42 · revision 2').order).toEqual({ no: 42 })
+    expect(order(`${PREFIX}/open/SalesOrderAmendment/${UUID(42)}`, '#42 · version 2').order).toEqual({ no: 42 })
     expect(order(`${PREFIX}/open/Shipment/${UUID(43)}`, '#7').order).toEqual({ no: 7 })
     expect(order(`${PREFIX}/orders/${UUID(44)}`, '—', 'Answer —')).toEqual({ title: 'Answer', record: null, order: { no: null } })
     expect(order(`${PREFIX}/open/Quote/${UUID(45)}`, '—', 'Accept quote —')).toEqual({ title: 'Accept quote', record: null, order: null })
@@ -384,11 +388,11 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
   const href = `${PREFIX}/open/ApprovalRequest/${UUID(11)}#task:r`
   const yours = (seq: number, kind: 'ORDER' | 'QUOTE' | 'REQUEST' = 'ORDER') => ({ kind, seq, words: { en: `Your order ${seq}`, it: `Il vostro ordine ${seq}` } })
   it('a revised order: the title without the label that ends it, then the server\'s "Your order 11" and its detail, in the reader\'s language', () => {
-    const en = 'Revised order · #11 · revision 1'
-    const detail = { en: 'revision 1', it: 'revisione 1' }
-    expect(taskWordsOf({ title: `Re-confirm the changed order ${en}`, record: en, href, yours: yours(11), detail }, 'en')).toEqual({ title: 'Re-confirm the changed order', record: 'revision 1', order: { no: 11 }, name: 'Your order 11' })
-    const it = 'Ordine modificato · #11 · revisione 1'
-    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${it}`, record: it, href, yours: yours(11), detail }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'revisione 1', order: { no: 11 }, name: 'Il vostro ordine 11' })
+    const en = 'Revised order · #11 · version 1'
+    const detail = { en: 'version 1', it: 'versione 1' }
+    expect(taskWordsOf({ title: `Re-confirm the changed order ${en}`, record: en, href, yours: yours(11), detail }, 'en')).toEqual({ title: 'Re-confirm the changed order', record: 'version 1', order: { no: 11 }, name: 'Your order 11' })
+    const it = 'Ordine modificato · #11 · versione 1'
+    expect(taskWordsOf({ title: `Riconferma l’ordine modificato ${it}`, record: it, href, yours: yours(11), detail }, 'it')).toEqual({ title: 'Riconferma l’ordine modificato', record: 'versione 1', order: { no: 11 }, name: 'Il vostro ordine 11' })
     // a design proof of a line: detail "line 30"; a counter-offer: no detail
     expect(taskWordsOf({ title: 'Approve Design proof · #12 · line 30', record: 'Design proof · #12 · line 30', href, yours: yours(12), detail: { en: 'line 30', it: 'riga 30' } }, 'en')).toEqual({ title: 'Approve', record: 'line 30', order: { no: 12 }, name: 'Your order 12' })
     expect(taskWordsOf({ title: 'Approve Counter-offer · #7', record: 'Counter-offer · #7', href, yours: yours(7), detail: null }, 'en')).toEqual({ title: 'Approve', record: null, order: { no: 7 }, name: 'Your order 7' })
@@ -399,7 +403,7 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
   it('no number of the customer\'s (yours: null), an older read (absent) or another kind of task: the task\'s own words, nothing read back', () => {
     expect(taskWordsOf({ title: 'Approve Concession · concession 2', record: 'Concession · concession 2', href, yours: null, detail: { en: 'concession 2', it: 'concessione 2' } }, 'en')).toEqual({ title: 'Approve Concession · concession 2', record: null, order: null })
     // an older read: no yours — the words as the API sends them (since owr-s3-21 in the reader's language), never parsed into an order
-    expect(taskWordsOf({ title: 'Re-confirm the changed order Revised order · #11 · revision 1', record: 'Revised order · #11 · revision 1', href }, 'en')).toEqual({ title: 'Re-confirm the changed order Revised order · #11 · revision 1', record: null, order: null })
+    expect(taskWordsOf({ title: 'Re-confirm the changed order Revised order · #11 · version 1', record: 'Revised order · #11 · version 1', href }, 'en')).toEqual({ title: 'Re-confirm the changed order Revised order · #11 · version 1', record: null, order: null })
     // another kind keeps its sentence whole ("…on #40": the label is part of it); its order still comes from its own link
     expect(taskWordsOf({ title: 'Upload the document we asked for on #40', record: '#40', href: `${PREFIX}/open/SalesOrder/${UUID(40)}`, yours: yours(40), detail: null }, 'en')).toEqual({ title: 'Upload the document we asked for on #40', record: null, order: { no: 40 } })
     // no locale: as before
@@ -408,7 +412,7 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
 
   it('the work-around is gone: no label read back, none of its words', () => {
     const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
-    for (const gone of ['approvalLabelOf', 'labelPartIn', 'LABEL_WORDS', 'ORDER_APPROVALS', "it: 'revisione'", "it: 'riga'", "it: 'concessione'"]) expect(model, gone).not.toContain(gone)
+    for (const gone of ['approvalLabelOf', 'labelPartIn', 'LABEL_WORDS', 'ORDER_APPROVALS', "it: 'versione'", "it: 'riga'", "it: 'concessione'"]) expect(model, gone).not.toContain(gone)
   })
 
   it('the order\'s picture: the customer\'s own ORDER the server names, found among Home\'s own orders (never another order, never read anew)', () => {
@@ -430,9 +434,9 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
   })
 
   it('the frame passes the two fields through to its rows (absent on an older read: not set)', () => {
-    const base = { id: 'a', kind: 'RECONFIRM_ORDER', verb: { it: 'Riconferma', en: 'Re-confirm' }, words: { it: 'Riconferma', en: 'Re-confirm' }, record: { type: 'ApprovalRequest', id: UUID(11), label: 'Revised order · #11 · revision 1' }, dueAt: null, due: 'NONE' as const, askedBy: null, status: 'OPEN', area: 'orders', version: 1, link: `/open/ApprovalRequest/${UUID(11)}`, canMarkDone: false, canUndo: false }
-    const [withFields] = taskGroupsOf([{ ...base, yours: yours(11), detail: { en: 'revision 1', it: 'revisione 1' } }], 'en', PREFIX)[0]!.rows
-    expect(withFields).toMatchObject({ yours: yours(11), detail: { en: 'revision 1', it: 'revisione 1' } })
+    const base = { id: 'a', kind: 'RECONFIRM_ORDER', verb: { it: 'Riconferma', en: 'Re-confirm' }, words: { it: 'Riconferma', en: 'Re-confirm' }, record: { type: 'ApprovalRequest', id: UUID(11), label: 'Revised order · #11 · version 1' }, dueAt: null, due: 'NONE' as const, askedBy: null, status: 'OPEN', area: 'orders', version: 1, link: `/open/ApprovalRequest/${UUID(11)}`, canMarkDone: false, canUndo: false }
+    const [withFields] = taskGroupsOf([{ ...base, yours: yours(11), detail: { en: 'version 1', it: 'versione 1' } }], 'en', PREFIX)[0]!.rows
+    expect(withFields).toMatchObject({ yours: yours(11), detail: { en: 'version 1', it: 'versione 1' } })
     const [older] = taskGroupsOf([base], 'en', PREFIX)[0]!.rows
     expect(older).not.toHaveProperty('yours')
     expect(older).not.toHaveProperty('detail')
@@ -440,11 +444,11 @@ describe('an approval task on the server\'s own words (owr-s2-36)', () => {
 
   it('the design case: the revised order\'s row says what to do in English, its order first, no Italian word on the English page', () => {
     const en = textOf(caseHtml('lm-tasks', 'en'))
-    expect(en).toContain('Re-confirm the changed order Your order 42 · revision 2 · Due today')
-    expect(en).not.toMatch(/Ordine modificato|revisione/)
+    expect(en).toContain('Re-confirm the changed order Your order 42 · version 2 · Due today')
+    expect(en).not.toMatch(/Ordine modificato|versione/)
     const it = textOf(caseHtml('lm-tasks', 'it'))
-    expect(it).toContain('Il vostro ordine 42 · revisione 2')
-    expect(it).not.toMatch(/Revised order|revision 2/)
+    expect(it).toContain('Il vostro ordine 42 · versione 2')
+    expect(it).not.toMatch(/Revised order|version 2/)
   })
 })
 

@@ -1,3 +1,5 @@
+import { PACK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/rules'
+import { CHECK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/tiles'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { TaskProblem } from './task-api'
 
@@ -13,6 +15,9 @@ import type { TaskProblem } from './task-api'
  *   online only        the override is never queued: a queued act that meets the 409 stays as today (CONFLICT, sent again); the
  *                      sends again live beside the act's own call (tasks/scans/api timingAnyway, offStandardAnyway; basket/api passBasket)
  */
+
+/** A Done for a person where nobody looked at the garment yet: at its Quality step, or at the tag, the paper and the bag of packing. */
+export const LOOK_WARNINGS: readonly string[] = [CHECK_POINTS_NOT_TICKED, PACK_POINTS_NOT_TICKED]
 
 /** The warnings of a refused act in the screen's own words; null: no window (no warnings, or a code the screen has no words for). */
 export function anywayWarningsOf(problem: TaskProblem, wordsOf: (code: string) => string | null): OverrideWarning[] | null {

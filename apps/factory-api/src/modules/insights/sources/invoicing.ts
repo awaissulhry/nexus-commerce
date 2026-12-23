@@ -4,15 +4,17 @@ import type { AttentionCandidate } from '@nexus/factory-domain/insights/attentio
 import { deadlineSeverity } from '@nexus/factory-domain/insights/states'
 import { invoiceSdiWords, invoiceToIssueShipmentWords, invoiceToIssueWords, type SdiAttentionState } from '@nexus/factory-domain/insights/words' // B-W2b-GB02 (G148): + the shipments without a DDT
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { DUE_SOON_DAYS } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { deadlineState } from '@nexus/factory-domain/invoicing/sdi/deadline'
 import { shippedNotInvoiced } from '../../invoicing/from-shipment/queue'
 import { readCopies } from '../../invoicing/sdi/copy'
 import { filesPending } from '../../invoicing/store'
+import { notSentOf } from '../../invoicing/work/tax-office'
 import { asDay, capped, partyNames, SOURCE_LIMIT, type Source } from './common'
 
 /**
  * Money (B-W1-28 invoices, B-W1-50 SDI, B-W1-51 shipped goods): issued invoices that SDI rejected (with the 5-working-day
- * resend deadline of the invoicing module), that did not reach SDI, that SDI could not deliver while no courtesy copy
+ * resend deadline of the invoicing module), that nobody sent there (the rule and the last day of the page Invoices), that did not reach SDI, that SDI could not deliver while no courtesy copy
  * went out, or whose XML or PDF is not stored yet; and shipped goods not invoiced, per customer, company and month, with
  * the deadline the invoicing module's own queue (GET /invoicing/shipped-not-invoiced) gives them.
  */
@@ -29,8 +31,25 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
     })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     const names = await partyNames(db, rows.map((row) => row.buyerPartyId))
-    const candidates: AttentionCandidate[] = []
+    // What nobody sent, as the page Invoices has it. A company without a connection sends nothing from here: its page says so once.
+    const unsent = (await notSentOf(db, scope, viewer.today)).rows.filter((row) => row.why !== 'NO_LINK')
+    const nobodySent = new Set(unsent.map((row) => row.id))
+    const candidates: AttentionCandidate[] = unsent.map((row) => {
+      const number = row.number ?? 'without a number'
+      return {
+        kind: 'INVOICE_SDI',
+        state: 'NOT_SENT',
+        severity: row.daysLeft <= DUE_SOON_DAYS ? 'HIGH' : 'MEDIUM',
+        record: { type: 'Invoice', id: row.id, label: number },
+        scope: { companyId: row.companyId, siteId: null, partyId: row.party.id },
+        ...invoiceSdiWords({ number, customer: row.party.name, state: 'NOT_SENT', deadline: row.until, late: row.daysLeft < 0 }),
+        due: row.until,
+        since: asDay(row.issueDate),
+      }
+    })
     for (const row of rows) {
+      // Its files are made when it is sent: that is the job, not the files.
+      if (nobodySent.has(row.id)) continue
       let state: SdiAttentionState
       let deadline: string | null = null
       let since = row.issuedAt ?? row.createdAt

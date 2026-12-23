@@ -5,6 +5,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { REGISTER_RISKS, type EntryDetail, type PartyOption, type RegisterRisk } from '../../api'
 import type { EntryAction } from '../../model'
 
@@ -352,10 +353,7 @@ function NotifyDialog({ open, model, onClose, onSave }: DialogProps<{ day: strin
 
 function CloseDialog({ open, model, onClose, onSave }: DialogProps<string>) {
   const t = useT('register')
-  const [reason, setReason] = useState('')
-  useEffect(() => {
-    if (open) setReason('')
-  }, [open])
+  const [reason, setReason] = useStateOf([open], '')
   const open_ = model.entry.toClose
   const held = !reason.trim() ? t('dialog.close.needsReason') : null
   return (

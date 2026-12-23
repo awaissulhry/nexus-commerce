@@ -81,3 +81,6 @@ export function correctHeld(target: CorrectionTarget, draft: CountDraft, why: Co
 
 /** The ask as the queue sends it (`production.scan.ask`); `words`: why, in the person's own language. */
 export const correctPayload = (target: CorrectionTarget, draft: CountDraft, words: string): Record<string, unknown> => askPayload(target, toCounts(target, draft), words)
+
+/** The parts of a line, each read in its own direction: on an Urdu floor a department's English name never tears a number from its word. */
+export const partsOf = (parts: readonly (string | null)[]): string => parts.flatMap((part) => (part ? [`\u2068${part}\u2069`] : [])).join(' · ')

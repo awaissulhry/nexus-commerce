@@ -5,6 +5,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { designScreen } from './fixtures'
 import { mayLeave, type ShipmentLine } from './model'
 import { ReadyToShipView, type ReadyToShipViewModel } from './view/ReadyToShipView'
+import { bringsPaper, stopsOf, toLookAt, toReadAgain } from './use-lacks'
 
 /**
  * owr-s3-fin2 — the finish audit 2026-12-03 (PEOPLE-SHIP-SHELL.md) rows 24 and 25 of lane S3 (prototype ship.js:136-140 shRow, :56
@@ -63,6 +64,14 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     const there = buttons(rowOf(line({ to: { kind: 'warehouse', name: 'Milan warehouse' }, leg: 'AT_OUR_WAREHOUSE' })))
     expect(there).not.toContain('It arrived at the warehouse')
     expect(there).not.toContain('Mark delivered')
+    // Sent on from there it is on its way to the customer, and arrives like any other.
+    const sentOn = { to: { kind: 'warehouse' as const, name: 'Milan warehouse' }, leg: 'SENT_ON' as const }
+    expect(buttons(rowOf(line(sentOn)))).toContain('Mark delivered')
+    expect(buttons(rowOf(line(sentOn), { send: false }))).not.toContain('Mark delivered')
+    // Its pieces left on their own: each arrives by itself, and nobody may say it of all.
+    expect(buttons(rowOf(line({ ...sentOn, apart: true })))).not.toContain('Mark delivered')
+    // Its new label comes first; that it arrived then stands behind the dots.
+    expect(buttons(rowOf(line({ ...sentOn, newLabelsMissing: [1] }), { pack: true }))).not.toContain('Mark delivered')
   })
 
   it('what lies in our warehouse has its own tab: On the way does not show it', () => {
@@ -80,6 +89,28 @@ describe('owr-s3-fin2 row 24 (ship.js:139): the row\'s next step', () => {
     expect(buttons(rowOf(line({ status: 'DRAFT', held: true, leftAt: null })))).not.toContain('Pack…')
     expect(buttons(rowOf(line({}), { send: false }))).not.toContain('Mark delivered')
     expect(buttons(rowOf(line({ status: 'PACKED', leftAt: null }), { send: false }))).not.toContain('It left')
+  })
+
+  it('papers of the law that are missing are said on the row, before the press, with who makes them; "It left" stands behind the dots', () => {
+    const packed = line({ status: 'PACKED', leftAt: null })
+    const red = rowOf(packed, { lacks: new Map([[packed.id, 2]]) })
+    expect(textOf(red)).toContain('2 papers of the law are missing')
+    expect(textOf(red)).toContain('Who makes them…')
+    expect(buttons(red)).not.toContain('It left')
+    expect(textOf(rowOf(packed, { lacks: new Map([[packed.id, 0]]) }))).toContain('waits for the driver')
+    // Looked at: packed boxes with their note, that no hold keeps.
+    const rows = [packed, line({ id: 'a', status: 'PACKED', paper: 'MISSING' }), line({ id: 'b', status: 'PACKED', held: true }), line({ id: 'c' })]
+    expect(toLookAt(rows).map((row) => row.id)).toEqual([packed.id])
+    const paper = { paper: 'DECLARATION', state: 'MISSING', by: 'QUALITY', stops: true, mine: false, product: null, number: null, asked: null }
+    expect(stopsOf({ papers: [paper, { ...paper, passable: true }, { ...paper, stops: false }] } as unknown as Parameters<typeof stopsOf>[0])).toBe(1)
+  })
+
+  it('a paper that Quality files moves no version of the box: who lacked one is looked at again, then and when the page gets the focus back', () => {
+    expect(toReadAgain(new Map([['a', 2], ['b', 0], ['c', 1]]))).toEqual(['a', 'c'])
+    expect(['style.compliance_document_issued', 'style.compliance_document_taken_back', 'certificate.changed', 'shipment.created'].map(bringsPaper)).toEqual([true, true, true, false])
+    const [page, hook] = ['./ReadyToShipPage.tsx', './use-lacks.ts'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+    expect(page).toContain('if (bringsPaper(change.type)) lacksAgain()')
+    expect(hook).toContain("window.addEventListener('focus', again)")
   })
 
   it('several that wait for the driver leave with one press; a held one and one without its paper are not counted', () => {

@@ -135,7 +135,8 @@ describe('a warehouse with a label printer', () => {
     for (const [id, own, other] of [[mine, 'Alphaway 3', 'Betastreet 7'], [theirs, 'Betastreet 7', 'Alphaway 3']] as const) {
       const gone = await sendOn(id, { printsLabels: true })
       expect(gone.status, gone.text).toBe(200)
-      expect(gone.body.newLabels).toEqual({ boxes: 1, missing: [], problem: null, why: null })
+      const [box] = await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])
+      expect(gone.body.newLabels).toEqual({ boxes: 1, missing: [], sent: [box!.id], problem: null, why: null })
       const [job] = (await printed(id)).slice(-1)
       expect(job!.siteId).toBe(w.warehouseId)
       expect(job!.zpl).toContain(own)
@@ -157,17 +158,31 @@ describe('a warehouse with a label printer', () => {
     expect((await post(`/shipping/packing/${id}/cartons/marks/print`)).status).toBe(201)
     const zpl = (await printed(id)).at(-1)!.zpl
     expect([zpl.includes('Alphaway 4'), zpl.includes('Alphaway 5')]).toEqual([true, false])
+    // Sent once more is no label on the box: it is when the printer says so.
+    expect(await missing(id)).toEqual([1])
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
     expect(await missing(id)).toEqual([])
+    // The shipment's page says where it goes now: where it was sent, not our warehouse and not the order's newer address.
+    expect(await legOf(id)).toMatchObject({ state: 'SENT_ON', goesTo: { name: 'Made-up Shop', line1: 'Alphaway 4', city: 'Milano', country: 'IT' } })
     await expect(w.admin(`UPDATE "ShipmentWarehouseLeg" SET "sentTo" = '{"line1":"Elsewhere"}', version = version + 1 WHERE "shipmentId" = $1`, [id])).rejects.toThrow(/never changes/)
   })
 
   it('the new label lost in a dead printer: the one on the box says our warehouse, so "it is on the box" does not let it go', async () => {
     const id = await boxWithLabel()
+    const before = (await printed(id)).length
     expect((await post(`/shipping/packing/${id}/cartons/marks/print`)).status).toBe(201)
     const says = (reason: string, code: string) => sendOn(id, { override: { reason, codes: [code] } })
-    expect(refusals(await sendOn(id))).toEqual(['override/BOX_LABEL_AGAIN'])
-    expect(refusals(await says('The label is on the box', 'BOX_LABEL_NOT_OUT'))).toEqual(['override/BOX_LABEL_AGAIN'])
-    expect((await says('The new label is on the box', 'BOX_LABEL_NEW_ON')).status).toBe(200)
+    expect(refusals(await sendOn(id))).toEqual(['override/BOX_LABEL_OLD_ON'])
+    expect(refusals(await says('The label is on the box', 'BOX_LABEL_NOT_OUT'))).toEqual(['override/BOX_LABEL_OLD_ON'])
+    // Also the press that prints new labels by itself: this one was sent already, so it prints none for it.
+    expect(refusals(await sendOn(id, { printsLabels: true }))).toEqual(['override/BOX_LABEL_OLD_ON'])
+    const gone = await sendOn(id, { printsLabels: true, override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NEW_ON'] } })
+    expect(gone.status, gone.text).toBe(200)
+    // Somebody just said that it is on: no second one is printed, and nothing stands in red, however long the printer is silent.
+    expect(gone.body.newLabels).toMatchObject({ missing: [], sent: [] })
+    expect((await printed(id)).length).toBe(before + 1)
+    await w.force(`UPDATE "PrintJob" SET "createdAt" = "createdAt" - interval '30 seconds' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
+    expect(await missing(id)).toEqual([])
   })
 
   it('a label the printer never made stands in the list again', async () => {
@@ -178,6 +193,20 @@ describe('a warehouse with a label printer', () => {
     // Without a name it prints what is due, at the warehouse.
     const again = await post(`/shipping/packing/${id}/cartons/marks/print`)
     expect(again.status, again.text).toBe(201)
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
+    expect(await missing(id)).toEqual([])
+  })
+
+  it('a printer that takes the job and stays silent: twenty seconds later the box stands in the list, until its PDF is made', async () => {
+    const id = await boxWithLabel()
+    expect((await sendOn(id, { printsLabels: true })).body.newLabels).toMatchObject({ missing: [] })
+    const job = (await printed(id)).at(-1)!.id
+    await w.force(`UPDATE "PrintJob" SET status = 'SENT', "sentAt" = now() WHERE id = $1`, [job])
+    expect(await missing(id)).toEqual([])
+    await w.force(`UPDATE "PrintJob" SET "createdAt" = "createdAt" - interval '21 seconds' WHERE id = $1`, [job])
+    await w.force(`UPDATE "AuditLog" SET at = at - interval '21 seconds' WHERE "recordId" = $1 AND action = 'shipping.printMarks'`, [id])
+    expect(await missing(id)).toEqual([1])
+    expect((await labels(id)).status).toBe(200)
     expect(await missing(id)).toEqual([])
   })
 })

@@ -31,7 +31,7 @@ import {
   BRAND_WAITING_WORDS,
   CHANGED_BY_US_WORDS,
   HEALTH_REASON_WORDS,
-  HEALTH_WORDS,
+  CUSTOMER_HEALTH_WORDS,
   LEVEL_WORDS,
   SEWING_NOT_COUNTED_WORDS,
   setBackWords,
@@ -48,7 +48,7 @@ import { partnerOrder, portalReader, type PortalReader } from '../../sales/porta
 import { problemValueOf, productionAsks, productionKeeps } from './bar'
 import { progressFor } from '../../sales/portal-orders/progress'
 import { orderDepartments } from './departments' // owr-s2-where-tiles
-import { dayOf, dayOrNull, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
+import { dayOf, promiseSaidOf, promisesSaid, saidPromise, namesOf, orderHistory, readLines, type PortalLine } from '../../sales/portal-orders/store'
 import { customerStageOf, liveStagesOf } from './stage'
 import { GOODS_LINE_KINDS, hasProductionPart, isKeptState, keeperPlanningContext, readOrderProductionFacts } from '../brand/facts'
 import { liveCutsOf } from '../brand/urgency' // B-MS-007
@@ -115,7 +115,7 @@ const CHIP_WORDS: Readonly<Record<ProductionChip, Words>> = Object.freeze({
   ALL: { it: 'Tutti in produzione', en: 'All in production' },
   URGENT: { it: 'Urgenti', en: 'Urgent' },
   WAITING_ON_YOU: { it: 'Tocca a voi', en: 'Waiting on you' },
-  AT_RISK: { it: 'A rischio', en: 'At risk' },
+  AT_RISK: { it: 'Data a rischio', en: 'Date at risk' },
   LATE: { it: 'In ritardo', en: 'Late' },
   ON_HOLD: { it: 'In sospeso', en: 'On hold' },
   READY: { it: 'Pronti per la spedizione', en: 'Ready to ship' },
@@ -148,6 +148,7 @@ export interface ProductionRead {
   readonly work: ReadonlyMap<string, OrderWork>
   readonly gates: ReadonlyMap<string, readonly BrandGate[]>
   readonly planned: ReadonlyMap<string, PlannedDates>
+  readonly said: Awaited<ReturnType<typeof promisesSaid>>
   /** The live facts of an order the keeper has not written a row for yet (stage and who acts next). */
   readonly facts: ReadonlyMap<string, { readonly stage: OrderStage | null; readonly waiting: Waiting }>
   /** Its own orders named by a problem's answer ("Answered in your order 13": its own number, else its PO). */
@@ -179,7 +180,9 @@ export async function readProduction(app: FastifyInstance, request: FastifyReque
     const planned = shares(settings.level, 'gates') ? await readPlanned(client, new Map(wanted.map((orderId) => [orderId, workOf(work, orderId).ownWorkOrderIds] as const))) : new Map<string, PlannedDates>()
     // B-MS-007: one read of the live cut facts for the page's own order ids (the Home's counts need none).
     const cuts = scope.cuts === false ? new Set<string>() : new Set((await liveCutsOf(client, wanted)).keys())
-    return { settings, problems, work, gates, planned, cuts }
+    // What of each order's day the customer was told: the first one, and its changes.
+    const said = await promisesSaid(client, orders)
+    return { settings, problems, work, gates, planned, cuts, said }
   })
   const facts = scope.facts === false ? new Map<string, { stage: OrderStage | null; waiting: Waiting }>() : await liveStagesOf(reader, request, wanted.filter((orderId) => !partner.rows.has(orderId)), now)
   const answeredIn = [...new Set(tenant.problems.flatMap((problem) => (problem.answeredInOrderId && problem.answeredInOrderId !== problem.orderId ? [problem.answeredInOrderId] : [])))]
@@ -204,7 +207,7 @@ function healthOf(row: PartnerProductionRow | undefined, today: BusinessDate) {
   const raise: HealthRaise | null = row.healthSet !== null && row.healthReasonCode !== null && until !== null && today < until ? { reasonCode: row.healthReasonCode, until } : null
   const effective = effectiveHealth(row.health, raise)
   if (effective.health === null) return null
-  return { code: effective.health, words: HEALTH_WORDS[effective.health], reason: effective.reasonCode ? { code: effective.reasonCode, words: HEALTH_REASON_WORDS[effective.reasonCode] } : null }
+  return { code: effective.health, words: CUSTOMER_HEALTH_WORDS[effective.health], reason: effective.reasonCode ? { code: effective.reasonCode, words: HEALTH_REASON_WORDS[effective.reasonCode] } : null }
 }
 
 /** You or Us (a supplier or a workshop reads as us), since when. */
@@ -313,8 +316,8 @@ async function listRowOf(read: ProductionRead, styles: Styles, order: BrandOrder
   const counts = shares(level, 'progress') && stage !== null ? countsOf((await progressFor(read.reader, order.id, lines, now)).shown.whole) : null
   const milestone = nextMilestoneOf({ level, stage: stage?.code ?? null, counts, gates: read.gates.get(order.id) ?? [], planned: read.planned.get(order.id) ?? null })
   const next = milestone.next
-  const promiseDate = dayOrNull(order.promiseDate)
-  const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+  const promiseDate = saidPromise(order.status, order.promiseDate)
+  const originalPromiseDate = read.said(order).first
   return {
     id: order.id,
     customerRef: order.customerRef,
@@ -593,8 +596,9 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   // "1 line ahead" and "sewing not counted here" from the live facts, when they agree with the stage the customer reads.
   const live = facts?.farthest && stage && facts.farthest.stage === stage.code ? facts.farthest : null
   const seqOf = new Map(own.lines.map((line) => [line.id, line.seq]))
-  const promiseDate = dayOrNull(order.promiseDate)
-  const originalPromiseDate = dayOrNull(order.originalPromiseDate)
+  const promiseDate = saidPromise(order.status, order.promiseDate)
+  const said = promiseSaidOf(order, tenant.history)
+  const originalPromiseDate = said.first
   // A section the level does not share is never read, and masked last before the answer leaves.
   const sections = maskByLevel(level, {
     progress: shares(level, 'progress') ? await progressSection(reader, order.id, own.lines, tenant.names, now) : null,
@@ -633,7 +637,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
     holds: [...work.holds],
     urgency: inProduction ? urgencyOf(view, brandOrder) : null,
     problem: problemOf(view, order.id),
-    promiseHistory: customerPromiseHistory(tenant.history.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
+    promiseHistory: customerPromiseHistory(said.moves, (lineId) => seqOf.get(lineId)).map((move) => ({ ...move, lines: [...move.lines] })),
     progress: sections.progress,
     gates: sections.gates,
     ...(departments ? { departments: departments.departments } : {}),

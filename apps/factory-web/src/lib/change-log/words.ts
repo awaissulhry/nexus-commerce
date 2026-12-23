@@ -4,6 +4,7 @@ import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
 import { dayValueOf } from './model'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * owb-b4 w4.4 — the change log's words (`messages/<locale>/change-log.json`: the heads, the faces' words, the actions, the subjects),
@@ -12,6 +13,7 @@ import { dayValueOf } from './model'
  */
 
 export const CHANGE_LOG_NS = 'change-log'
+readsLists(CHANGE_LOG_NS)
 
 export interface ChangeLogWords {
   readonly t: Translate

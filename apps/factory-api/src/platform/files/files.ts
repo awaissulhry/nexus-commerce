@@ -23,6 +23,8 @@ import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on 
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
 import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
+import { gainsCustomer, passKnownContent } from './known-content'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
@@ -62,6 +64,7 @@ import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
+import { shutTechPackCopies, TECH_PACK_RECORD } from '../../modules/product/techpack/copies'
 import { fileRecordScope, reachesFileRecord } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
@@ -324,6 +327,8 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (record.recordType === 'ImportJob' && (await opensSheetOf(caller, record.recordId)) === false) return false
   // The PDF of a price list: for who sees that list, as it prices now.
   if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
+  // The factory's own copy of a tech pack names suppliers and workshops: not for who does not read the library of materials.
+  if (record.recordType === TECH_PACK_RECORD && record.id !== undefined && (await shutTechPackCopies(caller, record.recordId, [record.id])).size > 0) return false
   // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
   // the factory reads files too).
   if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false
@@ -504,6 +509,8 @@ export async function checkSite(tx: Pick<FactoryClient, 'site'>, sharing: Sharin
 export const presignedView = (request: PresignedRequest) => ({ method: request.method, url: request.url, headers: { ...request.headers }, expiresAt: toUtcIso(request.expiresAt) })
 
 export interface UploadRequest {
+  /** A person's yes to a file the factory has already (./known-content.ts): asked when the file is born shared with a customer. */
+  readonly override?: OverrideInput | undefined
   readonly companyId?: string | null | undefined
   readonly recordType: string
   readonly recordId: string
@@ -614,12 +621,14 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   if (sharing.visibility.length > 1) mayWrite(caller, FILES_MANAGE, sharing)
   const storeAccountId = await storeAccountOf(caller, sharing.companyId)
 
-  const { result } = await command(caller, { name: 'files.requestUpload', idempotencyKey, input }, async ({ tx, audit, now: at, context }) => {
+  const { result } = await command(caller, { name: 'files.requestUpload', idempotencyKey, input }, async (tools) => {
+    const { tx, audit, now: at, context } = tools
     if (sharing.companyId !== null && !(await tx.company.findUnique({ where: { id: sharing.companyId }, select: { id: true } }))) {
       throw new NotFoundError('Company not found.')
     }
     await checkSite(tx, sharing)
     const id = newId()
+    if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id, sha256: input.sha256, companyId: sharing.companyId }], sharing.partyId, input.override)
     const storageKey = storageKeyFor({ tenantId: tenantOf(context), companyId: sharing.companyId, kind: input.kind, now: at, random: randomUUID() })
     const row = await tx.storedFile.create({
       data: {
@@ -1057,7 +1066,7 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const asTenant = context.audience === 'office' ? caller : context.audience === 'partner' ? tenantSystemOf(caller, context.tenantId) : null
   const shared = listed.filter((row) => row.visibility.includes('PARTNER')).map((row) => row.id)
   const waits = asTenant && shared.length > 0 ? await asTenant.withClient((client) => unsentPortalFiles(client, shared)) : new Set<string>()
-  const shut = context.audience === 'office' && record.recordType === PRICE_LIST_PDF_RECORD ? await shutListPdfs(caller, record.recordId, listed.map((row) => row.id)) : new Set<string>()
+  const shut = context.audience === 'office' && record.recordType === PRICE_LIST_PDF_RECORD ? await shutListPdfs(caller, record.recordId, listed.map((row) => row.id)) : record.recordType === TECH_PACK_RECORD ? await shutTechPackCopies(caller, record.recordId, listed.map((row) => row.id)) : new Set<string>()
   const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !shut.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
   const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
@@ -1151,7 +1160,7 @@ export async function retainFilesInCommand(tools: Pick<CommandTools, 'tx' | 'aud
 export async function setVisibility(
   caller: CommandCaller,
   fileId: string,
-  input: { visibility: readonly FileAudience[]; floorSiteId?: string | null | undefined; partyId?: string | null | undefined; version: number },
+  input: { visibility: readonly FileAudience[]; floorSiteId?: string | null | undefined; partyId?: string | null | undefined; version: number; override?: OverrideInput | undefined },
   idempotencyKey?: string,
 ): Promise<FileView> {
   const before = await readOfficeReached(caller, fileId) // B-PR-44
@@ -1165,7 +1174,7 @@ export async function setVisibility(
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
   questionFileOnlyNarrows(before, sharing.visibility)
-  return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
+  return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey, override: input.override })
 }
 
 /**
@@ -1177,7 +1186,7 @@ export async function writeSharing(
   caller: CommandCaller,
   before: OfficeRow,
   sharing: Sharing,
-  spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined },
+  spec: { readonly name: Permission; readonly input: unknown; readonly version: number; readonly idempotencyKey: string | undefined; /** The person's yes to a file the factory has already. */ readonly override?: OverrideInput | undefined },
 ): Promise<FileView> {
   const fileId = before.id
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
@@ -1196,6 +1205,7 @@ export async function writeSharing(
     async (tools) => {
       const { tx, audit, emit, context } = tools
       await checkSite(tx, sharing)
+      if (gainsCustomer(before, sharing)) await passKnownContent(tools, [before], sharing.partyId, spec.override)
       const row = await tx.storedFile.update({
         where: { id: fileId },
         data: { visibility: sharing.visibility as FileAudience[], floorSiteId: sharing.floorSiteId, partyId: sharing.partyId },

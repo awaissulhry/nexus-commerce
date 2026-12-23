@@ -50,7 +50,7 @@
   "failed": {
     "versions": "Impossibile leggere le versioni",
     "changes": "Impossibile leggere le modifiche del prodotto",
-    "drift": "Impossibile leggere preventivi e ordini su versioni precedenti",
+    "drift": "Impossibile leggere offerte e ordini su versioni precedenti",
     "released": "Impossibile leggere per cosa è rilasciata la versione in vigore"
   },
   "col": {
@@ -59,7 +59,7 @@
     "why": "Cosa è cambiato",
     "released": "Rilasciata",
     "workOrders": "Ordini di lavoro",
-    "quotes": "Righe preventivo",
+    "quotes": "Righe offerta",
     "orders": "Righe ordine",
     "compare": "Confronto",
     "change": "Modifica",
@@ -84,7 +84,7 @@
   },
   "drift": {
     "title": "Ordini su versioni precedenti",
-    "intro": "Preventivi e ordini aperti con righe su una versione diversa da quella in vigore, e come differisce la scheda.",
+    "intro": "Offerte e ordini aperti con righe su una versione diversa da quella in vigore, e come differisce la scheda.",
     "cost": "Differenza di costo",
     "perGarment": "per capo",
     "incomplete": "una voce non ha prezzo",
@@ -112,7 +112,7 @@
     "ATTRIBUTES": "Attributi del tipo di prodotto",
     "CHANGE_ORDERS": "Ordini di modifica",
     "SCOPE": "Ambito del rilascio",
-    "DRIFT": "Preventivi e ordini aperti"
+    "DRIFT": "Offerte e ordini aperti"
   },
   "gateWhat": {
     "BOM": "Quantità, colori per variante e taglie; gruppi e sottoassiemi.",
@@ -126,7 +126,7 @@
     "ATTRIBUTES": "Ogni attributo richiesto dal tipo di prodotto è compilato.",
     "CHANGE_ORDERS": "L'ordine di modifica che propone questa bozza è approvato e in vigore.",
     "SCOPE": "Le varianti e le taglie che questo rilascio prende.",
-    "DRIFT": "Preventivi e ordini sulla versione che diventa obsoleta la mantengono."
+    "DRIFT": "Offerte e ordini sulla versione che diventa obsoleta la mantengono."
   },
   "gateState": {
     "OK": "Fatto",
@@ -171,7 +171,7 @@
     "CHANGE_ORDER_NOT_APPROVED": "L'ordine di modifica che propone questa bozza non è ancora approvato.",
     "CHANGE_ORDER_NOT_EFFECTIVE": "L'ordine di modifica è approvato ma entra in vigore in un giorno successivo.",
     "CHANGE_ORDER_OPEN": "Un altro ordine di modifica è aperto su questo prodotto: rilasciare fuori da esso lo lascia da decidere di nuovo.",
-    "OPEN_QUOTES": "Preventivi aperti sono stati calcolati sulla versione che diventa obsoleta: mantengono il prezzo.",
+    "OPEN_QUOTES": "Offerte aperte sono state calcolate sulla versione che diventa obsoleta: mantengono il prezzo.",
     "OPEN_ORDERS": "Ordini aperti sono stati presi sulla versione che diventa obsoleta."
   },
   "scope": {
@@ -207,7 +207,7 @@
     "noRequest": "Il tuo ruolo non richiede modifiche."
   },
   "effect": {
-    "drift": "Preventivi e ordini aperti sulla versione {revision} la mantengono: vedi Ordini su versioni precedenti.",
+    "drift": "Offerte e ordini aperti sulla versione {revision} la mantengono: vedi Ordini su versioni precedenti.",
     "widen": "La versione {revision} resta quella in vigore; cresce solo ciò per cui è rilasciata.",
     "widenNever": "Un rilascio successivo aggiunge soltanto: ciò che è rilasciato resta rilasciato."
   },
@@ -267,7 +267,7 @@
       "same": "Nulla è cambiato: il prodotto in vigore è ancora la versione {revision}.",
       "nothing": "Nessuna parte differisce.",
       "noBomRight": "Il dettaglio riga per riga richiede il permesso di leggere la lista dei materiali.",
-      "orders": "Righe di preventivo o d'ordine su un'altra versione"
+      "orders": "Righe di offerta o d'ordine su un'altra versione"
     },
     "change": {
       "title": "Richiesta di modifica",

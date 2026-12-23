@@ -22,7 +22,7 @@ import { QualityMessages, StepUpDialog } from '../../quality/_shared/parts'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
-import { asksLaw, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LINES, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, PAPERS_NOT_ON_FILE, boxesToPrint, printerSays, solvedKey, WHY_MAX, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, printerSays, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { OpenPoints } from './view/OpenPoints'
 import '../pack-window/pack-window.css'
@@ -55,7 +55,7 @@ export const DoorWindow = (props: DoorWindowProps): ReactElement => (
   </WithMessages>
 )
 
-const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', [BOX_LABEL_NOT_OUT]: 'door.title.box', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
+const TITLES: Readonly<Record<string, string>> = { [PAPERS_NOT_ON_FILE]: 'door.title.papers', [GARMENT_LABELS_OWED]: 'door.title.labels', [BOX_LABEL_AGAIN]: 'door.title.box', [BOX_LABEL_OLD_ON]: 'door.title.box', [BOX_LABEL_NOT_OUT]: 'door.title.box', [PACK_POINTS_NOT_TICKED]: 'door.title.pack', COLLECTION_INCOMPLETE: 'took.title', PAYMENT_DUE_AT_SHIP: 'unpaid.title' }
 
 function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWindowProps): ReactElement {
   const t = useT(LEAVING_NS)
@@ -73,6 +73,8 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   const turns = useRef(0)
   /** The goods whose labels opened as a PDF: they are to be printed yet. */
   const [opened, setOpened] = useState<readonly string[]>([])
+  /** The goods of which nothing was left to print here, and no printer said why: the next press asks the app anew. */
+  const [nothing, setNothing] = useState<readonly string[]>([])
   /** The boxes this window sent already, by their goods: both buttons mean them again until their label came out. */
   const kept = useRef<Readonly<Record<string, readonly string[]>>>({})
   useEffect(() => () => void (turns.current = -1), [])
@@ -100,7 +102,9 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       for (const { item, solved } of line.of) {
         if (solved) continue
         const chosen = async () => {
-          const boxes = boxesToPrint(await readBoxLabel(api, item.id), kept.current[item.id] ?? [])
+          const read = await readBoxLabel(api, item.id)
+          const boxes = boxesToPrint(read, kept.current[item.id] ?? [])
+          if (boxes.length === 0 && !allCameOut(read)) setNothing((now) => [...now, item.id])
           kept.current = { ...kept.current, [item.id]: boxes }
           return boxes
         }
@@ -151,6 +155,24 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
     const said = line.of.filter(({ solved }) => !solved || line.done).map(({ item, stop }) => (items.length > 1 ? `${item.number}: ${warningWordsIn(stop, locale)}` : warningWordsIn(stop, locale)))
     return said.length === 1 ? said[0] : <ul>{said.map((words) => <li key={words}>{words}</li>)}</ul>
   }
+  /** One line is answered in ready words: that line and no other. */
+  const say = (line: DoorLine, key: string, answer: string) => {
+    turns.current++
+    setAtPrinter('no')
+    setDraft((now) => ({ ...now, said: { ...now.said, ...Object.fromEntries(line.of.filter(({ solved }) => !solved).map(({ item }) => [solvedKey(item, line.code), { words: t(key), code: answer }])) } }))
+  }
+  /** The ready words of a line, one button each. */
+  const readyFor = (line: DoorLine, keys: readonly string[]): ReactElement | null =>
+    line.done ? null : (
+      <span className="fw-leaving-chips">
+        {keys.map((key) => (
+          <Button key={key} size="sm" onClick={() => say(line, key, line.code)}>
+            {t(key)}
+          </Button>
+        ))}
+      </span>
+    )
+  const saidOf = (line: DoorLine): string | null => (line.done ? (line.of.map(({ item }) => draft.said[solvedKey(item, line.code)]?.words).find((words) => words !== undefined) ?? null) : null)
   const draw = (line: DoorLine): ReactElement => {
     const { code } = line
     const waiting = line.of.filter(({ solved }) => !solved).map(({ item }) => item)
@@ -184,7 +206,7 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
     if (code === GARMENT_LABELS_OWED)
       return (
         <section key={code} className="fw-door-line">
-          <StopAnswer done={line.done} words={line.done ? t('door.labels.done') : wordsOf(line)} />
+          <StopAnswer done={line.done} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : line.done ? t('door.labels.done') : wordsOf(line)} />
           {waiting.map((item) =>
             item.gone ? (
               // They left the factory: a label printed there is on none of them.
@@ -193,19 +215,15 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
               labelledBy(item).map((on) => <LabelsOwed key={on.shipmentId ?? on.orderId} on={on} guard={guard} onChanged={() => labelsRead(item)} />)
             ),
           )}
+          {readyFor(line, [...(waiting.some((item) => item.gone) ? ['door.labels.onNow'] : []), 'door.labels.byCustomer'])}
         </section>
       )
     if (BOX_LINES.includes(code)) {
-      const isNew = code === BOX_LABEL_AGAIN
+      const isNew = code !== BOX_LABEL_NOT_OUT
       // What the printer says, only of goods of this line whose labels this window sent.
       const here = line.of.some(({ item, solved }) => !solved && draft.printed.includes(item.id)) ? atPrinter : 'no'
       const word = line.done ? line.of.map(({ item }) => draft.said[solvedKey(item, code)]?.code).find((said) => said !== undefined) : undefined
-      const doneWords = word === BOX_LABEL_BY_HAND ? 'door.box.saidHand' : word === BOX_LABEL_NEW_ON ? 'door.box.saidNew' : word !== undefined ? 'door.box.said' : line.of.some(({ item }) => opened.includes(item.id)) ? 'door.box.opened' : 'door.box.done'
-      const say = (key: string, answer: string) => {
-        turns.current++
-        setAtPrinter('no')
-        setDraft((now) => ({ ...now, said: { ...now.said, ...Object.fromEntries(line.of.filter(({ solved }) => !solved).map(({ item }) => [solvedKey(item, code), { words: t(key), code: answer }])) } }))
-      }
+      const doneWords = word === BOX_LABEL_BY_HAND ? 'door.box.saidHand' : word === BOX_LABEL_NEW_ON ? 'door.box.saidNew' : word !== undefined ? 'door.box.said' : line.of.some(({ item }) => opened.includes(item.id)) ? 'door.box.opened' : line.of.some(({ item }) => nothing.includes(item.id)) ? 'door.box.nothing' : 'door.box.done'
       const pdf = (
         <Button key="pdf" size="sm" variant={here === 'late' ? 'primary' : 'secondary'} disabled={printing} onClick={() => void print(line, true)}>
           {t('door.box.pdf')}
@@ -228,12 +246,12 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
               {here === 'late' ? [pdf, printer] : [printer, pdf]}
               {/* It answers this line alone: the garments' labels stay their own question. Of an old label only a new one may be on the box. */}
               {mayBeOnBox(line, draft.printed) ? (
-                <Button size="sm" onClick={() => (isNew ? say('door.box.newOnIt', BOX_LABEL_NEW_ON) : say('door.box.onIt', BOX_LABEL_NOT_OUT))}>
+                <Button size="sm" onClick={() => (isNew ? say(line, 'door.box.newOnIt', BOX_LABEL_NEW_ON) : say(line, 'door.box.onIt', BOX_LABEL_NOT_OUT))}>
                   {t(isNew ? 'door.box.newOnIt' : 'door.box.onIt')}
                 </Button>
               ) : null}
               {isNew ? (
-                <Button size="sm" onClick={() => say('door.box.byHand', BOX_LABEL_BY_HAND)}>
+                <Button size="sm" onClick={() => say(line, 'door.box.byHand', BOX_LABEL_BY_HAND)}>
                   {t('door.box.byHand')}
                 </Button>
               ) : null}
@@ -242,6 +260,20 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
         </StopAnswer>
       )
     }
+    // The reason for the labels says nothing of the tag, the paper and the bag: two answers of one press, or words of their own.
+    if (line.way === 'OWN')
+      return (
+        <StopAnswer key={code} done={draft.pack.reason.trim().length >= OVERRIDE_REASON.min} words={wordsOf(line)}>
+          <span className="fw-leaving-chips">
+            {(['there', 'customer'] as const).map((key) => (
+              <FilterChip key={key} pressed={draft.pack.reason === t(`door.pack.${key}`)} onClick={() => setDraft({ ...draft, pack: { ...draft.pack, reason: t(`door.pack.${key}`) } })}>
+                {t(`door.pack.${key}`)}
+              </FilterChip>
+            ))}
+          </span>
+          <Input aria-label={t('door.pack.why')} placeholder={t('door.pack.why')} maxLength={PACK_MAX} value={draft.pack.reason} onChange={(event) => setDraft({ ...draft, pack: { ...draft.pack, reason: event.target.value } })} />
+        </StopAnswer>
+      )
     if (line.way === 'WHO')
       return (
         <section key={code} className="fw-door-line">
@@ -268,11 +300,10 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       )
     if (line.way === 'PASS') return <OpenPoints key={code} kinds={[code as Parameters<typeof OpenPoints>[0]['kinds'][number]]} shipmentIds={line.of.map(({ item }) => item.id).filter((id) => id !== '')} />
     const ticked = draft.ticks[code] === true
-    return <StopAnswer key={code} done={line.way === 'TICK' ? ticked : draft.reason.trim().length >= OVERRIDE_REASON.min} words={wordsOf(line)} {...(line.way === 'TICK' ? { tick: { words: w(tickKeyOf(code)), checked: ticked, onTick: (yes: boolean) => setDraft((now) => ({ ...now, ticks: { ...now.ticks, [code]: yes } })) } } : {})} />
+    return <StopAnswer key={code} done={line.way === 'TICK' ? ticked : line.done || draft.reason.trim().length >= OVERRIDE_REASON.min} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : wordsOf(line)} {...(line.way === 'TICK' ? { tick: { words: w(tickKeyOf(code)), checked: ticked, onTick: (yes: boolean) => setDraft((now) => ({ ...now, ticks: { ...now.ticks, [code]: yes } })) } } : {})} />
   }
 
   const why = asksWhy(items, draft)
-  const ready = lines.some((line) => !line.done && line.code === GARMENT_LABELS_OWED) ? [t('door.ready.labels')] : []
   const count = going.length
   const onlyWho = open.length > 0 && open.every((line) => line.way === 'WHO')
   const words = act ?? (open.length === 0 ? t('act.left') : onlyWho ? t('took.go', { count }) : count > 0 && count < items.length ? t('door.some', { count }) : t('unpaid.go', { count: Math.max(count, 1) }))
@@ -285,25 +316,14 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
         tone={lines.some((line) => line.way === 'STOP' && !line.done) ? 'red' : 'orange'}
         title={t(lines.length === 1 ? (TITLES[lines[0]!.code] ?? 'open.title') : 'open.title')}
         subtitle={[...new Set(items.map((item) => item.customer).filter((name): name is string => Boolean(name)))].length === 1 ? `${items[0]!.customer} · ${numbers(items)}` : numbers(items)}
-        act={{ words, onAct: () => (held === null && !printing ? onGo({ ...draft, law: { ...draft.law, name: t('door.law.name') } }, going) : undefined), held: held === null ? null : t(held), busy, icon: <Check size={14} aria-hidden /> }}
+        act={{ words, onAct: () => (held === null && !printing ? onGo({ ...draft, law: { ...draft.law, name: t('door.law.name') }, pack: { ...draft.pack, name: t('door.pack.name') } }, going) : undefined), held: held === null ? null : t(held), busy, icon: <Check size={14} aria-hidden /> }}
       >
         <div className="fw-leaving">
           {lines.map(draw)}
           {why ? (
-            <>
-              {ready.length > 0 ? (
-                <span className="fw-leaving-chips">
-                  {ready.map((reason) => (
-                    <FilterChip key={reason} pressed={draft.reason === reason} onClick={() => setDraft({ ...draft, reason })}>
-                      {reason}
-                    </FilterChip>
-                  ))}
-                </span>
-              ) : null}
               <Field label={t('door.why')} hint={t('door.whyHint')}>
-                <Textarea rows={2} maxLength={law ? WHY_MAX : OVERRIDE_REASON.max} value={draft.reason} onChange={(event) => setDraft({ ...draft, reason: event.target.value })} />
+                <Textarea rows={2} maxLength={whyMax({ law, pack: asksPack(items, draft) })} value={draft.reason} onChange={(event) => setDraft({ ...draft, reason: event.target.value })} />
               </Field>
-            </>
           ) : null}
           {count > 0 && count < items.length ? <Banner tone="info" title={t('door.stay', { count: items.length - count, numbers: numbers(items.filter((item) => !going.includes(item))) })} /> : null}
           {open.some((line) => line.way === 'PASS') ? <p>{t('unpaid.what')}</p> : null}

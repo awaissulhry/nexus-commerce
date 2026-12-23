@@ -20,6 +20,7 @@ import {
 import { customerOrderRefOf } from '../sales/customer-numbers'
 import { Dec, parseDecimal, sum } from '../tax/decimal'
 import { TRANSPORT_BY, type ShipmentStatus, type TransportBy } from './shipments'
+import { sizeSaid } from '../product/styles/to-measure'
 
 /**
  * The DDT of a shipment (B-W1-47; LOG-054; DPR 472/1996 art. 1 c. 3 with DPR 627/1978; PLAN §2.8 "DDT"). Pure rules;
@@ -383,7 +384,7 @@ export function goodsDescription(goods: DdtGoods, language: DocumentLanguage): s
   const roman = PPE_ROMAN[goods.ppe.category]
   const ppe = roman ? [words.ppe(roman), ...(filled(goods.ppe.standard) ? [goods.ppe.standard.trim()] : []), ...(filled(goods.ppe.class) ? [`${words.class} ${goods.ppe.class.trim()}`] : [])].join(', ') : null
   return [
-    `${goods.styleName.trim()}, ${goods.colourway.trim()}, ${words.size} ${goods.size}${ppe ? ` (${ppe})` : ''}`,
+    `${goods.styleName.trim()}, ${goods.colourway.trim()}, ${sizeSaid(words.size, goods.size, language)}${ppe ? ` (${ppe})` : ''}`,
     ...(filled(goods.batchNumber) ? [`${words.batch} ${goods.batchNumber.trim()}`] : []),
     ...(goods.serials.length > 0 ? [`${words.serials} ${[...goods.serials].sort().join(', ')}`] : []),
   ].join(' - ')

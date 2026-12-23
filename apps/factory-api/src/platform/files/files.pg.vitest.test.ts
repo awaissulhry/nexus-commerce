@@ -625,3 +625,36 @@ describe('a file whose bytes are missing from the store (B-W2b-F56)', () => {
   })
 })
 // ── end B-W2b-F56 ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('a busy moment of the store', () => {
+  const store = async (perMinute: number, burst: number): Promise<string> => {
+    const id = newId()
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', $3, 'Files', 'FAKE', $4, $5)`, [id, tenantB, `files-${id.slice(-6)}`, perMinute, burst])
+    return id
+  }
+  const numbersOf = async (id: string) => (await admin(`SELECT "rateLimitPerMinute" AS "perMinute", "rateLimitBurst" AS burst FROM "IntegrationAccount" WHERE id = $1`, [id]))[0]
+
+  it('three people add twenty photos each at once: none fails. A store with the numbers nobody chose is made wide by its first call, once; one that a person changed stays', async () => {
+    const narrow = await store(60, 10)
+    const people = [1, 2, 3].map(() => callerFor(database, { audience: 'office', tenantId: tenantB, actorId: user, grants: [grant(ALL)], requestId: newId() }))
+    /** What one photo costs: it is looked at, read, and written twice (its clean copy, its small one). */
+    const photo = async (caller: (typeof people)[number], n: number) => {
+      const { storage } = processFiles()
+      const body = Buffer.from(`made-up photo ${n}`)
+      const key = (part: string) => `t/${tenantB}/c/${companyB}/2026/${part}`
+      const [clean, small] = [key(newId()), key(newId())]
+      await storage.put(caller, narrow, { key: clean, contentType: 'image/jpeg', body, sha256: createHash('sha256').update(body).digest('hex') })
+      await storage.head(caller, narrow, clean)
+      await storage.read(caller, narrow, clean, 1024)
+      await storage.put(caller, narrow, { key: small, contentType: 'image/jpeg', body, sha256: createHash('sha256').update(body).digest('hex') })
+    }
+    const all = await Promise.allSettled(people.flatMap((caller, who) => Array.from({ length: 20 }, (_, n) => photo(caller, who * 20 + n))))
+    expect(all.filter((one) => one.status === 'rejected')).toEqual([])
+    expect(await numbersOf(narrow)).toEqual({ perMinute: 1_200, burst: 300 })
+    expect(await admin(`SELECT after->>'rateLimitBurst' AS burst FROM "AuditLog" WHERE action = 'files.widenStore' AND "recordId" = $1`, [narrow])).toEqual([{ burst: '300' }])
+
+    const chosen = await store(60, 40)
+    await processFiles().storage.head(people[0]!, chosen, `t/${tenantB}/c/${companyB}/2026/${newId()}`)
+    expect(await numbersOf(chosen)).toEqual({ perMinute: 60, burst: 40 })
+  })
+})

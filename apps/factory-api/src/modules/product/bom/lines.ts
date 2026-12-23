@@ -10,6 +10,7 @@ import { readSteps } from '../routing/read'
 import { assertMayEditDraft } from '../drafts/may-edit' // owb-pd1 1.4: the designer edits a DRAFT's lines
 // owr-s4-5: the main-line hook — the product's leathers follow its main material.
 import { followMainLine } from '../leathers/leathers'
+import { mayTake } from '../materials/pick'
 import {
   assertMayWrite,
   auditedLine,
@@ -78,6 +79,8 @@ async function plan(tools: CommandTools, draft: LockedDraft, current: LineRecord
   const { tx } = tools
   const itemId = change.itemId ?? current?.itemId
   if (itemId === undefined) throw invalid([{ path: 'body/itemId', message: 'Choose the material.' }])
+  // Another brand's own material, or another company's, is as unknown as a wrong id, for who does not read the library: asked first.
+  if (itemId !== current?.itemId && !(await mayTake(tools, draft.style, itemId))) throw invalid([{ path: 'body/itemId', message: 'No such material.' }])
   const material = await materialFor(tx, itemId, draft.style.companyId)
   const row = await tx.style.findUniqueOrThrow({ where: { id: draft.style.id }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
   const style = bomStyleOf(row, await readColourways(tx, draft.style.id))

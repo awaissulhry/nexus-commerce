@@ -450,7 +450,7 @@ export const SUGGESTIONS: readonly Suggestion[] = Object.freeze([
     kind: 'LABEL',
     checkKey: 'label.artwork',
     name: { it: 'Si stampa solo una grafica approvata', en: 'Only approved artwork prints' },
-    explanation: { it: 'La revisione dell\'etichetta ha una bozza approvata da una seconda persona prima della stampa.', en: 'The label revision has a proof approved by a second person before it prints.' },
+    explanation: { it: 'La versione dell\'etichetta ha una bozza approvata da una seconda persona prima della stampa.', en: 'The label version has a proof approved by a second person before it prints.' },
     legalReference: 'Reg. (EU) 2016/425 art. 8(5)-(6), Annex II 2.12',
     blocks: ['LABEL_PRINT'],
     ppeCategories: [],

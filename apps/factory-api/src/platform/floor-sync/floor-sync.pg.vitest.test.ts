@@ -18,6 +18,7 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { switchOnPerformance } from '../../modules/people/privacy/testing/performance-gate'
+import { lookedAndGood } from '../../modules/production/checklists/testing/looked'
 
 /**
  * The floor sync (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-189; A1 §3.8; design floor.sync SCR-023) on the local stack with
@@ -360,6 +361,8 @@ describe('a refused action is kept with its reason in words and one fix (PLT-239
     expect(first).toMatchObject({ status: 'refused', refusal: { code: 'PREVIOUS_NOT_REPORTED', final: false } })
     expect((await send('cut2', [report(bundles[5]!, 2, opOf(WO.scans, 10))]))[0]!.status).toBe('accepted')
     expect((await send('sew1', [report(bundles[5]!, 2, opOf(WO.scans, 20))]))[0]!.status).toBe('accepted')
+    // The basket is at Quality now: a Done there waits until somebody looked at its garments.
+    await lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundles[5]!.id)
     const [later] = await send('qc', [early])
     expect(later).toMatchObject({ status: 'accepted', result: { type: 'OperationScan' } })
     const [row] = await admin(`SELECT r.status, r."resolvedAt" IS NOT NULL AS at, e."clientEventId" FROM "FloorRefusedAction" r JOIN "FloorSyncEvent" e ON e.id = r."resolvedByEventId" WHERE r.id = $1`, [first!.refusal.id])

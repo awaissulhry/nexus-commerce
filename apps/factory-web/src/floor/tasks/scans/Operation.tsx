@@ -1,5 +1,6 @@
 'use client'
 
+import { basketPath } from '../../basket/model'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { FeedbackKind } from '@nexus/ui/floor'
@@ -41,7 +42,7 @@ import {
 import { extraBody, extraHeld, NEW_EXTRA } from './extra'
 // owr-s5-ov-c2a (C35): the pop-up's steps, its sign and its refusals — one model with the phone's basket page.
 import { overrideAfter, overrideOpened, overrideProblemOf, overrideSignOf } from './override'
-import { addLot, componentLines, dropLot, garmentsOn, heldFindings, lineOf, overrideCounts, quantityRule, sameLot, stepLot, tickStep, toldFindings, workHold, type GuardLine, type StepOutcome } from './checks'
+import { addLot, componentLines, dropLot, garmentsOn, heldFindings, lineOf, lookedAt, lookOpen, overrideCounts, quantityRule, sameLot, stepLot, tickStep, toldFindings, workHold, type GuardLine, type StepOutcome } from './checks'
 import { startedBlock, tileReason, type OffStandardBlock, type OffStandardTile } from './indirect'
 // owr-s5-pr2a (C22): "pause it and start this?" — BASE's floor "Do it anyway" window over the screen (./anyway.ts).
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -248,7 +249,7 @@ export function FloorOperation() {
         timing: state.ok ? state.value.timing : null,
         skewMs: state.ok ? skewOf(state.value.serverTime, new Date()) : 0,
         check: check.ok ? check.value : null,
-        steps: steps.ok && steps.value.steps.length > 0 ? steps.value : null,
+        steps: steps.ok && (steps.value.steps.length > 0 || (steps.value.look ?? []).length > 0) ? steps.value : null,
         ...('instruction' in instruction ? { instruction: instruction.instruction ?? null } : {}),
         newerSpec: instruction.newerSpec ?? null,
       }
@@ -268,7 +269,8 @@ export function FloorOperation() {
       const counts = (person && leftCounts(person, card.bundle.code, operation.id)) || NO_COUNTS
       const from: CountsStep = { kind: 'counts', card, operation: at, counts, open: null, asOf, work }
       const held = heldFindings(work.check).map(lineOf)
-      if (held.length > 0) {
+      // What nobody looked at comes before a team leader's PIN: signed without it, the report would be refused for it. Finish asks for the PIN.
+      if (held.length > 0 && lookOpen(work.steps).length === 0) {
         feedback('error')
         return setStep({ kind: 'guard', from, lines: held, target: 'report' })
       }
@@ -422,7 +424,7 @@ export function FloorOperation() {
       }
       if (!card) return say(online ? 'notFound' : 'notOnTablet', read.code, 'warning')
       const opening = openingOf(card)
-      if (opening.kind === 'waits') return say('waits', card.bundle.code, 'warning')
+      if (opening.kind === 'waits' || (card.look && !card.next)) return say('waits', card.bundle.code, 'warning')
       if (opening.kind !== 'counts') return say(opening.kind === 'pick' ? 'pick' : opening.kind === 'already' ? 'already' : 'refused', card.bundle.code, opening.kind === 'pick' ? 'warning' : 'danger')
       const row: StackRow = { clientScanId: newIdempotencyKey(), card, operation: opening.operation, counts: NO_COUNTS, refusal: null }
       const added = addToStack(stackNow.current, row)
@@ -1068,8 +1070,9 @@ export function FloorOperation() {
         return void undo()
       case 'undoReport': {
         if (step.kind !== 'already') return
-        // The report just made here: its queue id; else the office's id of the own report on this device.
-        if (last && last.bundleCode === step.card.bundle.code && last.operation.id === step.operation.id) return void undo()
+        // The report just made here: its queue id, while its own Undo stands (this ticket scanned again has closed it); else the office's id of the
+        // own report on this device.
+        if (last && last.bundleCode === step.card.bundle.code && last.operation.id === step.operation.id && (undoOpen(last, new Date()) || !action.scanId)) return void undo()
         if (!action.scanId) return
         void queue
           .enqueue('production.scan.undo', { scanId: action.scanId })
@@ -1114,6 +1117,8 @@ export function FloorOperation() {
         return router.push('/floor')
       case 'inspection':
         return store.openWith(TASK_ROUTES.final, action.code)
+      case 'basket':
+        return router.push(basketPath(action.code))
       case 'leave': {
         const code = leave
         setLeave(null)
@@ -1184,6 +1189,20 @@ export function FloorOperation() {
           .catch(() => feedback('error'))
         return
       }
+      case 'allGood': {
+        if (step.kind !== 'counts') return
+        const { card, operation } = step
+        const open = lookOpen(step.work?.steps)
+        void Promise.all(open.map((tile) => queue.enqueue('production.checklist.tick', { code: card.bundle.code, workOrderOperationId: operation.id, stepCode: tile.code, points: [...tile.points] })))
+          .then(() => {
+            feedback('success')
+            setStep((now) => (now.kind === 'counts' && now.work?.steps ? updateCounts(now, { steps: lookedAt(now.work.steps, open.map((tile) => tile.code)) }) : now))
+          })
+          .catch(() => feedback('error'))
+        return
+      }
+      case 'lookAgain':
+        return void look(action.code)
       case 'lot':
         return step.kind === 'counts' ? void scanLot(step, action.code) : undefined
       case 'lotStep': {

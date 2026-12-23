@@ -727,7 +727,7 @@ describe('B-SA-089 golden flow sales page: one change of Alpha’s order told to
     expect(text[0]).toMatch(new RegExp(`^Modifica accettata · ${beaName} · \\d\\d:\\d\\d$`))
     expect(text[1]).toContain('ha chiesto (portale, ')
     expect(text[1]).toContain('riga 10 · 52 4 → 1')
-    expect(text.find((entry) => entry.startsWith('Fatto: '))).toMatch(/^Fatto: ordine modificato \(revisione \d+\)/)
+    expect(text.find((entry) => entry.startsWith('Fatto: '))).toMatch(/^Fatto: ordine modificato \(versione \d+\)/)
     expect(text.find((entry) => entry.startsWith('Prossimi: '))).toContain(`${G.wo.number} (inviato alla pianificazione)`)
     expect(text.find((entry) => entry.startsWith('Avvisati: '))).toBe(`Avvisati: 3 persone in ufficio · il reparto di ${G.wo.number} · il terzista di ${G.wo.number}`)
     expect(noPriceIn(line.body)).toBe(true)
@@ -907,7 +907,7 @@ describe('B-SA-089 golden flow sales page: one change of Alpha’s order told to
     expect(text.find((entry) => entry.startsWith('Prossimi: '))).toContain(`${G.styleChange.number} (prodotto)`)
     const floor = await messageOf(notes.floor[0]!.messageId)
     expect(floor).toMatchObject({ forFloor: true, authorKind: 'SYSTEM', authorName: null })
-    expect(floor.body).toBe(`In arrivo una modifica del design (${G.styleChange.number}): segui la revisione 1 finché l'ufficio non decide.`)
+    expect(floor.body).toBe(`In arrivo una modifica del design (${G.styleChange.number}): segui la versione 1 finché l'ufficio non decide.`)
     // A design change moves no quantity: the workshop is not told again.
     expect(notes.workshops).toEqual([])
     expect((await fresh(workshop)).filter((notice) => notice.recordType === 'SubcontractOrder')).toEqual([])

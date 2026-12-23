@@ -78,6 +78,7 @@ import {
   type OpenItem,
   type Phrase,
 } from './model'
+import { RefusedScanWindow } from './refused/RefusedScanWindow'
 import { LabourView, type LabourDialog, type LabourModel, type RejectTarget } from './view/LabourView'
 
 const TIME_ZONE = 'Europe/Rome'
@@ -113,6 +114,7 @@ function Container() {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
+  const refusedScan = params.get('refused')
   const prefix = pathname.replace(/\/production\/labour\/?$/, '')
   const can = useMemo(() => labourCanOf(session.permissions), [session.permissions])
   const address = addressOf(params)
@@ -689,6 +691,7 @@ function Container() {
           onDismissNotice: () => setNotice(null),
         }}
       />
+      {refusedScan && <RefusedScanWindow api={api} id={refusedScan} onClose={() => router.replace(pathname, { scroll: false })} onDone={() => router.replace(pathname, { scroll: false })} />}
       <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway?.warnings ?? []} act={{ words: t('verb.CORRECTION'), run: approveAnyway, busy }} />
     </>
   )

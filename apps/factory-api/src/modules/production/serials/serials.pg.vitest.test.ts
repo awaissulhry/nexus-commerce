@@ -16,6 +16,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { lookedAndGood } from '../checklists/testing/looked'
 import { lockLabelCells } from './store'
 
 /**
@@ -225,6 +226,9 @@ async function cutAndBundle(workOrder: Json, hideKey: string, bundleSize: number
   return made.json().bundles
 }
 
+/** The inspector looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) => lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundle.id)
+
 /** Reports a bundle at every operation up to `untilSeq` with `good` garments (the floor's scans, one station each). */
 async function reportThrough(workOrder: Json, bundle: Json, good: number, untilSeq = 40) {
   const stations: [number, string][] = [
@@ -235,6 +239,7 @@ async function reportThrough(workOrder: Json, bundle: Json, good: number, untilS
   ]
   for (const [seq, session] of stations) {
     if (seq > untilSeq) break
+    if (session === 'qc') await looked(bundle)
     const response = await call(session, 'POST', '/production/scans', { clientScanId: `sc-${run}-${++keys}`, code: bundle.code, workOrderOperationId: opOf(workOrder, seq), good })
     expect(response.statusCode, response.body).toBe(201)
   }
@@ -699,6 +704,7 @@ describe('the label comes at the quality step, before the garment is packed', ()
     const finished = async () => (await ok('pack', 'GET', `${viewUrl(WO.serial.id)}?cellId=${cellOf(WO.serial)}`)).cells[0].finished as number
     expect(await finished()).toBe(5)
     for (const [seq, session] of [[30, 'qc'], [40, 'pack']] as const) {
+      if (session === 'qc') await looked(waiting)
       const response = await call(session, 'POST', '/production/scans', { clientScanId: `sc-${run}-${++keys}`, code: waiting.code, workOrderOperationId: opOf(WO.serial, seq), good: 1 })
       expect(response.statusCode, response.body).toBe(201)
       expect(await finished(), `after ${seq}`).toBe(6)

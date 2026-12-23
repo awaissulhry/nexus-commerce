@@ -12,7 +12,7 @@ import { endOnApproval } from '../threads/designer/office-contacts' // the desig
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { adapterOf } from './records'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // fix-pr-10
-import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // fix-pr-10
+import { partnerMailWords, partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // fix-pr-10
 import { localeOf, readPartner, RECORD, refOf } from './store'
 
 /**
@@ -47,7 +47,7 @@ export interface SettleOutcome {
 export async function settleRequest(system: CommandCaller, requestId: string, clock: Clock, answeredIn?: ApprovalLocale): Promise<SettleOutcome> {
   const { result, replayed } = await runCommand(system, { name: 'approvalsOut.settle', idempotencyKey: `settle:${requestId}`, input: { requestId } }, (tools) => settleInCommand(tools, requestId, answeredIn), { ...COMMAND_SETTINGS, clock })
   if (replayed || !result.outboundId || !result.body) return { settled: result.settled, receipt: null }
-  return { settled: true, receipt: await deliverMail(system, result.outboundId, result.body, null, clock) }
+  return { settled: true, receipt: await deliverMail(system, result.outboundId, { body: result.body, link: null }, null, clock) }
 }
 
 /** What a settle did: whether it settled now, and the receipt it queued (delivered after the commit by the caller). */
@@ -120,7 +120,7 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   // receipt's 400 rolled the whole settle back: nothing reached the order's thread, the customer read "something is not right").
   if (to && row.answeredAt && row.typedName && (await mailReadyFor(tools, row.companyId, true))) {
     const company = await tx.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
-    const mail = receiptMail(locale, { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: theirs?.[locale] ?? '' /* fix-pr-10 */, status, typedName: row.typedName, answeredAt: row.answeredAt, answer: row.answer })
+    const mail = receiptMail(locale, { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: record && refs ? partnerMailWords(refs, { type: row.recordType, id: row.recordId }, record.label)[locale] : '', status, typedName: row.typedName, answeredAt: row.answeredAt, answer: row.answer })
     outboundId = await queueMail(tools, { companyId: row.companyId, record: { type: RECORD, id: requestId }, template: APPROVAL_MAIL_TEMPLATES.receipt, to, locale, subject: mail.subject, sender: null })
     body = mail.body
   }

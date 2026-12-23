@@ -106,6 +106,7 @@
     "cells": "Colour and size",
     "start": "Start the inspection",
     "continue": "Continue the inspection",
+    "showOpen": "Show what is open ({count})",
     "toRelease": "Release to ship",
     "othersOpen": "{label} is open: another inspector is on it. You may start another inspection.",
     "held": {
@@ -116,7 +117,8 @@
     "ready": "Ready to release",
     "open_one": "{count} check open",
     "open_other": "{count} checks open",
-    "counts": "{pieces} pieces · {released} released · {releasable} can be released now",
+    "counts_one": "{count} piece · {released} released · {releasable} can be released now",
+    "counts_other": "{count} pieces · {released} released · {releasable} can be released now",
     "checksOk_one": "{count} check ok",
     "checksOk_other": "{count} checks ok",
     "release": "Release"
@@ -190,6 +192,8 @@
     "groupPasses": "Group passes",
     "groupAnswered": "Every check of this group is answered: pick the next group.",
     "sign": "Sign the result: {result}",
+    "notChecked": "Not checked yet: 0 of {total}.",
+    "checkedSome": "{done} of {total} checked. The result comes when all are answered.",
     "resultPass": "Result now: PASS — no failed check, defects within the plan.",
     "resultFail": "Result now: FAIL — {failed} failed check(s), {defects} defect(s) recorded."
   },
@@ -276,6 +280,11 @@
     "signTitle_one": "Sign the release of {count} garment of {cell}",
     "signTitle_other": "Sign the release of {count} garments of {cell}",
     "meaning": "With your PIN you confirm you inspected these goods and release them for shipping.",
+    "which": "Which garments?",
+    "whichLead": "Each has its own number. Tap one to leave it here.",
+    "whichRead": "Read the number on each garment that goes, and tap it here.",
+    "pickOne": "Pick at least one garment.",
+    "pickFewer": "{count} can be released now: leave the others here.",
     "quantity": "Garments to release",
     "expected": "{count} can be released",
     "confirm_one": "Release {count} garment",

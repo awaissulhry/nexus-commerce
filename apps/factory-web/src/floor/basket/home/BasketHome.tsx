@@ -100,12 +100,16 @@ export function BasketHome() {
 
   // How many reports of today are this person's: read with the lists. A miss is no trouble here: the line is just not drawn.
   const [doneToday, setDoneToday] = useState<number | null>(null)
+  // And how many of their corrections the team leader said no to: nobody else tells them.
+  const [saidNo, setSaidNo] = useState(0)
   const loadedAt = load.state === 'ready' ? load.at : null
   useEffect(() => {
     if (!person || !online || loadedAt === null) return
     let live = true
     void fetchMine(api).then((answer) => {
-      if (live) setDoneToday(answer.ok ? answer.value.targets.length : null)
+      if (!live) return
+      setDoneToday(answer.ok ? answer.value.targets.length : null)
+      setSaidNo(answer.ok ? answer.value.targets.filter((target) => target.saidNo && !target.pending).length : 0)
     })
     return () => {
       live = false
@@ -172,6 +176,8 @@ export function BasketHome() {
         undoStore.put(me.worker.id, { kind: 'release', releaseId: action.row.releaseId, bundleId: action.row.bundleId, code: action.row.code })
         return onFrame({ type: 'undo' })
       default:
+        // On a phone the window is the head's own, on every page.
+        if (phone && action.type === 'pickOpen') return phoneHead.openPick()
         return pick.act(action)
     }
   }
@@ -181,6 +187,7 @@ export function BasketHome() {
       model={{
         frame,
         pick: pick.model,
+        pickFirst: phone && !lineId && load.state === 'ready' && head.known && !current && !head.warehouse && !head.allDepartments,
         state: load.state,
         lists,
         savedHere: kept?.savedHere ?? null,
@@ -194,6 +201,7 @@ export function BasketHome() {
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,
         doneToday,
+        saidNo,
         boxesWait: packing.waiting,
       }}
       onFrame={onFrame}

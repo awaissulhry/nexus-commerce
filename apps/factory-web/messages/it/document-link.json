@@ -24,14 +24,14 @@
   "row": {
     "ddt": "DDT {number}",
     "styled": "{kind} · {style}",
-    "revision": "{name} · revisione {revision}",
+    "revision": "{name} · versione {revision}",
     "file": "File condiviso dal mittente"
   },
   "fact": {
     "file": "File",
     "shipment": "Spedizione",
     "style": "Prodotto",
-    "styleRevision": "{code} · {name} · revisione {revision}",
+    "styleRevision": "{code} · {name} · versione {revision}",
     "number": "Numero",
     "date": "Data",
     "language": "Lingua"

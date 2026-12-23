@@ -39,12 +39,12 @@ describe('the quote on RecordFrame', () => {
   it('the tabs 7 → 5: Lines · Price & margin · Terms & delivery · Revisions · Approval & sending', () => {
     expect(QUOTE_TABS).toEqual(['lines', 'price', 'terms', 'versions', 'approval'])
     const text = textOf(draw('thread-docked'))
-    for (const tab of ['Lines', 'Price & margin', 'Terms & delivery', 'Revisions', 'Approval & sending']) expect(text).toContain(tab)
+    for (const tab of ['Lines', 'Price & margin', 'Terms & delivery', 'Versions', 'Approval & sending']) expect(text).toContain(tab)
     const html = draw('thread-docked')
     expect(html).not.toContain('?tab=documents')
     expect(html).not.toContain('?tab=activity')
     const italian = textOf(draw('thread-docked', 'it'))
-    for (const tab of ['Righe', 'Prezzo e margine', 'Condizioni e consegna', 'Revisioni', 'Approvazione e invio']) expect(italian).toContain(tab)
+    for (const tab of ['Righe', 'Prezzo e margine', 'Condizioni e consegna', 'Versioni', 'Approvazione e invio']) expect(italian).toContain(tab)
   })
 
   it('Approval & sending keeps all of Documents’ work: the rules, the PDF (live and frozen), the accept link, the evidence, the deposit', () => {
@@ -108,9 +108,9 @@ describe('B-TH-078 in the Lines summary (owr-b-22a: out of the band): where the 
       expect(trailOf(html)).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000042')
       expect(bandChipsOf(html)).not.toContain('/sales/incoming/')
       expect(textOf(bandChipsOf(html))).not.toMatch(/Made from|Creato da|Customer sees|Il cliente legge/)
-      expect(textOf(trailOf(html))).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Preventivo in preparazione')
+      expect(textOf(trailOf(html))).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Offerta in preparazione')
       expect(textOf(html)).toContain(locale === 'en' ? 'Made from INQ-2026-0042 — Open' : 'Creato da INQ-2026-0042 — Apri')
-      expect(textOf(html)).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Preventivo in preparazione')
+      expect(textOf(html)).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Offerta in preparazione')
     }
   })
 

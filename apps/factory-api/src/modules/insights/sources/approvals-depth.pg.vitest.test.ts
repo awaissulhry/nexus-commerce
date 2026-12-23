@@ -158,6 +158,36 @@ describe('the approval engine’s requests in the inbox (B-W2b-282’s gap: no T
     await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, asked.fingerprint])
     expect((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
 
+    // The order waits for it, and who asked did nothing for a day (or is gone): whoever may send it has the row too, and nobody else.
+    await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, 'f'.repeat(asked.fingerprint.length)])
+    const alone = async (person: Person) => ((await ok(person, 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items as Json[]).filter((row) => row.key.endsWith(task.id))
+    await force(`UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL', "approvalTaskId" = $2 WHERE id = $1`, [order.id, task.id])
+    expect(await alone('owner')).toEqual([])
+    // The day counts from the last touch of the order: asked yesterday and changed a minute ago, who asked is still at it.
+    await force(`UPDATE "ApprovalTask" SET "requestedAt" = now() - interval '25 hours' WHERE id = $1`, [task.id])
+    await force(`UPDATE "PurchaseOrder" SET "updatedAt" = now() - interval '1 minute' WHERE id = $1`, [order.id])
+    expect(await alone('owner')).toEqual([])
+    await force(`UPDATE "PurchaseOrder" SET "updatedAt" = now() - interval '25 hours' WHERE id = $1`, [order.id])
+    expect(await alone('owner')).toMatchObject([{ record: { type: 'PurchaseOrder', id: order.id }, why: 'You may send it too.', sentence: expect.stringMatching(/^Made-up buyer asked for a yes, .+ Take it back and send it again\.$/) }])
+    expect(await alone('buyer')).toMatchObject([{ why: 'You asked for it.' }])
+    expect(await alone('finance')).toEqual([])
+    // Who decides and may send it reads one row of the order, the one with their next step; who only decides, that it must be asked again.
+    const rowsOf = async (person: Person) => (await approvals(person)).filter((row) => row.key.includes(task.id)).map((row) => row.words.sentence.key)
+    expect(await rowsOf('finance')).toEqual(['APPROVAL_TASK.CHANGED'])
+    const [rule] = await admin<{ approverRoleId: string }>(`SELECT "approverRoleId" FROM "ApprovalTask" WHERE id = $1`, [task.id])
+    await force(`UPDATE "ApprovalTask" SET "approverRoleId" = (SELECT id FROM "Role" WHERE "tenantId" = $2 AND key = 'owner') WHERE id = $1`, [task.id, A.tenant])
+    expect(await rowsOf('owner')).toEqual(['YES_AGAIN.LEFT_ALONE'])
+    await force(`UPDATE "ApprovalTask" SET "approverRoleId" = $2 WHERE id = $1`, [task.id, rule!.approverRoleId])
+    await force(`UPDATE "ApprovalTask" SET "requestedAt" = now() WHERE id = $1`, [task.id])
+    await force(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, [PEOPLE.buyer])
+    expect(await alone('owner')).toHaveLength(1)
+    await force(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [PEOPLE.buyer])
+    // A draft waits for nothing: there is nothing to take back.
+    await force(`UPDATE "ApprovalTask" SET "requestedAt" = now() - interval '25 hours' WHERE id = $1`, [task.id])
+    await force(`UPDATE "PurchaseOrder" SET status = 'DRAFT', "approvalTaskId" = NULL WHERE id = $1`, [order.id])
+    expect(await alone('owner')).toEqual([])
+    await force(`UPDATE "ApprovalTask" SET fingerprint = $2, "requestedAt" = $3 WHERE id = $1`, [task.id, asked.fingerprint, task.requestedAt])
+
     expect(await fanOutSince(['approval.requested'])).toBeGreaterThan(0)
     expect(await noticesOf(PEOPLE.finance, 'notifications.approval.taskAsked')).toMatchObject([{ category: 'APPROVAL', recordType: 'ApprovalTask', recordId: task.id, params: { taskId: task.id, kind: 'PURCHASE_ORDER' } }])
     expect(await noticesOf(PEOPLE.buyer, 'notifications.approval.taskAsked')).toEqual([])

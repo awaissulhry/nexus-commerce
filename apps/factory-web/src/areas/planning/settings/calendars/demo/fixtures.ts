@@ -111,7 +111,7 @@ export const COMPANY_DAYS: CalendarDayRow[] = [...HOLIDAYS_2026.map(([date, name
 export const SITE_DAYS: CalendarDayRow[] = [...span(10, 21, '08', 'Chiusura estiva', [15, 16]), ...span(24, 31, '12', 'Chiusura natalizia', [25, 26, 27])]
 export const LINE_2_DAYS: CalendarDayRow[] = [
   day('2026-08-07', 'WORKING', 'Pomeriggio di inventario', SHORT),
-  day('2026-09-15', 'CLOSURE', 'Revisione macchine'),
+  day('2026-09-15', 'CLOSURE', 'Versione macchine'),
   day('2026-09-26', 'WORKING', 'Sabato mattina', SATURDAY),
   day('2026-11-07', 'WORKING', 'Picco ordini invernali', SATURDAY),
   day('2026-12-08', 'WORKING', 'Ordine urgente', null, null, 'Agreed with the RSU on 2 Nov.'),

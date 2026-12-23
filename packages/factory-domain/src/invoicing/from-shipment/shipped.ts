@@ -4,6 +4,7 @@ import { Dec, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
 import type { VatTreatment } from '../../tax/vat-treatment'
 import type { IssueProblem } from '../checks'
 import { lineProblems, type CoreLine } from '../invoices'
+import { sizeSaid, TO_MEASURE_SIZE } from '../../product/styles/to-measure'
 
 /**
  * Shipped, not invoiced (B-W1-51; FIN-054, FIN-116; A1 §2.4 G), pure. "Shipped" is the garments on the lines of SHIPPED
@@ -194,8 +195,8 @@ export function draftGoodsLines(sources: readonly DraftSource[], prices: Readonl
       continue
     }
     const unitPrice = price.sizePrices[source.size] ?? price.unitPrice
-    const description = (abroad ? price.description : `${price.description}, taglia ${source.size}`).slice(0, 1000)
-    const itemCode = price.itemCode ? (abroad && price.madeToMeasure ? price.itemCode : `${price.itemCode}-${source.size}`).slice(0, 35) : null
+    const description = (abroad ? price.description : `${price.description}, ${sizeSaid('taglia', source.size, 'it')}`).slice(0, 1000)
+    const itemCode = price.itemCode ? (source.size === TO_MEASURE_SIZE || (abroad && price.madeToMeasure) ? price.itemCode : `${price.itemCode}-${source.size}`).slice(0, 35) : null
     const core: CoreLine = { kind: 'GOODS', description, itemCode, quantity: source.quantity.toFixed(4), uom: abroad ? 'PCS' : 'PZ', unitPrice: new Dec(unitPrice).toFixed(6), discountPct: null, vat }
     const issues = lineProblems(core, `lines/${lines.length}`)
     if (issues.length > 0) problems.push(...issues)

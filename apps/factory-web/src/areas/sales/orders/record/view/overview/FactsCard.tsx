@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { BandDoorsRow } from '../../band/view/BandDoors' // owb-of-lm20
@@ -61,6 +61,7 @@ export function FactsCard(props: FactsCardProps) {
 }
 
 function Facts({ order, model, actions, links, customFields }: FactsCardProps) {
+  const [opened, setOpened] = useState(false) // "More facts and links"
   const t = useT('orders')
   const d = useT(DEPTH)
   const q = useT(QUOTE_TERMS)
@@ -237,7 +238,7 @@ function Facts({ order, model, actions, links, customFields }: FactsCardProps) {
           </div>
         </dl>
         {restrict.problem ? <Banner tone="danger" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : f(restrict.problem)} /> : null}
-        <Disclosure className="fw-flow-morefacts" summary={f('tb.facts.more')}>
+        <Disclosure className="fw-flow-morefacts" summary={f('tb.facts.more')} onToggle={(event) => event.currentTarget.open && setOpened(true)}>
         <dl className="fw-flow-kv fw-flow-kv2">
           <div>
             <dt>{f('lm.facts.pieces')}</dt>
@@ -267,7 +268,7 @@ function Facts({ order, model, actions, links, customFields }: FactsCardProps) {
         </dl>
           {today}
           {links}
-          {customFields}
+          {opened ? customFields : null /* they read their own values: when somebody looks */}
         </Disclosure>
       </OverviewCard>
     )

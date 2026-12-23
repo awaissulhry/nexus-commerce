@@ -1,3 +1,4 @@
+import { overrideField } from '@nexus/factory-domain/core/contracts'
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { GROUP_ICONS, GROUP_TONES } from '@nexus/factory-domain/threads/chat/conversations'
@@ -91,7 +92,7 @@ export const endFloorPersonContract = defineContract({ params: input({ groupId: 
 /** POST /chat/bridges/:groupId/files/:fileId/show (office): a waiting paper shown to the brand or to the floor (the file's version as read). */
 export const showBridgeFileContract = defineContract({
   params: input({ groupId: id(), fileId: id() }),
-  body: input({ to: z.enum(SHOW_TO), version: z.number().int().min(1) }),
+  body: input({ to: z.enum(SHOW_TO), version: z.number().int().min(1), override: overrideField().optional() }),
   response: { 200: output({ file: fileView }) },
 })
 

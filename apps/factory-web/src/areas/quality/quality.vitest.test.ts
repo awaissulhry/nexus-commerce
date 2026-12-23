@@ -6,6 +6,7 @@ import { CATALOGUE, createScopedTranslator, messagesFor } from '../../lib/i18n/m
 import { LOCALES } from '../../lib/i18n/locales'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { RECORD_PAGES, LIST_PAGES, recordAddress, listAddress } from '../../lib/records/record-links'
+import { REGISTER_KINDS, REGISTER_RISKS, REGISTER_STATUSES } from '@nexus/factory-domain/compliance/register/rules'
 import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { runWithStepUp, StepUpCancelled, stepUpProblem } from './_shared/hooks'
 import { evidenceAddress, newNcrAddress, problemKey, qualityCan, refusalLines } from './_shared/model'
@@ -374,4 +375,12 @@ describe('every design case draws in both languages with no key left on screen',
       for (const item of screen.cases) expect(render(screen, item.model, 'en'), `${screen.screen}/${item.id}`).not.toMatch(/€|EUR\b/)
     }
   })
+})
+
+it('every kind, status and risk of a register entry has its words on the evidence page, in every language of the office', () => {
+  const words = [...REGISTER_KINDS.map((one) => `registerKind.${one}`), ...REGISTER_STATUSES.map((one) => `registerStatus.${one}`), ...REGISTER_RISKS.map((one) => `registerRisk.${one}`)]
+  for (const locale of ['en', 'it'] as const) {
+    const t = createScopedTranslator(locale, messagesFor(locale, ['quality']), 'quality')
+    for (const key of words) expect(t(key), `${locale} ${key}`).not.toContain(key)
+  }
 })

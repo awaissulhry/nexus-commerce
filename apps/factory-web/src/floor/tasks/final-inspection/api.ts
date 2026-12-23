@@ -48,7 +48,7 @@ export const benchRowSchema = z.object({
 export type BenchRow = z.infer<typeof benchRowSchema>
 const benchAnswer = z.object({ workOrders: z.array(benchRowSchema) })
 
-const check = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), fix: z.string().nullable() })
+const check = z.object({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
 
 /** A quality hold of the work order as the bench shows it (B-W2a-75): why (both languages), since when, the NCR deciding it. */
 export const benchHoldSchema = z.object({
@@ -76,14 +76,14 @@ export const finalStateSchema = z.object({
       released: z.number(),
       labelsPrinted: z.number(),
       releasable: z.number(),
-      readySerials: z.array(z.object({ id: z.string(), serial: z.string() })),
+      readySerials: z.array(z.object({ id: z.string(), serial: z.string(), /** Optional: an older API leaves it out. */ looked: z.boolean().optional() })),
       summary: z.string(),
       checks: z.array(check),
       secondPersonReasons: z.array(z.enum(SECOND_PERSON_REASONS)),
     }),
   ),
   maker: z.object({ made: z.boolean(), words: z.string() }),
-  documents: z.array(z.object({ code: z.string(), message: z.string() })),
+  documents: z.array(z.object({ code: z.string(), message: z.string(), messageIt: z.string().optional() })),
   rule: z.object({ rule: z.enum(FOUR_EYES_RULES), source: z.string(), words: z.string(), customerListed: z.boolean() }),
   /** B-W2a-75: the work order's ACTIVE quality holds (releasing and packing wait for quality). */
   holds: z.array(benchHoldSchema).default([]),
@@ -177,7 +177,7 @@ export const decide = (
   key: string,
 ) => write(api, 'POST', `/quality/inspections/${seg(inspectionId)}/decide`, body, inspectionAnswer, key)
 
-export const releaseCell = (api: ApiClient, body: { inspectionId: string; workOrderSizeId: string; quantity: number }, key: string) => write(api, 'POST', '/quality/releases', body, releaseAnswer, key)
+export const releaseCell = (api: ApiClient, body: { inspectionId: string; workOrderSizeId: string; quantity: number; /** Garments with a number of their own: which ones. */ serialIds?: readonly string[] }, key: string) => write(api, 'POST', '/quality/releases', body, releaseAnswer, key)
 
 export const printLabels = (api: ApiClient, workOrderId: string, cellId: string, key: string) =>
   write(api, 'POST', `/production/serials/work-orders/${seg(workOrderId)}/labels`, { cells: [{ workOrderSizeId: cellId }] }, labelsAnswer, key)

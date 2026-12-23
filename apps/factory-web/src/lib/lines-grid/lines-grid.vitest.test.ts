@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
 import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
-import { filterChoices, isCurrent, matchChoice, takesRow } from './choices'
+import { enterTakes, filterChoices, isCurrent, matchChoice, takesRow } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
@@ -130,10 +130,33 @@ describe('the keys of an open list', () => {
     expect([takesRow('Enter', passing), takesRow('Enter', { meant: false, own: true }), takesRow('Enter', { meant: true, own: true })]).toEqual([true, false, true])
     expect([isCurrent({ value: 'p1', label: 'Seed jacket' }, 'Seed jacket'), isCurrent({ value: 'p1', label: 'Seed jacket' }, 'p1'), isCurrent({ value: '', label: '' }, '')]).toEqual([true, true, false])
   })
+  describe('Enter takes what a person typed in full, or the only one that fits; it never picks for them', () => {
+    const suit = (no: string, code: string, group = 'Your designs') => ({ value: code, label: `Race suit No. ${no}`, sub: 'Race suit', searchText: code, group })
+    const suits = [suit('46', 'ST-0008'), suit('8', 'ST-0007'), suit('27', 'ST-0011', 'The factory’s range'), suit('80', 'ST-0030', 'The factory’s range')]
+    const taken = (query: string, options = suits): string | null => { const found = filterChoices(query, options); return found[enterTakes(query, found)]?.label ?? null }
+    it('the name typed in full wins over a code that only holds its number, and stands first', () => {
+      expect(filterChoices('Race suit No. 8', suits).map((option) => option.label)).toEqual(['Race suit No. 8', 'Race suit No. 46', 'Race suit No. 80'])
+      expect([taken('Race suit No. 8'), taken('race suit no. 8 '), taken('Race suit No. 46')]).toEqual(['Race suit No. 8', 'Race suit No. 8', 'Race suit No. 46'])
+    })
+    it('a code typed in full; the only one that fits; several: none', () => {
+      expect([taken('ST-0011'), taken('27'), taken('Race suit'), taken('ST-00'), taken('')]).toEqual(['Race suit No. 27', 'Race suit No. 27', null, null, null])
+      expect(taken('', [suits[0]!])).toBe('Race suit No. 46')
+    })
+    it('a kind is shared: typed in full it takes nothing while several are of it', () => {
+      expect([taken('Race suit', suits.slice(0, 2)), taken('race suit', [suits[0]!])]).toEqual([null, 'Race suit No. 46'])
+    })
+    it('two products of the very same name: none, the person picks', () => {
+      expect(taken('Race suit No. 5', [suit('5', 'ST-0009'), suit('5', 'ST-0013'), suit('55', 'ST-0040')])).toBeNull()
+    })
+    it('a name that starts so stands before one that only holds it; the groups stay together, the best one on top', () => {
+      const gloves = [{ value: 'a', label: 'Winter gloves', group: 'A' }, { value: 'b', label: 'Warm liner for gloves', group: 'A' }, { value: 'c', label: 'Gloves', group: 'B' }, { value: 'd', label: 'Gloves, short', group: 'B' }]
+      expect(filterChoices('gloves', gloves).map((option) => option.value)).toEqual(['c', 'd', 'a', 'b'])
+    })
+  })
   it('a screen reader hears that a list is open, its marked row, and how to leave it', () => {
     for (const locale of ['en', 'it'] as const) {
       const words = catalogueFor(locale, 'lines-grid', 'outside') as Record<string, string>
-      const labels = { search: 'Search', keysHint: '', newLabel: '', newHint: '', other: '', otherHint: '', otherWords: () => '', none: '', ownWords: '', takeWords: '', backToList: '', reading: '', spoken: words['list.spoken']!, spokenSheet: words['list.spokenSheet']! }
+      const labels = { search: 'Search', keysHint: '', newLabel: '', newHint: '', other: '', otherHint: '', otherWords: () => '', none: '', ownWords: '', takeWords: '', backToList: '', reading: '', several: () => '', spoken: words['list.spoken']!, spokenSheet: words['list.spokenSheet']! }
       const html = renderToStaticMarkup(createElement(ListCellEditor, { value: 'Seed suit', options: [{ value: 'p1', label: 'Seed jacket' }, { value: 'p2', label: 'Seed suit' }], labels, label: 'Product' }))
       const marked = /aria-activedescendant="([^"]+)"/.exec(html)![1]!
       expect(html).toMatch(/role="combobox"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*role="combobox"/)

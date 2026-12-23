@@ -5,6 +5,7 @@
  */
 .fw-lb,
 .fw-lb-legal,
+.fw-lb-refused,
 .fw-lb-section,
 .fw-lb-form,
 .fw-lb-detail {
@@ -15,6 +16,10 @@
 
 .fw-lb {
   gap: var(--nds-space-14);
+}
+
+.fw-lb-refused {
+  gap: var(--nds-space-12);
 }
 
 .fw-lb-legal,

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import { ProgramLists } from '../../lib/i18n/ProgramLists'
 import { ReaderProvider } from '../../lib/i18n/provider'
 
 /**
@@ -16,5 +17,10 @@ export const metadata: Metadata = {
 
 // fix-voi-2: a link page is read from outside the office: the portal's own words over the shared catalogues (voi).
 export default function LinksLayout({ children }: { children: ReactNode }) {
-  return <ReaderProvider reader="outside">{children}</ReaderProvider>
+  return (
+    <ReaderProvider reader="outside">
+      {children}
+      <ProgramLists />
+    </ReaderProvider>
+  )
 }

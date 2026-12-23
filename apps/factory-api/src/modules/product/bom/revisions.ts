@@ -53,7 +53,9 @@ import {
   readRevisionFor,
   readStyleFor,
   releaseCheck,
+  type LineRecord,
 } from './store'
+import { readsLibrary } from '../materials/pick'
 
 /**
  * A style's revisions beyond their DRAFT shell (plan A1 §2.5; features PRD-076, PRD-100): a frozen revision copied into
@@ -85,7 +87,7 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     const id = await copyRevisionInCommand(tools, styleId, sourceId, body, changeOrder)
     return bomViewInTx(tools.tx, styleId, id)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.')
     throw error
   })
   return result
@@ -97,7 +99,7 @@ export async function copyRevisionInCommand(tools: CommandTools, styleId: string
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const source = await findRevision(tx, styleId, sourceId)
-    if (source.status === 'DRAFT') throw new InvalidStateError(`Revision ${source.revision} is a draft: change it in place; only a frozen revision is copied.`)
+    if (source.status === 'DRAFT') throw new InvalidStateError(`Version ${source.revision} is a draft: change it in place; only a frozen version is copied.`)
     const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
     const refusal = newRevisionRefusal(locked.status, revisions)
     if (refusal) throw new ConflictError(refusal)
@@ -227,8 +229,10 @@ export async function compareRevisions(caller: CommandCaller, styleId: string, q
     const from = await findRevision(client, styleId, query.from)
     const to = await findRevision(client, styleId, query.to)
     const order = { sizes: style.sizes, colourwayIds: (await readColourways(client, styleId)).map((colourway) => colourway.id) }
-    const fromLines = await readLines(client, from.id, order)
-    const toLines = await readLines(client, to.id, order)
+    // Who does not read the library of materials (the factory designer) reads no change of a supplier either.
+    const said = (lines: LineRecord[]): LineRecord[] => (readsLibrary(contextOf(caller), style.companyId) ? lines : lines.map((line) => ({ ...line, supplierId: null })))
+    const fromLines = said(await readLines(client, from.id, order))
+    const toLines = said(await readLines(client, to.id, order))
     const { materials } = await readMaterials(client, [...fromLines, ...toLines].map((line) => line.itemId))
     const yieldOf = (value: { toString(): string } | null) => (value === null ? null : decimalText(value.toString()))
     const diff = diffBoms(

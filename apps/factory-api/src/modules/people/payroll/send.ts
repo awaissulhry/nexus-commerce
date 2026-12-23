@@ -158,16 +158,16 @@ export async function sendExport(request: FastifyRequest, exportId: string, body
   const outcome = await deliverOutbound(email, delivery, result.outboundId, {
     retry: false,
     clock: serverClock,
-    build: (claimed) => mimeOf(email, delivery, claimed, mailFor(expiresAt, url).body, user?.displayName ?? null),
+    build: (claimed) => mimeOf(email, delivery, claimed, { body: mailFor(expiresAt, url).body, link: url }, user?.displayName ?? null),
   })
   return { link: result.link, withdrawn: result.withdrawn, delivery: outcome === 'sent' ? 'SENT' : outcome === 'failed' ? 'FAILED' : 'QUEUED' }
 }
 
 /** The MIME of the mail: its text WITH the link (in memory only), the sender's signature, the footer. No thread, so no reply address. */
-async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, body: string, senderName: string | null): Promise<string> {
+async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string }, senderName: string | null): Promise<string> {
   const company = await companyLegalOf(caller, row.companyId)
   const locale = row.locale === 'en' ? 'en' : 'it'
-  const mail = compose({ template: 'thread.message', body: cleanBody(body), senderName, companyName: row.identity.displayName, attachmentNames: [] }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
+  const mail = compose({ template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName, companyName: row.identity.displayName, attachmentNames: [] }, { locale, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
   return buildMime({ id: row.id, from: { name: row.fromName, address: row.fromAddress }, to: row.to, cc: row.cc, replyTo: null, subject: row.subject, messageId: row.emailMessageId, inReplyTo: null, references: [], date: serverClock.now(), text: mail.text, html: mail.html, automatic: false })
 }
 

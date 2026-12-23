@@ -21,6 +21,7 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  *   NO_LINES / TOTALS                no line, or totals that are not what the lines add up to
  *   SELLER / BUYER                   the company's or the customer's data FatturaPA needs
  *   FATTURAPA                        what the FatturaPA builder refuses (SDI's own rules, offline)
+ *   COLLECTIVE_LATE                  a collective invoice after the 15th of the next month: it is made an ordinary one
  *   DEPOSIT_*                        a TD02's deposit request: OPEN or PAID, its currency, never invoiced beyond its amount
  *   CURRENCY                         B-W2b-396 (FIN-063; W1 invoiced in euro only): a currency an e-invoice can print
  *                                    (ISO 4217, at most two decimals); its euro rate is the issue's (NO_RATE)
@@ -116,7 +117,8 @@ export function issueProblems(facts: IssueFacts): IssueProblem[] {
     )
   }
   for (const issue of facts.dataIssues) add(issue.path.startsWith('company') ? 'SELLER' : 'BUYER', issue.path, issue.message)
-  for (const issue of facts.fatturaPa) add('FATTURAPA', issue.path, `The e-invoice would be refused: ${issue.path} ${issue.message}.`)
+  // The last day of a collective invoice has passed: said as what it is, with its own way out.
+  for (const issue of facts.fatturaPa) add(issue.code === 'TD24_LATE' ? 'COLLECTIVE_LATE' : 'FATTURAPA', issue.path, `The e-invoice would be refused: ${issue.path} ${issue.message}.`)
 
   if (facts.docType === 'TD02') {
     const deposit = facts.deposit

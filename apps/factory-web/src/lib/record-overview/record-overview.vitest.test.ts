@@ -77,7 +77,7 @@ describe('the kit knows no page: it imports no order, no party and no purchasing
     // The parts' file itself: the DS, the i18n plumbing, its own model and stylesheet — nothing else.
     // F-CO-K2: + the failed strip's mark (the DS's icon set).
     // owb-of-lm2 (LOOK MATCH, pin moved): + the section kit's marks (lib/record-sections: the tile and the count — one look on every page).
-    expect(importsOf(source('Overview.tsx')).sort()).toEqual(['../i18n/messages', '../i18n/provider', '../../record-panels/i18n', '../record-sections/Kit', './model', './record-overview.css', '@nexus/ui/components', '@nexus/ui/primitives', 'lucide-react', 'react'].sort())
+    expect(importsOf(source('Overview.tsx')).sort()).toEqual(['../i18n/messages', '../i18n/program-lists', '../i18n/provider', '../../record-panels/i18n', '../record-sections/Kit', './model', './record-overview.css', '@nexus/ui/components', '@nexus/ui/primitives', 'lucide-react', 'react'].sort())
     expect(importsOf(source('model.ts'))).toEqual([])
   })
 

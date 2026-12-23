@@ -9,14 +9,17 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { comeToCall, listCalls, type Call } from '../api'
 import { watchMade, wouldLose } from './leaving'
-import { callKeyOf, elapsedOf, hurtAlarmOf, nextTurn, stillOpen, type Turn } from './model'
+import { callKeyOf, elapsedOf, goingNow, hurtAlarmOf, nextTurn, stillComing, stillOpen, type Going, type Turn } from './model'
 import { startSiren } from './siren'
 import { useOnTop } from './use-on-top'
+import { rest } from './use-stray'
 import { ComingView, type ComingCall } from './view/ComingView'
 import { HurtScreenView } from './view/HurtScreenView'
+import { RestLine } from './view/RestLine'
 
 /** Asked again on this beat while the page is open: a live hint can be missed, and then nobody would know. */
 const BEAT_MS = 30_000
+const WORDS = ['office-hurt-alarm', 'ds-words'] as const
 
 /**
  * On every page of the office, for who may answer calls for help: a person is hurt and nobody has answered. It covers the page, sounds until
@@ -89,18 +92,51 @@ function Watch({ prefix }: { prefix: string }) {
   }, [shown, lookAt, now])
   useEffect(() => (shown ? startSiren(setSilent) : undefined), [shown])
   const opened = useOnTop(shown)
+  // Another person is hurt: that page looks after its own presses, and none of them may be lost to the rest after the one before.
+  const resting = useRef<(() => void) | null>(null)
+  const [waits, setWaits] = useState(false)
+  /** Whose page stands there at this moment, also while an answer is on its way. */
+  const showing = useRef<string | null>(null)
+  showing.current = alarm?.call.id ?? null
+  const page = alarm?.key ?? null
+  useEffect(() => {
+    if (page !== null) resting.current?.()
+  }, [page])
 
-  const hrefOf = (call: Call) => `${prefix}/production/calls?open=${encodeURIComponent(call.id)}`
+  const callsPath = `${prefix}/production/calls`
+  const hrefOf = (call: Call) => `${callsPath}?open=${encodeURIComponent(call.id)}`
+  const comingOf = (call: Call): ComingCall => ({ id: call.id, place: placeOf(call), who: call.calledBy ?? null, number: numberOf(call), href: hrefOf(call) })
+  const addComing = (one: ComingCall) => setComing((before) => [...before.filter((other) => other.id !== one.id), one])
+  // They said that they come, and are on another page before anybody could read the call's own window: it is said there, with the way back.
+  const going = useRef<(Going & { readonly call: ComingCall }) | null>(null)
+  const known = useRef(calls)
+  known.current = calls
+  useEffect(() => {
+    const now = going.current
+    if (now === null) return
+    const where = goingNow(now, path, callsPath, Date.now())
+    if (where === 'NOT_YET') return
+    going.current = where === 'THERE' ? { ...now, since: now.since ?? Date.now() } : null
+    if (where !== 'UNREAD') return
+    // A moment later: a window that opens while the browser goes back is closed by that same step back (lib/window-shell/back-closes.ts).
+    window.setTimeout(() => (stillComing(known.current, now.call.id) ? addComing(now.call) : undefined), 0)
+  }, [path, callsPath])
   const close = () => (alarm ? setClosed((before) => new Set([...before, alarm.key])) : undefined)
   const come = async (call: Call) => {
     setBusy(true)
     setFailed(false)
     try {
       await comeToCall(api, call)
+      // Hands that go on typing: nothing under the page gets it, and nothing in the call's window. When the page of another person stands there
+      // already, it looks after its own presses.
+      if (showing.current === null || showing.current === call.id) resting.current = rest(window, setWaits)
       close()
       // Words that are typed, or a window that is open: the page stays, and says where to go.
-      if (wouldLose(made.current)) setComing((before) => [...before.filter((one) => one.id !== call.id), { id: call.id, place: placeOf(call), who: call.calledBy ?? null, number: numberOf(call), href: hrefOf(call) }])
-      else router.push(hrefOf(call))
+      if (wouldLose(made.current)) addComing(comingOf(call))
+      else {
+        going.current = { call: comingOf(call), from: path, since: path === callsPath ? Date.now() : null }
+        router.push(hrefOf(call))
+      }
     } catch {
       setFailed(true)
     } finally {
@@ -111,12 +147,14 @@ function Watch({ prefix }: { prefix: string }) {
   const openCall = (call: Call) => {
     // Straight from the press, or the browser opens no tab; the page stays here until somebody comes.
     if (wouldLose(made.current)) return void window.open(hrefOf(call), '_blank', 'noopener')
+    resting.current = rest(window, setWaits)
     close()
     router.push(hrefOf(call))
   }
-  if (!alarm && coming.length === 0) return null
+  // Its words are part of the page from the first moment, so the alarm never waits for the network.
+  if (!alarm && coming.length === 0 && !waits) return <WithMessages namespaces={WORDS} />
   return (
-    <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
+    <WithMessages namespaces={WORDS}>
       {alarm ? (
         <HurtScreenView
           key={opened}
@@ -135,9 +173,10 @@ function Watch({ prefix }: { prefix: string }) {
           }}
           actions={{ onCome: () => void come(alarm.call), onOpen: () => openCall(alarm.call), onClose: () => void close() }}
         />
-      ) : (
+      ) : coming.length > 0 ? (
         <ComingView calls={coming} onClose={() => setComing([])} />
-      )}
+      ) : null}
+      {waits ? <RestLine /> : null}
     </WithMessages>
   )
 }

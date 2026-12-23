@@ -41,6 +41,9 @@ import { useDayRecord } from './use-day'
 import type { Loaded } from '../_shared/parts'
 import type { AttendanceActions, AttendanceModel, EntryState, PageDialog, TeamRef } from './view-model'
 import { AttendanceView } from './view/AttendanceView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('attendance')
 
 const SITE_EVENTS = new Set(['attendance.day_changed', 'attendance.anomaly_raised', 'attendance.clock_event', 'attendance.day_corrected'])
 

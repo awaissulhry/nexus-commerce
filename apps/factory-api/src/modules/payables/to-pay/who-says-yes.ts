@@ -1,0 +1,106 @@
+import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
+import { approvalProblems, isTyped, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal } from '@nexus/factory-domain/payables/rules'
+import type { MatchStatus } from '@nexus/factory-domain/payables/match'
+import { whoMay, type NamedPerson } from '../../../platform/auth/roles/who'
+import { firstYesOf } from '../approve'
+import { receiverRefusals } from '../matching'
+import { sdiRuleRefusals } from '../settings'
+import { preparationOf, readLines, readMatches, type InvoiceRow, type Reader } from '../store'
+
+/**
+ * Whose yes a supplier's invoice waits for. Everything is right with it, and one more person says so: never who typed it in, said which order
+ * it is for, took a difference of it, received its goods (with that switch on), or said the first of two yeses. The same walls as the yes
+ * itself (approval.ts); here they are asked for a person who is named, or who looks at Today. It gives no right.
+ */
+
+/** What the yes itself looks at. */
+export async function approvalFactsOf(db: Reader, invoice: InvoiceRow) {
+  const lines = await readLines(db, invoice.id)
+  const matches = await readMatches(db, invoice.id)
+  const { mappedByIds, acceptedByIds } = await preparationOf(db, invoice.id)
+  return {
+    number: invoice.number,
+    status: invoice.status as InvoiceStatus,
+    source: invoice.source as InvoiceSource,
+    kind: invoice.kind as InvoiceKind,
+    matchStatus: invoice.matchStatus as MatchStatus,
+    createdById: invoice.createdById,
+    mappedByIds,
+    acceptedByIds,
+    xmlFileId: invoice.xmlFileId,
+    unaccepted: matches.filter((row) => !row.withinTolerance && row.acceptedAt === null).length,
+    linesNet: isTyped(invoice.source as InvoiceSource) ? lines.reduce((total, line) => total + line.netAmount, 0) : null,
+    netTotal: invoice.netTotal,
+    lines: lines.length,
+  }
+}
+
+export interface AwaitedYes {
+  /** The first of two yeses stands: by whom. */
+  readonly firstById: string | null
+  /** Whether this person may say it now. */
+  readonly may: (personId: string) => Promise<boolean>
+}
+
+/** The yes an invoice waits for, or null: it waits for something else first, or for nothing. */
+export async function awaitedYesOf(db: Reader, invoice: InvoiceRow): Promise<AwaitedYes | null> {
+  if (invoice.status !== 'RECEIVED') return null
+  const facts = await approvalFactsOf(db, invoice)
+  if (approvalProblems(facts, '').length > 0) return null
+  const { first, standing } = await firstYesOf(db, invoice)
+  const firstById = first && standing ? first.byId : null
+  return {
+    firstById,
+    may: async (personId) =>
+      personId !== firstById && approvalProblems(facts, personId).length === 0 && (await sdiRuleRefusals(db, invoice, personId)).length === 0 && (await receiverRefusals(db, invoice, personId, 'APPROVE')).length === 0,
+  }
+}
+
+/** The rights and walls of a yes, by name: everybody who may say it, whoever added the supplier. */
+async function mayByName(db: Reader, invoice: InvoiceRow, awaited: AwaitedYes, now: Date): Promise<NamedPerson[]> {
+  const holders = (await whoMay(db, [PAYABLES_APPROVE], invoice.companyId, now)).get(PAYABLES_APPROVE) ?? []
+  const people: NamedPerson[] = []
+  for (const person of holders) if (await awaited.may(person.id)) people.push(person)
+  return people
+}
+
+const SUPPLYING: readonly string[] = ['SUPPLIER', 'SUBCONTRACTOR']
+const rolesOf = (value: unknown): string[] => {
+  const roles = (value as { roles?: unknown } | null)?.roles
+  return Array.isArray(roles) ? roles.filter((role): role is string => typeof role === 'string') : []
+}
+
+/**
+ * Who added the supplier of an invoice that is its first: nothing of it was ever paid. The one who made somebody we knew already a supplier too,
+ * else the one who wrote it down. Null: a supplier we paid before, or nobody of the office added it.
+ */
+export async function addedFirstSupplier(db: Reader, invoice: Pick<InvoiceRow, 'partyId'>): Promise<string | null> {
+  if ((await db.supplierInvoice.count({ where: { partyId: invoice.partyId, kind: 'INVOICE', status: 'PAID' } })) > 0) return null
+  const changes = await db.auditLog.findMany({ where: { recordType: 'Party', recordId: invoice.partyId, action: 'parties.update' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { actorId: true, before: true, after: true } })
+  const made = changes.find((row) => rolesOf(row.after).some((role) => SUPPLYING.includes(role)) && rolesOf(row.before).length > 0 && !rolesOf(row.before).some((role) => SUPPLYING.includes(role)))
+  if (made) return made.actorId
+  return (await db.party.findUnique({ where: { id: invoice.partyId }, select: { createdById: true } }))?.createdById ?? null
+}
+
+/** The people who may say the yes it waits for, by name (null: it waits for none). Who added a new supplier is asked only when nobody else may. */
+export async function whoSaysYes(db: Reader, invoice: InvoiceRow, now: Date): Promise<NamedPerson[] | null> {
+  const awaited = await awaitedYesOf(db, invoice)
+  if (!awaited) return null
+  const people = await mayByName(db, invoice, awaited, now)
+  const added = await addedFirstSupplier(db, invoice)
+  const others = people.filter((person) => person.id !== added)
+  return others.length > 0 ? others : people
+}
+
+/**
+ * The first invoice of a supplier this person added: somebody else who may says yes to it (OWN_SUPPLIER, by name). Nobody else may: they say it
+ * themself, with the word that they know the supplier (KNOW_SUPPLIER until it is given). After its first paid invoice nothing is asked.
+ */
+export async function newSupplierRefusals(db: Reader, invoice: InvoiceRow, personId: string, now: Date, knows = false): Promise<Refusal[]> {
+  if (invoice.kind !== 'INVOICE' || invoice.status !== 'RECEIVED' || (await addedFirstSupplier(db, invoice)) !== personId) return []
+  const awaited = await awaitedYesOf(db, invoice)
+  if (!awaited) return []
+  const others = (await mayByName(db, invoice, awaited, now)).filter((person) => person.id !== personId)
+  if (others.length > 0) return [{ code: 'OWN_SUPPLIER', message: `You added this supplier, and this is its first invoice: ${others.map((person) => person.name).join(' or ')} says yes to it.` }]
+  return knows ? [] : [{ code: 'KNOW_SUPPLIER', message: 'You added this supplier, this is its first invoice, and nobody else may say yes: say that you know them.' }]
+}

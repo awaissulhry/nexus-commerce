@@ -177,7 +177,9 @@
   "registerKind": {
     "COMPLAINT": "Reclamo",
     "NON_CONFORMITY": "Non conformità",
-    "RECALL": "Richiamo"
+    "RECALL": "Richiamo",
+    "WITHDRAWAL": "Ritiro dal mercato",
+    "AUTHORITY_REQUEST": "Richiesta dell'autorità"
   },
   "registerStatus": {
     "OPEN": "aperta",
@@ -582,6 +584,7 @@
     "secondPerson": "Rilascia una seconda persona, non l'ispettore che ha firmato:",
     "serials": "Numeri di serie da rilasciare",
     "noSerials": "Nessun numero di serie è pronto (prodotto, etichettato e non imballato).",
+    "readSerials": "Leggi il numero su ogni capo che rilasci e spuntalo qui.",
     "quantity": "Capi da rilasciare",
     "quantityHint_one": "Al massimo {count}.",
     "quantityHint_other": "Al massimo {count}.",
@@ -1021,13 +1024,13 @@
     "style": "Modello",
     "ppe": "DPI",
     "tracking": "Tracciato con",
-    "revision": "Revisione",
-    "revisionWords": "Revisione {revision}, {status}",
+    "revision": "Versione",
+    "revisionWords": "Versione {revision}, {status}",
     "releasedAt": "Rilasciata il",
     "noStyle": "Il modello non è leggibile per te.",
     "certificateToday": "I controlli come sono al {date}, per colore e taglia",
     "noCertificateWords": "Nessuna cella da controllare.",
-    "noDocuments": "Nessuna DoC o nota informativa in archivio per questa revisione.",
+    "noDocuments": "Nessuna DoC o nota informativa in archivio per questa versione.",
     "docKind": "Documento",
     "language": "Lingua",
     "docStatus": "Stato",
@@ -1067,7 +1070,7 @@
     "noRegister": "Nessuna voce del registro DPI riguarda questi capi.",
     "foot": "Questa pagina è una lettura dei record così come sono ora; stampala per tenerne una copia.",
     "name": {
-      "style": "Modello e revisione",
+      "style": "Modello e versione",
       "certificate": "Certificato",
       "documents": "DoC e nota informativa",
       "label": "Etichetta del capo",
@@ -1080,9 +1083,9 @@
     },
     "link": {
       "style": {
-        "released": "Revisione {revision}, rilasciata: la specifica congelata.",
-        "draft": "La revisione {revision} è ancora una bozza.",
-        "none": "La revisione non è nota."
+        "released": "Versione {revision}, rilasciata: la specifica congelata.",
+        "draft": "La versione {revision} è ancora una bozza.",
+        "none": "La versione non è nota."
       },
       "certificate": {
         "notYet": "Nessun rilascio indica ancora un certificato; i controlli di oggi sono elencati sotto.",
@@ -1100,8 +1103,8 @@
       },
       "label": {
         "noTemplate": "Nessun modello di etichetta indicato.",
-        "notPrinted": "Modello {code} r{revision}: ancora nessuna etichetta stampata.",
-        "printed": "Modello {code} r{revision}: {count} etichette stampate."
+        "notPrinted": "Modello {code}, versione {revision}: ancora nessuna etichetta stampata.",
+        "printed": "Modello {code}, versione {revision}: {count} etichette stampate."
       },
       "materials": {
         "none": "Nessun lotto collegato.",

@@ -170,7 +170,7 @@ describe('owr-s4-f1 the type chips: the list by a product type of the factory\'s
 
 // owr-s4-f10 (finish walk W4, the lead 2026-12-03; prototype prod.js:71-73): a released revision freezes how the product is sized.
 describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/styles/:id)', () => {
-  const FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision, or change it anyway with a reason.'
+  const FROZEN = 'Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.'
   it('refuses made to measure, the range and the base size without a reason once the newest revision is released; another fact still changes', async () => {
     const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
     const other = trousers.sizes.find((size: string) => size !== trousers.baseSize)

@@ -124,7 +124,16 @@ export function priceCardOf(check: Pick<PortalPriceCheck, 'total' | 'lines'>): {
     return count > 0 ? { key: 'priceCheck.differ', tone: 'danger', count, missing } : { key: 'priceCheck.differTotal', tone: 'danger', missing }
   }
   if (check.total.priceMatch === 'EQUAL') return { key: 'priceCheck.agree', tone: 'success', missing }
+  // Some lines have the customer's price and those agree: never "you have not given your price yet".
+  if (check.lines.some((line) => line.brandAmount !== null)) return { key: 'priceCheck.partAgree', tone: 'neutral', missing }
   return { key: 'priceCheck.none', tone: 'neutral', missing }
+}
+
+/** The customer's own total: of the whole order, else of the lines priced so far (`part`); null: no price given yet. */
+export function yourTotalOf(check: Pick<PortalPriceCheck, 'total' | 'lines'>): { readonly amount: number; readonly part: boolean } | null {
+  if (check.total.brandPrice !== null) return { amount: check.total.brandPrice, part: false }
+  const given = check.lines.flatMap((line) => (line.brandAmount === null ? [] : [line.brandAmount]))
+  return given.length > 0 ? { amount: given.reduce((sum, amount) => sum + amount, 0), part: true } : null
 }
 
 /** A line's (or the order's) check in words: Equal · Not equal · No price of yours yet. */

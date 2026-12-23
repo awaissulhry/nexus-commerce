@@ -40,6 +40,12 @@
     "home": "Vai alla Home"
   },
   "waiting": {
+    "look": {
+      "title": "Aspettano il sì di un collega",
+      "hint": "Giri di campionatura, colori, pellami e grafiche che la vostra azienda deve decidere. Voi potete guardarli.",
+      "group": "Campioni da guardare",
+      "open": "Guarda"
+    },
     "title": "In attesa della vostra decisione",
     "hint": "Giri di campionatura, colori, pellami e grafiche che vi abbiamo chiesto di decidere. Prima le scadenze più vicine.",
     "group": "Campioni da decidere",

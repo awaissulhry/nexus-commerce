@@ -22,7 +22,7 @@ export const USER_INFORMATION_DEFINITIONS = definePermissions('compliance', {
   'userInformation.generate': {
     risk: 'write',
     description:
-      "Make a generated user-information draft of a style revision from its records (every Annex II 1.4 section with its source, the protector positions, the spare protectors that fit), refresh it, type a section's words, start its translations for a market's language pack and type their words, withdraw a draft. A generated leaflet stays a draft until a PPE consultant has checked the texts.",
+      "Make a generated user-information draft of a style version from its records (every Annex II 1.4 section with its source, the protector positions, the spare protectors that fit), refresh it, type a section's words, start its translations for a market's language pack and type their words, withdraw a draft. A generated leaflet stays a draft until a PPE consultant has checked the texts.",
   },
   'userInformation.check': {
     risk: 'write',

@@ -25,6 +25,8 @@ import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { StepUpRequiredError } from '../../../platform/auth/office/account'
+import { useEmail } from '../../../platform/email-out/service'
+import { useTestWebOrigin } from '../../../platform/email-out/testing'
 import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
@@ -162,6 +164,8 @@ beforeAll(async () => {
   localRoot = mkdtempSync(join(tmpdir(), 'factory-carriers-depth-test-'))
   const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
   useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  // The box labels carry the web's address: the test names its own, it reads no process env.
+  useTestWebOrigin()
   fake = new FakeSendcloud()
   const noNetwork = (async () => {
     throw new Error('a test never reaches the network')
@@ -181,6 +185,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useEmail(undefined)
   useFiles(undefined)
   useCarrier(undefined)
   await app?.close()
@@ -476,5 +481,32 @@ describe('owr-ov-d1 (BLOCKS D39): a carrier label for goods that travel without 
     // No packing event for goods that left; a parcel with no label has nothing to void.
     expect(await admin(`SELECT 1 FROM "OutboxEvent" WHERE type = 'shipment.packing_changed' AND subject = $1 AND "occurredAt" > (SELECT "shippedAt" FROM "Shipment" WHERE id = $2::uuid)`, [made.id, made.id])).toEqual([])
     expect((await refused('desk', 'POST', voidUrl, asked, 409)).message).toBe('Parcel 1 has no carrier label.')
+  })
+
+  it('a label bought before the note: the one press of the packing makes the note, the box and its paid label stay as they are', async () => {
+    const cellId = seedA.quality.production.cellIds['RED-50']
+    const passed = (await admin<{ inspectionId: string; workOrderId: string }>(`SELECT "inspectionId", "workOrderId" FROM "QualityRelease" WHERE "workOrderSizeId" = $1 LIMIT 1`, [cellId]))[0]!
+    await admin('SET session_replication_role = replica')
+    await admin(
+      `INSERT INTO "QualityRelease" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", number, "inspectionId", quantity, "releasedAt", "signatureSha256") VALUES ($1, $2, $3, $4, $5, $6, 'TEST-REL-PAID-LABEL', $7, 1, now() - interval '1 hour', $8)`,
+      [newId(), A.tenant, A.companyA, A.siteA1, passed.workOrderId, cellId, passed.inspectionId, 'c'.repeat(64)],
+    )
+    await admin(`UPDATE "SalesOrderLineSize" SET quantity = quantity + 1 WHERE size = '50' AND "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [seedA.quality.production.salesOrderId])
+    await admin('SET session_replication_role = DEFAULT')
+    const made = (await ok('desk', 'POST', '/shipping/shipments', { salesOrderId: seedA.quality.production.salesOrderId, carrierCode: 'brt', serviceCode: 'made-up-brt-express', lines: [{ workOrderSizeId: cellId, quantity: 1 }] }, 201)).shipment
+    const parcel = (await ok('desk', 'POST', `/shipping/packing/${made.id}/parcels`, { grossWeightKg: '2.5' }, 201)).parcelId
+    await ok('desk', 'PUT', `/shipping/packing/${made.id}/lines/${made.lines[0].id}/parcel`, { parcelId: parcel })
+    await ok('desk', 'POST', `/shipping/packing/${made.id}/pack`, {})
+    await ok('desk', 'POST', labelsUrl(made.id), { override: { reason: 'The courier comes at four; the note is made before then (made-up).', codes: ['LABEL_BEFORE_DDT'] } }, 201)
+    const boxNow = async () => (await admin<Json>(`SELECT "trackingNumber", "labelledAt", "grossWeightKg", version, (SELECT count(*)::int FROM "AuditLog" a WHERE a."recordId" = p.id AND a.action = 'shipping.changeParcel') AS changes FROM "Parcel" p WHERE id = $1`, [parcel]))[0]!
+    const bought = await boxNow()
+    expect(bought.trackingNumber).toMatch(/^TEST-/)
+    const finish = `/shipping/packing/${made.id}/finish`
+    const look = await ok('desk', 'GET', finish)
+    // Another weight is refused: the label was bought for the one it has.
+    const body = (grossWeightKg: string) => ({ version: look.shipment.version, boxes: [{ parcelId: parcel, grossWeightKg }], print: false })
+    expect((await refused('desk', 'POST', finish, body('3'), 409)).message).toMatch(/void the label first/)
+    expect(await ok('desk', 'POST', finish, body('2.5'))).toMatchObject({ shipment: { status: 'PACKED' }, note: { state: 'MADE' } })
+    expect(await boxNow()).toEqual(bought)
   })
 })

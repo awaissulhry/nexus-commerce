@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckResult } from '../../core/overrides'
-import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer } from './door'
+import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer, withPackAnswer } from './door'
 
 const papers: CheckResult = { code: 'PPE_PAPERS_NOT_ON_FILE', words: 'The declaration is not on file.', overridable: false }
 const fetched: CheckResult = { code: 'COLLECTION_INCOMPLETE', words: 'Who took it?', overridable: true }
@@ -23,22 +23,26 @@ describe('what is asked where goods leave', () => {
     ])
   })
 
-  it('an old label on the box while the new one is lost is one question with the old labels, in its own words', () => {
-    const asked = boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }])
-    expect(asked.map((check) => [check.code, check.words])).toEqual([['BOX_LABEL_AGAIN', 'The new label of box 1 has not come out of the printer. What the old one says is not true any more.']])
-    expect(boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }, { seq: 2, printedBefore: true }])).toHaveLength(1)
+  it('an old label on the box while the new one is lost is a question of its own', () => {
+    expect(boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }]).map((check) => [check.code, check.words])).toEqual([['BOX_LABEL_OLD_ON', 'The new label of box 1 has not come out of the printer. What the old one says is not true any more.']])
+    expect(boxLabelsCheck([{ seq: 1, printedBefore: true, newSent: true }, { seq: 2, printedBefore: true }, { seq: 3, printedBefore: true, neverCame: true }]).map((check) => check.code)).toEqual(['BOX_LABEL_AGAIN', 'BOX_LABEL_OLD_ON', 'BOX_LABEL_NOT_OUT'])
   })
 
   it('an old label is passed only by an answer about the label', () => {
-    const old = [{ seq: 1, printedBefore: true }]
-    const sent = [{ seq: 1, printedBefore: true, newSent: true }]
-    const codes = (named: string[], boxes: Parameters<typeof withBoxAnswer>[1]) => withBoxAnswer({ reason: 'The customer puts the labels on', codes: named }, boxes).codes
-    // Its own code beside any reason passes nothing.
-    expect(codes(['GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN'], old)).toEqual(['GARMENT_LABELS_OWED'])
-    expect(codes(['BOX_LABEL_BY_HAND'], old)).toEqual(['BOX_LABEL_AGAIN'])
-    // "The new label is on the box": only where a new one was sent, for every box with an old one.
-    expect([codes(['BOX_LABEL_NEW_ON'], old), codes(['BOX_LABEL_NEW_ON'], sent), codes(['BOX_LABEL_NEW_ON'], [...old, ...sent])]).toEqual([[], ['BOX_LABEL_AGAIN'], []])
-    expect(withBoxAnswer(null, old)).toBeNull()
+    const codes = (...named: string[]) => withBoxAnswer({ reason: 'The customer puts the labels on', codes: named }).codes
+    // The codes of the questions beside any reason pass nothing.
+    expect(codes('GARMENT_LABELS_OWED', 'BOX_LABEL_AGAIN', 'BOX_LABEL_OLD_ON')).toEqual(['GARMENT_LABELS_OWED'])
+    expect(codes('BOX_LABEL_BY_HAND')).toEqual(['BOX_LABEL_AGAIN', 'BOX_LABEL_OLD_ON'])
+    // "The new label is on the box" says nothing of a box that no new one was sent for.
+    expect(codes('BOX_LABEL_NEW_ON', 'BOX_LABEL_NOT_OUT')).toEqual(['BOX_LABEL_OLD_ON', 'BOX_LABEL_NOT_OUT'])
+    expect(withBoxAnswer(null)).toBeNull()
+  })
+
+  it('the tag, the paper and the bag are passed by an answer about them, never by the reason for something else', () => {
+    const labels = { reason: 'The customer puts the labels on', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] }
+    expect(withPackAnswer(labels).codes).toEqual(['GARMENT_LABELS_OWED'])
+    expect(withPackAnswer({ ...labels, codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_SAID'] }).codes).toEqual(['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'])
+    expect([withPackAnswer(undefined), withPackAnswer({ reason: 'Tick', codes: ['PACK_WITHOUT_WEIGHTS'] }).codes]).toEqual([undefined, ['PACK_WITHOUT_WEIGHTS']])
   })
 
   it('the papers of the law first, then the labels, then what the door asks', () => {

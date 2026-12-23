@@ -141,11 +141,19 @@ const said = (tools: CommandTools, credit: { readonly id: string; readonly compa
   else tools.emit({ type: 'supplier_invoice.payment_taken_back', subject: credit.id, companyId: credit.companyId, payload: { ...payload, status: 'APPROVED' } })
 }
 
-/** Its credit notes settled with it. `whole`: the person pays the invoice as it is; what still waits stays open. */
-export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, paid: { readonly paidOn: string; readonly paymentRef: string; readonly whole: boolean }): Promise<string[]> {
+/**
+ * Its credit notes settled with it. `whole`: the person pays the invoice as it is; what still waits stays open. `left`: the money left the bank
+ * already, so nothing is asked any more: the credit notes with a yes were taken off, the others stay open.
+ */
+export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, paid: { readonly paidOn: string; readonly paymentRef: string; readonly whole: boolean; readonly left?: boolean | undefined }): Promise<string[]> {
   const { tx } = tools
   if (invoice.kind !== 'INVOICE' || paid.whole) return []
   const credits = await tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  if (paid.left) {
+    const off = credits.filter((credit) => credit.status === 'APPROVED' && credit.currency === invoice.currency)
+    for (const credit of off) await settleCredit(tools, credit, invoice.id, paid)
+    return off.map((credit) => credit.id)
+  }
   const other = credits.find((credit) => credit.currency !== invoice.currency)
   if (other) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${other.number} is in ${other.currency} and invoice ${invoice.number} in ${invoice.currency}: take the invoice off the credit note, or pay the invoice whole.` }])
   const waiting = credits.find((credit) => credit.status !== 'APPROVED')

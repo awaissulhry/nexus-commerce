@@ -1,11 +1,14 @@
 import { DEFAULT_LOCALE, INTL_LOCALE, LOCALES, type FloorLocale, type Locale } from './locales'
 // B-W2b-F51: a right in words, never its code (rights.ts).
 import { rightOf, wordsOfRight } from './rights'
+import { isSaidLater, sayLater } from './say-later'
+import { isList, listsOf, listsReady, loadLists, noteOfList, readList } from '#word-lists'
 
 /**
  * The UI text catalogues (A1 §6.2, PLAN §4.6): one JSON file per area and language, `messages/<locale>/<area>.json`
- * (`shell`, later `sales`, `products` …). They are found by themselves (`import.meta.glob`, which Turbopack and Vitest
- * both read), so an area adds its file without editing this one. `scripts/factory/check-i18n.mjs` requires every key in
+ * (`shell`, later `sales`, `products` …). They are found by themselves (word-lists.ts: `import.meta.glob`, which Turbopack and
+ * Vitest both read), so an area adds its file without editing this one. The server and the tests hold all of them, the browser
+ * only those a page names (word-lists.browser.ts). `scripts/factory/check-i18n.mjs` requires every key in
  * every language, with the same `{placeholders}`.
  *
  * A file is a tree of objects whose leaves are strings; a key is its path, `nav.admin.users`. A key ending in `_one` /
@@ -18,51 +21,29 @@ export type LocaleMessages = Readonly<Record<string, Dictionary>>
 export type Params = Readonly<Record<string, string | number>>
 export type Translate = (key: string, params?: Params) => string
 
-// The module of a JSON file: its value is `default` (Turbopack, Vite); some bundlers give the value itself.
-const MODULES = import.meta.glob('./*/*.json', { base: '../../../messages', eager: true }) as Record<string, unknown>
-const valueOf = (module: unknown): unknown => (typeof module === 'object' && module !== null && 'default' in module ? (module as { default: unknown }).default : module)
-const FILES: Record<string, unknown> = Object.fromEntries(Object.entries(MODULES).map(([path, module]) => [path, valueOf(module)]))
+export { flattenMessages } from './flatten'
 
-/** A catalogue tree as flat keys. Throws on anything but objects and strings: the files are code. */
-export function flattenMessages(tree: unknown, prefix = ''): Record<string, string> {
-  if (typeof tree !== 'object' || tree === null || Array.isArray(tree)) throw new TypeError(`messages: ${prefix || 'the file'} is not an object`)
-  const out: Record<string, string> = {}
-  for (const [name, value] of Object.entries(tree)) {
-    const key = prefix ? `${prefix}.${name}` : name
-    if (typeof value === 'string') out[key] = value
-    else Object.assign(out, flattenMessages(value, key))
-  }
-  return out
-}
-
-function buildCatalogue(): Readonly<Record<Locale, LocaleMessages>> {
-  const catalogue = Object.fromEntries(LOCALES.map((locale) => [locale, {} as Record<string, Dictionary>])) as Record<Locale, Record<string, Dictionary>>
-  for (const [path, tree] of Object.entries(FILES)) {
-    // The key is relative to the calling file (Turbopack) or to `base` (Vite): the last two parts are what count.
-    const match = /([^/]+)\/([^/]+)\.json$/.exec(path)
-    if (!match) continue
-    const [, locale, namespace] = match
-    if (!(LOCALES as readonly string[]).includes(locale)) continue
-    catalogue[locale as Locale][namespace] = Object.freeze(flattenMessages(tree))
-  }
-  return catalogue
+/**
+ * A language's lists by name, read when they are asked for. In the browser a list comes with the page that names it (word-lists.browser.ts), so
+ * looping over all of them is for the server and the tests only.
+ */
+function byName(language: string): LocaleMessages {
+  return new Proxy({} as Record<string, Dictionary>, {
+    get: (_none, list) => (typeof list === 'string' ? readList(language, list) : undefined),
+    has: (_none, list) => typeof list === 'string' && isList(language, list),
+    ownKeys: () => listsOf(language),
+    getOwnPropertyDescriptor: (_none, list) => (typeof list === 'string' && isList(language, list) ? { configurable: true, enumerable: true, value: readList(language, list) } : undefined),
+  })
 }
 
 /** Every catalogue, by language and namespace. */
-export const CATALOGUE: Readonly<Record<Locale, LocaleMessages>> = buildCatalogue()
+export const CATALOGUE: Readonly<Record<Locale, LocaleMessages>> = Object.freeze(Object.fromEntries(LOCALES.map((locale) => [locale, byName(locale)]))) as Readonly<Record<Locale, LocaleMessages>>
 
 /**
  * owb-fl7 (pick J): the Urdu drafts of the floor's catalogues (`messages/ur/<floor namespace>.json`; scripts/factory/check-i18n.mjs
  * allows `ur` for the floor's namespaces only). A key Urdu lacks shows in English (`messagesFor('ur', …)`).
  */
-export const URDU: LocaleMessages = Object.freeze(
-  Object.fromEntries(
-    Object.entries(FILES).flatMap(([path, tree]): [string, Dictionary][] => {
-      const match = /([^/]+)\/([^/]+)\.json$/.exec(path)
-      return match && match[1] === 'ur' ? [[match[2]!, Object.freeze(flattenMessages(tree))]] : []
-    }),
-  ),
-)
+export const URDU: LocaleMessages = byName('ur')
 
 // ---- fix-voi-2: the words a reader outside the office reads -------------------------------------------------------
 
@@ -83,34 +64,45 @@ export type Reader = 'office' | 'outside' | 'abroad'
 export const OUTSIDE_WORDS = 'outside-words'
 export const ABROAD_WORDS = 'abroad-words'
 
-/** A catalogue of other words by language and namespace (the file's first level names the namespace). */
-const wordsOver = (file: string): Readonly<Record<Locale, Readonly<Record<string, Dictionary>>>> => Object.fromEntries(
-  LOCALES.map((locale) => {
-    const byNamespace: Record<string, Record<string, string>> = {}
-    for (const [path, text] of Object.entries(CATALOGUE[locale][file] ?? {})) {
-      const dot = path.indexOf('.')
-      ;(byNamespace[path.slice(0, dot)] ??= {})[path.slice(dot + 1)] = text
-    }
-    return [locale, Object.freeze(Object.fromEntries(Object.entries(byNamespace).map(([namespace, words]) => [namespace, Object.freeze(words)])))]
-  }),
-) as Record<Locale, Readonly<Record<string, Dictionary>>>
-const OUTSIDE = wordsOver(OUTSIDE_WORDS)
-const ABROAD = wordsOver(ABROAD_WORDS)
+/** The words that win for a reader, by language and namespace (the file's first level names the namespace), split once per language. */
+const OVER: Readonly<Record<Exclude<Reader, 'office'>, string>> = { outside: OUTSIDE_WORDS, abroad: ABROAD_WORDS }
+const SPLIT = new Map<string, Readonly<Record<string, Dictionary>>>()
+function wordsOver(locale: Locale, file: string): Readonly<Record<string, Dictionary>> {
+  const words = readList(locale, file) ?? {}
+  const name = `${locale}/${file}`
+  const known = SPLIT.get(name)
+  if (known) return known
+  const byNamespace: Record<string, Record<string, string>> = {}
+  for (const [path, text] of Object.entries(words)) {
+    const dot = path.indexOf('.')
+    ;(byNamespace[path.slice(0, dot)] ??= {})[path.slice(dot + 1)] = text
+  }
+  const split = Object.freeze(Object.fromEntries(Object.entries(byNamespace).map(([namespace, own]) => [namespace, Object.freeze(own)])))
+  if (listsReady([name])) SPLIT.set(name, split)
+  return split
+}
 
 /** One namespace's outside words in a language (empty when the office and the outside say it the same way). */
 export function outsideWordsOf(locale: Locale, namespace: string): Dictionary {
-  return OUTSIDE[locale]?.[namespace] ?? {}
+  return wordsOver(locale, OUTSIDE_WORDS)[namespace] ?? {}
 }
 
 /** One namespace's words of a company outside Italy (empty when nothing in it is Italian). */
 export function abroadWordsOf(locale: Locale, namespace: string): Dictionary {
-  return ABROAD[locale]?.[namespace] ?? {}
+  return wordsOver(locale, ABROAD_WORDS)[namespace] ?? {}
 }
 
 /** A namespace's dictionary as `reader` reads it: outside, or in the office of a company outside Italy, their words over the shared ones, key by key. */
 export function dictionaryFor(locale: Locale, namespace: string, dictionary: Dictionary, reader: Reader): Dictionary {
-  const own = reader === 'outside' ? OUTSIDE[locale]?.[namespace] : reader === 'abroad' ? ABROAD[locale]?.[namespace] : undefined
-  return own ? { ...dictionary, ...own } : dictionary
+  if (reader === 'office') return dictionary
+  const file = OVER[reader]
+  const own = wordsOver(locale, file)[namespace]
+  // Read in a press before they came: looked up when a word is said (word-lists.browser.ts), so nobody keeps the shared word for good.
+  if (!listsReady([`${locale}/${file}`]) || isSaidLater(dictionary)) return sayLater((key) => wordsOver(locale, file)[namespace]?.[key] ?? dictionary[key])
+  if (!own) return dictionary
+  const said = { ...dictionary, ...own }
+  noteOfList(said, dictionary)
+  return said
 }
 
 /** A namespace straight from the catalogue, as `reader` reads it (for parts that need no provider: ds-parts). */
@@ -118,10 +110,15 @@ export function catalogueFor(locale: Locale, namespace: string, reader: Reader):
   return dictionaryFor(locale, namespace, (CATALOGUE[locale] ?? CATALOGUE[DEFAULT_LOCALE])[namespace] ?? {}, reader)
 }
 
+/** One list's words over another's, key by key. */
+const over = (own: Dictionary, base: Dictionary): Dictionary => (isSaidLater(own) || isSaidLater(base) ? sayLater((key) => own[key] ?? base[key]) : { ...base, ...own })
+
 /** The catalogues a page needs, for one language: the provider passes only these to the browser. */
 export function messagesFor(locale: Locale | FloorLocale, namespaces: readonly string[]): LocaleMessages {
+  // All of them are asked for together, before the first one is read (and waited for).
+  void loadLists(namespaces.flatMap((namespace) => (locale === 'ur' ? [`en/${namespace}`, `ur/${namespace}`] : [`${locale}/${namespace}`])))?.catch(() => undefined)
   // owb-fl7: Urdu (the floor only) = its drafts over the English words, key by key.
-  if (locale === 'ur') return Object.fromEntries(namespaces.map((namespace) => [namespace, { ...(CATALOGUE.en[namespace] ?? {}), ...(URDU[namespace] ?? {}) }]))
+  if (locale === 'ur') return Object.fromEntries(namespaces.map((namespace) => [namespace, over(URDU[namespace] ?? {}, CATALOGUE.en[namespace] ?? {})]))
   const own = CATALOGUE[locale] ?? CATALOGUE[DEFAULT_LOCALE]
   return Object.fromEntries(namespaces.map((namespace) => [namespace, own[namespace] ?? {}]))
 }
@@ -143,7 +140,8 @@ export function placeholdersOf(text: string): string[] {
 
 /** A right's words in a language (the role screens' own words, admin.json `perm.*`, said short: rights.ts headlineOf): never the permission code. */
 export function rightWords(locale: Locale, permission: string): string {
-  return wordsOfRight(permission, CATALOGUE[locale]?.admin, CATALOGUE[DEFAULT_LOCALE]?.admin)
+  // The default language's list only for a right that has no words in this one.
+  return wordsOfRight(permission, CATALOGUE[locale]?.admin, undefined) || wordsOfRight(permission, undefined, CATALOGUE[DEFAULT_LOCALE]?.admin)
 }
 
 /** The parameters with every `rightRef(permission)` said as the right's words in the language. */
@@ -162,7 +160,9 @@ function withRights(locale: Locale, params: Params | undefined): Params | undefi
  */
 export function createTranslator(locale: Locale, dictionary: Dictionary): Translate {
   const plurals = new Intl.PluralRules(INTL_LOCALE[locale])
+  const note = noteOfList(dictionary)
   return (key, params) => {
+    note?.()
     let text = dictionary[key]
     if (text === undefined && params && typeof params.count === 'number') {
       text = dictionary[`${key}_${plurals.select(params.count)}`] ?? dictionary[`${key}_other`]

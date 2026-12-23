@@ -177,6 +177,21 @@ describe('pause and resume', () => {
     expect(paused.statusCode).toBe(200)
     expect((paused.json() as { account: Account }).account.status).toBe('PAUSED')
   })
+
+  it('the way a person hurt rings the phones is never paused, by nobody; the notices on phones may be', async () => {
+    const [alarm, notices] = [newId(), newId()]
+    for (const [id, code, label] of [[alarm, 'web-push-alarm', 'Calls for help on phones'], [notices, 'web-push', 'Notices on phones']])
+      await db.admin.query(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode) VALUES ($1, $2, NULL, 'WEB_PUSH', $3, $4, 'LIVE')`, [id, tenantA, code, label])
+    try {
+      const refused = await call('admin', 'POST', `/integrations/accounts/${alarm}/pause`, { version: 1, reason: 'Too loud' })
+      expect(refused.statusCode, refused.body).toBe(409)
+      expect(refused.body).toContain('never paused')
+      expect((await db.admin.query('SELECT status::text AS status FROM "IntegrationAccount" WHERE id = $1', [alarm])).rows).toEqual([{ status: 'ACTIVE' }])
+      expect((await call('admin', 'POST', `/integrations/accounts/${notices}/pause`, { version: 1 })).statusCode).toBe(200)
+    } finally {
+      await db.admin.query('DELETE FROM "IntegrationAccount" WHERE id = ANY($1::uuid[])', [[alarm, notices]])
+    }
+  })
 })
 
 describe('the own server\'s files account (gh-b-6, glitch hunt B14)', () => {

@@ -332,6 +332,8 @@ model StoredFile {
   // …_files_depth_w2b_guards (tenantId, seriesId, versionNo).
   @@unique([tenantId, thumbnailKey])
   @@index([tenantId, sourceFileId])
+  /// Which files have the same content, whatever their names are (asked before a file goes to a customer).
+  @@index([tenantId, sha256])
   @@index([tenantId, expiresOn])
   // W2b-6 (wave 45/57): the made-to-measure photo purge (the files whose delete date passed).
   @@index([tenantId, deleteAfter])

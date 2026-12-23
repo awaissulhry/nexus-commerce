@@ -41,7 +41,10 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     const label = record?.label ?? sameWords('')
     // owr-s3-asks (wall fix): the request's own order by the customer's name of it, in the page's language.
     const yours = refs.partsOf(row.recordType, row.recordId)?.yours ?? null
-    const factOf = (fact: Fact) => ({ label: fact.label, value: fact.ownOrder && yours ? yours.words[locale] : refs.own(fact.value) })
+    const factOf = (fact: Fact) => {
+      const value = refs.own(fact.value)
+      return { label: fact.label, value: yours && (fact.ownOrder || value === `#${yours.seq}`) ? yours.words[locale] : value }
+    }
     return {
       label: partnerRecordWords(refs, { type: row.recordType, id: row.recordId }, label), // fix-pr-10: a concession without our NCR number
       content: { facts: content.facts.map(factOf), priceFacts: (content.priceFacts ?? []).map(factOf), revisedOrder: content.revisedOrder ? { ...content.revisedOrder, orderNumber: refs.own(content.revisedOrder.orderNumber) } : null },

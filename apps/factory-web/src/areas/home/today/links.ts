@@ -18,7 +18,6 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   //    only its record panels: no page decided it). Its Accept / Refuse live there. ──
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
-  // A broken machine opens the repairs: the next press stands on its row there.
   // Who left and can still sign in: their row, with the button that closes it.
   if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   // The report to INAIL is written down on its own tab of the accident, with its window open.
@@ -26,7 +25,21 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.kind === 'INAIL_DEADLINE' && (item.state === 'NOBODY' || item.state === 'NOT_NAMED')) return { ...item, href: `${prefix}/plant/incidents/${encodeURIComponent(item.record.id)}?who=1`, reviewHref: null }
   if (item.kind === 'INAIL_DEADLINE') return { ...item, href: `${prefix}/plant/incidents/${encodeURIComponent(item.record.id)}?tab=authority&file=1`, reviewHref: null }
   if (item.kind === 'HURT_REPORT') return { ...item, href: `${prefix}/plant/incidents`, reviewHref: null }
-  if (item.kind === 'MACHINE_BROKEN') return { ...item, href: `${prefix}/plant/requests`, reviewHref: null }
+  // A lot is released or refused where its tests and papers are; the lot's own page in the warehouse only shows it.
+  if (item.kind === 'LOT_HOLD' && built.has('/compliance/tests/[id]')) return { ...item, href: `${prefix}/compliance/tests/${encodeURIComponent(item.record.id)}?tab=release`, reviewHref: null }
+  // A scan the app refused: the window that says why, with the press that puts it away.
+  if (item.kind === 'SCAN_REFUSAL') return { ...item, href: `${prefix}/production/labour?refused=${encodeURIComponent(item.record.id)}`, reviewHref: null }
+  // What a product lacks for the law is added on its Compliance tab, not on its first page.
+  if (item.kind === 'STYLE_COMPLIANCE' && item.record.type === 'Style') return { ...item, href: `${prefix}/products/styles/${encodeURIComponent(item.record.id)}?tab=compliance`, reviewHref: null }
+  // A broken machine: who repairs has the next press on its row of the repairs; who only sorts the reports, on the report itself; and a call for
+  // help, where the calls are answered.
+  if (item.kind === 'MACHINE_BROKEN') {
+    const sorts = item.words.why?.key.endsWith('.plant_requests_triage') === true
+    const at = !sorts ? '/plant/requests' : item.record.type === 'HelpCall' ? '/production/calls' : `/plant/requests?open=${encodeURIComponent(item.record.id)}`
+    return { ...item, href: `${prefix}${at}`, reviewHref: null }
+  }
+  // Who asked for a yes on an order's credit asks it again in the window that checks the credit: it is open on arrival.
+  if (item.kind === 'YES_AGAIN' && item.state === 'CREDIT_OVERRIDE' && item.record.type === 'SalesOrder') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?credit=again`, reviewHref: null }
   // An answer that waits for a second person opens the problem where the yes is one press.
   if (item.kind === 'NCR_DECISION' && built.has('/quality/ncr/decide')) {
     const href = `${prefix}/quality/ncr/decide?problem=${encodeURIComponent(item.record.id)}`

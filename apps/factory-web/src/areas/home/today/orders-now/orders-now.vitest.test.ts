@@ -168,6 +168,9 @@ describe('owr-s2-5 step 1 — Today as the prototype (office.js:46, :51): a prob
     expect(needHrefOf('/w/demo', needs[1]!)).toBe('/w/demo/sales/orders/order-1')
     expect(needHrefOf('/w/demo', needs[2]!)).toBe('/w/demo/sales/orders/order-9')
     expect(needHrefOf('/w/demo', needs[3]!)).toBe('/w/demo/production/baskets')
+    // The credit is checked again in a window, open on arrival; a yes that is asked again opens the order.
+    expect(needHrefOf('/w/demo', { ...needs[1]!, kind: 'creditAgain' })).toBe('/w/demo/sales/orders/order-1?credit=again')
+    expect(needHrefOf('/w/demo', { ...needs[1]!, kind: 'yesAgain' })).toBe('/w/demo/sales/orders/order-1')
     expect(needSubOf(needs[1]!, 'Draft')).toBe('SO-2026-0101 · Alpha Racing')
     expect(needSubOf(needs[2]!, 'Draft')).toBe('Beta Moto')
     expect(needSubOf(needs[3]!, 'Draft')).toBe('')

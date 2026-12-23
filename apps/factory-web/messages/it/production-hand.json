@@ -43,6 +43,8 @@
     "behalf": "Per “Inizia per” e “Fatto per” serve il diritto “{right}”."
   },
   "anyway": {
+    "CHECK_POINTS_NOT_TICKED": "In Qualità nessuno ha ancora guardato il capo. Guardalo prima, o scrivi perché va avanti.",
+    "PACK_POINTS_NOT_TICKED": "Nessuno ha ancora detto che ci sono il cartellino, il foglio per chi la usa e la busta. Guarda prima, o scrivi perché si imballa senza.",
     "NOT_QUALIFIED": "Questa persona non è ancora abilitata a questa fase.",
     "TAKE_OVER_RUNNING": "Qualcuno ci sta lavorando: prima viene messo in pausa per loro.",
     "OTHER_RUNNING": "Lavora a un altro cesto: prima viene messo in pausa.",

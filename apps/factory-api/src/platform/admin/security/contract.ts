@@ -182,7 +182,7 @@ export const recordDrillContract = defineContract({
 
 // ---- All settings › Needs attention --------------------------------------------------------------------------------
 
-export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing'] as const
+export const ATTENTION_KINDS = ['integrationFailing', 'mailDomain', 'tabletUnseen', 'drill', 'jobsFailed', 'twoFactorMissing', 'moneyFurther'] as const
 
 export const attentionContract = defineContract({
   response: {

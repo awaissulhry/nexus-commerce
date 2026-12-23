@@ -32,6 +32,7 @@ import { pictureReader } from '../../../lib/record-picture/api'
 import { addLinesOf, addressOf, addressText, byCustomer, CHIP_OF, CHIP_PAGE, chipCountOf, chipQuery, foundIn, onTheWayRows, oneShipmentBody, oneShipmentHeld, oneShipmentWords, packOrdersOf, selectionOf, shipmentLinesOf, toggled, toggledCustomer, toSendRows, type ReadyAddress, type ChipCount, type ShipmentLine, type ShippingTab, hasGoods } from './model'
 import { askedByOrder } from '../packages/model'
 import { PackagesOnTop } from '../packages/PackagesOnTop'
+import { bringsPaper, useLacks } from './use-lacks'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
@@ -118,7 +119,9 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
   }, [api, f, q, tab])
   useEffect(() => loadOrders(), [loadOrders])
   useEffect(() => loadShipments(), [loadShipments])
+  const { lacks, again: lacksAgain } = useLacks(api, pages.state === 'ready' ? (pages.value.send?.rows ?? []) : [])
   useLive((change) => {
+    if (bringsPaper(change.type)) lacksAgain()
     if (change.type.startsWith('shipment.') || change.type.startsWith('ddt.')) loadShipments()
     if (change.type === 'shipment.created' || change.type.startsWith('quality.release')) loadOrders()
   }, loadShipments)
@@ -279,6 +282,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     mayTakeBackArrival: leaving.mayTakeBackArrival,
     groups: orders.state === 'ready' ? { state: 'ready', value: shownGroups } : orders,
     ticked,
+    lacks,
     picked: { orders: selection.orderIds.length, customers: selection.customers.length, pieces: selection.pieces },
     one: { words: mayPack ? { key: selection.orderIds.length > 1 ? 'act.together' : 'act.ship', params: { count: selection.orderIds.length } } : oneShipmentWords(selection.orderIds.length), held },
     drafts: selection.customers.length === 1 ? drafts : [],

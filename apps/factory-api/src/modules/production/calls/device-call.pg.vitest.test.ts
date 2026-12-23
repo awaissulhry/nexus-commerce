@@ -293,6 +293,17 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await tablet.get(URL)).body).toMatchObject({ call: null, closed: { id: call.id } })
   })
 
+  it('a call that nobody closed in a whole shift does not hide what became of the one of today', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const old = (await tablet.post(URL, press())).body.call.id
+    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '9 hours', "createdAt" = now() - interval '9 hours' WHERE id = $1`, [old])
+    const { call } = (await tablet.post(URL, press())).body
+    expect(call.id).not.toBe(old)
+    expect((await tablet.get(URL)).body.calls.map((one: { id: string }) => one.id)).toEqual([call.id])
+    await replica(`UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = now(), "solvedById" = $2 WHERE id = $1`, [call.id, lead])
+    expect((await tablet.get(URL)).body).toMatchObject({ calls: [], closed: { id: call.id } })
+  })
+
   it('opens no other door: no token, a revoked device, no CSRF token: refused; and no other kind of call can be named', async () => {
     expect((await (await browserOf(null)).post(URL, press())).status).toBe(401)
     expect((await (await browserOf(tokens.off!)).post(URL, press())).status).toBe(401)

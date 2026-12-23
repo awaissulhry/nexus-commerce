@@ -10,7 +10,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
-import { getFile, listFiles, storeGeneratedFile } from '../../files/files'
+import { getFile, listFiles, storeGeneratedFile, setVisibility } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
 import { fanOut } from '../../notifications/fan-out'
@@ -18,7 +18,12 @@ import { partnerFanOut } from '../../portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { unsentMessages } from '../../privacy/erasure/sources/shared'
 import type { PersonFacts } from '../../privacy/erasure/sources/type'
+import { lookAtFiles } from '../replies'
+import { knownContentOf } from '../../files/known-content'
 import { postNote, readThread } from '../threads'
+import type { OfficeContext } from '../../../core/context'
+import { discardUpload } from './unused-upload'
+import { showFiles } from '../designer/show-files'
 import { chatWaitHandler, sendDue, sendWaiting, undoWaiting, writeToCustomer } from './waiting'
 import { sweepChatWaits } from './waiting-sweep'
 import { adminOf, DESIGNER, everywhere, idOf, officeAs, onlyParty, OWNER, planted, portalAs, SALES, s3World, written, type S3World } from './testing/s3-world'
@@ -191,19 +196,93 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
         return (await made(plain, bytes)).id
       }
       const theCustomers = `visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = '${world.p1}'`
-      for (const set of [null, `priced = true, ${theCustomers}`, `category = 'MEASUREMENTS', ${theCustomers}`]) await refused(await lies(set), 'SAME_FILE_HERE')
+      await refused(await lies(null), 'SAME_FILE_ASK')
+      for (const set of [`priced = true, ${theCustomers}`, `category = 'MEASUREMENTS', ${theCustomers}`]) await refused(await lies(set), 'SAME_FILE_HERE')
       // What this customer has already goes, and so does the same photo put into the box a second time.
       const twice = `twice ${newId()}`
       await made(plain, twice)
       for (const id of [await lies(theCustomers), (await made(plain, twice)).id]) await undoWaiting(plain, (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [id] }, `wait-${newId()}`)).waiting.id)
       const goes = async (fileId: string) => undoWaiting(plain, (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [fileId] }, `wait-${newId()}`)).waiting.id)
       const saysInside = async (caller: CommandCaller, bytes: string, recordId = order) => postNote(caller, { type: 'SalesOrder', id: recordId }, { body: 'Made-up: is this good?', mentions: [], attachments: [(await made(caller, bytes, { recordId })).id], forFloor: false })
-      // Our own people's photo in another customer's chat can show that customer's goods, whoever took it; a colleague's paper in an internal note is no new file.
+      // Our own people's photo in another customer's chat can show that customer's goods, whoever took it; a colleague's paper on an internal note is no new
+      // file: the writer says once that it is right for this customer, before the press (the look) or at it (409), and the history keeps who said it.
       for (const [caller, where] of [[owner(), other!.id], [plain, other!.id], [owner(), order], [plain, order]] as const) {
         const bytes = `known already ${newId()}`
         await saysInside(caller, bytes, where)
-        await refused((await made(plain, bytes)).id, 'SAME_FILE_HERE')
+        const file = await made(plain, bytes)
+        expect((await lookAtFiles(plain, ORDER(), [file.id])).files).toEqual([{ fileId: file.id, word: 'ASK' }])
+        await expect(writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [file.id] })).rejects.toMatchObject({ code: 'conflict', issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/SAME_FILE_ASK' })]) })
+        const said = (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [file.id], sameFileOk: true }, `wait-${newId()}`)).waiting
+        later(CHAT_WAIT_MS + 1)
+        expect(await sendDue(system(), said.id)).toBe('SENT')
+        expect(await adminOf(h)(`SELECT "actorId"::text AS by, after->>'sameFileOk' AS said FROM "AuditLog" WHERE action = 'files.setVisibility' AND "recordId" = $1`, [file.id])).toEqual([{ by: world.office.sales, said: 'true' }])
       }
+      // Whoever may share every file is asked as well, also about another customer's own design: never in silence.
+      const theirDesign = `another customer's design, by the owner ${newId()}`
+      const drawnThere = await made(owner(), theirDesign, { recordId: other!.id })
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET category = 'ARTWORK' WHERE id = $1`, values: [drawnThere.id] }])
+      const again2 = await made(owner(), theirDesign)
+      expect((await lookAtFiles(owner(), ORDER(), [again2.id])).files[0]!.word).toBe('ASK')
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, theirDesign)).id])).files[0]!.word).toBe('STAYS')
+      await expect(writeToCustomer(owner(), ORDER(), { body: 'Made-up: see', attachments: [again2.id] })).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/SAME_FILE_ASK' })]) })
+      // The one step every file passes on its way to a customer: a designer's own, and what the office passes on for them.
+      const drawing = `a designer's picture ${newId()}`
+      await saysInside(owner(), drawing, other!.id)
+      const passed = await made(plain, drawing)
+      const show = (caller: CommandCaller, fileId: string, sameFileOk = false) => showFiles(caller, caller.factoryContext as OfficeContext, { shownFor: newId(), record: ORDER(), partyId: world.p1, fileIds: [fileId], sameFileOk })
+      await expect(show(plain, passed.id)).rejects.toMatchObject({ code: 'conflict', issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/SAME_FILE_ASK' })]) })
+      await expect(show(plain, (await made(plain, theirDesign)).id, true)).rejects.toMatchObject({ issues: expect.arrayContaining([expect.objectContaining({ path: 'refusal/SAME_FILE_HERE' })]) })
+      await show(plain, passed.id, true)
+      // Dropped into the other customer's box by mistake and taken out again: off that record, and it says nothing any more.
+      const dropped = `dropped by mistake ${newId()}`
+      const wrong = await made(plain, dropped, { recordId: other!.id })
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, dropped)).id])).files[0]!.word).toBe('ASK')
+      await expect(discardUpload(processFiles(), owner(), wrong.id)).rejects.toMatchObject({ code: 'not_found' }) // a colleague's
+      expect(await discardUpload(processFiles(), plain, wrong.id)).toEqual({ discarded: true })
+      await goes((await made(plain, dropped)).id)
+      // One that is still on its way is taken off as well: it would come to the record by itself later.
+      const onItsWay = await made(plain, `on its way ${newId()}`)
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET status = 'PENDING_UPLOAD', "availableAt" = NULL WHERE id = $1`, values: [onItsWay.id] }])
+      expect(await discardUpload(processFiles(), plain, onItsWay.id)).toEqual({ discarded: true })
+      // One that stood on the other customer's record for weeks, and was deleted only today, was no slip of the hand.
+      const stood = `stood there for weeks ${newId()}`
+      const long = await made(plain, stood, { recordId: other!.id })
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "createdAt" = now() - interval '21 days', status = 'DELETED', "deletedAt" = now() WHERE id = $1`, values: [long.id] }])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, stood)).id])).files[0]!.word).toBe('ASK')
+      // Our own colour card: it went onto the other customer's order, and from there to them with a question. Asking this one too is daily work.
+      const card = `our colour card ${newId()}`
+      const [colour] = await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "Colour" LIMIT 1`)
+      const [ours, onTheirOrder, wentThere] = [await made(owner(), card), await made(owner(), card, { recordId: other!.id }), await made(owner(), card, { recordId: other!.id })]
+      const theirQuestion = newId()
+      await planted(h, [
+        { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt") SELECT $1, "tenantId", "companyId", 'SalesOrder', id, "partyId", 'COLOUR', 'Made-up: this red?', now() + interval '3 days', now(), now() FROM "SalesOrder" WHERE id = $2`, values: [theirQuestion, other!.id] },
+        { sql: `UPDATE "StoredFile" SET "recordType" = 'Colour', "recordId" = $2 WHERE id = $1`, values: [ours.id, colour!.id] },
+        { sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [onTheirOrder.id, ours.id] },
+        { sql: `UPDATE "StoredFile" SET "recordType" = 'ApprovalRequest', "recordId" = $2, "sourceFileId" = $3 WHERE id = $1`, values: [wentThere.id, theirQuestion, onTheirOrder.id] },
+      ])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('ASK')
+      // The same chain, but it began on their order: a design of theirs, wherever its copies went.
+      await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = NULL WHERE id = $1`, values: [onTheirOrder.id] }])
+      expect((await lookAtFiles(plain, ORDER(), [(await made(plain, card)).id])).files[0]!.word).toBe('STAYS')
+      // A maker works with our customers' designs every day: nobody is asked whether it is right for them.
+      const [maker] = await adminOf(h)<{ id: string }>(`SELECT id::text AS id FROM "Party" WHERE NOT (roles && ARRAY['CUSTOMER', 'BRAND']::"PartyRole"[]) AND cardinality(roles) > 0 LIMIT 1`)
+      const [toMaker] = await adminOf(h)<{ id: string; sha256: string }>(`SELECT id::text AS id, sha256 FROM "StoredFile" WHERE id = $1`, [(await made(plain, card)).id])
+      expect(await owner().withClient((client) => knownContentOf(client, [toMaker!], { partyId: maker!.id, writerId: world.office.sales }))).toEqual(new Map([[toMaker!.id, { asNew: 'GOES', anothers: 'GOES' }]]))
+      // The share by hand and "Use on another record" ask the same, inside the write: refused in words, passed by a tick that the history keeps.
+      const shared = `shared by hand ${newId()}`
+      await saysInside(owner(), shared, other!.id)
+      const byHand = await made(owner(), shared)
+      const sharing = { visibility: ['OFFICE', 'PARTNER'] as const, partyId: world.p1, version: 1 }
+      const TICK = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
+      await expect(setVisibility(owner(), byHand.id, sharing)).rejects.toMatchObject({ issues: [expect.objectContaining({ path: 'override/SAME_FILE_KNOWN' })] })
+      expect((await setVisibility(owner(), byHand.id, { ...sharing, override: TICK })).visibility).toEqual(['OFFICE', 'PARTNER'])
+      expect(await adminOf(h)(`SELECT "actorId"::text AS by, after->'overridden'->'ticked' AS ticked FROM "AuditLog" WHERE action = 'files.setVisibility' AND "recordId" = $1`, [byHand.id])).toEqual([{ by: world.office.owner, ticked: ['SAME_FILE_KNOWN'] }])
+      // Taken back it asks nothing.
+      await setVisibility(owner(), byHand.id, { visibility: ['OFFICE'], version: 2 })
+      // One that a message carries stays.
+      const onANote = await made(plain, `on a note ${newId()}`)
+      await postNote(plain, ORDER(), { body: 'Made-up: this one', mentions: [], attachments: [onANote.id], forFloor: false })
+      await expect(discardUpload(processFiles(), plain, onANote.id)).rejects.toMatchObject({ code: 'not_found' })
       // The same photo twice to this same customer, and a picture they have from a question.
       const twiceSent = `sent before ${newId()}`
       const first = (await writeToCustomer(plain, ORDER(), { body: 'Made-up: see', attachments: [(await made(plain, twiceSent)).id] }, `wait-${newId()}`)).waiting

@@ -51,6 +51,8 @@ export const PRESS: Press = { id: uid('94e5', 1), kind: 'INVOICE_SEND', recordId
 export const UNSENT: Press = { ...PRESS, id: uid('94e5', 2), status: 'DONE', number: 'FT-2026-00045', mail: { state: 'NOT_SENT', problem: 'NO_MAILBOX', to: [] }, mayUndo: false }
 const MAIL: MailState = { contacts: LOOK.mail.contacts, problem: 'NO_MAILBOX', phone: '+39 000 0000000', sent: [], maySend: false }
 const REMINDER = { id: late.reminder!.id, action: 'EMAIL', status: 'PREPARED', held: [], text: { subject: 'Invoice FT-2026-00018', body: 'Dear Anna,\n€ 350.00 of invoice FT-2026-00018 is still open. It was due on 28 September 2026. Did you pay already? Then please send us the day.' }, version: 3 } as unknown as Reminder
+/** Nobody agreed on a day: the customer reads none. */
+const NO_DAY_TEXT = 'Dear Anna,\n€ 350.00 of invoice FT-2026-00018 is still open. Did you pay already? Then please send us the day.'
 const FOUND: Found = { orders: [{ id: uid('0a01', 4), number: 'SO-2026-014', customerRef: 'PO-1207', companyId: COMPANY, party: party(0), foundBy: 'ORDER', found: null }], invoices: [], more: false }
 const PAPERS: PapersModel = {
   q: '014',
@@ -109,7 +111,7 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], linkOf: () => ({ href: nowhere, key: 'fix.party' }) })
     }
     case 'late':
-      return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, asOf: WORK.asOf, off: (model.remindersOff ?? 0) > 0, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
+      return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: row.row.dueDateKnown === false ? NO_DAY_TEXT : REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, asOf: WORK.asOf, off: (model.remindersOff ?? 0) > 0, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
     case 'said':
       return createElement(SaidPanel, { row: row.row, busy: false, problem: null, mayAnswer: may, onMoney: () => undefined, orderHref: nowhere })
     case 'vat': {
@@ -158,7 +160,7 @@ export const designScreen = defineDesignScreen<DeskCase>({
     { id: 'todo', label: 'Finance · A morning: goods picked, the paper beside, "Invoice and send"', model: base() },
     { id: 'todo-owner', label: 'Owner · The same page', model: base({ role: 'owner' }) },
     { id: 'todo-sales', label: 'Sales · What waits, nothing to press: who does it', model: base({ role: 'sales', work: { ...WORK, late: null, said: null } }) },
-    { id: 'deposit-first', label: 'Finance · The deposit has its own invoice: it is taken off, and it goes to the tax office first', model: base({ look: { depositsFirst: [{ number: 'FT-2026-00044', gross: 100000 }], depositsUnsent: ['FT-2026-00044'] } }) },
+    { id: 'deposit-first', label: 'Finance · Nobody sent the deposit’s invoice to the tax office yet: it goes there first', model: base({ look: { depositsUnsent: ['FT-2026-00044'] } }) },
     { id: 'deposit-refused', label: 'Finance · The tax office said no to the deposit’s invoice: that one first', model: base({ look: { depositsRefused: ['FT-2026-00044'] } }) },
     { id: 'no-link', label: 'Finance · No connection to the tax office: who sends the file is said, no tick', model: base({ look: { taxOffice: 'none' } }) },
     { id: 'abroad', label: 'Finance · A company outside Italy: no tax office at all', model: base({ look: { taxOffice: null } }) },
@@ -171,7 +173,7 @@ export const designScreen = defineDesignScreen<DeskCase>({
     { id: 'not-sent', label: 'Finance · It has its number, the mail did not go: link, download, WhatsApp', model: base({ presses: [UNSENT], show: 'unsent' }) },
     { id: 'not-sent-can', label: 'Finance · The mail can go now', model: base({ presses: [UNSENT], show: 'unsent', mail: { ...MAIL, problem: null, maySend: true } }) },
     { id: 'late', label: 'Finance · A late invoice: the reminder to read and send', model: base({ show: 'late' }) },
-    { id: 'late-by-law', label: 'Finance · Nobody agreed on a day: it counts from 30 days, and why is said', model: base({ show: 'late', work: { ...WORK, late: { count: 1, rows: [{ ...late, dueDateKnown: false }] } } }) },
+    { id: 'late-by-law', label: 'Finance · Nobody agreed on a day: it counts from 30 days, and why is said', model: base({ show: 'late', work: { ...WORK, late: { count: 1, rows: [{ ...late, open: 35000, dueDateKnown: false }] } } }) },
     { id: 'late-none', label: 'Finance · Late, reminders are off: write one by hand', model: base({ show: 'lateNone', remindersOff: 2 }) },
     { id: 'said', label: 'Finance · A customer says "I paid"', model: base({ show: 'said' }) },
     { id: 'vat', label: 'Finance · The deposit is paid, the order says VAT 0 and nobody checked the number', model: base({ show: 'vat' }) },

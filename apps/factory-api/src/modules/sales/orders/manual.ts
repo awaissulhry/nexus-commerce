@@ -216,7 +216,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   // warning naming those lines by place, passed with a reason by who makes the order (orders.manage).
   const sized = (line: NewLineInput): number => line.sizes.reduce((total, size) => total + (size.quantity > 0 ? size.quantity : 0), 0)
   const countOf = (line: NewLineInput): number => Math.max(line.pieces ?? 0, sized(line))
-  const toFollow = typedLines.flatMap((line, index) => ((line.pieces ?? 0) > sized(line) ? [index + 1] : []))
+  const toFollow = typedLines.flatMap((line, index) => ((line.pieces ?? 0) > sized(line) && line.madeToMeasure !== true ? [index + 1] : []))
   if (toFollow.length > 0) issues.push(...planStopIssues([orderStopCheck('SIZES_TO_FOLLOW', SIZES_TO_FOLLOW_WORDS.confirm(toFollow), may)], body.override))
   const leathers = await leathersOfPicks(db, typedLines.map((line) => line.options))
   const agreed = await agreedOrListPrices(db, {

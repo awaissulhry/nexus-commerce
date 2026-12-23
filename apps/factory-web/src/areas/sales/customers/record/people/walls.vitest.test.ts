@@ -153,13 +153,13 @@ describe('Body data (web)', () => {
         expect(text, `${ca.role} (${locale})`).toContain('Pilota Seed')
         expect(text, `${ca.role} (${locale})`).toContain('Davide Campione')
         expect(text, `${ca.role} (${locale})`).toContain(locale === 'en' ? 'profiles are not shown: your role does not see measurement profiles' : 'i profili non sono mostrati: il tuo ruolo non vede i profili di misura')
-        // No revision, size, review, measuring day or profile count.
-        for (const word of locale === 'en' ? ['Rev. ', 'Closest size', 'Measured ', 'on its own page ›', 'Marta Demo'] : ['Rev. ', 'Taglia più vicina', 'Misurato il', 'sulla sua pagina ›', 'Marta Demo']) expect(text, `${ca.role} (${locale}): ${word}`).not.toContain(word)
+        // No version, size, review, measuring day or profile count.
+        for (const word of locale === 'en' ? ['Version ', 'Closest size', 'Measured ', 'on its own page ›', 'Marta Demo'] : ['Versione ', 'Taglia più vicina', 'Misurato il', 'sulla sua pagina ›', 'Marta Demo']) expect(text, `${ca.role} (${locale}): ${word}`).not.toContain(word)
       }
     }
     // With the right, the same team shows its profiles (the size, the revision) — never a measurement itself.
     const owner = words(roleCase('owner'))
-    for (const word of ['Rev. ', 'Closest size 52', 'Marta Demo', '2 profiles on its own page ›']) expect(owner, word).toContain(word)
+    for (const word of ['Version ', 'Closest size 52', 'Marta Demo', '2 profiles on its own page ›']) expect(owner, word).toContain(word)
     // The tab never reads a measurement: no value, fit note or note of a revision; every `.measurements` it reads is a right or a flag.
     for (const file of TAB) {
       expect(file.text, file.name).not.toMatch(/\b(?:fitNotes|internalNote|measuredBy|takenBy)\b/)

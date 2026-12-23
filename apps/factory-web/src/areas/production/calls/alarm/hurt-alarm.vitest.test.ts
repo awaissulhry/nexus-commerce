@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { WordLists } from '../../../../lib/i18n/lists'
+import { I18nProvider } from '../../../../lib/i18n/provider'
+import { OfficeSessionProvider } from '../../../../lib/session/context'
+import type { OfficeSession } from '../../../../lib/session/session'
 import type { Call } from '../api'
 import { phonesLineOf, type CallPhone } from '../phones/model'
+import { HurtScreen } from './HurtScreen'
 import { elapsedOf, hurtAlarmOf, nextTurn } from './model'
+
+const page = vi.hoisted(() => ({ inserted: [] as (() => unknown)[] }))
+vi.mock('next/navigation', () => ({ useServerInsertedHTML: (line: () => unknown) => void page.inserted.push(line), useRouter: () => ({ push: () => undefined }), usePathname: () => '/w/SEED/home/today' }))
 
 /** The alarm on an open office page, and the line of the phones that ring. Every name is made up. */
 
@@ -60,4 +70,13 @@ it('the phones: only those of people who are called count; the broken ones are n
   const line = phonesLineOf({ ready: true, sites: [{ site: { id: 's', code: 'S', name: 'Seed' }, phones: [phone('A', 'READY'), phone('B', 'BLOCKED'), phone('C', 'NEVER'), phone('D', 'NOT_SEEN'), phone('E', 'OFF'), phone('F', 'NEVER', false)], withoutPhone: 2, ringNow: 1 }] })
   expect(line).toMatchObject({ count: 5, broken: 4, names: ['B', 'C', 'D'], more: 1, withoutPhone: 2, ringNow: 1 })
   expect(line.phones.map((one) => one.person)).toEqual(['B', 'C', 'D', 'E', 'A', 'F'])
+})
+
+it('its words are part of every page of who is called, before anything happened: the alarm never waits for the network', () => {
+  const session = { user: { id: 'u1', displayName: 'Made-up', email: 'a@example.com', locale: 'en' }, company: { id: 'c', code: 'SEED', name: 'Seed' }, companies: [], sites: [], permissions: ['production.calls.answer', 'production.calls.view'] } as unknown as OfficeSession
+  const html = renderToStaticMarkup(createElement(WordLists, { version: 'v', children: createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(OfficeSessionProvider, { session }, createElement(HurtScreen))) }))
+  expect(html).toBe('')
+  // The line of the page that asks for its lists; the page can be pressed when they are here (lib/i18n/lists.tsx).
+  const asks = page.inserted.map((line) => renderToStaticMarkup(line() as ReactElement)).join('')
+  expect(asks).toContain('"en/office-hurt-alarm"')
 })

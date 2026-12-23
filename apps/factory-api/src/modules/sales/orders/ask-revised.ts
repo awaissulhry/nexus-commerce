@@ -15,7 +15,7 @@ import { localeOf } from '../../../platform/approvals-out/store'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { systemCallerOf } from '../../../platform/files/files'
 import { checkRecipientRule, suppressedAmong } from '../../../platform/email-out/outbound'
-import { partnerRecordWords, partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
+import { partnerMailWords, partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
 import { priceYesOpen } from '../orders-depth/approval'
 import { latestAmendmentOf, ordersContactOf } from './acceptance-state'
 import type { OrderRow } from './store'
@@ -59,7 +59,7 @@ export interface RevisedAsk {
 export { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 
 /** Why an ask of an older version was taken back, in the customer's language. */
-export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${revision}.` : `The order changed again: we ask you about revision ${revision}.`)
+export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la versione ${revision}.` : `The order changed again: we ask you about version ${revision}.`)
 
 /** Before the command: the ids, the link's token, who it is mailed to (null: nobody is mailed the link, the portal asks all the same). */
 export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
@@ -109,11 +109,11 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
   // The address only when it may be written to now (it bounced, or it is not this customer's: the portal asks all the same).
   const to = ask.to !== null && (await suppressedAmong(tx, [ask.to])).size === 0 ? ask.to : null
   const sentOutside = to ? await checkRecipientRule(tx, { recordParty: order.partyId, to: [to], pathOf: () => 'contactId' }) : []
-  const label = { it: `${order.number} · revisione ${latest.revision}`, en: `${order.number} · revision ${latest.revision}` }
+  const label = { it: `${order.number} · versione ${latest.revision}`, en: `${order.number} · version ${latest.revision}` }
   const dueAt = dueAtFor('REVISED_ORDER', null, now)
   const question = revisedQuestion(latest.revision, ask.locale)
   const refs = await partnerRefsOf(tx, order.partyId, [{ type: 'SalesOrderAmendment', id: latest.id }], [])
-  const mail = { companyName: ask.companyName, kind: 'REVISED_ORDER' as const, label: partnerRecordWords(refs, { type: 'SalesOrderAmendment', id: latest.id }, label)[ask.locale], question: refs.own(question), dueAt }
+  const mail = { companyName: ask.companyName, kind: 'REVISED_ORDER' as const, label: partnerMailWords(refs, { type: 'SalesOrderAmendment', id: latest.id }, label)[ask.locale], question: refs.own(question), dueAt }
   const outboundId = await writeAskInCommand(tools, {
     requestId: ask.requestId,
     linkId: ask.linkId,
@@ -153,5 +153,6 @@ export async function withdrawPriceQuestions(tools: CommandTools, orderId: strin
 /** After the command: the link's mail sent (a mail that fails stays in the outbox, as every ask's). */
 export async function deliverRevisedAsk(context: OfficeContext, ask: RevisedAsk, asked: RevisedAsked | null, mailer: AskMailer | null, clock: Clock): Promise<void> {
   if (!asked?.outboundId || !mailer) return
-  await deliverMail(mailer.system(context.tenantId), asked.outboundId, requestMail(ask.locale, asked.mail, mailer.link(ask.token)).body, ask.sender?.name ?? null, clock)
+  const url = mailer.link(ask.token)
+  await deliverMail(mailer.system(context.tenantId), asked.outboundId, { body: requestMail(ask.locale, asked.mail, url).body, link: url }, ask.sender?.name ?? null, clock)
 }

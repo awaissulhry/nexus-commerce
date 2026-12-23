@@ -163,6 +163,8 @@
   },
   "refusal": {
     "NAMES_OTHER_CUSTOMER": "These words name another customer. Change them, or send them anyway.",
+    "SAME_FILE_ASK": "The same file is in the factory already. Is it right for {customer}?",
+    "SAME_FILE_HERE": "The same file is in the factory already, so it does not go out as a new one. Ask a colleague who may share files.",
     "NAMES_A_PRICE": "These words look like a price. Change them, or send them anyway.",
     "NO_PORTAL": "Nobody of {customer} reads this order in the portal: write an e-mail.",
     "changed": "This was answered or taken back in the meantime.",

@@ -2,6 +2,7 @@ import { SETTLEMENT_GAPS, type Order, type Settlement } from '../../api'
 import { askedOutsideTerms, depositStateOf, isShippedInFull, stillToPay, type OrderAbilities } from '../../model' // F-OM-fx5w (N1): + askedOutsideTerms, stillToPay
 import { isExtraDeposit, liveDepositsOf, openGoodsOf } from './head' // F-OM-fx5w (N9): + openGoodsOf (one open invoice with the head)
 import type { PlanRow } from './plan' // owr-b-77 (F17 W14): the plan's rows say what is paid, in words
+import { priceMissing } from './plan-line'
 import { word, type MoneyWord } from './word'
 import { moneyTotalOf, paidTooMuchOf } from '../band/model' // gh-s1-money-tab (C8): the same "paid too much" as the tab's banner
 
@@ -279,6 +280,8 @@ export function depositWordsOf(order: Order, price: boolean): MoneyWord {
  */
 export type WordsShare = 'nothing' | 'part' | 'all'
 export interface WordsTotals {
+  /** A line still waits for its price. */
+  readonly price?: 'set' | 'missing'
   readonly invoice: 'issued' | 'notYet'
   readonly paid: WordsShare | null
   readonly still: WordsShare | null
@@ -292,7 +295,8 @@ export function wordsTotalsOf(input: { readonly order: Order; readonly settlemen
   const { order, settlement, rows } = input
   const issued = order.chain.invoices.some(isIssuedGoods)
   const invoice = issued ? ('issued' as const) : ('notYet' as const)
-  if (rows === null) return { invoice, paid: null, still: null }
+  const price = priceMissing(order) ? ({ price: 'missing' } as const) : {}
+  if (rows === null) return { ...price, invoice, paid: null, still: null }
   // The goods invoices' payment word-codes (invoices.view): none issued — nothing is on them; not seen (or an older answer) — not known.
   const goods = settlement ? settlement.invoices.filter(isIssuedGoods) : null
   const onInvoices = !issued ? false : goods === null ? null : goods.some((entry) => MONEY_ON_INVOICE.includes(entry.paymentState ?? '')) ? true : goods.some((entry) => entry.paymentState === undefined) ? null : false
@@ -300,6 +304,7 @@ export function wordsTotalsOf(input: { readonly order: Order; readonly settlemen
   const paid = onRows || onInvoices
   const open = rows.length > 0 ? rows.some((row) => !row.done) : order.status !== 'CANCELLED' && !order.settlement.settled && order.settlement.missing.some((gap) => OPEN_GAPS.includes(gap.code))
   return {
+    ...price,
     invoice,
     paid: paid === null ? null : !paid ? 'nothing' : open ? 'part' : 'all',
     still: !open ? 'nothing' : paid === null ? null : paid ? 'part' : 'all',

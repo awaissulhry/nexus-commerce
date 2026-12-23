@@ -25,6 +25,7 @@ export const manifest = defineManifest({
   // Invoices of shipped goods (B-W1-51; handlers in ./from-shipment, ./credit-note): drafts are invoices.manage, they are
   // issued and sent by the routes above (invoices.issue + step-up); a credit note has no permission of its own.
   'GET /invoicing/shipped-not-invoiced': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'POST /invoicing/invoices/:invoiceId/normal-now': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'POST /invoicing/invoices/from-ddts': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   // B-TH-062 (threads plan TH-4): what invoicing chosen orders' shipped goods makes, for Finance only (a read; nothing made).
   'GET /invoicing/from-ddts/candidates': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },

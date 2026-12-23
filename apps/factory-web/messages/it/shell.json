@@ -59,7 +59,7 @@
       "incoming": "In arrivo",
       "incomingWaiting_one": "In arrivo, {count} da rispondere",
       "incomingWaiting_other": "In arrivo, {count} da rispondere",
-      "quotes": "Preventivi",
+      "quotes": "Offerte",
       "orders": "Ordini",
       "ordersCount_one": "Ordini, {count} ordine",
       "ordersCount_other": "Ordini, {count} ordini",
@@ -454,7 +454,7 @@
       "usesLeft": "Usi rimasti"
     },
     "purpose": {
-      "QUOTE_ACCEPT": "leggere il vostro preventivo e accettarlo o rifiutarlo",
+      "QUOTE_ACCEPT": "leggere la vostra offerta e accettarla o rifiutarla",
       "PO_CONFIRM": "confermare quantità e date dell'ordine d'acquisto, o proporne altre",
       "DOCUMENT_VIEW": "leggere e scaricare il documento",
       "DEPOSIT_INFO": "vedere la richiesta di acconto e come pagarla",

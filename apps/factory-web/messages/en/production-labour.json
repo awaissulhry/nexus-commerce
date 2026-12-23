@@ -550,5 +550,26 @@
     "skippedOther": "{code}: left out (it changed, it is your own time, or its day is closed).",
     "leftOut_one": "{count} unusual block stays to decide on its own.",
     "leftOut_other": "{count} unusual blocks stay to decide one by one."
+  },
+  "refused": {
+    "title": "A scan that was refused",
+    "away": "Put it away",
+    "close": "Close",
+    "again": "Try again",
+    "gone": "This scan is not there any more, or you may not see it.",
+    "notRead": "The scan could not be read now.",
+    "failed": "It was not put away. Try again.",
+    "scanned": "Scanned",
+    "tablet": "Tablet",
+    "when": "When",
+    "pieces": "Pieces",
+    "counts": "{good} good · {rework} to repair · {scrap} scrap",
+    "who": "Who",
+    "first": "Were the pieces made? Then let them scan again first. A scan that is put away is not counted, and it does not come back.",
+    "state": {
+      "WAITS": "The app did not count it",
+      "AWAY": "Somebody put it away",
+      "WENT_THROUGH": "It was sent again and went through"
+    }
   }
 }

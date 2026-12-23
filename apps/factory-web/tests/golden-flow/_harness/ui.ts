@@ -200,11 +200,13 @@ export function byApi(what: string): void {
  * app router echoes each `history.replaceState` / `pushState` of a page with one of its own to the SAME address (its HistoryUpdater
  * stores the router's tree in the entry's state, node_modules/next/dist/client/components/app-router.js): one pick of the dock's
  * scope is one write and two navigations.
+ * `ahead` = what the router brings before anybody asks: the page behind each link in sight, once (`next-router-prefetch`). It comes when the browser
+ * finds time, on a slow machine long after the arrival, so it is no read of the page itself; `mostOneAddress` counts it too.
  */
-export async function routerActivity(page: Page, ms: number, action: () => Promise<unknown>): Promise<{ navigations: number; writes: number; documents: number; router: number; mostOneAddress: number; lines: string[] }> {
+export async function routerActivity(page: Page, ms: number, action: () => Promise<unknown>): Promise<{ navigations: number; writes: number; documents: number; router: number; ahead: number; mostOneAddress: number; lines: string[] }> {
   // fx-13: `mostOneAddress` = the most times ONE address (method + path + query) was asked by the router. A loop asks the same
   // address again and again; a production build (`next start`) prefetches each visible link once, so the total alone is no sign.
-  const seen = { navigations: 0, writes: 0, documents: 0, router: 0, mostOneAddress: 0, lines: [] as string[] }
+  const seen = { navigations: 0, writes: 0, documents: 0, router: 0, ahead: 0, mostOneAddress: 0, lines: [] as string[] }
   const perAddress = new Map<string, number>()
   const started = Date.now()
   let address = page.mainFrame().url()
@@ -222,14 +224,15 @@ export async function routerActivity(page: Page, ms: number, action: () => Promi
       seen.documents += 1
       note(`document ${new URL(request.url()).pathname}`)
     } else if (request.headers()['rsc'] === '1') {
-      seen.router += 1
+      const ahead = request.headers()['next-router-prefetch'] !== undefined
+      seen[ahead ? 'ahead' : 'router'] += 1
       const url = new URL(request.url())
       const search = url.search.replace(/[&?]_rsc=[^&]*/, '')
       const key = `${request.method()} ${url.pathname}${search}`
       const count = (perAddress.get(key) ?? 0) + 1
       perAddress.set(key, count)
       seen.mostOneAddress = Math.max(seen.mostOneAddress, count)
-      note(`router ${request.method()} ${url.pathname}${search}`)
+      note(`${ahead ? 'ahead' : 'router'} ${request.method()} ${url.pathname}${search}`)
     }
   }
   page.on('framenavigated', onNavigated)
@@ -288,6 +291,8 @@ export async function openRecordChat(page: Page): Promise<Locator> {
   const frame = page.locator('.fw-rcf.is-panel').first()
   await expect(frame).toBeVisible({ timeout: 60_000 })
   const card = recordChatCard(page)
+  // An address that names a conversation opens the chat by itself, a moment after the page stands: a press in that moment would close it again.
+  if (new URL(page.url()).searchParams.has('thread')) await card.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
   if ((await card.count()) > 0) return card
   const band = page.locator('.fw-rcf-hdr, .fw-rcf-dband').getByRole('button', { name: new RegExp(`^${escapeText(FRAME('thread.button'))}`) }).first()
   if ((await band.count()) > 0) await band.click()

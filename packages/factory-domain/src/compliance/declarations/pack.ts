@@ -132,7 +132,7 @@ export function packContents(facts: PackFacts, locale: PackLocale): ContentsEntr
       for (let n = 2; paths.has(path); n++) path = path.replace(/(-\d+)?\.pdf$/, `-${n}.pdf`)
       paths.add(path)
       out.push({
-        title: `${KIND_WORDS[locale][document.kind]} ${document.number ?? style.code} (${document.language}, ${locale === 'it' ? 'revisione' : 'revision'} ${document.revision})`,
+        title: `${KIND_WORDS[locale][document.kind]} ${document.number ?? style.code} (${document.language}, ${locale === 'it' ? 'versione' : 'version'} ${document.revision})`,
         sha256: document.file.sha256,
         recordType: 'ComplianceDocument',
         recordId: document.documentId,
@@ -203,7 +203,7 @@ const WORDS = {
     yourRef: 'vostro rif.',
     sender: 'Mittente',
     contents: 'Contenuto (impronta SHA-256 di ogni file)',
-    revision: 'revisione',
+    revision: 'versione',
     garments: 'capi',
     category: { CATEGORY_I: 'DPI di categoria I', CATEGORY_II: 'DPI di categoria II', CATEGORY_III: 'DPI di categoria III' } as Record<string, string>,
     certificate: 'Certificato di esame UE del tipo',
@@ -232,7 +232,7 @@ const WORDS = {
     yourRef: 'your ref.',
     sender: 'Sender',
     contents: 'Contents (SHA-256 fingerprint of each file)',
-    revision: 'revision',
+    revision: 'version',
     garments: 'garments',
     category: { CATEGORY_I: 'Category I PPE', CATEGORY_II: 'Category II PPE', CATEGORY_III: 'Category III PPE' } as Record<string, string>,
     certificate: 'EU type-examination certificate',

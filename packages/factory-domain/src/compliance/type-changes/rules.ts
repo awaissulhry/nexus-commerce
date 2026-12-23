@@ -247,7 +247,7 @@ export function labelHoldWords(reviews: readonly HoldingReview[]): string | null
   const first = holding[0]!
   const what = first.kinds.map((kind) => WHAT[kind].toLowerCase()).join(', ') || 'its construction'
   const state = first.status === 'REFUSED' ? 'the notified body refused the change: a new type examination is needed' : first.status === 'NOTIFIED' ? "the notified body's answer is not recorded yet" : 'compliance has not decided whether the notified body must be told'
-  return `Revision ${first.revision} changes the type certificate ${first.certificateNumber} approved (${what}): ${state}, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).`
+  return `Version ${first.revision} changes the type certificate ${first.certificateNumber} approved (${what}): ${state}, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).`
 }
 
 // ---- before work starts ------------------------------------------------------------------------------------------------------------

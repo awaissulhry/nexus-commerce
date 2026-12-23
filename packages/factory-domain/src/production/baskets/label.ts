@@ -34,7 +34,7 @@ export function basketWordsOf(facts: BasketWordsFacts): BasketWords {
   const name = facts.styleName?.trim() ?? ''
   const part = facts.part?.trim() ?? ''
   const label = [name, part].filter((word) => word !== '').join(' · ')
-  return { label: label === '' ? null : label, pieces: facts.smallParts || facts.quantity > 1 ? facts.quantity : null }
+  return { label: label === '' ? null : label, pieces: facts.smallParts || facts.quantity !== 1 ? facts.quantity : null }
 }
 
 /**

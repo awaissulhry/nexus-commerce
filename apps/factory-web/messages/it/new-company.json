@@ -192,8 +192,8 @@
   "standing": {
     "orders_one": "{count} ordine aperto",
     "orders_other": "{count} ordini aperti",
-    "quotes_one": "{count} preventivo aperto",
-    "quotes_other": "{count} preventivi aperti",
+    "quotes_one": "{count} offerta aperta",
+    "quotes_other": "{count} offerte aperte",
     "workOrders_one": "{count} ordine di lavoro aperto",
     "workOrders_other": "{count} ordini di lavoro aperti",
     "purchaseOrders_one": "{count} ordine di acquisto aperto",

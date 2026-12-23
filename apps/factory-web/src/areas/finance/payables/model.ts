@@ -204,7 +204,7 @@ export const tabOf = (value: string | null | undefined): RecordTab => {
 
 /** The approval's problems, every code the API answers (factory-domain payables/rules approvalProblems). */
 // B-W2b-425: OWN_ACCEPTANCE (factory-domain payables/rules.ts, #1015) was never worded on screen.
-export const APPROVAL_CODES = ['NOT_RECEIVED', 'OWN_INVOICE', 'OWN_ACCEPTANCE', 'NO_LINES', 'NOT_MATCHED', 'WAITING_GOODS', 'DIFFERENCES', 'NO_XML', 'LINES_DO_NOT_ADD_UP'] as const
+export const APPROVAL_CODES = ['NOT_RECEIVED', 'OWN_INVOICE', 'OWN_ACCEPTANCE', 'NO_LINES', 'NOT_MATCHED', 'WAITING_GOODS', 'DIFFERENCES', 'NO_XML', 'LINES_DO_NOT_ADD_UP', 'OWN_SUPPLIER', 'KNOW_SUPPLIER'] as const
 /** Every `refusal/<CODE>` the payables routes answer (modules/payables invoices, approval, sdi). */
 export const REFUSAL_CODES = [
   ...APPROVAL_CODES,

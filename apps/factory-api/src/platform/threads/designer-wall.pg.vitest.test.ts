@@ -11,8 +11,12 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
 import { freshGuard } from '../auth/portal/testing/portal'
+import { attachmentDisposition } from '../files/rules'
+import { dispositionShown } from '../files/shown-names'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../auth/sessions/testing/harness'
-import { adminOf, fileOf, groupOf, idOf, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from './chat/testing/s3-world'
+import { listFollowers } from './followers'
+import { typedEverywhere } from './chat/testing/typed-everywhere'
+import { adminOf, everywhere, fileOf, groupOf, idOf, officeAs, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from './chat/testing/s3-world'
 
 /**
  * THE DESIGNER'S WALL through the real app, the real sign-ins and row-level security (factory-domain threads/designer/contact): a factory
@@ -51,7 +55,7 @@ let world: S3World
 let designer: Browser
 let designerId = ''
 let buyer: Browser
-const R = { order: '', other: '', sent: '', group: '', photo: '', voice: '', secret: '', note: '' }
+const R = { order: '', other: '', sent: '', asked: '', group: '', photo: '', voice: '', secret: '', note: '' }
 let serial = 0
 
 const admin = <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => adminOf(h)<T>(sql, values)
@@ -82,6 +86,7 @@ beforeAll(async () => {
   R.order = await idOf(h, world, 'SalesOrder', 'SEED-SO-0001')
   R.other = await idOf(h, world, 'SalesOrder', 'SEED-SO-0003')
   R.sent = await idOf(h, world, 'PortalOrderRequest', 'SEED-RQ-0001')
+  R.asked = await idOf(h, world, 'PortalOrderRequest', 'SEED-RQ-0002')
   // The designer: the ready-made role, a real password.
   const user = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `dora.designer.${NS}@seed-a.example.com`, role: 'designer' })
   designerId = user.id
@@ -129,6 +134,20 @@ describe('WAYS: from the designer to the customer', { timeout: SLOW_TEST_TIMEOUT
       for (const door of ['replies', 'notes']) expect((await designer.post(`/threads/Party/${partyId}/${door}`, { body: 'Made-up: hello from the designer' }, key())).status, door).toBe(404)
       expect(await messagesOn(partyId)).toBe(before)
     }
+  })
+
+  it('who is in a group and who follows an order: the customer by its name, never which person; the office reads the person', async () => {
+    await planted(h, [{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "partyId") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', $5)`, values: [newId(), world.tenantId, R.order, world.people.buyer.id, world.p1] }])
+    const { person, customer } = (await adminOf(h)<{ person: string; customer: string }>(`SELECT u."displayName" AS person, COALESCE(p."tradeName", p."legalName") AS customer FROM "User" u JOIN "Party" p ON p.id = u."partyId" WHERE u.id = $1`, [world.people.buyer.id]))[0]!
+    const group = await designer.get(`/chat/threads/ChatGroup/${R.group}/people`)
+    expect(group.status, text(group.body)).toBe(200)
+    expect((group.body.people as Json[]).filter((one) => one.side === 'CUSTOMER')).toEqual([expect.objectContaining({ userId: null, name: customer, mentionable: false, mayTakeOut: false })])
+    const order = await designer.get(`/chat/threads/SalesOrder/${R.order}/people`)
+    const followers = await designer.get(`/threads/SalesOrder/${R.order}/followers`)
+    expect((followers.body.followers as Json[]).find((one) => one.outside)).toMatchObject({ name: customer })
+    for (const answer of [group, order, followers]) expect(text(answer.body)).not.toContain(person)
+    const seen = await listFollowers(officeAs(h, world, world.office.owner, everywhere(['threads.read', 'orders.view', 'parties.view'])), { type: 'SalesOrder', id: R.order })
+    expect(seen.followers.find((one) => one.outside)).toMatchObject({ name: person })
   })
 
   it("the order's chat: the office's words alone; a word to the customer is refused before anything is written, a note to the office is not", async () => {
@@ -516,15 +535,17 @@ async function designerRoutes(wanted: (method: string) => boolean): Promise<stri
 
 describe('SWEEP: no way to a person of the customer in any answer', { timeout: 30 * 60_000 }, () => {
   /** The records a `recordType` / `recordId` pair names, all of customer A. */
-  const RECORDS = (): [string, string][] => [['SalesOrder', R.order], ['Party', world.p1], ['PortalOrderRequest', R.sent], ['ChatGroup', R.group]]
+  const RECORDS = (): [string, string][] => [['SalesOrder', R.order], ['Party', world.p1], ['PortalOrderRequest', R.sent], ['PortalOrderRequest', R.asked], ['ChatGroup', R.group]]
   /** Parameters whose table is not their name. */
   const TABLES: Readonly<Record<string, string>> = { orderId: 'SalesOrder', salesOrderId: 'SalesOrder', customerId: 'Party', partyId: 'Party', requestId: 'PortalOrderRequest', fileId: 'StoredFile', contactId: 'PartyContact', addressId: 'PartyAddress', lineId: 'SalesOrderLine', roundId: 'SampleRound', companyId: 'Company', siteId: 'Site', userId: 'User', styleId: 'Style', revisionId: 'StyleRevision' }
   let tables = new Map<string, Set<string>>()
   const found = new Map<string, string[]>()
+  const named = (param: string, id: string) => found.set(param, [id])
 
   /** Up to two ids of customer A's own rows for a parameter (`xxxId`): the table of its name, else the shortest table that ends with it. */
   async function idsFor(param: string): Promise<string[]> {
     if (param === 'orderId' || param === 'salesOrderId') return [R.order]
+    if (param === 'requestId') return [R.asked, R.sent]
     if (param === 'partyId' || param === 'customerId') return [world.p1]
     if (param === 'personKey') return [`u:${world.people.buyer.id}`]
     const known = found.get(param)
@@ -556,7 +577,8 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
       }
       urls = [...new Set(next)]
     }
-    return urls.slice(0, 6)
+    // The files that were taken out are the same address, asked for them.
+    return [...urls.slice(0, 6), ...(route === '/sales/orders/:orderId/files' ? urls.map((url) => `${url}?removed=true`) : [])]
   }
 
   /** GET, and when the answer says which query it needs, once more with it (customer A's records; the first word an enumeration offers). */
@@ -579,13 +601,24 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     return { url: at, answer }
   }
 
-  it('every read of a designer: no e-mail, no phone of the customer’s people, no shared word, no sum', async () => {
+  it('every read of a designer: no e-mail, no phone, no name of the customer’s people, not in what they typed either; no shared word, no sum', async () => {
+    // One person of customer A wrote a way to them in every place of the order a customer can write in, and the designer was put on both.
+    const PERSON = 'Marta Madeup'
+    await typedEverywhere(h, { tenantId: world.tenantId, companyId: world.companyA, partyId: world.p1, orderId: R.order, requestId: R.asked }, { name: PERSON, email: `marta.${NS}@brand-a.example` }, `TYPED call me ${REACH.phone} or ${REACH.email}`)
+    // The plant is real: Sales reads the words and the person, as they were typed, at each of these doors.
+    const sam = await salesPerson()
+    for (const url of [`/sales/orders/${R.order}`, `/sales/orders/${R.order}/log`, `/sales/orders/${R.order}/files`, `/sales/orders/${R.order}/line-asks`, `/sales/order-requests/${R.asked}/draft`, `/sales/order-requests/${R.asked}/log`, '/sales/orders/latest-changes?limit=7']) {
+      freshGuard(h)
+      const read = await sam.get(url)
+      expect(read.status, `${url} ${text(read.body).slice(0, 300)}`).toBe(200)
+      for (const word of [REACH.phone, PERSON]) expect(text(read.body), url).toContain(word)
+    }
     for (const row of await admin<{ table: string; column: string }>(`SELECT table_name AS "table", column_name AS "column" FROM information_schema.columns WHERE table_schema = 'public'`)) {
       if (!tables.has(row.table)) tables.set(row.table, new Set())
       tables.get(row.table)!.add(row.column)
     }
     // What reaches a person of customer A: every e-mail, phone, certified mail and web address the database keeps of it and of its people.
-    const reach = new Set<string>([REACH.email, REACH.phone])
+    const reach = new Set<string>([REACH.email, REACH.phone, PERSON])
     for (const [table, columns] of tables) {
       if (!/^(Party|User$|Portal)/.test(table) || !(columns.has('partyId') || table === 'Party')) continue
       for (const column of [...columns].filter((name) => /email|phone|^pec$|website/i.test(name))) {
@@ -610,11 +643,163 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
       }
     }
     expect(leaks).toEqual([])
+    // The name the browser saves a file of the customer under is read so too; Sales saves it as it was sent.
+    const file = (await admin<{ storageKey: string; originalName: string }>(`SELECT "storageKey", "originalName" FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" LIKE 'TYPED%' LIMIT 1`, [R.order]))[0]!
+    const saved = (actorId: string, right: 'orders.view.own' | 'orders.view') => dispositionShown(officeAs(h, world, actorId, everywhere(['files.read', right])), { key: file.storageKey, contentType: 'image/jpeg', disposition: attachmentDisposition(file.originalName) })
+    expect(await saved(salesId, 'orders.view')).toContain('000 1122')
+    expect(await saved(designerId, 'orders.view.own')).not.toMatch(/000.*1122|reach\.me/)
+    expect(await saved(designerId, 'orders.view.own')).toContain('.jpg')
+    // Who reads every customer's orders is no designer, whatever other role they hold too.
+    const both = officeAs(h, world, salesId, everywhere(['files.read', 'orders.view.own']), everywhere(['files.read', 'orders.view']))
+    expect(await dispositionShown(both, { key: file.storageKey, contentType: 'image/jpeg', disposition: attachmentDisposition(file.originalName) })).toContain('000 1122')
     // The sweep reached real answers, the customer's own card and its order among them (an empty sweep proves nothing).
     const reached = new Set(swept.filter((row) => row.status < 300).map((row) => row.route))
     for (const route of ['/parties/:id', '/parties/:partyId', '/sales/orders/:orderId', '/sales/orders/:id', '/threads/:recordType/:recordId', '/chat/conversations', '/design-desk']) {
       if (swept.some((row) => row.route === route)) expect([...reached], route).toContain(route)
     }
+    // … and every door a customer's own words come out of.
+    for (const route of ['/sales/orders/:orderId/log', '/sales/orders/:orderId/files', '/sales/orders/:orderId/line-asks', '/sales/order-requests/:requestId/log', '/sales/order-requests/:requestId/draft', '/sales/orders/latest-changes', '/sales/orders/sheet', '/threads/:recordType/:recordId/followers', '/files']) expect([...reached], route).toContain(route)
     expect(reached.size, `of ${new Set(swept.map((row) => row.route)).size} routes`).toBeGreaterThan(60)
+  })
+
+  it('a material is its name, its code and its colours: no price, no supplier, no days, no stock, and nothing of another brand, on any page of a product', async () => {
+    // One product of customer A with its list, and what a designer never reads: planted in words and numbers that stand nowhere else.
+    const [product] = await admin<{ style: string; revision: string; line: string; item: string; code: string; company: string | null }>(
+      `SELECT s.id::text AS style, r.id::text AS revision, l.id::text AS line, i.id::text AS item, i.code, s."companyId"::text AS company FROM "BomLine" l JOIN "StyleRevision" r ON r.id = l."revisionId" JOIN "Style" s ON s.id = r."styleId" JOIN "Item" i ON i.id = l."itemId"
+        WHERE s."tenantId" = $1 AND s."brandPartyId" = $2 ORDER BY (r.status = 'DRAFT') DESC, r.revision DESC, l.seq LIMIT 1`,
+      [world.tenantId, world.p1],
+    )
+    expect(product, 'the seed has a product of customer A with materials').toBeDefined()
+    const { style, revision, line, item } = product!
+    const other = (await admin<{ id: string }>(`SELECT id::text AS id FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> $2 ORDER BY id LIMIT 1`, [world.tenantId, world.p1]))[0]!.id
+    const supplier = (await admin<{ id: string }>(`SELECT id::text AS id FROM "Party" WHERE "tenantId" = $1 AND 'SUPPLIER' = ANY(roles::text[]) AND NOT 'CUSTOMER' = ANY(roles::text[]) ORDER BY id LIMIT 1`, [world.tenantId]))[0]!.id
+    const theirs = newId()
+    const lot = newId()
+    const ownBrands = newId()
+    const ownLot = newId()
+    // A brand that is no customer yet; a label only another brand's set names; a lining another brand sends, on whose own product somebody forgot to say so.
+    const [soon, sticker, forgotten, forgottenLot] = [newId(), newId(), newId(), newId()]
+    await planted(h, [
+      { sql: `UPDATE "Party" SET "legalName" = 'WALLSUPPLIER Conceria', "tradeName" = 'WALLSUPPLIER', code = 'WALLSUPPLIER-1' WHERE id = $1`, values: [supplier] },
+      { sql: `UPDATE "Item" SET "defaultSupplierId" = $2, "supplierArticleCode" = 'WALLARTICLE-7', "standardCost" = 98.765432, "leadTimeDays" = 4321, "minOrderQty" = 54321 WHERE id = $1`, values: [item, supplier] },
+      { sql: `UPDATE "BomLine" SET "supplierId" = $2 WHERE id = $1`, values: [line, supplier] },
+      { sql: `INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', 'WALLOTHER-1', 'name', 'WALLOTHER zip pull'))).* FROM "Item" i WHERE i.id = $1`, values: [item, theirs] },
+      { sql: `INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'code', 'WALL-LOT-1', 'ownerPartyId', $3::text))).* FROM "Lot" l WHERE l."tenantId" = $4 ORDER BY l.id LIMIT 1`, values: [lot, theirs, other, world.tenantId] },
+      { sql: `INSERT INTO "Party" SELECT (jsonb_populate_record(NULL::"Party", to_jsonb(p) || jsonb_build_object('id', $2::text, 'code', 'WALLSOON', 'legalName', 'Wallsoon Riders S.r.l.', 'tradeName', NULL, 'roles', '["BRAND"]'::jsonb))).* FROM "Party" p WHERE p.id = $1`, values: [other, soon] },
+      ...([[newId(), 'WALLNAMED-1', 'Badge Wallsoon Riders', 'TRIM'], [sticker, 'WALLSTICK-1', 'Wallstick round', 'LABEL'], [forgotten, 'WALLFORGOT-1', 'Wallforgot lining', 'LINING']] as const).map(([id, code, name, kind]) => ({ sql: `INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', $3::text, 'name', $4::text, 'kind', $5::text))).* FROM "Item" i WHERE i.id = $1`, values: [item, id, code, name, kind] })),
+      { sql: `INSERT INTO "BrandingSet" SELECT (jsonb_populate_record(NULL::"BrandingSet", to_jsonb(b) || jsonb_build_object('id', $1::text, 'partyId', $2::text, 'code', 'WALL-SET-1', 'packagingRules', jsonb_build_array(jsonb_build_object('key', 'sticker', 'text', 'Made up', 'itemId', $3::text, 'quantity', '1', 'per', 'GARMENT'))))).* FROM "BrandingSet" b WHERE b."tenantId" = $4 ORDER BY b.id LIMIT 1`, values: [newId(), other, sticker, world.tenantId] },
+      { sql: `INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'code', 'FORGOT-LOT-1', 'ownerPartyId', $3::text))).* FROM "Lot" l WHERE l."tenantId" = $4 ORDER BY l.id LIMIT 1`, values: [forgottenLot, forgotten, other, world.tenantId] },
+      { sql: `INSERT INTO "BomLine" SELECT (jsonb_populate_record(NULL::"BomLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'seq', 9990, 'revisionId', r.id, 'styleId', r."styleId", 'supplierId', NULL, 'customerSuppliedByPartyId', NULL, 'isMain', false))).* FROM "BomLine" l, "StyleRevision" r JOIN "Style" s ON s.id = r."styleId" WHERE l.id = $3 AND s."brandPartyId" = $4 ORDER BY r.id LIMIT 1`, values: [newId(), forgotten, line, other] },
+      // What the product's own brand sends is no secret of another one.
+      { sql: `INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', 'WALLMINE-1', 'name', 'Made-up lining of the brand itself'))).* FROM "Item" i WHERE i.id = $1`, values: [item, ownBrands] },
+      { sql: `INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'code', 'OWN-LOT-1', 'ownerPartyId', $3::text))).* FROM "Lot" l WHERE l."tenantId" = $4 ORDER BY l.id LIMIT 1`, values: [ownLot, ownBrands, world.p1, world.tenantId] },
+    ])
+    const NEVER: readonly (readonly [string, RegExp])[] = [
+      ['a supplier', /wallsupplier|wallarticle/],
+      ['a price', /98[.,]7654|98[.,]77/],
+      ['the days to wait, or the least to buy', /\b4321\b|54321/],
+      ['a material of another brand', /wallother|wall-lot|wallnamed|wallsoon|wallstick|wallforgot|forgot-lot/],
+      ['which supplier', new RegExp(supplier)],
+    ]
+    const said = (body: unknown): string => (typeof body === 'string' ? body : text(body)).toLowerCase()
+
+    // The one door: found by name and by code, in this product; the other brand's is not there, by no word of it; the supplier's code finds nothing.
+    const door = `/product/styles/${style}/material-choices`
+    const mine = await designer.get(`${door}?q=${encodeURIComponent(product!.code)}`)
+    expect(mine.status, said(mine.body)).toBe(200)
+    const [found] = ((mine.body as Json).materials as Json[]).filter((material) => material.id === item)
+    expect(Object.keys(found!).sort()).toEqual(['baseUom', 'code', 'colours', 'consumptionUom', 'id', 'kind', 'name'])
+    for (const colour of found!.colours as Json[]) expect(Object.keys(colour).sort()).toEqual(['code', 'hex', 'id', 'name'])
+    for (const word of ['WALLOTHER', 'zip pull', 'WALLARTICLE', 'WALLSUPPLIER', 'WALLNAMED', 'Wallstick', 'Wallforgot']) expect((await designer.get(`${door}?q=${encodeURIComponent(word)}`)).body, word).toEqual({ materials: [] })
+    expect((await designer.get(`/product/styles/${newId()}/material-choices`)).status).toBe(404)
+    // The library itself stays closed, whole and one by one.
+    for (const url of ['/product/materials', `/product/materials/${item}`]) expect((await designer.get(url)).status, url).toBe(403)
+    const manager = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `mara.manager.${NS}@seed-a.example.com`, role: 'production_manager' })
+    const office = new Browser(h.app)
+    expect((await office.signIn(NS, manager.email, manager.password)).status).toBe(200)
+    await enrolTotp(h, office)
+
+    // Another brand's own is as unknown as a wrong id when a line names it; the product's own brand's is found and taken, and the answer names no supplier.
+    const drafts = () => admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT'`, [style])
+    if ((await drafts()).length === 0) expect((await office.post(`/product/styles/${style}/revisions/${revision}/copy`, {}, key())).status).toBe(201)
+    const [draft] = await drafts()
+    const add = (id: string) => designer.post(`/product/styles/${style}/revisions/${draft!.id}/bom/lines`, { version: draft!.version, itemId: id, qty: '1' }, key())
+    const [no, unknown] = [await add(theirs), await add(newId())]
+    expect([no.status, said((no.body as Json).error.issues)]).toEqual([unknown.status, said((unknown.body as Json).error.issues)])
+    expect(no.status).toBe(400)
+    expect(((await designer.get(`${door}?q=WALLMINE`)).body as Json).materials.map((material: Json) => material.id)).toEqual([ownBrands])
+    const taken = await add(ownBrands)
+    expect(taken.status, said(taken.body)).toBe(201)
+    expect(said(taken.body)).not.toMatch(NEVER[0]![1])
+
+    // A paper of the office that was made and stays: the factory's own copy names the supplier, so it stays shut; the workshop's names none.
+    const packs = `/product/styles/${style}/revisions/${revision}/tech-pack`
+    const copy = async (audience: string, sections?: readonly string[]): Promise<string> => {
+      const made = await office.post(`${packs}/pdf`, { audience, companyId: world.companyA, ...(sections ? { sections } : {}) }, key())
+      expect(made.status, said(made.body)).toBe(201)
+      return (made.body as Json).pdf.version.id
+    }
+    const [ours, workshops] = [await copy('INTERNAL'), await copy('SUBCONTRACTOR')]
+    expect((await office.get(`${packs}/versions/${ours}/pdf`)).status).toBe(200)
+    expect((await designer.get(`${packs}/versions/${ours}/pdf`)).status).toBe(403)
+    expect((await designer.get(`${packs}/versions/${workshops}/pdf`)).status).toBe(200)
+    // …by the door of the files as well: by its id, its download, and in the list of the product's files; the list of the copies names no file at all.
+    const fileOf = async (copy: string) => (await admin<{ id: string }>('SELECT "fileId"::text AS id FROM "GeneratedDocument" WHERE id = $1', [copy]))[0]!.id
+    const [shut, open] = [await fileOf(ours), await fileOf(workshops)]
+    for (const end of ['', '/download']) expect([(await designer.get(`/files/${shut}${end}`)).status, (await designer.get(`/files/${open}${end}`)).status], end).toEqual([404, 200])
+    expect((await office.get(`/files/${shut}`)).status).toBe(200)
+    const files = said((await designer.get(`/files?recordType=StyleRevision&recordId=${revision}`)).body)
+    expect([files.includes(shut), files.includes(open)]).toEqual([false, true])
+    expect(said((await designer.get(`${packs}/versions`)).body)).not.toContain(open)
+    // The factory's copy with nothing in it that a designer may not read opens; with the way it is made, or its protection, it does not.
+    const [plain, steps] = [await copy('INTERNAL', ['COVER', 'SKETCHES']), await copy('INTERNAL', ['COVER', 'CONSTRUCTION'])]
+    expect([(await designer.get(`${packs}/versions/${plain}/pdf`)).status, (await designer.get(`${packs}/versions/${steps}/pdf`)).status]).toEqual([200, 403])
+
+    // Two versions side by side: that the supplier of a line changed is not said; the rest of the change is.
+    const [sold] = await admin<{ style: string; revision: string; line: string }>(
+      `SELECT s.id::text AS style, r.id::text AS revision, l.id::text AS line FROM "Style" s JOIN "StyleRevision" r ON r."styleId" = s.id AND r.status = 'RELEASED' JOIN "BomLine" l ON l."revisionId" = r.id
+        WHERE s."tenantId" = $1 AND s."brandPartyId" = $2 AND s.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM "StyleRevision" d WHERE d."styleId" = s.id AND d.status = 'DRAFT') ORDER BY s.id, l.seq LIMIT 1`,
+      [world.tenantId, world.p1],
+    )
+    expect(sold, 'the seed has a product in use of customer A').toBeDefined()
+    await planted(h, [{ sql: `UPDATE "BomLine" SET "supplierId" = $2 WHERE id = $1`, values: [sold!.line, supplier] }])
+    const next = await office.post(`/product/styles/${sold!.style}/revisions/${sold!.revision}/copy`, {}, key())
+    const said409 = said(next.body)
+    const codes = next.status === 409 ? [...new Set(((next.body as Json).error.issues as Json[]).map((issue) => String(issue.path).split('/').at(-1)!))] : []
+    if (next.status !== 201) expect((await office.post(`/product/styles/${sold!.style}/revisions/${sold!.revision}/copy`, { override: { reason: 'Made up', codes } }, key())).status, said409).toBe(201)
+    const [newer] = await admin<{ id: string; version: number }>(`SELECT id::text AS id, version FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'DRAFT'`, [sold!.style])
+    const [copied] = await admin<{ id: string }>(`SELECT id::text AS id FROM "BomLine" WHERE "revisionId" = $1 AND "supplierId" = $2 ORDER BY seq LIMIT 1`, [newer!.id, supplier])
+    const changed = await office.send('PATCH', `/product/styles/${sold!.style}/revisions/${newer!.id}/bom/lines/${copied!.id}`, { version: newer!.version, supplierId: null }, key())
+    expect(changed.status, said(changed.body)).toBe(200)
+    const pair = `/product/styles/${sold!.style}/bom/compare?from=${sold!.revision}&to=${newer!.id}`
+    const [seen, hidden] = [await office.get(pair), await designer.get(pair)]
+    expect([seen.status, hidden.status], said(hidden.body)).toEqual([200, 200])
+    const fieldsOf = (answer: { readonly body: unknown }) => ((answer.body as Json).diff.changed as Json[]).flatMap((change) => (change.fields as Json[]).map((field) => field.field))
+    expect([fieldsOf(seen).includes('supplierId'), fieldsOf(hidden).includes('supplierId')]).toEqual([true, false])
+
+    // A supplier's own papers: his name is another right of theirs (parties.view); which materials he sells us is not.
+    const vault = await designer.get(`/purchasing/suppliers/${supplier}/documents`)
+    expect(vault.status, said(vault.body)).toBe(200)
+    expect([(vault.body as Json).materials, (vault.body as Json).gateSentences, ((vault.body as Json).asked as Json[]).filter((ask) => ask.unlocks !== null)]).toEqual([[], [], []])
+    expect(((await office.get(`/purchasing/suppliers/${supplier}/documents`)).body as Json).materials.length).toBeGreaterThan(0)
+
+    // Every read of a product.
+    for (const [param, id] of Object.entries({ styleId: style, revisionId: revision, lineId: line, materialId: item, itemId: item })) named(param, id)
+    const leaks: string[] = []
+    const reached = new Set<string>()
+    for (const route of (await designerRoutes((method) => method === 'GET')).map((name) => name.slice(4)).filter((name) => /^\/(product|costing|compliance|inventory|purchasing|production)\//.test(name))) {
+      for (const url of await addresses(route)) {
+        freshGuard(h)
+        const { url: called, answer } = await read(url)
+        if (answer.status >= 300) continue
+        reached.add(route)
+        // The suppliers themselves are another right of theirs (parties.view): there his name and his id stand, and no material.
+        const own = route.startsWith('/purchasing/suppliers') ? ['a supplier', 'which supplier'] : []
+        for (const [what, words] of NEVER) if (!own.includes(what) && words.test(said(answer.body))) leaks.push(`GET ${called}: ${what}`)
+      }
+    }
+    expect(leaks).toEqual([])
+    for (const route of ['/product/styles/:styleId', '/product/styles/:styleId/revisions/:revisionId/bom', '/product/styles/:styleId/material-choices']) expect([...reached], route).toContain(route)
+    expect(reached.size).toBeGreaterThan(15)
   })
 })

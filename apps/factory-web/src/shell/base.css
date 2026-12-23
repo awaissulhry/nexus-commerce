@@ -69,6 +69,76 @@ body {
   top: var(--nds-space-8);
 }
 
+/* What is wrong with the words of a page (lib/i18n/WordsLine.tsx), in the language the page speaks. A tablet takes a new version when it may
+   (floor/install.ts), so the floor says nothing of one here. */
+.fw-words-line,
+.fw-words-line [data-for],
+.fw-words-line-in {
+  display: none;
+}
+
+html[data-words] .fw-words-line {
+  position: fixed;
+  inset: auto var(--nds-space-8) var(--nds-space-16); /* below: never over a page's head, its search or its menu */
+  z-index: var(--nds-z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+html:lang(en) .fw-words-line-in[lang='en'],
+html:lang(it) .fw-words-line-in[lang='it'],
+html:lang(ur) .fw-words-line-in[lang='ur'] {
+  display: block;
+  max-width: 40rem;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  box-shadow: var(--nds-shadow-pop);
+  font-size: var(--nds-font-size-sm);
+  pointer-events: auto;
+}
+
+html[data-words='late'] .fw-words-line [data-for='late'],
+html[data-words='other'] .fw-words-line [data-for='other'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* A phone has its menu at the bottom; the floor its big buttons, so there the line stands above. */
+@media (max-width: 599px) {
+  html[data-words] .fw-words-line {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+html[data-density='floor'][data-words] .fw-words-line {
+  inset: var(--nds-space-8) var(--nds-space-8) auto;
+}
+
+@media (pointer: coarse) {
+  .fw-words-line .nds-btn,
+  .fw-words-line a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+html[data-density='floor'][data-words='other'] .fw-words-line {
+  display: none;
+}
+
+@media print {
+  html[data-words] .fw-words-line {
+    display: none;
+  }
+}
+
 /* A whole-page message (the office cannot open). */
 .fw-office-unavailable {
   min-height: 100dvh;
@@ -445,4 +515,16 @@ html[data-fw-money='hidden'] .fw-pdp-image {
    reader has. One rule for every viewer (office, floor, portal, links); the viewer's own buttons stay in the reader's direction. */
 canvas.nds-pdf-canvas {
   direction: ltr;
+}
+
+/* A "…" menu that opens towards the left is pinned to its button's right edge. On a phone that button often stands at the left, and half of the menu was
+   outside the screen: there the menu starts at the left edge instead. Where it fits it stays where it was. */
+@media (max-width: 719px) {
+  @supports (justify-self: anchor-center) {
+    :is(:root:has(.fw-office), :root:has(.fw-portal)) .nds-menu[style*='right:'] {
+      left: var(--nds-space-8);
+      width: max-content;
+      justify-self: safe right;
+    }
+  }
 }

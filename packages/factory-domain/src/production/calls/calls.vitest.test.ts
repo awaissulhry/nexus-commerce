@@ -119,6 +119,9 @@ describe("a call's times are the call's, never a person's (MES-145; Statuto art.
     expect(sentAtOf(at('2026-11-17T10:01:00Z'), now)).toEqual(now)
     expect(sentAtOf(at('2026-11-17T10:05:00Z'), now)).toEqual(now)
     expect(sentAtOf(at('2026-11-16T20:00:00Z'), now)).toEqual(now)
+    // A person hurt: a press kept since yesterday says so; one of a clock that is weeks behind does not.
+    expect(sentAtOf(at('2026-11-16T20:00:00Z'), now, true)).toEqual(at('2026-11-16T20:00:00Z'))
+    expect(sentAtOf(at('2026-11-01T20:00:00Z'), now, true)).toEqual(now)
     // A press of the last minute is of now; an older one was kept on the device; one nobody knows the time of is not of now.
     expect([now, at('2026-11-17T09:59:00Z'), at('2026-11-17T09:58:59Z'), null].map((pressed) => isPressedNow(pressed, now))).toEqual([true, true, false, false])
   })

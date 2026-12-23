@@ -23,6 +23,9 @@ export const pointsOf = (step: Pick<QualityStep, 'points'>): readonly StepPoint[
 /** The tile opens its points before the tick; a plain step is ticked by its tap. */
 export const opensPoints = (step: Pick<QualityStep, 'points' | 'photo'>): boolean => !step.photo && pointsOf(step).length > 0
 
+/** The tiles of the garment check that nobody answered yet: not a photo, and not the label that is not on it yet. */
+export const openTiles = (steps: readonly QualityStep[]): QualityStep[] => steps.filter((step) => opensPoints(step) && !step.done && !step.toCome)
+
 /** The points a tick carries: every one that stood on the screen, good, or not on this garment. */
 export const marksOf = (step: Pick<QualityStep, 'points'>, notOnIt: readonly string[]): string[] => pointsOf(step).map(({ code }) => (notOnIt.includes(code) ? `${NOT_ON_IT}${code}` : code))
 

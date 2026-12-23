@@ -18,6 +18,8 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../auth/roles/system-roles'
+import { APPROVAL_TASK_NOTICES } from '../../modules/insights/sources/approval-tasks'
+import { ruleContext } from '../notifications/fan-out'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../auth/sessions/testing/harness'
 
 /**
@@ -490,6 +492,78 @@ describe('the history on the record (PLT-104)', () => {
     }
     expect(seen.shown).toBeGreaterThan(0)
     expect(seen.hidden).toBeGreaterThan(0)
+  })
+
+  it('nor do they hear of a request about another customer: not on Today, not by the bell, not as one who may say yes; and they ask for none', async () => {
+    const own = (await one<{ id: string }>(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND code = 'SEED-C2B'`, [A.tenant])).id
+    const kept = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up Finance of one customer', 'ACTIVE')`, [kept, A.tenant, `w2b282-kept-${run}@example.com`])
+    const roleRow = newId()
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}', $5::uuid[], now() - interval '30 days')`, [roleRow, A.tenant, kept, financeRoleId, [own]])
+    SESSIONS.kept = { audience: 'office', tenantId: A.tenant, actorId: kept, grants: grantsOf('finance', 'all').map((grant) => ({ ...grant, parties: [own] })) }
+    const finance = (await ok('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: null, name: 'Finance says yes to every order (made-up)', condition: { combinator: 'and', rows: [] }, approver: { roleId: financeRoleId }, sequence: 1 }, 201)).rule
+    const on = (await ok('owner', 'PUT', `/approvals/rules/${finance.id}`, { version: finance.version, active: true })).rule
+    // Two requests wait for finance: what we buy from a plain supplier, and what we buy from another customer.
+    const plain = (await ask('buyer', (await draftOrder('buyer', '610')).id)).task as Json
+    const bought = await draftOrder('buyer', '620')
+    await force(`UPDATE "PurchaseOrder" SET "partyId" = (SELECT "partyId" FROM "PurchaseOrder" WHERE "tenantId" = $2 AND number = 'SEED-PO-0002') WHERE id = $1`, [bought.id, A.tenant])
+    const theirs = (await ask('buyer', bought.id)).task as Json
+
+    const today = async (session: string) => JSON.stringify(await ok(session, 'GET', '/home/today?category=APPROVAL&limit=100'))
+    expect([(await today('finance')).includes(plain.id), (await today('finance')).includes(theirs.id)]).toEqual([true, true])
+    expect([(await today('kept')).includes(plain.id), (await today('kept')).includes(theirs.id)]).toEqual([true, false])
+
+    const told = async (taskId: string) =>
+      h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.owner }, (client) =>
+        client.$transaction(async (tx) => (await APPROVAL_TASK_NOTICES[0]!.drafts(ruleContext(tx, A.tenant, new Date()), (await tx.outboxEvent.findFirstOrThrow({ where: { type: 'approval.requested', subject: taskId }, select: { payload: true } })).payload)).map((draft) => draft.userId)),
+      )
+    const both = (people: string[]) => [people.includes(PEOPLE.finance), people.includes(kept)]
+    expect([both(await told(plain.id)), both(await told(theirs.id))]).toEqual([[true, true], [true, false]])
+    const mayYes = async (taskId: string) => ((await ok('owner', 'GET', `/approvals/tasks/${taskId}`)).task.deciders as Json[]).map((person) => person.id as string)
+    expect([both(await mayYes(plain.id)), both(await mayYes(theirs.id))]).toEqual([[true, true], [true, false]])
+
+    // The two doors that read a record for a rule: its test counts what they may see, and an ask names a record nobody has.
+    const tested = async (session: string) => ((await ok(session, 'POST', '/approvals/rules/test', { kind: 'PURCHASE_ORDER', companyId: A.companyA, condition: { combinator: 'and', rows: [] }, approver: { roleId: financeRoleId } })).samples as Json[]).map((sample) => sample.record.id)
+    expect(await tested('owner')).toContain(bought.id)
+    expect(await tested('oneCustomer')).not.toContain(bought.id)
+    const refused = async (recordId: string) => (await no('oneCustomer', 'POST', '/approvals/requests', { kind: 'PURCHASE_ORDER', recordId, note: null }, 404)).message
+    expect(await refused(bought.id)).toBe(await refused(newId()))
+    await ok('owner', 'PUT', `/approvals/rules/${finance.id}`, { version: on.version, active: false })
+
+    // A rule that names only them: nobody can say yes to what is about the other customer. Who asked and who keeps the rules hear it, once; they do not.
+    const only = (await ok('owner', 'POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: null, name: 'One person says yes (made-up)', condition: { combinator: 'and', rows: [] }, approver: { userId: kept }, sequence: 1 }, 201)).rule
+    const onlyOn = (await ok('owner', 'PUT', `/approvals/rules/${only.id}`, { version: only.version, active: true })).rule
+    const notices = async (taskId: string) =>
+      h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: PEOPLE.owner }, (client) =>
+        client.$transaction(async (tx) => (await APPROVAL_TASK_NOTICES[0]!.drafts(ruleContext(tx, A.tenant, new Date()), (await tx.outboxEvent.findFirstOrThrow({ where: { type: 'approval.requested', subject: taskId }, select: { payload: true } })).payload)).map(({ userId, messageKey }) => ({ userId, messageKey }))),
+      )
+    const reached = (await ask('buyer', (await draftOrder('buyer', '630')).id)).task as Json
+    expect(await notices(reached.id)).toEqual([{ userId: kept, messageKey: 'notifications.approval.taskAsked' }])
+    const lost = await draftOrder('buyer', '640')
+    await force(`UPDATE "PurchaseOrder" SET "partyId" = (SELECT "partyId" FROM "PurchaseOrder" WHERE "tenantId" = $2 AND number = 'SEED-PO-0002') WHERE id = $1`, [lost.id, A.tenant])
+    const silent = await notices(((await ask('buyer', lost.id)).task as Json).id)
+    expect(new Set(silent.map((notice) => notice.messageKey))).toEqual(new Set(['notifications.approval.taskNobody']))
+    expect(silent.map((notice) => notice.userId)).toEqual(expect.arrayContaining([PEOPLE.buyer, PEOPLE.owner]))
+    for (const other of [kept, PEOPLE.finance]) expect(silent.map((notice) => notice.userId)).not.toContain(other)
+    expect(new Set(silent.map((notice) => notice.userId)).size).toBe(silent.length)
+    await ok('owner', 'PUT', `/approvals/rules/${only.id}`, { version: onlyOn.version, active: false })
+    await force(`DELETE FROM "RoleAssignment" WHERE id = $1`, [roleRow])
+  })
+
+  it('an adjustment of stock that is another customer’s: the finished goods of its own style, and a lot it gave', async () => {
+    const goods = await one<{ id: string }>(`SELECT i.id FROM "Item" i JOIN "Variant" v ON v.id = i."variantId" JOIN "Colourway" w ON w.id = v."colourwayId" JOIN "Style" s ON s.id = w."styleId" JOIN "Party" p ON p.id = s."brandPartyId" WHERE i."tenantId" = $1 AND p.code <> 'SEED-C2B' ORDER BY i.id LIMIT 1`, [A.tenant])
+    const planted = async (adjustment: Json) => {
+      const [id, recordId] = [newId(), newId()]
+      await force(`INSERT INTO "ApprovalTask" SELECT (jsonb_populate_record(t, jsonb_build_object('id', $2::text, 'recordId', $3::text, 'kind', 'STOCK_ADJUSTMENT', 'recordType', 'StockAdjustment', 'siteId', $4::text, 'preview', jsonb_build_object('changes', jsonb_build_array(jsonb_build_object('field', 'adjustment', 'to', $5::jsonb)))))).* FROM "ApprovalTask" t WHERE t.id = $1`, [firstTask.id, id, recordId, A.siteA1, JSON.stringify(adjustment)])
+      return id
+    }
+    const theirs = await planted({ itemId: goods.id, lotId: null })
+    const ours = await planted({ itemId, lotId: null })
+    const listed = async (session: string) => ((await ok(session, 'GET', '/approvals/tasks?status=ALL&kind=STOCK_ADJUSTMENT&limit=100')).rows as Json[]).map((row) => row.id)
+    expect(await listed('owner')).toEqual(expect.arrayContaining([theirs, ours]))
+    const kept = await listed('oneCustomer')
+    expect([kept.includes(ours), kept.includes(theirs)]).toEqual([true, false])
+    await force(`DELETE FROM "ApprovalTask" WHERE id = ANY($1::uuid[])`, [[theirs, ours]])
   })
 })
 

@@ -10,7 +10,7 @@ import { abilitiesOf, readProblem, writeProblem } from '../../../model'
 import { applyAmendment, getOrder, previewAmendment, type Order } from '../../../api'
 import { applyPricedChange } from '../../../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../../../depth/model'
-import { askDefaultOf, bodyLinesOf, customerQuestionOf, movedSizesOf } from '../../../record/lines-draft'
+import { askDefaultOf, bodyLinesOf, bringCustomerWords, customerQuestionOf, movedSizesOf } from '../../../record/lines-draft'
 import { askRevisedOrder, askTargetOf } from '../../../record/revised-order-ask' // F-OC-201: the customer's new yes, asked on the revision
 import type { LinesTabActions, ReviewState } from '../../../record/lines-tab-model'
 import { ReviewSave, type ReviewLine } from '../../../record/view/lines/ReviewSave' // owr-s2-42 item 4: the order page's ONE window, the sheet its second host
@@ -92,6 +92,7 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
     setSaving(true)
     setReview((known) => ({ ...known, problem: null }))
     try {
+      if (ask) await bringCustomerWords(order) // before the save: its question must have its words
       const done = priced
         ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true, ...(override ? { override } : {}) /* s2-lines-tabs */ }, idempotency)
         : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)

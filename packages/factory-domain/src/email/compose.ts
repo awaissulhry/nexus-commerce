@@ -1,3 +1,4 @@
+import { mailLink, mailPage as page, mailText as paragraph, mailWords } from './page'
 import { escapeHtml, footerOf, safeUrl, type CompanyLegal } from './footer'
 import type { Locale, TemplateKey } from './rules'
 
@@ -26,6 +27,10 @@ export type ComposeInput =
       readonly companyName: string
       /** The names of the files attached to the mail (the record's files shared with the recipient). */
       readonly attachmentNames: readonly string[]
+      /** The mail's own link, which the sender made and wrote into the text: its line becomes the button. Null: the mail has none. */
+      readonly link: string | null
+      /** The words on that button; absent: "Open the page". */
+      readonly linkLabel?: string | undefined
     }
   | {
       readonly template: 'auth.invitation'
@@ -72,6 +77,7 @@ const TEXT = {
     expires: (when: string) => `Il link vale una sola volta, fino al ${when}.`,
     ignore: 'Se non ti aspettavi questa email puoi ignorarla.',
     button: { invitation: 'Accetta l\'invito', reset: 'Scegli una nuova password' },
+    open: 'Apri la pagina',
   },
   en: {
     files: 'Attached:',
@@ -85,20 +91,16 @@ const TEXT = {
     expires: (when: string) => `The link works once, until ${when}.`,
     ignore: 'If you did not expect this email, you can ignore it.',
     button: { invitation: 'Accept the invitation', reset: 'Choose a new password' },
+    open: 'Open the page',
   },
 } as const
 
-/** A time as the reader's notation writes it, in the business time zone: `31/10/2026, 10:00 (Europe/Rome)`. */
+/** A time as the reader's notation writes it, in the business time zone: `31/10/2026, 10:00 (ora italiana)`; another zone by its name. */
 export function formatExpiry(instant: Date, locale: Locale, timeZone = 'Europe/Rome'): string {
   const formatted = new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, dateStyle: 'short', timeStyle: 'short' }).format(instant)
-  return `${formatted} (${timeZone})`
+  return `${formatted} (${timeZone === 'Europe/Rome' ? (locale === 'it' ? 'ora italiana' : 'Italian time') : timeZone})`
 }
 
-const paragraph = (text: string): string => `<p style="margin:0 0 12px">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`
-const button = (url: string, label: string): string =>
-  `<p style="margin:16px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 16px;background:#1f4e79;color:#ffffff;text-decoration:none;border-radius:4px">${escapeHtml(label)}</a></p>`
-const page = (inner: string): string =>
-  `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222">${inner}</body></html>`
 
 /** The text and HTML of one mail. Throws on a link that is not http(s): it is never put into a mail. */
 export function compose(input: ComposeInput, context: ComposeContext): Composed {
@@ -110,11 +112,7 @@ export function compose(input: ComposeInput, context: ComposeContext): Composed 
     const files = input.attachmentNames.length > 0 ? [words.files, ...input.attachmentNames.map((name) => `- ${name}`)].join('\n') : ''
     const text = [input.body, signature, files, footer.text].filter((part) => part !== '').join('\n\n')
     const html = page(
-      input.body
-        .split(/\n{2,}/)
-        .filter((part) => part.trim() !== '')
-        .map(paragraph)
-        .join('') +
+      mailWords(input.body, input.link === null ? null : { url: input.link, label: input.linkLabel ?? words.open }) +
         (signature ? paragraph(signature) : '') +
         (input.attachmentNames.length > 0
           ? `${paragraph(words.files)}<ul style="margin:0 0 12px">${input.attachmentNames.map((name) => `<li>${escapeHtml(name)}</li>`).join('')}</ul>`
@@ -131,11 +129,11 @@ export function compose(input: ComposeInput, context: ComposeContext): Composed 
   if (input.template === 'auth.invitation') {
     const invited = words.invited(input.inviterName, input.tenantName)
     const text = [hello, invited, `${words.accept}\n${link}`, expires, words.ignore, footer.text].join('\n\n')
-    const html = page(paragraph(hello) + paragraph(invited) + paragraph(words.accept) + button(link, words.button.invitation) + paragraph(link) + paragraph(expires) + paragraph(words.ignore) + footer.html)
+    const html = page(paragraph(hello) + paragraph(invited) + paragraph(words.accept) + mailLink(link, words.button.invitation) + paragraph(expires) + paragraph(words.ignore) + footer.html)
     return { subject: words.invitationSubject(input.tenantName), text, html }
   }
   const text = [hello, `${words.reset}\n${link}`, expires, words.ignore, footer.text].join('\n\n')
-  const html = page(paragraph(hello) + paragraph(words.reset) + button(link, words.button.reset) + paragraph(link) + paragraph(expires) + paragraph(words.ignore) + footer.html)
+  const html = page(paragraph(hello) + paragraph(words.reset) + mailLink(link, words.button.reset) + paragraph(expires) + paragraph(words.ignore) + footer.html)
   return { subject: words.resetSubject, text, html }
 }
 

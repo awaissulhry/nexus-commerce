@@ -193,7 +193,7 @@ const inColourways = (group: Grouped<unknown>, groups: number): string => (group
 const tagged = (findings: readonly Finding[], group: Grouped<unknown>, groups: number): Finding[] =>
   groups > 1 && group.colourways.length > 0 ? findings.map((finding) => ({ ...finding, message: `${group.colourways.join(', ')}: ${finding.message}` })) : [...findings]
 
-const noLabel = (revision: number) => `Revision ${revision} names no label yet`
+const noLabel = (revision: number) => `Version ${revision} names no label yet`
 
 /** Every check of a style revision, with what each computed. */
 export function textileChecks(facts: TextileFacts, switches: Switches): TextileReport {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineEvent } from '../events/define'
+import { BANK_LINE_ASIDES } from '../payments/bank/import'
 import { BANK_FORMATS } from '../payments/bank-formats/statement'
 import { WRITE_OFF_KINDS } from '../payments/write-offs/write-offs'
 
@@ -12,6 +13,7 @@ import { WRITE_OFF_KINDS } from '../payments/write-offs/write-offs'
  *   bank_statement.imported      a statement file's new lines were imported into a company's account
  *   bank_line.suggestions_changed the suggested matches of some lines changed (an import, a payment recorded or placed,
  *                                 an invoice issued, an acceptance elsewhere): the match screen re-reads them
+ *   bank_line.put_away           lines that match nothing of ours were put away (a cost of the bank, or no invoice of ours), or came back
  *   bank_match.accepted          a person accepted a match of a bank line (a suggestion, or their own choice): money in
  *                                 recorded and placed its payment (or is the payment typed by hand); money out names the
  *                                 supplier invoice it paid
@@ -36,6 +38,13 @@ export const events = [
     description: 'The suggested matches of some bank lines of a company changed.',
     payload: z.strictObject({ bankLineIds: z.array(z.uuid()).min(1).max(500), added: z.number().int().min(0), removed: z.number().int().min(0) }),
     live: { ...bankLive, fields: ['added', 'removed'] },
+  }),
+  defineEvent({
+    type: 'bank_line.put_away',
+    context: 'payments-bank',
+    description: 'Bank lines that match nothing of ours were put away: a cost of the bank, or money that is no invoice of ours; without `as` they are to match again.',
+    payload: z.strictObject({ bankLineIds: z.array(z.uuid()).min(1).max(50), as: z.enum(BANK_LINE_ASIDES).nullable() }),
+    live: { ...bankLive, fields: ['as'] },
   }),
   defineEvent({
     type: 'bank_match.accepted',

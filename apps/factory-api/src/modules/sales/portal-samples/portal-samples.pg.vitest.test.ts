@@ -177,7 +177,36 @@ describe('the brand reads its samples page (SCR-225)', () => {
     // Waiting: the seeded pre-production round's request (and the seeded request on the style itself), overdue first.
     const pp = (page.waiting as Json[]).find((row) => row.recordType === 'SampleRound')
     expect(pp).toMatchObject({ requestId: asked, kind: 'SAMPLE', round: { id: samples.roundIds.pp, kind: 'PRE_PRODUCTION', roundNo: 1 }, style: { code: 'SEED-JKT-02' } })
-    expect(pp!.label.en).toMatch(/^Sample · SEED-SR-\d+ · Pre-production · round 1$/)
+    // Never our own number of a sample, anywhere on the page: it would count the samples of every customer.
+    expect(pp!.label.en).toBe('Sample · Pre-production · round 1')
+    expect(JSON.stringify(page)).not.toMatch(/SEED-SR-/)
+    // It is named by the customer's order whose gate waits for it: here, and where they say yes, so nobody counts it twice.
+    const [gated] = await admin<{ id: string; seq: number }>(`SELECT o.id, o."customerSeq" AS seq FROM "OrderGate" g JOIN "SalesOrder" o ON o.id = g."salesOrderId" WHERE g."sampleRoundId" = $1`, [samples.roundIds.pp])
+    expect(pp!.round.order).toEqual({ it: `Il vostro ordine ${gated!.seq}`, en: `Your order ${gated!.seq}` })
+    const listed = ((await as(buyer, 'GET', '/portal/approvals')).items as Json[]).find((item) => item.id === asked)
+    expect(listed).toMatchObject({ order: { kind: 'order', id: gated!.id }, words: { it: `#${gated!.seq} · Pre-produzione · giro 1`, en: `#${gated!.seq} · Pre-production · round 1` } })
+    expect(JSON.stringify(listed)).not.toMatch(/SEED-SR-/)
+    // One sample is one wait of one order, and the question and the orders' own waits name the same one: also when a second order waits for it.
+    const gate = async (sql: string, values: unknown[]) => admin(`${sql}`, values)
+    const askedOrder = async (): Promise<string | null> => (((await as(buyer, 'GET', '/portal/approvals')).items as Json[]).find((item) => item.id === asked)!.order?.id as string | undefined) ?? null
+    const waitsOn = async (): Promise<string[]> =>
+      ((await as(buyer, 'GET', '/portal/sales-orders/sheet?chip=ALL')).items as Json[]).filter((item) => (item.waits as Json[] | undefined)?.length !== undefined && (item.waitCounts?.forYou ?? 0) > 0).map((item) => item.id as string)
+    const counted = (await waitsOn()).includes(gated!.id)
+    expect(counted).toBe(true)
+    const [second] = await gate(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2 AND "companyId" = $3 AND id <> $4 AND status NOT IN ('CLOSED', 'CANCELLED') ORDER BY number LIMIT 1`, [tenant, P1, companyA, gated!.id])
+    if (second) {
+      const copy = newId()
+      await gate(`INSERT INTO "OrderGate" SELECT (jsonb_populate_record(NULL::"OrderGate", to_jsonb(g) || jsonb_build_object('id', $1::text, 'salesOrderId', $2::text))).* FROM "OrderGate" g WHERE g."sampleRoundId" = $3 AND g."salesOrderId" = $4`, [copy, second.id, samples.roundIds.pp, gated!.id])
+      const named = await askedOrder()
+      expect((await waitsOn()).filter((id) => id === gated!.id || id === second.id)).toContain(named)
+      await gate('DELETE FROM "OrderGate" WHERE id = $1', [copy])
+    }
+    // The work started before the gate: the sample is no wait of the order any more, so its question names none to take off, and keeps its words.
+    await admin(`UPDATE "OrderGate" SET "overriddenAt" = now(), "overriddenById" = $2, "overrideReason" = 'Made-up: the season.' WHERE "sampleRoundId" = $1`, [samples.roundIds.pp, newId()])
+    expect(await askedOrder()).toBeNull()
+    expect(((await as(buyer, 'GET', '/portal/approvals')).items as Json[]).find((item) => item.id === asked)!.words.en).toBe(`#${gated!.seq} · Pre-production · round 1`)
+    // Back as it was, past the guard (a gate is started before once), for the tests below.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "OrderGate" SET "overriddenAt" = NULL, "overriddenById" = NULL, "overrideReason" = NULL WHERE "sampleRoundId" = '${samples.roundIds.pp}'; COMMIT;`)
     // Rounds: only the party's (the internal proto and CE rounds are the office's), each in the brand's words.
     const rounds = Object.fromEntries((page.rounds as Json[]).map((row) => [row.id, row]))
     expect(Object.keys(rounds).sort()).toEqual([samples.roundIds.fit, samples.roundIds.pp].sort())

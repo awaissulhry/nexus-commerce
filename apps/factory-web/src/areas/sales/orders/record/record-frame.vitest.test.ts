@@ -212,7 +212,7 @@ describe('the order on RecordFrame', () => {
       const html = draw('th-228-made-from', locale)
       expect(html).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000041')
       expect(textOf(html)).toContain(locale === 'en' ? 'Made from INQ-2026-0041 — Open' : 'Creato da INQ-2026-0041 — Apri')
-      expect(textOf(html)).toContain(locale === 'en' ? 'Made from request INQ-2026-0041 (no quote)' : 'Creato dalla richiesta INQ-2026-0041 (senza preventivo)')
+      expect(textOf(html)).toContain(locale === 'en' ? 'Made from request INQ-2026-0041 (no quote)' : 'Creato dalla richiesta INQ-2026-0041 (senza offerta)')
       expect(textOf(html)).not.toContain(locale === 'en' ? 'Typed by the office' : "Inserito dall'ufficio")
     }
     const reading = textOf(draw('th-228-made-from-reading'))
@@ -1020,10 +1020,12 @@ describe('F-OS T.1 — the Shipments tab\'s design cases (the states the seed la
   }
   // owb-ss-lm1d (the S3 lead's yes: the prototype's tab, nothing lost): one line per shipment with its next step and the door to its page in
   // Warehouse — the DDT, the parcels and their typing, the proof, "Split from" and "Travels without a DDT" are on that page now.
-  it('split: the answer names the tracking problem; the packed one\'s next step into Warehouse; every line opens its shipment', () => {
+  it('split: the answer names the tracking problem; the packed one leaves from here; every line opens its shipment', () => {
     const text = shipmentsOf('os-split')
     expect(textOf(draw('os-split'))).toContain('has 1 tracking problem') // the answer line, above #left
-    expect(text).toContain('Next: buy the labels ›')
+    // The packed one leaves from here, with one press: a label nobody bought holds nothing.
+    expect(text).toMatch(/SH-2026-0072 .* Packed It left /)
+    expect(text).not.toContain('buy the labels')
     expect(draw('os-split')).toContain('aria-label="Open shipment SH-2026-0071"')
     // The parcels' numbers are typed on the shipment's page (Carrier), never on this tab.
     expect(text).not.toContain('Tracking numbers…')

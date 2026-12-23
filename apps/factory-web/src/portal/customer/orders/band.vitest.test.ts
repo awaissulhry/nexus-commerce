@@ -12,7 +12,7 @@ import type { PortalBand } from '../../shell/frame'
 import type { ProductionHealth, Urgency } from '../production/api'
 import { rowHref as productionRowHref } from '../production/model'
 import type { OrderRecord } from './api'
-import { bandChipsOf, bandHealthOf, bandProductionOf, orderBandOf, orderTabsOf, type BandProduction, type OrderBandFacts } from './band'
+import { bandChipsOf, bandHealthOf, bandProductionOf, bandStageOf, orderBandOf, orderTabsOf, type BandProduction, type OrderBandFacts } from './band'
 import { orderRecord, orderWords, PREFIX, shellOf, withoutPrices } from './design-data'
 import { RECORD_TABS, tabOf } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -33,7 +33,7 @@ const FACTS: OrderBandFacts = { ask: { held: null } }
 const health = (code: ProductionHealth['code'], reason: ProductionHealth['reason'] = null): ProductionHealth => ({ code, words: say(code), reason })
 const urgency = (code: Urgency['code']): Urgency => ({ code, words: say(code === 'URGENT' ? 'Urgent' : 'Regular'), urgentRank: code === 'URGENT' ? 1 : null, asked: false, askedWords: null, byUs: false, byUsWords: null, locked: false, lockWords: null })
 /** A production read that would draw both chips: Late, and urgent by the customer's own mark. */
-const LATE_URGENT: BandProduction = { health: health('LATE'), urgency: urgency('URGENT') }
+const LATE_URGENT: Pick<BandProduction, 'health' | 'urgency'> = { health: health('LATE'), urgency: urgency('URGENT') }
 
 const bandOf = (facts: Partial<OrderBandFacts> = {}, status: OrderRecord['order']['status'] = 'IN_PRODUCTION', locale: Locale = 'en') =>
   orderBandOf({ words: orderWords(locale), record: orderRecord({ status }), prefix: PREFIX, facts: { ...FACTS, ...facts }, onAsk: () => undefined })
@@ -140,7 +140,13 @@ describe('PW-O02 (part 1) — the band of a Viewer and a Designer: no chip witho
   it('the production read reaches the band only with the right, and only its health and urgency', () => {
     expect(bandProductionOf(LATE_URGENT, false)).toBeNull()
     expect(bandProductionOf(null, true)).toBeNull()
-    expect(Object.keys(bandProductionOf({ ...LATE_URGENT, stage: { code: 'SEWING' } } as BandProduction, true) ?? {}).sort()).toEqual(['health', 'urgency'])
+    // The board's word for its stage stands in the band as on the list: only of an order in the work, and where no department says it.
+    const sewing = { ...LATE_URGENT, stage: { code: 'SEWING' as const, words: say('Sewing'), since: null, next: null } }
+    expect(bandProductionOf({ ...sewing, level: 'STATUS' }, true)).toEqual({ ...LATE_URGENT, stage: say('Sewing') })
+    expect(Object.keys(bandProductionOf({ ...sewing, level: 'PROGRESS' }, true) ?? {}).sort()).toEqual(['health', 'urgency'])
+    expect(bandProductionOf({ ...sewing, level: 'STATUS' }, false)).toBeNull()
+    const production = bandProductionOf({ ...sewing, level: 'STATUS' }, true)
+    expect((['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'CANCELLED'] as const).map((status) => bandStageOf(production, status, 'en'))).toEqual([null, 'Sewing', 'Sewing', null, null, null])
   })
 
   it('Designer (and a Viewer whose admin took production away): no chip at all, in both languages; Viewer: its chips, never a price', () => {

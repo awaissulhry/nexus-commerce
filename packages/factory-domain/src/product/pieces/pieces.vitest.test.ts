@@ -101,7 +101,7 @@ describe('the order', () => {
   })
 
   it("refuses a frozen revision's pieces and an archived style's in words", () => {
-    expect(piecesEditRefusal({ revision: 3, status: 'RELEASED' }, 'ACTIVE')).toBe('Revision 3 is released: its pattern pieces are frozen. Change them in a new draft revision.')
+    expect(piecesEditRefusal({ revision: 3, status: 'RELEASED' }, 'ACTIVE')).toBe('Version 3 is released: its pattern pieces are frozen. Change them in a new draft version.')
     expect(piecesEditRefusal({ revision: 3, status: 'DRAFT' }, 'ARCHIVED')).toContain('archived')
     expect(piecesEditRefusal({ revision: 3, status: 'DRAFT' }, 'ACTIVE')).toBeNull()
   })

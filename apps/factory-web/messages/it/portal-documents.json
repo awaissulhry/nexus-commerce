@@ -53,14 +53,14 @@
     "label": "Tipi di documento",
     "chip": "{name}, {count}",
     "failed": "Non è stato possibile leggere i tipi di documento.",
-    "noPrices": "I prezzi non fanno parte del vostro accesso: fatture, estratti conto, preventivi e conferme d’ordine non sono mostrati."
+    "noPrices": "I prezzi non fanno parte del vostro accesso: fatture, estratti conto, offerte e conferme d’ordine non sono mostrati."
   },
   "group": {
     "ALL": "Tutti",
     "DELIVERY": "Documenti di consegna",
     "CONFORMITY": "Conformità",
     "FINANCE": "Fatture ed estratti conto",
-    "ORDERS": "Conferme d’ordine e preventivi",
+    "ORDERS": "Conferme d’ordine e offerte",
     "OTHER": "Altri documenti"
   },
   "kind": {
@@ -82,7 +82,7 @@
     "STATEMENT": "Estratto conto",
     "FISCAL_DOCUMENT": "Documento fiscale",
     "ORDER_CONFIRMATION": "Conferma d’ordine",
-    "QUOTE": "Preventivo",
+    "QUOTE": "Offerta",
     "PROFORMA": "Fattura proforma",
     "COMMERCIAL_INVOICE": "Fattura commerciale",
     "PRICE_LIST": "Listino",
@@ -160,7 +160,7 @@
   "for": {
     "shipment": "Spedizione {label}",
     "invoice": "Fattura {label}",
-    "quote": "Preventivo {label}",
+    "quote": "Offerta {label}",
     "style": "Modello {label}",
     "account": "Il vostro account",
     "record": "{label}"
@@ -247,7 +247,7 @@
       "paid": "Pagato. Grazie.",
       "receipt": "Vi inviamo la ricevuta per e-mail.",
       "transfer": "Potete sempre pagare con bonifico: le nostre coordinate bancarie sono sulla fattura.",
-      "transferDeposit": "Potete sempre pagare con bonifico: le nostre coordinate bancarie sono sul preventivo."
+      "transferDeposit": "Potete sempre pagare con bonifico: le nostre coordinate bancarie sono sull’offerta."
     },
     "ask": "Fate una domanda",
     "askOf": "Chiedi della fattura {number}"
@@ -327,7 +327,7 @@
     "shippedOn": "Spedito il {date}",
     "pieces_one": "{count} pezzo",
     "pieces_other": "{count} pezzi",
-    "revision": "revisione {revision}",
+    "revision": "versione {revision}",
     "declaration": "Dichiarazione di conformità UE",
     "userInformation": "Nota informativa del fabbricante",
     "notShared": "Non ancora condiviso con voi: chiedetecelo."

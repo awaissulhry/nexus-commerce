@@ -146,7 +146,7 @@ export async function deliverAppointmentMail(email: EmailRuntime, caller: Comman
 async function mimeOf(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, queued: QueuedMail, clock: Clock): Promise<string> {
   const company = await companyLegalOf(caller, row.companyId)
   const filename = queued.language === 'it' ? 'appuntamento.ics' : 'appointment.ics'
-  const mail = compose({ template: 'thread.message', body: cleanBody(queued.body), senderName: queued.senderName, companyName: row.identity.displayName, attachmentNames: [filename] }, { locale: queued.language, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
+  const mail = compose({ template: 'thread.message', body: cleanBody(queued.body), link: null, senderName: queued.senderName, companyName: row.identity.displayName, attachmentNames: [filename] }, { locale: queued.language, company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) })
   const what = appointmentKindWords(queued.appointment.kind, queued.language)
   const ics = appointmentIcs({
     method: queued.mail === 'CANCEL' ? 'CANCEL' : 'REQUEST',

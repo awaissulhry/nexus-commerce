@@ -13,6 +13,9 @@ import { createDie, dieChoices, findDieStyles, listDies, retireDie, updateDie, t
 import { blankDieDraft, createBodyOf, CSV_COLUMNS, csvRows, dieCan, dieFieldOf, dieProblemOf, diesAddressOf, DIES_BAR, diesQuery, rackChange, withDiesAddress, type DiesAddress } from './model'
 import type { DieCellState, DieNotice, DieRowsState, DiesDialog, DiesModel } from './view-model'
 import { DiesView } from './view/DiesView'
+import { readsLists } from '../../../../lib/i18n/program-lists'
+
+readsLists('plant-dies')
 
 const PAGE = 50
 

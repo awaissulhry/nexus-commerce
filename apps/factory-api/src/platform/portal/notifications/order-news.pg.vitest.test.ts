@@ -28,6 +28,7 @@ import { unsubscribeKeyOf } from './mail'
 import { command } from '../../../core/command'
 import { openTaskInCommand, taskById } from '../tasks/store'
 import { taskView } from '../tasks/views'
+import { SHARE_RECORDS } from '../../shares/records'
 // owr-s3-21: the office's label of an approval's task in both languages.
 import { officeTaskLabelsOf } from '../tasks/office-label'
 
@@ -128,6 +129,17 @@ async function switchRule(active: boolean): Promise<void> {
   await ok('owner', 'PUT', `/approvals/rules/${ruleId}`, { version: rule.version, active })
 }
 
+/** Every address where a customer could read a day of its order: none holds `hidden`; its page holds `said`. */
+async function daysIn(buyer: Browser, orderId: string, hidden: readonly string[], said: readonly string[]): Promise<void> {
+  const own = `/portal/sales-orders/${orderId}`
+  for (const url of [own, `${own}/shipments`, `${own}/change-requests/rules`, `/portal/threads/SalesOrder/${orderId}`, '/portal/sales-orders/sheet?chip=ALL', '/portal/sales-orders', '/portal/production/board', '/portal/production', '/portal/notifications']) {
+    const answer = await buyer.get(url)
+    expect(answer.status, `${url}: ${JSON.stringify(answer.body).slice(0, 300)}`).toBe(200)
+    for (const day of hidden) expect(JSON.stringify(answer.body), url).not.toContain(day)
+    if (url === own) for (const day of said) expect(JSON.stringify(answer.body), url).toContain(day)
+  }
+}
+
 async function signedIn(email: string): Promise<Browser> {
   const browser = await portalBrowser(h)
   h.clock.advance(61_000)
@@ -221,6 +233,56 @@ describe('T06: the portal says "confirmed" only for a confirmed order (B-TH-006,
     expect((await newsOf(ids.aBuyer, waiting.id)).map((row) => row.recordLabel)).toEqual([`#${seq}`])
     expect(textOf(mails[0]!.raw)).not.toMatch(/is confirmed/)
     expect(h.ses.mails.slice(before).some((mail) => mail.to[0] === brandB.buyer)).toBe(false)
+  })
+
+  it('a day the office writes or moves before our yes is no promise: no page, no answer, no bell and no mail holds it', async () => {
+    const before = h.ses.mails.length
+    const days: string[] = []
+    for (const promiseDate of ['2027-03-11', '2027-03-18']) {
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [waiting.id])
+      await ok('owner', 'PUT', `/sales/orders/${waiting.id}/promise`, { version, promiseDate, reason: 'Made-up: planning.' })
+      days.push(promiseDate)
+    }
+    await fanOutAll()
+    expect((await newsOf(ids.aBuyer, waiting.id)).map((row) => row.messageKey)).toEqual(['portal.order.received'])
+    expect(h.ses.mails.slice(before)).toEqual([])
+    freshGuard(h)
+    const buyer = await signedIn(brandA.buyer)
+    await daysIn(buyer, waiting.id, days, [])
+    const shared = await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => SHARE_RECORDS.SalesOrder!.read(client, waiting.id))
+    expect(shared!.fields.find((field) => field.key === 'promiseDate')).toMatchObject({ value: null })
+  })
+
+  it('after our yes the customer reads the day of the yes as the first one: what the office typed before is nowhere', async () => {
+    const day = async (order: Json, promiseDate: string) => {
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [order.id])
+      await ok('owner', 'PUT', `/sales/orders/${order.id}/promise`, { version, promiseDate, reason: 'Made-up: planning.' })
+    }
+    freshGuard(h)
+    const buyer = await signedIn(brandA.buyer)
+    const read = async (order: Json) => ((await buyer.get(`/portal/sales-orders/${order.id}`)).body as Json).order as Json
+    // Once with the day it had, once with a new one said together with the yes.
+    const same = await madeOrder('PO-DAY-SAME')
+    for (const promiseDate of ['2027-03-11', '2027-03-18']) await day(same, promiseDate)
+    await fanOutAll()
+    await approve(same.id)
+    await fanOutAll()
+    expect(await read(same)).toMatchObject({ status: 'CONFIRMED', promiseDate: '2027-03-18', originalPromiseDate: '2027-03-18', promiseMoved: false })
+    await daysIn(buyer, same.id, ['2027-03-11'], ['2027-03-18'])
+    await switchRule(false)
+    const fresh = await madeOrder('PO-DAY-NEW')
+    const act = async (order: Json, path: string, body: Json) => {
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [order.id])
+      await ok('owner', 'POST', `/sales/orders/${order.id}/${path}`, { version, ...body })
+    }
+    await act(fresh, 'confirm/take-back', { reason: 'Made-up: pressed too early.' })
+    expect(await statusOf(fresh.id)).toBe('PENDING_APPROVAL')
+    for (const promiseDate of ['2027-04-05', '2027-04-12']) await day(fresh, promiseDate)
+    await act(fresh, 'confirm', { promiseDate: '2027-04-19' })
+    await fanOutAll()
+    expect(await read(fresh)).toMatchObject({ status: 'CONFIRMED', promiseDate: '2027-04-19', originalPromiseDate: '2027-04-19', promiseMoved: false })
+    await daysIn(buyer, fresh.id, ['2027-04-05', '2027-04-12'], ['2027-04-19'])
+    await switchRule(true)
   })
 
   it('the yes is the confirmed news, once, to the same people; a replay tells nobody again', async () => {

@@ -1,12 +1,12 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { createContext, startTransition, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft, ChevronLeft, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
-import { Button, Kbd } from '@nexus/ui/primitives'
+import { Button, Kbd, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -31,6 +31,7 @@ import { threadButtonWords } from './model'
 import { bandSlotsOf } from './model' // owb-b5 (w5.2): the design band's slots
 // ---- owr-b-3 (F1; plan D6, D12): the band's Chat target (dock │ panel), the design band's doors, the People faces slot
 import { FRAME_CHAT_TARGET, type FrameChatTarget } from '../../../lib/record-frame/model'
+import { ClosedChatCount } from './ClosedChatCount'
 import { useChatPanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import { bandChatOf, chatTargetOf, designDoorsOf, sameRecord } from './model'
 import { BandPeopleFaces } from './BandPeopleFaces'
@@ -430,7 +431,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
     if (panelRecord) panelRef.current?.toggle(panelRecord)
   }, [panelRecord])
   const panelShowsHere = panelRecord !== null && sameRecord(panel?.showing, panelRecord)
-  // Never a portal on the server render (React's server renderer refuses one): the thread waits in its holder until mounted.
+  // Never a portal on the server render (React's server renderer refuses one): the thread waits until mounted.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   // ---- end owr-b-3
@@ -439,6 +440,8 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const [discussAsk, setDiscussAsk] = useState<DiscussAsk | null>(null) // F-SA-265
   const [showAsk, setShowAsk] = useState<ShowInThreadAsk | null>(null) // F-SA-265
   const [filesAsk, setFilesAsk] = useState<FrameFilesAsk | null>(null) // B-TH-264 follow-up
+  // A file of the body opens in the thread's viewer: from then on the closed thread is held, so the viewer stays while the person looks.
+  const [heldForFile, setHeldForFile] = useState(false)
   // B-TH-229 (band-F05, PL1-F04): the reader's own new messages, as the docked thread read them.
   const [fresh, setFresh] = useState(0)
   // ---- F-OO-135: the followers of the page's own conversation, as the docked thread read them (a page that names no record: its one).
@@ -621,7 +624,14 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   )
   // B-TH-264 follow-up: the body's files in the thread's viewer (a window over the page: the dock need not be shown for it).
   // F-OP-212: in the viewer of the ask's record's thread (the page's own when the body names none).
-  const openFiles = useCallback((ask: FrameFilesAsk) => setFilesAsk({ ...ask, record: askRecordOf(ask.record, pageRecord) }), [pageRecord])
+  const openFiles = useCallback(
+    (ask: FrameFilesAsk) => {
+      setFilesAsk({ ...ask, record: askRecordOf(ask.record, pageRecord) })
+      // The line "Opening the file…" shows at once; the conversation is built behind it.
+      if (!panelShowsHere) startTransition(() => setHeldForFile(true))
+    },
+    [pageRecord, panelShowsHere],
+  )
   const clearFiles = useCallback(() => setFilesAsk(null), [])
   // ---- B-TH-265: show the thread (no door).
   const showThread = useCallback(() => {
@@ -699,7 +709,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   // The People place: the page's own part; else the People faces slot at the page's record (S1 owr-s1-6; the stub draws nothing).
   const peoplePart = slots.includes('people') ? <span className="fw-rcf-people">{band.people}</span> : pageRecord ? <BandPeopleFaces record={pageRecord} /> : null
   // owr-b-3 (item 3): the band's Chat when the conversation lives in the office's chat panel — it toggles the panel AT this record;
-  // "Chat" / "Chat · 2 new" from the same count as the dock's (the thread, mounted in the panel or in its holder, reports it).
+  // "Chat" / "Chat · 2 new" from the same count as the dock's (the open thread reports it; closed, ClosedChatCount asks for it).
   // owr-b-32 (32.11; S1's 2026-12-01 00:51 ask): a PLAIN button whether or not the panel shows this record — the design's band Chat is the
   // plain `.btn` with no pressed state (prototype js/chat.js:36 `chatBtn`); the TOP BAR's Chat is the one that fills while the panel is
   // open (v2.css:490 `.chatbtn[aria-pressed="true"]`, the office top bar's `fw-topbar-chat`). It still names the panel it controls.
@@ -836,17 +846,25 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
             {fields /* B-TH-280 */}
           </div>
           {/* owr-b-3 (item 4): with the panel, the thread is portaled into the panel while it shows this record (inside this frame's
-              FrameContext: its asks still reach it); otherwise it stays mounted, hidden and inert, so its "Chat · n new", its followers count
-              and a kept draft keep working. Never a portal on the server render. */}
+              FrameContext: its asks still reach it). Closed, it is not built at all: it would ask for everything it draws, on every record
+              page, for nobody. "Chat · n new" is counted by one small question. Only a file that the body opens needs it hidden: the
+              thread's viewer shows it over the page. Never a portal on the server render. */}
           {hasThread && toPanel
             ? mounted && panelShowsHere && panel?.recordHost
               ? createPortal(thread, panel.recordHost)
-              : (
-                  <div className="fw-rcf-held" hidden inert aria-hidden="true">
-                    {thread}
-                  </div>
-                )
+              : heldForFile
+                ? (
+                    <div className="fw-rcf-held" hidden inert aria-hidden="true">
+                      {thread}
+                    </div>
+                  )
+                : pageRecord && <ClosedChatCount record={pageRecord} onCount={setFresh} />
             : null}
+          {filesAsk && toPanel && !panelShowsHere && (
+            <p className="fw-rcf-opening" role="status">
+              <Spinner size={14} /> {t('file.opening')}
+            </p>
+          )}
           {hasThread && !toPanel && (
             <aside id={dockId} className="fw-rcf-dock" aria-label={threadLabel}>
               {mode === 'stacked' && viewOpen && (

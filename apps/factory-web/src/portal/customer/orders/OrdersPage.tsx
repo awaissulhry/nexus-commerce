@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { BringNext } from '../../../lib/next-page/BringNext'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
@@ -94,6 +95,9 @@ import { LOOK_KEY, lookNamed, lookOf, looksFor, placeQuery, tabNamed, type Order
 import { useWork } from './use-work'
 import { LookSwitch } from './view/LookSwitch'
 import './acts/acts.css'
+
+/** What an order's own page draws with besides this one's words: brought early (lib/next-page/BringNext.tsx). */
+const ORDER_LISTS = ['box-receipt', 'portal-documents', 'portal-book', 'order-message', 'order-claim', 'complaints', 'portal-designers', 'chat-profile'] as const
 
 /**
  * `/p/<party>/orders` for a customer — Orders & requests (B-W2b-191; B-TH-223; pg-w2 — portal grid plan § 3): reads the customer's
@@ -1063,10 +1067,12 @@ function ListContainer() {
       )}
     </div>
   )
+  const anOrder = rows.find((row) => row.kind === 'ORDER') // the page behind any of them is brought while this one is read
   // The windows over the page: Review and send, the picture of the order, the acts' own.
   return (
     <>
       {look === 'where' ? where : look === 'sheet' ? sheet : list}
+      <BringNext page="portal.order" href={anOrder ? pageHref(pageOf(anOrder)) : null} lists={ORDER_LISTS} />
       {acts.windows}
       {urgent.window}
       {answers.window}

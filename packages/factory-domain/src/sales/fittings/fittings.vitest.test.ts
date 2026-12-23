@@ -142,7 +142,7 @@ describe('a remake (SAL-353)', () => {
     expect(remakeOutcomeProblem('RESTOCK')).toContain('never put back into stock')
     expect(remakeProfileProblem(madeTo, madeTo, 4)).toBeNull()
     expect(remakeProfileProblem(madeTo, { ...madeTo, id: 'r4', revision: 4 }, 4)).toBeNull()
-    expect(remakeProfileProblem(madeTo, { ...madeTo, id: 'r3', revision: 3 }, 4)).toContain('is not the newest (revision 4 is)')
+    expect(remakeProfileProblem(madeTo, { ...madeTo, id: 'r3', revision: 3 }, 4)).toContain('is not the newest (version 4 is)')
     expect(remakeProfileProblem(madeTo, { ...madeTo, id: 'x', revision: 5, riderName: 'Another' }, 5)).toContain("Made-up rider's JACKET measures")
   })
 })

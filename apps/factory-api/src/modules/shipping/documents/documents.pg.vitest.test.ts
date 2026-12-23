@@ -293,7 +293,7 @@ describe('the documents of a packed shipment (LOG-020)', () => {
     expect(documents.blockers[0].problems).toEqual([
       {
         path: 'documents/DECLARATION_OF_CONFORMITY/SEED-JKT-03',
-        message: 'No signed EU Declaration of Conformity of SEED-JKT-03 for revision 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
+        message: 'No signed EU Declaration of Conformity of SEED-JKT-03 for version 1 is on file in it or en: PPE is shipped only with it (Reg. (EU) 2016/425 art. 8(8), art. 15).',
       },
     ])
     expect(documents.recipients).toEqual([{ contactId: A.buyer, name: 'Seed Buyer One', email: BUYER }])
@@ -320,8 +320,8 @@ describe('the documents of a packed shipment (LOG-020)', () => {
     // owr-ov-d1 (BLOCKS D15): a stop of the override kit for whoever may not pass the papers (check/…; papers-travel.pg passes them).
     expect(shipNow).toMatchObject({ code: 'conflict', issues: [{ path: 'check/PPE_PAPERS_NOT_ON_FILE' }] })
     expect(shipNow.message).toBe(
-      'The EU Declaration of Conformity is not on file for SEED-JKT-03 revision 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it. ' +
-        'The user information leaflet is not on file for SEED-JKT-03 revision 1 (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): PPE is shipped only with it.',
+      'The EU Declaration of Conformity is not on file for SEED-JKT-03 version 1 (Reg. (EU) 2016/425 art. 8(8), art. 15): PPE is shipped only with it. ' +
+        'The user information leaflet is not on file for SEED-JKT-03 version 1 (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4): PPE is shipped only with it.',
     )
     expect(await numbers()).toBe(before)
     expect(await admin('SELECT id FROM "Ddt" WHERE "shipmentId" = $1', [sh2()])).toEqual([])
@@ -363,8 +363,8 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     for (const file of copies) expect(file).toMatchObject({ kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: A.P1, retainUntil: keep })
     expect(copies.map((file) => file.originalName).sort()).toEqual([
       `DDT ${S.ddtNumber!.replace('/', '-')}.pdf`,
-      'EU Declaration of Conformity, SEED-JKT-03 revision 1 (it).pdf',
-      'User information, SEED-JKT-03 revision 1 (en).pdf',
+      'EU Declaration of Conformity, SEED-JKT-03 version 1 (it).pdf',
+      'User information, SEED-JKT-03 version 1 (en).pdf',
     ])
     // The sources are kept as long: the signed DoC and leaflet (their style's files, office only) and the DDT's PDF.
     const sources = await admin<{ sha256: string; retainUntil: Date; visibility: string[] }>(
@@ -388,7 +388,7 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     const text = textOf(mail!.raw)
     const token = tokenOf(mail!)
     expect(text).toContain(`${WEB_ORIGIN}/l#token=`)
-    expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 rev\. 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 rev\. 1 \(it\)/)
+    expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 version 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 versione 1 \(it\)/)
     expect(headerOf(mail!.raw, 'Reply-To')).toMatch(/^r-[a-z2-7]{26}@reply\./)
     expect(headerOf(mail!.raw, 'Auto-Submitted')).toBe('auto-generated')
     expect(linkTokenHash(token)).toBe((await admin<{ tokenHash: string }>('SELECT "tokenHash" FROM "OneOffLink" WHERE id = $1', [link!.id]))[0]!.tokenHash)
@@ -441,8 +441,8 @@ describe('the party opens its link (SCR-101)', () => {
     expect(body.shipment).toMatchObject({ number: expect.any(String), status: 'SHIPPED', shippedAt: expect.any(String) })
     expect(body.documents.map((document: Json) => [document.kind, document.title])).toEqual([
       ['DDT', expect.stringMatching(/^Delivery note \d+\/\d{4}$/)],
-      ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 revision 1 (it)'],
-      ['USER_INFORMATION', 'User information, SEED-JKT-03 revision 1 (en)'],
+      ['DECLARATION_OF_CONFORMITY', 'EU Declaration of Conformity, SEED-JKT-03 version 1 (it)'],
+      ['USER_INFORMATION', 'User information, SEED-JKT-03 version 1 (en)'],
     ])
     expect(body.documents.map((document: Json) => document.fileId).sort()).toEqual((await shipmentFiles(sh2())).map((file) => file.id).sort())
     // Reading never uses the link; it is still live.
@@ -609,6 +609,50 @@ describe('a link that no longer opens (ask for a new link)', () => {
     await asLink(S.token3, 'POST', '/shipping/link/renew', {})
     await auth.settled()
     expect(ses.mails.slice(mails).map((mail) => mail.to)).toEqual([[BUYER]])
+  })
+})
+
+describe('goods of two revisions of one product in one shipment', () => {
+  const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+  const copy = (table: string, from: string, other: Record<string, string>) =>
+    past(`INSERT INTO "${table}" SELECT * FROM jsonb_populate_record(NULL::"${table}", (SELECT to_jsonb(one) || '${JSON.stringify(other)}'::jsonb FROM "${table}" one WHERE one.id = '${from}'))`)
+
+  it('each paper is judged by the revision its goods were made to: the one taken back is replaced, the other stays; a PDF that is right for the other goods stands for them', async () => {
+    const [sb] = await admin<{ partyId: string; companyId: string; lineId: string; workOrderId: string; styleId: string }>(
+      `SELECT s."partyId", s."companyId", l.id AS "lineId", w.id AS "workOrderId", w."styleId" FROM "Shipment" s JOIN "ShipmentLine" l ON l."shipmentId" = s.id JOIN "WorkOrder" w ON w.id = l."workOrderId" WHERE s.id = $1`,
+      [S.sb],
+    )
+    const paper = async (body: Buffer) => (await admin<{ id: string; documentId: string }>(`SELECT id, "recordId" AS "documentId" FROM "StoredFile" WHERE sha256 = $1 AND "recordType" = 'ComplianceDocument'`, [sha(body)]))[0]!
+    const [first, second] = [await paper(BODY.jkt2DocR1), await paper(BODY.jkt2DocR2)]
+    const [rev2] = await admin<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND revision = 2`, [sb!.styleId])
+    const [copied] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND sha256 = $2`, [S.sb, sha(BODY.jkt2DocR1)])
+    const made = { order: newId(), line: newId(), onIt: newId(), sameElsewhere: newId() }
+    const linkId = newId()
+    const link = mintLinkToken({ tenantId: A.tenant, partyId: sb!.partyId, linkId })
+    await admin(`INSERT INTO "OneOffLink" (id, "tenantId", "companyId", "partyId", purpose, "recordType", "recordId", "tokenHash", email, "expiresAt", "maxUses", "createdById") VALUES ($1, $2, $3, $4, 'DOCUMENT_VIEW', 'Shipment', $5, $6, 'made.up@example.com', $7, 100, $8)`, [linkId, A.tenant, sb!.companyId, sb!.partyId, S.sb, linkTokenHash(link.value), new Date(clock.now().getTime() + DAY), SYSTEM_ACTOR_ID])
+    /** The declarations on the customer's page: whose PDF it is, and whether it still counts. */
+    const page = async () =>
+      ((await asLink(link.value, 'GET', '/shipping/link/documents')).json().documents as Json[])
+        .filter((document) => document.kind === 'DECLARATION_OF_CONFORMITY')
+        .map((document) => [document.sha256 === sha(BODY.jkt2DocR1) ? 'first' : 'second', document.replacedOn === null ? 'counts' : 'replaced'])
+        .sort()
+    try {
+      await copy('WorkOrder', sb!.workOrderId, { id: made.order, number: `SEED-WO-R2-${run}`, batchNumber: `SEED-BATCH-R2-${run}`, styleRevisionId: rev2!.id })
+      await copy('ShipmentLine', sb!.lineId, { id: made.line, workOrderId: made.order })
+      await copy('StoredFile', copied!.id, { id: made.onIt, sha256: sha(BODY.jkt2DocR2), sourceFileId: second.id, storageKey: `seed-second-${run}` })
+      expect(await page()).toEqual([['first', 'counts'], ['second', 'counts']])
+      await past(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = '${first.id}'`)
+      expect(await page()).toEqual([['first', 'replaced'], ['second', 'counts']])
+      // The two were swapped: that very PDF is the right one of the second revision. Goods of it are here, so it counts for them.
+      await past(`UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = '${second.id}'`)
+      await copy('StoredFile', first.id, { id: made.sameElsewhere, recordId: second.documentId, status: 'AVAILABLE', storageKey: `seed-same-${run}` })
+      expect(await page()).toEqual([['first', 'counts'], ['second', 'replaced']])
+      // Without those goods it is right for another shipment, and not for this one.
+      await past(`DELETE FROM "ShipmentLine" WHERE id = '${made.line}'`)
+      expect((await page())[0]).toEqual(['first', 'replaced'])
+    } finally {
+      await past(`DELETE FROM "ShipmentLine" WHERE id = '${made.line}'; DELETE FROM "WorkOrder" WHERE id = '${made.order}'; DELETE FROM "StoredFile" WHERE id IN ('${made.onIt}', '${made.sameElsewhere}'); DELETE FROM "OneOffLink" WHERE id = '${linkId}'; UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id IN ('${first.id}', '${second.id}')`)
+    }
   })
 })
 

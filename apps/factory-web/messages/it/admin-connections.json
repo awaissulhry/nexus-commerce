@@ -24,7 +24,7 @@
       },
       "SES": {
         "name": "Invio e-mail (Amazon SES)",
-        "for": "Preventivi, ordini d’acquisto e notifiche partono dal tuo dominio; le risposte tornano al loro record.",
+        "for": "Offerte, ordini d’acquisto e notifiche partono dal tuo dominio; le risposte tornano al loro record.",
         "how": "Uno per tutte le società: il dominio di posta qui sotto dice da quali indirizzi invia."
       },
       "R2": {
@@ -120,6 +120,7 @@
       "inbound": "Ricevuti"
     },
     "pause": {
+      "never": "Fa squillare i telefoni quando qualcuno si è fatto male. Non si sospende mai.",
       "action": "Sospendi",
       "title": "Sospendere {name}?",
       "go": "Sospendi il servizio",
@@ -333,6 +334,8 @@
       "listLabel": "Servizi",
       "reasonHint": "Resta nella cronologia di ogni servizio.",
       "left": {
+        "alarm_one": "1 servizio selezionato fa squillare i telefoni quando qualcuno si è fatto male: non si sospende mai, escluso.",
+        "alarm_other": "{count} servizi selezionati fanno squillare i telefoni quando qualcuno si è fatto male: non si sospendono mai, esclusi.",
         "notConnected_one": "1 servizio selezionato non è collegato: non c’è nulla da cambiare, escluso.",
         "notConnected_other": "{count} servizi selezionati non sono collegati: non c’è nulla da cambiare, esclusi.",
         "paused_one": "1 servizio selezionato è già sospeso: escluso.",
@@ -365,7 +368,7 @@
       "more": "Mostra le precedenti",
       "loadingMore": "Carico le e-mail precedenti…",
       "emptyTitle": "Nessuna e-mail ancora inviata",
-      "emptyBody": "Le e-mail compaiono qui appena un preventivo, un ordine, una fattura o un'e-mail di accesso lascia la fabbrica.",
+      "emptyBody": "Le e-mail compaiono qui appena un'offerta, un ordine, una fattura o un'e-mail di accesso lascia la fabbrica.",
       "person": "Una persona (qui senza nome)",
       "noRecord": "Un'e-mail senza documento",
       "digestCarried_one": "Conteneva 1 notifica",
@@ -418,7 +421,7 @@
         "failed": "Non è mai partita dalla fabbrica."
       },
       "recordType": {
-        "Quote": "Preventivo",
+        "Quote": "Offerta",
         "SalesOrder": "Ordine di vendita",
         "PurchaseOrder": "Ordine d'acquisto",
         "Invoice": "Fattura",
@@ -430,7 +433,7 @@
         "other": "Documento"
       },
       "link": {
-        "QUOTE_ACCEPT": "Preventivo da accettare (link)",
+        "QUOTE_ACCEPT": "Offerta da accettare (link)",
         "PO_CONFIRM": "Ordine da confermare (link)",
         "DOCUMENT_VIEW": "Documenti (link)",
         "DEPOSIT_INFO": "Pagina dell'acconto (link)",
@@ -530,7 +533,7 @@
     },
     "rule": {
       "title": "Come le risposte trovano il loro record",
-      "reply": "Ogni ordine, richiesta di preventivo e ordine d’acquisto riceve un indirizzo di risposta nascosto sul tuo dominio di risposta; la risposta arriva nella conversazione di quel record.",
+      "reply": "Ogni ordine, richiesta di offerta e ordine d’acquisto riceve un indirizzo di risposta nascosto sul tuo dominio di risposta; la risposta arriva nella conversazione di quel record.",
       "checks": "Una mail entra in una conversazione solo se supera SPF, DKIM e DMARC e il mittente è conosciuto; altrimenti aspetta in Posta da smistare.",
       "toSort": "Apri Posta da smistare"
     },
@@ -539,7 +542,7 @@
       "NOTIFICATION": "Notifiche"
     },
     "kindHint": {
-      "CONVERSATION": "Preventivi, ordini e risposte, inviati da una persona.",
+      "CONVERSATION": "Offerte, ordini e risposte, inviati da una persona.",
       "NOTIFICATION": "Link di accesso e messaggi automatici."
     },
     "state": {

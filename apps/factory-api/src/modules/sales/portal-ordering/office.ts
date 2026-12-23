@@ -23,7 +23,7 @@ import { kitCheckOf, makeManualOrderInCommand, planManualOrder, shapeOfPlan, typ
 import { whatItWaitsFor } from '../orders-depth/approval'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
-import { lineAddressFor, personHidden, typedFor } from '../../brand-privacy/mask' // N22
+import { lineAddressFor, personHidden, refFor, typedFor } from '../../brand-privacy/mask' // N22
 import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
@@ -52,11 +52,11 @@ import { gridFieldsOf } from './store' // s2-grid
 import { layoutView } from './grid-schemas' // s2-grid
 // B-CP-077: the accept's line map (a described or made-to-measure line made into style lines), its checks, the logos' carry.
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
-import { ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, type AcceptLineFacts, type AcceptLineMapEntry, type AcceptMapEntry, type AcceptPlan, type PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
+import { ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, orderFullProblem, type AcceptLineFacts, type AcceptLineMapEntry, type AcceptMapEntry, type AcceptPlan, type PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { CommandTx } from '../../../core/command'
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
 import { lineTarget } from '../quotes/lines'
-import { carryArtwork, moveRequestFiles, type CarriedArtwork } from './accept-artwork' // s2-lines-tabs: an order takes the files themselves
+import { carryArtwork, moveRequestFiles, sheetsOnOrder, type CarriedArtwork } from './accept-artwork' // s2-lines-tabs: an order takes the files themselves
 import type { MovedFile } from '../../../platform/files/move-record'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" in the draft, its value, and its carry onto the order (cp-2b's store).
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -91,7 +91,7 @@ import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sa
 
 // s2-lines-tabs (session 2 PR 3, the Owner's plan D3, D7, N8, N13): an Other row made a new product, a colour added, a size in words.
 import type { SentAcceptMapEntry } from '@nexus/factory-domain/sales/portal-ordering/office'
-import { plannedOnScale, type SizePick, type SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import { linesOnScale, type SizePick, type SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { COLOUR_NAME_MAX, OTHER_PRODUCT_WORDS } from '@nexus/factory-domain/sales/other-products/rules'
 import { SIZE_NOT_NAMED, sizeToPickCheck } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { assertBrandWall, makeOtherProductsInCommand, makesOther, type MadeFor, type MadeTarget, type NewProductInput, type WantedTarget } from '../other-products/make'
@@ -205,7 +205,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
         status: row.status as RequestStatus,
         source: row.source as RequestSource,
         party: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: nameOfParty(parties.get(row.partyId)) }, // od-fx9
-        customerRef: row.customerRef,
+        customerRef: refFor(actorOf(context), row, row.customerRef),
         requestedDate: dayText(row.requestedDate),
         sentAt: iso(row.sentAt),
         sentBy: names(row, row.sentById),
@@ -360,7 +360,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
       startedAt: iso(row.createdAt)!,
       lastEditedBy: names(row, editorId),
       lastEditedAt: iso(row.lastEditedAt ?? row.updatedAt)!,
-      title: typedFor(actor, scope, row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords)), // B-CP-005: else the line's own words; od-s s.3: the subject first
+      title: row.subject === null && first ? `${first.code} ${first.name}`.trim() : typedFor(actor, scope, row.subject ?? ownWords), // B-CP-005: else the line's own words; od-s s.3: the subject first
       people: roster.length, // B-CP-075
       later, // B-CP-075
       thread: mayOnThread(actor, THREADS_READ, 'PortalOrderRequest', scope) ? { messages: thread?._count.messages ?? 0, lastAt: iso(thread?.lastMessageAt ?? null), designerAsked: false } : null,
@@ -411,7 +411,7 @@ async function listDrafts(caller: CommandCaller, context: OfficeContext, partyId
         status: row.status as RequestStatus,
         source: row.source as RequestSource,
         party: { id: party.id, code: party.code, name: nameOfParty(party) }, // od-fx9
-        customerRef: row.customerRef,
+        customerRef: refFor(actor, row, row.customerRef),
         requestedDate: dayText(row.requestedDate),
         sentAt: null,
         sentBy: null,
@@ -536,7 +536,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
       party: { id: row.partyId, code: party?.code ?? '', name: nameOfParty(party) }, // od-fx9: the name office bands show
-      customerRef: row.customerRef,
+      customerRef: refFor(actor, row, row.customerRef),
       requestedDate: dayText(row.requestedDate),
       note: typed.note,
       currency: row.currency,
@@ -719,6 +719,7 @@ function acceptFactsOf(lines: readonly LineRow[], people: readonly PersonRow[], 
     quantity: line.quantity,
     byPerson: line.byPerson,
     peopleSizes: people.filter((person) => person.lineId === line.id).map((person) => (person.measureBy === 'SIZE' ? person.size : null)),
+    people: people.filter((person) => person.lineId === line.id).map((person) => ({ id: person.id, size: person.measureBy === 'SIZE' ? person.size : null, sheet: person.measureBy === 'SHEET' || person.measurementFileId !== null })),
     note: line.note,
     ownWords: isCatalogueLine(line) ? null : ownWordsOf(line),
     colourText: line.colourText,
@@ -796,7 +797,7 @@ function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[
   const mapped = new Set((body.map ?? []).map((entry) => entry.lineId))
   const typed = new Set((body.lines ?? []).map((entry) => entry.lineId))
   // owr-s2-ov2b: a counted row taken as it is (its sizes to follow) takes our typed price too.
-  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || (sizesToFollow && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
+  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || ((sizesToFollow || line.kind === 'MADE_TO_MEASURE') && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
   const carried = [...lines]
   const map = (body.map ?? []).map((entry) => {
     const price = handOf.get(entry.lineId)
@@ -834,14 +835,16 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
 }
 
 /**
- * s2-lines-tabs (D3): each planned line in the sizes of its product (factory-domain sales/other-products plannedOnScale: "54 long" is made as 54,
+ * s2-lines-tabs (D3): each planned line in the sizes of its product (factory-domain sales/other-products linesOnScale: "54 long" is made as 54,
  * its words stay on the line and are said beside the order made). Words that name no size ("as the sample", "M" on sizes 44 to 56): `sizes`, a
  * stop nobody passes, and `sizeQuestions`, what the window asks at the line: the office picks (`picks`), the app never guesses. A size of the scale outside the product's range: the Confirm's ONE 409 asks to add it — or, of a person who may not manage the
  * styles, to keep it on the line as a custom size (line-checks/target-overrides).
  */
 async function onItsScale(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, as: AcceptAs, picks: readonly SizePick[]): Promise<{ readonly plan: Extract<AcceptPlan, { kind: 'PLAN' }>; readonly sizes: CheckResult | null; readonly sizeQuestions: readonly SizeQuestion[] }> {
   const facts = await sizeFactsOf(db, plan.lines.map((line) => line.styleId))
-  const made = plan.lines.map((line) => plannedOnScale(line, facts.get(line.styleId), as, picks))
+  const made = plan.lines.flatMap((line) => linesOnScale(line, facts.get(line.styleId), as, picks))
+  const full = orderFullProblem(made.map((entry) => entry.line))
+  if (full) throw new DomainError('invalid_state', full.message, [full])
   return {
     plan: { ...plan, lines: made.map((entry) => entry.line), warnings: [...plan.warnings, ...made.flatMap((entry) => entry.warnings)] },
     sizes: sizeToPickCheck(made.flatMap((entry) => entry.notNamed)),
@@ -954,7 +957,9 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     lineMap = lineMapOf(plan.lines, orderLines)
     await carryLineAddresses(tx, read, lineMap) // s2-grid (D8): a line's own delivery address goes onto the order lines made from it
     await carryCustomerWords(tx, read, plan.lines, orderLines, await leathersOf(tx, plan, read)) // s2-lines-tabs: its note, its size and its material in words
-    moved = await moveRequestFiles(tools, current.id, outcome.orderId, lineMap) // s2-lines-tabs (N8): its files go with it, the SAME files
+    moved = await moveRequestFiles(tools, current.id, outcome.orderId, lineMap, await readPeople(tx, [current.id])) // s2-lines-tabs (N8): its files go with it, the SAME files
+    const unplaced = sheetsOnOrder(moved)
+    if (unplaced) made = { ...made, warnings: [...made.warnings, unplaced] }
     // owb- po1.5 (order workflow): the customer's own columns go with it — the request's columns ON it in their places, each request
     // line's values onto the order lines the map made from it (a line taken out is in no map: its values stay behind).
     ownColumns = await carryOwnColumns(tx, current, outcome.orderId, lineMap, actorId, now)
@@ -1030,10 +1035,10 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     recordId: current.id,
     companyId: current.companyId,
     before: { status: 'SENT' },
-    after: { status: 'ACCEPTED', as: body.as, salesOrderId, quoteId, number: made.number, prices: markMoney('price', typed), ...(hand.carried.length > 0 ? { handPrices: markMoney('price', hand.carried) } : {}) /* owb-of-wf4 */, lineMap: lineMap.map((entry) => ({ requestLineId: entry.requestLineId, requestSeq: entry.requestSeq, into: entry.into.map((line) => line.lineId) })), ...(ownColumns.uses > 0 ? { ownColumns } : {}) /* owb- po1.5 */, ...(moved.length > 0 ? { files: moved.map((file) => ({ fileId: file.fileId, category: file.category, recordType: file.to.recordType, recordId: file.to.recordId })) } : {}) /* s2-lines-tabs */ },
+    after: { status: 'ACCEPTED', as: body.as, salesOrderId, quoteId, number: made.number, prices: markMoney('price', typed), ...(hand.carried.length > 0 ? { handPrices: markMoney('price', hand.carried) } : {}) /* owb-of-wf4 */, lineMap: lineMap.map((entry) => ({ requestLineId: entry.requestLineId, requestSeq: entry.requestSeq, into: entry.into.map((line) => line.lineId) })), /* whom each line is made for: ids of the request's people, never a name */ madeFor: Object.fromEntries(lineMap.flatMap((entry) => entry.into.flatMap((line) => (line.people ? [[line.lineId, [...line.people]]] : [])))), ...(ownColumns.uses > 0 ? { ownColumns } : {}) /* owb- po1.5 */, ...(moved.length > 0 ? { files: moved.map((file) => ({ fileId: file.fileId, category: file.category, recordType: file.to.recordType, recordId: file.to.recordId })) } : {}) /* s2-lines-tabs */ },
   })
   tools.emit({ type: 'portal_order_request.accepted', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, number: current.number!, partyId: current.partyId, salesOrderId, quoteId } })
-  return { as: body.as, salesOrderId, quoteId, number: made.number, dropped: made.dropped, warnings: made.warnings, lines: lineMap.map((entry) => ({ ...entry, into: entry.into.map((line) => ({ ...line })) })) /* B-CP-077: the answer's own copy (the contract's arrays) */, brandPrices: asMoney('price', brandPrices) /* B-CP-076: how many customer prices it carried, the price grain (contract) */, moved: moved.map((file) => ({ ...file, from: { ...file.from }, to: { ...file.to } })) /* s2-lines-tabs */ }
+  return { as: body.as, salesOrderId, quoteId, number: made.number, dropped: made.dropped, warnings: made.warnings, lines: lineMap.map((entry) => ({ ...entry, into: entry.into.map(({ lineId, seq }) => ({ lineId, seq })) })) /* B-CP-077: the answer's own copy (the contract's arrays) */, brandPrices: asMoney('price', brandPrices) /* B-CP-076: how many customer prices it carried, the price grain (contract) */, moved: moved.map((file) => ({ ...file, from: { ...file.from }, to: { ...file.to }, ...(file.also ? { also: [...file.also] } : {}) })) /* s2-lines-tabs */ }
 }
 
 /** owb- (b3.2): the request's picture (its three columns) onto the order made from it, at Confirm, in the accept's transaction. */
@@ -1231,7 +1236,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
   if (body.as === 'ORDER' && checks.every((check) => check.overridable || check.code === SIZE_NOT_NAMED)) {
     const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null, tools.context)
     // owr-s2-ov2b (BLOCKS A11, A13): "Sizes to follow" names the request's own lines ("Line 2: sizes come later"), not the order's places.
-    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined).map((line) => line.requestSeq))]
+    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined && line.kind !== 'MADE_TO_MEASURE').map((line) => line.requestSeq))]
     if (isIssueList(order)) {
       for (const issue of order) {
         const check = kitCheckOf(issue)

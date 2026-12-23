@@ -12,7 +12,7 @@ import { useKeysHelp } from '../../../kit/list'
 import { adminHref } from '../../../shared/model'
 import { FrameState, RecordProblem } from '../../../shared/view/parts'
 import { INBOUND_STATUSES, type InboundDelivery, type IntegrationAccount, type IntegrationCall } from '../../api'
-import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, modeShown, nextSwitch, providerNameParts, serviceNameKey, type ConnectionRecordModel, type PauseConfirm } from '../../model'
+import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, modeShown, neverPaused, nextSwitch, providerNameParts, serviceNameKey, type ConnectionRecordModel, type PauseConfirm } from '../../model'
 // ---- B-TH-269: the connection on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -103,7 +103,7 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
   // owr-b-6a (plan § 3 D12, R6 / R7): ONE main — Resume while paused (the primary act), else Test (this record's first act that is not
   // danger); Reconnect and Pause (danger) — and Test while Resume leads — are lines of the band's ⋯, with the same words and held reasons.
   const lines = tester ? connectionTestLines(tester.model, tester.actions, th) : null
-  const switchHeld = model.can.manage ? null : tAdmin('held.needs', { right: t('conn.right.manage') })
+  const switchHeld = verb === 'pause' && neverPaused(account) ? t('conn.pause.never') : model.can.manage ? null : tAdmin('held.needs', { right: t('conn.right.manage') })
   // owr-b-28 (28.1; look B-18; prototype v2.css:97 `.band .acts .btn.primary`): Test, the ONE main, is the primary.
   const testMain = tester ? (
     <ConnectionTest model={tester.model} actions={tester.actions} place="band" />

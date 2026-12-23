@@ -30,7 +30,7 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
       { label: 'Sizes', value: '48 · 50 · 52' },
       { label: 'Material', value: 'Kangaroo · Cowhide' },
       { label: 'Protection', value: 'CE class AA · EN 17092' },
-      { label: 'Revision', value: 'Rev 2 released · Rev 3 draft' },
+      { label: 'Version', value: 'Version 2 released · Version 3 draft' },
     ])
   })
 
@@ -46,7 +46,7 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
 
   it('a non-protective kind has no Protection row; its material is "Not chosen yet" when none is named, never a guess', () => {
     const hoodie = sheetPaper({ ...suit, productType: 'OTHER', typeName: 'Hoodie', ppeCategory: 'NOT_PPE', materials: [] }, 'office')
-    expect(hoodie.rows.map((row) => row.label)).toEqual(['Type', 'Family', 'Sizes', 'Material', 'Revision'])
+    expect(hoodie.rows.map((row) => row.label)).toEqual(['Type', 'Family', 'Sizes', 'Material', 'Version'])
     expect(hoodie.rows[0]!.value).toBe('Hoodie')
     expect(hoodie.rows[3]!.value).toBe('Not chosen yet')
     // A protective kind with no leather yet: "Not chosen yet".
@@ -66,8 +66,8 @@ describe('the product sheet (owr-s4-5 step 3, design prod.js prodSheetSvg)', () 
     const row = (facts: Partial<SheetFacts>, label: string) => sheetPaper({ ...suit, ...facts }, 'office').rows.find((entry) => entry.label === label)!.value
     expect(row({ ppeClass: null, ppeStandard: 'EN 17092-2:2020' }, 'Protection')).toBe('Not chosen yet')
     expect(row({ ppeClass: 'A', ppeStandard: null }, 'Protection')).toBe('CE class A')
-    expect(row({ released: null, draft: 1 }, 'Revision')).toBe('Rev 1 draft')
-    expect(row({ released: null, draft: null }, 'Revision')).toBe('No revision yet')
+    expect(row({ released: null, draft: 1 }, 'Version')).toBe('Version 1 draft')
+    expect(row({ released: null, draft: null }, 'Version')).toBe('No version yet')
     expect(sheetFileName('  Giacca «Touring» 2027 ')).toBe('Giacca-Touring-2027-product-sheet.pdf')
     expect(sheetFileName('***')).toBe('product-sheet.pdf')
     expect(sheetPaper({ ...suit, companyName: null }, 'office').foot).toBe('No price on this page')

@@ -147,7 +147,7 @@ export interface GridListOption {
   /** One short line under the label (an address). */
   readonly note?: string
   readonly leading?: ReactNode
-  /** More words a search finds it by (a code, the kind). */
+  /** Other names of the very same choice, parted by "·" (its code, "su misura"): typed in full they mean it. Never its kind (`sub`), which others share. */
   readonly searchText?: string
 }
 

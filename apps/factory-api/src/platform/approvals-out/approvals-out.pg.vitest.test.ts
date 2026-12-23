@@ -236,11 +236,12 @@ describe('a sample asked on an order, answered by link with changes and a marked
     // number (the seed's order may have none yet: "—"), never the office's series; the revision words of a revised order stay.
     const order = await one<{ number: string; customerSeq: number | null }>('SELECT number, "customerSeq" FROM "SalesOrder" WHERE id = $1', [pricing.money.sales.orderId])
     const mine = order.customerSeq === null ? '—' : `#${order.customerSeq}`
+    const named = order.customerSeq === null ? '—' : `your order ${order.customerSeq}`
     const receipt = textOf(lastMail('approvals.receipt', BRAND_QA)!.raw)
-    expect(receipt).toContain(`we received your answer on sample, ${mine}, for `)
+    expect(receipt).toContain(`we received your answer on sample, ${named}, for `)
     expect(receipt).not.toContain(order.number)
     const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.receipt' AND "recordId" = $1`, [requestId])
-    expect(subject.subject).toBe(`Receipt of your answer: sample — ${mine}`)
+    expect(subject.subject).toBe(`Receipt of your answer: sample — ${named.replace(/^y/, 'Y')}`)
     expect(message.bodyText.split('\n')[0]).toBe(`Sample · ${mine}`)
     expect(message.bodyText).not.toContain(order.number)
     // ---- end fix-pr-10
@@ -357,10 +358,10 @@ describe('a revised order re-confirmed by the customer (SAL-222)', () => {
     // F-PR-16 (B-TH-303's rule): the customer reads its own order number (the seed's order has none yet: "—"), the office its own.
     const own = await one<{ customerSeq: number | null }>('SELECT "customerSeq" FROM "SalesOrder" WHERE id = $1', [order.id])
     const mine = own.customerSeq === null ? '—' : `#${own.customerSeq}`
-    expect(page.request.words).toEqual({ it: `${mine} · revisione ${amended.amendment.revision}`, en: `${mine} · revision ${amended.amendment.revision}` })
+    expect(page.request.words).toEqual({ it: `${mine} · versione ${amended.amendment.revision}`, en: `${mine} · version ${amended.amendment.revision}` })
     expect(JSON.stringify(page)).not.toContain(order.number)
     const office = await as(owner, 'GET', `/approvals-out/${made.request.id}`)
-    expect(office.request.record).toEqual({ type: 'SalesOrderAmendment', id: amended.amendment.id, words: { it: `${order.number} · revisione ${amended.amendment.revision}`, en: `${order.number} · revision ${amended.amendment.revision}` } })
+    expect(office.request.record).toEqual({ type: 'SalesOrderAmendment', id: amended.amendment.id, words: { it: `${order.number} · versione ${amended.amendment.revision}`, en: `${order.number} · version ${amended.amendment.revision}` } })
     expect(page.content.revisedOrder).toMatchObject({ orderNumber: mine, revision: amended.amendment.revision })
     expect(page.content.revisedOrder.netAmountAfter).toBeGreaterThan(page.content.revisedOrder.netAmountBefore)
     expect(page.content.revisedOrder.lines[0]).toMatchObject({ change: 'CHANGED', style: { code: expect.any(String) } })
@@ -451,6 +452,25 @@ describe('withdrawn and expired requests open nothing', () => {
       expect(await now(no)).toMatchObject({ status: 'REFUSED', answer: { words: 'Made-up: this is not ours.' } })
       await as(owner, 'POST', `/approvals-out/${anew.id}/withdraw`, { version: anew.version })
     }
+  })
+
+  it('a picture that lies on another customer’s record too: never in silence: who may share files says once that it is right, and the history keeps it', async () => {
+    const orderId = pricing.money.sales.orderId
+    /** Planted: this seed has the orders of one customer only. */
+    const planted = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    const other = newId()
+    await planted(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || jsonb_build_object('id', '${other}', 'number', 'SEED-SO-9099', 'customerSeq', 9099, 'partyId', (SELECT p.id FROM "Party" p WHERE p.id <> o."partyId" LIMIT 1)) FROM "SalesOrder" o WHERE o.id = '${orderId}'))`)
+    // Uploaded a second time, so it names no source: only its content is the same.
+    const theirs = await photoOf('SalesOrder', other, 'Made-up, on the other order.png')
+    const here = await photoOf('SalesOrder', orderId, 'Made-up, picked by mistake.png')
+    const body = { kind: 'COLOUR', recordType: 'SalesOrder', recordId: orderId, question: 'Made-up: this one?', fileIds: [here], send: false }
+    const refused = await as(owner, 'POST', '/approvals-out', body, 409)
+    expect(refused.error.issues).toEqual([expect.objectContaining({ path: 'override/SAME_FILE_KNOWN', words: { en: expect.stringContaining('already'), it: expect.stringContaining('già') } })])
+    expect(JSON.stringify(refused)).not.toContain(other)
+    const asked = (await as(owner, 'POST', '/approvals-out', { ...body, override: { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] } }, 201)).request
+    expect(await one(`SELECT after->'overridden'->'ticked' AS ticked, "actorId" IS NOT NULL AS named FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'overridden'`, [asked.id])).toEqual({ ticked: ['SAME_FILE_KNOWN'], named: true })
+    await as(owner, 'POST', `/approvals-out/${asked.id}/withdraw`, { version: asked.version })
+    await planted(`DELETE FROM "StoredFile" WHERE id = '${theirs}'; DELETE FROM "SalesOrder" WHERE id = '${other}'`) // every picture of this file has the same content
   })
 
   it('a deleted file of a question changes no more: the question is taken back all the same, and the step for the questions taken back before goes over it', async () => {
@@ -603,7 +623,7 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       // gh-s1-walk2-order (E16): the request mail — its subject and its text — names the customer's own number, never the office's.
       const mailed = lastMail('approvals.request', BRAND_QA)!
       const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.request' AND "recordId" = (SELECT id FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'APPROVAL')`, [id])
-      expect(subject.subject, recordType).toContain(` — ${mine} — `)
+      expect(subject.subject, recordType).toContain(recordType === 'Quote' ? ` — Your quote ${quote.customerSeq} — ` : ` — Your order ${order.customerSeq} — `)
       expect(subject.subject, recordType).not.toContain(office)
       expect(textOf(mailed.raw), recordType).toContain(asked)
       expect(textOf(mailed.raw), recordType).not.toContain(office)

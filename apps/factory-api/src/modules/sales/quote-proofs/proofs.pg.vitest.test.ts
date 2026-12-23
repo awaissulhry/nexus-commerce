@@ -258,6 +258,31 @@ describe('the send freezes the proofs with the version', () => {
     expect((await as(sales, 'GET', `${quoteUrl(quote.id)}/send-check`)).ready).toBe(true)
   })
 
+  it('a proof whose picture lies on another customer\'s record too: the send says it before the press and stops for one tick; for who may not share files it stays', async () => {
+    const [other, twin] = [newId(), newId()]
+    const planted = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    // The same picture, uploaded on another customer's quote: no copy, so no source names it.
+    await planted(`INSERT INTO "Quote" SELECT * FROM jsonb_populate_record(NULL::"Quote", (SELECT to_jsonb(q) || jsonb_build_object('id', '${other}', 'number', 'SEED-Q-9097', 'partyId', (SELECT p.id FROM "Party" p WHERE p.id <> q."partyId" AND 'CUSTOMER' = ANY (p.roles) LIMIT 1)) FROM "Quote" q WHERE q.id = '${quote.id}'));
+      INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', '${twin}', 'recordType', 'Quote', 'recordId', '${other}', 'storageKey', 'made-up/${twin}', 'thumbnailKey', NULL, 'exifStrippedAt', NULL, 'seriesId', NULL, 'versionNo', 1) FROM "StoredFile" f WHERE f.id = '${artworkV2.id}'))`)
+    const asked = await as(owner, 'GET', `${quoteUrl(quote.id)}/send-check`)
+    expect(asked.checks.filter((check: Json) => check.path === 'proofs')).toEqual([expect.objectContaining({ code: 'SAME_FILE_KNOWN', severity: 'BLOCKS', overridable: true })])
+    expect((await as(sales, 'GET', `${quoteUrl(quote.id)}/send-check`)).checks.filter((check: Json) => check.path === 'proofs')).toEqual([expect.objectContaining({ code: 'SAME_FILE_HERE', severity: 'BLOCKS' })])
+    const fresh = (await as(sales, 'GET', quoteUrl(quote.id))).quote
+    const stopped = await owner.send('POST', `${quoteUrl(quote.id)}/send`, { version: fresh.version }, { headers: { 'idempotency-key': key() } })
+    expect(stopped.status).toBe(409)
+    expect((stopped.body as Json).error.issues).toEqual([expect.objectContaining({ path: 'override/SAME_FILE_KNOWN' })])
+    expect(JSON.stringify([asked, stopped.body])).not.toContain('SEED-Q-9097')
+    expect((await one('SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [artworkV2.id])).visibility).toEqual(['OFFICE'])
+    // With the tick it goes: a second quote with the same picture, so that the first one still waits for its own test.
+    const second = await newQuote()
+    await addProof(second.id, 'Made-up, the same picture.pdf', ARTWORK_V2, 'application/pdf')
+    const ready = (await as(sales, 'GET', quoteUrl(second.id))).quote
+    const sent = await owner.send('POST', `${quoteUrl(second.id)}/send`, { version: ready.version, override: { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] } }, { headers: { 'idempotency-key': key() } })
+    expect(sent.status, JSON.stringify(sent.body).slice(0, 300)).toBe(200)
+    expect((await admin<Json>(`SELECT after->'overridden'->'ticked' AS ticked FROM "AuditLog" WHERE after ? 'overridden' AND "actorId" IS NOT NULL ORDER BY at DESC LIMIT 1`))[0]).toEqual({ ticked: ['SAME_FILE_KNOWN'] })
+    await planted(`DELETE FROM "StoredFile" WHERE id = '${twin}'; DELETE FROM "Quote" WHERE id = '${other}'`)
+  })
+
   it('the send shares each current proof with the customer (portal and link of P1) and keeps it ten years; the earlier version stays the office’s', async () => {
     const sent = await send(quote)
     token = sent.token
@@ -298,8 +323,8 @@ describe('the accept link lists the proofs; the acceptance names each one (SAL-1
     expect(view.status).toBe(200)
     expect(view.body!.quote.proofs).toEqual([
       // By the names a customer reads (files/shown-names): never the uploaded ones.
-      { fileId: artworkV2.id, name: expect.stringMatching(/^Design 2 del vostro preventivo \d+\.pdf$/), contentType: 'application/pdf', shape: 'PDF', sizeBytes: ARTWORK_V2.length, sha256: sha256(ARTWORK_V2), versionNo: 2 },
-      { fileId: photo.id, name: expect.stringMatching(/^Design 1 del vostro preventivo \d+\.jpg$/), contentType: 'image/jpeg', shape: 'PICTURE', sizeBytes: PHOTO.length, sha256: sha256(PHOTO), versionNo: 1 },
+      { fileId: artworkV2.id, name: expect.stringMatching(/^Design 2 della vostra offerta \d+\.pdf$/), contentType: 'application/pdf', shape: 'PDF', sizeBytes: ARTWORK_V2.length, sha256: sha256(ARTWORK_V2), versionNo: 2 },
+      { fileId: photo.id, name: expect.stringMatching(/^Design 1 della vostra offerta \d+\.jpg$/), contentType: 'image/jpeg', shape: 'PICTURE', sizeBytes: PHOTO.length, sha256: sha256(PHOTO), versionNo: 1 },
     ])
   })
 
@@ -309,7 +334,7 @@ describe('the accept link lists the proofs; the acceptance names each one (SAL-1
     expect(document.type).toContain('application/pdf')
     expect(Buffer.compare(document.raw, ARTWORK_V2)).toBe(0)
     // Its header names it as the page's list does, never as it was uploaded.
-    expect(document.disposition).toMatch(/^inline; filename="Design 2 del vostro preventivo \d+\.pdf"/)
+    expect(document.disposition).toMatch(/^inline; filename="Design 2 della vostra offerta \d+\.pdf"/)
     const picture = await link(token, 'GET', `/link/quote/proofs/${photo.id}`)
     expect(picture.status).toBe(200)
     expect(picture.type).toContain('image/jpeg')
@@ -363,7 +388,7 @@ describe('the accepted proofs go with the order to its work orders', () => {
 describe('a new version starts without proofs: carry them over', () => {
   it('copies the earlier version’s current proofs onto the new draft (each names its source), not twice', async () => {
     const second = await newQuote()
-    await addProof(second.id, 'Artwork.pdf', pdf('artwork for the revision test'), 'application/pdf')
+    await addProof(second.id, 'Artwork.pdf', pdf('artwork for the version test'), 'application/pdf')
     const { answer } = await send(second)
     expect(answer.quote.status).toBe('SENT')
     const fresh = (await as(sales, 'GET', quoteUrl(second.id))).quote

@@ -1,3 +1,4 @@
+import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -113,7 +114,10 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     const final = finalOperationOf(operations)
     const sewn = sewnOperationOf(operations)
     // A product with a final inspection on its own page: said before anybody counts here (the report's own rule: ./hooks/checklist.ts).
-    const inspected = next.ok && !done ? await inspectionRefusalAt(db, { workOrder: { id: workOrder.id, styleId: workOrder.styleId, companyId: workOrder.companyId }, bundleId: bundle.id, bundleCode: bundle.code, route: operations, operationId: next.operation.id }) : null
+    // At the quality step also when a report stands there: a basket that came back to it is looked at again.
+    const waits = next.ok && (!done || passStepOf(operations)?.id === next.operation.id) ? await inspectionRefusalAt(db, { workOrder: { id: workOrder.id, styleId: workOrder.styleId, companyId: workOrder.companyId }, bundleId: bundle.id, bundleCode: bundle.code, route: operations, moves: basket.moves, operationId: next.operation.id }) : null
+    // A report that stands is reported: its points are asked again only of a basket that a hand put back to the step (./hooks/checklist.ts).
+    const inspected = waits?.code === 'CHECK_POINTS' && done && next.ok && movedHere !== next.operation.id ? null : waits
     return {
       bundle,
       workOrder,
@@ -152,13 +156,14 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
         }
       }),
       next: next.ok && !done && !inspected ? next.operation.id : null,
+      look: next.ok && inspected?.code === 'CHECK_POINTS' ? next.operation.id : null,
       choose: !next.ok && next.refusal.code === 'CHOOSE_OPERATION' ? scannedOperations(operations).filter((operation) => !standing.has(standingKey(bundle.id, operation.id)) && operation.workCentreKind === station?.kind).map((operation) => operation.id) : [],
       hint: !next.ok
         ? { code: next.refusal.code, message: next.refusal.message, fix: next.refusal.fix }
-        : done
-          ? (({ code, message, fix }) => ({ code, message, fix }))(alreadyReported(bundle.code, done, viewer, { operation: next.operation, stationCode: done.stationId ? (stations.get(done.stationId)?.code ?? null) : null, timeZone }))
-          : inspected
-            ? { code: inspected.code, message: inspected.message, fix: inspected.fix }
+        : inspected
+          ? { code: inspected.code, message: inspected.message, fix: inspected.fix }
+          : done
+            ? (({ code, message, fix }) => ({ code, message, fix }))(alreadyReported(bundle.code, done, viewer, { operation: next.operation, stationCode: done.stationId ? (stations.get(done.stationId)?.code ?? null) : null, timeZone }))
             : null,
     }
   })
@@ -179,6 +184,7 @@ export async function bundleCard(caller: CommandCaller, query: { readonly code: 
     next: card.next,
     choose: card.choose,
     hint: card.hint,
+    look: card.look,
     reasons: (await caller.withClient((client) => readReasons(client))).map(reasonView),
     // B-W2b-99 (QHS-039): the first-piece flag of the operation screen (BundleFacts), null when none was asked.
     firstPiece: await caller.withClient((client) => firstPieceCardOf(client, { id: card.bundle.id, workOrderId: card.workOrder.id, code: card.bundle.code }, card.operations.map((operation) => operation.id), card.workOrder.number)),

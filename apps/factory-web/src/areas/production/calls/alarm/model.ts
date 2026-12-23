@@ -64,6 +64,25 @@ export function stillOpen<T extends { readonly id: string }>(coming: readonly T[
   return left.length === coming.length ? coming : left
 }
 
+/** The call's own window stood there for less than this: nobody has read it. */
+export const READ_MS = 10_000
+
+/** After "I am coming" the page of the call opens. `from`: the page they were on; `since`: when they were on the page of the calls; null: not yet. */
+export interface Going {
+  readonly from: string
+  readonly since: number | null
+}
+
+/** Where they are on their way to the call: not there yet, there, away again before anybody could read it (also back to where they came from), or away later. */
+export function goingNow(going: Going, path: string, callsPath: string, at: number): 'NOT_YET' | 'THERE' | 'UNREAD' | 'READ' {
+  if (path === callsPath) return 'THERE'
+  if (going.since === null) return path === going.from ? 'NOT_YET' : 'UNREAD'
+  return at - going.since < READ_MS ? 'UNREAD' : 'READ'
+}
+
+/** Somebody said that they come, and nobody is there yet: who said it and left the call's window at once must read it again. */
+export const stillComing = (calls: readonly Call[], id: string): boolean => calls.some((call) => call.id === id && call.open && call.ring?.here !== true && call.ring?.comingAt != null)
+
 /** "1:05" since it was sent. */
 export const elapsedOf = (sentAt: string, now: number): string => {
   const seconds = Math.max(0, Math.floor((now - Date.parse(sentAt)) / 1000))

@@ -30,7 +30,8 @@ import { GiveWindow, type GiveFrom } from './GiveWindow'
 import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
 import { keepTeam, keptTeamOf } from './kept'
-import { asksOf, basketsOf, groupLate, groupsOf, groupTitleOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, namedPeopleOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter } from './model'
+import { asksOf, basketsOf, groupLate, groupsOf, groupTitleOf, handoverSeenItemOf, handoverSeenOf, holdersOf, leaderForYouOf, loadOf, namedPeopleOf, numbersOf, rowLookOf, teamOrderCountOf, type TeamFilter, MISSING_ID } from './model'
+import { bringIntoView } from '../frame/into-view'
 import { LeaderHomeView, type LeaderGroup, type LeaderHomeAction, type LeaderPerson } from './view/LeaderHomeView'
 import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type TeamAskKind } from './team-card'
 import { TeamAskWindowView } from './view/TeamAskWindowView'
@@ -332,6 +333,10 @@ export function LeaderHome() {
         return undefined // the day's own acts (day/use-leader-day.tsx)
       case 'part':
         return setPart(action.part)
+      case 'missingOpen':
+        setPart('team')
+        // The keyboard goes along; what is read aloud is the line with the number and its − and +.
+        return bringIntoView(MISSING_ID, true)
       case 'filter':
         return setFilter(action.filter)
       case 'open':

@@ -1,3 +1,4 @@
+import { withAnyway } from '../../lib/window-shell/ask-anyway'
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import { fileSchema, presignedSchema, type RecordKey } from '../api'
@@ -86,7 +87,7 @@ export function readHistory(api: ApiClient, fileId: string, signal?: AbortSignal
 
 /** POST /files/:id/restore: an earlier version comes back as the next one. */
 export function restoreVersion(api: ApiClient, fileId: string): Promise<unknown> {
-  return api.post(`/files/${encodeURIComponent(fileId)}/restore`, { idempotencyKey: newIdempotencyKey() })
+  return withAnyway((override) => api.post(`/files/${encodeURIComponent(fileId)}/restore`, { ...(override ? { body: { override } } : {}), idempotencyKey: newIdempotencyKey() }))
 }
 
 /** GET /files/:id/preview: a picture or a PDF to open (60 seconds), else a download. */

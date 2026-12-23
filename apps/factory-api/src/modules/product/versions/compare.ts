@@ -13,6 +13,7 @@ import { serverClock } from '../../../core/time'
 import { companyFor, loadCostFacts, type CostingCompany } from '../../costing/store'
 import { contextOf, readStyleFor, type BomStyleRow } from '../bom/store'
 import { headOf, readSnapshots, revisionOfStyle, type Db, type RevisionRow } from './read'
+import { readsLibrary } from '../materials/pick'
 
 /**
  * Two revisions of a style compared (B-W2b-220; PRD-168, PRD-085, VS1:01): GET /product/styles/:styleId/versions/compare
@@ -26,7 +27,7 @@ import { headOf, readSnapshots, revisionOfStyle, type Db, type RevisionRow } fro
 async function pairOf(db: Db, styleId: string, query: Pick<CompareQuery, 'from' | 'to'>): Promise<[RevisionRow, RevisionRow]> {
   const from = await revisionOfStyle(db, styleId, query.from)
   const to = await revisionOfStyle(db, styleId, query.to)
-  if (!from || !to) throw new NotFoundError('Revision not found.')
+  if (!from || !to) throw new NotFoundError('Version not found.')
   return [from, to]
 }
 
@@ -114,12 +115,16 @@ async function costOf(caller: CommandCaller, style: BomStyleRow, from: RevisionR
   })
 }
 
+const withoutSuppliers = (snapshot: SpecSnapshot): SpecSnapshot => ({ ...snapshot, bom: snapshot.bom.map((line) => ({ ...line, supplier: null })), routing: snapshot.routing.map((step) => ({ ...step, workshop: null })) })
+
 export async function compareVersions(caller: CommandCaller, styleId: string, query: CompareQuery): Promise<VersionsCompareView> {
   const style = await readStyleFor(caller, styleId)
-  if (query.from === query.to) throw new ValidationError('Pick two different revisions.', [{ path: 'querystring/to', message: 'The same revision as `from`.' }])
+  if (query.from === query.to) throw new ValidationError('Pick two different versions.', [{ path: 'querystring/to', message: 'The same version as `from`.' }])
   const { from, to, snapshots } = await caller.withClient(async (client) => {
     const [from, to] = await pairOf(client, styleId, query)
-    const snapshots = await readSnapshots(client, [from, to])
+    const read = await readSnapshots(client, [from, to])
+    // Who does not read the library of materials (the factory designer) compares without who sells or sews what.
+    const snapshots = readsLibrary(contextOf(caller), style.companyId) ? read : read.map(withoutSuppliers)
     return { from, to, snapshots: snapshots as [SpecSnapshot, SpecSnapshot] }
   })
   const sections: CompareSection[] = compareSpecs(snapshots[0], snapshots[1], style.sizes)

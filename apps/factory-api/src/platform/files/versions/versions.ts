@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { gainsCustomer, passKnownContent } from '../known-content'
 import { randomUUID } from 'node:crypto'
 import type { FileCategory, Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -83,6 +85,8 @@ export interface NewVersionInput {
   readonly visibility?: readonly FileAudience[] | undefined
   readonly floorSiteId?: string | null | undefined
   readonly partyId?: string | null | undefined
+  /** A person's yes to a file the factory has already (../known-content.ts). */
+  readonly override?: OverrideInput | undefined
 }
 
 /** A new version as checked before its command: what it takes from the series and from the request. */
@@ -101,6 +105,7 @@ export interface VersionPlan {
   readonly storeAccountId: string
   /** B-CP-014: the series shows prices (any of its versions is priced): the new version is born priced. */
   readonly priced: boolean
+  readonly override?: OverrideInput | undefined
 }
 
 const conflict = (refusal: string | null): void => {
@@ -174,6 +179,7 @@ export async function planNewVersion(
     sharing,
     storeAccountId: await storeAccountOf(caller, named.companyId),
     priced, // B-CP-014
+    override: input.override,
   }
 }
 
@@ -186,7 +192,7 @@ export async function lockSeries(tx: CommandTools['tx'], root: string): Promise<
  * INSIDE the command: the series checked again under its lock, then the version written PENDING_UPLOAD under `storageKey`
  * with the series' next number, and its audit row.
  */
-export async function insertNewVersion(tools: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context'>, plan: VersionPlan, storageKey: string, /* s3-files */ action = 'files.requestVersion'): Promise<OfficeRow> {
+export async function insertNewVersion(tools: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context' | 'overridden'>, plan: VersionPlan, storageKey: string, /* s3-files */ action = 'files.requestVersion'): Promise<OfficeRow> {
   const { tx, now, context } = tools
   await lockSeries(tx, plan.root)
   const series = await seriesOf(tx, plan.root)
@@ -194,6 +200,8 @@ export async function insertNewVersion(tools: Pick<CommandTools, 'tx' | 'audit' 
   conflict(uploadingRefusal(series))
   await checkSite(tx, plan.sharing)
   const id = newId()
+  // New content for whoever reads the document outside: asked as if it were shown for the first time.
+  if (gainsCustomer(null, plan.sharing)) await passKnownContent(tools, [{ id: plan.root, sha256: plan.sha256, companyId: plan.companyId }], plan.sharing.partyId, plan.override)
   const versionNo = nextVersionNo(series)
   const row = await tx.storedFile.create({
     data: {
@@ -282,7 +290,7 @@ export async function listVersions(caller: CommandCaller, fileId: string): Promi
  * POST /files/:fileId/restore: the earlier version `fileId` copied as the series' next version (born AVAILABLE, naming it
  * as its source), the current version superseded in the same command.
  */
-export async function restoreVersion(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string): Promise<FileView> {
+export async function restoreVersion(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string, override?: OverrideInput | null): Promise<FileView> {
   const context = contextOf(caller)
   if (context.audience !== 'office' && context.audience !== 'system') throw new NotFoundError('File not found.')
   const old = await readOfficeReached(caller, fileId) // B-PR-44
@@ -318,6 +326,8 @@ export async function restoreVersion(runtime: FilesRuntime, caller: CommandCalle
     if (!again) throw new NotFoundError('File not found.')
     conflict(restoreRefusal(again, fresh))
     await checkSite(tx, sharing)
+    // An earlier version that was the office's alone may reach the customer now: asked as a new one is.
+    if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id: root, sha256: prepared.sha256, companyId: old.companyId }], sharing.partyId, override)
     const id = newId()
     const versionNo = nextVersionNo(fresh)
     const row = await tx.storedFile.create({

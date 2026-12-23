@@ -105,6 +105,12 @@ describe('approval requests to partners (B-W2b-184)', () => {
     const request = requestMail('it', { companyName: 'Seed A', kind: 'PROOF', label: 'SO-1 · line 1', question: 'Controllate la grafica.', dueAt: new Date(NOW.getTime() + 5 * DAY) }, 'https://app.example/l#token=x')
     expect(request.subject).toBe('Da approvare: bozza del design — SO-1 · line 1 — Seed A')
     expect(request.body).toContain('https://app.example/l#token=x')
+    // The customer's own order: a name in the subject, inside a sentence with a small letter.
+    const own = { companyName: 'Seed A', kind: 'PROOF' as const, question: '?', dueAt: NOW }
+    const it_ = requestMail('it', { ...own, label: 'Il vostro ordine 15' }, 'https://app.example/l')
+    expect(it_.subject).toBe('Da approvare: bozza del design — Il vostro ordine 15 — Seed A')
+    expect(it_.body).toContain('vi chiede di approvare: bozza del design, il vostro ordine 15.')
+    expect(requestMail('en', { ...own, label: 'Your order 15' }, 'https://app.example/l').body).toContain(', your order 15.')
     const receipt = receiptMail('en', { companyName: 'Seed A', kind: 'SAMPLE', label: 'AX-100', status: 'APPROVED_WITH_CHANGES', typedName: 'Anna Rossi', answeredAt: NOW, answer: 'Darker thread.' })
     expect(receipt.body).toContain('Your words: Darker thread.')
     expect(officeApprovalsMail('en', [{ label: 'Q-1', url: 'https://x/1' }], 0).subject).toBe('An approval waits for your yes: Q-1')

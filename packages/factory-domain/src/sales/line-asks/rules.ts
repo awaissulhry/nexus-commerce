@@ -4,6 +4,7 @@ import type { SalesOrderStatus } from '../orders/orders'
 import { GRID_ROW_CODES, gridRowWords, type GridLineCells, type GridRowCode } from '../portal-ordering/grid'
 import type { LineKind } from '../portal-ordering/rules'
 import type { BusinessDate } from '../../core/time'
+import { ONE_PERSON_WORDS } from '../../product/styles/to-measure'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the Owner's plan of 2026-12-17: O1, N10, D9): a NEW LINE the customer asks for after Confirm — the pure
@@ -161,7 +162,7 @@ const ROW_WORDS: Readonly<Record<Exclude<LineAskRowCode, GridRowCode>, Words>> =
   CHANGED_MEANWHILE: { it: 'Un collega ha cambiato questa riga nel frattempo: rileggetela.', en: 'A colleague changed this line meanwhile: read it again.' },
   NOTHING_ASKED: { it: 'Questa riga è vuota: non è stata chiesta.', en: 'This row is empty: it was not asked.' },
   // Session 2 PR 4: the number of people is typed on a draft's row only; after Confirm one ask is one piece.
-  MTM_ONE_PERSON: { it: 'Su misura, una riga per ogni persona: scrivete 1 e aggiungete una riga per ciascuna delle altre.', en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' },
+  MTM_ONE_PERSON: ONE_PERSON_WORDS,
 })
 
 export const askRowWords = (code: LineAskRowCode, size = ''): Words => (Object.hasOwn(ROW_WORDS, code) ? ROW_WORDS[code as Exclude<LineAskRowCode, GridRowCode>] : gridRowWords(code as GridRowCode, size))

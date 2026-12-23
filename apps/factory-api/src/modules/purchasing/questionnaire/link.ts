@@ -470,6 +470,6 @@ export async function renewQuestionnaireLink(email: EmailRuntime, request: Fasti
   })
   const url = officeAuthOf(request.server).link('/l', fresh.value)
   const text = questionnaireMail(locale, { companyName, expiresOn: businessDate(new Date(result.expiresAt)), note: link.note }, url).body
-  await deliverLinkMail(email, system, result.outboundId, text, null, clock)
+  await deliverLinkMail(email, system, result.outboundId, { body: text, link: url }, null, clock)
   return 'SENT'
 }

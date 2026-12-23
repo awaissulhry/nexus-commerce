@@ -239,7 +239,7 @@
   "yield": {
     "title": "Yield",
     "planned": {
-      "STYLE": "Plan: the style revision’s hide yield",
+      "STYLE": "Plan: the style version’s hide yield",
       "BOM": "Plan: what the BOM’s wastage expects"
     },
     "yield": "Yield",

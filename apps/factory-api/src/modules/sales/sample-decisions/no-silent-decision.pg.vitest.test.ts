@@ -67,8 +67,10 @@ async function roundOf(kind: string, partyId: string | null): Promise<Json> {
   const { round } = await as(owner.browser, 'POST', '/sales/samples/rounds', { styleId: world.w.styleId, companyId: world.w.companyId, kind, ...(partyId ? { partyId } : {}), cells: [{ colourwayId: blk, size: '50', quantity: 1 }], instructions: `Made-up ${kind} round.` }, 201)
   return (await as(owner.browser, 'POST', `/sales/samples/rounds/${round.id}/move`, { version: round.version, to: 'UNDER_REVIEW' })).round
 }
+/** The made-up photo is the same picture on every record: the office's yes to that goes with each question. */
+const KNOWN = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
 async function ask(kind: string, recordType: string, recordId: string): Promise<Json> {
-  return (await as(owner.browser, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false }, 201)).request
+  return (await as(owner.browser, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false, override: KNOWN }, 201)).request
 }
 const decided = (subject: string) => admin(`SELECT id FROM "OutboxEvent" WHERE type = 'sample_round.decided' AND subject = $1`, [subject])
 

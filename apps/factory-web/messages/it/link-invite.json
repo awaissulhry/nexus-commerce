@@ -18,7 +18,7 @@
   },
   "type": {
     "Style": "Modello",
-    "Quote": "Preventivo",
+    "Quote": "Offerta",
     "SalesOrder": "Ordine",
     "PurchaseOrder": "Ordine d'acquisto",
     "SubcontractOrder": "Lavorazione esterna",
@@ -62,7 +62,7 @@
     "status": "Stato",
     "number": "Nostro numero",
     "theirRef": "Vostro riferimento",
-    "revision": "Revisione",
+    "revision": "Versione",
     "orderDate": "Data ordine",
     "requestedDate": "Richiesto per",
     "promiseDate": "Promesso per",

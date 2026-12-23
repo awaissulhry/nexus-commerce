@@ -26,7 +26,7 @@ export function ownWordsOf(row: OrderGridLine, cell: OrderCell, t: Words): strin
     case 'colour':
       return row.colour?.name ?? row.colourText ?? ''
     case 'size':
-      return row.size ?? (row.madeToMeasure ? t('draft.toMeasure') : '')
+      return row.size === MTM_VALUE ? t('draft.toMeasure') : (row.size ?? (row.madeToMeasure ? t('draft.toMeasure') : ''))
     case 'pieces':
       return row.pieces === null ? '' : String(row.pieces)
     case 'note':
@@ -102,7 +102,7 @@ export function copiedCellsOf(row: TypedLine, t: Words): RowCells {
     product: row.product?.id ? { kind: 'pick', value: row.product.id, label: row.product.name } : words(row.product?.name ?? row.words),
     material: words(row.material),
     colour: row.colour?.id ? { kind: 'pick', value: row.colour.id, label: row.colour.name } : words(row.colour?.name ?? row.colourText),
-    size: row.madeToMeasure ? { kind: 'pick', value: MTM_VALUE, label: t('draft.mtm') } : words(row.size),
+    size: row.madeToMeasure || row.size === MTM_VALUE ? { kind: 'pick', value: MTM_VALUE, label: t('draft.mtm') } : words(row.size),
     pieces: row.pieces === null ? null : { kind: 'number', value: row.madeToMeasure ? 1 : row.pieces },
     note: words(row.note),
     deliver: deliverNowOf(row),

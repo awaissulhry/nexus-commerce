@@ -314,7 +314,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     // The new order has no version to ask about: the office reads on both what the customer has not accepted, and where the pieces are.
     const said = await admin<{ recordId: string; reason: string }>(`SELECT "recordId", reason FROM "AuditLog" WHERE action = 'orders.splitNotAccepted' AND "recordId" = ANY($1::uuid[])`, [[split.orderId, orders[0].id]])
     expect(said.map((row) => row.recordId).sort()).toEqual([split.orderId, orders[0].id].sort())
-    for (const row of said) expect(row.reason).toContain(`revision 1 yet. The line is on ${orders[0].number} now`)
+    for (const row of said) expect(row.reason).toContain(`version 1 yet. The line is on ${orders[0].number} now`)
 
     // The customer says no to the pieces; put back, the price typed before is still to accept, and it alone.
     const back = await addOrder('BACK')

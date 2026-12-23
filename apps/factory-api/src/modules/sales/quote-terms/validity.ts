@@ -92,7 +92,7 @@ async function expireVersion(caller: CommandCaller, settings: CommandSettings, v
 /** One version's reminder, in its own command: 'sent', or why not ('not due', 'no address', 'no sender'; B-W2b-F38: 'switched off'). */
 async function remindVersion(caller: CommandCaller, settings: CommandSettings, versionId: string, today: BusinessDate, runtime: () => EmailRuntime): Promise<'sent' | 'not due' | 'no address' | 'no sender' | 'switched off'> {
   // B-W2b-385: the link's token and the text with it live here, in memory, never in the command's rows or its receipt.
-  const pending: { delivery: { readonly outboundId: string; readonly text: string } | null } = { delivery: null }
+  const pending: { delivery: { readonly outboundId: string; readonly text: string; readonly link: string } | null } = { delivery: null }
   // B-W2b-F38: a switch turned off after the listing rolls the command back (ReminderSwitchedOff): nothing written.
   const remind = () => runCommand(
     caller,
@@ -125,7 +125,8 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
       // Q2 = A (next round PR-12, D6): the reminder names the customer's own number ("#3 v2"), never the office's QT-….
       const mail = reminderMail({ language, customerSeq: quote.customerSeq, revision: version.revision, validUntil, sentOn: businessDate(version.sentAt), firmOffer: version.firmOffer, linkUntil: businessDate(terms.expiresAt) })
       const sent = await queueLinkMail(tools, { quoteId: quote.id, sender: { userId: sender.id, name: sender.displayName, email: sender.email }, to, cc: [], subject: mail.subject, storedText: mail.stored, attachments: [], locale: language })
-      pending.delivery = { outboundId: sent.outbound.id, text: mail.withLink(`${runtime().webOrigin}/l#token=${encodeURIComponent(minted.token)}`) }
+      const url = `${runtime().webOrigin}/l#token=${encodeURIComponent(minted.token)}`
+      pending.delivery = { outboundId: sent.outbound.id, text: mail.withLink(url), link: url }
       await tx.quoteVersion.update({ where: { id: version.id }, data: { reminderSentAt: now }, select: { id: true } })
       tools.audit({ action: REMIND_COMMAND, recordType: 'Quote', recordId: quote.id, companyId: quote.companyId, after: { versionId: version.id, revision: version.revision, mailed: true, outboundId: sent.outbound.id, validUntil, reminderSentAt: toUtcIso(now) } })
       tools.emit({ type: 'quote.reminder_sent', subject: quote.id, companyId: quote.companyId, payload: { quoteId: quote.id, versionId: version.id, number: quote.number, revision: version.revision, validUntil, outboundId: sent.outbound.id, partyId: quote.partyId /* B-SA-004b */ } })
@@ -136,7 +137,7 @@ async function remindVersion(caller: CommandCaller, settings: CommandSettings, v
   try {
     const { result, replayed } = await remind()
     // B-W2b-385: the queued reminder leaves now, with its link (a repeat of the command has no link to send: nothing goes).
-    if (!replayed && pending.delivery) await deliverLinkMail(runtime(), caller, pending.delivery.outboundId, { text: pending.delivery.text, attachment: null })
+    if (!replayed && pending.delivery) await deliverLinkMail(runtime(), caller, pending.delivery.outboundId, { text: pending.delivery.text, link: pending.delivery.link, attachment: null })
     return result.outcome
   } catch (error) {
     if (error instanceof ReminderSwitchedOff) return 'switched off'

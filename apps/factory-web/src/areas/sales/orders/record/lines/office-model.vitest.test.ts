@@ -177,6 +177,12 @@ describe('what a cell takes, and why not', () => {
     expect(officeRefusalOf({ product: newBrown.product! }, row(confirmed), rules(confirmed))?.cell).toBe('product')
   })
 
+  it('one garment made to measure is one person’s: no second piece on its row', () => {
+    const measured = { ...row(confirmed), size: 'MTM', pieces: 1 } as OrderGridLine
+    expect(officeRefusalOf(pieces(2), measured, rules(confirmed))).toMatchObject({ cell: 'pieces', words: { en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' } })
+    expect([officeRefusalOf(pieces(1), measured, rules(confirmed)), officeRefusalOf(pieces(0), measured, rules(confirmed))]).toEqual([null, null])
+  })
+
   it('a new line is a product of the list, in a size: free words and made to measure say the way on', () => {
     expect(officeRefusalOf({ product: words('a belt') }, null, rules(confirmed))).toEqual({ cell: 'product', key: 'order.newFromList' })
     expect(officeRefusalOf(newBrown, null, rules(confirmed))).toBeNull()

@@ -36,7 +36,7 @@ import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr
 import { styleLeatherNamesOf } from '../portal-ordering/choice-leather' // owr-s5-f1011 (row 38): the leathers a style offers, by name
 import { materialsOf } from '../portal-ordering/materials' // owr-s5-f1011 (row 38): the leathers a "New: <kind>" line may pick
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
-import { typedFor } from '../../brand-privacy/mask'
+import { typedFor, typedIn } from '../../brand-privacy/mask'
 import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
@@ -392,7 +392,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         waitsFor: whoseYes.get(row.id) ?? null,
         measuresToReview: yesWaits.get(row.id)?.includes('MEASUREMENTS') === true && mayOn(context, SALES_MTM_REVIEW, scope),
         may: { confirm: mayManage && yesIsOurs.has(row.id), deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
-        lines: (orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
+        lines: typedIn(actor, scope, orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
         departments: departments.get(row.id) ?? null,
         lastChange: lastChanges.get(row.id) ?? null,
       }
@@ -442,7 +442,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       waitsFor: null,
       measuresToReview: false,
       may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: open && mayManage ? 'DRAFT' : null },
-      lines: facts.lines,
+      lines: typedIn(actor, scope, facts.lines),
       departments: requestDepartments.get(row.id) ?? null, // owr-s2-26: the request's bar (above)
       lastChange: lastChanges.get(row.id) ?? null,
     }

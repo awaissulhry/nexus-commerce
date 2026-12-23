@@ -53,6 +53,8 @@ export interface PartnerRecord {
  */
 export interface PartnerReader {
   readonly userId: string
+  /** The language the person reads the portal in (absent: Italian, the portal's own). */
+  readonly locale?: 'it' | 'en'
   readonly actor: Actor
   inTenant<T>(work: (client: FactoryClient) => Promise<T>): Promise<T>
 }

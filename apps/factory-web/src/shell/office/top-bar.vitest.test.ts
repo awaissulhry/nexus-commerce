@@ -78,7 +78,7 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
       const words = CATALOGUE[locale].shell!
       for (const key of ['topbar.chat.label', 'topbar.chat.labelNew_one', 'topbar.chat.labelNew_other', 'topbar.chat.open', 'topbar.themeRow']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
-    expect(css).toMatch(/\.fw-topbar-badge \{[^}]*background: var\(--nds-danger\);/)
+    expect(css).toMatch(/\.fw-topbar-badge \{[^}]*background: var\(--nds-danger-strong\);/)
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })
 
@@ -289,7 +289,7 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/warehouse/stock')).toEqual(['Warehouse'])
     expect(current('/home/design-desk')).toEqual(['Design'])
     expect(current('/home/approvals')).toEqual(['Today'])
-    expect(view).toContain('pathname={lit ? toHref(lit.area.href) : fullPath}')
+    expect(view).toContain('pathname={lit ? toHref(litRowOf(lit.area, lit.item, seconds)) : fullPath}')
   })
 
   it('the designer: her rail is Design + Products; Approvals (from the person menu) keeps its head and Today\'s pages, and lights no rail row', () => {

@@ -15,6 +15,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { lookedAndGood } from '../checklists/testing/looked'
 
 /**
  * Scrap, rework, split and yield (B-W2a-13; MES-071, MES-126, MES-129, MES-130, MES-057) on the local stack with the
@@ -208,6 +209,8 @@ async function refusedReport(session: string, bundle: Json, good: number, extra:
   expect(response.statusCode, response.body).toBe(409)
   return response.json().error
 }
+/** The inspector looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) => lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundle.id)
 const post = (session: string, url: string, body: Json) => call(session, 'POST', url, body, freshKey())
 
 beforeAll(async () => {
@@ -340,6 +343,7 @@ describe('the rework loop (MES-126): garments go back to an operation and return
     const bundle = BN.flow[1]!
     await reported('cutter', bundle, 6, { workOrderOperationId: OPS.cut })
     await reported('sew1', bundle, 6)
+    await looked(bundle)
     qcScan = await reported('qc', bundle, 4, { rework: [{ reason: 'RESTITCH', quantity: 2 }] })
     const response = await post('qc', '/production/rework', { sourceScanId: qcScan.id, reworkAtOperationId: OPS.sew, quantity: 2, description: 'Collar seam open', printerId: null })
     expect(response.statusCode, response.body).toBe(201)
@@ -525,6 +529,15 @@ describe('scrap by lot (MES-129): the leather of scrapped garments, and material
     const refused = await post('manager', '/production/scrap/stock', { workOrderId: WO.stock.id, reasonCode: 'TEAR', lines: [{ hideId: hides.H09!.id }] })
     expect(refused.statusCode, refused.body).toBe(409)
     expect(refused.json().error.message).toBe(`Hide ${hides.H09!.code} is reserved for work order ${WO.flow.number}: release that reservation first.`)
+    // A hide kept for an order that has no work order yet is refused the same.
+    const [own] = (await ok('manager', 'GET', `/inventory/reservations?hideId=${hides.H09!.id}&status=ACTIVE`)).reservations
+    expect((await call('manager', 'POST', '/inventory/reservations/release', { reservations: [{ id: own.id, version: own.version }], reason: 'Kept for an order' }, freshKey())).statusCode).toBe(200)
+    const [line] = await admin(`SELECT "salesOrderLineId" AS id FROM "WorkOrderSize" WHERE "workOrderId" = $1 AND "salesOrderLineId" IS NOT NULL LIMIT 1`, [WO.flow.id])
+    const kept = await call('manager', 'POST', '/inventory/reservations', { siteId: A.siteA1, salesOrderLineId: line!.id, lines: [{ hideId: hides.H09!.id }] }, freshKey())
+    expect(kept.statusCode, kept.body).toBe(201)
+    const alsoRefused = await post('manager', '/production/scrap/stock', { workOrderId: WO.stock.id, reasonCode: 'TEAR', lines: [{ hideId: hides.H09!.id }] })
+    expect(alsoRefused.statusCode, alsoRefused.body).toBe(409)
+    expect(alsoRefused.json().error.message).toContain('release that reservation first')
     const whole = await post('manager', '/production/scrap/stock', { workOrderId: WO.stock.id, reasonCode: 'TEAR', lines: [{ hideId: hides.H08!.id }] })
     expect(whole.statusCode, whole.body).toBe(201)
     expect(whole.json().scrap.scrappedHides).toEqual([hides.H08!.id])

@@ -2,11 +2,15 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { kindFits } from '@nexus/factory-domain/auth/partners/kinds'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { dispositionOf } from '@nexus/factory-domain/files/preview/rules'
 import { looksLikeFileName, makerFileName, makerNounOf, shownFileName, shownNounOf, type ShownPlace } from '@nexus/factory-domain/files/shown-name'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { floorFileName } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
+import { fileNameWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import type { CommandCaller, CommandTx } from '../../core/command'
-import type { RequestContext } from '../../core/context'
+import { actorOf, type RequestContext } from '../../core/context'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { MAX_COPY_HOPS, tenantSystemOf } from './content-wall'
 import { attachmentDisposition } from './rules'
@@ -29,6 +33,8 @@ import { attachmentDisposition } from './rules'
  *
  * That is for a customer (the party's role CUSTOMER or BRAND). A supplier, a workshop and an adviser read the names OUR people gave: they work with them;
  * a file a CUSTOMER sent us reads there by our product's code and a number ("BX-204, drawing 2.pdf"): a maker never learns from a file whose product it is.
+ *
+ * In the office one reader more: the factory's designer reads every file by its own name, and no way to a person of the customer in it.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -356,9 +362,24 @@ export function withShownNames(payload: unknown, names: ReadonlyMap<string, Show
   return walk(payload, [])
 }
 
+/** Whether the factory's designer asks (the grants alone say it: no read). Who reads every customer's orders is none, whatever else they hold. */
+function designerAsks(caller: unknown): boolean {
+  const context = (caller as { readonly factoryContext?: RequestContext | null } | null)?.factoryContext
+  return context?.audience === 'office' && designsSomewhere(actorOf(context)) && !reachesEveryParty(actorOf(context), ORDERS_VIEW)
+}
+
+/** An answer for the factory's designer: the names of files in it hold no way to a person. */
+export function withDesignerNames(payload: unknown): unknown {
+  if (Array.isArray(payload)) return payload.map(withDesignerNames)
+  if (!isPlain(payload)) return payload
+  return Object.fromEntries(Object.entries(payload).map(([key, one]) => [key, typeof one !== 'string' ? withDesignerNames(one) : NAME_KEY.test(key) && (key !== 'name' || looksLikeFileName(one)) ? fileNameWithoutContacts(one) : one]))
+}
+
 export function installShownNames(app: FastifyInstance): void {
   app.addHook('preSerialization', async (request, _reply, payload) => {
-    if (!outsideOf(request) || payload === null || typeof payload !== 'object') return payload
+    if (payload === null || typeof payload !== 'object') return payload
+    if (designerAsks(request)) return withDesignerNames(payload)
+    if (!outsideOf(request)) return payload
     const ids = namedFileIds(payload)
     return ids.size === 0 ? payload : withShownNames(payload, await shownNamesFor(request, ids))
   })
@@ -367,14 +388,19 @@ export function installShownNames(app: FastifyInstance): void {
 // ---- every download -----------------------------------------------------------------------------------------------------------------------
 
 /**
- * What the browser saves a file as, for who asks from outside. A picture drawn in the page needs no name of its own: it gets the plain word of its type.
+ * What the browser saves a file as, for who asks from outside and for the factory's designer. A picture drawn in the page needs no name of its own: it gets the plain word of its type.
  * Everything else is found by where it lies in the store.
  */
 export async function dispositionShown(caller: unknown, target: { readonly key: string; readonly contentType: string; readonly disposition: string }): Promise<string> {
+  const inline = target.disposition.startsWith('inline')
+  if (designerAsks(caller)) {
+    const file = await (caller as CommandCaller).withClient((client) => client.storedFile.findFirst({ where: { OR: [{ storageKey: target.key }, { thumbnailKey: target.key }] }, select: { originalName: true } }))
+    const read = file ? fileNameWithoutContacts(file.originalName) : null
+    return file === null || read === null || read === file.originalName ? target.disposition : inline ? dispositionOf('inline', read) : attachmentDisposition(read)
+  }
   const outside = outsideOf(caller)
   const system = outside ? tenantSystemOf(outside.request, outside.tenantId) : null
   if (!outside || !system) return target.disposition
-  const inline = target.disposition.startsWith('inline')
   if (inline && /^image\//i.test(target.contentType)) return dispositionOf('inline', floorFileName(target.contentType))
   const name = await system.withClient(async (client) => {
     const file = await client.storedFile.findFirst({ where: { OR: [{ storageKey: target.key }, { thumbnailKey: target.key }] }, select: { id: true } })

@@ -1,4 +1,5 @@
 import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, type ChecklistCode, type ChecklistGroup, type DefectClass } from '@nexus/factory-domain/quality/final/rules'
+import { mostNumbers, numbersAtStart, stillReady, type ReadyNumber } from '@nexus/factory-domain/quality/release/numbers'
 import type { ReleaseCheckCode } from '@nexus/factory-domain/quality/release/rules'
 
 /**
@@ -39,6 +40,19 @@ export function groupState(checklist: readonly Answer[], group: ChecklistGroup):
  */
 export const groupsAsked = (checklist: readonly Answer[], packagingAsked = true): readonly ChecklistGroup[] =>
   CHECKLIST_GROUPS.filter((group) => group !== 'PACKAGING' || packagingAsked || checklist.some((answer) => groupOf(answer.code) === group))
+
+/** How many of the inspection's checks are answered (good or not), of how many. */
+export function answeredOf(checklist: readonly { readonly code: string; readonly ok: boolean | null }[], groups: readonly ChecklistGroup[]): { readonly done: number; readonly total: number } {
+  const codes = groups.flatMap((group) => itemsOf(group) as readonly string[])
+  return { done: codes.filter((code) => checklist.some((answer) => answer.code === code)).length, total: codes.length }
+}
+
+/** What stops every release of the order now: the first size with something open, and how much. Null: at least one size can be released. */
+export function releaseWaitsOf(order: { readonly cells: readonly { readonly id: string; readonly held: string | null; readonly checks: readonly { readonly state: string }[] }[] }): { readonly cellId: string; readonly open: number } | null {
+  if (order.cells.some((cell) => cell.held !== 'checks' && cell.held !== 'nothing')) return null
+  const first = order.cells.find((cell) => cell.held === 'checks')
+  return first ? { cellId: first.id, open: first.checks.filter((check) => check.state === 'OPEN').length } : null
+}
 
 /** Groups with every check answered (passed or failed): "2 of 4 groups". */
 export function groupsDone(checklist: readonly Answer[], groups: readonly ChecklistGroup[] = CHECKLIST_GROUPS): number {
@@ -197,6 +211,8 @@ export interface Check {
   readonly code: ReleaseCheckCode
   readonly state: 'OK' | 'OPEN' | 'NOT_NEEDED'
   readonly message: string
+  /** The same in Italian, of an open check. */
+  readonly messageIt?: string | undefined
   readonly fix: string | null
 }
 
@@ -279,3 +295,24 @@ export function assigneeKey(assignee: BenchAssignee): { key: string; params?: Re
   if (assignee.kind === 'OFFICE') return assignee.name ? { key: 'pick.assigned.office', params: { name: assignee.name } } : { key: 'pick.assigned.officeUnnamed' }
   return { key: 'pick.assigned.other' }
 }
+
+// ---- garments with a number of their own ---------------------------------------------------------------------------------
+
+export type ReadySerial = ReadyNumber
+
+/** What a release starts with: every garment somebody looked at that can go, by its number where each has one. */
+export function releaseStart(cell: { readonly releasable: number; readonly readySerials: readonly ReadySerial[] } | undefined): { readonly quantity: number; readonly serials: readonly string[] } {
+  if (!cell || cell.readySerials.length === 0) return { quantity: Math.max(1, cell?.releasable ?? 1), serials: [] }
+  const serials = numbersAtStart(cell)
+  return { quantity: serials.length, serials }
+}
+
+/** One tap puts a garment in or out; a number that is not ready any more goes too. The count is what is picked. */
+export function pickSerial(picked: readonly string[], id: string, ready: readonly ReadySerial[]): { readonly quantity: number; readonly serials: readonly string[] } {
+  const serials = stillReady(picked.includes(id) ? picked.filter((entry) => entry !== id) : [...picked, id], ready)
+  return { quantity: serials.length, serials }
+}
+
+/** Why the picked garments can not go as they are: none is picked, or more than the inspection covers or one release names. Null: they can. */
+export const serialsHeld = (cell: { readonly releasable: number; readonly serials: readonly ReadySerial[] }, picked: number): 'release.pickOne' | 'release.pickFewer' | null =>
+  cell.serials.length === 0 ? null : picked === 0 ? 'release.pickOne' : picked > mostNumbers(cell.releasable) ? 'release.pickFewer' : null

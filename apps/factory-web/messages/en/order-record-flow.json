@@ -66,7 +66,7 @@
     "printReading": "We check what the print still needs…",
     "release": "Quality releases it: then it is ready to ship.",
     "shipmentDraft": "Shipment {number} is made: pack its box.",
-    "shipmentPacked": "Shipment {number} is packed: hand it over, then say that it left.",
+    "shipmentPacked": "Shipment {number} is packed. When the driver has it, press “It left” under Shipments.",
     "printUnread": "We could not read what the print still needs. Open the print: it checks again before anything prints."
   },
   "warehouse": {
@@ -781,6 +781,7 @@
         "all": "One plan: all with the order.",
         "none": "One plan: all {when}. No deposit.",
         "split": "One plan: {pct} % with the order, the rest {when}.",
+        "waits": "One plan: it comes with the price.",
         "when": {
           "BEFORE_SHIPPING": "before it ships",
           "ON_DELIVERY": "on delivery",
@@ -810,6 +811,7 @@
         "paid": "Paid",
         "still": "Still to pay",
         "set": "Set",
+        "priceMissing": "Not set yet",
         "issued": "Issued",
         "notYet": "Not yet",
         "paidIs": {
@@ -1171,17 +1173,22 @@
     "confirm_other": "{count} things stop the Confirm",
     "print_one": "You can confirm. One thing stops the Print later",
     "print_other": "You can confirm. {count} things stop the Print later",
+    "nothing_one": "You can confirm. One product would be made in another leather",
+    "nothing_other": "You can confirm. {count} products would be made in another leather",
     "held": "Solve what stands above first.",
     "INVOICE_ADDRESS": "{label} has no invoice address",
     "CERTIFICATE": "{label} has no valid certificate",
+    "LEATHER": "{label}: ordered in {ordered}, its list of materials says {listed}",
     "who": {
       "INVOICE_ADDRESS": "Sales or Finance adds it on the customer’s page.",
       "CERTIFICATE": "Compliance adds it on the product’s page. A certificate takes days: tell them now.",
-      "OTHER": "Change it here, or on the lines."
+      "OTHER": "Change it here, or on the lines.",
+      "LEATHER": "The works buy and cut what the list says. Who looks after the products puts {ordered} into the list, or you pick the other leather on the line."
     },
     "open": {
       "INVOICE_ADDRESS": "Open the customer",
-      "CERTIFICATE": "Open the product"
+      "CERTIFICATE": "Open the product",
+      "LEATHER": "Open its materials"
     }
   }
 }

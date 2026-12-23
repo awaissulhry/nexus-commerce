@@ -1,6 +1,7 @@
 import type { DepositRequest, Order, Schedule, Settlement } from '../../api'
 import { askedOutsideTerms, depositStateOf, stillToPay, type OrderAbilities, type Tone } from '../../model' // F-OM-fx5w (N1): + askedOutsideTerms
 import type { Part } from '../record-model'
+import { priceMissing } from './plan-line'
 import { word, type MoneyWord } from './word'
 
 /**
@@ -153,6 +154,8 @@ export function moneyHeadOf(input: { readonly order: Order; readonly schedule: P
     if (input.schedule?.problem || input.settlementFailed) return done('warning', [word('moneyTab.head.partFailed')])
     const invoiced = order.chain.invoices.some(isGoodsInvoice)
     if (invoiced) return done('info', [word('moneyTab.head.allPaid')])
+    // Before the first price there is no plan and no sum: said first, with how they pay after it.
+    if (priceMissing(order)) return done('neutral', [order.paymentTerms ? word('moneyTab.head.priceFirstTerms', { params: { terms: order.paymentTerms } }) : word('moneyTab.head.priceFirst')])
     return done('neutral', [order.paymentTerms ? word('moneyTab.head.nothingTerms', { params: { terms: order.paymentTerms } }) : word('moneyTab.head.nothing')])
   }
   // Deposit paid and nothing else said: where the rest is paid (on the invoice), when a step says so (F-OM-fx5w, N1: an extra deposit

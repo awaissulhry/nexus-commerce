@@ -51,7 +51,7 @@ describe('what a yes is a yes to', () => {
   it('asked now: the ask keeps the versions its page names, and the yes to it bills the fee of the first', async () => {
     const { db, tools, audits } = world('APPROVED')
     await REACCEPTANCE_ADAPTER.onAsked!(tools, REQUEST)
-    expect(audits).toEqual([{ action: 'orders.yesAskedFor', recordType: 'SalesOrder', recordId: 'order-1', companyId: 'company-1', after: { approvalRequestId: 'ask-3', amendmentId: 'a3', revision: 3, names: [1, 2, 3] }, reason: 'The customer is asked to accept: revision 1, 2, 3.' }])
+    expect(audits).toEqual([{ action: 'orders.yesAskedFor', recordType: 'SalesOrder', recordId: 'order-1', companyId: 'company-1', after: { approvalRequestId: 'ask-3', amendmentId: 'a3', revision: 3, names: [1, 2, 3] }, reason: 'The customer is asked to accept: version 1, 2, 3.' }])
     expect((await acceptedChangeFees(db, ['order-1'])).map((fee) => [fee.revision, fee.feeAmount])).toEqual([[1, 2500]])
   })
 

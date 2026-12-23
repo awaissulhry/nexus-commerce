@@ -265,7 +265,7 @@ export async function copyRoutingSteps(caller: CommandCaller, styleId: string, r
     if (refusal) throw new DomainError('invalid_state', refusal)
 
     const sourceSteps = await readSteps(tx, source.id)
-    if (sourceSteps.length === 0) throw new DomainError('invalid_state', `Revision ${source.revision} of that style has no routing steps to copy.`)
+    if (sourceSteps.length === 0) throw new DomainError('invalid_state', `Version ${source.revision} of that style has no routing steps to copy.`)
     await lockOperations(tx, sourceSteps.map((step) => step.operationId))
     const library = await readOperations(tx, sourceSteps.map((step) => step.operationId))
     // W2a: a subcontracted step travels with its workshop, fee and transit days; the workshop must suit this style too.

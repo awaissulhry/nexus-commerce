@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import type { ApiClient } from '../../../lib/api/client'
 import { findCustomers, openItems } from '../_shared/api'
 import { allocationsOf, knownName } from '../_shared/model'
 import { planOf } from '../_shared/placement'
-import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, refreshSuggestions, reverseMatch, type BankLine, type BankStatement, type LineCounts } from './api'
-import { BANK_BAR, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
+import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type BankLine, type BankStatement, type LineCounts } from './api'
+import { acceptedPhrases, BANK_BAR, besideOf, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
 import { MATCH_IDLE, type MatchState } from './view/MatchPanel'
@@ -23,7 +24,7 @@ const SLOW_MS = 1000
  * all or none), take back (`POST …/matches/:id/reverse`), look again (`POST …/suggestions/refresh`). After an acceptance the
  * next line opens (J / K order).
  */
-export function useLines(api: ApiClient, can: BankCan, companyId: string | null, address: BankAddress, go: (next: Partial<BankAddress>) => void) {
+export function useLines(api: ApiClient, can: BankCan, companyId: string | null, address: BankAddress, go: (next: Partial<BankAddress>) => void, onAccepted?: (answers: readonly Accepted[], said: readonly Phrase[]) => void) {
   const [counts, setCounts] = useState<Part<LineCounts>>({ value: null, problem: null })
   const [rows, setRows] = useState<BankLine[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
@@ -153,6 +154,13 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     if (asked.current.view !== 'MATCHED' && asked.current.view !== 'ALL' && !asked.current.statement && next && next !== lineId) go({ line: next })
   }
 
+  /** What a press did, said on the page; and the page offers its one Undo. */
+  const saidAccepted = (answers: readonly Accepted[]) => {
+    const phrases = acceptedPhrases(answers)
+    setNotice({ tone: answers.some((answer) => answer.supplierInvoice !== null && answer.supplierInvoice !== 'PAID' && answer.supplierInvoice !== 'PAID_BEFORE') ? 'warning' : 'success', phrases })
+    onAccepted?.(answers, phrases)
+  }
+
   const accept = async () => {
     const line = current.value
     if (!line || busy) return
@@ -162,12 +170,13 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     setMatch((state) => ({ ...state, busy: true, problems: null }))
     try {
       const answer = await acceptMatch(api, picked, {
+        ...(match.allTheSame && besideOf(picked) ? { allTheSame: true } : {}),
         ...(match.writeOff.on && picked.difference?.writable ? { writeOff: { reason: match.writeOff.reason, ...(match.writeOff.note.trim() ? { note: match.writeOff.note.trim() } : {}) } } : {}),
         ...(match.lockAsked && match.lockReason.trim() ? { periodLockOverride: { reason: match.lockReason.trim() } } : {}),
       })
       setMatch({ ...MATCH_IDLE, accepted: { lineId: line.id, paymentId: answer.paymentId, recorded: answer.recorded } })
       // Said on the page too: the next line opens in the panel.
-      setNotice({ tone: 'success', phrases: [{ key: answer.recorded ? 'panel.acceptedRecorded' : 'panel.accepted' }] })
+      saidAccepted([answer])
       await afterWrite(line.id)
     } catch (error) {
       setMatch((state) => ({ ...state, busy: false, problems: writeProblem(error), lockAsked: state.lockAsked || softLocked(error) }))
@@ -225,7 +234,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
       const lineId = choose.line.id
       setChoose(null)
       setMatch({ ...MATCH_IDLE, accepted: { lineId, paymentId: answer.paymentId, recorded: answer.recorded } })
-      setNotice({ tone: 'success', phrases: [{ key: answer.recorded ? 'panel.acceptedRecorded' : 'panel.accepted' }] })
+      saidAccepted([answer])
       await afterWrite(lineId)
     } catch (error) {
       setChoose((state) => (state ? { ...state, busy: false, problems: writeProblem(error), lockAsked: state.lockAsked || softLocked(error) } : state))
@@ -246,6 +255,25 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
       await reload()
     } catch (error) {
       setReverse((state) => (state ? { ...state, busy: false, problems: writeProblem(error), lockAsked: state.lockAsked || softLocked(error) } : state))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ---- Put away: lines that match nothing of ours, and back -------------------------------------------------------------------
+  const away = async (lines: readonly BankLine[], as: BankLineAside | null, key: string) => {
+    if (!companyId || lines.length === 0 || busy) return false
+    setBusy(true)
+    try {
+      await putAway(api, companyId, lines.map((line) => line.id), as, key)
+      setNotice(null)
+      if (lines.length === 1 && as && lines[0]!.id === current.value?.id) await afterWrite(lines[0]!.id)
+      else await reload()
+      return true
+    } catch (error) {
+      setNotice({ tone: 'danger', phrases: writeProblem(error) })
+      await reload()
+      return false
     } finally {
       setBusy(false)
     }
@@ -272,8 +300,9 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     if (!review || !companyId || review.phase !== 'ready' || review.entries.length === 0) return
     setReview({ ...review, phase: 'saving' })
     try {
-      await acceptMany(api, companyId, review.entries.map((entry) => entry.match))
-      setReview((state) => (state ? { ...state, phase: 'done', problems: null } : state))
+      const answers = await acceptMany(api, companyId, review.entries.map((entry) => entry.match))
+      setReview((state) => (state ? { ...state, phase: 'done', problems: null, done: answers } : state))
+      saidAccepted(answers)
     } catch (error) {
       setReview((state) => (state ? { ...state, phase: 'done', problems: writeProblem(error) } : state))
     }
@@ -318,6 +347,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     openReverse: () => current.value?.accepted && setReverse({ line: current.value, reason: '', busy: false, problems: null, lockAsked: false, lockReason: '' }),
     setReverse,
     submitReverse,
+    away,
     openReview,
     closeReview: () => setReview(null),
     saveReview,

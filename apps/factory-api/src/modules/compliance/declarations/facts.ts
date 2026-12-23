@@ -35,7 +35,7 @@ export type RevisionRow = Prisma.StyleRevisionGetPayload<{ select: typeof REVISI
 export async function chosenRevision(db: Reader, styleId: string, revisionId: string | undefined | null): Promise<RevisionRow | null> {
   if (revisionId) {
     const asked = await db.styleRevision.findFirst({ where: { id: revisionId, styleId }, select: REVISION_SELECT })
-    if (!asked) throw new ValidationError('The revision is not valid.', [{ path: 'body/revisionId', message: 'Not a revision of the style.' }])
+    if (!asked) throw new ValidationError('The version is not valid.', [{ path: 'body/revisionId', message: 'Not a version of the style.' }])
     return asked
   }
   const revisions = await db.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'desc' } })
@@ -261,6 +261,6 @@ export async function readComposition(db: Reader, input: FactsInput, languages: 
 /** The style's revision by id, of this style. */
 export async function readRevision(db: Reader, styleId: string, revision: number): Promise<RevisionRow> {
   const row = await db.styleRevision.findFirst({ where: { styleId, revision }, select: REVISION_SELECT })
-  if (!row) throw new NotFoundError(`Revision ${revision} of the style is gone.`)
+  if (!row) throw new NotFoundError(`Version ${revision} of the style is gone.`)
   return row
 }

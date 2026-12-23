@@ -88,6 +88,9 @@ import {
   type Severity,
 } from './api'
 import { fieldOfVocabularyEdit, newCauseBody, newCauseProblems, newGradeBody, newGradeProblems, NEW_CAUSE, NEW_GRADE, vocabularyChange, vocabularyProblemOf, type VocabularyField } from './vocabulary'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('defects')
 
 const reading = <T,>(): ReadOf<T> => ({ value: null, problem: null })
 const ready = <T,>(value: T): ReadOf<T> => ({ value, problem: null })

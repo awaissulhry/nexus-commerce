@@ -239,7 +239,7 @@ describe('XF4:03 planned orders, promises and capacity read only the steps a cel
     expect(row).toMatchObject({ kind: 'SUBCONTRACT', operations: [] })
     const preview = await ok('POST', '/planning/planned-orders/convert', { rows: [{ id: mixed.id, version: mixed.version }], preview: true })
     expect(preview.results[0].subcontractOrder.operations).toEqual([])
-    expect(preview.results[0].problems).toContain('Its revision has none of the routing steps it sends out.')
+    expect(preview.results[0].problems).toContain('Its version has none of the routing steps it sends out.')
     const site = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => client.site.findUniqueOrThrow({ where: { id: A.siteA1 }, select: SITE_COLUMNS }))
     const jobs = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => readJobs(client, site, day(0)))
     expect(jobs.find((job) => job.kind === 'PLANNED' && job.id === mixed.id)).toMatchObject({ operations: [] })

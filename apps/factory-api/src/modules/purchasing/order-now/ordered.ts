@@ -1,7 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
-import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
+import { holdWhyOf, onlyWaits } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { OPEN_CLAIM_STATUSES } from '@nexus/factory-domain/purchasing/claims/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -14,20 +16,23 @@ import { orderWall } from '../orders'
 import { requestCounts } from '../requests/queue'
 import { claimWall } from '../claims/claims'
 import { askedWall } from '../plan-wall'
-import { dayOf, officeContextOf, quantityText, seesCost } from '../store'
+import { dayOf, officeContextOf, quantityText, seesCost, type Reader } from '../store'
 import type { ORDERED_STATES } from './contract'
 
 /**
  * The tab "Ordered" (purchasing.view): every order that still asks something of somebody, the ones for the buyer first, then what is late,
  * then what comes, by day. A row says what is on the order, the first day something of it comes (the supplier's word, else the day we
  * wanted), and which of our orders wait for it: read from the latest plan's own pegging, never guessed, and only for a person who reaches
- * every customer (a purchase order mixes them; the row names our order's number, no customer).
+ * every customer (a purchase order mixes them; the row names our order's number, no customer). `came`: the orders whose goods all came in
+ * the last two weeks, with what they wait for now: a test nobody may skip, and the supplier's invoice (only for who reads those).
  */
 
 /** What still asks something: everything but what is done, stopped or taken back. */
 export const ORDERED_OPEN = ['DRAFT', 'PENDING_APPROVAL', 'SENT', 'CHANGES_PROPOSED', 'DECLINED', 'CONFIRMED', 'PARTLY_RECEIVED'] as const satisfies readonly PurchaseOrderStatus[]
 const PAGE = 200
 const FIRST_THINGS = 3
+const LATELY_DAYS = 14
+const LATELY = 20
 
 type OrderedState = (typeof ORDERED_STATES)[number]
 const STATE_OF: Readonly<Record<(typeof ORDERED_OPEN)[number], OrderedState>> = {
@@ -41,6 +46,36 @@ const STATE_OF: Readonly<Record<(typeof ORDERED_OPEN)[number], OrderedState>> = 
 }
 /** The buyer's own move first: a draft, the supplier's changes, its no. */
 const MINE: readonly OrderedState[] = ['THEY_SAID_NO', 'THEY_CHANGED', 'NOT_SENT']
+
+const THINGS = { where: { cancelledAt: null }, orderBy: { seq: 'asc' }, select: { id: true, quantity: true, uom: true, needDate: true, estimatedHides: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } } } } as const satisfies Prisma.PurchaseOrder$linesArgs
+type Things = Prisma.PurchaseOrderGetPayload<{ select: { lines: typeof THINGS } }>['lines']
+/** The first things, as a row names them. */
+const firstOf = (lines: Things) => lines.slice(0, FIRST_THINGS).map((line) => ({ name: line.item.name, kind: line.item.kind, colour: line.itemColour?.name ?? null, quantity: quantityText(line.quantity), uom: line.uom as Uom, hides: line.estimatedHides }))
+
+/** What came whole in the last two weeks, the newest first. */
+async function cameLately(client: Reader, actor: Actor, where: Prisma.PurchaseOrderWhereInput, now: Date) {
+  const since = new Date(now.getTime() - LATELY_DAYS * 86_400_000)
+  const posted = { status: 'POSTED', postedAt: { gte: since } } as const satisfies Prisma.GoodsReceiptWhereInput
+  const rows = await client.purchaseOrder.findMany({
+    where: { AND: [where, { status: { in: ['RECEIVED', 'CLOSED'] }, goodsReceipts: { some: posted } }] },
+    select: { id: true, number: true, companyId: true, partyId: true, party: { select: { legalName: true, tradeName: true } }, lines: THINGS, goodsReceipts: { where: { status: 'POSTED' }, orderBy: { postedAt: 'desc' }, select: { postedAt: true, lines: { select: { lots: { select: { qualityStatus: true, requiresCrViTest: true, crViStatus: true, qualityNote: true } } } } } } },
+  })
+  const lately = rows.sort((a, b) => b.goodsReceipts[0]!.postedAt!.getTime() - a.goodsReceipts[0]!.postedAt!.getTime()).slice(0, LATELY)
+  const lines = new Map(lately.flatMap((order) => order.lines.map((line) => [line.id, order.id] as const)))
+  const billed = lines.size === 0 ? [] : await client.supplierInvoiceLine.findMany({ where: { purchaseOrderLineId: { in: [...lines.keys()] }, invoice: { is: { status: { not: 'VOIDED' }, kind: 'INVOICE' } } }, select: { purchaseOrderLineId: true } })
+  const withInvoice = new Set(billed.map((row) => lines.get(row.purchaseOrderLineId!)))
+  return lately.map((order) => ({
+    id: order.id,
+    number: order.number,
+    supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },
+    things: order.lines.length,
+    first: firstOf(order.lines),
+    cameOn: businessDate(order.goodsReceipts[0]!.postedAt!),
+    // Nobody may use it before its test is good; what was found bad waits for no test.
+    waitsTest: order.goodsReceipts.some((receipt) => receipt.lines.some((line) => line.lots.some((lot) => onlyWaits(holdWhyOf({ ...lot, noted: lot.qualityNote !== null }, { byHold: false, atHoldPlace: false }))))),
+    invoice: can(actor, PAYABLES_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? withInvoice.has(order.id) : null,
+  }))
+}
 
 /** Our orders' numbers a line's day puts at stake, each once. */
 const numbersOf = (blocks: readonly Blocked[]): string[] => [...new Set(blocks.flatMap((entry) => (entry.salesOrder ? [entry.salesOrder.number] : [])))].sort()
@@ -61,7 +96,8 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
           ],
         }
       : {}
-    const where: Prisma.PurchaseOrderWhereInput = { AND: [orderWall(actor), { status: { in: [...ORDERED_OPEN] } }, query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}, words] }
+    const asked: Prisma.PurchaseOrderWhereInput = { AND: [orderWall(actor), query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}, words] }
+    const where: Prisma.PurchaseOrderWhereInput = { AND: [asked, { status: { in: [...ORDERED_OPEN] } }] }
     const rows = await client.purchaseOrder.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -81,7 +117,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         requestedDate: true,
         site: { select: { id: true, code: true, name: true } },
         party: { select: { legalName: true, tradeName: true } },
-        lines: { where: { cancelledAt: null }, orderBy: { seq: 'asc' }, select: { id: true, quantity: true, uom: true, needDate: true, estimatedHides: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } } } },
+        lines: THINGS,
       },
     })
     const page = rows.slice(0, PAGE)
@@ -106,7 +142,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         site: order.site,
         supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },
         things: order.lines.length,
-        first: order.lines.slice(0, FIRST_THINGS).map((line) => ({ name: line.item.name, kind: line.item.kind, colour: line.itemColour?.name ?? null, quantity: quantityText(line.quantity), uom: line.uom as Uom, hides: line.estimatedHides })),
+        first: firstOf(order.lines),
         sentAt: order.sentAt ? toUtcIso(order.sentAt) : null,
         // An order the app mailed asks for an answer by a time; one ordered by WhatsApp, phone or on paper asks nothing here.
         mailed: order.confirmBy !== null,
@@ -121,7 +157,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
     })
     const rank = (row: (typeof orders)[number]): number => (MINE.includes(row.state) ? 0 : row.daysLate > 0 ? 1 : 2)
     orders.sort((a, b) => rank(a) - rank(b) || b.daysLate - a.daysLate || (a.comes?.day ?? '9999').localeCompare(b.comes?.day ?? '9999') || b.number.localeCompare(a.number))
-    return { asOf: toUtcIso(now), today, orders, more: rows.length > PAGE }
+    return { asOf: toUtcIso(now), today, orders, more: rows.length > PAGE, came: await cameLately(client, actor, asked, now) }
   })
 }
 

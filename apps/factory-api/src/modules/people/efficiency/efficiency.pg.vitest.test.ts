@@ -509,6 +509,9 @@ describe('the standard review (MES-251; c.c. art. 2101)', () => {
     for (const [method, url, body] of asks) expect((await no('oneCustomer', method, url, body, 403)).message, url).toBe(EVERY_PARTY_WORDS.en)
     expect(await audits('people.decideStandardReview', routing)).toHaveLength(0)
     await ok('oneCustomer', 'GET', `/people/efficiency?${scope}`)
+    // How long an operation runs names no product; asked for one product it would.
+    await ok('oneCustomer', 'GET', `/people/efficiency/cycle-time?${scope}`)
+    expect((await no('oneCustomer', 'GET', `/people/efficiency/cycle-time?${scope}&styleId=${newId()}`, undefined, 403)).message).toBe(EVERY_PARTY_WORDS.en)
   })
 
   it('a decision is a person\'s, with a reason, and is refused to whoever only reads', async () => {
@@ -535,7 +538,7 @@ describe('the standard review (MES-251; c.c. art. 2101)', () => {
     expect(pathOf(await no('reviewer', 'POST', decideUrl(routing), { siteId: siteA1, decision: 'KEEP', reason: 'Made-up.', basedOn: null }, 409))).toBe('refusal/REVIEW_MOVED')
     const change = await ok('reviewer', 'POST', decideUrl(routing), { siteId: siteA1, decision: 'CHANGE', reason: 'Made-up: method changed.', proposedMinutes: '110.000', basedOn: during.lastDecision.id })
     expect(change).toMatchObject({ decision: 'CHANGE', proposedMinutes: '110.000', style: { revisionId: during.revisionId } })
-    expect(change.words[0]).toContain('new routing revision')
+    expect(change.words[0]).toContain('new version of the routing')
     expect((await ok('viewer', 'GET', queueUrl)).queue.some((row: Json) => row.routingOperationId === routing)).toBe(false)
     const rows = await audits('people.decideStandardReview', routing)
     expect(rows).toHaveLength(2)
