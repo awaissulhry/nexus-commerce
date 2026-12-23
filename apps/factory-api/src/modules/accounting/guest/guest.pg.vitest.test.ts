@@ -308,7 +308,7 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     const { period } = await ok(accountant.get('/portal/accounting/periods/2026-10'))
     const failing = (october.checks as Json[]).filter((check) => !check.passed)
     expect(failing.length).toBeGreaterThan(0)
-    expect(period.months[0].open).toEqual(failing.map((check) => ({ code: check.code, count: check.count, explanation: WORDS, number: octoberNumber })))
+    expect(period.months[0].open).toEqual(failing.map((check) => ({ code: check.code, count: check.count, explanation: WORDS, number: octoberNumber, writtenAt: october.exportedAt })))
   })
 
   it('N33 F4: the bar keeps the period’s e-invoices only — the exports, the registers, the counts and the zips stay the whole period’s', async () => {
@@ -417,6 +417,12 @@ describe('the accountant’s room (SCR-268)', { timeout: SLOW_TEST_TIMEOUT_MS },
     const { period } = await ok(accountant.get('/portal/accounting/periods/2026-10'))
     const open = new Map((period.months[0].open as Json[]).map((point) => [point.code, point]))
     for (const check of explanations) expect(open.get(check.code)).toMatchObject({ explanation: 'It closes in November (made up).', number: again.number })
+
+    // Later the VAT registers, which no export of October carried yet: more files, and nothing they hold has changed.
+    const asked = (await ok(finance.get(`/accounting/periods/2026-10?companyId=${companyA}`))).checks as Json[]
+    const more = (await ok(finance.post('/accounting/exports', { companyId: companyA, month: '2026-10', packages: ['VAT_REGISTERS'], supersedesId: again.id, explanations: asked.filter((check) => !check.passed).map((check) => ({ code: check.code, explanation: 'As before (made up).' })) }), 201)).export
+    expect(await tell(more.id)).toBe(1)
+    expect((await subjectsTo(people.accountant))[2]).toMatch(new RegExp(`^Ci sono altri file per ottobre 2026: .* li ha aggiunti in ${more.number}$`))
   })
 
   it('another party’s person has no room; the accountant has no other portal page', async () => {

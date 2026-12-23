@@ -80,6 +80,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
   view: InvoiceDesign,
   cases: [
     { id: 'draft-ready', label: 'Finance · Draft TD01 from DDT 144/2026: deposit deducted, checks pass, Check and issue', model: base('finance', draft), note: 'The bridge: goods 6,240.00 − deposit 1,872.00 = 4,368.00 + VAT 960.96 = 5,328.96.' },
+    { id: 'draft-collective', label: 'Finance · Draft TD24: one collective invoice for the goods of a month', model: base('finance', invoice('DRAFT', { docType: 'TD24' })), note: 'The bridge: goods 6,240.00 − deposit 1,872.00 = 4,368.00 + VAT 960.96 = 5,328.96.' },
     { id: 'draft-checks-fail', label: 'Finance · Draft: two checks fail, each with where to fix it; Check and issue held', model: base('finance', draft, { checks: { value: CHECKS_FAIL, problem: null } }) },
     { id: 'draft-checks-loading', label: 'Finance · Draft: the checks are read', model: base('finance', draft, { checks: { value: null, problem: null } }) },
     { id: 'issue-step-up', label: 'Finance · Issuing asks a fresh authenticator code first', model: base('finance', draft, { busy: true, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.issue', problem: null } }) },

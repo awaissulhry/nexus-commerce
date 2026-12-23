@@ -31,6 +31,7 @@ import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
+import { SALES_REPAIRS_CHECK, SALES_REPAIRS_VIEW } from '../sales/repairs/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
 // B-W2b-385 (NT1:02): an inquiry waiting for us over a working day.
@@ -152,6 +153,8 @@ export const ATTENTION_KINDS = [
   // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
   // the Quality check page.
   'FINAL_INSPECTION',
+  // A repaired protective garment whose safety check nobody signed since the repair: for whoever may sign it, until they do.
+  'REPAIR_TO_CHECK',
   // A yes the person asked for, and the thing changed since: nobody can say yes to it any more, so it is asked again.
   'YES_AGAIN',
   // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
@@ -566,6 +569,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [QUALITY_INSPECTIONS_RECORD],
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
+  }),
+  // A repaired protective garment that waits for its safety check (modules/insights/sources/repair-checks.ts), signed on the repair.
+  REPAIR_TO_CHECK: rule({
+    kind: 'REPAIR_TO_CHECK',
+    category: 'ALERT',
+    label: 'Repaired garments that wait for their safety check',
+    view: SALES_REPAIRS_VIEW,
+    act: [SALES_REPAIRS_CHECK],
+    decide: 'OPEN',
+    live: ['repair.stage_changed', 'repair.safety_checked'],
   }),
   // Returned pieces that arrived and have no grade (modules/insights/sources/returns-to-inspect.ts): opened on the return where they are graded.
   RETURN_TO_INSPECT: rule({

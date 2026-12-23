@@ -57,6 +57,8 @@ export interface AccountantViewModel {
   /** The period's read: refused = not handed over (or another refusal, by key). */
   read: { state: 'loading' | 'error' | 'ready' | 'refused'; refusal: string | null }
   lists: ListsModel
+  /** The month a notice opened is not this company's: nothing is chosen. */
+  elsewhere: boolean
   notice: { key: string; params?: Readonly<Record<string, string | number>>; tone: 'info' | 'success' | 'warning' | 'danger' } | null
 }
 
@@ -65,6 +67,8 @@ export interface AccountantActions extends ListsActions {
   onKind?: (kind: GuestPeriodKind) => void
   onPeriod?: (value: string) => void
   onDismissNotice?: () => void
+  /** From another company's month to the months of this one. */
+  onOwnMonths?: () => void
 }
 
 export function AccountantView({ model, actions, thread = null, frame }: { model: AccountantViewModel; actions?: AccountantActions; /** B-TH-276: Ask finance, docked (PortalThread live; the design's ThreadView); null: none yet. */ thread?: ReactNode | null; /** B-TH-276: the design review's width (docked at 1440, the narrow page, its view open). */ frame?: { mode: PortalFrameMode; viewOpen?: boolean; newCount?: number } }) {
@@ -93,7 +97,13 @@ export function AccountantView({ model, actions, thread = null, frame }: { model
           <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>{t('notice.hide')}</Button>} />
         ) : null}
         {model.access ? <AccessPanel access={model.access} /> : null}
-        {model.period ? <PeriodPanel period={model.period} company={model.access?.company ?? ''} actions={actions} /> : <EmptyState title={t('period.noneYet')} description={t('period.noneYetBody')} />}
+        {model.period ? <PeriodPanel period={model.period} company={model.access?.company ?? ''} actions={actions} /> : model.elsewhere ? (
+          <EmptyState
+            title={t('period.elsewhere')}
+            description={t('period.elsewhereBody', { company: model.access?.company ?? '' })}
+            action={<Button size="sm" onClick={() => actions?.onOwnMonths?.()}>{t('period.ownMonths', { company: model.access?.company ?? '' })}</Button>}
+          />
+        ) : <EmptyState title={t('period.noneYet')} description={t('period.noneYetBody')} />}
         {model.period ? <PeriodBody model={model} actions={actions} /> : null}
       </div>
     </PortalRecordFrame>
@@ -178,14 +188,17 @@ function PeriodPanel({ period, company, actions }: { period: PeriodPanelModel; c
 /** What is still open in a month: what each check found, and the words the office wrote for the accountant about it. */
 function OpenMonth({ label, company, points }: { label: string; company: string; points: readonly OpenPoint[] }) {
   const t = useT(NS)
-  const language = useLocale() === 'it' ? 'it' : 'en'
+  const locale = useLocale()
+  const language = locale === 'it' ? 'it' : 'en'
   return (
     <Banner tone="warning" title={t('period.open', { month: label })}>
       <dl className="fw-pacc-open">
         {points.map((point) => (
           <div key={point.code}>
             <dt>{openPointWords(point, language)}</dt>
-            <dd dir="auto">{point.explanation}</dd>
+            <dd dir="auto">
+              {t('period.openOn', { date: dayWords(point.writtenAt, locale) })} {point.explanation}
+            </dd>
           </div>
         ))}
       </dl>

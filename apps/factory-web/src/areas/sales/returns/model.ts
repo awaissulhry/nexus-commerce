@@ -334,25 +334,35 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
   return repairHeld(action, repair)
 }
 
-/** The return's next step, the one main button of its page: goods still expected, then the look and the decision, the replacement, and the end of it. */
-export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines'>): 'receive' | 'inspect' | 'makeReplacement' | 'close' | null {
+/**
+ * The return's next step, the one main button of its page: first everything with the goods that are here (decide, replace, repair, the note for what
+ * goes back as it came), then the goods still expected, which may never come, and only then the end of it.
+ */
+export type ReturnStep = 'inspect' | 'makeReplacement' | 'receive' | 'makeRepair' | 'returnNote' | 'close'
+export function nextReturnAct(rma: Pick<Rma, 'actions' | 'lines' | 'closeWarnings'>): ReturnStep | null {
   const may = (action: ReturnAction): boolean => rma.actions.some((entry) => entry.action === action && entry.allowed)
-  if (may('receive')) return 'receive'
+  const leaves = (code: Rma['closeWarnings'][number]['code']): boolean => rma.closeWarnings.some((entry) => entry.code === code)
   if (rma.lines.some((line) => line.receivedQuantity > 0 && line.disposition === null)) return 'inspect'
-  return may('makeReplacement') ? 'makeReplacement' : may('close') ? 'close' : null
+  if (may('makeReplacement')) return 'makeReplacement'
+  if (leaves('REPAIR_WITHOUT_ORDER')) return 'makeRepair'
+  if (leaves('BACK_WITHOUT_DDT')) return 'returnNote'
+  if (may('receive')) return 'receive'
+  return may('close') ? 'close' : null
 }
+/** The steps that are done on a tab, not in a window: there the main button would lead to where one is. */
+export const RETURN_STEP_TAB: Readonly<Partial<Record<ReturnStep, string>>> = { inspect: 'inspection', makeRepair: 'inspection', returnNote: 'shipments' }
 
 /**
- * The repair's next step, the one main button of its page. "We repair it" was said on a return: nobody waits for an estimate unless one is begun. A
+ * The repair's next step, the one main button of its page. "We repair it" was said on a return, or a fitting asked for it: nobody waits for an estimate unless one is begun. A
  * protective garment is checked before it is sent, and repaired again when it failed. Null: nothing is left to do.
  */
-export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source'>, estimated = false): RepairAction | null {
+export function nextRepairAct(repair: Pick<Repair, 'stage' | 'workOrder' | 'safety' | 'source' | 'fitting'>, estimated = false): RepairAction | null {
   const ordered = repair.workOrder !== null && repair.workOrder.status !== 'CANCELLED'
   switch (repair.stage) {
     case 'AWAITING_GOODS':
       return 'receive'
     case 'RECEIVED':
-      return ordered ? 'startRepair' : repair.source.returnLine && !estimated ? 'makeWorkOrder' : 'estimate'
+      return ordered ? 'startRepair' : (repair.source.returnLine || repair.fitting) && !estimated ? 'makeWorkOrder' : 'estimate'
     case 'ESTIMATED':
       return 'approve'
     case 'APPROVED':
