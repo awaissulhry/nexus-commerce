@@ -341,7 +341,7 @@ describe('words', () => {
   })
 
   it('the customer\'s notices say its own number, the day, the courier and the reason, in its language; no part is left open', () => {
-    const say = (messageKey: string, params: unknown, locale: 'en' | 'it') => partnerSentence({ messageKey, recordLabel: locale === 'it' ? 'Pacco 7' : 'Package 7', params }, locale, 'Seed Factory')
+    const say = (messageKey: string, params: unknown, locale: 'en' | 'it') => partnerSentence({ messageKey, recordLabel: locale === 'it' ? 'Pacco 7' : 'Package 7', params }, locale, 'Seed Factory', 'Europe/Rome')
     expect(say('portal.package.yes', { leavesOn: '2026-12-22' }, 'en')).toBe('We said yes to Package 7. It leaves on 22 Dec')
     expect(say('portal.package.yes', { leavesOn: null }, 'it')).toBe('Abbiamo detto sì a Pacco 7')
     expect(say('portal.package.left', { carrier: 'Seed Express', comesOn: '2026-12-24' }, 'en')).toBe('Package 7 is on its way with Seed Express. It comes on 24 Dec')

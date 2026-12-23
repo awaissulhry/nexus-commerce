@@ -1,5 +1,4 @@
 import type { SharePermission, ShareLocale } from './rules'
-import { BUSINESS_TIME_ZONE } from '../core/time'
 
 /**
  * The mails of an invitation to one record (B-W2b-200), in the reader's language (it/en). No money, no cost and no office id
@@ -20,7 +19,7 @@ export interface Mail {
 export const SHARE_MAIL_TEMPLATES = Object.freeze({ invite: 'shares.invite', message: 'shares.message' })
 
 /** A day as the reader reads it ("30 nov" / "30 Nov"), in the company's zone. */
-export const shareDayOf = (at: Date, locale: ShareLocale, timeZone: string = BUSINESS_TIME_ZONE): string =>
+export const shareDayOf = (at: Date, locale: ShareLocale, timeZone: string): string =>
   new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(at).replace('.', '')
 
 const MAY_WORDS: Readonly<Record<SharePermission, { readonly it: string; readonly en: string }>> = Object.freeze({
@@ -45,7 +44,7 @@ export interface InviteMailFacts {
   readonly permissions: readonly SharePermission[]
   readonly expiresAt: Date
   /** The clock its day is written on: the company's. */
-  readonly timeZone?: string | undefined
+  readonly timeZone: string
   readonly note: string | null
 }
 

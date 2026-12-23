@@ -7,6 +7,7 @@ import { pressTile, tileOn } from './bar-tile'
 import { addressBar, termOfAddress, type AddressRules } from '../../../list-frame/filters/model'
 import type { JobMove, JobStatus, MachineAfter, MachineStatus, MaintenanceJob, Person, Priority, RequestStatus } from './api'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { inputOf, instantOfInput } from '../../../lib/i18n/moment'
 
 /**
  * The rules every Plant maintenance page shares (B-W2a-53; SCR-148 Machine requests, SCR-149 Maintenance jobs, SCR-150
@@ -526,29 +527,11 @@ export const minorText = (minor: number | null | undefined): string => (minor ==
 
 /** A date-time input's value (`YYYY-MM-DDTHH:mm`, the site's zone) → an ISO instant; '' → null. */
 export function instantOf(local: string, timeZone: string = pageTimeZone()): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null
-  const [date, time] = local.split('T') as [string, string]
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number]
-  const [hour, minute] = time.split(':').map(Number) as [number, number]
-  const guess = Date.UTC(year, month - 1, day, hour, minute)
-  const offset = zoneOffsetMinutes(new Date(guess), timeZone)
-  return new Date(guess - offset * 60_000).toISOString()
+  return instantOfInput(local, timeZone)
 }
 
 /** An ISO instant → the date-time input's value in the site's zone. */
-export function localOf(instant: string | null | undefined, timeZone: string = pageTimeZone()): string {
-  if (!instant) return ''
-  const date = new Date(instant)
-  if (Number.isNaN(date.getTime())) return ''
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date).map((part) => [part.type, part.value]))
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
-}
-
-function zoneOffsetMinutes(at: Date, timeZone: string): number {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(at).map((part) => [part.type, part.value]))
-  const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second))
-  return Math.round((asUtc - at.getTime()) / 60_000)
-}
+export const localOf = (instant: string | null | undefined, timeZone: string = pageTimeZone()): string => inputOf(instant, timeZone)
 
 /** A due time in words against the clock: "in 3 h 05", "overdue by 20 min"; null: no due time. */
 export function dueWords(t: Translate, dueAt: string | null, now: string, done = false): string | null {

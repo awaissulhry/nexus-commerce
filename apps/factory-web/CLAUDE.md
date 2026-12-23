@@ -355,7 +355,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `nav/office-nav.ts` (assembles the area manifests). `src/areas/<area>/nav.ts` — one navigation declaration per area.
 - ONE CLOCK (`src/lib/i18n/clock.ts`; guard `scripts/factory/check-one-clock.mjs`): a time is shown and typed on `pageTimeZone()`, set by the frame from its session
   before anything under it draws (office and portal: the company's, floor: the site's, a link: the sender's), the default of every writer in `lib/i18n/format`. A page names
-  a zone only for a better one (a plan's site). A day that is offered, checked or sent is the SERVER's: `SERVER_DAY_ZONE`. "Today" beside a time is `pageDayOf`. A typed time:
+  a zone only for a better one (a plan's site). A day that is offered, checked or sent is the SERVER's: `SERVER_DAY_ZONE`, `serverDayOf`, `serverYear` (a date picker's own day: `lib/i18n/picker-day`). "Today" beside a time is `pageDayOf`. A typed time:
   `lib/i18n/moment` (`momentAt`, `inputOf`, `instantOfInput`) and `DateTimeField` of `lib/i18n/ds-parts`, never the design system's own (the reader's clock). Drawn on the
   server and kept (a print page's "printed at"): `usePrintedWhen` (`lib/session/printed-when`), the session's clock. Goods that cross a border: `<ClockNote from to />` says once whose clock it is.
 - `src/lib/` — shared by every view: `api/` (the client), `session/`, `i18n/`, `theme/`, `pdf/`, `links/`, `design/`.

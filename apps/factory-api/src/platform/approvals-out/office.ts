@@ -13,7 +13,7 @@ import { DomainError, ForbiddenError, InvalidStateError, type Issue, NotFoundErr
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
-import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
@@ -580,7 +580,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
   // record's label and the question's numbers through partnerMailWords / own); the request keeps the question as the office typed it.
   const theirs = partnerMailWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
-  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt!, timeZone: facts.company?.timezone }
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(questionIn(body.question.trim(), locale)), dueAt: dueAt!, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(

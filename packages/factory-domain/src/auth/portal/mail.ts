@@ -1,4 +1,5 @@
 import { mailLink, mailPage as page, mailText as paragraph } from '../../email/page'
+import { clockOf } from '../../documents/model'
 import { formatExpiry } from '../../email/compose'
 import { escapeHtml, footerOf, safeUrl, type CompanyLegal } from '../../email/footer'
 import type { Locale } from '../../email/rules'
@@ -48,6 +49,7 @@ export interface PortalMailContext {
   readonly locale: Locale
   readonly company: CompanyLegal
   readonly privacyUrl: string
+  /** Another clock than the company's own (`clockOf(company)`). */
   readonly timeZone?: string
 }
 
@@ -107,7 +109,7 @@ export function composePortalMail(input: PortalMailInput, context: PortalMailCon
     return { subject: words.triesSubject(input.portalName), text: [...said, footer.text].join('\n\n'), html: page(said.map(paragraph).join('') + footer.html) }
   }
   if (!/^\d{6}$/.test(input.code)) throw new Error('A portal mail carries a 6-digit code.')
-  const when = formatExpiry(input.expiresAt, context.locale, context.timeZone)
+  const when = formatExpiry(input.expiresAt, context.locale, context.timeZone ?? clockOf(context.company))
 
   if (input.template === 'auth.portal_sign_in') {
     const link = safeUrl(input.link)

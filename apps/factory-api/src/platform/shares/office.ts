@@ -3,7 +3,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { inviteMail, recordLabelOf, SHARE_MAIL_TEMPLATES } from '@nexus/factory-domain/shares/mail'
 import { PARTNERS_SHARES_MANAGE, PARTNERS_SHARES_VIEW } from '@nexus/factory-domain/shares/permissions'
@@ -219,7 +219,7 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
   const label = recordLabelOf(body.recordType, facts.record.reference, locale)
-  const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, timeZone: facts.company?.timezone, note }
+  const mailFacts = { companyName, inviterName: sender?.name ?? null, label, permissions, expiresAt: expiresAt!, timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE, note }
 
   const { result, replayed } = await command(request, { name: 'partners.shares.invite', idempotencyKey, input: { ...body, shareId } }, async (tools) => {
     const { tx, now: at } = tools

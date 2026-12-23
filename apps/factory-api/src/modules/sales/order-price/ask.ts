@@ -16,6 +16,7 @@ import { partyReaders } from '../../../platform/portal/tasks/people'
 import type { RevisedAsk } from '../orders/ask-revised'
 import { askedLinesOf, priceFactsOf, priceRecordOf, type PriceFacts, type PriceRecord, type Reader } from './facts'
 import { pricesIn } from './shown'
+import { companyZone } from '../../../core/zones'
 
 /**
  * OUR PRICE FOR ONE ORDER, asked of its customer (the approvals engine, kind ORDER_PRICE): on its request before the Confirm, on the order after
@@ -70,7 +71,7 @@ export async function askPriceInCommand(tools: CommandTools, context: OfficeCont
     locale: ask.locale,
     actorId: context.actorId,
     sender: ask.sender,
-    mailFacts: { companyName: ask.companyName, kind: 'ORDER_PRICE', label: partnerMailWords(refs, { type, id: record.id }, label)[ask.locale], question, dueAt },
+    mailFacts: { companyName: ask.companyName, timeZone: await companyZone(tx, record.companyId), kind: 'ORDER_PRICE', label: partnerMailWords(refs, { type, id: record.id }, label)[ask.locale], question, dueAt },
     copies: [],
     sentOutside,
     quiet: true,

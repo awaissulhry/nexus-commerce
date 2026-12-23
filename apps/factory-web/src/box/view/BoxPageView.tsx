@@ -45,7 +45,7 @@ export function BoxPageView({ model, pictures = null, onAct }: { model: BoxPageM
           {box.received ? <Check size={24} aria-hidden /> : null}
           {box.received ? t('page.received', { seq: box.seq }) : t('page.title', { seq: box.seq, count: boxes.boxes.length })}
         </h1>
-        <p>{box.received ? receivedSentence(box.received, door, locale, t) : t('page.shipment', { number: model.number, state: t(`state.${boxes.state}`) })}</p>
+        <p>{box.received ? receivedSentence(box.received, door, locale, t, model.timeZone) : t('page.shipment', { number: model.number, state: t(`state.${boxes.state}`) })}</p>
       </header>
       <div className="fw-boxpage-body">
         <div className="fw-boxpage-what">

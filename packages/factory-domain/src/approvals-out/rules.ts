@@ -5,7 +5,6 @@ import { PURPOSE_RULES } from '../links/purposes'
 import { asMoney, type Money } from '../money/marked'
 import { isMarkupShape, MARKUP_MAX_BYTES, MARKUP_MAX_SHAPES, MARKUP_NOTE_MAX, type MarkupShape } from '../files/markup/rules'
 import { isAnswered, KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus, type Words } from './kinds'
-import { BUSINESS_TIME_ZONE } from '../core/time'
 
 /**
  * The rules of an approval request (B-W2b-184), pure: what the office may ask, what a partner may answer and when, and the
@@ -185,7 +184,7 @@ export const stateWords = (status: ApprovalStatus, locale: ApprovalLocale): stri
 /** "10:42" on the company's clock. */
 const timeOf = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(at)
 /** "4 Nov" / "4 nov". */
-export const shortDayOf = (at: Date, locale: ApprovalLocale, timeZone: string = BUSINESS_TIME_ZONE): string =>
+export const shortDayOf = (at: Date, locale: ApprovalLocale, timeZone: string): string =>
   new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone, day: 'numeric', month: 'short' }).format(at).replace('.', '')
 
 /** What happens next, per kind and answer (the design's EndState: "We start cutting on 4 Nov."). */
@@ -209,7 +208,7 @@ function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale
 }
 
 /** The answer as the partner reads it afterwards: "Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting." */
-export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale, timeZone: string = BUSINESS_TIME_ZONE): string {
+export function decidedWords(kind: ApprovalKind, status: ApprovalStatus, typedName: string | null, answeredAt: Date | null, locale: ApprovalLocale, timeZone: string): string {
   if (!isAnswered(status) || answeredAt === null) return stateWords(status, locale)
   const approved = status !== 'REFUSED'
   const signed = locale === 'it' ? `firmato da ${typedName ?? ''} alle ${timeOf(answeredAt, timeZone)} del ${shortDayOf(answeredAt, locale, timeZone)}` : `signed by ${typedName ?? ''} at ${timeOf(answeredAt, timeZone)} on ${shortDayOf(answeredAt, locale, timeZone)}`

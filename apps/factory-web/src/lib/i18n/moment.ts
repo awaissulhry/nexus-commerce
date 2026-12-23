@@ -1,4 +1,5 @@
 import { localInstant } from '@nexus/factory-domain/calendars/dates'
+import { isBusinessDate } from '@nexus/factory-domain/core/time'
 import { pageTimeZone } from './clock'
 
 /**
@@ -27,7 +28,7 @@ export function wallAt(at: Date | string | number | null | undefined, timeZone: 
 /** The moment a day and a time of day mean on the clock; null when one of them is not there. */
 export function momentAt(day: string, time: string, timeZone: string = pageTimeZone()): Date | null {
   const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !clock) return null
+  if (!isBusinessDate(day) || !clock) return null
   return localInstant(day, Number(clock[1]) * 60 + Number(clock[2]), timeZone)
 }
 

@@ -42,7 +42,7 @@ export function contentLines(box: Pick<Box, 'contents'>, t: Translate, locale: L
   )
 }
 
-const dayOf = (iso: string, locale: Locale): string => new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: 'numeric', month: 'short', timeZone: pageTimeZone() }).format(new Date(iso))
+const dayOf = (iso: string, locale: Locale, timeZone: string): string => new Intl.DateTimeFormat(INTL_LOCALE[locale], { day: 'numeric', month: 'short', timeZone }).format(new Date(iso))
 
 /** Who received it, as its reader reads it: a name, else "the factory" for the brand; null: not known. */
 export function receiverOf(received: NonNullable<Box['received']>, door: BoxDoor, t: Translate): string | null {
@@ -51,15 +51,15 @@ export function receiverOf(received: NonNullable<Box['received']>, door: BoxDoor
 }
 
 /** A row's "Lia Cliente, 22 Dec 14:02". */
-export function receivedLine(received: NonNullable<Box['received']>, door: BoxDoor, locale: Locale, t: Translate): string {
-  const when = `${dayOf(received.at, locale)} ${formatTime(received.at, { locale })}`
+export function receivedLine(received: NonNullable<Box['received']>, door: BoxDoor, locale: Locale, t: Translate, timeZone: string = pageTimeZone()): string {
+  const when = `${dayOf(received.at, locale, timeZone)} ${formatTime(received.at, { locale, timeZone })}`
   const who = receiverOf(received, door, t)
   return who ? `${who}, ${when}` : when
 }
 
 /** The page's "22 Dec, 14:05 by Lia Cliente". */
-export function receivedSentence(received: NonNullable<Box['received']>, door: BoxDoor, locale: Locale, t: Translate): string {
-  const when = `${dayOf(received.at, locale)}, ${formatTime(received.at, { locale })}`
+export function receivedSentence(received: NonNullable<Box['received']>, door: BoxDoor, locale: Locale, t: Translate, timeZone: string = pageTimeZone()): string {
+  const when = `${dayOf(received.at, locale, timeZone)}, ${formatTime(received.at, { locale, timeZone })}`
   const who = receiverOf(received, door, t)
   return who ? t('receivedBy', { when, who }) : when
 }

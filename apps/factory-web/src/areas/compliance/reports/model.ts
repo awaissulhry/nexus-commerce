@@ -5,7 +5,8 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvText } from '../../quality/ncr/model'
 import type { Cr6, ExpiryItem, Expiries, GapRow, GapType, Gate, Kpis, KpiKey, Ref, Register, RegisterKind } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { SERVER_DAY_ZONE, serverDayOf } from '../../../lib/i18n/clock'
+import { dayPlus } from '../../../lib/i18n/picker-day'
 
 /**
  * The pure rules of Compliance › Reports (B-W2b-272, SCR-261 and the annual review SCR-307): what this person may open (from the
@@ -68,15 +69,12 @@ export function reportsAddressText(address: ReportsAddress): string {
   return text ? `?${text}` : ''
 }
 
-/** A business day as the date picker's local day, and back. */
-export const dateOfDay = (day: string): Date => new Date(`${day}T12:00:00`)
-export const dayOfDate = (date: Date): string => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** The default period: the 365 days up to today (the API's own default). */
 export function defaultRange(now: Date = new Date()): { from: string; to: string } {
-  const start = new Date(now)
-  start.setDate(start.getDate() - 364)
-  return { from: dayOfDate(start), to: dayOfDate(now) }
+  const to = serverDayOf(now)
+  return { from: dayPlus(to, -364), to }
 }
 
 /** The period on show: the address's, else what the API answered, else the 365 days up to today. */

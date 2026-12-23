@@ -53,9 +53,7 @@ export function reportsAddressText(address: ReportsAddress): string {
   return text ? `?${text}` : ''
 }
 
-/** A business day as the date picker's local day, and back. */
-export const dateOfDay = (day: string): Date => new Date(`${day}T12:00:00`)
-export const dayOfDate = (date: Date): string => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** Today in Rome as YYYY-MM-DD (the API's "today": a period never ends after it). */
 export const romeToday = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)

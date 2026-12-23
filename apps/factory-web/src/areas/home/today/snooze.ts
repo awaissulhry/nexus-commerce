@@ -1,4 +1,5 @@
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { momentAt } from '../../../lib/i18n/moment'
 
 /**
  * "Snooze until" (design home.today popup `snooze`, W2a; the same choices for a notification's H and a task's Snooze):
@@ -39,19 +40,7 @@ export function plusDays(day: string, days: number): string {
 
 /** The instant a wall-clock day and time mean in a zone (summer and winter time included). */
 export function zonedInstant(day: string, time: string, timeZone: string = pageTimeZone()): number {
-  const [year, month, date] = day.split('-').map(Number)
-  const [hour, minute] = time.split(':').map(Number)
-  const wanted = Date.UTC(year!, (month ?? 1) - 1, date ?? 1, hour ?? 0, minute ?? 0)
-  // Guess the instant as if the zone were UTC, read the wall clock it has there, and move by the difference (twice:
-  // a guess on the other side of a clock change lands right on the second pass).
-  let guess = wanted
-  for (let pass = 0; pass < 2; pass += 1) {
-    const seen = wallClock(guess, timeZone)
-    const [sy, sm, sd] = seen.day.split('-').map(Number)
-    const [sh, smin] = seen.time.split(':').map(Number)
-    guess += wanted - Date.UTC(sy!, (sm ?? 1) - 1, sd ?? 1, sh ?? 0, smin ?? 0)
-  }
-  return guess
+  return momentAt(day, time, timeZone)!.getTime()
 }
 
 /**

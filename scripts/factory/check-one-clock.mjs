@@ -6,8 +6,9 @@
  *   1. No zone is typed into a file ('Europe/Rome' …). A time is shown and typed on the page's clock (`pageTimeZone()`, the default of
  *      every writer in lib/i18n/format), a day that is offered or sent is the server's (`SERVER_DAY_ZONE`); both live in lib/i18n/clock.ts.
  *   2. Nothing reads the clock of the reader's own computer: no `Intl.DateTimeFormat`, `toLocaleDateString` or `toLocaleTimeString`
- *      without a `timeZone`, no `getHours`, `setHours`, `toDateString`, `toTimeString`; and the design system's
- *      `DateTimeField` (it types on that clock) comes from lib/i18n/ds-parts, never from `@nexus/ui`.
+ *      without a `timeZone`, no `getFullYear`, `getDate`, `getHours` … `getTimezoneOffset`, `toDateString`; no time written in words and read
+ *      back (`new Date(at.toLocaleString(…))`: it is read on that clock); and the design system's `DateTimeField` (it types on that
+ *      clock) comes from lib/i18n/ds-parts, never from `@nexus/ui`. A date picker's own day: lib/i18n/picker-day.
  *
  *   3. A time the SERVER draws and the browser keeps (an element with `suppressHydrationWarning`, a PrintView's `printedAt`) is written with
  *      `usePrintedWhen` (lib/session/printed-when): the server has no page's clock, only the session of its request.
@@ -37,11 +38,15 @@ const ALLOW = new Set([
   `${WEB}/lib/i18n/clock.ts`,
   `${WEB}/areas/admin/companies/model.ts`, // the zones somebody picks for a company
   `${WEB}/lib/i18n/zone-city.ts`, // the names of the zones, as people say them
+  `${WEB}/lib/i18n/picker-day.ts`, // a date picker holds a day on the reader's clock: there and back on one clock
 ])
 const MADE_UP = /(^|\/)(fixtures[^/]*|demo[^/]*|_demo|demo|testing|design)(\/|\.tsx?$)|\.design\.|\/lib\/design\/|\/app\/design\/|-lab\//
 const TEST = /\.(test|spec)\.[cm]?tsx?$/
 const ZONE = /^(Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Z][A-Za-z_]+/
-const READERS_CLOCK = new Set(['getHours', 'setHours', 'toDateString', 'toTimeString'])
+const READERS_CLOCK = new Set([
+  ...['FullYear', 'Month', 'Date', 'Hours', 'Minutes'].flatMap((part) => [`get${part}`, `set${part}`]),
+  ...['getDay', 'getTimezoneOffset', 'toDateString', 'toTimeString'],
+])
 const NEEDS_ZONE = new Set(['toLocaleDateString', 'toLocaleTimeString'])
 const DAY_CALLS = new Set(['businessDate', 'businessDayStart', 'businessDayRange'])
 
@@ -74,12 +79,13 @@ for (const path of files(join(ROOT, WEB))) {
   const file = posix(relative(ROOT, path))
   if (ALLOW.has(file) || MADE_UP.test(file.slice(WEB.length))) continue
   const text = readFileSync(path, 'utf8')
-  if (!/\/[A-Z][a-z]|DateTimeF|toLocale(Date|Time)|etHours|to(Date|Time)String|suppressHydrationWarning|printedAt/.test(text)) continue
+  if (!/\/[A-Z][a-z]|DateTimeF|toLocale(Date|Time)|\b[gs]et(FullYear|Month|Date|Day|Hours|Minutes|TimezoneOffset)\(|to(Date|Time|Locale)String|suppressHydrationWarning|printedAt/.test(text)) continue
   const source = parse(path, text)
   const report = (node, rule) => violations.push(`${file}:${lineOf(source, node)}  ${rule}`)
   const visit = (node) => {
     if (ts.isStringLiteralLike(node) && ZONE.test(node.text) && !ts.isImportDeclaration(node.parent)) report(node, `the zone ${node.text} is typed here: use pageTimeZone() or SERVER_DAY_ZONE (lib/i18n/clock)`)
     if (ts.isNewExpression(node) && node.expression.getText(source) === 'Intl.DateTimeFormat' && !namesZone(node.arguments?.[1])) report(node, 'Intl.DateTimeFormat without a timeZone writes on the reader’s own clock')
+    if (ts.isNewExpression(node) && node.expression.getText(source) === 'Date' && node.arguments?.length === 1 && ts.isCallExpression(node.arguments[0]) && /^toLocale/.test(calledName(node.arguments[0]))) report(node, 'a time written in words is read back on the reader’s own clock: use lib/i18n/moment')
     if (ts.isCallExpression(node)) {
       const name = calledName(node)
       if (READERS_CLOCK.has(name) && ts.isPropertyAccessExpression(node.expression)) report(node, `${name}() reads the reader’s own clock: use lib/i18n/moment`)

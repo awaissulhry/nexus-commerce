@@ -39,6 +39,13 @@ export function setPageTimeZone(zone: string | null | undefined): void {
 
 export const pageTimeZone = (): string => shown ?? DEFAULT_TIME_ZONE
 
+const dayIn = (zone: string, at: Date | string | number): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at instanceof Date ? at : new Date(at))
+
+/** The server's "today" (`2026-12-23`): the day a page offers, starts a period with or takes the year of. */
+export const serverDayOf = (at: Date | string | number = new Date()): string => dayIn(SERVER_DAY_ZONE, at)
+
+export const serverYear = (at: Date | string | number = new Date()): number => Number(serverDayOf(at).slice(0, 4))
+
 /** The day of a moment on the page's clock (`2026-12-23`): for words such as "today" and "yesterday" beside a time that is shown. */
-export const pageDayOf = (at: Date | string | number): string =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(at instanceof Date ? at : new Date(at))
+export const pageDayOf = (at: Date | string | number): string => dayIn(pageTimeZone(), at)

@@ -2,7 +2,7 @@ import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
 import { answerHeld, decidedForPartyPageWords, DESIGN_CHANGED_WORDS, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../core/command'
 import { sameWords, type ApprovalContent, type Fact } from './adapter'
 import { openAboutBefore } from './picture-before'
@@ -82,7 +82,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
   // B-PR-30a/30b: our decision for the party, and a reversal, in the party's words (never who of us).
   const forParty = row.decidedForPartyReason
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
-  const decidedText = isAnswered(status) ? (forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, facts.company?.timezone)) : null
+  const decidedText = isAnswered(status) ? (forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, facts.company?.timezone ?? BUSINESS_TIME_ZONE)) : null
   return {
     request: {
       id: row.id,

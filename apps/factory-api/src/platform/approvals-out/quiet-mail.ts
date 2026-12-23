@@ -17,6 +17,7 @@ import { makeLinkInCommand } from './office'
 import { openAboutBefore } from './picture-before'
 import { adapterOf } from './records'
 import { localeOf, lockRequest } from './store'
+import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 
 /**
  * The mail of a quiet ask (factory-domain approvals-out/quiet; ./office.ts AskToWrite.quiet): the worker's handler on
@@ -60,7 +61,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
       locale,
       sender: asker ? { userId: asker.id, name: asker.displayName, email: asker.email } : null,
       // The same words as the ask's own mail (orders/ask-revised.ts): the customer's number of its order, never an amount.
-      mail: { timeZone: company?.timezone, companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: partnerMailWords(refs, { type: recordType, id: recordId }, record.label)[locale], question: refs.own(questionIn(request.question, locale)), dueAt: request.dueAt },
+      mail: { timeZone: company?.timezone ?? BUSINESS_TIME_ZONE, companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: partnerMailWords(refs, { type: recordType, id: recordId }, record.label)[locale], question: refs.own(questionIn(request.question, locale)), dueAt: request.dueAt },
     }
   })
   if (!facts) return false

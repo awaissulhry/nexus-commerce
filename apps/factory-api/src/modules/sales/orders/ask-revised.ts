@@ -20,6 +20,7 @@ import { priceYesOpen } from '../orders-depth/approval'
 import { latestAmendmentOf, ordersContactOf } from './acceptance-state'
 import type { OrderRow } from './store'
 import { openRevisedAsks } from './waiting-changes'
+import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, decision D3; N14 item 1) — a customer's change we accepted that still needs a yes to the new
@@ -54,7 +55,7 @@ export interface RevisedAsk {
   readonly locale: ApprovalLocale
   readonly companyName: string
   /** The company's clock: the mail's day is written on it. */
-  readonly timeZone?: string | undefined
+  readonly timeZone: string
   readonly sender: { readonly userId: string; readonly name: string; readonly email: string } | null
 }
 
@@ -82,7 +83,7 @@ export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeCo
     contactId: facts.contact?.id ?? null,
     locale: localeOf(facts.contact?.language ?? facts.party?.language),
     companyName: facts.company?.tradeName ?? facts.company?.legalName ?? '',
-    timeZone: facts.company?.timezone,
+    timeZone: facts.company?.timezone ?? BUSINESS_TIME_ZONE,
     sender: facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null,
   }
 }

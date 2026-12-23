@@ -99,7 +99,7 @@ export async function sendExport(request: FastifyRequest, exportId: string, body
   const linkId = newId()
   const outboundId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: exportId, linkId }).value
-  const mailFor = (expiresAt: Date, url: string) => payrollLinkMail({ locale, companyName: row.company.legalName, month, number: row.number ?? '', revision: row.revision, expiresAt, uses: asked.maxUses, message: body.message ?? null, notConfirmed: !layoutConfirmed({ provider, definition: used.definition }), password: passwordHash !== null }, url)
+  const mailFor = (expiresAt: Date, url: string) => payrollLinkMail({ locale, companyName: row.company.legalName, month, number: row.number ?? '', revision: row.revision, expiresAt, timeZone: row.company.timezone, uses: asked.maxUses, message: body.message ?? null, notConfirmed: !layoutConfirmed({ provider, definition: used.definition }), password: passwordHash !== null }, url)
 
   const { result, replayed } = await command(request, { name: 'people.sendPayrollExport', idempotencyKey: key, input: { exportId, ...body, password: body.password === undefined ? null : 'set' } }, async (tools) => {
     const { tx, now } = tools

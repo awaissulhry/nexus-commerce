@@ -15,6 +15,8 @@ export interface LinkFilesMail {
   readonly secure: boolean
   readonly fileNames: readonly string[]
   readonly expiresAt: Date
+  /** The clock of the company that sends it. */
+  readonly timeZone: string
   readonly uses: number
   readonly password: boolean
   readonly renewal: boolean
@@ -56,7 +58,7 @@ export function linkFilesMail(mail: LinkFilesMail, url: string): { readonly subj
       `${words.open}\n${url}`,
       ...(mail.renewal ? [words.renewal] : []),
       ...(mail.password ? [words.password] : []),
-      words.terms(formatExpiry(mail.expiresAt, mail.locale), mail.uses, mail.secure),
+      words.terms(formatExpiry(mail.expiresAt, mail.locale, mail.timeZone), mail.uses, mail.secure),
       words.private,
     ].join('\n\n'),
   }

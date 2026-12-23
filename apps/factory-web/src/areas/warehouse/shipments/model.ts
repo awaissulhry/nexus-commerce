@@ -16,6 +16,7 @@ import type { BackPlace } from '../../../lib/record-frame/back'
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
 import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { momentAt } from '../../../lib/i18n/moment'
 
 /**
  * The shipping office screens' pure rules (SCR-066 the shipments list, SCR-067 a shipment; B-W1-46 … 49 part 2): what a
@@ -329,26 +330,11 @@ export function cutOffsBySite(sites: readonly SiteSettings[] | null): Map<string
 }
 
 /**
- * The instant (ISO, UTC) of a wall-clock time on a day in a zone (`2026-10-29`, `17:00`, Europe/Rome → 16:00Z). Pure:
- * the zone's offset at that moment is read with Intl, twice, so a day that changes its clock lands right.
+ * The instant (ISO, UTC) of a wall-clock time on a day in a zone (`2026-10-29`, `17:00`, Europe/Rome → 16:00Z); null for
+ * a day or a time that is not one.
  */
 export function zonedInstant(day: string, time: string, timeZone = pageTimeZone()): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
-  const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
-  if (!match || !clock) return null
-  const wall = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(clock[1]), Number(clock[2]))
-  const offsetAt = (instant: number): number => {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-        .formatToParts(new Date(instant))
-        .map((part) => [part.type, part.value]),
-    )
-    const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second))
-    return asUtc - instant
-  }
-  let guess = wall - offsetAt(wall)
-  guess = wall - offsetAt(guess)
-  return new Date(guess).toISOString()
+  return momentAt(day, time, timeZone)?.toISOString() ?? null
 }
 
 /** Today in a zone (YYYY-MM-DD). */

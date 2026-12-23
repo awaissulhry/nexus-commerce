@@ -146,7 +146,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   const facts = await request.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, language: true } })
     const contact = body.contactId ? await client.partyContact.findUnique({ where: { id: body.contactId }, select: { id: true, partyId: true, email: true, status: true, language: true, name: true } }) : null
-    const company = await client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { party, contact, company, user, files: await candidatesOf(client, body.fileIds) }
   })
@@ -184,6 +184,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: body.partyId, linkId })
   const locale = localeOf(body.language ?? facts.contact?.language ?? facts.party.language)
   const companyName = facts.company.tradeName ?? facts.company.legalName
+  const timeZone = facts.company.timezone
   // The mail names them as the link's page does: never by the name they were uploaded with (files/shown-names).
   const shown = await request.withClient((client) => shownNamesIn(client, body.fileIds, { partyId: body.partyId, locale }))
   const names = body.fileIds.map((fileId) => shown.get(fileId)?.shown ?? visible.get(fileId)!.originalName)
@@ -227,7 +228,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
       companyId: body.companyId,
       after: { purpose, recordType: 'StoredFile', recordId: body.fileIds[0], partyId: body.partyId, contactId: body.contactId ?? null, email: to, files: body.fileIds, password: passwordHash !== null, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses },
     })
-    const mail = linkFilesMail({ locale, companyName, secure: purpose === 'SECURE_FILE', fileNames: names, expiresAt: terms.expiresAt, uses: terms.maxUses, password: passwordHash !== null, renewal: false, message: body.message ?? null }, '')
+    const mail = linkFilesMail({ locale, timeZone, companyName, secure: purpose === 'SECURE_FILE', fileNames: names, expiresAt: terms.expiresAt, uses: terms.maxUses, password: passwordHash !== null, renewal: false, message: body.message ?? null }, '')
     const outboundId = body.send ? await queueLinkMail(tools, { companyId: body.companyId, linkId, to, locale, subject: mail.subject, template: LINK_MAIL_TEMPLATES.files, sender }) : null
     return { link: linkViewOf(await loadLink(tx, linkId), now), outboundId, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses }
   })
@@ -237,7 +238,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   }
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { link: result.link, url, delivery: null }
-  const text = linkFilesMail({ locale, companyName, secure: purpose === 'SECURE_FILE', fileNames: names, expiresAt: new Date(result.expiresAt), uses: result.maxUses, password: passwordHash !== null, renewal: false, message: body.message ?? null }, url).body
+  const text = linkFilesMail({ locale, timeZone, companyName, secure: purpose === 'SECURE_FILE', fileNames: names, expiresAt: new Date(result.expiresAt), uses: result.maxUses, password: passwordHash !== null, renewal: false, message: body.message ?? null }, url).body
   const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: text, link: url }, sender?.name ?? null, auth.clock)
   return { link: result.link, url: null, delivery }
 }
@@ -269,6 +270,8 @@ const unlockKey = (request: FastifyRequest): Buffer => abuseKey(officeAuthOf(req
 
 interface ReadSet {
   readonly companyName: string
+  /** The sender's clock. */
+  readonly timeZone: string
   readonly password: { readonly set: boolean; readonly tries: number; readonly heldUntil: Date | null }
   readonly receipt: { readonly at: Date; readonly name: string | null } | null
   readonly files: readonly SetFile[]
@@ -281,7 +284,7 @@ async function readSet(request: FastifyRequest, link: LinkSession): Promise<Read
   return system.withClient(async (client) => {
     const row = await client.oneOffLink.findUnique({
       where: { id: link.id },
-      select: { partyId: true, passwordHash: true, passwordTries: true, passwordHeldUntil: true, receivedAt: true, receivedName: true, company: { select: { legalName: true, tradeName: true } } },
+      select: { partyId: true, passwordHash: true, passwordTries: true, passwordHeldUntil: true, receivedAt: true, receivedName: true, company: { select: { legalName: true, tradeName: true, timezone: true } } },
     })
     if (!row || row.partyId !== link.partyId) throw linkUnavailable()
     const rows = await client.linkFile.findMany({ where: { linkId: link.id }, orderBy: { position: 'asc' }, select: { position: true, file: { select: SET_FILE } } })
@@ -300,6 +303,7 @@ async function readSet(request: FastifyRequest, link: LinkSession): Promise<Read
     }
     return {
       companyName: row.company.tradeName ?? row.company.legalName,
+      timeZone: row.company.timezone,
       password: { set: row.passwordHash !== null, tries: row.passwordTries, heldUntil: row.passwordHeldUntil },
       receipt: row.receivedAt ? { at: row.receivedAt, name: row.receivedName } : null,
       files,
@@ -380,7 +384,7 @@ export async function linkFilesView(request: FastifyRequest) {
             contentType: file.contentType,
             preview: link.purpose === 'DOCUMENT_VIEW' && previewModeOf(file.contentType) === 'inline' ? ('inline' as const) : null,
             available: file.status === 'AVAILABLE',
-            newer: newer ? { versionNo: newer.versionNo, replacedAt: toUtcIso(newer.replacedAt), sharedFileId: newer.sharedFileId, words: newerVersionWords(newer) } : null,
+            newer: newer ? { versionNo: newer.versionNo, replacedAt: toUtcIso(newer.replacedAt), sharedFileId: newer.sharedFileId, words: newerVersionWords(newer, set.timeZone) } : null,
           }
         })
       : [],
