@@ -60,8 +60,11 @@ export async function officeActorOf(context: RuleContext, recordType: string, re
 /** Who hears of this move of a return by its own bell: the goods came, or it was a mistake (then only who knew hears it, and nobody else has news). */
 async function toldOfArrival(context: RuleContext, type: string, raw: unknown): Promise<ReadonlySet<string>> {
   const move = raw as { readonly returnId?: unknown; readonly from?: unknown; readonly to?: unknown }
-  const arrival = move.to === 'RECEIVED' || (move.from === 'RECEIVED' && move.to === 'AUTHORISED')
-  if (type !== 'return.status_changed' || !arrival || typeof move.returnId !== 'string') return new Set()
+  if (type !== 'return.status_changed' || typeof move.returnId !== 'string') return new Set()
+  // A second arrival taken back when all that is here was decided makes the return "inspected", as a decision does: the act says which of the two it was.
+  const correlationId = context.event?.correlationId
+  const wasBack = async () => Boolean(correlationId && (await context.tx.outboxEvent.findFirst({ where: { type: 'return.received_back', subject: move.returnId as string, correlationId }, select: { id: true } })))
+  if (move.to !== 'RECEIVED' && !(move.from === 'RECEIVED' && (move.to === 'AUTHORISED' || (move.to === 'INSPECTED' && (await wasBack()))))) return new Set()
   const row = await context.tx.returnAuthorisation.findUnique({ where: { id: move.returnId }, select: { companyId: true, siteId: true, partyId: true, ownerId: true } })
   return new Set(row ? await hearOfArrival(context, row) : [])
 }
