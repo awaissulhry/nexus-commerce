@@ -325,7 +325,7 @@
     "notFound": "Questo pallet non è per la tua sede, o il suo DDT non è ancora fatto.",
     "isHere": "È già qui.",
     "isGone": "È già partito.",
-    "noRight": "I pallet tra le sedi non sono nel tuo ruolo. Chiedi al tuo caposquadra.",
+    "noRight": "I pallet tra le sedi non sono nel tuo ruolo. Chiedi al tuo capo squadra.",
     "onItsWay": "È in viaggio per {plant}",
     "mark": "Per questi non esce l’etichetta. Scrivici il numero nuovo",
     "old": "Ora c’è scritto:",
