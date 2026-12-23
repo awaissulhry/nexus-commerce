@@ -161,7 +161,7 @@ describe('the made-to-measure route (PRD-288)', () => {
 
   it('the usual measures of a man, which nobody of the maker looked at, answer nothing: neither covered nor outside', () => {
     const request = mtm([allowing], rider)
-    if (!('madeToMeasure' in request)) throw new Error('made to measure')
+    if (!('madeToMeasure' in request) || !request.madeToMeasure) throw new Error('made to measure')
     const waiting = { ...request, madeToMeasure: { ...request.madeToMeasure, notLookedAt: ['50'] } }
     expect(certificateGate(request).allowed).toBe(true)
     expect(codes(waiting)).toEqual(['body_measures_not_looked_at'])

@@ -64,7 +64,6 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
 }
 
 /** A row's small picture; a design that is a PDF has none here (the basket's page draws it). */
-const smallPicture = (picture: BasketPictureView | undefined) => (picture ? { fileId: picture.fileId, src: picture.contentType.startsWith('image/') ? picture.src : null } : null)
 
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
