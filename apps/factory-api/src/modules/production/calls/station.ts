@@ -248,7 +248,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   // basket, for a call about none).
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   // When they pressed, by the server's clock. A press that was kept on the device comes late: it speaks of then, not of now.
-  const pressedAt = sentAtOf(saved ? saved.at : occurredAt, now)
+  const pressedAt = sentAtOf(saved ? saved.at : occurredAt, now, isPerPersonCode(type.code))
   const late = saved !== undefined && !isPressedNow(saved.at, now)
   const pressedThen = saved !== undefined && late ? saved.at : null
   const nameOnCall = pressedBy === null ? null : await caller.withClient((db) => namedWorker(db, context.siteId, pressedBy))
@@ -375,7 +375,13 @@ async function tell(caller: CommandCaller, call: CallRow, said: { readonly place
       if (!now || same(now) || !isOpenCall(now.status)) throw new NothingToTell()
       await tools.tx.helpCall.update({ where: { id: call.id }, data: { ...said, updatedAt: tools.now }, select: { id: true } })
       const scope = { companyId: now.station.companyId, siteId: now.siteId }
-      tools.audit({ recordType: 'HelpCall', recordId: call.id, ...scope, before: 'place' in said ? { place: now.place } : { callerPlace: now.callerPlace }, after: said })
+      tools.audit({
+        recordType: 'HelpCall',
+        recordId: call.id,
+        ...scope,
+        // Where who called is goes with the health of the call after its term: the history, which is never erased, keeps only that it was told.
+        ...('place' in said ? { before: { place: now.place }, after: said } : { before: { callerPlace: now.callerPlace === null ? null : 'told' }, after: { callerPlace: said.callerPlace === null ? null : 'told' } }),
+      })
       tools.emit({ type: 'help_call.changed', subject: call.id, ...scope, payload: { callId: call.id, stationId: now.stationId, lineId: now.lineId, change: 'DETAILS', outcomeRecordType: null } })
       return { callId: call.id }
     })
@@ -420,7 +426,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
   const { body } = input
   const pressedBy = input.pressedBy === undefined ? context.actorId : input.pressedBy
   const named = pressedBy === null ? null : await namedWorker(tx, station.siteId, pressedBy)
-  const sentAt = sentAtOf(occurredAt, tools.now)
+  const sentAt = sentAtOf(occurredAt, tools.now, isPerPersonCode(type.code))
   // owr-s5-2 step 5a (D5): the open call of the same station, type and BASKET; about none (or SAFETY) the presser's own (./own.ts).
   const clash = body.bundleId && !isPerPersonCode(type.code)
     ? await openCallOf(tx, station.id, type.id, body.bundleId)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lockPlaceOf, lockWordsOf, isUnanswered, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
+import { claimedUntil, lockPlaceOf, lockWordsOf, isUnanswered, lostRingAgainAt, nextRingAt, nextRoundAt, officeHoursOf, officeIsQuiet, phoneIsDue, phoneReadiness, rangOf, RING, ringKindOf, ringsAll, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
 import { isOldCall, LIFE_MS, RING_EVERY_MS, RING_LATER_MS, SHIFT_MS } from './ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
@@ -41,6 +41,104 @@ describe('does it ring at this moment', () => {
     expect(ringsNow(call('ASK_LOGO'), null, at(1))).toBe(false)
     expect(ringsNow(call('ASK_LOGO', { escalatedAt: at(600) }), null, at(601))).toBe(true)
     expect(ringsNow(call('SAFETY'), null, at(601))).toBe(false)
+  })
+})
+
+describe('each phone has its own turn', () => {
+  const hurt = call('SAFETY')
+  const gap = (from: number, to: Date | null) => (to === null ? null : (to.getTime() - at(from).getTime()) / 1000)
+  const took = (seconds: number) => ({ outcome: 'SENT' as const, lastSentAt: at(seconds) })
+  const lost = { outcome: 'FAILED' as const, lastSentAt: null }
+  const tried = (outcome: 'SENT' | 'FAILED' | 'GONE', status: number, seconds = 100) => ({ outcome, status, at: at(seconds) })
+  const round = (over: object = {}) => ({ kind: 'HURT' as const, startedAt: at(0), call: hurt, lost: false, lastRoundAt: null, rhythm: true, ...over })
+
+  it('one that did not take it is tried again after 5 seconds, then 10, then every 20 (half a beat of the clock early), whatever the rhythm is', () => {
+    const again = (code: string, before: { msAgo: number } | null, now = 100) => gap(now, lostRingAgainAt(ringKindOf(code), call(code), before, at(now)))
+    expect([again('SAFETY', null), again('SAFETY', { msAgo: 5_000 }), again('SAFETY', { msAgo: 10_000 }), again('SAFETY', { msAgo: 20_000 })]).toEqual([2.5, 7.5, 17.5, 17.5])
+    expect(again('MACHINE', null)).toBe(2.5)
+    // A person hurt until a shift after they called, every other kind for ten minutes, also after nobody came in its minutes.
+    expect([again('SAFETY', null, SHIFT_MS / 1000 - 10), again('SAFETY', null, SHIFT_MS / 1000), again('MACHINE', null, 601)]).toEqual([2.5, null, null])
+    expect(gap(1_000, lostRingAgainAt('ONCE', call('MACHINE', { escalatedAt: at(900) }), null, at(1_000)))).toBe(2.5)
+  })
+
+  it('claimed and never written down (the server broke on its way): it goes again within 20 seconds, never only in two or ten minutes', () => {
+    expect(gap(5_000, claimedUntil('HURT', hurt, at(5_000)))).toBe(17.5)
+    expect(claimedUntil('QUIET', hurt, at(1))).toBeNull()
+  })
+
+  it('the alarm looks again when the first phone is due: the one that failed soon, those that took it in their rhythm', () => {
+    const slow = { startedAt: at(-1_000) }
+    expect(gap(100, nextRoundAt(round(slow), [{ line: null, tried: tried('SENT', 201) }], at(100)))).toBe(117.5)
+    expect(gap(100, nextRoundAt(round(slow), [{ line: null, tried: tried('SENT', 201) }, { line: null, tried: tried('FAILED', 503) }], at(100)))).toBe(2.5)
+    // It was not the turn of the first one: it keeps its own.
+    expect(gap(100, nextRoundAt(round({ ...slow, lastRoundAt: at(95) }), [{ line: took(95), tried: null }, { line: lost, tried: tried('FAILED', 0) }], at(100)))).toBe(7.5)
+    expect(gap(100, nextRoundAt(round({ ...slow, lastRoundAt: at(80) }), [{ line: took(-15), tried: null }, { line: lost, tried: tried('FAILED', 0) }], at(100)))).toBe(2.5)
+  })
+
+  it('an answer that stays (no such phone, not allowed) has the rhythm of the others, unless nobody has the call; a call of another kind that all took is over', () => {
+    const slow = { startedAt: at(-1_000) }
+    expect(gap(100, nextRoundAt(round(slow), [{ line: null, tried: tried('SENT', 201) }, { line: null, tried: tried('FAILED', 403) }], at(100)))).toBe(117.5)
+    expect(gap(100, nextRoundAt(round({ ...slow, lost: true }), [{ line: null, tried: tried('FAILED', 403) }], at(100)))).toBe(2.5)
+    expect(nextRoundAt(round({ kind: 'ONCE', call: call('MACHINE') }), [{ line: null, tried: tried('SENT', 201) }], at(100))).toBeNull()
+    // Somebody is on the way: who took it is quiet, who lost it is tried again.
+    expect(nextRoundAt(round({ rhythm: false }), [{ line: null, tried: tried('SENT', 201) }], at(100))).toBeNull()
+    expect(gap(100, nextRoundAt(round({ rhythm: false }), [{ line: null, tried: tried('SENT', 201) }, { line: null, tried: tried('FAILED', 0) }], at(100)))).toBe(2.5)
+    // Nobody here has a phone yet: it looks again in its rhythm.
+    expect(gap(100, nextRoundAt(round(slow), [], at(100)))).toBe(117.5)
+  })
+
+  it('whose turn it is by the clock: who lost the last one, who is new, and who is due', () => {
+    const due = (line: Parameters<typeof phoneIsDue>[3], rhythm = true) => phoneIsDue('HURT', at(-1_000), hurt, line, rhythm, at(100))
+    expect([due(null), due(lost), due({ outcome: 'FAILED', lastSentAt: at(95) })]).toEqual([true, true, true])
+    expect([due(took(95)), due(took(-20)), due(took(-20), false)]).toEqual([false, true, false])
+  })
+
+  it('everybody rings when something happened, else each in its turn', () => {
+    const due = rang({ nextRoundAt: at(9) })
+    expect(ringsAll(hurt, due, at(10))).toBe(false)
+    expect(ringsAll(hurt, null, at(10))).toBe(true)
+    expect(ringsAll(call('SAFETY', { pressedAt: at(5) }), due, at(10))).toBe(true)
+    expect(ringsAll(call('MACHINE', { escalatedAt: at(5) }), due, at(10))).toBe(true)
+    expect(ringsAll(hurt, rang({ nextRoundAt: at(9), endedAt: at(1) }), at(10))).toBe(true)
+  })
+
+  it('somebody is on the way: a ring that a phone lost is made up for; one that all took is not repeated, nor once somebody is there', () => {
+    const coming = call('SAFETY', { comers: [comes(1)], rungAt: at(130) })
+    const quiet = rang({ lastRoundAt: at(131), endedAt: at(131), nextRoundAt: at(134) })
+    expect(ringsNow(coming, quiet, at(135))).toBe(true)
+    expect(ringsAll(coming, quiet, at(135))).toBe(false)
+    expect(ringsNow(coming, { ...quiet, nextRoundAt: null }, at(135))).toBe(false)
+    expect(ringsNow(call('SAFETY', { comers: [comes(1, 133)], rungAt: at(130) }), quiet, at(135))).toBe(false)
+    // It rang because nobody came, and somebody comes now: quiet, although its next ring is due.
+    expect(ringsNow(call('SAFETY', { comers: [comes(9)] }), rang(), at(12))).toBe(false)
+  })
+})
+
+describe('what the caller may read of it', () => {
+  const alarm = (lastRoundAt: number, over: object = {}) => ({ kind: 'HURT' as const, startedAt: at(0), lastRoundAt: at(lastRoundAt), endedAt: null, ...over })
+  const phone = (outcome: 'SENT' | 'FAILED' | 'GONE', sent: number | null, asked: number, shown: number | null = null, office = false) => ({ phoneAlarmId: office ? null : 'p', lastSentAt: sent === null ? null : at(sent), shownAt: shown === null ? null : at(shown), outcome, updatedAt: at(asked) })
+
+  it('no phone of the floor took the last ring: none has it, whatever an earlier one reached', () => {
+    expect(rangOf([phone('FAILED', 1, 50), phone('GONE', 1, 50)], alarm(50))).toEqual({ sent: 0, shown: 0, office: 0, nobody: true })
+    expect(rangOf([phone('FAILED', 1, 50), phone('SENT', 50, 50)], alarm(50))).toMatchObject({ sent: 2, nobody: false })
+  })
+
+  it('a computer of the office is no phone of the floor: it is said, and that no phone there was reached', () => {
+    expect(rangOf([phone('FAILED', null, 50), phone('SENT', 50, 50, 51, true)], alarm(50))).toEqual({ sent: 0, shown: 0, office: 1, nobody: false })
+    expect(rangOf([phone('FAILED', null, 50), phone('FAILED', 1, 50, 2, true)], alarm(50))).toMatchObject({ office: 0, nobody: true })
+  })
+
+  it('who rang once and went home says nothing of now; who only waits for their turn does', () => {
+    expect(rangOf([phone('SENT', 1, 1), phone('FAILED', null, 60)], alarm(60)).nobody).toBe(true)
+    expect(rangOf([phone('SENT', 52, 52), phone('FAILED', null, 60)], alarm(60)).nobody).toBe(false)
+    // While a ring is on its way nothing is said anew: the line stands as before.
+    expect(rangOf([phone('SENT', 50, 60)], alarm(60)).nobody).toBe(false)
+    // After the first minutes a turn is long: never too early said that nobody has it.
+    expect(rangOf([phone('SENT', 700, 700), phone('FAILED', null, 900)], alarm(900)).nobody).toBe(false)
+    expect(rangOf([phone('SENT', 700, 700), phone('FAILED', null, 1_400)], alarm(1_400)).nobody).toBe(true)
+    // A call of another kind rings once: that stays, and so does a ring while somebody is on the way.
+    expect(rangOf([phone('SENT', 1, 1), phone('FAILED', null, 60)], alarm(60, { kind: 'ONCE' })).nobody).toBe(false)
+    expect(rangOf([phone('SENT', 1, 1), phone('FAILED', null, 60)], alarm(60, { endedAt: at(60) })).nobody).toBe(false)
   })
 })
 

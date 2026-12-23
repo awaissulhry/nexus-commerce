@@ -72,7 +72,7 @@ export async function whereaboutsOf(caller: CommandCaller, context: Pick<FloorCo
 }
 
 /**
- * When they picked the department of their session on this device; null: none picked in it. The session keeps no time of its own, so it is
+ * When they picked the department of their session on this device, or said that they are at the warehouse; null: neither. The session keeps no time of its own, so it is
  * read from the history of the pick. A press asks this, so it never fails: what cannot be read is no pick of now.
  */
 export async function pickedAt(caller: CommandCaller, context: Pick<FloorContext, 'deviceId'>): Promise<Date | null> {
@@ -80,7 +80,7 @@ export async function pickedAt(caller: CommandCaller, context: Pick<FloorContext
     return await systemView(caller).withClient(async (db: Reader) => {
       const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { currentSessionId: true } })
       if (!device?.currentSessionId) return null
-      const pick = await db.auditLog.findFirst({ where: { recordType: 'FloorSession', recordId: device.currentSessionId, action: 'floor.session.pickDepartment' }, orderBy: [{ at: 'desc' }], select: { at: true } })
+      const pick = await db.auditLog.findFirst({ where: { recordType: 'FloorSession', recordId: device.currentSessionId, action: { in: ['floor.session.pickDepartment', 'floor.session.atWarehouse'] } }, orderBy: [{ at: 'desc' }], select: { at: true } })
       return pick?.at ?? null
     })
   } catch {

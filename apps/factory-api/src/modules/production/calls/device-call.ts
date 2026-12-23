@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { hereSince, hurtStatus, isOldCall } from '@nexus/factory-domain/production/calls/ring'
+import { hereSince, hurtStatus, isForgotten, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { isOpenCall, isPressedNow, sentAtOf } from '@nexus/factory-domain/production/calls/rules'
@@ -52,7 +52,7 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   if (before) return { call: { id: before.id }, existing: true }
 
   const type = await safetyTypeOf(system, { id: device.siteId, companyId: device.companyId }, key)
-  const who = presserOf(device, type, sentAtOf(occurredAt, now))
+  const who = presserOf(device, type, sentAtOf(occurredAt, now, true))
   await ringOldCalls(system, who)
   // An old one is no answer to this press (it was rung again beside it); of the others nobody knows whose it is, so all of them ring.
   const alive = async () => (await system.withClient((db) => safetyCallsOf(db, who))).filter((call) => !isOldCall(call, call.comers, who.pressedAt))
@@ -137,7 +137,8 @@ export async function deviceHurt(auth: OfficeAuth, request: FastifyRequest) {
   const who = { siteId: device.siteId, deviceId: device.id, workerId: null }
   const { emergency, open, closed } = await system.withClient(async (db) => ({
     emergency: await siteNumberOf(db, device.siteId),
-    open: await safetyCallsOf(db, who),
+    // One that nobody closed in a whole shift stands on the list of the safety people; here it would hide what became of the call of today.
+    open: (await safetyCallsOf(db, who)).filter((call) => !isForgotten(call, call.comers, now)),
     closed: await closedSafetyOf(db, who, new Date(now.getTime() - CLOSED_TOLD_MS)),
   }))
   const calls = await Promise.all(
