@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canFor, RMA_AUTHORISED, RMA_INSPECTED, RMA_RECEIVED } from '../demo/fixtures'
-import { decisionDraftProblems, decisionLinesOf, PICKABLE_DISPOSITIONS } from '../model'
+import { decisionDraftProblems, decisionLinesOf, PICKABLE_DISPOSITIONS, pickableFor } from '../model'
 import { DEPTH_AUTHORISED, DEPTH_CREDIT_WAITING, DEPTH_INSPECTED, DEPTH_RECEIVED, DEPTH_RECEIVED_LATE, depthModel, OUTCOMES_INSPECTED, OUTCOMES_PART_RECEIVED, POLICY_CHECK, RMA_PART_RECEIVED } from './demo/fixtures'
 import { arrivalWords, creditBody, creditDraftProblems, creditHeldKey, creditStateOf, feeWords, finishOptionsOf, finishProblems, lateRowsOf, policyHeld, policyProblems, policyWords, printHeld, splitHeldKey, windowWords } from './model'
 
@@ -90,6 +90,12 @@ describe('the W2b parts of a return (B-W2b-352)', () => {
 
   it('a size exchange is picked like any disposition, with the size the customer gets instead', () => {
     expect(PICKABLE_DISPOSITIONS).toContain('SIZE_EXCHANGE')
+    // "We did not order it": only a row in their own words can be ours, named by its label; it waits for a look unless somebody says otherwise.
+    expect([pickableFor({ kind: 'FREE' }).includes('OURS'), pickableFor({ kind: 'SOLD' }).includes('OURS')]).toEqual([true, false])
+    const free = { id: 'f', seq: 10, kind: 'FREE', suggestedOutcome: null, ppe: true, cause: 'NO_FAULT', safety: false } as never
+    const draft = { disposition: 'OURS', outcome: '', credit: '' } as const
+    expect(decisionDraftProblems({ f: draft }, [free], false)).toEqual([{ key: 'decide.problem.label', params: { seq: 10 } }])
+    expect(decisionLinesOf({ f: { ...draft, garment: ' SN-1 ' } }, [free], false)).toEqual([{ lineId: 'f', disposition: 'OURS', goodsOutcome: 'QUARANTINE', garment: 'SN-1' }])
     const line = { ...RMA_RECEIVED.lines[1]!, grade: 'LIKE_NEW' as const }
     const drafts = { [line.id]: { disposition: 'SIZE_EXCHANGE' as const, outcome: 'RESTOCK' as const, credit: '', exchangeSize: '52' } }
     expect(decisionLinesOf(drafts, [line], true)).toEqual([{ lineId: line.id, disposition: 'SIZE_EXCHANGE', goodsOutcome: 'RESTOCK', exchangeSize: '52' }])

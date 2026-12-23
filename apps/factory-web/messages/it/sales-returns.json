@@ -195,7 +195,10 @@
       "place": "Riga {seq}: di’ in quale posto va la merce.",
       "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crealo in Magazzino › Ubicazioni, o decidi in un altro modo.",
       "look": "Riga {seq}: un capo di protezione. Valutalo «Nessun difetto», o di’ perché torna a magazzino.",
-      "cause": "Riga {seq}: un capo di protezione. Di’ prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa."
+      "cause": "Riga {seq}: un capo di protezione. Di’ prima che cosa è stato trovato: «Cambia la valutazione…», poi «Nessun difetto», «Usura normale» o un’altra causa.",
+      "label": "Riga {seq}: di’ quale capo è. La matricola, il codice articolo o il codice a barre è sulla sua etichetta.",
+      "unknown": "Riga {seq}: nessun nostro capo ha questo numero o codice. Guarda ancora l’etichetta.",
+      "noItem": "Riga {seq}: questo colore e questa taglia non hanno ancora un codice articolo. Crea prima le taglie del prodotto."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
     "why": "Perché torna comunque a magazzino?",
@@ -213,7 +216,10 @@
     "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
     "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambia la valutazione in «Nessun difetto», o di’ qui perché: le parole restano.",
     "none": "Decidi",
-    "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano."
+    "replaceFree": "Nessuno sa quale capo era, quindi l’app non può ordinare quello nuovo. Di’ quale capo è, o fai l’ordine a mano.",
+    "label": "Che cosa c’è sulla sua etichetta",
+    "labelOf": "Riga {seq}: la matricola, il codice articolo o il codice a barre sull’etichetta del capo",
+    "labelIs": "{code} {name}, {colour}, taglia {size}"
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -222,7 +228,8 @@
     "REPLACE": "Sostituzione",
     "RETURN_UNCHANGED": "Restituzione tal quale",
     "SCRAP": "Rottamazione",
-    "SIZE_EXCHANGE": "Cambio taglia"
+    "SIZE_EXCHANGE": "Cambio taglia",
+    "OURS": "È nostro: resta qui, nessun credito"
   },
   "done": {
     "cancelled": "{number} è annullato.",

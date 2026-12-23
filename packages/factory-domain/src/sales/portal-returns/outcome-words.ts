@@ -13,6 +13,8 @@ export const DISPOSITION_WORDS: Readonly<Record<ReturnDisposition, { readonly it
   SCRAP: { en: 'Not sent back', it: 'Non viene rispedito' },
   // B-W2b-346 (SAL-351).
   SIZE_EXCHANGE: { en: 'The same garment in another size', it: 'Lo stesso capo in un’altra taglia' },
+  // They did not order it: a garment of ours that came back with their goods.
+  OURS: { en: 'It is ours: it stays with us, you owe nothing', it: 'È nostro: resta da noi, non dovete nulla' },
 })
 
 const isDisposition = (value: unknown): value is ReturnDisposition => typeof value === 'string' && Object.hasOwn(DISPOSITION_WORDS, value)

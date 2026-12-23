@@ -1,3 +1,5 @@
+import { actorOf } from '../../../core/context'
+import { garmentByLabel, type LabelGarment } from './label-garment'
 import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -16,6 +18,9 @@ import {
   effectWords,
   followUpOf,
   OUTCOMES_BY_DISPOSITION,
+  OURS_SOLD_WORDS,
+  OURS_UNKNOWN_WORDS,
+  OURS_WHICH_WORDS,
   outcomeWords,
   RETURN_DISPOSITIONS,
   STOCK_OUTCOMES,
@@ -46,7 +51,7 @@ import { REMAKE_DEFAULT_OUTCOME, remakeDecisionFor } from '../fittings/remake'
 import { remakeChoicesOf, type RemakeChoice } from './outcomes/remake'
 // B-CP-026: a return's credit is decided by a price holder only.
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { blindPriceHeld } from '@nexus/factory-domain/sales/blind-price'
 import { mayOn } from './access'
 // s4 (N28, D6; review #15): Decide starts a CREDIT_ONLY line from the amount both sides agreed (cut to the pieces that came).
@@ -93,6 +98,8 @@ export interface DecisionLine {
   readonly toLocationId?: string | null | undefined
   /** B-W2b-346 (SAL-351): SIZE_EXCHANGE: the size the customer gets instead. */
   readonly exchangeSize?: string | null | undefined
+  /** "It is ours": which garment, by what stands on its label (label-garment.ts). */
+  readonly garment?: string | null | undefined
   /** Why goods with a named fault go back into stock all the same (kept on the line, on its stock move and in the history). */
   readonly outcomeReason?: string | null | undefined
 }
@@ -114,6 +121,8 @@ interface PlannedDecision {
   readonly value: number | null
   readonly place: { readonly id: string; readonly code: string } | null
   readonly sku: SkuRow | null
+  /** The garment of ours a free row turned out to be. */
+  readonly ours: LabelGarment | null
   readonly problems: Issue[]
   /** B-W2b-341 (SAL-343): the fee withheld from the credit (creditAmount is after it) and its rule; null: none. */
   readonly feeRuleId: string | null
@@ -137,13 +146,15 @@ const factsOf = (line: LineRow, sold: SoldFacts | undefined) => gradedOf(line, t
 const FREE_ROW_STOCK_WORDS = 'Say which garment it is first: a free row names no style, colour and size, so it cannot go into stock.'
 const allowedFor = (disposition: ReturnDisposition, line: LineRow): readonly GoodsOutcome[] => {
   const all = OUTCOMES_BY_DISPOSITION[disposition]
-  const rest = line.kind === 'FREE' ? all.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : all
+  const rest = line.kind === 'FREE' && disposition !== 'OURS' ? all.filter((outcome) => !STOCK_OUTCOMES.includes(outcome)) : all
   return rest.length > 0 ? rest : all
 }
 
 /** The outcome a disposition takes when none is named: the suggested one when it fits, else its first. */
 function outcomeFor(disposition: ReturnDisposition, line: LineRow, sold: SoldFacts | undefined): GoodsOutcome {
   const allowed = allowedFor(disposition, line)
+  // Nobody sold it to them and nobody knows where it was: it waits for a look, unless somebody says otherwise.
+  if (disposition === 'OURS') return 'QUARANTINE'
   const graded = factsOf(line, sold)
   const suggested = graded ? suggestionFor(line.kind, graded) : null
   return suggested && allowed.includes(suggested) ? suggested : (allowed[0] ?? 'QUARANTINE')
@@ -174,7 +185,7 @@ async function placeFor(db: Reader, siteId: string, outcome: GoodsOutcome, toLoc
   return { place: { id: place.id, code: place.code }, problems: [] }
 }
 
-async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'companyId' | 'policyId'>, body: Pick<DecisionsBody, 'lines'>): Promise<PlannedDecision[]> {
+async function planDecisions(db: Reader, actor: Actor, rma: Pick<RmaRow, 'id' | 'siteId' | 'companyId' | 'policyId'>, body: Pick<DecisionsBody, 'lines'>): Promise<PlannedDecision[]> {
   const lines = await readLines(db, rma.id)
   const byId = new Map(lines.map((line) => [line.id, line]))
   const sold = await soldFactsOf(db, lines)
@@ -200,7 +211,8 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     // What is left of the sold line up to these pieces: credited before, or by a line above in this decision.
     const source = sourceOf(line)
     const value = lineValue(facts, line.receivedQuantity, (before.get(line.id) ?? 0) + (source ? (here.get(source) ?? 0) : 0))
-    const graded = factsOf(line, facts)
+    const named = disposition === 'OURS' && line.kind === 'FREE' && entry.garment?.trim() ? await garmentByLabel(db, actor, rma.companyId, entry.garment) : null
+    const graded = named ? gradedOf(line, named.style.ppe, facts) : factsOf(line, facts)
     const decision = { disposition, goodsOutcome, ...(entry.creditAmount !== undefined && entry.creditAmount !== null ? { creditAmount: entry.creditAmount } : {}), outcomeReason: entry.outcomeReason }
     // s4 (N28; review #15): the agreed amount cut to the pieces that came back (agreed × received ÷ asked, rounded down).
     const agreedAll = agreedOf.get(line.id)?.agreedAmount ?? null
@@ -218,6 +230,12 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     if (remake) problems.push(...remake.problems)
     // s4 (N29): a free row (nothing sold named yet) takes no credit until it is linked to a delivered line: said in words.
     const free = line.kind === 'FREE'
+    if (disposition === 'OURS') {
+      if (!free) problems.push({ path: `${at}/disposition`, message: OURS_SOLD_WORDS })
+      else if (!entry.garment?.trim()) problems.push({ path: `${at}/garment`, message: OURS_WHICH_WORDS })
+      else if (!named) problems.push({ path: `${at}/garment`, message: OURS_UNKNOWN_WORDS })
+      else if (!named.sku) problems.push({ path: `${at}/garment`, message: `${named.style.code} ${named.colourway.code} size ${named.size} has no item code yet: make the product's sizes first.` })
+    }
     if (free && (disposition === 'CREDIT_ONLY' || (entry.creditAmount ?? 0) > 0)) problems.push({ path: `${at}/creditAmount`, message: FREE_ROW_CREDIT_WORDS })
     for (const problem of decisionProblems(remake ? { ...decision, disposition: 'REPLACE' } : decision, { received: line.receivedQuantity, value, agreed, ...(graded ?? {}) })) if (!free || problem.path !== 'creditAmount') problems.push({ path: `${at}/${problem.path}`, message: problem.message })
     const creditAmount = entry.creditAmount ?? defaultCredit(disposition, value, agreed)
@@ -227,7 +245,8 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     let sku: SkuRow | null = null
     if (STOCK_OUTCOMES.includes(goodsOutcome)) {
       const orderLine = facts?.orderLine ?? null
-      if (line.kind === 'FREE') problems.push({ path: `${at}/goodsOutcome`, message: FREE_ROW_STOCK_WORDS })
+      if (disposition === 'OURS') sku = named?.sku ?? null
+      else if (line.kind === 'FREE') problems.push({ path: `${at}/goodsOutcome`, message: FREE_ROW_STOCK_WORDS })
       else if (!orderLine || !line.size) problems.push({ path: `${at}/goodsOutcome`, message: `Line ${line.seq} names no style, colour and size, so it cannot go into stock: repair, scrap or send it back.` })
       else {
         sku = (await readSkus(db, orderLine.styleId, [{ colourwayId: orderLine.colourwayId, size: line.size }])).get(skuKey(orderLine.colourwayId, line.size)) ?? null
@@ -237,7 +256,7 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     // B-W2b-346 (SAL-351): a size exchange names another size of the style; no other disposition names one.
     const exchange = await exchangeProblemsFor(db, line, facts, disposition, entry.exchangeSize, at)
     problems.push(...exchange.problems)
-    planned.push({ index, line, sold: facts, disposition, goodsOutcome, creditAmount, value, place, sku, problems, feeRuleId: null, feeAmount: null, exchangeSize: exchange.size, outcomeReason: goodsOutcome === 'RESTOCK' ? (entry.outcomeReason?.trim() || null) : null, agreed, agreedWords })
+    planned.push({ index, line, sold: facts, disposition, goodsOutcome, creditAmount, value, place, sku, ours: named, problems, feeRuleId: null, feeAmount: null, exchangeSize: exchange.size, outcomeReason: goodsOutcome === 'RESTOCK' ? (entry.outcomeReason?.trim() || null) : null, agreed, agreedWords })
   }
   // B-W2b-341 (SAL-343): on a return checked against a policy, the fee rules withhold their fee from each credit.
   const fees = await decisionFees(db, rma, planned.map((entry) => ({ lineId: entry.line.id, reasonCode: entry.line.reasonCode, cause: entry.line.cause as ReturnCause | null, credit: entry.creditAmount, currency: currencyOf(entry.sold) })))
@@ -252,11 +271,11 @@ const amountText = (amount: number | null, currency: string | null): string | nu
 /** Every disposition with its outcomes for a line, each held with its reason; B-W2b-368: REMAKE only for a made-to-measure unit's line. */
 function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | null, remake: RemakeChoice | undefined, agreed: number | null) {
   const graded = factsOf(line, sold)
-  return RETURN_DISPOSITIONS.filter((disposition) => disposition !== 'REMAKE' || remake !== undefined).map((disposition) => ({
+  return RETURN_DISPOSITIONS.filter((disposition) => (disposition !== 'REMAKE' || remake !== undefined) && (disposition !== 'OURS' || line.kind === 'FREE')).map((disposition) => ({
     disposition,
     outcomes: OUTCOMES_BY_DISPOSITION[disposition].map((outcome) => {
       const held = decisionProblems({ disposition, goodsOutcome: outcome }, { received: line.receivedQuantity, value, ...(graded ?? {}) }).find((problem) => problem.path === 'goodsOutcome')
-      const free = line.kind === 'FREE' && STOCK_OUTCOMES.includes(outcome) ? FREE_ROW_STOCK_WORDS : null
+      const free = line.kind === 'FREE' && disposition !== 'OURS' && STOCK_OUTCOMES.includes(outcome) ? FREE_ROW_STOCK_WORDS : null
       return { outcome, held: free ?? (disposition === 'REMAKE' ? (remake?.refusal ?? null) : null) ?? held?.message ?? null }
     }),
     defaultCredit: asMoney('price', defaultCredit(disposition, value, agreed)),
@@ -265,9 +284,9 @@ function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | n
 
 /** POST /sales/returns/:returnId/decisions/preview: what each decision would do. Writes nothing. */
 export async function previewDecisions(caller: CommandCaller, returnId: string, body: Pick<DecisionsBody, 'lines'>) {
-  const { rma } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
+  const { context, rma } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
   return caller.withClient(async (client) => {
-    const planned = await planDecisions(client, rma, body)
+    const planned = await planDecisions(client, actorOf(context), rma, body)
     const places = new Map<GoodsOutcome, GoodsPlace[]>()
     for (const { goodsOutcome } of planned) if (!places.has(goodsOutcome)) places.set(goodsOutcome, await goodsPlaces(client, rma.siteId, goodsOutcome))
     const remakes = await remakeChoicesOf(client, planned.map((entry) => entry.line)) // B-W2b-368
@@ -291,6 +310,7 @@ export async function previewDecisions(caller: CommandCaller, returnId: string, 
           agreedWords: asMoney('price', [...entry.agreedWords]),
           currency,
           place: entry.place,
+          garment: entry.ours ? { code: entry.ours.style.code, name: entry.ours.style.name, colour: entry.ours.colourway.name, size: entry.ours.size } : null,
           followUp: followUpOf(entry.disposition, entry.creditAmount),
           effect: effectWords(decision, entry.place?.code ?? null),
           effectWithAmount: asMoney('price', effectWithAmount(decision, entry.place?.code ?? null, amountText(entry.creditAmount, currency))),
@@ -311,7 +331,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
   const { result } = await command(caller, { name: 'returns.decide', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, DECIDING_STATUSES, 'lines are decided')
-    const planned = await planDecisions(tx, rma, body)
+    const planned = await planDecisions(tx, actorOf(context), rma, body)
     const problems = planned.flatMap((entry) => entry.problems)
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be decided like this.', problems)
     // ── B-CP-026 (Owner answer A, the money wall): a credit is an amount (the line's value less any fee) the person without the
@@ -328,9 +348,9 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
     const draftLine: PlannedDecision[] = []
     for (const entry of planned) {
       if (!entry.sku || !entry.place) continue
-      const orderLine = entry.sold!.orderLine!
-      const style = await tx.style.findUniqueOrThrow({ where: { id: orderLine.styleId }, select: { name: true, companyId: true, garmentTracking: true } })
-      const itemId = await finishedItemFor(tools as CommandTools, entry.sku, { styleName: style.name, colourwayName: entry.sold!.colourway?.name ?? entry.sku.sku, garmentTracking: style.garmentTracking, companyId: style.companyId })
+      const styleId = entry.ours?.style.id ?? entry.sold!.orderLine!.styleId
+      const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { name: true, companyId: true, garmentTracking: true } })
+      const itemId = await finishedItemFor(tools as CommandTools, entry.sku, { styleName: style.name, colourwayName: (entry.ours?.colourway ?? entry.sold!.colourway)?.name ?? entry.sku.sku, garmentTracking: style.garmentTracking, companyId: style.companyId })
       const cost = await standardCostFor(tx, rma.companyId, itemId, day)
       drafts.push({
         siteId: rma.siteId,
@@ -375,7 +395,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
         companyId: rma.companyId,
         siteId: rma.siteId,
         before: { disposition: null },
-        after: { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, creditAmount: markMoney('price', entry.creditAmount), ...(entry.feeRuleId ? { feeRuleId: entry.feeRuleId, feeAmount: markMoney('price', entry.feeAmount) } : {}), ...(entry.exchangeSize ? { exchangeSize: entry.exchangeSize } : {}), ...(entry.outcomeReason ? { outcomeReason: entry.outcomeReason } : {}), placeId: entry.place?.id ?? null, moveIds: moves.filter((move) => move.lineId === entry.line.id).map((move) => move.moveId) },
+        after: { disposition: entry.disposition, goodsOutcome: entry.goodsOutcome, ...(entry.ours ? { garment: { styleId: entry.ours.style.id, colourwayId: entry.ours.colourway.id, size: entry.ours.size, sku: entry.ours.sku?.sku ?? null } } : {}), creditAmount: markMoney('price', entry.creditAmount), ...(entry.feeRuleId ? { feeRuleId: entry.feeRuleId, feeAmount: markMoney('price', entry.feeAmount) } : {}), ...(entry.exchangeSize ? { exchangeSize: entry.exchangeSize } : {}), ...(entry.outcomeReason ? { outcomeReason: entry.outcomeReason } : {}), placeId: entry.place?.id ?? null, moveIds: moves.filter((move) => move.lineId === entry.line.id).map((move) => move.moveId) },
       })
     }
     const after = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })

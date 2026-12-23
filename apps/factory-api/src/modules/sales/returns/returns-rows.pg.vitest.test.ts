@@ -424,6 +424,44 @@ describe('s4 office: rows taken out and put back, free rows linked (S7)', { time
     expect(rows.find((row) => row.id === split.newLine.id)).toMatchObject({ kind: 'FREE', outcomeWanted: 'REPAIR', quantity: 1, description: 'Two gloves of the trial pair, both torn at the thumb.', salesOrderLineId: null, unitPrice: null })
   })
 
+  it('"We did not order it": it is ours — named by its label, into the stock, no credit, and no right to prices needed; the customer reads it', async () => {
+    const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'A jacket we did not order.', quantity: 1, reasonCode: 'WRONG_ITEM' }] } as never)
+    const lineId = made.return.lines[0]!.id as string
+    const received = await receiveReturn(officeCaller(), made.return.id, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId, quantity: 1 }] })
+    const graded = await gradeReturn(officeCaller(), made.return.id, { version: received.return.version, lines: [{ lineId, grade: 'NEW', cause: 'NO_FAULT' }] })
+    const version = graded.return.version
+    const sales = (parties: 'all' | string[] = 'all') => callerFor(h.database, { audience: 'office', tenantId: T, actorId: officeId, requestId: newId(), grants: [{ permissions: OFFICE.filter((permission) => !permission.startsWith('money.')), companies: 'all', sites: 'all', parties }] } as never)
+    const ours = (garment?: string) => ({ lineId, disposition: 'OURS' as const, goodsOutcome: 'RESTOCK' as const, ...(garment === undefined ? {} : { garment }) })
+    const says = async (line: object, caller = sales()) => (await previewDecisions(caller, made.return.id, { lines: [line as never] })).lines[0]!
+
+    // One of the seed's numbered garments; its colour and size has no item code yet.
+    const [numbered] = await admin<{ serial: string; styleId: string; colourwayId: string; size: string; code: string }>(`SELECT g.serial, s."styleId", s."colourwayId", s.size, t.code FROM "GarmentSerial" g JOIN "WorkOrderSize" s ON s.id = g."workOrderSizeId" JOIN "Style" t ON t.id = s."styleId" WHERE g."tenantId" = $1 ORDER BY g.serial LIMIT 1`, [T])
+    expect((await says(ours(numbered!.serial))).problems).toContainEqual({ path: 'body/lines/0/garment', message: expect.stringContaining('has no item code yet: make the product') })
+    await admin(`INSERT INTO "Variant" SELECT (jsonb_populate_record(v, jsonb_build_object('id', $1::text, 'styleId', $2::text, 'colourwayId', $3::text, 'size', $4::text, 'sku', 'SEED-OURS-1', 'gtin', NULL))).* FROM "Variant" v WHERE v."tenantId" = $5 LIMIT 1`, [newId(), numbered!.styleId, numbered!.colourwayId, numbered!.size, T])
+    const serial = { ...numbered!, sku: 'SEED-OURS-1' }
+    // The stock has to know it: nothing said, and a number of nobody.
+    expect((await says(ours())).problems).toEqual([{ path: 'body/lines/0/garment', message: 'Say which garment it is: its number, or the code on its label.' }])
+    expect((await says(ours('NO-SUCH-NUMBER'))).problems).toEqual([{ path: 'body/lines/0/garment', message: 'No garment of ours has this number or code. Look at its label once more.' }])
+    // By its number, however it is typed, or by its item code; offered for this row, not for one that names what was sold.
+    for (const label of [` ${serial.serial.toLowerCase()} `, serial.sku]) expect(await says(ours(label))).toMatchObject({ problems: [], garment: { code: serial.code, size: serial.size }, followUp: null })
+    expect((await says(ours(serial.serial))).options.map((option) => option.disposition)).toContain('OURS')
+    // Another brand's garment is as unknown as a wrong number to who does not reach that brand.
+    const other = (await admin<{ id: string }>(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND id <> $2 ORDER BY id LIMIT 1`, [T, P1]))[0]!.id
+    await force(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [serial.styleId, other])
+    expect((await says(ours(serial.serial), sales([P1]))).problems).toEqual([{ path: 'body/lines/0/garment', message: 'No garment of ours has this number or code. Look at its label once more.' }])
+    await force(`UPDATE "Style" SET "brandPartyId" = NULL WHERE id = $1`, [serial.styleId])
+
+    const decided = await decideReturn(sales(), made.return.id, { version, lines: [ours(serial.serial)] })
+    expect(decided.return.status).toBe('INSPECTED')
+    expect(await one('SELECT disposition::text AS disposition, "goodsOutcome"::text AS outcome, "creditAmount" AS credit FROM "ReturnLine" WHERE id = $1', [lineId])).toEqual({ disposition: 'OURS', outcome: 'RESTOCK', credit: 0 })
+    expect(await one(`SELECT m.reason::text AS reason, m.quantity::int AS pieces, v.sku FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE m."returnLineId" = $1`, [lineId])).toEqual({ reason: 'CUSTOMER_RETURN', pieces: 1, sku: serial.sku })
+    expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'returns.decideLine'`, [lineId])).after).toMatchObject({ disposition: 'OURS', garment: { sku: serial.sku } })
+    expect(JSON.stringify((await ok(browsers.buyer, `/portal/returns/${made.return.id}`)).return)).toContain('t is ours: it stays with us, you owe nothing')
+    // A row that names what was sold to them is never "ours": the rule, and the database.
+    const [soldLine] = await admin<{ id: string }>(`SELECT id FROM "ReturnLine" WHERE "tenantId" = $1 AND kind = 'SOLD' AND disposition IS NULL LIMIT 1`, [T])
+    await expect(force(`UPDATE "ReturnLine" SET disposition = 'OURS' WHERE id = $1`, [soldLine!.id])).rejects.toThrow(/ReturnLine_ours_check/)
+  })
+
   it('NOTICE_ONLY rows are not late and not awaited at the dock (review #10)', async () => {
     const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'Only telling you: the care label of the last delivery is printed crooked.', quantity: 1, reasonCode: 'WRONG_ITEM', wish: 'NOTICE_ONLY' }] })
     // No goods come back: no deadline for them.

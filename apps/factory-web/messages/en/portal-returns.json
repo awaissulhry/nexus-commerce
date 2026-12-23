@@ -252,7 +252,8 @@
     "CREDIT_ONLY": "A credit note",
     "RETURN_UNCHANGED": "Sent back to you as it came",
     "SCRAP": "Not sent back",
-    "SIZE_EXCHANGE": "The same garment in another size"
+    "SIZE_EXCHANGE": "The same garment in another size",
+    "OURS": "It is ours: it stays with us, you owe nothing"
   },
   "outcome": {
     "REPLACE": "A replacement",

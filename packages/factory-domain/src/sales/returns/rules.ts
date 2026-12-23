@@ -44,7 +44,7 @@ export type ReturnGrade = (typeof RETURN_GRADES)[number]
 export const RETURN_CAUSES = ['OUR_DEFECT', 'TRANSIT', 'MISUSE', 'WEAR', 'NO_FAULT'] as const
 export type ReturnCause = (typeof RETURN_CAUSES)[number]
 // B-W2b-346 (SAL-351): SIZE_EXCHANGE, the same garment in another size (ReturnLine.exchangeSize) on the replacement order.
-export const RETURN_DISPOSITIONS = ['REPAIR', 'REMAKE', 'REPLACE', 'CREDIT_ONLY', 'RETURN_UNCHANGED', 'SCRAP', 'SIZE_EXCHANGE'] as const
+export const RETURN_DISPOSITIONS = ['REPAIR', 'REMAKE', 'REPLACE', 'CREDIT_ONLY', 'RETURN_UNCHANGED', 'SCRAP', 'SIZE_EXCHANGE', 'OURS'] as const
 export type ReturnDisposition = (typeof RETURN_DISPOSITIONS)[number]
 export const GOODS_OUTCOMES = ['RESTOCK', 'SECOND_QUALITY', 'QUARANTINE', 'REPAIR', 'SCRAP', 'BACK_TO_CUSTOMER'] as const
 export type GoodsOutcome = (typeof GOODS_OUTCOMES)[number]
@@ -401,7 +401,15 @@ export const OUTCOMES_BY_DISPOSITION: Readonly<Record<ReturnDisposition, readonl
   SCRAP: ['SCRAP'],
   // B-W2b-346 (SAL-351): the returned goods go where a Replace's go.
   SIZE_EXCHANGE: ['RESTOCK', 'SECOND_QUALITY', 'QUARANTINE', 'REPAIR', 'SCRAP'],
+  // "We did not order it": a garment of ours, never sold to them. It stays; the stock knows which one it is (oursRefusal).
+  OURS: ['RESTOCK', 'SECOND_QUALITY', 'QUARANTINE'],
 })
+
+/** Only a row in the customer's own words can be ours; one that names what was sold to them has the other answers. */
+export const OURS_SOLD_WORDS = 'This was sold to them: credit, repair, replace it or send it back.'
+/** The stock needs to know the garment: what stands on its label says it. */
+export const OURS_WHICH_WORDS = 'Say which garment it is: its number, or the code on its label.'
+export const OURS_UNKNOWN_WORDS = 'No garment of ours has this number or code. Look at its label once more.'
 
 /** The outcomes that put the goods into stock (a stock move into a place of the site). */
 export const STOCK_OUTCOMES: readonly GoodsOutcome[] = Object.freeze(['RESTOCK', 'SECOND_QUALITY', 'QUARANTINE'])
@@ -541,6 +549,7 @@ const DISPOSITION_WORDS: Readonly<Record<ReturnDisposition, string>> = {
   RETURN_UNCHANGED: 'Return unchanged',
   SCRAP: 'Scrap',
   SIZE_EXCHANGE: 'Size exchange',
+  OURS: 'It is ours',
 }
 const OUTCOME_WORDS: Readonly<Record<GoodsOutcome, string>> = {
   RESTOCK: 'go back into stock',

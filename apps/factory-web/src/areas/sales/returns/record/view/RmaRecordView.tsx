@@ -28,7 +28,7 @@ import {
   outcomeOf,
   outcomesFor,
   ownerName,
-  PICKABLE_DISPOSITIONS,
+  pickableFor,
   previewProblemsOf,
   receiptDraftOf,
   repairHref,
@@ -574,7 +574,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
               <span className="fw-q-hint">{t('decide.disposition')}</span>
               <Select value={draft.disposition} disabled={!!decideHeld} onChange={(event) => actions?.onDecision?.(line.id, { disposition: event.target.value as never, outcome: '', credit: '' })} aria-label={t('decide.dispositionOf', { seq: line.seq })}>
                 <option value="">{t('decide.pick')}</option>
-                {PICKABLE_DISPOSITIONS.map((value) => (
+                {pickableFor(line).map((value) => (
                   <option key={value} value={value}>
                     {t(`disposition.${value}`)}
                   </option>
@@ -586,7 +586,7 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
               <Select value={outcome ?? ''} disabled={!!decideHeld || outcomes.length <= 1} onChange={(event) => actions?.onDecision?.(line.id, { outcome: event.target.value as never })} aria-label={t('decide.outcomeOf', { seq: line.seq })}>
                 {outcomes.length === 0 && <option value="">—</option>}
                 {outcomes.map((value) => {
-                  const heldKey = outcomeHeldKey(value, line, option?.outcomes.find((entry) => entry.outcome === value)?.held ?? null)
+                  const heldKey = outcomeHeldKey(value, draft.disposition === 'OURS' ? { ...line, kind: 'SOLD' } : line, option?.outcomes.find((entry) => entry.outcome === value)?.held ?? null)
                   return (
                     <option key={value} value={value} disabled={!!heldKey}>
                       {t(`outcome.${value}`)}
@@ -596,6 +596,13 @@ function InspectionLine({ line, model, actions, decideHeld, inspectHeld }: { lin
                 })}
               </Select>
             </label>
+            {draft.disposition === 'OURS' && (
+              <label className="fw-q-cell">
+                <span className="fw-q-hint">{t('decide.label')}</span>
+                <Input value={draft.garment ?? ''} maxLength={120} disabled={!!decideHeld} onChange={(event) => actions?.onDecision?.(line.id, { garment: event.target.value })} aria-label={t('decide.labelOf', { seq: line.seq })} />
+                {preview?.garment ? <span className="fw-q-hint">{t('decide.labelIs', { code: preview.garment.code, name: preview.garment.name, colour: preview.garment.colour, size: preview.garment.size })}</span> : null}
+              </label>
+            )}
             {draft.disposition === 'SIZE_EXCHANGE' && (
               <label className="fw-q-cell">
                 <span className="fw-q-hint">{t('depth:exchange.size')}</span>
