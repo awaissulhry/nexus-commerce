@@ -47,7 +47,7 @@ export const holdPlaceAloneWords = (code: string): string => `What lies at ${cod
  * for everyone else.
  */
 export const GOOD_GARMENTS = 'GOOD_GARMENTS'
-export const goodGarmentsWords = (code: string): string => `${code} holds the good garments, and this is a protective garment from another place: only Quality says that it is as good as new.`
+export const goodGarmentsWords = (code: string): string => `${code} holds the good garments, and this is a protective garment from another place: only Quality says that it is as good as new. Until then it goes to another place.`
 /** The same by a correction, a count or a way back. */
 export const goodGarmentsAloneWords = (code: string): string => `${code} holds the good garments: one person alone does not add a protective garment there. Quality may; or count the place, and a second person says yes.`
 export const holdPlaceWords = (code: string): string => `What lies at ${code} is on hold: it is not given out, and only Quality says it is good after all.`

@@ -104,8 +104,8 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
     if (byHand === false || !facts.items.get(move.itemId)?.protective) continue
     const from = move.fromLocationId ? facts.locations.get(move.fromLocationId) : undefined
     const into = move.toLocationId ? facts.locations.get(move.toLocationId) : undefined
-    // Off a hold place it was asked above: one question for one move.
-    if (!into?.finished || from?.finished || from?.hold || clean(index)) continue
+    // Off a hold place it was asked above: one question for one move (a garment with a lot is not asked there).
+    if (!into?.finished || from?.finished || (from?.hold && (move.lotId ?? null) === null) || clean(index)) continue
     const plain = !move.reversalOfId && move.reason === 'TRANSFER'
     if (plain && good(index)) {
       warnings.push({ code: GOOD_GARMENTS, words: goodGarmentsWords(into.code), overridable: true })

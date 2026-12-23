@@ -15,7 +15,7 @@ export async function protectiveGarments(db: Pick<CommandTx, 'item'>, itemIds: I
 
 const MAX_MOVES = 2000
 
-/** Of this garment only pieces lie at the place that came straight from goods-in: they never were anywhere else. */
+/** Of this garment only pieces lie at the place that came straight from goods-in: they never were anywhere else. Only what we ordered: what a customer sent us, or nobody ordered, may be used. */
 export async function fromGoodsIn(db: Pick<CommandTx, 'stockMove'>, itemId: string, locationId: string): Promise<boolean> {
   const sum = async (where: { readonly toLocationId: string } | { readonly fromLocationId: string }) => new Dec((await db.stockMove.aggregate({ where: { itemId, ...where }, _sum: { baseQuantity: true } }))._sum.baseQuantity?.toString() ?? '0')
   const onHand = (await sum({ toLocationId: locationId })).minus(await sum({ fromLocationId: locationId }))
@@ -23,12 +23,12 @@ export async function fromGoodsIn(db: Pick<CommandTx, 'stockMove'>, itemId: stri
     where: { itemId, OR: [{ toLocationId: locationId }, { fromLocationId: locationId }] },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: MAX_MOVES,
-    select: { reason: true, toLocationId: true, baseQuantity: true, reversalOfId: true },
+    select: { reason: true, toLocationId: true, baseQuantity: true, reversalOfId: true, receiptLine: { select: { receipt: { select: { kind: true } } } } },
   })
   return onlyGoodsIn(
     moves.map((move) => {
       const quantity = new Dec(move.baseQuantity.toString())
-      return { change: move.toLocationId === locationId ? quantity : quantity.negated(), goodsIn: move.reversalOfId === null && (move.reason === 'RECEIPT' || move.reason === 'PRODUCTION_RECEIPT') }
+      return { change: move.toLocationId === locationId ? quantity : quantity.negated(), goodsIn: move.reversalOfId === null && (move.reason === 'PRODUCTION_RECEIPT' || (move.reason === 'RECEIPT' && move.receiptLine?.receipt.kind === 'STANDARD')) }
     }),
     onHand,
   )

@@ -606,7 +606,13 @@ describe('a protective garment among the good garments', { timeout: 120_000 }, (
     // Three came with a delivery (planted: the seed has no order of finished garments).
     const [came] = await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "itemId" = $1 AND "toLocationId" = $2 AND reason = 'ADJUSTMENT' LIMIT 1`, [JACKET, SECOND])
     const planted = newId()
-    await past(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $2::text, 'idempotencyKey', $2::text, 'reason', 'RECEIPT', 'toLocationId', $3::text))).* FROM "StockMove" m WHERE m.id = $1`, [came!.id, planted, DOOR])
+    const receipt = async (kind: string) => (await admin<{ id: string }>(`SELECT l.id FROM "GoodsReceiptLine" l JOIN "GoodsReceipt" r ON r.id = l."receiptId" WHERE r."tenantId" = $1 AND r.kind::text = $2 LIMIT 1`, [A.tenant, kind]))[0]?.id
+    const ordered = await receipt('STANDARD')
+    expect(ordered).toBeDefined()
+    await past(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $2::text, 'idempotencyKey', $2::text, 'reason', 'RECEIPT', 'toLocationId', $3::text, 'receiptLineId', $4::text))).* FROM "StockMove" m WHERE m.id = $1`, [came!.id, planted, DOOR, null])
+    // No order of ours behind it: it asks.
+    expect((await refused('warehouse', 'POST', '/inventory/now/move', move(DOOR, GOOD), 409)).paths).toContain(GATE)
+    await past(`UPDATE "StockMove" SET "receiptLineId" = $2 WHERE id = $1`, [planted, ordered])
     expect(await at(DOOR)).toBe(3)
     const before = await at(GOOD)
     await ok('warehouse', 'POST', '/inventory/now/move', move(DOOR, GOOD))
