@@ -300,7 +300,10 @@ function namedFileIds(payload: unknown): Set<string> {
 /** What is no text for a reader: an address (one letter less and its signature is wrong) and the app's own codes. */
 const NOT_WORDS = /(?:url|href)$|^(?:contentType|mediaType|kind|type|recordType|status|state|code|key|storageKey)$/i
 const isAddress = (text: string): boolean => /^(?:[a-z][a-z0-9+.-]*:)?\/\/\S*$/i.test(text) || /^\/\S*$/.test(text) || text.startsWith('data:')
-/** The keys a file's own name stands under. */
+/**
+ * The keys a file's own name stands under. For who builds the next page: an object that has the id of ANOTHER record and the name of our file under one
+ * of these counts as a file of theirs, and its name stays: put the file's own id beside its name (`fileId`).
+ */
 const NAME_KEY = /^(?:originalName|fileName|name)$/
 /** A name found inside a longer text: one word without an ending ("scan") is a word like any other there. */
 const isFindable = (name: string): boolean => name.length >= 4 && (looksLikeFileName(name) || /\s/.test(name))
@@ -308,7 +311,7 @@ const isFindable = (name: string): boolean => name.length >= 4 && (looksLikeFile
 const isCutOf = (text: string, name: string): boolean => text.length >= 40 && text.endsWith('…') && name.replace(/\s+/g, ' ').trim().startsWith(text.slice(0, -1))
 const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
 /** An address in a sentence (passed over whole), or a whole name: "1.jpg" is no part of "IMG_2021.jpg", of "front-1.jpg" or of "1.jpg2". */
-const wholeNames = (names: readonly string[]): RegExp => new RegExp(`[a-z][a-z0-9+.\\-]*://\\S+|(?<![\\p{L}\\p{N}_.\\-])(?:${[...new Set(names)].sort((a, b) => b.length - a.length).map(literal).join('|')})(?![\\p{L}\\p{N}_\\-])`, 'gu')
+const wholeNames = (names: readonly string[]): RegExp => new RegExp(`(?<![a-z0-9+.\\-])[a-z][a-z0-9+.\\-]*://\\S+|(?<![\\p{L}\\p{N}_.\\-])(?:${[...new Set(names)].sort((a, b) => b.length - a.length).map(literal).join('|')})(?![\\p{L}\\p{N}_\\-])`, 'gu')
 
 /**
  * The answer with the shown names in it: beside its own file, and wherever else that name stands (a title made of it, the words of a message).
