@@ -230,7 +230,8 @@
     "workOrder": "Ordine di lavoro di riparazione {number} creato: rilascialo in Produzione.",
     "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito.",
     "authorised": "{number} è autorizzato.",
-    "rejected": "{number} è rifiutato."
+    "rejected": "{number} è rifiutato.",
+    "sheet": "La scheda è pronta per la stampa. Non si conserva: stampala di nuovo qui quando serve."
   },
   "effect": {
     "credit": "Un accredito",
@@ -1070,5 +1071,20 @@
       "REMAKE": "rifatto",
       "NOTICE_ONLY": "solo dirvelo"
     }
+  },
+  "sheet": {
+    "print": "Scheda di modifica…",
+    "title": "La scheda per chi modifica il capo",
+    "what": "Va con il capo. Mostra il numero del capo e il nome di nessuno.",
+    "points": "Sulla scheda:",
+    "notes": "Chi ha fatto la prova ha scritto. Non è sulla scheda:",
+    "take": "Usa queste parole",
+    "words": "Altre parole per la scheda",
+    "wordsHint": "Quello che deve sapere chi cuce. Nessun nome, e niente sulla persona.",
+    "needed": "La prova non nomina nessun punto: scrivi cosa fare.",
+    "language": "Lingua della scheda",
+    "it": "Italiano",
+    "en": "Inglese",
+    "go": "Stampa"
   }
 }

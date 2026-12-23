@@ -586,7 +586,7 @@ export const repairSchema = z.object({
   /** What the customer's page shows of it now; `asSent`: they asked for it themselves and keep reading what they sent (absent on an older answer). */
   customerReads: z.object({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }).optional(),
   /** What the fitting found that asked for this alteration; `words` null: only for people who may read measures. */
-  fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable() }).nullable().optional(),
+  fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable(), points: z.array(z.object({ name: z.string(), change: z.string() })), notes: z.string().nullable() }).nullable().optional(),
   createdAt: z.string(),
   version: z.number(),
   stages: z.array(z.object({ id: z.string(), from: z.enum(REPAIR_STAGES).nullable(), to: z.enum(REPAIR_STAGES), at: z.string(), note: z.string().nullable(), byId: z.string().nullable() })),
@@ -645,6 +645,9 @@ const repairPreviewSchema = z.object({
 export type RepairPreview = z.infer<typeof repairPreviewSchema>
 
 export const previewRepair = (api: ApiClient, body: NewRepairBody, signal?: AbortSignal): Promise<RepairPreview> => api.post('/sales/repairs/preview', { body, schema: repairPreviewSchema, signal })
+
+/** The sheet for whoever alters the garment: the fitting's points, and the words written for it. Kept nowhere. */
+export const alterationSheet = (api: ApiClient, repairId: string, body: { language: 'it' | 'en'; words?: string }, idempotencyKey: string): Promise<Uint8Array> => api.bytes(`/sales/repairs/${seg(repairId)}/alteration-sheet`, { method: 'POST', body, idempotencyKey })
 
 export const createRepair = (api: ApiClient, body: NewRepairBody, idempotencyKey: string) => api.post('/sales/repairs', { body, schema: repairWithWarnings, idempotencyKey })
 

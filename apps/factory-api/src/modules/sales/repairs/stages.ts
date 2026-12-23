@@ -22,6 +22,7 @@ import { officeRepair } from './access'
 import { estimateHoldInCommand } from '../repairs-depth/hold'
 import { blank, garmentAudit, openRepairWords, planGarment, recordOf, refuse, WALLED_STYLE_WORDS } from './create'
 import { actorOf } from '../../../core/context'
+import { printAlterationSheet } from '../fittings/of-repair'
 import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { asDay, dayOrNull, liveDdtOf, readRepair, REPAIR_COLUMNS, workOrderOf, type RepairRow, type RepairView } from './store'
@@ -106,6 +107,12 @@ function noteOf(value: string | null | undefined, needed: string | null): string
 export async function getRepair(caller: CommandCaller, repairId: string): Promise<{ repair: RepairView }> {
   const { repair } = await officeRepair(caller, repairId)
   return { repair: await recordOf(caller, repair.id) }
+}
+
+/** POST /sales/repairs/:repairId/alteration-sheet */
+export async function alterationSheetOf(caller: CommandCaller, repairId: string, body: Parameters<typeof printAlterationSheet>[3], idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string }> {
+  const { context, repair } = await officeRepair(caller, repairId)
+  return printAlterationSheet(caller, context, repair, body, idempotencyKey)
 }
 
 // ---- the garment's arrival ----------------------------------------------------------------------------------------------

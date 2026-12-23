@@ -235,3 +235,7 @@ a.fw-rr-policy {
 .fw-rr-look textarea {
   min-height: 4.5rem;
 }
+.fw-rr-said-lines {
+  margin: 0;
+  white-space: pre-line;
+}
