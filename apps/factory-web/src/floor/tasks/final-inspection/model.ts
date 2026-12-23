@@ -279,3 +279,29 @@ export function assigneeKey(assignee: BenchAssignee): { key: string; params?: Re
   if (assignee.kind === 'OFFICE') return assignee.name ? { key: 'pick.assigned.office', params: { name: assignee.name } } : { key: 'pick.assigned.officeUnnamed' }
   return { key: 'pick.assigned.other' }
 }
+
+// ---- garments with a number of their own ---------------------------------------------------------------------------------
+
+export interface ReadySerial {
+  readonly id: string
+  readonly serial: string
+}
+
+/** What a release starts with: every garment that can go, by its number where each has one. */
+export function releaseStart(cell: { readonly releasable: number; readonly readySerials: readonly ReadySerial[] } | undefined): { readonly quantity: number; readonly serials: readonly string[] } {
+  const releasable = Math.max(1, cell?.releasable ?? 1)
+  const serials = (cell?.readySerials ?? []).slice(0, releasable).map((entry) => entry.id)
+  return { quantity: serials.length || releasable, serials }
+}
+
+/** One tap puts a garment in or out; a number that is not ready any more (released meanwhile) goes with the next tap. The count is what is picked. */
+export function pickSerial(picked: readonly string[], id: string, ready: readonly ReadySerial[]): { readonly quantity: number; readonly serials: readonly string[] } {
+  const next = new Set(picked)
+  if (!next.delete(id)) next.add(id)
+  const serials = ready.flatMap((entry) => (next.has(entry.id) ? [entry.id] : []))
+  return { quantity: serials.length, serials }
+}
+
+/** Why the picked garments can not go as they are: none is picked, or more than the inspection covers. Null: they can. */
+export const serialsHeld = (cell: { readonly releasable: number; readonly serials: readonly ReadySerial[] }, picked: number): 'release.pickOne' | 'release.pickFewer' | null =>
+  cell.serials.length === 0 ? null : picked === 0 ? 'release.pickOne' : picked > cell.releasable ? 'release.pickFewer' : null
