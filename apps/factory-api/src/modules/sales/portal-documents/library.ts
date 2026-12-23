@@ -61,6 +61,7 @@ import {
   type SharedFileRow,
 } from './store'
 // B-OP-044 (order page N6, lines-derived): the orders a shipment carries.
+import { wrongCopiesOf } from '../../shipping/documents/read'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import { actorOf, requireContext } from '../../../core/context'
 import { documentChoicesOf, documentsAsks, entryKeeps, type DocumentChoiceFacts } from './bar' // N33
@@ -224,6 +225,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   const invoiceFileIds = uniq(own.invoices.flatMap((invoice) => [invoice.pdfFileId, invoice.xmlFileId]))
   const tenant = await reader.inTenant(async (client) => {
     const sources = await readSources(client, fileIds)
+    // A shipment's copy of a paper that was wrong and was taken back: it leaves the library as a withdrawn one does, and names the right one.
+    const wrong = await wrongCopiesOf(client, own.files.filter((file) => file.recordType === 'Shipment').map((file) => file.id))
     const compliance = await readComplianceDocuments(client, uniq([...sources.values()].filter((source) => source.recordType === 'ComplianceDocument').map((source) => source.recordId)))
     const generated = await readGenerated(client, uniq([...fileIds, ...[...sources.values()].map((source) => source.id)]))
     const creations = await readCreations(client, fileIds)
@@ -240,7 +243,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     // record, a copy of a copy …) is never listed, counted or opened — left out as if it were not there.
     // N22 (session 6): and, for a designer, a shipment's papers unless the Admin shares the addresses.
     const walled = new Set([...(await contentWalledFor(client, reader.session.partyId, fileIds)), ...(await shippingPapersHeld(client, { actor: reader.actor, partyId: reader.session.partyId }, fileIds))])
-    return { sources, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
+    return { sources, wrong, compliance, generated, creations, byCode, styles, issued, invoiceFiles, opened, lastVisitAt, walled }
   })
   // The DDTs the shipment copies are of (the partner reads its own DDTs).
   const ddtIds = uniq([...tenant.creations.values()].filter((created) => created.details.documentKind === 'DDT').map((created) => text(created.details.documentId)))
@@ -333,7 +336,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
       orderIds: uniq([forRecord?.order?.id, ...(file.recordType === 'Shipment' ? (own.carried.get(file.recordId) ?? []) : [])]),
       shipmentId: file.recordType === 'Shipment' ? file.recordId : null,
       compliance: compliance && (kind === 'DECLARATION_OF_CONFORMITY' || kind === 'USER_INFORMATION') ? { styleId: compliance.styleId, revision: compliance.revision, certificateId: compliance.certificateId } : null,
-      withdrawn: compliance?.status === 'WITHDRAWN' ? { replacedBy: null } : null,
+      withdrawn: compliance?.status === 'WITHDRAWN' || tenant.wrong.has(file.id) ? { replacedBy: null } : null,
       replacedById: null,
       isNew: false,
       // fix-portal-numbers-1: the office's order and quote numbers are only matched (printed on the papers the customer holds).
@@ -353,7 +356,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
   for (const [index, entry] of entries.entries()) {
     if (!entry.withdrawn) continue
     const source = tenant.compliance.find((row) => row.id === tenant.sources.get(entry.id)?.recordId)
-    entries[index] = { ...entry, withdrawn: { replacedBy: source ? newerDeclaration(source, tenant.issued, entries) : null } }
+    const right = tenant.wrong.has(entry.id) ? entries.find((other) => !other.withdrawn && other.shipmentId === entry.shipmentId && tenant.sources.get(other.id)?.recordId === tenant.wrong.get(entry.id)) : undefined
+    entries[index] = { ...entry, withdrawn: { replacedBy: right ? { id: right.id, title: right.title, version: right.version } : source ? newerDeclaration(source, tenant.issued, entries) : null } }
   }
   for (const entry of entries) entry.isNew = !entry.withdrawn && entry.replacedById === null && isNew({ availableAt: entry.date, lastVisitAt: tenant.lastVisitAt, opened: entry.files.some((ref) => tenant.opened.has(ref.fileId)), now })
   const orders = new Map(own.orders.flatMap((order) => { const ref = orderRef(order.id); return ref ? [[order.id, ref] as const] : [] }))

@@ -90,7 +90,7 @@
     "wait": "È stato annullato. Quello nuovo arriva con la merce."
   },
   "replaced": {
-    "row": "Sostituito il {date}",
+    "row": "Sostituita il {date}",
     "title": "Questo documento è stato sostituito il {date}",
     "another": "Era sbagliato. Quello giusto è nella lista qui sopra.",
     "wait": "Era sbagliato. Quello giusto arriva qui."

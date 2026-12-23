@@ -39,6 +39,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { shipDocumentsHandler } from './handler'
+import { putRightPaperOn } from './right-paper'
 import { shipmentDocumentBlockers, useShipmentDocumentsClock } from './read'
 
 /**
@@ -765,6 +766,20 @@ describe('goods that leave our own warehouse', () => {
       for (let again = 0; again < 2; again++) await filed('style.compliance_document_replaced')
       expect(await papers()).toEqual([['NEW', true], ['OLD', false]])
       expect(ses.mails.length).toBe(posted)
+
+      // One shipment whose files can not be read stops none of the others; the job says that one is left.
+      const others = (await admin<{ id: string }>(`SELECT id FROM "Shipment" WHERE "tenantId" = $1 AND status IN ('SHIPPED', 'DELIVERED') AND id <> $2 ORDER BY id LIMIT 2`, [A.tenant, sh2()])).map((row) => row.id)
+      expect(others.length).toBeGreaterThan(0)
+      for (const other of others) await past(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'recordId', '${other}', 'storageKey', f."storageKey" || '${other}') FROM "StoredFile" f WHERE "recordType" = 'Shipment' AND "recordId" = '${sh2()}' AND sha256 = '${sha(RIGHT)}' LIMIT 1))`)
+      const [first, ...rest] = [...others, sh2()].sort()
+      const reached: string[] = []
+      const job = putRightPaperOn(files, system(), { styleId: seedA.quality.serialStyleId, kind: 'DECLARATION_OF_CONFORMITY', language: 'it', revision: 1 }, newId(), async (_files, _caller, shipment) => {
+        if (shipment.id === first) throw new Error('unreadable')
+        reached.push(shipment.id)
+        return { attached: 1, retained: 0, copies: [] }
+      })
+      await expect(job).rejects.toThrow(/not on 1 shipment/)
+      expect(reached).toEqual(rest)
     } finally {
       await past(`DELETE FROM "ShipmentWarehousePart" WHERE "shipmentId" = '${sh2()}'; DELETE FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = '${sh2()}'; UPDATE "Shipment" SET status = '${shipment!.status}' WHERE id = '${sh2()}'`)
     }
