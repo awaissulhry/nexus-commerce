@@ -4,8 +4,8 @@ import { HURT_WINDOW } from './use-on-top'
 export const COMING_WINDOW = 'fw-hurt-coming'
 const OURS = `.${HURT_WINDOW}, .${COMING_WINDOW}`
 
-/** The parts of a page that are chosen with a click and tell the browser nothing of it. */
-const CHOICES = '[role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitemradio"], [role="menuitemcheckbox"]'
+/** The parts of a page that are chosen with a click and tell the browser nothing of it; the last two: a number made with + and −, or on the floor's pad. */
+const CHOICES = '[role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitemradio"], [role="menuitemcheckbox"], .nds-nstep button, .nds-floor-qty button'
 /** The page number of a list: going to its next page makes nothing. */
 const PAGING = '.ag-paging-panel'
 

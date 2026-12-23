@@ -24,7 +24,11 @@ import {
   decisionLinesOf,
   effectOf,
   minorOf,
+  intakeOf,
   newRepairBody,
+  nextRepairAct,
+  nextReturnAct,
+  repairPatchOf,
   addLinesBody,
   addLinesProblems,
   takenOf,
@@ -128,7 +132,38 @@ describe('the dialogs’ drafts and what they send', () => {
 
   it('New repair: from an RMA line only the line; by hand the customer, the serial and received with its DDT', () => {
     expect(newRepairBody({ returnLineId: 'l', serial: 's', partyId: '', kind: 'REPAIR', problem: '', received: false, inboundDdtNumber: '', inboundDdtDate: '', internalNote: '' }, 'c')).toEqual({ returnLineId: 'l', kind: 'REPAIR', internalNote: null })
-    expect(newRepairBody({ returnLineId: '', serial: ' S1 ', partyId: 'p', kind: 'ALTERATION', problem: 'x', received: true, inboundDdtNumber: 'D1', inboundDdtDate: '', internalNote: '' }, 'c')).toEqual({ companyId: 'c', partyId: 'p', kind: 'ALTERATION', serial: 'S1', problem: 'x', internalNote: null, received: { inboundDdtNumber: 'D1', inboundDdtDate: null } })
+    expect(newRepairBody({ returnLineId: '', serial: ' S1 ', partyId: 'p', kind: 'ALTERATION', problem: 'x', received: true, inboundDdtNumber: 'D1', inboundDdtDate: '', internalNote: '' }, 'c')).toEqual({ companyId: 'c', partyId: 'p', kind: 'ALTERATION', serial: 'S1', problem: 'x', customerReads: ['problem'], internalNote: null, received: { inboundDdtNumber: 'D1', inboundDdtDate: null } })
+  })
+
+  it('the one main button of a page is what comes next', () => {
+    const repair = (over: object) => ({ stage: 'RECEIVED', workOrder: null, safety: { required: true, state: 'NOT_CHECKED' }, source: { returnLine: null, complaint: null }, ...over }) as unknown as Parameters<typeof nextRepairAct>[0]
+    const order = (status: string) => ({ workOrder: { id: 'w', number: 'WO-1', status } })
+    const fromReturn = { source: { returnLine: { id: 'l' }, complaint: null } }
+    expect([nextRepairAct(repair({})), nextRepairAct(repair(fromReturn)), nextRepairAct(repair(fromReturn), true), nextRepairAct(repair(order('RELEASED'))), nextRepairAct(repair(order('CANCELLED')))]).toEqual(['estimate', 'makeWorkOrder', 'estimate', 'startRepair', 'estimate'])
+    const done = (required: boolean, state: string) => nextRepairAct(repair({ stage: 'REPAIRED', safety: { required, state } }))
+    expect([done(true, 'NOT_CHECKED'), done(true, 'OUTDATED'), done(true, 'FAILED'), done(true, 'PASSED'), done(false, 'NOT_REQUIRED')]).toEqual(['safetyCheck', 'safetyCheck', 'reopenRepair', 'ship', 'ship'])
+    expect(nextRepairAct(repair({ stage: 'SHIPPED' }))).toBeNull()
+    const returned = (allowed: string[], decided = true) => ({ actions: ['receive', 'makeReplacement', 'close'].map((action) => ({ action, allowed: allowed.includes(action) })), lines: [{ receivedQuantity: 1, disposition: decided ? 'REPAIR' : null }] }) as unknown as Parameters<typeof nextReturnAct>[0]
+    expect([nextReturnAct(returned(['receive'], false)), nextReturnAct(returned([], false)), nextReturnAct(returned(['makeReplacement', 'close'])), nextReturnAct(returned(['close'])), nextReturnAct(returned([]))]).toEqual(['receive', 'inspect', 'makeReplacement', 'close', null])
+  })
+
+  it('the repair’s window: words that only the office reads never stand in the field that the customer reads', () => {
+    const repair = { ...REPAIR_RECEIVED, problem: 'Words of the office.' }
+    const read = (problem: string | null, asSent = false) => ({ ...repair, customerReads: { problem, workWanted: null, asSent } })
+    // Hidden from the customer: the field starts empty; saved as it stands it changes nothing; what is typed (or taken by the press) is for the customer.
+    const hidden = read(null)
+    expect(intakeOf(hidden).problem).toBe('')
+    expect(repairPatchOf(intakeOf(hidden), hidden)).toEqual({})
+    expect(repairPatchOf({ ...intakeOf(hidden), problem: 'Words of the office.' }, hidden)).toEqual({ problem: 'Words of the office.', customerReads: ['problem'] })
+    expect(repairPatchOf({ ...intakeOf(read('The complaint’s words.')), problem: 'The seam is open.' }, read('The complaint’s words.'))).toEqual({ problem: 'The seam is open.', customerReads: ['problem'] })
+    // Read by the customer: it stands in the field, one letter changed is for them too.
+    const shown = read('Words of the office.')
+    expect(intakeOf(shown).problem).toBe('Words of the office.')
+    expect(repairPatchOf({ ...intakeOf(shown), problem: 'Words of the office!' }, shown)).toEqual({ problem: 'Words of the office!', customerReads: ['problem'] })
+    // Asked by the customer themselves: they keep reading what they sent, so nothing is named as written for them.
+    const sent = read('What they sent.', true)
+    expect(intakeOf(sent).problem).toBe('Words of the office.')
+    expect(repairPatchOf({ ...intakeOf(sent), problem: 'Other words.' }, sent)).toEqual({ problem: 'Other words.' })
   })
 
   it('Receive goods: the pieces each line still expects, never more', () => {

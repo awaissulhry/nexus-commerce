@@ -219,7 +219,7 @@
           "order": "Ordine",
           "what": "A che punto è",
           "asked": "Chiesta il",
-          "ref": "Ordine del cliente",
+          "ref": "Numero d'ordine del cliente",
           "promised": "Promesso",
           "task": "Attività",
           "record": "Record",

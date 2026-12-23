@@ -86,6 +86,25 @@
   color: var(--nds-text-strong);
 }
 
+/* What is still open in a month: the point, and the office's words under it (as they were written, line for line). */
+.fw-pacc-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0 0 var(--nds-space-8);
+}
+
+.fw-pacc-open dt {
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+
+.fw-pacc-open dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* ── the list cells ── */
 .fw-pacc-two {
   display: flex;

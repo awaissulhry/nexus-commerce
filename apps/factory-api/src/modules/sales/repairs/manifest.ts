@@ -16,6 +16,8 @@ export const manifest = defineManifest({
   'POST /sales/repairs': manage,
   'GET /sales/repairs/:repairId': view,
   'PATCH /sales/repairs/:repairId': manage,
+  // The handler asks the right to read measures too: the sheet shows the changes to a body.
+  'POST /sales/repairs/:repairId/alteration-sheet': view,
   'POST /sales/repairs/:repairId/receive': { audiences: ['office'], permission: 'sales.repairs.receive', scope: 'record' },
   'POST /sales/repairs/:repairId/stage': manage,
   'POST /sales/repairs/:repairId/safety-check': { audiences: ['office'], permission: 'sales.repairs.check', scope: 'record' },

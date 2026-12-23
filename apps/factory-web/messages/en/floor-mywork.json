@@ -264,6 +264,7 @@
     "refused": "The office did not take the scan of {code}.",
     "saidIn": "{code} scanned in: the repair has started.",
     "saidOut": "{code} scanned out: good {good}, scrapped {scrap}.",
+    "saidOutQuality": "{code}: good {good}, scrapped {scrap}. Take it to Quality: it is looked at again.",
     "offline": "The repair list was not read on this tablet yet. It shows here when the network is back.",
     "error": {
       "title": "Could not load the repair list",

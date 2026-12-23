@@ -25,6 +25,8 @@ export interface PartnerReader {
   readonly displayName: string
   readonly locale: 'it' | 'en'
   readonly partyId: string
+  /** A guest: the accountant. */
+  readonly guest: boolean
   readonly actor: Actor
 }
 
@@ -39,7 +41,7 @@ export async function partyReaders(client: Client, tenantId: string, partyId: st
     where: { partyId, audience: 'PARTNER', status: 'ACTIVE' },
     orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
     take: MAX_PARTY_PEOPLE,
-    select: { id: true, email: true, displayName: true, locale: true, status: true, accessUntil: true },
+    select: { id: true, email: true, displayName: true, locale: true, status: true, accessUntil: true, partnerKind: true },
   })
   const readers: PartnerReader[] = []
   for (const person of people) {
@@ -53,6 +55,7 @@ export async function partyReaders(client: Client, tenantId: string, partyId: st
       displayName: person.displayName,
       locale: person.locale === 'en' ? 'en' : 'it',
       partyId,
+      guest: person.partnerKind === 'GUEST',
       actor: { audience: 'partner', tenantId, partyId, grants },
     })
   }

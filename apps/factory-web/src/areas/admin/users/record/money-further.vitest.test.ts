@@ -8,9 +8,10 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { problemOf } from '../../../people/everybody/model'
 import { saveProblem } from '../../roles/save-role/model'
-import type { Assignment, Role } from '../../shared/api'
+import type { Assignment, Role, StillShows } from '../../shared/api'
 import { ASSIGNMENTS, COMPANIES, ROLES } from '../../shared/fixtures'
-import { EVERYWHERE, problemKey, problemNotice } from '../../shared/model'
+import { EVERYWHERE, problemKey, problemNotice, type Notice } from '../../shared/model'
+import { NoticeBanner } from '../../shared/view/parts'
 import { designScreen } from './fixtures'
 import { moneyFurther, type GiveRoleDraft } from './model'
 
@@ -71,6 +72,17 @@ describe('the words', () => {
       const [admin, depth, people] = [messagesFor(locale, ['admin']).admin!, messagesFor(locale, ['admin-security-depth'])['admin-security-depth']!, messagesFor(locale, ['people-everybody'])['people-everybody']!] as Record<string, string>[]
       for (const text of [admin!['user.held.moneyFurther'], admin!['user.further.why'], admin!['user.further.do'], admin!['user.further.held'], depth!['saveRole.refusal.moneyFurther'], depth!['saveRole.refusal.moneyFurtherMore_one'], people!['problem.moneyFurther']]) expect(text).toEqual(expect.any(String))
     }
+  })
+  it('of what is left after something was taken away: who, which money, because of what, and for how many more', () => {
+    const still: StillShows = { grains: ['price'], limited: { key: 'custom.some', name: 'Prices of some' }, wider: { key: 'custom.reader', name: 'Reads every order' }, person: 'Made-up Nina', more: 2 }
+    const banner = (notice: Notice, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['admin', 'shell']) }, createElement(NoticeBanner, { notice }))).replace(/<!-- -->/g, '')
+    const done = { key: 'user.bulk.done.end', tone: 'success', params: { count: 1 } } as const
+    expect(banner({ ...done, still })).toContain('Made-up Nina still sees money (price) everywhere “Reads every order” reaches, because of “Prices of some”.')
+    expect(banner({ ...done, still })).toContain('It is the same for 2 more people.')
+    expect(banner({ ...done, still: { ...still, more: 0 } })).not.toMatch(/It is the same/)
+    expect(banner({ ...done, still }, 'it')).toContain('Made-up Nina vede ancora i soldi (prezzi) ovunque arriva “Reads every order”, per via di “Prices of some”.')
+    expect(banner({ ...done, still: null })).not.toMatch(/still sees/)
+    for (const locale of LOCALES) expect((messagesFor(locale, ['people-by-customer'])['people-by-customer'] as Record<string, string>)['refused.moneyFurther']).toEqual(expect.any(String))
   })
   it('the made-up companies of the design pages stand', () => expect(COMPANIES.length).toBeGreaterThan(0))
 })

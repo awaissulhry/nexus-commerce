@@ -533,6 +533,9 @@ export interface ProductRow {
   readonly leather?: string | null
 }
 
+/** Nothing is ordered on these rows yet: no product and no words for one. */
+export const saysNothing = (rows: readonly Pick<ProductRow, 'style' | 'words'>[]): boolean => rows.every((row) => row.style === null && !row.words?.trim())
+
 /** Where a reordered row came from: the customer's own order number, its PO, its day. */
 export interface RowFrom {
   readonly yourNumber: OwnNumber

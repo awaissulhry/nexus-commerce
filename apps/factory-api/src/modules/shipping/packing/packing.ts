@@ -25,6 +25,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { readPrinter } from '../../../platform/print/printers'
+import { printsByItself } from '../../../platform/print/rules'
 import { assertMay, mayOn, shippingContextOf, type ShippingContext } from '../access'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { floorUnreleasedReason, lockCells, passStoredUnreleased, tenantOf, type PackCallers } from '../cells'
@@ -476,6 +477,7 @@ export async function printDocuments(caller: CommandCaller, shipmentId: string, 
   const printer = await readPrinter(caller, printerId)
   if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', message: "Choose a printer of the shipment's site." }])
   if (printer.id !== settings?.documentPrinterId && !can(actorOf(context), PRINT_DOCUMENTS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
+  if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.')
   if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', message: 'The DDT and the packing list print on an A4 printer.' }])
   if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`)
 

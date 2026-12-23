@@ -41,6 +41,7 @@ import {
 } from './store'
 // B-W2b-408 (FIN-154): the documents a batch hands over, marked once each.
 import { writeHandedOver } from './journals/handed-over'
+import { accountantsNow } from './guest/readers'
 
 /**
  * Numbered accounting exports (B-W2a-39; FIN-046, LOG-098, LOG-100; design finance.accounting "Exports", "5 · Export
@@ -59,7 +60,8 @@ import { writeHandedOver } from './journals/handed-over'
  *      company's ACCOUNTING_EXPORT series (allocateNumber) and moves the batch to EXPORTED.
  *
  * A failure after step 1 leaves the DRAFT in the history (the next export of the month replaces it, or a person
- * cancels it); a repeat with the same Idempotency-Key finishes it. Nothing is sent to the accountant or any authority.
+ * cancels it); a repeat with the same Idempotency-Key finishes it. Nothing is sent to any authority. An accountant with access has the month on
+ * their page from this moment, and is told (platform/portal/notifications/rules/accounting.ts); the record names them (`seenBy`).
  */
 
 const TEN_YEARS = FISCAL_RETENTION_YEARS
@@ -237,6 +239,7 @@ export async function exportRecord(caller: CommandCaller, exportId: string): Pro
     }))
     return {
       ...view!,
+      seenBy: row.status === 'EXPORTED' ? await accountantsNow(db, context.tenantId, row.companyId, accountingClock().now()) : [],
       checks,
       manifest: manifestOf(row).map((entry) => ({ package: entry.package, recordType: entry.recordType, recordId: entry.recordId, number: entry.number, version: entry.version, change: entry.change, changedAt: flags.get(`${entry.recordType}|${entry.recordId}`) ?? null })),
       handedOver: { documents: handed.length, flagged: flags.size },

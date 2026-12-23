@@ -279,6 +279,8 @@ export const benchWorkOrdersContract = defineContract({
           ready: z.boolean(),
         }),
       ),
+      /** Restricted orders that wait for a check and that this person is not named for today (the floor): a number only. */
+      onlyNamed: z.number().int(),
     }),
   },
 })

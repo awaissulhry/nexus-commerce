@@ -1,0 +1,214 @@
+/* The supplier's claims: layout only, the design system's tokens only. One column that uses the width; rows break under each other on a phone. */
+
+.fw-psc,
+.fw-psc-window,
+.fw-psc-window-files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.fw-psc-window-files {
+  gap: var(--nds-space-8);
+}
+
+.fw-psc-chips,
+.fw-psc-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+.fw-psc-count {
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-psc-quiet {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-psc-list,
+.fw-psc-lines,
+.fw-psc-plain,
+.fw-psc-pictures {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-psc-list {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+}
+
+.fw-psc-list > li + li,
+.fw-psc-line + .fw-psc-line {
+  border-top: 1px solid var(--nds-border);
+}
+
+.fw-psc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  color: inherit;
+  text-decoration: none;
+}
+
+.fw-psc-row:hover .fw-psc-row-title {
+  text-decoration: underline;
+}
+
+.fw-psc-row:focus-visible,
+.fw-psc-picture:focus-visible {
+  outline: none;
+  box-shadow: var(--nds-focus-ring);
+}
+
+.fw-psc-row-main,
+.fw-psc-line-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-psc-row-title,
+.fw-psc-line-name {
+  font-weight: 600;
+}
+
+.fw-psc-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--nds-space-4);
+  text-align: right;
+}
+
+.fw-psc-row-go {
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.fw-psc-card,
+.fw-psc-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.fw-psc-answer:focus {
+  outline: none;
+}
+
+.fw-psc-h2 {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: 600;
+}
+
+.fw-psc-words {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.fw-psc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-16);
+  padding-block: var(--nds-space-8);
+}
+
+.fw-psc-line-qty {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fw-psc-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-12) var(--nds-space-32);
+  margin: 0;
+}
+
+.fw-psc-facts dt {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-psc-facts dd {
+  margin: 0;
+}
+
+.fw-psc-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--nds-space-8);
+}
+
+.fw-psc-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  cursor: zoom-in;
+}
+
+.fw-psc-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fw-psc-paper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-height: 32px;
+}
+
+.fw-psc-label {
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .fw-psc-row {
+    padding-inline: var(--nds-space-12);
+  }
+
+  .fw-psc-answers {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fw-psc-answers > *,
+  .fw-psc-answers button {
+    width: 100%;
+  }
+
+  .fw-psc-answers button {
+    min-height: 44px;
+  }
+
+  .fw-psc-paper {
+    min-height: 44px;
+  }
+}

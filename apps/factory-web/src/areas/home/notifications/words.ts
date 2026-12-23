@@ -62,6 +62,8 @@ export function sentenceWords(notification: Pick<Notification, 'messageKey' | 'p
     left: typeof params.left === 'number' ? formatNumber(params.left, locale) : '',
     // F-PR-05b: the customer of an issue's task (a reported problem, an issue going up; told only to a reader of its record).
     customer: typeof params.customer === 'string' ? params.customer : '',
+    // The supplier who answered a claim (told only to who keeps its claims).
+    supplier: typeof params.supplier === 'string' ? params.supplier : '',
     // B-SA-051: what changed on a sales order (the change note's first line), and the order's number on a work order's face.
     what: typeof params.what === 'string' ? params.what : '',
     number: typeof params.number === 'string' ? params.number : '',

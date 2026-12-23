@@ -12,7 +12,7 @@ import { presignedSchema } from '../../../record-panels/api'
 const order = z.object({ id: z.string(), seq: z.number().nullable(), ref: z.string().nullable() })
 export type PackageOrder = z.infer<typeof order>
 const picture = z.object({ url: z.string(), expiresAt: z.string() }).nullable()
-const piece = z.object({ order, name: z.string(), colour: z.string(), size: z.string().nullable(), /** Made to measure: for whom, as the customer wrote it. */ person: z.string().nullable(), picture })
+const piece = z.object({ order, name: z.string(), /** The name on the papers, where it is another one. */ paperName: z.string().nullable().optional(), colour: z.string(), size: z.string().nullable(), /** Made to measure: for whom, as the customer wrote it. */ person: z.string().nullable(), picture })
 export type Piece = z.infer<typeof piece>
 const share = z.object({ piece, quantity: z.number() })
 /** One line of a box in our warehouse: `free`: how many of it may go on their own. */

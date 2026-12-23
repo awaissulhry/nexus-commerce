@@ -646,7 +646,7 @@ function StepExport({ model, wizard, answer, actions }: { model: AccountingModel
         {done ? (
           <>
             <Banner tone="success" title={t('export.done', { number: done.number ?? '—', month, count: done.files.length })}>
-              {t('export.doneBody')}
+              {done.seenBy.length > 0 ? t('export.doneSeen', { names: new Intl.ListFormat(locale).format(done.seenBy) }) : t('export.doneBody')}
             </Banner>
             <ul className="fw-fac-files" aria-label={t('export.filesLabel', { number: done.number ?? '—' })}>
               {done.files.map((file) => {

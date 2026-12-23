@@ -436,6 +436,7 @@ export const EXPORT_DONE: ExportRecord = {
     changedSince: { count: 0, packages: [] },
     version: 2,
   }),
+  seenBy: ['Marta Esempio'],
   checks: OCTOBER_CHECKS.map((entry) =>
     entry.passed
       ? entry
@@ -447,6 +448,7 @@ export const EXPORT_DONE: ExportRecord = {
 
 export const RECORD_SEPTEMBER: ExportRecord = {
   ...HISTORY[1]!,
+  seenBy: [],
   checks: OCTOBER_CHECKS.map((entry) => ({ ...entry, passed: true, count: 0, fixes: [] })),
   lock: { id: LOCK_SEPTEMBER.id, level: 'SOFT', status: 'LOCKED' },
   actions: { reExport: { allowed: true }, cancel: { allowed: false }, lock: { allowed: true }, download: { allowed: true } },

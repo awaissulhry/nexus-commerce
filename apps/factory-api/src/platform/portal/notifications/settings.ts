@@ -56,9 +56,9 @@ export async function preferencesOf(client: Client, userId: string): Promise<Map
   return new Map(rows.flatMap((row) => (isTopic(row.topic) ? [[row.topic, row.frequency] as const] : [])))
 }
 
-function view(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>) {
+function view(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest: boolean) {
   return {
-    topics: settingsOf(stored).map((entry) => ({ ...entry, words: TOPIC_WORDS[entry.topic], reason: entry.locked ? LOCKED_REASON : null })),
+    topics: settingsOf(stored, guest).map((entry) => ({ ...entry, words: TOPIC_WORDS[entry.topic], reason: entry.locked ? LOCKED_REASON : null })),
     nonEssentialOff: allNonEssentialOff(stored),
   }
 }
@@ -71,7 +71,7 @@ function personOf(request: FastifyRequest) {
 
 export async function readSettings(request: FastifyRequest) {
   const session = personOf(request)
-  return view(await request.withClient((client) => preferencesOf(client, session.userId)))
+  return view(await request.withClient((client) => preferencesOf(client, session.userId)), session.person.partnerKind === 'GUEST')
 }
 
 /** Writes a change of one person's settings inside a command (theirs, or the unsubscribe link's); which topics changed. */

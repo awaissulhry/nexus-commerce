@@ -4,6 +4,7 @@ import { Download, Package, Truck } from 'lucide-react'
 import { Banner, Card, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { sizeOnPaper } from '@nexus/factory-domain/product/styles/to-measure'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -92,7 +93,7 @@ function Body({ page, model, actions }: { page: ReturnLabelPage; model: ReturnLa
           <SummaryTable
             label={t('link.lines')}
             columns={[t('link.col.what'), t('link.col.size'), t('link.col.pieces')]}
-            rows={page.lines.map((line) => ({ id: String(line.seq), cells: [line.description, line.size ?? '—', String(line.quantity)] }))}
+            rows={page.lines.map((line) => ({ id: String(line.seq), cells: [line.description, line.size ? sizeOnPaper(line.size, locale) : '—', String(line.quantity)] }))}
             align={['left', 'left', 'right']}
             stackOnPhone
           />

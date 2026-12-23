@@ -127,6 +127,8 @@ export const requestSchema = z.object({
       orderedSince: z.object({ orders: z.array(z.object({ id: z.string(), number: z.string() })) }).nullable(),
       /** What the orders still miss of it, in the unit the line is bought in. */
       forOrders: z.string().nullable(),
+      /** What is here of it already, in the base unit; null: decided, or not the reader's to read. */
+      here: z.object({ usable: z.string(), waiting: z.string() }).nullable(),
       workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
       shortage: z.object({ word: z.enum(['NOT_ENOUGH', 'DELAYED']), short: z.string(), uom: z.string(), needDate: z.string(), runId: z.string().nullable(), workOrderNumber: z.string() }).nullable(),
       approvalTaskId: z.string().nullable(),

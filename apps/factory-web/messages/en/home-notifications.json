@@ -407,6 +407,11 @@
         "requestOrdered": "Your request to buy {record} was put on purchase order {title}",
         "requestRefused": "{actor} refused your request to buy {record}"
       },
+      "claims": {
+        "credit": "{supplier} says yes to claim {record}: a credit note comes",
+        "replacement": "{supplier} says yes to claim {record}: new goods come",
+        "no": "{supplier} says no to claim {record}: read why, then decide"
+      },
       "inquiries": {
         "assigned": "{actor} gave you request {record}",
         "newRequest": "New request {record} came in: take it or give it to someone"

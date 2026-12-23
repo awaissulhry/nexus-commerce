@@ -358,7 +358,7 @@
     "disputed": "Disputed with the supplier on {date}",
     "voided": "Voided on {date}",
     "rulesTitle": "Separation of duties",
-    "rules": "Whoever typed an invoice does not approve it; an invoice delivered by SDI may be approved by anyone who approves. Approving does not pay it: payment is recorded once the transfer left the bank."
+    "rules": "Two people stand behind every invoice: whoever typed it, said which order it is for, or accepted a difference does not approve it. Approving does not pay it: payment is recorded once the transfer left the bank."
   },
   "payment": {
     "title": "Payment",
@@ -518,6 +518,7 @@
   "refusal": {
     "NOT_RECEIVED": "Only a received invoice is approved.",
     "OWN_INVOICE": "You entered this invoice, so someone else approves it.",
+    "OWN_MAPPING": "You said which order it is for, or that it has none, so someone else approves it.",
     "NO_LINES": "The invoice has no lines: add them from its PDF first.",
     "NOT_MATCHED": "Map every goods or subcontract line to its order (or mark it as an invoice without PO) first.",
     "WAITING_GOODS": "The goods invoiced have not all arrived yet: approve it once they are received, or accept each difference in words.",

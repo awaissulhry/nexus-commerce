@@ -8,10 +8,9 @@ import { promiseDayChecksAt, promiseStateProblem, type SalesOrderStatus } from '
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
-import { REPAIR_LIMITS } from '@nexus/factory-domain/sales/repairs/rules'
 import type { AlterationBody, ResultBody, RevisionBody } from '@nexus/factory-domain/sales/fittings/contracts'
 import { SALES_FITTINGS_MANAGE } from '@nexus/factory-domain/sales/fittings/permissions'
-import { alterationWords, CLOCK_SLACK_MS, pointChangesOf, verdictProblems, type AppointmentKind, type FittingVerdict } from '@nexus/factory-domain/sales/fittings/rules'
+import { CLOCK_SLACK_MS, pointChangesOf, verdictProblems, type AppointmentKind, type FittingVerdict } from '@nexus/factory-domain/sales/fittings/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -102,7 +101,7 @@ export async function recordResult(caller: CommandCaller, body: ResultBody, idem
     if (issues.length > 0) throw invalid(issues)
     await assertStarted(db, profile!.garmentType)
     const fittedAt = body.fittedAt ? new Date(body.fittedAt) : now
-    const changes = pointChangesOf(body.pointChanges, measurementsOf(profile!.measurements))
+    const changes = pointChangesOf(body.pointChanges, measurementsOf(profile!.measurements), body.verdict as FittingVerdict)
     const notes = blank(body.notes)
     issues.push(...changes.problems, ...verdictProblems({ verdict: body.verdict as FittingVerdict, points: Object.keys(changes.changes).length, notes, alterationDays: body.alterationDays ?? null }))
     if (fittedAt.getTime() > now.getTime() + CLOCK_SLACK_MS) issues.push({ path: 'body/fittedAt', message: 'The fitting took place: now or earlier.' })
@@ -186,6 +185,9 @@ interface PromiseMove {
   readonly why: string | null
 }
 
+/** What the customer reads of an alteration that a fitting asked for, in their language. */
+const ALTERATION_WORDS = Object.freeze({ it: 'Modifica dopo la prova.', en: 'Alteration after the fitting.' })
+
 /** POST /sales/fittings/results/:id/alteration */
 export async function openAlteration(caller: CommandCaller, id: string, body: AlterationBody, idempotencyKey?: string) {
   const { context, row } = await writableResult(caller, id)
@@ -195,10 +197,10 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
   const now = serverClock.now()
   const facts = await caller.withClient(async (db) => {
     const line = row.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: row.salesOrderLineId }, select: { id: true, styleId: true, colourwayId: true, baseSize: true, promiseDate: true, order: { select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true } } } }) : null
-    const [view] = await resultViews(db, context, [row])
-    const names = Object.fromEntries(view!.pointChanges.map((point) => [point.code, point.name]))
-    const changes = (row.pointChanges ?? {}) as Record<string, { change: string; unit: 'cm' | 'mm'; note?: string }>
-    return { line, work: blank(body.workWanted) ?? alterationWords(changes, names, row.notes, REPAIR_LIMITS.problem) }
+    const language = (await db.party.findUnique({ where: { id: row.partyId }, select: { language: true } }))?.language
+    // The garment of the line has one number when one was made: then two jackets of one style never get each other's sheet.
+    const made = line ? await db.garmentSerial.findMany({ where: { workOrderSize: { salesOrderLineId: line.id }, status: { not: 'VOID' } }, select: { serial: true }, take: 2 }) : []
+    return { line, language, serial: made.length === 1 ? made[0]!.serial : null }
   })
   // The unit's date moved by the alteration's days (W1's typed promise change, B-W2b-317's history), or why not.
   const line = facts.line
@@ -221,11 +223,15 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
       partyId: row.partyId,
       kind: 'ALTERATION',
       ...(line ? { styleId: line.styleId, colourwayId: line.colourwayId, size: line.baseSize } : {}),
-      problem: facts.work,
-      workWanted: facts.work,
+      ...(facts.serial ? { serial: facts.serial } : {}),
+      // The customer reads these two: that it is an alteration, and what a person typed for them. What the fitting found is personal data: it stays
+      // on the fitting, and the repair's page shows it from there to the people who may read measures (./of-repair.ts).
+      customerReads: ['problem', 'workWanted'],
+      problem: ALTERATION_WORDS[facts.language === 'en' ? 'en' : 'it'],
+      ...(blank(body.workWanted) ? { workWanted: blank(body.workWanted) } : {}),
       ...(body.siteId ? { siteId: body.siteId } : {}),
       ...(body.received ? { received: { ...(body.received.at ? { at: body.received.at } : {}) } } : {}),
-      internalNote: body.internalNote ?? `Alteration after the fitting of ${toUtcIso(row.fittedAt)}.`,
+      internalNote: blank(body.internalNote) ?? `Alteration after the fitting of ${toUtcIso(row.fittedAt)}: what changes stands on the fitting.`,
     })
     await tools.tx.fittingResult.update({ where: { id: row.id }, data: { alterationRepairId: made.repairId, updatedAt: tools.now }, select: { id: true } })
     // owr-s4-f7b: the command's own clock decides once more (a check just before midnight, the command just after): a day past by then

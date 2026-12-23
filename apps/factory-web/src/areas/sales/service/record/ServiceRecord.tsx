@@ -43,7 +43,8 @@ import {
   readProblem,
   recordTabOf,
   refusalOf,
-  repairDraftOf,
+  BLANK_CASE_REPAIR,
+  repairBodyOf,
   serviceCan,
   todayOf,
   warningPhrase,
@@ -174,7 +175,7 @@ function Container({ caseId }: { caseId: string }) {
     if (asked.current || !record) return
     asked.current = true
     const todo = doOf(params)
-    if (todo === 'repair') setDialog({ kind: 'repair', draft: repairDraftOf(record), busy: false, notice: null })
+    if (todo === 'repair') setDialog({ kind: 'repair', draft: BLANK_CASE_REPAIR, busy: false, notice: null })
     else if (todo === 'return') setDialog({ kind: 'return', draft: emptyReturnDraft('RETURN'), reasons: { items: null, problem: null }, busy: false, notice: null })
     else if (todo === 'decide') setDialog({ kind: 'decide', draft: coverDraftOf(record), busy: false, notice: null })
     else if (todo === 'link') setDialog({ kind: 'link', recordType: 'SalesOrder', q: '', found: { items: null, reading: false, problem: null }, picked: null, note: '', busy: false, notice: null })
@@ -303,7 +304,7 @@ function Container({ caseId }: { caseId: string }) {
       }
     } else if (dialog.kind === 'repair') {
       try {
-        const answer = await makeRepair(api, now.id, { version: now.version, kind: dialog.draft.kind, problem: dialog.draft.problem.trim(), workWanted: dialog.draft.workWanted.trim() || null, ...(dialog.draft.received ? { received: {} } : {}) }, keyOf('repair'))
+        const answer = await makeRepair(api, now.id, { version: now.version, ...repairBodyOf(dialog.draft) }, keyOf('repair'))
         dropKey('repair')
         take(answer.case)
         setDialog(null)

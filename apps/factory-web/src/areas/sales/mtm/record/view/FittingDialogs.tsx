@@ -8,7 +8,7 @@ import { DateTimeField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts
 import { useDsLabels } from '../../../../../lib/i18n/ds-labels'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import type { ProfileRecord } from '../../api'
-import { appointmentHeld, appointmentTone, bookHeld, changeProblem, FITTING_MINUTES, formPoints, PLACE_PICKS, resultHeld, VERDICTS, type Measurer } from '../../model'
+import { appointmentHeld, appointmentTone, bookHeld, changeAsk, changeProblem, FITTING_MINUTES, formPoints, PLACE_PICKS, resultHeld, VERDICTS, type Measurer } from '../../model'
 import { NoticeLine, useSubmitKey, useWords } from '../../parts'
 import type { AppointmentPanel, ProfileRecordActions, ProfileRecordModel } from '../view-model'
 
@@ -257,7 +257,7 @@ function OutcomeDialog({ model, record, dialog, actions }: { model: ProfileRecor
   const measured = points.filter((point) => latest?.measurements[point.code])
   const appointments = (model.fittings.items?.appointments ?? []).filter((appointment) => appointment.kind === 'FITTING' && appointment.status !== 'CANCELLED' && appointment.status !== 'MISSED')
   const orderUnits = record.units.filter((unit) => unit.kind === 'ORDER')
-  const held = say(resultHeld(dialog.draft)) ?? (dialog.busy ? t('common.working') : model.live === 'offline' ? t('held.offline') : null)
+  const held = say(resultHeld(dialog.draft, latest?.measurements)) ?? (dialog.busy ? t('common.working') : model.live === 'offline' ? t('held.offline') : null)
   const onKey = useSubmitKey(true, !!held, () => actions?.onRecordOutcome?.())
   return (
     <Modal
@@ -311,9 +311,9 @@ function OutcomeDialog({ model, record, dialog, actions }: { model: ProfileRecor
             <div className="fw-mtm-points">
               {measured.map((point) => {
                 const entry = dialog.draft.changes[point.code] ?? { change: '', note: '' }
-                const problem = say(changeProblem(entry.change))
+                const problem = say(changeProblem(entry.change, latest?.measurements[point.code]?.value, dialog.draft.verdict))
                 return (
-                  <Field key={point.code} label={t('result.pointLabel', { point: point.name, value: latest?.measurements[point.code]?.value ?? '—', unit: point.unit })} error={problem ?? undefined}>
+                  <Field key={point.code} label={t('result.pointLabel', { point: point.name, value: latest?.measurements[point.code]?.value ?? '—', unit: point.unit })} error={problem ?? undefined} hint={(problem ? null : say(changeAsk(entry.change, latest?.measurements[point.code]?.value))) ?? undefined}>
                     <span className="fw-mtm-tight">
                       <span className="fw-mtm-value">
                         <Input size="sm" inputMode="decimal" placeholder="+2.0" value={entry.change} onChange={(event) => actions?.onChange?.(point.code, { change: event.target.value })} aria-label={t('result.changeOf', { point: point.name, unit: point.unit })} />

@@ -1,6 +1,7 @@
 'use client'
 
 import { useId } from 'react'
+import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -8,9 +9,10 @@ import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PARCEL_CONDITIONS, RETURN_CAUSES, RETURN_GRADES, type ParcelCondition } from '../../api'
 import { ddtProblems, garmentOf, receiptProblems } from '../../model'
-import type { RmaActions, RmaDialog, RmaModel } from '../../view-model'
+import { gradesOf, withoutGrade, type GradeDraft, type RmaActions, type RmaDialog, type RmaModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
 import { say, useWords } from '../../view/parts'
+import { askedByCustomer, CustomerSaid } from './CustomerSaid'
 
 /**
  * The RMA record's dialogs (SCR-112): Receive goods (the office's counter receipt: parcels, their state, the customer's
@@ -116,42 +118,52 @@ function ReceiveDialog({ model, dialog, actions }: { model: RmaModel; dialog: Ex
 
 function GradeDialog({ model, dialog, actions }: { model: RmaModel; dialog: Extract<RmaDialog, { kind: 'grade' }>; actions?: RmaActions }) {
   const t = useWords()
-  const ids = { grade: useId(), cause: useId(), note: useId() }
-  const set = (patch: Partial<typeof dialog>) => actions?.onDialog?.({ ...dialog, ...patch })
-  const lines = model.rma.lines.filter((line) => dialog.lineIds.includes(line.id))
-  const held = model.dialogBusy ? t('quality:common.working') : !dialog.grade ? t('grade.pick') : null
+  const set = (id: string, patch: Partial<GradeDraft>) => actions?.onDialog?.({ ...dialog, lines: dialog.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)) })
+  const graded = gradesOf(dialog.lines).length
+  const lost = withoutGrade(dialog.lines)
+  const seqOf = (id: string) => model.rma.lines.find((line) => line.id === id)?.seq ?? 0
+  const held = model.dialogBusy ? t('quality:common.working') : lost ? t('grade.pickFor', { seq: seqOf(lost.id) }) : graded > 0 ? null : dialog.lines.some((line) => line.grade !== '') ? t('grade.nothingNew') : t('grade.pick')
   return (
-    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('grade.title', { count: lines.length })} size="md" footer={<Footer held={held} busy={model.dialogBusy} label={t('grade.submit', { count: lines.length })} onCancel={() => actions?.onDialog?.(null)} onSubmit={() => actions?.onDialogSubmit?.()} />}>
+    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('grade.window')} size="lg" footer={<Footer held={held} busy={model.dialogBusy} label={t('grade.submit', { count: graded })} onCancel={() => actions?.onDialog?.(null)} onSubmit={() => actions?.onDialogSubmit?.()} />}>
       <div className="fw-q-stack">
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
-        <ul className="fw-q-lines">
-          {lines.map((line) => (
-            <li key={line.id}>{t('receive.line', { seq: line.seq, garment: garmentOf(line) || line.description })}</li>
-          ))}
-        </ul>
-        <Field label={t('inspect.grade1')} required htmlFor={ids.grade}>
-          <Select id={ids.grade} value={dialog.grade} onChange={(event) => set({ grade: event.target.value })}>
-            <option value="">{t('grade.pick')}</option>
-            {RETURN_GRADES.map((value) => (
-              <option key={value} value={value}>
-                {t(`grade.${value}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t('inspect.cause')} htmlFor={ids.cause}>
-          <Select id={ids.cause} value={dialog.cause} onChange={(event) => set({ cause: event.target.value })}>
-            <option value="">{t('grade.noCause')}</option>
-            {RETURN_CAUSES.map((value) => (
-              <option key={value} value={value}>
-                {t(`cause.${value}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t('inspect.condition')} htmlFor={ids.note}>
-          <Textarea id={ids.note} rows={2} value={dialog.note} onChange={(event) => set({ note: event.target.value })} />
-        </Field>
+        {dialog.lines.map((draft) => {
+          const line = model.rma.lines.find((entry) => entry.id === draft.id)
+          if (!line) return null
+          const name = t('receive.line', { seq: line.seq, garment: garmentOf(line) || line.description })
+          return (
+            <section key={draft.id} className="fw-rr-look" aria-label={name}>
+              <h3 className="fw-rr-look-name">{name}</h3>
+              <CustomerSaid line={line} asked={askedByCustomer(model.rma)} />
+              {line.receivedQuantity > 1 && <p className="fw-q-hint">{t('grade.oneForAll', { count: line.receivedQuantity })}</p>}
+              <div className="fw-q-form-two">
+                <Field label={t('inspect.grade1')}>
+                  <Select value={draft.grade} onChange={(event) => set(draft.id, { grade: event.target.value })} aria-label={t('grade.gradeOf', { seq: line.seq })}>
+                    <option value="">{t('grade.pick')}</option>
+                    {RETURN_GRADES.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`grade.${value}`)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('inspect.cause')}>
+                  <Select value={draft.cause} onChange={(event) => set(draft.id, { cause: event.target.value })} aria-label={t('grade.causeOf', { seq: line.seq })}>
+                    <option value="">{t('grade.noCause')}</option>
+                    {RETURN_CAUSES.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`cause.${value}`)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <Field label={t('inspect.condition')} hint={t('grade.noteHint')}>
+                <Textarea rows={2} maxLength={RETURN_LIMITS.conditionNote} value={draft.note} onChange={(event) => set(draft.id, { note: event.target.value })} aria-label={t('grade.noteOf', { seq: line.seq })} />
+              </Field>
+            </section>
+          )
+        })}
       </div>
     </Modal>
   )

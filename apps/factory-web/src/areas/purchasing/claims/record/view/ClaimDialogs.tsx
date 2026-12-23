@@ -8,8 +8,9 @@ import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { money, quantity } from '../../../../_shared/buying/model'
 import type { Claim } from '../../api'
-import { answerHeld, goodsHeld, linesLeft, say, sendHeld, simpleHeld, type AnswerDraft, type ClaimDialog, type ClaimRecordActions, type ClaimRecordModel, type GoodsDraft, type SendDraft } from '../../model'
+import { answerHeld, goodsHeld, linesLeft, photosToOffer, say, sendHeld, simpleHeld, type AnswerDraft, type ClaimDialog, type ClaimRecordActions, type ClaimRecordModel, type GoodsDraft, type SendDraft } from '../../model'
 import { DdtFields } from '../../parts/DdtFields'
+import { PhotoGrid } from './ClaimTab'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
 
@@ -77,6 +78,7 @@ function SendDialog({ claim, model, actions, draft }: Props & { draft: SendDraft
   const t = useT('purchasing-claims')
   const held = sendHeld(draft, claim, model.can)
   const set = (next: Partial<SendDraft>) => actions?.onDialog?.({ kind: 'send', draft: { ...draft, ...next } })
+  const offered = photosToOffer(claim, model.can)
   const check = draft.check.value
   return (
     <Frame model={model} actions={actions} size="lg" title={t(claim.status === 'REJECTED' ? 'send.titleAgain' : 'send.title', { number: claim.number, supplier: claim.supplier.name })} held={held ? say(t, held) : null} label={t(draft.withMail ? 'send.confirmMail' : 'send.confirmNoMail')}>
@@ -137,6 +139,19 @@ function SendDialog({ claim, model, actions, draft }: Props & { draft: SendDraft
             <Banner tone="info" title={t(check.letter.problems.some((problem) => problem.path.includes('filesRead')) ? 'send.letterNoFiles' : 'send.letterNoLetterhead')} />
           )}
           <p className="fw-by-hint">{t('send.noPrice')}</p>
+        </div>
+      )}
+      {offered.length > 0 && (
+        <div className="fw-by-stack">
+          <h3 className="fw-by-h3">{t('send.photosTitle')}</h3>
+          <PhotoGrid
+            photos={offered}
+            addresses={model.photos ?? {}}
+            label={t('send.photosTitle')}
+            canSee={model.can.files}
+            tick={{ ids: draft.photoIds, onChange: (photoIds) => set({ photoIds }) }}
+          />
+          <p className="fw-by-hint">{t('send.photosHint')}</p>
         </div>
       )}
       <ul className="fw-by-list">

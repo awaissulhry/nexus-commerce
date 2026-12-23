@@ -96,7 +96,7 @@ export async function customerRepairs(db: Reader, place: Place, only?: ReadonlyS
       channel: row.channel,
       opened: toUtcIso(row.createdAt),
       open: row.stage !== 'SHIPPED' && row.stage !== 'CANCELLED',
-      next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null),
+      next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null, row.returnLineId !== null),
       garment: { ...words(row), size: row.size, serial: row.serial },
       estimate: estimate ? { revision: estimate.revision, status: estimate.status } : null,
     }
@@ -168,7 +168,7 @@ export async function customerRepairView(db: Reader, row: CustomerRepairRow, opt
     ...own,
     garment: { ...words(row), size: row.size, serial: row.serial },
     steps: stepsOf(row.stage as RepairStage, events.map((event) => ({ stage: event.stage as RepairStage, at: event.at }))),
-    next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null),
+    next: customerNext(row.stage as RepairStage, estimate ? { status: estimate.status as EstimateStatus } : null, row.returnLineId !== null),
     receivedAt: isoOrNull(row.receivedAt),
     repairedAt: isoOrNull(row.repairedAt),
     shippedAt: isoOrNull(row.shippedAt),

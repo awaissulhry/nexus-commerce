@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -9,7 +10,7 @@ import { localeOf } from '../../../platform/approvals-out/store'
 import type { FilterChoice } from '../../../platform/list-filters/source'
 import { asksOf } from '../../../platform/list-filters/where'
 import { portalReader } from '../portal-orders/access'
-import { nameIn, readBrandStyles, readRounds, readStyles } from './store'
+import { readBrandStyles, readRounds, readStyles } from './store'
 
 /**
  * N33 — the two filter bars of the brand's Samples page (GET /portal/samples?f=&f2=): `f` the rounds' term (list portal.samples.2:
@@ -108,11 +109,11 @@ export async function sampleChoiceFacts(app: FastifyInstance, request: FastifyRe
   const { own, styles } = await reader.inTenant(async (client) => {
     const own = await readBrandStyles(client, partyId, companyId)
     const styles = await readStyles(client, named.filter((id) => !own.some((style) => style.id === id)))
-    return { own, styles: [...own, ...styles] }
+    return { own, styles: await namedFor(client, [...own, ...styles], locale) }
   })
   const products = styles
     .filter((style) => named.includes(style.id) && brandNamesStyle(style, partyId))
-    .map((style) => ({ value: style.id, label: `${style.code} · ${nameIn(style, locale)}` }))
+    .map((style) => ({ value: style.id, label: `${style.code} · ${style.name}` }))
   const roundsOf = (styleId: string) => rounds.filter((round) => round.styleId === styleId).map((round) => ({ ...round, createdAt: toUtcIso(round.createdAt) }))
   const seasons = new Set(own.filter((style) => inDevelopment(style, roundsOf(style.id))).flatMap((style) => seasonOf(style.season) ?? []))
   return { products: products.sort(byLabel), seasons: [...seasons].map((season) => ({ value: season, label: season })).sort(byLabel) }

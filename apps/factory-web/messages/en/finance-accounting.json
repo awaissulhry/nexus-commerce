@@ -12,7 +12,7 @@
     "readAt": "Read at {time}"
   },
   "layout": {
-    "long": "Files in Nexus's default layout: the accountant's software and its import layout are to confirm with the accountant. Nothing is sent to the accountant or to any authority: a person hands the files over.",
+    "long": "Files in Nexus's default layout: the accountant's software and its import layout are to confirm with the accountant. Nothing is sent to any authority. An accountant with access has the files on their own page; without one, a person hands them over.",
     "short": "Nexus layout (to confirm)"
   },
   "notice": {
@@ -463,7 +463,7 @@
     "languageIt": "Italian",
     "languageEn": "English",
     "note": "Note for the batch",
-    "handOver": "Exporting makes the files and gives the batch its number. Nothing is sent: you hand the files to the accountant.",
+    "handOver": "Exporting makes the files and gives the batch its number. An accountant with access has them on their page from that moment and is told. Nobody has access? Then you hand the files over.",
     "making": "Making the batch of {month}…",
     "makingDetail": "The month is read again, the files are made, then the number is given.",
     "go": "Export {month} as {number}",
@@ -471,6 +471,7 @@
     "done_one": "{number} is made: {month}, {count} file.",
     "done_other": "{number} is made: {month}, {count} files.",
     "doneBody": "Download the files and hand them to the accountant; then lock the month.",
+    "doneSeen": "On the accountant's page now, and told: {names}. You can lock the month.",
     "filesLabel": "The files of {number}",
     "openFiles": "Open the files in a new tab",
     "nothing": "Nothing changed in {month} since {number}",
@@ -558,6 +559,23 @@
       "hardFirst": "A closed month is lifted first, never made soft.",
       "phrase": "Type the phrase exactly first."
     }
+  },
+  "waiting": {
+    "title": "Before you lock {month}",
+    "openBefore": {
+      "one": "{month} is not locked yet.",
+      "jumped": "{month} was jumped over: it is not locked, and its files were never made.",
+      "more": "{count} earlier months are not locked yet, the first is {month}."
+    },
+    "notHandedOver": "Its files were never made for the accountant.",
+    "supplierInvoices_one": "{count} supplier invoice is not decided.",
+    "supplierInvoices_other": "{count} supplier invoices are not decided.",
+    "creditNotes_one": "{count} credit note of a supplier is not decided.",
+    "creditNotes_other": "{count} credit notes of suppliers are not decided.",
+    "taxOfficePapers_one": "{count} paper from the tax office is not recorded.",
+    "taxOfficePapers_other": "{count} papers from the tax office are not recorded.",
+    "bankLines_one": "{count} line of the bank has no place yet.",
+    "bankLines_other": "{count} lines of the bank have no place yet."
   },
   "lift": {
     "title": "Lift the lock",
