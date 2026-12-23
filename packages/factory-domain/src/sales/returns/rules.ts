@@ -380,12 +380,12 @@ export const noFaultOpens = (line: Pick<GradedLine, 'ppe' | 'reasonCode' | 'caus
 /** What Decide asks then. */
 export const RESTOCK_WHY_WORDS: Words = Object.freeze({
   en: 'A fault was named: say why it goes back into stock all the same.',
-  it: 'È stato indicato un difetto: dire perché torna comunque a magazzino.',
+  it: 'È stato indicato un difetto: di’ perché torna comunque a magazzino.',
 })
 /** The same for a protective garment of which nobody said "No fault found". */
 export const RESTOCK_LOOK_WORDS: Words = Object.freeze({
   en: 'Nobody found yet that this protective garment has no fault: grade it "No fault found", or say why it goes back into stock.',
-  it: 'Nessuno ha ancora accertato che questo capo di protezione non ha difetti: valutarlo "Nessun difetto", o dire perché torna a magazzino.',
+  it: 'Nessuno ha ancora accertato che questo capo di protezione non ha difetti: valutalo "Nessun difetto", o di’ perché torna a magazzino.',
 })
 
 // ---- deciding -------------------------------------------------------------------------------------------------------
