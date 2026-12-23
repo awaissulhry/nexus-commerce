@@ -724,7 +724,8 @@
       "hide": "Hide recorded today",
       "empty": "Nothing recorded today yet.",
       "at": "Done {device} · recorded {server}",
-      "status": "Recorded by the office"
+      "status": "Recorded by the office",
+      "byInspection": "The inspection sent it on"
     },
     "detail": {
       "actions": "Refused action",

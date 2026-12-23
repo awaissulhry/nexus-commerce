@@ -37,6 +37,7 @@ import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandToo
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { passChecks } from '../../../platform/overrides/overrides'
+import { inspectionOfReport } from '@nexus/factory-domain/quality/final/lots'
 import { serverClock } from '../../../core/time'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { bundleFlowOf } from '../bundles/flow'
@@ -61,7 +62,7 @@ import { floorOf, mayScan, officeOf, ScanRefusedError, refuse, systemView } from
 import { insertCorrectionRequest, readCorrectionRequests, type CorrectionRequest } from './corrections-store'
 import { readDefects, writeDefects } from './defects-store'
 import { readReasons } from './reasons-store'
-import { recordRefusal, resolveRefusals, type RefusedAction } from './refusals-store'
+import { discardRefusal, readRefusals, recordRefusal, resolveRefusals, type RefusedAction } from './refusals-store'
 import {
   deviceStationOf,
   latestOnDevice,
@@ -1223,6 +1224,25 @@ function refusalDraft(session: Session, item: BatchItem, refusal: ScanRefusal, w
   }
 }
 
+const SENT_ON_BY_INSPECTION = 'The inspection sent it on.'
+
+/**
+ * The final inspection that wrote the Done of this scan's basket and step (../baskets/passed-lot.ts), when the scan says the very same: all of them good.
+ * A scan that counted less, or found a garment bad, says something the inspection did not: it stays refused, for a person to look at. Null: none.
+ */
+async function sentOnByInspection(caller: CommandCaller, session: Session, item: BatchItem & { readonly action: 'REPORT' }): Promise<string | null> {
+  if (linesOf(item).length > 0) return null
+  const resolved = await resolveBundle(caller, session, item)
+  if (!('bundle' in resolved)) return null
+  const { bundle } = resolved
+  return caller.withClient(async (client) => {
+    const scans = [...standingScans(await readBundleScans(client, bundle.id)).values()].filter((scan) => item.workOrderOperationId === undefined || scan.workOrderOperationId === item.workOrderOperationId)
+    const byInspection = scans.flatMap((scan) => (scan.goodQuantity === item.good ? (inspectionOfReport(scan.clientScanId, bundle.id) ?? []) : []))
+    const found = byInspection.length === 0 ? null : await client.inspection.findFirst({ where: { id: { in: byInspection }, workOrderId: bundle.workOrderId, status: 'PASSED' }, select: { id: true } })
+    return found?.id ?? null
+  })
+}
+
 /** The device recorded this action already (a scan, or an ask, under its client scan id). */
 async function recordedAlready(caller: CommandCaller, session: Session, item: BatchItem): Promise<boolean> {
   if (item.action === 'ASK_CORRECTION') return (await askedBefore(caller, session, item)) !== null
@@ -1249,6 +1269,18 @@ export async function sendBatch(caller: CommandCaller, body: { readonly sentAt?:
     else if (item.action === 'REPORT') outcome = await report(caller, session, item)
     else if (item.action === 'UNDO') outcome = await undo(caller, session, item)
     else outcome = await ask(caller, session, item)
+    // Counted while the basket waited for its final inspection, or before anybody knew that it does: the inspection wrote that Done, and there is
+    // nothing left to say. The scan is settled by the inspection's.
+    if (outcome.status === 'refused' && outcome.refusal.code === 'ALREADY_REPORTED' && item.action === 'REPORT') {
+      const sentOn = await sentOnByInspection(caller, session, item)
+      if (sentOn) {
+        // What was kept of it while it was refused is closed too, with the same words.
+        const kept = (await caller.withClient((client) => readRefusals(client, { deviceId: context.deviceId, open: true }))).filter((row) => row.clientScanId === item.clientScanId)
+        for (const row of kept) await discardRefusal(caller, row, { discardedById: subject === 'WORKER' && acknowledged ? context.actorId : null, idempotencyKey: newId(), reason: SENT_ON_BY_INSPECTION })
+        answers.push({ clientScanId: item.clientScanId, action: item.action, status: 'duplicate' as const, scan: null, request: null, refusal: null, moved: false, movedGroupId: null, inspectionId: sentOn })
+        continue
+      }
+    }
     if (outcome.status !== 'refused') {
       answers.push({ clientScanId: item.clientScanId, action: item.action, status: outcome.status, scan: outcome.scan ?? null, request: outcome.request ?? null, refusal: null, moved: outcome.moved !== undefined, movedGroupId: outcome.moved?.groupId ?? null })
       continue
