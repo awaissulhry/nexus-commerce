@@ -7,6 +7,7 @@ import { openSteps, standingTicks, type ChecklistOutcome, type ChecklistStep } f
 // B-W2b-214: a step of a work instruction carries its icon and critical point (WI1:02).
 import type { MarkedStep } from '@nexus/factory-domain/production/instructions/rules'
 import { isOwn, type Viewer } from '@nexus/factory-domain/production/scans/rules'
+import type { LookTile } from '@nexus/factory-domain/quality/final/tiles'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
@@ -17,7 +18,7 @@ import { scanSubjectFor } from '../settings/subject'
 import { bundleState } from '../terminal/views'
 import type { BundleRef } from '../terminal/timing'
 import { readBundleTicks, readTicks, stepsOfOperation, type TickRow } from './store'
-import { basketStepsAt, ticksThatCount, tileOfCode } from './tiles'
+import { basketStepsAt, firstLookAt, ticksThatCount, tileOfCode } from './tiles'
 
 /**
  * The steps of a bundle at an operation (B-W2b-47; MES-102: "each with who and when"). The tablet: the steps, what stands
@@ -38,6 +39,8 @@ export function checklistView(steps: readonly (ChecklistStep & Partial<Pick<Mark
   }
 }
 export type ChecklistView = ReturnType<typeof checklistView>
+/** With what a Done at a Quality step asks somebody to look at (./tiles.ts firstLookAt); null: nothing. */
+export type BasketChecklistView = ChecklistView & { readonly look: LookTile[] | null }
 
 /** The names a viewer sees on these ticks: their own, or all of them for a team leader. */
 export async function tickNames(db: Reader, ticks: readonly TickRow[], viewer: Viewer, lead: boolean): Promise<Map<string, string>> {
@@ -51,16 +54,17 @@ export const floorViewerOf = async (db: Reader, context: { readonly actorId: str
 
 /**
  * One basket's steps at an operation as a tablet shows them: the operation's own, and packing's tiles of the final check, which hold its
- * Finish. The nine points of the check itself are answered on the basket's page only (`check`), by the person who signs it.
+ * Finish. The nine points of the check itself are signed on the basket's page (`check`); what a Done asks of them is `look`, one press here.
  */
-export async function basketChecklist(db: Reader, input: { readonly bundleId: string; readonly operationId: string; readonly viewer: Viewer; readonly lead: boolean; readonly locale?: string | null | undefined; readonly check?: boolean | undefined }): Promise<ChecklistView> {
+export async function basketChecklist(db: Reader, input: { readonly bundleId: string; readonly operationId: string; readonly viewer: Viewer; readonly lead: boolean; readonly locale?: string | null | undefined; readonly check?: boolean | undefined }): Promise<BasketChecklistView> {
   const { workOrderId } = (await db.bundle.findUnique({ where: { id: input.bundleId }, select: { workOrderId: true } }))!
   const moves = (await readMoves(db, [input.bundleId])).get(input.bundleId) ?? []
   const route = basketRoute(await readOperations(db, workOrderId), (await readEdits(db, [input.bundleId])).get(input.bundleId) ?? [])
   const at = await basketStepsAt(db, { workOrder: (await readHeader(db, workOrderId))!, route, operationId: input.operationId, bundleId: input.bundleId, moves }, input.locale)
-  const steps = at.way === null || input.check ? at.steps : at.steps.filter((step) => !step.tile)
   const ticks = ticksThatCount(at, await readTicks(db, input.bundleId, input.operationId))
-  return checklistView(steps, ticks, input.viewer, await tickNames(db, ticks, input.viewer, input.lead))
+  const look = firstLookAt(at, ticks)?.tiles ?? null
+  const steps = at.way === null || input.check ? at.steps : at.steps.filter((step) => !step.tile)
+  return { ...checklistView(steps, ticks, input.viewer, await tickNames(db, ticks, input.viewer, input.lead)), look }
 }
 
 /** GET /production/checklists/state: the operation as the operation screen decides it (terminal's state), and its steps. */

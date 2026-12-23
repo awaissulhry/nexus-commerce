@@ -44,6 +44,16 @@
       "fix": "Qui non c’è niente da premere. Chi lo controlla apre Collaudo finale.",
       "open": "Apri Collaudo finale"
     },
+    "SIGN_AGAIN": {
+      "message": "{code} è tornato alla Qualità.",
+      "fix": "Apri la sua pagina: chi lo controlla spunta i punti e firma di nuovo."
+    },
+    "CHECK_POINTS": {
+      "message": "Nessuno ha ancora guardato {code}.",
+      "fix": "Apri la sua pagina: guarda il capo, poi tocca Tutto bene.",
+      "again": "Guardalo adesso",
+      "open": "Apri il cesto"
+    },
     "NOT_CHECKED": {
       "message": "{code} non è ancora controllato.",
       "fix": "Portalo prima alla Qualità. Si imballa dopo il controllo."
@@ -257,6 +267,7 @@
       "unknown": "Niente è ancora arrivato a questa operazione"
     },
     "work": {
+      "look": "Prima guarda il capo",
       "steps_one": "Resta {count} passo da spuntare",
       "steps_other": "Restano {count} passi da spuntare",
       "component": "Scansiona il lotto di {code}: coperti {covered} di {garments}",
@@ -419,6 +430,9 @@
     "drop": "Togli {code}",
     "unchecked": "Salvato su questo dispositivo: l'ufficio controlla il lotto quando arriva la segnalazione."
   },
+  "look": {
+    "title": "Prima guarda il capo"
+  },
   "steps": {
     "title": "Passi di questa operazione",
     "required": "Obbligatorio",
@@ -472,7 +486,7 @@
     "notOnTablet": "{code} non è su questo tablet: segnalalo quando torna la rete.",
     "pick": "{code} ha due operazioni qui: segnalalo da solo.",
     "already": "{code} è già segnalato qui.",
-    "waits": "{code} aspetta il Collaudo finale.",
+    "waits": "{code} aspetta il controllo della Qualità.",
     "refused": "{code} non si può dichiarare qui: scansionalo da solo per vedere perché.",
     "twice": "{code} è già nella pila.",
     "full": "La pila è piena: prima finisci questi.",

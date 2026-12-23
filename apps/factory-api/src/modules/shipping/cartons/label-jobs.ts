@@ -93,7 +93,7 @@ export function labelWord(labels: readonly LabelMade[], now: NonNullable<LabelMa
 export async function labelsMade(db: CommandTx, shipment: { readonly id: string; readonly number: string }, boxIds: readonly string[]): Promise<ReadonlyMap<string, readonly LabelMade[]>> {
   if (boxIds.length === 0) return new Map()
   const jobs = ownLabelJobs(
-    await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { id: true, recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, sentAt: true } }),
+    await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: [...boxIds] }, labelKind: 'CARTON' }, select: { id: true, recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, sentAt: true, reprintOfId: true } }),
     shipment.number,
   )
   const acts = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipment.id, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] } }, select: { action: true, at: true, after: true } })
@@ -102,6 +102,11 @@ export async function labelsMade(db: CommandTx, shipment: { readonly id: string;
     return (after?.cartons ?? []).map((carton, index) => ({ pdf: act.action === 'shipping.marksPdf', at: act.at, parcelId: carton.parcelId, says: carton.says ? { mark: carton.says, of: carton.of ?? null } : null, jobId: after?.jobs?.[index] ?? null }))
   })
   const saysOf = new Map(made.flatMap((one) => (one.jobId && one.says ? [[one.jobId, one.says] as const] : [])))
+  // A label printed again with a reason is a copy: it says what the one it names says, however many times.
+  for (const job of [...jobs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    const copied = job.reprintOfId === null ? undefined : saysOf.get(job.reprintOfId)
+    if (copied && !saysOf.has(job.id)) saysOf.set(job.id, copied)
+  }
   // What was printed is long: read only for the boxes with a print from before the marks were kept.
   const unmarked = new Set(jobs.filter((job) => !saysOf.has(job.id)).map((job) => job.recordId))
   const zpl = new Map(unmarked.size === 0 ? [] : (await db.printJob.findMany({ where: { id: { in: jobs.filter((job) => unmarked.has(job.recordId)).map((job) => job.id) } }, select: { id: true, zpl: true } })).map((job) => [job.id, job.zpl] as const))
@@ -129,10 +134,18 @@ export async function boxesWithoutPaper<Box extends { readonly id: string; reado
   return printed.filter((box) => notOnPaper(jobs, box, now))
 }
 
-/** What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out. */
-export async function atPrinter(db: CommandTx, shipmentNumber: string, boxIds: readonly string[]): Promise<Map<string, 'WAITS' | 'PRINTED' | 'FAILED'>> {
-  const jobs = (await printsOf(db, shipmentNumber, boxIds)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-  return new Map(jobs.map((job) => [job.recordId, job.status === 'PRINTED' || job.status === 'FAILED' ? job.status : 'WAITS'] as const))
+/**
+ * What the printer said of the last label of each box: it waits, it is printed, or it failed. A box with no print is left out, and so is one whose
+ * label was made as a PDF since: that one never comes out of the printer, and nobody waits for it.
+ */
+export async function atPrinter(db: CommandTx, shipmentNumber: string, boxes: readonly { readonly id: string; readonly marksPrintedAt: Date | null }[]): Promise<Map<string, 'WAITS' | 'PRINTED' | 'FAILED'>> {
+  const jobs = (await printsOf(db, shipmentNumber, boxes.map((box) => box.id))).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+  const said = new Map(jobs.map((job) => [job.recordId, job] as const))
+  return new Map(boxes.flatMap((box) => {
+    const job = said.get(box.id)
+    if (!job || (box.marksPrintedAt !== null && job.createdAt < box.marksPrintedAt)) return []
+    return [[box.id, job.status === 'PRINTED' || job.status === 'FAILED' ? job.status : 'WAITS'] as const]
+  }))
 }
 
 /**

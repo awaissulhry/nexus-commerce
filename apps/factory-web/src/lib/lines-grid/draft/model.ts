@@ -340,7 +340,7 @@ export function choicesWithMaterial(line: Pick<DraftGridLine, 'choices'> | null,
  * One row's write as the batch route's row (pure): only the cells that were typed. What the route's own shape would refuse for the WHOLE
  * call (pieces that are no number, words too long) is said here, in that row's cell; every other rule is the server's answer per row.
  */
-export function inputOfWrite(write: RowWrite, line: Pick<DraftGridLine, 'lineId' | 'lineSize' | 'choices'> | null, context: RowInputContext): { readonly row: GridRowInput } | { readonly refusal: LocalRefusal } {
+export function inputOfWrite(write: RowWrite, line: (Pick<DraftGridLine, 'lineId' | 'lineSize' | 'choices'> & Partial<Pick<DraftGridLine, 'pieces'>>) | null, context: RowInputContext): { readonly row: GridRowInput } | { readonly refusal: LocalRefusal } {
   const cells = write.cells
   const row: GridRowInput = { key: write.key, ...(line ? { lineId: line.lineId } : {}) }
 
@@ -375,7 +375,7 @@ export function inputOfWrite(write: RowWrite, line: Pick<DraftGridLine, 'lineId'
   if ((size || pieces) && line?.lineSize != null) row.lineSize = line.lineSize
   if (size) {
     const words = wordsOf(size)
-    if (size.kind === 'pick' && size.value === MTM_VALUE) Object.assign(row, { madeToMeasure: true, size: null }) // its pieces count its people: none typed, they stay
+    if (size.kind === 'pick' && size.value === MTM_VALUE) Object.assign(row, { madeToMeasure: true, size: null, ...(!pieces && !line?.pieces ? { pieces: 1 } : {}) }) // one garment for one person; its pieces count its people, who stay
     else {
       const long = tooLong('size', words, ORDERING_LIMITS.size)
       if (long) return { refusal: long }

@@ -11,6 +11,10 @@ describe("a basket's label and pieces (owb-fl-lm8, look G6)", () => {
     expect(basketWordsOf({ styleName: 'Knee slider, molded', part: null, quantity: 1, smallParts: true })).toEqual({ label: 'Knee slider, molded', pieces: 1 })
   })
 
+  it('a basket with no good garment left says so: none, not "one garment"', () => {
+    expect(basketWordsOf({ styleName: 'Race suit No. 19', part: null, quantity: 0, smallParts: false }).pieces).toBe(0)
+  })
+
   it('a bundle of several garments says its pieces; the part it carries joins the name', () => {
     expect(basketWordsOf({ styleName: 'Seed jacket', part: 'SLEEVES', quantity: 50, smallParts: false })).toEqual({ label: 'Seed jacket · SLEEVES', pieces: 50 })
   })

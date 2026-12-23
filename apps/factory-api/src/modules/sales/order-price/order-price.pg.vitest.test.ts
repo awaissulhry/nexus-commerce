@@ -918,6 +918,32 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     }
   })
 
+  it('what they said yes to at the Confirm needs no second yes: more pieces refused, then as it was', async () => {
+    const other = await officePerson('mara.owner', 'owner')
+    const rule = newId()
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, 'SALES_ORDER', 'Made-up: every order, at the Confirm', $4, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u.email = $5`, [rule, world.tenantId, world.companyA, JSON.stringify({ combinator: 'and', rows: [] }), `olga.owner.${NS}@seed-a.example.com`])
+    const open = (orderId: string) => admin<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalTask" WHERE kind = 'SALES_ORDER' AND "recordId" = $1 AND status = 'PENDING'`, [orderId])
+    const answers = async (orderId: string, how: 'approve' | 'reject') => {
+      const [task] = await open(orderId)
+      await as(owner, 'POST', `/approvals/tasks/${task!.id}/${how}`, { version: task!.version, ...(how === 'reject' ? { reasonCode: 'OTHER', reason: 'Made-up: not that much.' } : {}) })
+    }
+    try {
+      const orderId = await confirmed(await sentOrder('Made-up suits, a yes at the Confirm', 1))
+      // The Confirm asks on the portal's clock of this test, which runs ahead: put on the office's time.
+      await force(`UPDATE "ApprovalTask" SET "requestedAt" = now() WHERE "recordId" = $1 AND "requestedAt" > now()`, [orderId])
+      await answers(orderId, 'approve')
+      const [line] = await linesNow(orderId)
+      const pieces = async (quantity: number) => as(other, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: other pieces', askCustomer: false, lines: [{ id: line!.id, sizes: [{ size: '50', quantity }] }] }, 201)
+      await pieces(5)
+      await answers(orderId, 'reject')
+      expect(await inTenant(h, world, (client) => priceYesOpen(client, orderId))).toBe('NO')
+      await pieces(2)
+      expect([await open(orderId), await inTenant(h, world, (client) => priceYesOpen(client, orderId))]).toEqual([[], null])
+    } finally {
+      await force('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [rule])
+    }
+  })
+
   it('who says no may set their own price in the same window, or on the Prices page while the changed order waits: the customer has one question, on that price', async () => {
     const [windowId, sheetId] = [await confirmed(await sentOrder('Made-up suits, the director types another')), await confirmed(await sentOrder('Made-up suits, the director types on the sheet'))]
     const other = await officePerson('nora.owner', 'owner')
@@ -1162,7 +1188,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
         const order = await as(buyer, 'GET', `/portal/sales-orders/${orderId}`)
         const lines = (order.lines as Json[]).map((line) => [Number(line.unitPrice), line.priceToFollow ?? false, line.netAmount])
         const money = await as(buyer, 'GET', `/portal/sales-orders/${orderId}/money`)
-        const [row] = ((await as(buyer, 'GET', '/portal/sales-orders')).items as Json[]).filter((entry) => entry.id === orderId)
+        const [row] = ((await as(buyer, 'GET', '/portal/sales-orders?limit=200')).items as Json[]).filter((entry) => entry.id === orderId)
         const prices = ((await as(buyer, 'GET', '/portal/pricing/prices')).orders as Json[]).find((entry) => entry.id === orderId)!
         const again = await as(buyer, 'GET', `/portal/reorder/orders/${orderId}`)
         const rules_ = await as(buyer, 'GET', `/portal/sales-orders/${orderId}/change-requests/rules`)
@@ -1349,6 +1375,34 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
         expect(now.map((row) => row.amount)).toContain(Math.round(grew / 2))
       } finally {
         await penitential(false)
+        await rules.off()
+      }
+    })
+
+    it('a first price and then a dearer change with its own deposit, both waiting: after our yes one deposit on the whole and its asker hears it; with the first one paid, the extra one alone', async () => {
+      const share = await one<{ pct: string | null }>('SELECT "defaultDepositPct"::text AS pct FROM "Party" WHERE id = $1', [world.p1])
+      await force('UPDATE "Party" SET "defaultDepositPct" = 30 WHERE id = $1', [world.p1])
+      const orders = [await confirmed(await sentOrder('Made-up suits, one deposit', 1)), await confirmed(await sentOrder('Made-up suits, a paid deposit', 1))]
+      const rules = await amountRules(false)
+      const open = (orderId: string) => admin<{ amount: number }>(`SELECT amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId])
+      const grossOf = async (orderId: string) => (await one<{ gross: number }>('SELECT "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1', [orderId])).gross
+      try {
+        for (const [index, orderId] of orders.entries()) {
+          const paid = index === 1
+          const [line] = await linesNow(orderId)
+          if (paid) await force(`UPDATE "DepositRequest" SET status = 'PAID' WHERE "orderId" = $1 AND status = 'OPEN'`, [orderId])
+          await toFollow([line!.id])
+          await priced(orderId, ['25000'], false)
+          const before = await grossOf(orderId)
+          await as(owner, 'POST', `/sales/orders/${orderId}/priced-changes`, { version: await orderVersion(orderId), reason: 'Made-up: another leather', lines: [{ id: line!.id, unitPrice: '30000' }], deposit: { pct: '50' } }, 201)
+          await decide(orderId, 'approve')
+          const now = await grossOf(orderId)
+          expect([before, now].map((gross) => gross / before)).toEqual([1, 1.2])
+          expect(await open(orderId)).toEqual([{ amount: paid ? Math.round((now - before) / 2) : Math.round((now * 30) / 100) }])
+          expect(await admin(`SELECT payload->>'what' AS what FROM "OutboxEvent" WHERE type = 'sales_order.price_not_asked' AND subject = $1`, [orderId])).toEqual(paid ? [] : [{ what: 'DEPOSIT_IN_WHOLE' }])
+        }
+      } finally {
+        await force('UPDATE "Party" SET "defaultDepositPct" = $2::numeric WHERE id = $1', [world.p1, share.pct])
         await rules.off()
       }
     })

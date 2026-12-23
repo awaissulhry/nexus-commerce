@@ -38,14 +38,41 @@ export function choiceInput(word: string, options: readonly GridListOption[]): C
   return named[0] ? { kind: 'pick', value: named[0].value, label: named[0].label } : null
 }
 
-/** The choices a typed search finds (every word of it in the choice's name, kind or other words), in their own order and groups. */
+/** How a typed word meets a choice: 0 its whole name, 1 its whole code (or another word of its own), 2 the start of its name, 3 somewhere in it. */
+const meets = (plain: string, option: GridListOption): number =>
+  plainWords(option.label) === plain ? 0 : (option.searchText ?? '').split('·').some((part) => plainWords(part) === plain) ? 1 : plainWords(option.label).startsWith(plain) ? 2 : 3
+
+/** The best first, each group staying together: the group of the best one stands on top. */
+function bestFirst(plain: string, found: readonly GridListOption[]): GridListOption[] {
+  const groups = new Map<string, GridListOption[]>()
+  for (const option of found) groups.set(option.group ?? '', [...(groups.get(option.group ?? '') ?? []), option])
+  return [...groups.values()]
+    .map((group) => group.map((option) => ({ option, how: meets(plain, option) })).sort((a, b) => a.how - b.how))
+    .sort((a, b) => a[0]!.how - b[0]!.how)
+    .flatMap((group) => group.map(({ option }) => option))
+}
+
+/**
+ * The one choice that Enter takes of what a typed word finds: the one of exactly that name, else of exactly that code, else the only one that fits.
+ * -1: several fit, and nobody marked one: a key never picks for the person ("Race suit No. 8" is not "Race suit No. 46", whose code ends in 8).
+ */
+export function enterTakes(query: string, found: readonly GridListOption[]): number {
+  const plain = plainWords(query)
+  for (const how of plain === '' ? [] : [0, 1]) {
+    const exact = found.filter((option) => meets(plain, option) === how)
+    if (exact.length > 0) return exact.length === 1 ? found.indexOf(exact[0]!) : -1
+  }
+  return found.length === 1 ? 0 : -1
+}
+
+/** The choices a typed search finds (every word of it in the choice's name, kind or other words), the best first; nothing typed: all, as they are. */
 export function filterChoices(query: string, options: readonly GridListOption[]): GridListOption[] {
   const words = plainWords(query).split(' ').filter((word) => word !== '')
   if (words.length === 0) return [...options]
-  return options.filter((option) => {
+  return bestFirst(plainWords(query), options.filter((option) => {
     const hay = plainWords(`${option.label} ${option.sub ?? ''} ${option.searchText ?? ''}`)
     return words.every((word) => hay.includes(word))
-  })
+  }))
 }
 
 /** The cell's own value among the choices (the grid gives its words, a card its key). */

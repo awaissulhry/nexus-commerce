@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CheckResult } from '../../core/overrides'
-import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer } from './door'
+import { boxLabelsCheck, doorRefusal, inDoorOrder, labelsOwedCheck, withBoxAnswer, withPackAnswer } from './door'
 
 const papers: CheckResult = { code: 'PPE_PAPERS_NOT_ON_FILE', words: 'The declaration is not on file.', overridable: false }
 const fetched: CheckResult = { code: 'COLLECTION_INCOMPLETE', words: 'Who took it?', overridable: true }
@@ -36,6 +36,13 @@ describe('what is asked where goods leave', () => {
     // "The new label is on the box" says nothing of a box that no new one was sent for.
     expect(codes('BOX_LABEL_NEW_ON', 'BOX_LABEL_NOT_OUT')).toEqual(['BOX_LABEL_OLD_ON', 'BOX_LABEL_NOT_OUT'])
     expect(withBoxAnswer(null)).toBeNull()
+  })
+
+  it('the tag, the paper and the bag are passed by an answer about them, never by the reason for something else', () => {
+    const labels = { reason: 'The customer puts the labels on', codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'] }
+    expect(withPackAnswer(labels).codes).toEqual(['GARMENT_LABELS_OWED'])
+    expect(withPackAnswer({ ...labels, codes: ['GARMENT_LABELS_OWED', 'PACK_POINTS_SAID'] }).codes).toEqual(['GARMENT_LABELS_OWED', 'PACK_POINTS_NOT_TICKED'])
+    expect([withPackAnswer(undefined), withPackAnswer({ reason: 'Tick', codes: ['PACK_WITHOUT_WEIGHTS'] }).codes]).toEqual([undefined, ['PACK_WITHOUT_WEIGHTS']])
   })
 
   it('the papers of the law first, then the labels, then what the door asks', () => {

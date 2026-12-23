@@ -6,6 +6,7 @@ import { isSmallPartsType } from '@nexus/factory-domain/production/baskets/at-pr
 import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
@@ -14,7 +15,8 @@ import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
-import { PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { noMeasuresWords, PRICE_YES_WORDS, severalSheetsWords, severalToMeasureWords, sheetsOnOrderWords, type ExtraProblem, type ProblemParams } from '@nexus/factory-domain/production/print-start/checks'
+import type { Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
@@ -87,6 +89,9 @@ export async function goodsLinesOf(db: Reader, orderId: string, toMake = false):
 export async function designFilesOf(db: Reader, lines: readonly PrintLine[]): Promise<Map<string, { fileId: string; contentType: string }>> {
   return new Map([...(await lineDesigns(db, lines))].map(([lineId, file]) => [lineId, { fileId: file.fileId, contentType: file.contentType }]))
 }
+
+/** What the print can put into the basket as a page of measures: the floor cuts to it (../baskets/to-measure). */
+const isMeasurePage = (contentType: string): boolean => contentType === 'application/pdf' || contentType.startsWith('image/')
 
 /**
  * owb-ss-f1d (S3 fix list 1; design plan round 6c: "the design page and, when there is one, the measurement page"): each line's measurement page —
@@ -254,6 +259,8 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
   const facts = await readOrderLines(db, lines.map((line) => line.id))
   const plants = await db.site.findMany({ where: { companyId: order.companyId, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true } })
   const onlyPlant = plants.length === 1 ? plants[0]!.id : null
+  // One garment for one person: its own work order, so its own basket. Also in a size of the product, when a sheet of measures lies on its line.
+  const sheets = await measurementFilesOf(db, lines)
   const groups = new Map<string, { styleId: string; styleCode: string; siteId: string | null; styleRevisionId: string | null; smallParts: boolean; kind: string; lines: { salesOrderLineId: string; sizes: { size: string; quantity: number }[] }[]; pieces: number }>()
   const small = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, productType: true, productTypeProfile: { select: { smallParts: true } } } })).map((style) => [style.id, isSmallPartsType(style.productType, style.productTypeProfile?.smallParts)]))
   for (const line of lines) {
@@ -262,7 +269,7 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
     const open = openSizes(fact).filter((size) => size.open > 0).map((size) => ({ size: size.size, quantity: size.open }))
     if (open.length === 0) continue
     const siteId = fact.siteId ?? onlyPlant
-    const key = [fact.styleId, siteId ?? 'none', fact.styleRevisionId ?? '', fact.kind === 'MADE_TO_MEASURE' ? fact.id : ''].join('|')
+    const key = [fact.styleId, siteId ?? 'none', fact.styleRevisionId ?? '', fact.kind === 'MADE_TO_MEASURE' || sheets.has(line.id) || open.some((size) => size.size === TO_MEASURE_SIZE) ? fact.id : ''].join('|')
     const group = groups.get(key) ?? { styleId: fact.styleId, styleCode: line.styleCode, siteId, styleRevisionId: fact.styleRevisionId, smallParts: small.get(fact.styleId) ?? false, kind: fact.kind, lines: [], pieces: 0 }
     group.lines.push({ salesOrderLineId: line.id, sizes: open })
     group.pieces += open.reduce((sum, size) => sum + size.quantity, 0)
@@ -284,6 +291,35 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
     const rest = fact ? piecesToFollow(fact) : 0
     return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest), params: { line: line.seq, count: rest } }] : []
   })
+}
+
+/**
+ * THE NET under every other door: a sheet of measures on a line cuts ALL its garments to that one body, whatever size stands there and whoever laid it
+ * there. So several pieces, or several sheets, on such a line STOP the print until somebody looked whose it is. A garment made to measure with no sheet
+ * yet, and sheets that lie on the order and on no line, are a tick: it starts all the same, and whoever prints knows. (../baskets/to-measure reads the
+ * same sheets for the floor.) `order` null: one piece made first, which is asked the stops alone.
+ */
+export async function measuresToCome(db: Reader, orderId: string | null, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
+  const facts = await readOrderLines(db, lines.map((line) => line.id))
+  const starting = lines.flatMap((line) => { const fact = facts.get(line.id); return fact !== undefined && (openSizes(fact).some((size) => size.open > 0) || fact.kind === 'MADE_TO_MEASURE') ? [{ line, fact }] : [] })
+  const files = await db.storedFile.findMany({
+    where: { category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null, OR: [{ recordType: 'SalesOrderLine', recordId: { in: starting.map(({ line }) => line.id) } }, ...(orderId === null ? [] : [{ recordType: 'SalesOrder', recordId: orderId }])] },
+    select: { recordType: true, recordId: true, contentType: true },
+  })
+  const problem = (code: 'MEASUREMENTS' | 'SEVERAL_TO_MEASURE' | 'SEVERAL_SHEETS', said: Words, params: ProblemParams): ExtraProblem => ({ code, ...(code === 'MEASUREMENTS' ? { override: code } : {}), workOrderNumber: null, words: said.en, said, params })
+  const out = starting.flatMap(({ line, fact }): ExtraProblem[] => {
+    const own = files.filter((file) => file.recordType === 'SalesOrderLine' && file.recordId === line.id)
+    const cutTo = own.filter((file) => isMeasurePage(file.contentType)).length
+    const measured = openSizes(fact).find((size) => size.size === TO_MEASURE_SIZE)?.open ?? 0
+    const several = cutTo > 0 ? fact.quantity : measured
+    return [
+      ...(several > 1 ? [problem('SEVERAL_TO_MEASURE', severalToMeasureWords(line.seq, several, cutTo > 0), { line: line.seq, count: several })] : []),
+      ...(cutTo > 1 ? [problem('SEVERAL_SHEETS', severalSheetsWords(line.seq, cutTo), { line: line.seq, count: cutTo })] : []),
+      ...(orderId !== null && own.length === 0 && measured > 0 && fact.kind !== 'MADE_TO_MEASURE' ? [problem('MEASUREMENTS', noMeasuresWords(line.seq), { line: line.seq })] : []),
+    ]
+  })
+  const onOrder = files.filter((file) => file.recordType === 'SalesOrder').length
+  return onOrder === 0 ? out : [...out, problem('MEASUREMENTS', sheetsOnOrderWords(onOrder), { sheets: onOrder })]
 }
 
 /** The second person's yes to a price that came after the Confirm, while it is not there: whoever starts the work writes why. */

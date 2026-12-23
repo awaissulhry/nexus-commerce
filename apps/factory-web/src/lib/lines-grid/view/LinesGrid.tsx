@@ -383,6 +383,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       ownWords: t('list.ownWords'),
       takeWords: t('list.takeWords'),
       backToList: t('list.backToList'),
+      several: (count: number) => t('list.several', { count }),
       reading: t('list.reading'),
       spoken: t('list.spoken'),
       spokenSheet: t('list.spokenSheet'),

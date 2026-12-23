@@ -14,15 +14,16 @@ import { withGateRecords } from '../../compliance/gates/gate'
 import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { creditWaitInCommand, withCreditHolds } from '../../sales/credit/check'
 import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
-import { labelsDue, readBench } from '../cartons/store'
-import { labelWords, printMarks } from '../cartons/marks'
+import { labelPrints, labelsDue, readBench } from '../cartons/store'
+import { atPrinter } from '../cartons/label-jobs'
+import { labelsSoFar, printMarks } from '../cartons/marks'
 import { floorUnreleasedReason, type PackCallers } from '../cells'
 import { recordInCommand } from '../collection/collection'
 import { cancelDdtInCommand, issueInCommand, printSafely, shipInCommand } from '../ddt/ddt'
 import { liveDdtOf } from '../ddt/store'
 import type { CarrierRuntime } from '../labels/carrier'
 import { voidAllLabels } from '../labels/labels'
-import { labelsToAskNow } from '../leaving/door'
+import { boxesOpenedAgain, labelsToAskNow, stillThere } from '../leaving/door'
 import { whoPacks } from '../packages/packer'
 import { moveInCommand, printDocuments } from '../packing/packing'
 import { cancelInCommand, draftInCommand, planNewShipment } from '../shipments/shipments'
@@ -74,6 +75,12 @@ const noteOf = async (tx: CommandTx, shipment: ShipmentHeader, mayIssue: boolean
 /** Why a note made on another day is annulled, in its history. */
 const NEW_DAY_WORDS = 'Made again on the day the goods leave'
 
+/** Why goods that were to leave with the press are packed and stay: a yes over the credit limit, or a box whose new label is not on it yet. */
+type LeavingWait = { readonly for: 'CREDIT' | 'LABEL'; readonly asked: boolean; readonly words: string }
+const forCredit = (wait: { readonly asked: boolean; readonly words: string } | null): LeavingWait | null => (wait ? { for: 'CREDIT', asked: wait.asked, words: wait.words } : null)
+const forLabel = (number: string, boxes: readonly { readonly seq: number }[]): LeavingWait | null =>
+  boxes.length === 0 ? null : { for: 'LABEL', asked: false, words: `Shipment ${number} is packed and stays: box ${boxes.map((box) => box.seq).join(', ')} was opened again after its label was made. Put the new label on it, then it leaves.` }
+
 /** Everything the press writes, inside the command that holds the shipment's row. */
 async function finishInCommand(tools: CommandTools, shipmentId: string, body: Omit<FinishBody, 'version'>, plan: Plan) {
   const { tx } = tools
@@ -81,11 +88,12 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
   // What is to be asked of the boxes' labels, before this press weighs or fills one: a label lost before is lost, whatever the press changes.
   const labelsBefore = body.leaves ? await labelsToAskNow(tx, shipment, tools.now) : []
+  const openedAgain = body.leaves ? await boxesOpenedAgain(tx, shipment) : []
   const seen = new Set<string>([...(await seenAtPacking(tx, shipment)), ...(body.overrides ?? [])])
   // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
   const credit = () => creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
   const packedBefore = shipment.status === 'PACKED'
-  let waits = body.leaves && packedBefore ? await credit() : null
+  let waits: LeavingWait | null = body.leaves && packedBefore ? forCredit(await credit()) : null
   // Goods that stay keep their note: the new one is made on the day they leave.
   if (body.newNote && waits === null) {
     const old = await liveDdtOf(tx, shipment.id)
@@ -110,7 +118,8 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
     await weighBoxes(tools, shipment, body.boxes)
     if (makesNote) await assertWeighed(tx, shipment.id)
   }
-  if (body.leaves && !packedBefore) waits = await credit()
+  // Packed all the same; a box that was opened again waits for its new label, which this press makes: it leaves with the next one.
+  if (body.leaves && !packedBefore) waits = forCredit(await credit()) ?? forLabel(shipment.number, await stillThere(tx, shipment.id, openedAgain))
   const leaves = body.leaves === true && waits === null
   // Who fetches it is kept before it goes, in this same command: goods never leave without the name that was typed.
   if (leaves && body.collectedBy && shipment.transportBy === 'RECIPIENT') {
@@ -121,12 +130,12 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: { labelsBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
   else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: { labelsBefore }, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
-  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
+  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: waits.for, asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
   tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
   // An old label that somebody put right by hand at the door is on its box, and the box is gone: no new one is printed for it.
   const byHand = leaves && body.override?.codes.includes(BOX_LABEL_BY_HAND) ? labelsBefore.filter((box) => box.printedBefore && !box.neverCame).map((box) => box.id) : []
-  return { shipmentId: after.id, note, left: leaves, byHand, waits: waits ? { for: 'CREDIT' as const, ...waits } : null }
+  return { shipmentId: after.id, note, left: leaves, byHand, asked: labelsBefore.map((box) => box.id), waits }
 }
 
 /** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
@@ -202,12 +211,24 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   const shipment = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
   // A press that is sent again may answer from before this was kept.
   const byHand = done.byHand ?? []
-  const due = labelsDue(before, { status: shipment.status, office: context.audience === 'office' }).filter((box) => !byHand.includes(box.id))
-  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, { ...(body.printerId ? { printerId: body.printerId } : {}), ...(byHand.length > 0 ? { parcelIds: due.map((box) => box.id) } : {}) }, printKey(idempotencyKey, 'labels'))).jobs)
-  // Goods that left: the door asked of every label the printer did not call printed, and somebody answered. Else only the printer's word counts. A label
-  // that says something else by now (the customer's own order number came later) comes again: nobody asked about that one.
-  const words = due.length > 0 || context.audience !== 'office' ? null : await labelWords(callers, shipment, before)
-  const there = words !== null && before.parcels.every((box) => byHand.includes(box.id) || words.get(box.id) === 'SAID' || (done.left && words.get(box.id) === 'OPEN'))
+  const asked = { status: shipment.status, office: context.audience === 'office' }
+  const known = asked.office ? await labelsSoFar(callers, shipment, before) : null
+  const plain = labelsDue(before, asked).filter((box) => !byHand.includes(box.id))
+  // A label that says something else by now, and nobody made due (a product was renamed): this press brings the new one too.
+  const other = before.parcels.filter((box) => known?.get(box.id)?.word === 'OTHER' && !byHand.includes(box.id) && !plain.includes(box) && labelPrints(before, box, asked))
+  const due = [...plain, ...other]
+  const labels = body.print === false || due.length === 0 ? nothing : await attempt(async () => (await printMarks(callers, done.shipmentId, { ...(body.printerId ? { printerId: body.printerId } : {}), ...(byHand.length + other.length > 0 ? { parcelIds: due.map((box) => box.id) } : {}) }, printKey(idempotencyKey, 'labels'))).jobs)
+  const over = due.filter((box) => known?.get(box.id)?.had).map((box) => box.cartonNumber ?? box.seq)
+  // What a paper must still bring: a label that is due and did not print, and one that says something else and cannot be printed here. Goods that left:
+  // the door asked of every other label the printer did not call printed, and somebody answered. Else only its word counts.
+  const isDue = (parcelId: string): boolean => due.some((box) => box.id === parcelId)
+  const filled = before.parcels.filter((parcel) => before.lines.some((line) => line.parcelId === parcel.id))
+  const settled = (parcelId: string): boolean => byHand.includes(parcelId) || known?.get(parcelId)?.word === 'SAID' || (done.left && known?.get(parcelId)?.word === 'OPEN')
+  const toPaper = asked.office ? filled.filter((box) => (isDue(box.id) ? !labels.printed : !settled(box.id))).map((box) => box.id) : []
+  const there = asked.office && filled.length > 0 && due.length === 0 && toPaper.length === 0
+  // Sent just before the press, with no word of the printer yet: too fresh for the door to ask, and still to be watched.
+  const waiting = done.left ? await caller.withClient((client) => atPrinter(client, shipment.number, before.parcels)) : new Map<string, string>()
+  const coming = filled.filter((box) => waiting.get(box.id) === 'WAITS' && !isDue(box.id) && !byHand.includes(box.id) && !(done.asked ?? []).includes(box.id)).map((box) => box.id)
   const paper = body.print === false || !file?.file ? { ...nothing, problem: file?.pdfProblem ?? null } : await attempt(async () => (await printDocuments(caller, done.shipmentId, { documents: ['DDT'] }, printKey(idempotencyKey, 'note'))).jobs)
   // The printing moved the version: the answer has the one a next act sends.
   const now = (await caller.withClient((client) => readShipment(client, done.shipmentId)))!
@@ -215,7 +236,7 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<Re
   return {
     shipment: { id: now.id, number: now.number, status: now.status, version: now.version },
     boxes: before.parcels.map((parcel) => ({ parcelId: parcel.id, seq: parcel.seq, of: before.parcels.length, code: cartonMarkCode(now.number, parcel.cartonNumber ?? parcel.seq), grossWeightKg: parcel.grossWeightKg?.toFixed(4) ?? null, pieces: pieces(parcel.id) })),
-    labels: { due: due.length > 0, there, ...labels, boxIds: labels.printed ? due.map((box) => box.id) : [] },
+    labels: { due: due.length > 0, there, over, ...labels, boxIds: labels.printed ? due.map((box) => box.id) : [], toPaper, coming },
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
     waits: done.waits,

@@ -14,6 +14,7 @@ import { partsStand, type PieceOnItsWay } from '../warehouse-parts/store'
 import type { ShipmentHeader } from '../store'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
+import { sizeTimes } from '@nexus/factory-domain/product/styles/to-measure'
 
 /**
  * What the customs papers of a shipment say, read from the shipment (B-W2b-409; LOG-086, LOG-087; factory-domain
@@ -188,7 +189,7 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader, pi
       perParcel.set(line.parcelId, inParcel)
     }
   }
-  const words = (group: Group): string => `${group.goods}, ${[...group.sizes].map(([size, quantity]) => `${size}×${quantity}`).join(', ')}`
+  const words = (group: Group): string => `${group.goods}, ${[...group.sizes].map(([size, quantity]) => sizeTimes(size, quantity, language)).join(', ')}`
   const sorted = (from: Map<string, Group>): Group[] => [...from.values()].sort((a, b) => a.seq - b.seq || a.code.localeCompare(b.code))
   const customsLines: CustomsLineInput[] = sorted(groups).map((group) => ({ code: group.code, goods: words(group), hsCode: group.hsCode, originCountry: group.originCountry, quantity: group.quantity, uom: 'PCS', unitPrice: group.unitPrice }))
   const parcels: ParcelFacts[] = parcelRows.map((parcel) => ({

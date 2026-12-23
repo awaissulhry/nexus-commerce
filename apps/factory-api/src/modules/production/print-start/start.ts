@@ -41,7 +41,8 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, measuresToCome, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { keepToMeasureInCommand } from './to-measure'
 import { unitProblems } from './units'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
@@ -300,6 +301,7 @@ export async function printChecksInCommand(
 ): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[]; refusals: ExtraProblem[]; divided: Divided[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
+  await keepToMeasureInCommand(tools, lines)
   // A prepared work order that makes another order too is divided: only this order starts. (One piece made first takes nothing from a prepared one.)
   const divided = onePiece ? [] : await divideShared(tools, context, lines)
   const open = await draftGroupsOf(tx, current, lines)
@@ -311,6 +313,7 @@ export async function printChecksInCommand(
   // vid PR-17: no number series — no work order the print makes can be numbered (said once, not once per work order).
   const noSeries = groups.length > 0 && !(await hasSeries(tx, current.companyId, 'WORK_ORDER'))
   if (noSeries) refuse('WORK_ORDER_SERIES', WORK_ORDER_SERIES_WORDS)
+  refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines)))
   const lineOf = new Map(lines.map((line) => [line.id, line]))
   // owr-ov-bmig (BLOCKS B4): a made-to-measure unit with no measurement profile is made all the same with a reason (MEASUREMENTS: its
   // measures in the order's files); the cell guard reads the code, so the press passes it before the draft is written. The preview's

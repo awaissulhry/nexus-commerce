@@ -48,6 +48,7 @@
     "ownWords": "Scrivetelo con parole vostre",
     "takeWords": "Usa queste parole",
     "backToList": "Torna alla lista",
+    "several": "{count} vanno bene. Scegline uno con ↑ ↓, o scrivi di più.",
     "reading": "Leggiamo i vostri prodotti…",
     "spoken": "È aperto un elenco. Le frecce scorrono, Invio sceglie, Tab o Esc lo lasciano com'era.",
     "spokenSheet": "È aperto un elenco. Le frecce scorrono, Invio sceglie, Esc lo chiude com'era."
@@ -255,7 +256,7 @@
     "askStays": "Il cliente ha chiesto questa riga: confermala o rifiutala, nella colonna Stato.",
     "closedStays": "Questa riga è chiusa: prima rimettila.",
     "newFromList": "Scegli un prodotto dalla lista. Un prodotto che il cliente non ha ancora si crea quando confermi una riga che ha chiesto.",
-    "newNotMtm": "Scegli una taglia. Una riga fatta per una persona nasce da una richiesta del cliente, con le misure.",
+    "newNotMtm": "Questo prodotto non si fa su misura. Scegli una taglia.",
     "newNeeds": "{name}: da completare: {cells}",
     "newRow": "la riga nuova",
     "priceStays": "Scrivi il prezzo.",

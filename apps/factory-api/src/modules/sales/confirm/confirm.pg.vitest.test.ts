@@ -244,6 +244,29 @@ describe('everything that stands in the way is said at once', () => {
       for (const { id } of addresses) await force(`UPDATE "PartyAddress" SET "isDefaultBillTo" = true WHERE id = $1`, [id])
     }
   })
+
+  it('a leather that is not in the list of materials of its product: said before the press, with both names and the door; it stops nothing', async () => {
+    const [group, kangaroo, cowhide] = [newId(), newId(), newId()]
+    await bareRow('OptionGroup', { id: group, code: 'MADE-UP-LEATHER', name: 'Made-up leathers' })
+    await bareRow('OptionValue', { id: kangaroo, groupId: group, code: 'KANGAROO', name: 'Kangaroo' })
+    await bareRow('OptionValue', { id: cowhide, groupId: group, code: 'COWHIDE', name: 'Cowhide' })
+    await bareRow('StyleOptionGroup', { styleId: G.style, groupId: group })
+    const draft = await draftWith(jackets([{ size: '50', quantity: 1 }]))
+    const inLeather = (value: string | null) => force(`UPDATE "PortalOrderRequestLine" SET "materialValueId" = $2 WHERE "requestId" = $1`, [draft.id, value])
+    const leathers = async () => (await lookNow(draft)).ahead.filter((stop: Json) => stop.code === 'LEATHER')
+    expect(await leathers()).toEqual([])
+    await inLeather(kangaroo)
+    const said = await leathers()
+    expect(said).toEqual([{ code: 'LEATHER', stops: 'NOTHING', words: expect.stringContaining('is ordered in Kangaroo; its list of materials says'), on: { type: 'Style', id: G.style, label: expect.any(String) }, leather: { ordered: 'Kangaroo', listed: expect.stringMatching(/cowhide/i) } }])
+    expect((await lookNow(draft)).held).toBeNull()
+    // The leather the list says is no news.
+    await inLeather(cowhide)
+    expect(await leathers()).toEqual([])
+    // A pick that puts its own leather into the list is right as it is.
+    await inLeather(kangaroo)
+    await bareRow('OptionEffect', { valueId: kangaroo, kind: 'BOM_REPLACE', itemId: (await admin<{ id: string }>(`SELECT id FROM "Item" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id })
+    expect(await leathers()).toEqual([])
+  })
 })
 
 describe('an address the customer added for this order', () => {

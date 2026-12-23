@@ -43,6 +43,8 @@
     "behalf": "Start for and Done for need the right “{right}”."
   },
   "anyway": {
+    "CHECK_POINTS_NOT_TICKED": "Nobody looked at the garment at Quality yet. Look at it first, or say why it goes on.",
+    "PACK_POINTS_NOT_TICKED": "Nobody said yet that the hang tag, the paper for the user and the bag are there. Look first, or say why it is packed without.",
     "NOT_QUALIFIED": "This person is not set up for this step yet.",
     "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
     "OTHER_RUNNING": "They work on another basket: it is paused first.",

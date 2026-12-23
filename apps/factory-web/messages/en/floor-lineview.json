@@ -327,6 +327,10 @@
       "message": "The report was undone or corrected since this was asked.",
       "fix": "Refuse it: the person asks again on the report that stands now."
     },
+    "CHECK_POINTS_NOT_TICKED": {
+      "message": "More good garments, and nobody looked at them at Quality.",
+      "fix": "Look at the garment, or say why it goes on."
+    },
     "LESS_THAN_TAKEN": {
       "message": "The next operation took more pieces than this leaves.",
       "fix": "Refuse it, or have the next operation corrected first."
@@ -366,6 +370,8 @@
   },
   "anyway": {
     "OTHER_KIND": "This station does another kind of work than this operation: it is entered here, with a reason.",
+    "CHECK_POINTS_NOT_TICKED": "Nobody looked at the garment at Quality yet. Look at it first, or say why it goes on.",
+    "PACK_POINTS_NOT_TICKED": "Nobody said yet that the hang tag, the paper for the user and the bag are there. Look first, or say why it is packed without.",
     "BASKET_OTHER_TEAM": "This basket is another team’s: its own team leader hands it out.",
     "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
     "PERSON_OTHER_TEAM": "This person is in another team today."

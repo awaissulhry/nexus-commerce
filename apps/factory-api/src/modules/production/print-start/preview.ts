@@ -1,3 +1,4 @@
+import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -219,13 +220,14 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         const saidAlready = refusal !== null && isCertificateCoverage(refusal.line.requirement) && found.checks[index]!.checklist.checks.some((check) => check.code === 'CERTIFICATE' && check.state === 'BLOCKED')
         if (refusal && saidAlready) {
           // …in the gate's words, which name the way out; a product without sizes of its own needs those first, so that is said too.
-          const style = await tools.tx.style.findUnique({ where: { id: draft.styleId }, select: { sizes: true } })
+          const style = await tools.tx.style.findUnique({ where: { id: draft.styleId }, select: { sizes: true, mtmAllowed: true } })
           const entry = checks[index]!
           const path = `certificate/${draft.styleId}`
           checks[index] = {
             ...entry,
             checklist: { ...entry.checklist, checks: entry.checklist.checks.map((check) => (check.code === 'CERTIFICATE' && check.state === 'BLOCKED' ? { ...check, problems: [{ path, message: refusal.words }] } : check)) },
-            ...(style?.sizes.length === 0 ? { params: { ...entry.params, [path]: { noSizes: 1 } } } : {}),
+            // One that is only made to measure needs no sizes for its certificate.
+            ...(style?.sizes.length === 0 && !isToMeasureOnly(style) ? { params: { ...entry.params, [path]: { noSizes: 1 } } } : {}),
           }
         }
         if (refusal && !saidAlready) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: refusal.words })

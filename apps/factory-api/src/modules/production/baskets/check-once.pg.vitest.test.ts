@@ -431,8 +431,15 @@ describe('a paper is missing: the check is signed and kept, nothing is released'
     expect(before.waits.map((wait: Json) => [wait.code, wait.paper, wait.mine, wait.toldAt])).toEqual([['DOCUMENTS', true, false, null]])
     expect(before.waits[0]).toMatchObject({ styleId: A.style, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] })
     expect(before.waits[0].people.length).toBeGreaterThan(0)
+    // A plain Done from a tablet's queue before anybody looked: it is kept, and may be sent again.
+    const queued = { action: 'REPORT', clientScanId: press(), code: basket.code, workOrderOperationId: opOf('papers', 30), good: 1 }
+    const sendQueued = async () => ((await as(bench, 'POST', '/production/scans/batch', { items: [queued] })) as Json).items[0] as Json
+    expect(await sendQueued()).toMatchObject({ status: 'refused', refusal: { code: 'CHECK_POINTS', final: false } })
     await tickAll(basket)
     const answer = await pressBench(basket)
+    // The signed check wrote that very Done: sent again, the kept one leaves by itself, and no red line stays for work that is done.
+    expect(await sendQueued()).toMatchObject({ status: 'duplicate', inspectionId: answer.inspection.id })
+    expect(await admin(`SELECT count(*)::int AS n FROM "FloorScanRefusal" WHERE "clientScanId" = $1 AND "discardedAt" IS NULL`, [queued.clientScanId])).toEqual([{ n: 0 }])
     expect(answer).toMatchObject({ released: false, resumed: false, release: null, labels: { printed: 0 }, replayed: false })
     expect(answer.waits.map((wait: Json) => [wait.code, wait.paper])).toEqual([['DOCUMENTS', true]])
     expect(answer.waits[0].message).toMatch(/Declaration of Conformity/)
@@ -1159,7 +1166,7 @@ describe('who checks one basket after the other types the PIN once in ten minute
 
   beforeAll(async () => {
     await addLot('QUICK', ['H42'])
-    await sewnOrder('quick', await salesOrderLine(15, 'SO-QUICK'), 5, 'H42')
+    await sewnOrder('quick', await salesOrderLine(16, 'SO-QUICK'), 6, 'H42')
     const [one, two, three, four] = BASKETS.quick as [Json, Json, Json, Json]
     for (const basket of [one, two, three]) await tickAll(basket)
     await tickAll(four, ['ZIPS'])
@@ -1258,6 +1265,42 @@ describe('who checks one basket after the other types the PIN once in ten minute
     expect(await reportsOf(five, 'quick')).toBe(1)
     expect((await basketRead(bench, five)).inspection).toBeNull()
     expect(await packed('quick', five)).not.toBe('refusal/NOT_CHECKED')
+  })
+})
+
+describe('a basket that came back to Quality', () => {
+  it('takes no plain Done there: the ticket and the press say that it is signed again, it stays, and the signature moves it on', async () => {
+    const six = BASKETS.quick[5]!
+    const done = async () => bench.send('POST', '/production/scans', { clientScanId: press(), code: six.code, workOrderOperationId: opOf('quick', 30), good: 1 })
+    const ticket = () => as(bench, 'GET', `/production/scans/card?code=${six.code}`)
+    // The first time a plain Done says that the step is done, once somebody looked at the garment; its release asks for the signature.
+    expect(await ticket()).toMatchObject({ next: null, hint: { code: 'CHECK_POINTS' } })
+    const early = await done()
+    expect([early.status, pathsOf(early.body.error)[0], early.body.error.message]).toEqual([409, 'refusal/CHECK_POINTS', expect.stringMatching(/Not looked at yet: .*Zips/)])
+    // Every point but one: the refusal names that one, and so does what the ticket shows for its "All good".
+    await tickAll(six, ['ZIPS'])
+    expect((await done()).body.error.message).toMatch(/Not looked at yet: Zips\./)
+    const { look } = await ticket()
+    const shown = async () => ((await as(bench, 'GET', `/production/checklists/state?code=${six.code}&workOrderOperationId=${look}`)).look as Json[]).map((tile) => [tile.code, tile.done])
+    expect([look, await shown()]).toEqual([opOf('quick', 30), [['ZIPS', false], ['ARMOUR', true]]])
+    await tickAll(six)
+    expect(await shown()).toEqual([['ZIPS', true], ['ARMOUR', true]])
+    expect((await ticket()).hint).toBeNull()
+    const first = await done()
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    expect((await basketRead(bench, six)).inspection).toBeNull()
+    await leaderMoves('quick', six, 20, 'BACK')
+    await report('sew1', 'quick', six, 20)
+    await tickAll(six)
+    const again = await done()
+    expect([again.status, pathsOf(again.body.error)[0]]).toEqual([409, 'refusal/SIGN_AGAIN'])
+    expect(await ticket()).toMatchObject({ next: null, hint: { code: 'SIGN_AGAIN' } })
+    // Who may sign it reads no stop on its page: the points and the press are there.
+    const page = await basketRead(bench, six)
+    expect([page.place.operationId, page.inspection, page.check.rights.mayPass]).toEqual([opOf('quick', 30), null, true])
+    await pressBench(six)
+    expect((await basketRead(bench, six)).place.operationId).toBe(opOf('quick', 40))
+    expect(await packed('quick', six)).not.toBe('refusal/NOT_CHECKED')
   })
 })
 
@@ -2082,6 +2125,8 @@ describe('ten garments: one bad at the second step, back to the first, one more 
     const sewn = await scan('sew1', 20, 8)
     expect(sewn.json(), sewn.body).toMatchObject({ scan: null, moved: true })
     expect(await page()).toMatchObject({ place: { operationId: opOf('round', 30) }, basket: { atStep: 8 } })
+    // The list says the number that the page says.
+    expect(((await as(bench, 'GET', '/production/baskets/home')).here as Json[]).find((row) => row.bundleId === basket.id)).toMatchObject({ pieces: 8 })
     await tickAll(basket)
     // The team leader carried it by hand meanwhile, so the inspector says that they made none of it.
     expect(await pressBench(basket, { notMakerStatement: true })).toMatchObject({ released: true })

@@ -8,7 +8,7 @@ import { passChecks } from '../../../platform/overrides/overrides'
 import { shipmentGate } from '../../compliance/gates/at-steps'
 import { labelsOwedOn } from '../../production/serials/owed'
 import { boxesWithOldLabel, boxesWithoutPaper } from '../cartons/label-jobs'
-import { labelsDue, readBench } from '../cartons/store'
+import { labelsDue, readBench, labelPrints } from '../cartons/store'
 import { lawPapersChecks } from '../documents/law'
 import type { ShipmentHeader } from '../store'
 import { newLabelsOf } from '../warehouse-leg/new-labels'
@@ -96,8 +96,19 @@ async function boxesToPrintAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, '
 /** Inside a command that may change the boxes before the goods leave with it: what is to be asked of their labels now, for the door later (`labelsBefore`). */
 export const labelsToAskNow = (tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status' | 'salesOrderId'>, now: Date): Promise<AskedBox[]> => boxesToPrintAgain(tx, shipment, { onward: false, askDue: true }, now)
 
+/**
+ * The boxes that had a label and were opened again since: nobody can print them while they are open, so there is nothing to ask. The press that closes
+ * them makes a new label; until that one is on, the old one may be, with an address of before.
+ */
+export async function boxesOpenedAgain(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number' | 'status'>): Promise<AskedBox[]> {
+  if (shipment.status !== 'DRAFT') return []
+  const bench = await readBench(tx, shipment.id)
+  const open = bench.parcels.filter((parcel) => !labelPrints(bench, parcel, { status: shipment.status, office: true }))
+  return (await printedBefore(tx, shipment, open)).filter((box) => box.printedBefore)
+}
+
 /** Of these boxes those that still are there, by the number they have now. */
-async function stillThere(tx: CommandTx, shipmentId: string, before: readonly AskedBox[]): Promise<AskedBox[]> {
+export async function stillThere(tx: CommandTx, shipmentId: string, before: readonly AskedBox[]): Promise<AskedBox[]> {
   if (before.length === 0) return []
   const { parcels } = await readBench(tx, shipmentId)
   return before.flatMap((box) => parcels.filter((parcel) => parcel.id === box.id).map((parcel) => ({ ...box, seq: numberOn(parcel) })))

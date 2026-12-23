@@ -4,6 +4,7 @@ import type { BusinessDate } from '../../core/time'
 import { LINE_CHANGE_STATUSES, MAX_REASON, type SalesOrderStatus } from '../orders/orders'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, type SalesLineKind } from '../quotes/quotes'
 import type { LinePick } from '../configurator/rules'
+import { ONE_PERSON_WORDS, TO_MEASURE_SIZE } from '../../product/styles/to-measure'
 
 /**
  * Order amendments (B-W2a-30; SAL-209 "confirmed orders locked", SAL-217 "order amendment with snapshot"; the design's
@@ -295,6 +296,8 @@ export interface AmendmentCheck {
    * line). Off (a customer's request carried out, a split, a put-back, a charge): a line keeps its style and colourway, as before.
    */
   readonly restyle?: boolean
+  /** A change put back: its lines go back to what they were. */
+  readonly putBack?: boolean | undefined
 }
 
 const LINE_TEXT = { description: 1000, note: 2000 } as const
@@ -351,6 +354,9 @@ export function amendmentProblems(check: AmendmentCheck): Issue[] {
     const otherChange = line.unitPrice !== undefined || (line.sizes ?? []).some((size) => size.unitPrice !== undefined)
     if (existing.kind === 'MADE_TO_MEASURE' && (sizesChange || otherChange)) issues.push({ path: `${at}/sizes`, message: 'A made-to-measure unit does not change through an amendment.' })
     if (existing.closedShort && (sizesChange || otherChange)) issues.push({ path: `${at}/sizes`, message: 'This line is closed short: reopen it first.' })
+    // One garment to measure is one person's: more of them on this line would share one basket and one sheet. A put-back restores what was.
+    const measured = (rows: readonly { readonly size: string; readonly quantity: number }[]): number => rows.find((size) => size.size === TO_MEASURE_SIZE)?.quantity ?? 0
+    if (check.putBack !== true && line.sizes !== undefined && measured(line.sizes) > Math.max(1, measured(existing.sizes))) issues.push({ path: `${at}/sizes`, message: ONE_PERSON_WORDS.en })
     // B-SA-042 (P6', R1): a size may go under what work orders make — the gap is proposed to them (a WorkOrderChange), never refused here.
     if (existing.kind === 'SIZE_GRID' && line.sizes !== undefined && line.sizes.every((size) => size.quantity === 0)) issues.push({ path: `${at}/sizes`, message: 'A line keeps at least one piece: leave the line out to remove it.' })
   })

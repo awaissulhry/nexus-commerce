@@ -16,7 +16,7 @@ import { dockOf, homeOf, qualityOf, viewOf } from '../model'
 import { refusalWordsOf } from '../refusal'
 import { runReleaseUndo } from '../undo/release'
 import { AheadCard, CheckCard } from './CheckCard'
-import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords, withoutItsLabel } from './model'
+import { checkedOnItsPage, marksOf, opensPoints, openTiles, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords, withoutItsLabel } from './model'
 import { SizeChip } from './SizeChip'
 
 /**
@@ -351,5 +351,22 @@ describe('one PIN for ten minutes', () => {
     keepCheckPin(null)
     checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())
     expect(card(false)).not.toContain('Ines Inspector')
+  })
+})
+
+describe('one press for every point of the garment', () => {
+  const card = (steps: readonly QualityStep[], more: { readonly packing?: boolean } = {}) => draw(createElement(QcCard, { model: { steps, progress: { done: 0, total: steps.length, complete: false }, back: null, busy: false, tiles: true, ...more }, onAction: () => undefined }))
+  const ZIPS: QualityStep = { ...plain('ZIPS', 'Zips'), points: [{ code: 'ZIPS', answer: null }, { code: 'REFLECTIVES', answer: null }] }
+
+  it('speaks of every tile that is still open: not of a photo, of a plain step, of one that is answered, nor of a label that comes later', () => {
+    const photo: QualityStep = { ...plain('FRONT', 'Front'), photo: true }
+    expect(openTiles([ZIPS, { ...LABELS, toCome: true, done: true }, ARMOUR, photo, plain('CLEAN', 'Clean')]).map((step) => step.code)).toEqual(['ZIPS', 'ARMOUR'])
+    expect(openTiles(ticked([ZIPS, ARMOUR], 'ZIPS')).map((step) => step.code)).toEqual(['ARMOUR'])
+  })
+
+  it('stands on the check while more than one tile is open; never at packing', () => {
+    expect(card([ZIPS, ARMOUR])).toContain('All good')
+    expect(card(ticked([ZIPS, ARMOUR], 'ZIPS'))).not.toContain('All good')
+    expect(card([ZIPS, ARMOUR], { packing: true })).not.toContain('All good')
   })
 })

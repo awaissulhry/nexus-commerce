@@ -65,6 +65,7 @@ const A = {
   wo1: idOf('production:work-order:WO-0001'),
   bundle1: idOf('production:bundle:WO-0001:1'),
   cut: idOf('production:WO-0001:operation:10'),
+  qc: idOf('production:WO-0001:operation:30'),
   phone: newId(),
   phoneSession: newId(),
   leadPhone: newId(),
@@ -261,6 +262,21 @@ afterAll(async () => {
 }, 60_000)
 
 describe('Start for and Done for a person (N25)', () => {
+  it('at Quality a Done for a person asks why nobody looked at the garment; with a reason it goes through, and the record keeps it', async () => {
+    const one = await basket()
+    const moved = await call('mover', 'POST', '/production/baskets/move', { bundleIds: [one.id], toOperationId: A.qc, kind: 'FORWARD', clientEventId: eventId() })
+    expect(moved.json(), moved.body).toMatchObject({ moved: 1 })
+    const options = await ok('lead', 'GET', '/production/on-behalf/options')
+    const send = (more: Json = {}) => call('lead', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.qc, good: 2, stationId: options.stations.find((station: Json) => station.code === 'QC-01').id, workerId: A.operator, reasonCode: 'FORGOT_TO_SCAN', ...more })
+    const asked = await send()
+    expect([asked.statusCode, asked.json().error.issues.map((issue: Json) => issue.path)]).toEqual([409, ['override/CHECK_POINTS_NOT_TICKED']])
+    const reason = 'The tablet at Quality was off; I saw the garment on the table (made up).'
+    const done = await send({ override: { reason, codes: ['CHECK_POINTS_NOT_TICKED'] } })
+    expect(done.statusCode, done.body).toBe(201)
+    const [kept] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE after->'overridden'->'codes' ? 'CHECK_POINTS_NOT_TICKED' ORDER BY at DESC LIMIT 1`)
+    expect(kept!.after.overridden).toMatchObject({ reason })
+  })
+
   it('the leader starts and finishes a basket for the operator: their row, the leader as who entered it, STARTED_FOR and DONE_FOR; once per key', async () => {
     const one = await basket()
     const options = await ok('lead', 'GET', '/production/on-behalf/options')

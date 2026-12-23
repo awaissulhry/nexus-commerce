@@ -5,7 +5,8 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { papersOf } from './api'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
 import { doorStopsOf, EMPTY_DRAFT } from '../leaving/door'
 import { packVersion } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
@@ -218,7 +219,25 @@ describe('what the message says after the press is what became of the papers', (
     const there = entry({ due: false, printed: false, there: true }, note)
     expect([labelsCame([there]), labelsCame([there, entry(label, note)]), labelsCame([there, entry({ due: false, printed: false, there: false }, note)]), labelsCame([entry({ due: false, printed: false, there: true }, { id: null, printed: false, state: 'NOT_NEEDED' })])]).toEqual([true, true, false, false])
     expect([papersSaid([there], 'note'), printsNext('done.openedNoteOn')]).toEqual(['done.openedNoteOn', true])
+    // A new label for a box that has one: the message says where it goes.
+    const again = (over: number[]) => ({ labels: { due: true, printed: true, problem: null, over } })
+    expect([overSaid([there]), overSaid([again([])]), overSaid([again([1, 3])])]).toEqual([null, null, '1, 3'])
     expect(['done.printed', 'done.packed', 'done.noteNotReady', 'done.packedOnly', 'done.left'].some(printsNext)).toBe(false)
+  })
+  it('the PDF holds the labels of the boxes that still need one, and no other', () => {
+    const of = (toPaper: string[], id: string | null = 'n1', due = true) => ({ ...entry({ due, printed: false }, { id, printed: false }), labels: { due, printed: false, problem: null, toPaper } })
+    expect([paperLabels([of(['b2'])]), paperLabels([of(['b2']), of([])]), paperLabels([of([])]), paperLabels([of(['b1'], null)])]).toEqual([['b2'], ['b2'], false, ['b1']])
+    // Nothing else to print, or a server that names no box: all of them, as before.
+    expect([paperLabels([of([], null, false)]), paperLabels([entry({ due: true, printed: false }, { id: 'n1', printed: false })])]).toEqual([true, true])
+    const sent: unknown[] = []
+    const api = { bytes: (_: string, asked: { body: unknown }) => (sent.push(asked.body), Promise.resolve(new Uint8Array())) } as unknown as ApiClient
+    for (const labels of [undefined, false, [], ['b2']] as const) void papersOf(api, ['sh-1'], labels === undefined ? {} : { labels })
+    expect(sent).toEqual([{}, { labels: false }, { labels: false }, { labelsOf: ['b2'] }])
+  })
+  it('a box that was opened again stays until its new label is on it, and that is no question of money', () => {
+    const waiting = { ...entry({ due: true, printed: true }, { id: 'n1', printed: true }), waits: { for: 'LABEL' as const, asked: false } }
+    const credit = entry({ due: true, printed: true }, { id: 'n2', printed: true }, { asked: true })
+    expect([waitsSaid([waiting]), waitsSaid([waiting, credit]), labelWaits([waiting, credit])]).toEqual([null, 'done.waitsAsked', [waiting]])
   })
   it('goods that wait for the yes say whether it is asked', () => {
     const note = { id: 'ddt', printed: true }
@@ -226,7 +245,7 @@ describe('what the message says after the press is what became of the papers', (
     expect([waitsSaid([entry(label, note)]), waitsSaid([entry(label, note, { asked: true })]), waitsSaid([entry(label, note, { asked: true }), entry(label, note, { asked: false })])]).toEqual([null, 'done.waitsAsked', 'done.waitsToAsk'])
   })
   it('every sentence is there, in both languages', () => {
-    const said = ['done.some', 'done.openedNote', 'done.openedNoteOn', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
+    const said = ['done.some', 'done.over', 'done.openedNote', 'done.openedNoteOn', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'done.waitsLabel', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
   })
 })

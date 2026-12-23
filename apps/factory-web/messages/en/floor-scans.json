@@ -44,6 +44,16 @@
       "fix": "Nothing to press here. Who inspects it opens Final inspection.",
       "open": "Open Final inspection"
     },
+    "SIGN_AGAIN": {
+      "message": "{code} came back to Quality.",
+      "fix": "Open its page: who checks it ticks the points and signs again."
+    },
+    "CHECK_POINTS": {
+      "message": "Nobody looked at {code} yet.",
+      "fix": "Open its page: look at the garment, then press All good.",
+      "again": "Look at it now",
+      "open": "Open the basket"
+    },
     "NOT_CHECKED": {
       "message": "{code} is not checked yet.",
       "fix": "Take it to Quality first. It is packed after its check."
@@ -257,6 +267,7 @@
       "unknown": "Nothing passed to this operation yet"
     },
     "work": {
+      "look": "Look at the garment first",
       "steps_one": "{count} step left to tick",
       "steps_other": "{count} steps left to tick",
       "component": "Scan the lot of {code}: {covered} of {garments} covered",
@@ -419,6 +430,9 @@
     "drop": "Take {code} off",
     "unchecked": "Saved on this device: the office checks the lot when the report arrives."
   },
+  "look": {
+    "title": "Look at the garment first"
+  },
   "steps": {
     "title": "Steps in this operation",
     "required": "Required",
@@ -472,7 +486,7 @@
     "notOnTablet": "{code} is not on this tablet: report it when the network is back.",
     "pick": "{code} has two operations here: report it alone.",
     "already": "{code} is already reported here.",
-    "waits": "{code} waits for its final inspection.",
+    "waits": "{code} waits for its check at Quality.",
     "refused": "{code} cannot be reported here: scan it alone to see why.",
     "twice": "{code} is on the stack already.",
     "full": "The stack is full: finish these first.",

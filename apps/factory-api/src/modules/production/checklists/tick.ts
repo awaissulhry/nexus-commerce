@@ -22,7 +22,7 @@ import { employeesOf } from '../terminal/store'
 import { resolveBundle, type BundleRef } from '../terminal/timing'
 import { readTickByClient, readTicks, stepsOfOperation, TICK, type TickRow } from './store'
 import { basketStepsAt, ticksThatCount, type BasketStep } from './tiles'
-import { basketChecklist, floorViewerOf, type ChecklistView } from './views'
+import { basketChecklist, floorViewerOf, type BasketChecklistView } from './views'
 
 /**
  * A step ticked inside an operation (B-W2b-47; MES-102): ONE command on the floor (production.scan, its own site), keyed
@@ -62,7 +62,7 @@ export interface TickOptions {
 
 export interface TickAnswer {
   readonly tick: { readonly id: string; readonly stepCode: string; readonly outcome: ChecklistOutcome; readonly at: string }
-  readonly checklist: ChecklistView
+  readonly checklist: BasketChecklistView
 }
 
 const keyOf = (context: FloorContext, clientEventId: string) => `${context.deviceId}.${clientEventId}`

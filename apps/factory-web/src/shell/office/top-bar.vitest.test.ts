@@ -78,7 +78,7 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
       const words = CATALOGUE[locale].shell!
       for (const key of ['topbar.chat.label', 'topbar.chat.labelNew_one', 'topbar.chat.labelNew_other', 'topbar.chat.open', 'topbar.themeRow']) expect(words[key], `${locale} ${key}`).toBeTruthy()
     }
-    expect(css).toMatch(/\.fw-topbar-badge \{[^}]*background: var\(--nds-danger\);/)
+    expect(css).toMatch(/\.fw-topbar-badge \{[^}]*background: var\(--nds-danger-strong\);/)
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
   })
 
