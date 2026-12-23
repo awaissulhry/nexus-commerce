@@ -1014,6 +1014,7 @@
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
       "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
+      "sdiAccountant": "Your accountant gives the invoices to the tax office. Change that in Settings, Money first.",
       "sdiDepositNotSent": "The invoice of the deposit did not reach the tax office, so this one stays here too. Try again in a few minutes.",
       "sdiDepositRefused": "The tax office refused the invoice of the deposit. Repair that one first, then send this one.",
       "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",

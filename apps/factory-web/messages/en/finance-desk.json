@@ -335,6 +335,7 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "accountant": "Your accountant gives it to the tax office. They find the e-invoice file on the invoice.",
     "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
     "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
     "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",

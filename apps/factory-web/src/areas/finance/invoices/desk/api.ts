@@ -105,7 +105,7 @@ export const lookSchema = z.object({
   problems: z.array(problem),
   ready: z.boolean(),
   mail: z.object({ contacts: z.array(contact), problem: z.string().nullable() }),
-  taxOffice: z.enum(['none', 'practice', 'linked']).nullable(),
+  taxOffice: z.enum(['accountant', 'none', 'practice', 'linked']).nullable(),
   importVatIn: z.string().nullable().optional(),
   paper: z.object({ document: z.record(z.string(), z.unknown()), language: z.enum(['it', 'en']), lookId: z.string().nullable() }).nullable().optional(),
 })

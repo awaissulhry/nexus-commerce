@@ -335,6 +335,7 @@
     "unpaid": "Non pagate"
   },
   "tax": {
+    "accountant": "La manda al fisco il tuo commercialista. Trova il file della fattura elettronica sulla fattura.",
     "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
     "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
     "depositsWait": "Nessuno ha ancora inviato la fattura d’acconto {numbers} all’Agenzia delle Entrate.",

@@ -782,6 +782,7 @@ export function writeProblem(error: unknown): WriteProblem {
     if (named) return { key: checkOf(named).key, reload: false }
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/ACCOUNTANT')) return { key: 'problem.write.sdiAccountant', reload: false }
     if (paths.includes('sdi/DEPOSIT_REFUSED')) return { key: 'problem.write.sdiDepositRefused', reload: false }
     if (paths.includes('sdi/DEPOSIT_NOT_SENT')) return { key: 'problem.write.sdiDepositNotSent', reload: false }
     // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).

@@ -128,7 +128,7 @@ export function useInvoiceFront({
   useEffect(() => {
     if (!companyId || draft) return
     getMoneyTopics(api, companyId)
-      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
+      .then(({ topics, inItaly }) => setTax(!inItaly ? null : topics.taxOffice?.accountant ? 'accountant' : topics.taxOffice?.practice ? 'practice' : topics.taxOffice?.linked ? 'linked' : 'none'))
       .catch(() => undefined)
   }, [api, companyId, draft])
 
