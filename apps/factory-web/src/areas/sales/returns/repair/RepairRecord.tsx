@@ -25,10 +25,9 @@ import {
   shipRepair,
   uploadRepairPhoto,
   type Repair,
-  type RepairPatch,
 } from '../api'
-import { BLANK_CHECKLIST, checklistBody, checklistProblems, ddtBody, MOVE_OF, refusalOf, returnsCan, romeToday, type ChecklistDraft, type Words } from '../model'
-import { MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type IntakeDraft, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
+import { BLANK_CHECKLIST, checklistBody, checklistProblems, ddtBody, intakeOf, MOVE_OF, onlyOffice, refusalOf, repairPatchOf, returnsCan, romeToday, type ChecklistDraft, type Words } from '../model'
+import { MERGED_REPAIR_TABS, REPAIR_TABS, tabOfAddress, type PhotoView, type RepairDialog, type RepairModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { useEstimate } from '../estimate/use-estimate'
 import { RepairRecordView } from './view/RepairRecordView'
@@ -54,25 +53,6 @@ export function RepairRecord({ repairId }: { repairId: string }) {
   )
 }
 
-
-const intakeOf = (repair: Repair): IntakeDraft => ({
-  kind: repair.kind,
-  problem: repair.problem,
-  inboundDdtNumber: repair.inboundDdt?.number ?? '',
-  inboundDdtDate: repair.inboundDdt?.date ?? '',
-  internalNote: repair.internalNote ?? '',
-})
-
-function patchOf(draft: IntakeDraft, repair: Repair): RepairPatch {
-  const patch: RepairPatch = {}
-  const text = (value: string) => (value.trim() === '' ? null : value.trim())
-  if (draft.kind !== repair.kind) patch.kind = draft.kind
-  if (draft.problem.trim() !== repair.problem) patch.problem = draft.problem.trim()
-  if (text(draft.inboundDdtNumber) !== (repair.inboundDdt?.number ?? null)) patch.inboundDdtNumber = text(draft.inboundDdtNumber)
-  if ((draft.inboundDdtDate || null) !== (repair.inboundDdt?.date ?? null)) patch.inboundDdtDate = draft.inboundDdtDate || null
-  if (text(draft.internalNote) !== repair.internalNote) patch.internalNote = text(draft.internalNote)
-  return patch
-}
 
 /** The last signed check as a draft (a person re-checks from what was found), else a blank one. */
 function checklistOf(repair: Repair): ChecklistDraft {
@@ -316,9 +296,9 @@ function Container({ repairId }: { repairId: string }) {
   const saveEdit = async () => {
     const current = latest.current
     if (!current || !edit || edit.busy) return
-    const patch = patchOf(edit.draft, current)
+    const patch = repairPatchOf(edit.draft, current)
     if (Object.keys(patch).length === 0) return setEdit(null)
-    if (!edit.draft.problem.trim()) return setEdit({ ...edit, problem: { key: 'newRepair.problem.problem' } })
+    if (!edit.draft.problem.trim() && !onlyOffice(current)) return setEdit({ ...edit, problem: { key: 'newRepair.problem.problem' } })
     setEdit({ ...edit, busy: true, problem: null })
     try {
       const answer = await changeRepair(api, current, patch)

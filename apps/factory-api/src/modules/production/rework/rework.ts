@@ -10,6 +10,8 @@ import { actorOf, type FloorContext, type OfficeContext } from '../../../core/co
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { checkStopsParting } from '../../quality/final/basket-check'
 import { refuse as refuseChecked } from '../scans/access'
+import { mendedToQuality } from '../baskets/mended'
+import { prefetchTrack } from '../history/track'
 import { assertFloorReady, printTickets, ticketPrinter, type TicketAnswer } from '../bundles/bundles'
 import { withTicketCodes } from '../bundles/codes'
 import { splitInCommand } from '../bundles/split'
@@ -263,6 +265,7 @@ export async function moveRework(caller: CommandCaller, reworkId: string, move: 
   const known = await caller.withClient((client) => readRework(client, reworkId))
   if (!known || !mayRework(context, reachOf(known))) throw new NotFoundError('Rework not found.')
   if (move === 'cancel' && !body.reason?.trim()) throw bodyIssue('reason', 'Say why the rework is cancelled.')
+  const track = move === 'done' && known.bundleId ? await prefetchTrack(caller, { workOrderIds: [], bundleIds: [known.bundleId] }) : undefined
   const { result, replayed } = await command(caller, { name: `production.${move}Rework`, idempotencyKey, input: { reworkId, move, ...body } }, async (tools) => {
     const { tx } = tools
     await lockWorkOrderIssues(tx, context.tenantId, known.workOrderId)
@@ -284,6 +287,8 @@ export async function moveRework(caller: CommandCaller, reworkId: string, move: 
     }
     await tx.reworkOrder.update({ where: { id: rework.id }, data, select: { id: true } })
     const after = (await readRework(tx, rework.id))!
+    // Mended garments that Quality had found: the basket stands at Quality again, to be looked at as it is now.
+    if (move === 'done' && after.goodQuantity > 0 && after.bundleId) await mendedToQuality(tools, context, { workOrder, bundleId: after.bundleId, reworkId: after.id, foundAtOperationId: after.foundAtOperationId, track })
     const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }
     tools.audit({
       action: `production.${move}Rework`,

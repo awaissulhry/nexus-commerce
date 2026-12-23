@@ -197,7 +197,7 @@ async function makeRecord(tools: CommandTools, incident: LockedIncident, action:
       },
       select: { id: true },
     })
-    tools.audit({ action: 'safety.addRiskMeasure', recordType: 'RiskMeasure', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { assessmentId: assessments[0]!.id, title: action.title, source: 'INCIDENT', sourceRecordType: 'Incident', sourceRecordId: incident.id, ownerId: action.ownerId, dueOn: action.dueOn ? dayOf(action.dueOn) : null } })
+    tools.audit({ action: 'safety.addRiskMeasure', recordType: 'RiskMeasure', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { assessmentId: assessments[0]!.id, source: 'INCIDENT', sourceRecordType: 'Incident', sourceRecordId: incident.id, ownerId: action.ownerId, dueOn: action.dueOn ? dayOf(action.dueOn) : null } })
     return { madeInto: 'RISK_MEASURE', recordId: id, fk: { riskMeasureId: id } }
   }
   const course = isUuid(make.courseId) ? await tx.safetyCourse.findUnique({ where: { id: make.courseId }, select: { companyId: true, status: true } }) : null
@@ -272,7 +272,7 @@ export async function addAction(caller: CommandCaller, incidentId: string, body:
       },
       select: { id: true },
     })
-    tools.audit({ action: 'safety.addIncidentAction', recordType: 'IncidentAction', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, title, ownerId: body.ownerId ?? null, dueOn: body.dueOn ?? null, madeInto: made?.madeInto ?? null, recordId: made?.recordId ?? null } })
+    tools.audit({ action: 'safety.addIncidentAction', recordType: 'IncidentAction', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, ownerId: body.ownerId ?? null, dueOn: body.dueOn ?? null, madeInto: made?.madeInto ?? null, recordId: made?.recordId ?? null } })
     actionEvent(tools, incident, id, 'ADDED', made)
     return { action: { id, version: 1, madeInto: made?.madeInto ?? null, recordId: made?.recordId ?? null } }
   })
@@ -336,7 +336,10 @@ export function editAction(caller: CommandCaller, incidentId: string, actionId: 
       ...(body.evidenceNote !== undefined ? { evidenceNote: body.evidenceNote?.trim().slice(0, INCIDENT_LIMITS.evidence) || null } : {}),
     }
     await tools.tx.incidentAction.update({ where: { id: action.id }, data: { ...data, updatedAt: tools.now, version: action.version + 1 }, select: { id: true } })
-    tools.audit({ action: 'safety.editIncidentAction', recordType: 'IncidentAction', recordId: action.id, companyId: incident.companyId, siteId: incident.siteId, after: { ...data, dueOn: body.dueOn ?? null } })
+    // The words typed by hand stay out of the history (lifecycle.ts saidOf): it says that they changed.
+    const { title: _title, evidenceNote: _note, dueOn: _due, ...told } = data
+    const typed = (['title', 'evidenceNote'] as const).filter((field) => field in data)
+    tools.audit({ action: 'safety.editIncidentAction', recordType: 'IncidentAction', recordId: action.id, companyId: incident.companyId, siteId: incident.siteId, after: { ...told, ...(body.dueOn !== undefined ? { dueOn: body.dueOn } : {}), ...(typed.length > 0 ? { changed: typed } : {}) } })
     actionEvent(tools, incident, action.id, 'EDITED', null)
     return { action: { id: action.id, version: action.version + 1 } }
   })
@@ -358,7 +361,7 @@ export function cancelAction(caller: CommandCaller, incidentId: string, actionId
   return onAction(caller, incidentId, actionId, 'safety.cancelIncidentAction', body, idempotencyKey, async (tools, incident, action) => {
     const reason = body.reason.trim().slice(0, INCIDENT_LIMITS.reason)
     await tools.tx.incidentAction.update({ where: { id: action.id }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason, updatedAt: tools.now, version: action.version + 1 }, select: { id: true } })
-    tools.audit({ action: 'safety.cancelIncidentAction', recordType: 'IncidentAction', recordId: action.id, companyId: incident.companyId, siteId: incident.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
+    tools.audit({ action: 'safety.cancelIncidentAction', recordType: 'IncidentAction', recordId: action.id, companyId: incident.companyId, siteId: incident.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED', reasonGiven: true } })
     actionEvent(tools, incident, action.id, 'CANCELLED', null)
     return { action: { id: action.id, version: action.version + 1, status: 'CANCELLED' as const } }
   })

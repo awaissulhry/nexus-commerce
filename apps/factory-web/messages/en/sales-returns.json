@@ -288,8 +288,11 @@
     "pick": "Pick a grade",
     "submit_one": "Grade {count} line",
     "submit_other": "Grade {count} lines",
-    "title_one": "Grade {count} line",
-    "title_other": "Grade {count} lines"
+    "window": "Look at what came back",
+    "gradeOf": "Grade of line {seq}",
+    "causeOf": "Cause of line {seq}",
+    "noteOf": "What you found on line {seq}",
+    "noteHint": "For the office only. The customer does not read it."
   },
   "held": {
     "authoriseFirst": "Authorise or reject the return first.",
@@ -392,7 +395,8 @@
     "receivedOf": "{received} of {count} pieces received",
     "safety": "A protective garment returned for a defect: it goes back on the market only after a safety check (repair, quarantine or scrap).",
     "stockMoved": "{quantity} into {place}",
-    "suggested": "Suggested outcome"
+    "suggested": "Suggested outcome",
+    "change": "Change the grade…"
   },
   "intake": {
     "addPhotos": "Add photos",
@@ -431,7 +435,17 @@
     "uploading": "Sending the photos…",
     "viewOnly": "You can view, not change.",
     "when": "When",
-    "words": "Customer’s description"
+    "words": "Customer’s description",
+    "officeWords": "Only the office reads these words:",
+    "takeWords": "Take these words for the customer",
+    "problemNew": "The customer reads what you write here. Empty: nothing changes.",
+    "problemSent": "For the office. The customer keeps reading what they sent.",
+    "readsThis": "The customer reads this.",
+    "readsNone": "Only the office reads this. The customer reads nothing here.",
+    "readsOther": "Only the office reads this. The customer reads: “{words}”",
+    "fitting": "What the fitting of {day} found",
+    "fittingHeld": "It stands on the fitting. People who may read measures see it.",
+    "problemHint": "The customer reads this text."
   },
   "kind": {
     "ALTERATION": "Alteration",
@@ -523,8 +537,8 @@
       "customer": "Pick the customer.",
       "problem": "Say what is wrong."
     },
-    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads those words; what you type here stays in the office.",
-    "problemHint": "In the customer’s words",
+    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads this text.",
+    "problemHint": "In the customer’s words. The customer reads this text.",
     "problemLabel": "Problem",
     "received": "The garment came with the customer (it starts received)",
     "safetyNeeded": "A protective garment: it goes back only after a passed safety check.",
@@ -1070,6 +1084,18 @@
       "yesRegister": "Line {seq} is a protective garment with a defect: write it in the PPE register by hand (Compliance).",
       "no": "Line {seq} is not a protective garment.",
       "back": "Line {seq}: the answer is taken back."
+    }
+  },
+  "said": {
+    "customer": "The customer says:",
+    "wants": "wants: {wish}",
+    "wish": {
+      "none": "you decide",
+      "REPLACE": "another one",
+      "REPAIR": "a repair",
+      "CREDIT": "the money back",
+      "REMAKE": "made again",
+      "NOTICE_ONLY": "only to tell us"
     }
   }
 }

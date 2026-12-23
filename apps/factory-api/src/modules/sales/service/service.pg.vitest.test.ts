@@ -200,11 +200,13 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
 
   it('opens a repair from the case in one command, linked; waits for a part, resolves, reopens and closes, the customer told each time', async () => {
     expect((await post(browsers.quality, `/sales/service/cases/${consumerCase.id}/repair`, { version: consumerCase.version })).status).toBe(403)
-    const repaired = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/repair`, { version: consumerCase.version, workWanted: 'Replace the collar zip.' }), 201)
+    const repaired = await done(await post(browsers.desk, `/sales/service/cases/${consumerCase.id}/repair`, { version: consumerCase.version, workWanted: 'Replace the collar zip.', customerReads: ['problem', 'workWanted'] }), 201)
     consumerCase = repaired.case
     expect(repaired.repair.number).toMatch(/^REP-/)
     const repair = await one(`SELECT "partyId", serial, "garmentSerial", stage::text, "workWanted" FROM "RepairOrder" WHERE id = $1`, [repaired.repair.id])
     expect(repair).toEqual({ partyId: P4, serial: 'SEED-SN-0001', garmentSerial: 'SEED-SN-0001', stage: 'AWAITING_GOODS', workWanted: 'Replace the collar zip.' })
+    // The window pressed with its problem empty: the case's own words go to the office and the workshop, never to the customer.
+    expect(await one(`SELECT after->'customerReads' AS reads FROM "AuditLog" WHERE "recordType" = 'RepairOrder' AND "recordId" = $1 AND after ? 'number'`, [repaired.repair.id])).toEqual({ reads: ['workWanted'] })
     expect(consumerCase.links).toEqual([expect.objectContaining({ recordType: 'RepairOrder', recordId: repaired.repair.id, note: `Repair ${repaired.repair.number} opened from the case.`, record: { label: repaired.repair.number, status: 'AWAITING_GOODS' } })])
     expect((await events('service_case.linked')).find((payload) => payload.caseId === consumerCase.id)).toMatchObject({ recordType: 'RepairOrder', change: 'LINKED', via: 'REPAIR' })
     expect((await events('repair.created')).some((payload) => payload.repairId === repaired.repair.id)).toBe(true)

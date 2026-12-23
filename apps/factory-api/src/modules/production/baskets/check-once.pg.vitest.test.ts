@@ -97,6 +97,8 @@ const SESSIONS: Record<string, SessionContext> = {
   counter2: office([grant(['production.scan.correct'])]),
   // The team leader at the sewing line, who may change a basket's steps.
   leader: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'floor.lead', 'production.baskets.move', 'production.baskets.route', 'production.extraops.add', 'production.rework'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
+  // Who mends at the repair station.
+  mender: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'production.repair'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
   // One who sees the checks and may not sign them; the checks of another customer only.
   viewer: { ...office([grant(['quality.inspections.view', 'production.bundles.view'])]), companyId: A.companyA } as SessionContext,
   otherParty: { ...office([grant(['quality.inspections.view', 'production.bundles.view', 'quality.garments.release', 'quality.inspections.record'], [newId()])]), companyId: A.companyA } as SessionContext,
@@ -250,7 +252,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked'
+type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1301,6 +1303,62 @@ describe('a basket that came back to Quality', () => {
     await pressBench(six)
     expect((await basketRead(bench, six)).place.operationId).toBe(opOf('quick', 40))
     expect(await packed('quick', six)).not.toBe('refusal/NOT_CHECKED')
+  })
+})
+
+describe('garments that Quality sent to rework, and that came back good', () => {
+  const quality = async (basket: Json, good: number, rework: number): Promise<Json> =>
+    ((await as(bench, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('reworked', 30), good, rework: [{ reason: 'RESTITCH', quantity: rework }] }, 201)) as Json).scan
+  /** Opened from Quality's count, mended, all of them good again: ended by the team leader, or scanned in and out at the repair station. Answers the basket. */
+  const mended = async (scan: Json, quantity: number, by: 'leader' | 'station'): Promise<Json> => {
+    const { rework } = await ok('leader', 'POST', '/production/rework', { clientEventId: press(), sourceScanId: scan.id, reworkAtOperationId: opOf('reworked', 20), quantity }, 201)
+    if (by === 'leader') {
+      const started = await ok('leader', 'POST', `/production/rework/${rework.id}/start`, { version: rework.version }, 201)
+      await ok('leader', 'POST', `/production/rework/${rework.id}/done`, { version: started.rework.version, good: quantity, scrap: 0 }, 201)
+    } else {
+      expect(await ok('mender', 'POST', `/production/repair/${rework.id}/in`, { code: rework.bundle.code }, 201)).toMatchObject({ repair: { toQuality: false } })
+      // Who mended it reads where it goes now.
+      expect(await ok('mender', 'POST', `/production/repair/${rework.id}/out`, { code: rework.bundle.code, good: quantity, scrap: 0 }, 201)).toMatchObject({ repair: { status: 'DONE', toQuality: true } })
+    }
+    return { ...rework.bundle, quantity }
+  }
+  const packs = (basket: Json, good: number) => call('pack', 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('reworked', 40), good })
+  /** The basket stands at Quality by itself; Packing sends it there; somebody looks and signs, and then Packing takes it. */
+  const lookedAtAgain = async (basket: Json) => {
+    expect((await basketRead(bench, basket)).place.operationId).toBe(opOf('reworked', 30))
+    const early = await packs(basket, basket.quantity)
+    expect([early.statusCode, pathsOf(early.json().error)[0]]).toEqual([409, 'refusal/NOT_CHECKED'])
+    expect(await as(bench, 'GET', `/production/scans/card?code=${basket.code}`)).toMatchObject({ next: null, hint: { code: 'SIGN_AGAIN' } })
+    await tickAll(basket)
+    expect(await pressBench(basket)).toMatchObject({ garments: basket.quantity, resumed: false })
+    await packTicks('reworked', basket)
+    const packed = await packs(basket, basket.quantity)
+    expect(packed.statusCode, packed.body).toBe(201)
+  }
+
+  beforeAll(async () => {
+    await addLot('REWORKED', ['H52'])
+    await sewnOrder('reworked', await salesOrderLine(20, 'SO-REWORKED'), 10, 'H52', { bundleSize: 5 })
+  })
+
+  it('a whole basket: nobody says that a bad garment is good, and nobody packs it mended before somebody looked', async () => {
+    const [basket] = BASKETS.reworked as [Json]
+    const carrier = await mended(await quality(basket, 0, 5), 5, 'leader')
+    expect(carrier.id).toBe(basket.id)
+    // Nobody undoes the way back to Quality, not even the team leader: the garments would go on as if somebody had looked.
+    const [move] = await admin<{ groupId: string }>(`SELECT "groupId"::text FROM "BasketMove" WHERE "bundleId" = $1 AND kind = 'BACK' ORDER BY "serverTime" DESC LIMIT 1`, [basket.id])
+    expect(await ok('leader', 'POST', `/production/baskets/moves/${move!.groupId}/undo`, { clientEventId: press() }, 201)).toMatchObject({ undone: 0, stay: 1, stayWords: [expect.stringMatching(/is not checked yet: Quality checks it first/)] })
+    await lookedAtAgain(carrier)
+  })
+
+  it('two of five: the three that were good go on, the two come back to Quality in a basket of their own', async () => {
+    const [, basket] = BASKETS.reworked as [Json, Json]
+    await tickAll(basket)
+    const carrier = await mended(await quality(basket, 3, 2), 2, 'station')
+    expect(carrier.id).not.toBe(basket.id)
+    const packed = await packs(basket, 3)
+    expect(packed.statusCode, packed.body).toBe(201)
+    await lookedAtAgain(carrier)
   })
 })
 

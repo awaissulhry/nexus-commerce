@@ -1,3 +1,4 @@
+import { leatherNameIn } from '../../../platform/portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 
@@ -26,9 +27,6 @@ export async function materialsOf(db: Reader, partyId: string, locale: 'it' | 'e
   const groupIds = [...new Set(links.map((link) => link.groupId))]
   if (groupIds.length === 0) return []
   const values = await db.optionValue.findMany({ where: { groupId: { in: groupIds }, status: 'ACTIVE' }, select: { id: true, name: true, nameI18n: true } })
-  const named = values.map((value) => {
-    const words = value.nameI18n !== null && typeof value.nameI18n === 'object' && !Array.isArray(value.nameI18n) ? (value.nameI18n as Record<string, unknown>)[locale] : undefined
-    return { id: value.id, name: typeof words === 'string' && words.trim() !== '' ? words.trim() : value.name }
-  })
+  const named = values.map((value) => ({ id: value.id, name: leatherNameIn(value, locale) }))
   return [...new Map(named.map((value) => [value.id, value])).values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
 }

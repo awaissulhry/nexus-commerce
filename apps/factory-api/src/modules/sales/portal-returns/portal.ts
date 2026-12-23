@@ -46,13 +46,13 @@ export function asPerson<Result>(app: FastifyInstance, request: FastifyRequest, 
   return auth.command(auth.contextFor(request, reader.session.tenantId, reader.session.userId), spec, work)
 }
 
-const options = (app: FastifyInstance, reader: PortalReader) => ({ seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, now: appClock(app).now() })
+const options = (app: FastifyInstance, reader: PortalReader) => ({ seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, locale: reader.locale, now: appClock(app).now() })
 
 export async function portalReturnable(app: FastifyInstance, request: FastifyRequest, query: { readonly salesOrderId?: string | undefined }) {
   const reader = portalReader(app, request)
   const now = appClock(app).now()
   const scope = { ...NO_SCOPE, salesOrderId: query.salesOrderId && isUuid(query.salesOrderId) ? query.salesOrderId : null }
-  const { rows, reasons } = await reader.inTenant(async (db) => ({ rows: await returnableFor(db, reader.place, scope, now), reasons: await returnReasons(db) }))
+  const { rows, reasons } = await reader.inTenant(async (db) => ({ rows: await returnableFor(db, reader.place, scope, now, reader.locale), reasons: await returnReasons(db) }))
   return {
     items: itemsOf(rows, reader.seesPrices),
     reasons,

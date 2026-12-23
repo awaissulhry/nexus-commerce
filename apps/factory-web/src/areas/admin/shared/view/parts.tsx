@@ -10,6 +10,7 @@ import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
+import type { StillShows } from '../api'
 import { GRAINS, type Grain, type Notice, type StepUpModel } from '../model'
 // gh-b-23 (VS9): a refused read is the list frame's one plain refusal, not a load error.
 import { isReadRefused } from '../model'
@@ -63,7 +64,7 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null | un
     refused.length === 0 ? t(notice.key, notice.params) : done === 0 ? t('common.bulk.none', { count: refused.length }) : `${t(notice.key, notice.params)} · ${t('common.bulk.refused', { count: refused.length })}`
   return (
     <Banner
-      tone={notice.tone}
+      tone={notice.still && notice.tone === 'success' ? 'warning' : notice.tone}
       title={title}
       action={
         onDismiss ? (
@@ -82,7 +83,21 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null | un
           ))}
         </ul>
       )}
+      {notice.still && <StillShowsLine still={notice.still} />}
     </Banner>
+  )
+}
+
+/** "Nina still sees money (price) everywhere “Read only” reaches, because of “Prices of some”.", what to do, and how many more it is the same for. */
+export function StillShowsLine({ still }: { still: StillShows }) {
+  const t = useT('admin')
+  const words = useRoleWords()
+  const said = { person: still.person, limited: words.name(still.limited), wider: words.name(still.wider), money: still.grains.map((grain) => t(`grains.short.${grain}`)).join(', ') }
+  return (
+    <p>
+      {t('user.still.line', said)} {t('user.still.do', said)}
+      {still.more > 0 ? ` ${t('user.still.more', { count: still.more })}` : ''}
+    </p>
   )
 }
 

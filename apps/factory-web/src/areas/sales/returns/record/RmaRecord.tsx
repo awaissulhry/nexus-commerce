@@ -54,7 +54,7 @@ import {
   type Words,
 } from '../model'
 import { useWhichGarment } from './use-which-garment'
-import { MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
+import { gradesOf, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
 import { finishOptionsOf } from '../depth/model'
@@ -330,13 +330,9 @@ function Container({ returnId }: { returnId: string }) {
           await after({ key: 'done.received', params: { number: current.number } })
           break
         case 'grade':
-          await gradeReturn(
-            api,
-            current,
-            dialog.lineIds.map((lineId) => ({ lineId, grade: dialog.grade as never, cause: (dialog.cause || null) as never, conditionNote: dialog.note.trim() || null })),
-          )
+          await gradeReturn(api, current, gradesOf(dialog.lines))
           setDialog(null)
-          await after({ key: 'done.graded', params: { count: dialog.lineIds.length } })
+          await after({ key: 'done.graded', params: { count: gradesOf(dialog.lines).length } })
           break
         case 'replacement': {
           const answer = await makeReplacementOrder(api, current, { internalNote: dialog.note.trim() || null }, dialogKey.current)

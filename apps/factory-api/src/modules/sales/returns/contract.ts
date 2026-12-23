@@ -78,6 +78,8 @@ export const lineView = output({
   reasonCode: z.string(),
   reason: reason.nullable(),
   reasonNote: z.string().nullable(),
+  /** What the customer would like; null: let us decide. */
+  wanted: z.enum(ROW_WISHES).nullable(),
   currency: z.string().nullable(),
   /** As invoiced (what a credit starts from). */
   unitPrice: money.price(z.string().nullable()),

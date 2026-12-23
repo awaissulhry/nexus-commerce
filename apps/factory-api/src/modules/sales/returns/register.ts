@@ -1,3 +1,4 @@
+import { customerSaid } from '@nexus/factory-domain/compliance/recall/register-words'
 import { REGISTER_LIMITS } from '@nexus/factory-domain/compliance/register/rules'
 import { isSafetyReturn, treatedAsProtective, type ReturnCause } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandTools } from '../../../core/command'
@@ -39,7 +40,8 @@ interface SafetyLine {
   readonly line: LineRow
   readonly styleId: string
   readonly shipmentId: string
-  /** "Line 10: …, returned for defect." (the entry's description names each line by it). */
+  /** "Line 10: …, returned for defect." (the entry's description names each line by it). The inspector's own note stays on the return: notices are
+   * drafted from this description. */
   readonly sentence: string
 }
 
@@ -71,7 +73,7 @@ export async function openSafetyEntries(tools: CommandTools, rma: Pick<RmaRow, '
       continue
     }
     const why = line.cause ? `found ${line.cause.toLowerCase().replace('_', ' ')} at the inspection` : `returned for ${line.reasonCode.toLowerCase().replace(/_/g, ' ')}`
-    const sentence = `Line ${line.seq}: ${line.description}, ${why}.${line.reasonNote ? ` The customer: ${line.reasonNote}` : ''}${line.conditionNote ? ` Condition: ${line.conditionNote}` : ''}`
+    const sentence = `Line ${line.seq}: ${line.description}, ${why}.${line.reasonNote ? customerSaid(line.reasonNote) : ''}`
     safety.push({ line, styleId: facts.style.id, shipmentId: shipment.shipmentId, sentence })
   }
 
