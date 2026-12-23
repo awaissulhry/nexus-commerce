@@ -44,6 +44,10 @@
   border-radius: var(--nds-density-radius);
   background: var(--nds-bg);
 }
+/* What takes the focus, or is brought into view, comes to stand under the card, not behind it. */
+.nds-floor-frame-main:has(.fw-calls-page[data-waits='true']) {
+  scroll-padding-block-start: calc(var(--fw-calls-page-h, 0px) + var(--nds-space-16));
+}
 /* A long card scrolls by itself; its buttons stay in sight at its foot, and "Make it small" stands under it. */
 :is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-calls-whole {
   max-block-size: 45dvh;
