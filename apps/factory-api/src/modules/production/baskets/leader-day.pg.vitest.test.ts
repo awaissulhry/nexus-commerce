@@ -519,6 +519,79 @@ describe('the leader’s day: the read', () => {
     }
   })
 
+  it('the open box of a restricted order: the leader names who packs it, a ready basket by its name; it takes nothing, and nothing else that is ready is given', async () => {
+    const [last] = await admin<{ id: string }>('SELECT id::text AS id FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY seq DESC LIMIT 1', [A.wo1])
+    const [one, early] = [await basket(), await basket()]
+    const [session, role, shipment] = [newId(), newId(), newId()]
+    const row = async () => ((await day()).toName as Json[]).filter((entry) => entry.kind === 'PACK')
+    const name = (bundleId: string) => call('lead', 'POST', '/production/dispatch/assignments', { workerId: A.second, bundleIds: [bundleId] })
+    const restricted = (on: boolean) => replica(`UPDATE "SalesOrder" SET "floorRestricted" = $2, "floorRestrictedAt" = CASE WHEN $2 THEN now() END WHERE id = $1`, [orderId, on])
+    await only([one.id, early.id], async () => {
+      try {
+        // Past its last step: no press moves a basket past its check, so the row is written as it stands after it.
+        await replica(`INSERT INTO "BasketMove" (id, "tenantId", "siteId", "workOrderId", "bundleId", "fromOperationId", "toOperationId", kind, "groupId", "workerId") SELECT $1, b."tenantId", b."siteId", b."workOrderId", b.id, $3, NULL, 'FORWARD', $1, $4 FROM "Bundle" b WHERE b.id = $2`, [newId(), one.id, last!.id, A.lead])
+        await replica(
+          `INSERT INTO "Shipment" (id, "tenantId", "companyId", "siteId", "partyId", "salesOrderId", number, "shipTo", "transportBy") SELECT $1, o."tenantId", o."companyId", $2, o."partyId", o.id, 'SH-MADE-UP', '{}'::jsonb, 'SENDER' FROM "SalesOrder" o WHERE o.id = $3`,
+          [shipment, A.siteA1, orderId],
+        )
+        await replica(
+          `INSERT INTO "ShipmentLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "workOrderId", "workOrderSizeId", "salesOrderLineId", size, quantity) SELECT gen_random_uuid(), b."tenantId", b."siteId", o."partyId", $1, b."workOrderId", b."workOrderSizeId", l.id, c.size, 1 FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE b.id = $2`,
+          [shipment, one.id],
+        )
+        await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamB])
+        await replica(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, A.leadPhone, A.second, randomBytes(32).toString('hex')])
+        await replica(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById") SELECT $1, $2, $3, $4, r.id, $5 FROM "Role" r WHERE r."tenantId" = $2 AND r.key = 'operator'`, [role, A.tenant, A.siteA1, A.second, newId()])
+        // Not restricted: nobody is named, and a ready basket is given to nobody, as before.
+        expect(await row()).toEqual([])
+        const before = await name(one.id)
+        expect(before.statusCode, before.body).toBe(400)
+        await restricted(true)
+        // Every worker of the floor packs, by their role.
+        const waits = await row()
+        expect(waits).toMatchObject([{ bundleId: one.id, code: one.code }])
+        expect(waits[0]!.people.map((person: Json) => person.key)).toContain(A.second)
+        expect(waits[0]).not.toHaveProperty('operationId')
+        const given = await name(one.id)
+        expect(given.statusCode, given.body).toBe(201)
+        expect((given.json() as Json).assignment).toMatchObject({ workerId: A.second })
+        expect(await row()).toEqual([])
+        // It is no work: nothing of it stands on their page as given, and the step it names is not theirs.
+        expect((await admin<{ op: string }>('SELECT "workOrderOperationId"::text AS op FROM "DispatchAssignment" WHERE $1 = ANY("bundleIds")', [one.id])).map((entry) => entry.op)).toEqual([last!.id])
+        // A basket still in work is given as before, with every question.
+        expect((await name(early.id)).body).toContain('PERSON_OTHER_TEAM')
+        const { id, version } = (given.json() as Json).assignment
+        const back = await call('lead', 'POST', `/production/dispatch/assignments/${id}/withdraw`, { version, bundleIds: [one.id] })
+        expect(back.statusCode, back.body).toBeLessThan(300)
+        expect(await row()).toHaveLength(1)
+        // The same while it still stands at the packing step: the ordinary give, with no question about their team.
+        await replica('UPDATE "BasketMove" SET "toOperationId" = $2 WHERE "bundleId" = $1', [one.id, last!.id])
+        expect(await row()).toMatchObject([{ bundleId: one.id }])
+        const atPacking = await name(one.id)
+        expect(atPacking.body).not.toContain('PERSON_OTHER_TEAM')
+        const there = atPacking.statusCode === 201 ? atPacking : await call('lead', 'POST', '/production/dispatch/assignments', { workerId: A.second, bundleIds: [one.id], override: pass('NOT_QUALIFIED') })
+        expect(there.statusCode, there.body).toBe(201)
+        expect(await row()).toEqual([])
+        await replica('UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 6 WHERE $1 = ANY("bundleIds")', [one.id])
+        // Another team's restricted order is given to nobody by this leader.
+        const [team] = await admin<{ id: string; teamId: string }>('SELECT id::text AS id, "teamId"::text AS "teamId" FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL LIMIT 1', [orderId])
+        await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE id = $1', [team!.id, A.teamB])
+        try {
+          expect(await row()).toEqual([])
+          expect((await name(one.id)).body).toContain('RESTRICTED_OTHER_TEAM')
+        } finally {
+          await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE id = $1', [team!.id, team!.teamId])
+        }
+      } finally {
+        await restricted(false)
+        await replica('DELETE FROM "ShipmentLine" WHERE "shipmentId" = $1', [shipment])
+        await replica('DELETE FROM "Shipment" WHERE id = $1', [shipment])
+        await replica('DELETE FROM "WorkerRole" WHERE id = $1', [role])
+        await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
+        await replica('UPDATE "TeamMember" SET "teamId" = $2 WHERE "employeeId" = $1', [A.secondEmployee, A.teamA])
+      }
+    })
+  })
+
   it('a person who is missing: their baskets are offered to the others, theirs alone', async () => {
     const mine = await basket()
     await give('lead', A.second, [mine.id])

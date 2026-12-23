@@ -14,13 +14,13 @@ export function ToNameLines({ rows, onName }: { readonly rows: readonly ToName[]
   return (
     <ul className="fw-dy-cards" aria-label={t('toName.label')}>
       {rows.slice(0, TO_NAME_SHOWN).map((row) => (
-        <li key={row.bundleId} className={`fw-dy-item is-line ${departmentToneClass('purple')}`}>
+        <li key={`${row.kind} ${row.bundleId}`} className={`fw-dy-item is-line ${departmentToneClass('purple')}`}>
           <span className="fw-dy-item-icon" aria-hidden="true">
             <ShieldCheck />
           </span>
           <span className="fw-dy-item-text">
-            <b>{t(row.kind === 'IN_LINE' ? 'toName.title_line' : 'toName.title', { code: nameOfRow(row) })}</b>
-            <span>{t(row.people.length === 0 ? 'toName.nobody' : row.away ? 'toName.why_away' : row.kind === 'IN_LINE' ? 'toName.why_line' : 'toName.why')}</span>
+            <b>{t(row.kind === 'IN_LINE' ? 'toName.title_line' : row.kind === 'PACK' ? 'toName.title_pack' : 'toName.title', { code: nameOfRow(row) })}</b>
+            <span>{t(row.people.length === 0 ? 'toName.nobody' : row.kind === 'PACK' ? 'toName.why_pack' : row.away ? 'toName.why_away' : row.kind === 'IN_LINE' ? 'toName.why_line' : 'toName.why')}</span>
           </span>
           {row.people.length > 0 ? (
             <FloorButton size="md" variant="secondary" onClick={() => onName(row)}>

@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { holds, type Grant } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { QUALITY_INPROCESS_RECORD } from '@nexus/factory-domain/quality/inprocess/permissions'
+import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { floorGrantsOf, isLiveSession } from '../../../platform/auth/floor/store'
 import { identityOf, makerCheck } from '../../quality/final/facts'
 import { makersOf } from '../../quality/final/store'
@@ -43,8 +44,10 @@ interface Checks {
   readonly final: boolean
   /** Does the checks on the line, and leads no team (a leader has their own orders). */
   readonly inLine: boolean
+  /** Packs, and leads no team. */
+  readonly packs: boolean
 }
-const NONE: Checks = { final: false, inLine: false }
+const NONE: Checks = { final: false, inLine: false, packs: false }
 
 /** What this worker may check at the site. */
 export async function checksOf(db: Reader, place: { readonly tenantId: string; readonly companyId: string; readonly siteId: string }, workerId: string): Promise<Checks> {
@@ -55,6 +58,7 @@ export async function checksOf(db: Reader, place: { readonly tenantId: string; r
   return {
     final: holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE),
     inLine: holds(actor, QUALITY_INPROCESS_RECORD) && !holds(actor, 'floor.lead'),
+    packs: holds(actor, SHIPPING_PACK) && !holds(actor, 'floor.lead'),
   }
 }
 

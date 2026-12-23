@@ -29,6 +29,7 @@ import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
 import { leaderDay } from './leader-day'
 import { atTheCheck, namedChecks, RESTRICTED_WITHOUT_TEAM, uncutOf } from './named-checks'
+import { namedPackers } from './named-packers'
 import { workDayOf } from './work-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import { handoversOf } from './handovers'
@@ -179,6 +180,8 @@ export async function teamHome(caller: CommandCaller) {
     // Of them, those at the final check: at the step, or past it with its order's inspection or its release waiting, or taken past it by hand.
     const checkHere = new Set([...(await atTheCheck(db, restricted)), ...restricted.filter((fact) => fact.waitsRelease || fact.orderCheck !== null || fact.qualitySkipped !== null).map((fact) => fact.bundleId)])
     const toName = await namedChecks(db, { tenantId: context.tenantId, siteId: context.siteId, baskets: [...restricted, ...(await uncutOf(db, { siteId: context.siteId, teamId: team.id }))], checkHere, gives, namesWorkers: subject === 'WORKER', now })
+    // The open boxes of restricted orders that nobody is named to pack (./named-packers.ts).
+    const toPack = await namedPackers(db, { tenantId: context.tenantId, siteId: context.siteId, teamId: team.id, gives, namesWorkers: subject === 'WORKER', now })
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
@@ -335,7 +338,7 @@ export async function teamHome(caller: CommandCaller) {
       handover,
       handovers,
       more,
-      day: { ...theDay, toName },
+      day: { ...theDay, toName: [...toName, ...toPack] },
     }
   })
 }

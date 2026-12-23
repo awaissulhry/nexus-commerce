@@ -17,6 +17,10 @@ import { ASSIGNMENT_SELECT, assignmentRow, assignmentsOf, dayColumn, lockDay, op
 import { bundleFlows } from './world'
 // owb-fl4 (S5 server B; `_owb-fl-common.md` § 3 "Give to…"): a basket named without its step is given at the step it is at.
 import { basketPlacesOf } from '../baskets/board-store'
+import { checksOf } from '../baskets/named-checks'
+import { lastStepOf } from '../baskets/named-packers'
+import { basketScopesOf } from '../baskets/store'
+import { systemView } from '../scans/access'
 // S5 N26: who had which basket (the office's history), written in each act's own command.
 import { prefetchTrack, trackActs, type TrackAct, type TrackPrefetch } from '../history/track'
 // S5 N25: the own-team check (G8) and "Pause for ‹name› and give" (G3).
@@ -195,11 +199,31 @@ function bodyIssues(body: AssignBody): Issue[] {
  * basketRoute + basketPlace: scans plus hand moves and route edits). All of them at one step of one work order, else the words
  * say so; a basket ready to ship has nothing left to give. A STATION site still names no worker (today's rule, in the command).
  */
-async function withBasketStep(caller: CommandCaller, body: AssignBody): Promise<AssignBody> {
+/**
+ * A ready basket has nothing left to work on, and is given for one thing: who packs a RESTRICTED order is named by its leader (../baskets/named-packers.ts), on
+ * the floor. The give names the baskets at their work order's last step; null: it is no such give.
+ */
+async function packingStepOf(caller: CommandCaller, context: DispatchContext, body: AssignBody): Promise<string | null> {
+  if (context.audience !== 'floor') return null
+  const ids = body.bundleIds!
+  return systemView(caller).withClient(async (db: Reader) => {
+    const bundles = await db.bundle.findMany({ where: { id: { in: [...ids] }, siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, workOrderId: true, workOrderSizeId: true, workOrder: { select: { companyId: true } } } })
+    const [first] = bundles
+    if (!first || bundles.length !== ids.length || bundles.some((bundle) => bundle.workOrderId !== first.workOrderId)) return null
+    const scopes = await basketScopesOf(db, bundles)
+    if (bundles.some((bundle) => !scopes.get(bundle.id)?.restricted)) return null
+    if (!(await checksOf(db, { tenantId: context.tenantId, companyId: first.workOrder.companyId, siteId: context.siteId }, body.workerId)).packs) return null
+    return lastStepOf(db, first.workOrderId)
+  })
+}
+
+async function withBasketStep(caller: CommandCaller, context: DispatchContext, body: AssignBody): Promise<AssignBody & { readonly forPacking?: true }> {
   if (!body.bundleIds?.length || body.workOrderOperationId) return body
   const places = await caller.withClient((db: Reader) => basketPlacesOf(db, body.bundleIds!))
   if (body.bundleIds.some((id) => !places.has(id))) throw new NotFoundError('Basket not found.')
   const steps = new Set(body.bundleIds.map((id) => places.get(id)!.operationId))
+  const last = steps.has(null) && steps.size === 1 ? await packingStepOf(caller, context, body) : null
+  if (last !== null) return { ...body, workOrderOperationId: last, forPacking: true }
   if (steps.has(null)) throw new ValidationError('A basket that is ready to ship has nothing left to give.', [{ path: 'body/bundleIds', message: 'Leave out the baskets that are ready to ship.' }])
   if (steps.size > 1) throw new ValidationError('These baskets are at different steps: give them one step at a time.', [{ path: 'body/bundleIds', message: 'Pick baskets at the same step.' }])
   return { ...body, workOrderOperationId: [...steps][0]! }
@@ -216,6 +240,8 @@ export interface PreparedAssign {
   readonly context: DispatchContext
   readonly site: Awaited<ReturnType<typeof knownSite>>
   readonly body: AssignBody
+  /** The baskets are ready, and the person is named to pack them (packingStepOf): no work goes to them, and nobody loses any. */
+  readonly forPacking?: true | undefined
   /** The days whose gives stand now (./gives.ts giveDays): in a night shift also the evening's. */
   readonly days: readonly BusinessDate[]
   /** S5 N26: what the history needs that the floor role cannot read (history/track.ts prefetchTrack; none in the office). */
@@ -230,7 +256,7 @@ export interface PreparedAssign {
 export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Promise<PreparedAssign> {
   const context = contextOf(caller)
   // owb-fl4: Give to… may name the baskets only.
-  const body = await withBasketStep(caller, sent)
+  const { forPacking, ...body } = await withBasketStep(caller, context, sent)
   const issues = bodyIssues(body)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   const { siteId, workOrderId } = await caller.withClient(async (db: Reader) => {
@@ -246,7 +272,7 @@ export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Pr
   // S5 N25 (G8): on the floor, another team's basket or person is a warning; another team's restricted order refuses here.
   // Said inside the command (./held-back.ts): a repeat of a give that worked is answered, never refused by what it changed.
   const teamChecks = await heldBack(async () => (workOrderId ? ownTeamChecks(caller, context, { bundleIds: body.bundleIds ?? [], wholeSteps: body.bundleIds?.length ? [] : [{ workOrderId, operationId: body.workOrderOperationId! }], personId: body.workerId }) : []))
-  return { context, site, body, days: await giveDays(caller, site.id, serverClock.now()), track, teamChecks }
+  return { context, site, body, ...(forPacking ? { forPacking } : {}), days: await giveDays(caller, site.id, serverClock.now()), track, teamChecks }
 }
 
 /**
@@ -305,7 +331,8 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   assertNameable(worker, site.id)
   const station = body.stationId ? await stationOf(tx, body.stationId) : null
   const operation = body.workOrderOperationId ? await operationOf(tx, body.workOrderOperationId) : null
-  if (operation && !DISPATCHED.includes(operation.workOrder.status)) refuse(DISPATCH_REFUSALS.NOT_RELEASED)
+  const packing = prepared.forPacking === true
+  if (operation && !DISPATCHED.includes(operation.workOrder.status) && !(packing && operation.workOrder.status === 'COMPLETED')) refuse(DISPATCH_REFUSALS.NOT_RELEASED)
   // owr-s5-ov-c4 (C49): a station of another work centre waits for the reason below, with the act's other warnings.
   const wrongCentre = station ? stationDoes(station, operation) : null
   const rows = await assignmentsOf(tx, site.id, day)
@@ -318,7 +345,7 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
     const opRows = rows.filter((row) => row.workOrderOperationId === operation.id)
     const flows = await bundleFlows(tx, [operation.workOrderId])
     const open = flows.bundlesOf(operation.workOrderId).filter((bundle) => !flows.reported(bundle.id, operation.id)).map((bundle) => bundle.id)
-    if (bundleIds.some((id) => !open.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_NOT_OPEN)
+    if (!packing && bundleIds.some((id) => !open.includes(id))) refuse(DISPATCH_REFUSALS.BUNDLE_NOT_OPEN)
     const { placements } = placementsOf(opRows, open)
     if (opRows.some((row) => row.workerId === worker.id && row.stationId === (station?.id ?? null) && sameBundles(row.bundleIds, bundleIds))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
     // owr-s5-ov-c1 (BLOCKS.md C48, BUG): a basket given to someone else today was refused BUNDLE_TAKEN ("move the bundle instead"), and
@@ -328,13 +355,13 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
     const standing = [...(evenings.length > 0 ? (await givesToday(tx as unknown as Reader, site.id, evenings)).filter((row) => row.workOrderOperationId === operation.id) : []), ...opRows]
     theirs = new Set(standing.filter((row) => row.workerId === worker.id).flatMap((row) => row.bundleIds))
     if (bundleIds.length > 0 && bundleIds.every((id) => theirs.has(id))) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
-    earlier = bundleIds.length === 0 ? [] : standing.filter((row) => row.workerId !== worker.id && row.bundleIds.some((id) => bundleIds.includes(id) && !theirs.has(id)))
+    earlier = bundleIds.length === 0 || packing ? [] : standing.filter((row) => row.workerId !== worker.id && row.bundleIds.some((id) => bundleIds.includes(id) && !theirs.has(id)))
     const whole = placements.find((placement) => placement.whole)
     if (bundleIds.length === 0 && whole?.stationId && station && whole.stationId !== station.id) refuse(DISPATCH_REFUSALS.WHOLE_ELSEWHERE)
   } else if (rows.some((row) => row.workOrderOperationId === null && row.stationId === station!.id && row.workerId === worker.id)) {
     refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
   }
-  const person = operation ? await personCheck(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
+  const person = packing ? { override: null, hold: null } : operation ? await personCheck(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
   // owr-s5-ov-c1 (C48): the earlier rows of these baskets end for them; the baskets no reassigned row took get the new row below.
   let made = bundleIds.filter((id) => !theirs.has(id))
   // owr-s5-ov-c4 (C45): the person checked on each earlier row the give takes whole (reassigned in place), BEFORE any write.

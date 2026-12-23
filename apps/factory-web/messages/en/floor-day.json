@@ -160,6 +160,10 @@
     "why_line": "A restricted order: name who checks it today, on the line too.",
     "window": "Who checks {code} today",
     "who": "Who checks it?",
-    "why_away": "A restricted order: who you named is not signed in now. Name somebody who is here."
+    "why_away": "A restricted order: who you named is not signed in now. Name somebody who is here.",
+    "title_pack": "{code} waits for Packing",
+    "why_pack": "A restricted order: who packs sees no picture and no customer until you name them.",
+    "window_pack": "Who packs {code} today",
+    "who_pack": "Who packs it?"
   }
 }
