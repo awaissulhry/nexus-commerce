@@ -126,8 +126,10 @@
   },
   "done": {
     "printed": "{number}: paper and label are printed.",
-    "opened": "{number} is packed. Print the paper and the label.",
-    "notOpened": "{number} is packed. The papers did not open: open them on the row.",
+    "opened": "{number} is packed. Now print its paper and its label.",
+    "notOpened": "{number} is packed. Its papers did not open.",
+    "print": "Print",
+    "printFailed": "The papers can not be printed now. Try again in a minute: the row's menu, “Paper and label again (PDF)”.",
     "packed": "{number} is packed. The warehouse makes the delivery note.",
     "left": "{number} left. The customer hears it in 10 seconds.",
     "labelFile": "The courier's label did not come: add it again.",
