@@ -90,7 +90,7 @@ const NAMES_NO_CUSTOMER = [
 
 /** Written over several customers' goods: read whole only by a person who reaches every customer. */
 const EVERY_CUSTOMER = [
-  'AccountingExport', 'BankLine', 'BankStatement', 'CertificateCoverage', 'CompanyPart', 'CutIssue', 'CutOrder', 'DataRequest', 'DispatchManifest', 'ExportJob',
+  'AccountingExport', 'BankAccount', 'BankLine', 'BankStatement', 'CertificateCoverage', 'CompanyPart', 'CutIssue', 'CutOrder', 'DataRequest', 'DispatchManifest', 'ExportJob',
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
