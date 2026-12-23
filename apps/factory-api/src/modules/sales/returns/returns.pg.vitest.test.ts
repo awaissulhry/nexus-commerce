@@ -514,6 +514,7 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     const { notice } = await ok('owner', 'POST', `/compliance/register/${decided.registerEntries[0].entryId}/authority-notices`, { marketCode: 'NL', authorityName: 'Made-up authority', channel: 'EMAIL' }, 201)
     expect(JSON.stringify(notice.words)).toContain('found our defect at the inspection.')
     expect(JSON.stringify(notice.words)).not.toMatch(/The customer:|Too small/)
+    expect(notice.leftOut).toBe(true)
   })
 
   it('an NCR of a return gives the register its finding, and the customer’s words behind their mark; what the office wrote itself stays', async () => {
@@ -539,7 +540,7 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     let { record } = await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: made.return.lines[0].id }, severity: 'MINOR', register: false }, 201)
     ;({ record } = await ok('owner', 'POST', `/quality/ncr/${record.ncr.id}/register`, { version: record.ncr.version }))
     const [other] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [record.register.id])
-    expect(withoutCustomerWords(other!.description, [])).toBe(`Nonconformance ${record.ncr.number}: Returned.`)
+    expect(withoutCustomerWords(other!.description, [])).toMatch(new RegExp(`^Nonconformance ${record.ncr.number}: Returned: .*, size 52\\.$`))
   })
 })
 

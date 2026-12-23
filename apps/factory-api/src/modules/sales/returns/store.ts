@@ -1,3 +1,4 @@
+import { onlyWordsOf } from '@nexus/factory-domain/compliance/recall/register-words'
 import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
@@ -265,9 +266,17 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
 export const soldName = (sold: { readonly description: string | null; readonly style?: string | null | undefined; readonly colourway?: string | null | undefined }, size: string | null): string =>
   [sold.description ?? [sold.style, sold.colourway].filter(Boolean).join(', '), size ? `size ${size}` : null].filter(Boolean).join(', ')
 
-/** The name of what a line took back, never the words a person typed on the row (a FREE row keeps the customer's when it is linked). Null: nothing sold is named. */
-export const soldAs = (sold: SoldFacts | undefined, size: string | null): string | null =>
-  sold?.invoiceLine?.description ?? (sold?.orderLine ? soldName({ description: sold.orderLine.description, style: sold.style?.name, colourway: sold.colourway?.name }, size) : null)
+/** The garment for the PPE register: its style, colour and size, nothing that anybody typed. Null: no garment is named. */
+export const garmentName = (sold: SoldFacts | undefined, size: string | null): string | null =>
+  sold?.style ? soldName({ description: `${sold.style.code} ${sold.style.name}${sold.colourway ? `, ${sold.colourway.name}` : ''}` }, size) : null
+
+/** What the customer typed on the row: a free row's own words, or those of a described order line. Null: the row says the garment as we name it. */
+export function typedOnRow(line: { readonly description: string; readonly size: string | null }, sold: SoldFacts | undefined): string | null {
+  const said = line.description.trim()
+  if (onlyWordsOf(said, [sold?.style?.code, sold?.style?.name, sold?.colourway?.code, sold?.colourway?.name, 'size', line.size])) return null
+  // The words of our invoice are ours, unless they repeat what the customer wrote on the order line.
+  return said === sold?.invoiceLine?.description.trim() && !sold.orderLine?.description ? null : said
+}
 
 export const lineKeyOf = (line: { readonly salesOrderLineId: string | null; readonly invoiceLineId: string | null }): string => `${line.salesOrderLineId ?? '-'}|${line.invoiceLineId ?? '-'}`
 

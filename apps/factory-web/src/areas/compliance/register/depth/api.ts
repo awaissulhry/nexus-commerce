@@ -58,6 +58,8 @@ export const noticeSchema = z.object({
   channel: z.enum(AUTHORITY_CHANNELS),
   decision: z.enum(NOTICE_DECISIONS),
   words: z.record(z.string(), z.string()),
+  /** The customer's words were left out of this draft: read the entry before it goes. */
+  leftOut: z.boolean().default(false),
   status: z.enum(NOTICE_STATUSES),
   sentAt: z.string().nullable(),
   sentBy: person,

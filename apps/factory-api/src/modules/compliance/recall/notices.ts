@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import { draftNotice, type DraftFacts } from '@nexus/factory-domain/compliance/recall/drafts'
 import { noticePaper } from '@nexus/factory-domain/compliance/recall/paper'
-import { withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
+import { holdsCustomerWords, withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
 import { RECALL_MANAGE, RECALL_SEND } from '@nexus/factory-domain/compliance/recall/permissions'
 import { defaultDecision, metOnProblems, noticeSendProblems, RECALL_LAW, RECALL_LIMITS, wordsProblems, type AuthorityChannel, type NoticeDecision, type NoticeStatus } from '@nexus/factory-domain/compliance/recall/rules'
 import { paperLanguageOf } from '@nexus/factory-domain/compliance/techfiles/paper'
@@ -52,7 +52,7 @@ const NOTICE_SELECT = {
   note: true,
   version: true,
   createdAt: true,
-  registerEntry: { select: { id: true, reference: true, kind: true, risk: true, status: true, partyId: true, styleId: true } },
+  registerEntry: { select: { id: true, reference: true, kind: true, risk: true, status: true, partyId: true, styleId: true, description: true } },
   file: { select: { id: true, originalName: true, sizeBytes: true, status: true } },
 } as const satisfies Prisma.AuthorityNoticeSelect
 export type NoticeRow = Prisma.AuthorityNoticeGetPayload<{ select: typeof NOTICE_SELECT }>
@@ -91,6 +91,7 @@ export async function noticeViews(db: Reader, context: OfficeContext, rows: read
       channel: row.channel,
       decision: row.decision,
       words: wordsOf(row.words),
+      leftOut: row.status === 'DRAFT' && holdsCustomerWords(row.registerEntry.description),
       status: row.status,
       sentAt: iso(row.sentAt),
       sentBy: people(row.sentById),

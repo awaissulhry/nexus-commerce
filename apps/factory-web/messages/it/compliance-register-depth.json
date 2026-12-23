@@ -171,6 +171,7 @@
     "languageOne": "Scritta in {language}",
     "words": "Testo ({language})",
     "wordsHint": "Cosa legge l'autorità: il prodotto, cosa è stato riscontrato, il rischio, l'azione correttiva.",
+    "leftOut": "Quello che ha detto il cliente è stato lasciato fuori: leggi la voce prima di inviarlo.",
     "addLanguage": "Aggiungi lingua",
     "addLanguagePlaceholder": "de",
     "languageCode": "Scrivi un codice lingua di due o tre lettere (de, fr …).",
