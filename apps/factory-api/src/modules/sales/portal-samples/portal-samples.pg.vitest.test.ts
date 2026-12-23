@@ -180,6 +180,12 @@ describe('the brand reads its samples page (SCR-225)', () => {
     // Never our own number of a sample, anywhere on the page: it would count the samples of every customer.
     expect(pp!.label.en).toBe('Sample · Pre-production · round 1')
     expect(JSON.stringify(page)).not.toMatch(/SEED-SR-/)
+    // It is named by the customer's order whose gate waits for it: here, and where they say yes, so nobody counts it twice.
+    const [gated] = await admin<{ id: string; seq: number }>(`SELECT o.id, o."customerSeq" AS seq FROM "OrderGate" g JOIN "SalesOrder" o ON o.id = g."salesOrderId" WHERE g."sampleRoundId" = $1`, [samples.roundIds.pp])
+    expect(pp!.round.order).toEqual({ it: `Il vostro ordine ${gated!.seq}`, en: `Your order ${gated!.seq}` })
+    const listed = ((await as(buyer, 'GET', '/portal/approvals')).items as Json[]).find((item) => item.id === asked)
+    expect(listed).toMatchObject({ order: { kind: 'order', id: gated!.id }, words: { it: `#${gated!.seq} · Pre-produzione · giro 1`, en: `#${gated!.seq} · Pre-production · round 1` } })
+    expect(JSON.stringify(listed)).not.toMatch(/SEED-SR-/)
     // Rounds: only the party's (the internal proto and CE rounds are the office's), each in the brand's words.
     const rounds = Object.fromEntries((page.rounds as Json[]).map((row) => [row.id, row]))
     expect(Object.keys(rounds).sort()).toEqual([samples.roundIds.fit, samples.roundIds.pp].sort())

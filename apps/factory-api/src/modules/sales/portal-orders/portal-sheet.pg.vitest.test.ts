@@ -317,6 +317,8 @@ describe('T39 the customer’s own sheet in its portal (B-TH-061)', { timeout: S
       const page = await ok(browser, `/portal/sales-orders/${order}`)
       const rows = [...((page.waits?.forYou as Json[] | undefined) ?? []), ...((page.waits?.onOther as Json[] | undefined) ?? [])]
       expect(rows.filter((row) => row.kind === 'DESIGN').length).toBe(count)
+      // Who may only look reads whose yes it waits for, by name; who may say yes reads that it is theirs.
+      expect(page.order).toMatchObject({ design: 'WAITING_YOU', designWaitsFor: count === 1 ? null : [people.approver.split('@')[0]] })
     }
     // Brand B's buyer never reads A's design wait.
     expect(JSON.stringify(await ok(browsers.beta, '/portal/sales-orders/sheet?chip=ALL'))).not.toContain(order)

@@ -244,7 +244,7 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
     />
   )
   return (
-    <div className={maySend ? 'fw-ppk-cols is-send' : 'fw-ppk-cols'}>
+    <div className={maySend ? 'fw-ppk-cols is-send' : 'fw-ppk-cols is-alone'}>
       <ReadyView
         words={words}
         prefix={prefix}
