@@ -1,10 +1,13 @@
 /*
  * The pad of a sign-in and what stands around it: LAYOUT. Every key is on the screen without scrolling, also the 0 in the last row: on a
- * tablet that lies down the words stand beside the pad, on a phone only what must be read first stands above it.
+ * tablet that lies down the words stand beside the pad; on a phone only what must be read first stands above it, the frame's title steps
+ * aside, and the keys take the height that is left (80 px where there is room, never under 48).
  */
 .fw-pinstep { display: grid; justify-items: center; gap: var(--nds-density-gap); max-width: 560px; margin: 0 auto; }
 .fw-pinstep-say, .fw-pinstep-more { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-10); min-width: 0; text-align: center; }
 .fw-pinstep-pad { width: 100%; min-width: 0; }
+/* What must be on the screen at once: whose PIN it is, the dots, what went wrong, every key. */
+.fw-pinstep-first { display: contents; }
 /* Whose PIN it is: read from an arm's length, so nobody chooses one for somebody else. */
 .fw-pinstep-name { margin: 0; font-size: calc(var(--nds-density-font-body) * 2.4); font-weight: var(--nds-font-weight-bold); line-height: 1.15; overflow-wrap: anywhere; }
 
@@ -16,11 +19,47 @@
   .fw-pinstep .fw-floor-center-text { text-align: start; }
 }
 
-/* A very short phone: the title steps back (a screen reader still says it), the name and the one sentence that changes stay. */
+@media not all and (orientation: landscape) and (min-width: 900px) {
+  /* The place under the bar, measured: the pad fits itself into it, whatever stands above, in every language and with Large words. */
+  .fw-floor-pad > .nds-floor-frame-main { container: fw-pad / size; }
+  .fw-floor-pad .nds-floor-header-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* One row, whatever the bar says of a call: its words take two lines before Help goes under them. */
+  .fw-floor-pad :is(.nds-floor-header, .nds-floor-header-end) { flex-wrap: nowrap; }
+  .fw-floor-pad .nds-floor-header-start { flex: none; }
+  .fw-floor-pad .nds-floor-header-end { flex: 1 1 0; }
+  .fw-floor-pad .nds-floor-header-end > .nds-floor-btn { flex: none; }
+  .fw-pinstep { grid-template-columns: minmax(0, 1fr); }
+  .fw-pinstep-first { display: flex; flex-direction: column; gap: var(--nds-space-12); width: 100%; min-width: 0; max-height: 100cqh; }
+  .fw-pinstep-say { flex: none; gap: var(--nds-space-4); }
+  .fw-pinstep-pad { display: flex; flex: 0 1 auto; min-height: 0; }
+  .fw-pinstep-pad > .nds-floor-pin { min-height: 0; gap: var(--nds-space-8); }
+  .fw-pinstep-pad :is(.nds-floor-pin-dots, .nds-floor-pin-message, .nds-floor-pin-label) { flex: none; }
+  .fw-pinstep-pad .nds-floor-pin-keys { flex: 0 1 auto; grid-template-rows: repeat(4, minmax(48px, calc(var(--nds-density-control-h-primary) * 1.25))); min-height: 0; row-gap: var(--nds-space-8); }
+  .fw-pinstep-pad .nds-floor-pin-key { height: 100%; min-height: 0; aspect-ratio: auto; line-height: 1; }
+  /* Large words draw the page a fifth larger, so 40 is 48 on the glass. */
+  .fw-floor-large .fw-pinstep-pad .nds-floor-pin-keys { grid-template-rows: repeat(4, minmax(40px, calc(var(--nds-density-control-h-primary) * 1.25))); }
+}
+
+/* A short phone: the bar and the edges are lower. */
 @media (orientation: portrait) and (max-height: 700px) {
-  .fw-pinstep { gap: var(--nds-space-6); }
+  .fw-floor-pad .nds-floor-header { min-height: 0; padding-block: var(--nds-space-4); }
+  .fw-floor-pad > .nds-floor-frame-main { padding-block: var(--nds-space-8); }
+}
+/* Little height is left (a short phone, or Large words on a tall one): the picture and the title step back (a screen reader still says the
+   title); the name and the one sentence that changes stay. */
+@container fw-pad (max-height: 660px) {
+  .fw-pinstep-first { gap: var(--nds-space-6); }
   .fw-pinstep-say { gap: var(--nds-space-2); }
   .fw-pinstep-name { font-size: calc(var(--nds-density-font-body) * 1.6); }
   .fw-pinstep-say > .fw-floor-hero { display: none; }
   .fw-pinstep-say > h1:not(.fw-pinstep-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fw-pinstep-pad .nds-floor-pin-dots { padding: 0; }
+  .fw-pinstep-pad .nds-floor-pin-message { padding-block: var(--nds-space-4); }
+}
+/* Hardly any (a very short phone with Large words): the name is as large as a title, the numbers fit their lower keys, and what went wrong
+   takes the place of what to do. */
+@container fw-pad (max-height: 500px) {
+  .fw-pinstep-name { font-size: calc(var(--nds-density-font-body) * 1.3); }
+  .fw-pinstep-first:has(.nds-floor-pin-message) .fw-pinstep-name ~ .fw-floor-lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fw-pinstep-pad .nds-floor-pin-key:not([data-key='clear'], [data-key='back']) { font-size: calc(var(--nds-density-font-numeral) * 0.75); }
 }

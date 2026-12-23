@@ -51,6 +51,7 @@
   "callAgain": "Chiama di nuovo: suona ancora una volta",
   "alone": {
     "called": "L’aiuto è stato chiamato.",
+    "nobody": "Nessuno l’ha ancora",
     "place": "Leggono: vicino a {name}.",
     "change": "Non è lì? Cambia",
     "mistake": "Per sbaglio: ferma questa chiamata",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
+import { saysOwnCall, type FrameAction } from '../../frame/view/FloorFrameView'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -435,5 +436,7 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onFrame} />
+  const says = step.kind === 'call' || step.kind === 'queued' || step.kind === 'closed'
+  const onOwn = (action: FrameAction) => (action.type === 'call-own' ? setStep({ kind: 'call', callId: action.callId }) : onFrame(action))
+  return <HelpView model={{ frame: says ? saysOwnCall(frame) : frame, online, number: numberHere(deviceId, me.site.emergencyNumber ?? store.device?.site.emergencyNumber), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onOwn} />
 }

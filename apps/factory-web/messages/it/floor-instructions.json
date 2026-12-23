@@ -191,11 +191,11 @@
     "faces": "Una foto solo della scheda o del pezzo: niente volti nella foto.",
     "photo": "Foto del problema",
     "photoOptional": "Aggiungi una foto (se aiuta)",
-    "photoOffline": "Una foto ha bisogno della rete: invia senza, la segnalazione resta su questo tablet",
+    "photoOffline": "Una foto ha bisogno della rete: invia senza, la segnalazione resta su questo dispositivo",
     "drop": "Togli {name}",
     "words": "Qualche parola (se aiuta)",
     "detail": "Di' in poche parole cosa non va.",
-    "offline": "Niente rete: la segnalazione resta su questo tablet e parte quando torna la rete.",
+    "offline": "Niente rete: la segnalazione resta su questo dispositivo e parte quando torna la rete.",
     "linked": "Arriva all'ufficio con questo ordine di lavoro, operazione e fascio. Il tuo nome non c'è.",
     "held": {
       "tile": "Prima tocca cosa non va",

@@ -138,3 +138,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The device's call in the bar over a PIN pad (view/DeviceHurtSaid.tsx). */
+.fw-call-said {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: var(--nds-space-4) var(--nds-space-8);
+  border-radius: var(--nds-density-radius);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.2;
+}
+.fw-call-said[data-tone='danger'] {
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+.fw-call-said[data-tone='success'] {
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
+}
