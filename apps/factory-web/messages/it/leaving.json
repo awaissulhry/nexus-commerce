@@ -119,6 +119,7 @@
       "notOpened": "Non si è aperta. Prova di nuovo.",
       "waits": "In arrivo alla stampante",
       "late": "Non è uscita. Stampa il PDF.",
+      "sent": "È alla stampante. Questa stampante non dice quando ha finito: controlla.",
       "again": "Riprova con la stampante",
       "onIt": "L’etichetta è sulla scatola",
       "said": "Dici che l’etichetta è sulla scatola. Resta nella cronologia.",
