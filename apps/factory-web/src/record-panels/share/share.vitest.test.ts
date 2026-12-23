@@ -5,6 +5,7 @@ import { ApiError } from '../../lib/api/errors'
 import { recordSharesSchema } from './api'
 import { designScreen } from './fixtures'
 import { dayOf, expiresAtOf, inviteDraftProblems, inviteHeld, inviteRefusal, invitedNotice, latestUntil, newInviteDraft, permissionsOfDraft, shareActionHeld, shareActionRefusal, takesShares } from './model'
+import { inputOf } from '../../lib/i18n/moment'
 
 const NOW = new Date(2026, 10, 10, 9, 0, 0).getTime()
 const DAY = 86_400_000
@@ -25,8 +26,8 @@ describe('record panels › Partners (share with a partner)', () => {
     expect(draft).toMatchObject({ to: 'contact', contactId: 'c1', comment: true, upload: false, send: true, until: dayOf(NOW + 30 * DAY) })
     expect(newInviteDraft({ contacts: [] }, NOW).to).toBe('email')
     expect(permissionsOfDraft({ comment: false, upload: true })).toEqual(['VIEW', 'UPLOAD'])
-    const end = new Date(expiresAtOf('2026-11-30')!)
-    expect([end.getFullYear(), end.getMonth(), end.getDate(), end.getHours(), end.getMinutes()]).toEqual([2026, 10, 30, 23, 59])
+    // On the page's clock, whatever the clock of the computer is.
+    expect(inputOf(expiresAtOf('2026-11-30'))).toBe('2026-11-30T23:59')
     expect(expiresAtOf('30/11/2026')).toBeNull()
     expect(Date.parse(expiresAtOf(latestUntil(NOW))!) - NOW).toBeLessThanOrEqual(180 * DAY)
   })
