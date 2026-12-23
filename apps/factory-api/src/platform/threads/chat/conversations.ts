@@ -1,4 +1,4 @@
-import { firstDayOf, NOTHING_READ } from '../first-day'
+import { firstDayOf, NOTHING_READ, placesOf, waitingFrom } from '../first-day'
 import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/chat/account'
@@ -464,6 +464,7 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
   const me = who.userId
   const held = who.office ? await heldThreadIds(client, who.actor, ids) : [] // the threads whose shared words this designer does not read
   const since = who.office ? await firstDayOf(client, me) : NOTHING_READ
+  const waits = placesOf(who.office ? await waitingFrom(client, me, since, ids) : new Map())
   const rows = who.office
     ? await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
         SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
@@ -472,11 +473,10 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
           FROM "Message" m
           LEFT JOIN "ThreadRead" r ON r."threadId" = m."threadId" AND r."userId" = ${me}::uuid
           LEFT JOIN "Message" seen ON seen."id" = r."lastReadMessageId"
+          LEFT JOIN unnest(${waits.threads}::uuid[], ${waits.ids}::uuid[], ${waits.times}::timestamptz[]) AS waits("threadId", "id", "at") ON waits."threadId" = m."threadId"
          WHERE m."threadId" = ANY(${ids}::uuid[])
            AND CASE WHEN seen."id" IS NULL THEN m."at" >= ${since}
-                   OR (m."direction" = 'INBOUND' -- somebody outside waits: not answered, and not marked done
-                       AND EXISTS (SELECT 1 FROM "Thread" ot WHERE ot."id" = m."threadId" AND ot."status" = 'OPEN' AND ot."doneAt" IS NULL)
-                       AND NOT EXISTS (SELECT 1 FROM "Message" ours WHERE ours."tenantId" = m."tenantId" AND ours."threadId" = m."threadId" AND ours."direction" = 'OUTBOUND' AND ours."eventKey" IS NULL AND (ours."at", ours."id") > (m."at", m."id")))
+                   OR (m."direction" = 'INBOUND' AND (m."at", m."id") > (waits."at", waits."id")) -- somebody outside waits for us
                  WHEN r."readAt" = 'epoch'::timestamptz THEN TRUE ELSE (m."at", m."id") > (seen."at", seen."id") END -- ../first-day.ts
            AND m."authorId" IS DISTINCT FROM ${me}::uuid
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
