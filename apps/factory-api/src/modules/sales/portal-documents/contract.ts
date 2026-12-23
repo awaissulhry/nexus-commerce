@@ -122,7 +122,8 @@ export const conformityContract = defineContract({
       styles: z.array(
         output({
           style: output({ code: z.string(), name: z.string() }),
-          ppe: z.boolean(),
+          /** Null: nobody of ours said yet if it protects its rider. */
+          ppe: z.boolean().nullable(),
           /** Category II or III: a notified body's EU type-examination certificate. */
           certificateRequired: z.boolean(),
           standard: z.string().nullable(),

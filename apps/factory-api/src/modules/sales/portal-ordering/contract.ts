@@ -219,7 +219,8 @@ const card = output({
   leathers: z.array(z.string()),
   /** "48–56". */
   range: z.string(),
-  ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
+  /** Null: nobody of ours said yet if it protects its rider. */
+  ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }).nullable(),
   /** owr-s4-1: the customer's own agreed prices of the product, lowest and highest (agreed prices are per leather); null: none. */
   agreed: money.price(output({ low: z.string(), high: z.string() }).nullable()),
   /**

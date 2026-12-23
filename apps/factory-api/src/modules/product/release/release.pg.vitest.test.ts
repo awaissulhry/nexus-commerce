@@ -340,6 +340,12 @@ describe('Release anyway (owr-s4-f10)', () => {
     expect(gate.items.find((item: Json) => item.code === 'ATTRIBUTES')).toMatchObject({ state: 'BLOCKED', fix: 'compliance' })
     const url = `/product/styles/${jacket}/revisions/${draft.id}/release`
     const row = await revisionRow(jacket, draft.revision)
+    // Nobody said yet if it protects its rider: only that is asked, and nobody releases past it, with a reason or without.
+    const say = (said: boolean) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "protectionSaid" = ${said} WHERE id = '${jacket}'; END $$`)
+    await say(false)
+    expect((await ok('viewer', 'GET', gateUrl(draft.id))).gate.blockers.map((blocker: Json) => blocker.code)).toEqual(['PROTECTION_NOT_SAID'])
+    for (const override of [undefined, { reason: 'We know it (made up).', codes: ['PROTECTION_NOT_SAID'] }]) expect((await no('asIs', 'POST', url, { version: row.version, ...(override ? { override } : {}) }, 409)).issues[0].path).toBe('check/PROTECTION_NOT_SAID')
+    await say(true)
     // owr-s4-ea (the override kit): the 409 lists the stop to pass; a reason too short, or a person without product.release.override, is refused.
     const refused = await no('manager', 'POST', url, { version: row.version }, 409)
     expect(refused).toMatchObject({ code: 'conflict', issues: [{ path: 'override/NO_CE_CLASS', message: 'No CE class is chosen yet: the product cannot be released. Choose its class in Compliance.' }] })

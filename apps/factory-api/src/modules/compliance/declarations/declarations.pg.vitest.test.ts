@@ -122,8 +122,8 @@ beforeAll(async () => {
   // Our own style of every company, made up here: no brand, no certificate, no label template on its revision.
   trs01 = newId()
   await admin(
-    `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "ppeCategory", "ppeStandard", "ppeClass")
-     SELECT $1, "tenantId", NULL, 'DEMO-OWN-1', 'Demo own trousers', "productType", "sizeScaleId", sizes, 'CATEGORY_II', 'EN 17092-4:2020', 'A' FROM "Style" WHERE id = $2`,
+    `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass")
+     SELECT $1, "tenantId", NULL, 'DEMO-OWN-1', 'Demo own trousers', "productType", "sizeScaleId", sizes, 'CATEGORY_II', true, 'EN 17092-4:2020', 'A' FROM "Style" WHERE id = $2`,
     [trs01, jkt02],
   )
   await admin('INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision) VALUES ($1, $2, $3, 1)', [newId(), T, trs01])

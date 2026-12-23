@@ -150,8 +150,8 @@ beforeAll(async () => {
   }
   const style = (id: string, tenantId: string, companyId: string, code: string, scaleId: string, ppe: [string, string | null, string | null], brandPartyId: string | null = null) =>
     admin(
-      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "brandPartyId")
-       VALUES ($1, $2, $3, $4, $4, 'JACKET', $5, '{48,50,52}', '50', $6, $7, $8, $9)`,
+      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", "brandPartyId")
+       VALUES ($1, $2, $3, $4, $4, 'JACKET', $5, '{48,50,52}', '50', $6, true, $7, $8, $9)`,
       [id, tenantId, companyId, code, scaleId, ...ppe, brandPartyId],
     )
   const PPE: [string, string, string] = ['CATEGORY_II', 'EN 17092-4:2020', 'A']

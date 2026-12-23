@@ -82,7 +82,7 @@ let source: Json = {}
 /** The empty draft an order's Confirm makes for one customer. */
 async function draftOf(party: string, name: string): Promise<string> {
   const id = newId()
-  const columns = '"tenantId", "companyId", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "productTypeProfileId"'
+  const columns = '"tenantId", "companyId", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", "productTypeProfileId"'
   await replica(`INSERT INTO "Style" (id, code, name, status, "brandPartyId", "createdAt", "updatedAt", ${columns}) SELECT $1, $2, $3, 'DRAFT', $4, now(), now(), ${columns} FROM "Style" WHERE id = $5`, [id, `ORD-${run}-${++keys}`.toUpperCase(), name, party, jacket])
   await replica(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 1, 'DRAFT', now(), now())`, [newId(), A.tenant, id])
   return id

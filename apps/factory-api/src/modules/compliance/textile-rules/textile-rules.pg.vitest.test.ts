@@ -103,8 +103,8 @@ beforeAll(async () => {
 
   const scale = seedId('product:size-scale:EU-JKT')
   await admin(
-    `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "nameI18n", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "originCountry", "netMassKg", status)
-     VALUES ($1, $2, $3, 'TEST-ECO-01', 'Test eco jacket', '{"it": "Giacca in ecopelle"}', 'JACKET', $4, ARRAY['50','52'], '52', 'NOT_PPE', 'IT', 0.600, 'DRAFT')`,
+    `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "nameI18n", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "originCountry", "netMassKg", status)
+     VALUES ($1, $2, $3, 'TEST-ECO-01', 'Test eco jacket', '{"it": "Giacca in ecopelle"}', 'JACKET', $4, ARRAY['50','52'], '52', 'NOT_PPE', true, 'IT', 0.600, 'DRAFT')`,
     [eco, tenant, companyA, scale],
   )
   await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name) VALUES ($1, $2, $3, 'BLK', 'Black')`, [ecoBlack, tenant, eco])

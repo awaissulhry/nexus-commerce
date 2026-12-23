@@ -557,6 +557,7 @@ async function writeProduct(ctx: ProtoContext, db: FactoryClient, product: Produ
         sizes,
         baseSize: base,
         ppeCategory: protective ? PpeCategory.CATEGORY_II : PpeCategory.NOT_PPE,
+        protectionSaid: true,
         ppeStandard,
         ppeClass: product.kind === 'gloves' ? null : draft ? null : product.ceClass,
         mtmAllowed: madeToMeasure,

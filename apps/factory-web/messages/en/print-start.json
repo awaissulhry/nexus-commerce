@@ -126,6 +126,7 @@
       "MINUTES_NOT_POSITIVE": "A step has no minutes yet.",
       "NO_LEATHER": "It protects people, and its leather is not chosen yet.",
       "NO_CE_CLASS": "It protects people, and its CE class is not set yet.",
+      "PROTECTION_NOT_SAID": "Nobody said yet if it protects the rider.",
       "CHANGE_ORDER_NOT_APPROVED": "A change of it is not approved yet.",
       "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later.",
       "NO_START_SIZE": "Line {line}: no start size is written. {size} is used.",

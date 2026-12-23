@@ -271,7 +271,8 @@ describe('a style with 2 colourways x 3 sizes (PRD-001, PRD-004, PRD-005, PRD-04
       await ok('maker', 'POST', '/product/styles', { code: 'GT-TRS-01', name: 'Pantaloni (made up)', productType: 'TROUSERS', sizeScaleId: euScale.id, sizes: ['50', '52'], colourways: [{ code: 'BLK', name: 'Black' }], generateSkus: true }, 201)
     ).style
     expect(trousers.skus.map((entry: Json) => entry.sku)).toEqual(['GT-TRS-01-BLK-50', 'GT-TRS-01-BLK-52'])
-    expect(trousers).toMatchObject({ ppeCategory: 'NOT_PPE', tracking: 'NONE' })
+    // Nobody said if they protect their rider: not said yet, kept closed; and no list of a category names them.
+    expect(trousers).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: false, ppeStandard: null, tracking: 'LOT' })
   })
 
   it('refuses sizes outside the scale, a base size outside the range, a wrong PPE class, a non-brand and a template of another type', async () => {

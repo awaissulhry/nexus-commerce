@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
-import { designFactsOfType, NEW_DESIGN_FACTS, NEW_DESIGN_PICTURE_WORDS } from '@nexus/factory-domain/product/portal-designs/rules'
+import { designFactsOfType, NEW_DESIGN_FACTS, NEW_DESIGN_PICTURE_WORDS, saidProtection } from '@nexus/factory-domain/product/portal-designs/rules'
 import type { CreateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { CODE_DRAWS, productCode } from '@nexus/factory-domain/sales/other-products/rules' // s2-lines-tabs: the brand's letters and random digits
 import { command, type CommandCaller } from '../../../core/command'
@@ -60,7 +60,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
   if (body.pictureFileId !== undefined && picture === null) throw new ValidationError(NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale], [{ path: 'body/pictureFileId', message: NEW_DESIGN_PICTURE_WORDS.NOT_A_DRAFT_PICTURE[locale] }])
 
   // The factory's own type of the kind (its size scale), else the first size scale the company may use: a draft's sizes come later.
-  const { facts, typeId, scaleId } = await caller.withClient(async (client) => {
+  const { facts, said, typeId, scaleId } = await caller.withClient(async (client) => {
     const fixed = body.kind !== undefined ? NEW_DESIGN_FACTS[body.kind] : null
     const type = await client.productTypeProfile.findFirst({
       where: fixed ? { status: 'ACTIVE', productType: fixed.productType, name: { equals: fixed.typeName, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] } : { id: body.productTypeId!, status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] },
@@ -71,7 +71,7 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
     const scale = type?.defaultSizeScaleId
       ? { id: type.defaultSizeScaleId }
       : await client.sizeScale.findFirst({ where: { status: 'ACTIVE', OR: [{ companyId: null }, { companyId }] }, select: { id: true }, orderBy: { code: 'asc' } })
-    return { facts: fixed ?? designFactsOfType(type!), typeId: type?.id ?? null, scaleId: scale?.id ?? null }
+    return { facts: fixed ?? designFactsOfType(type!), said: saidProtection(fixed, type), typeId: type?.id ?? null, scaleId: scale?.id ?? null }
   })
   if (scaleId === null) throw new InvalidStateError(it ? 'La fabbrica non ha ancora una scala taglie: chiedi alla fabbrica.' : 'The factory has no size scale yet: ask the factory.')
 
@@ -88,7 +88,8 @@ export async function askNewDesign(app: FastifyInstance, request: FastifyRequest
       sizeScaleId: scaleId,
       sizes: [],
       baseSize: null,
-      ppeCategory: facts.ppeCategory,
+      // A guess by its kind is no word of ours: nobody said it yet (the factory answers once, before its first print).
+      ...(said ? { ppeCategory: said } : {}),
       mtmAllowed: facts.mtmAllowed,
     }
     try {

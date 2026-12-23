@@ -55,7 +55,7 @@ export const LABELS = '/compliance/labels?new=1'
 /** The first name of who is asked: "Ask Quinn…". */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 
-const KNOWN = new Set(['NO_CERTIFICATE', 'NO_MAKER', 'NO_REVISION', 'PHRASE_MISSING', 'EXISTS', 'NOT_PPE'])
+const KNOWN = new Set(['NO_CERTIFICATE', 'NO_MAKER', 'NO_REVISION', 'PHRASE_MISSING', 'EXISTS', 'NOT_PPE', 'NOT_SAID'])
 export function problemOf(error: unknown): string {
   if (!isApiError(error)) return 'problem.offline'
   for (const issue of error.issues) {

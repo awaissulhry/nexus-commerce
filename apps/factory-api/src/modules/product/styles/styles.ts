@@ -133,7 +133,8 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     query.productType ? { productType: { in: query.productType } } : {},
     // owr-s4-f1 (finish row 1): the factory's own product type (the list's type chips).
     query.productTypeProfileId ? { productTypeProfileId: query.productTypeProfileId } : {},
-    query.ppeCategory ? { ppeCategory: { in: query.ppeCategory } } : {},
+    // One about which nobody said anything yet is of no category (it is only kept as II).
+    query.ppeCategory ? { ppeCategory: { in: query.ppeCategory }, protectionSaid: true } : {},
     query.season ? { season: { equals: query.season, mode: 'insensitive' } } : {},
     query.brandPartyId ? { brandPartyId: query.brandPartyId } : {},
     // owb-pd4s s.1: our own range (no customer) or made for a customer.
@@ -147,7 +148,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
       customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),
       type: ({ values }) => ({ productTypeProfileId: { in: [...values] } }),
       status: null, // statusWhere, below
-      ppe: ({ values }) => ({ ppeCategory: { in: [...values] as NonNullable<ListStylesQuery['ppeCategory']> } }),
+      ppe: ({ values }) => ({ ppeCategory: { in: [...values] as NonNullable<ListStylesQuery['ppeCategory']> }, protectionSaid: true }),
       season: ({ values }) => ({ season: { in: [...values] } }),
       family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
       sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
@@ -388,7 +389,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const rule = await editRuleCheck(tx, styleId, editKindOfFields(changed))
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
       // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
-      const protection = await protectionStop(tx, context, { id: styleId, companyId: row.companyId }, current.ppeCategory, next.ppeCategory)
+      const protection = await protectionStop(tx, context, { id: styleId, companyId: row.companyId }, current.protectionSaid ? current.ppeCategory : 'CATEGORY_II', next.ppeCategory)
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)

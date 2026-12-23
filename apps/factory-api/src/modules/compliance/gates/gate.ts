@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { decide, explanationOf, refusalIssues, type GateDecision, type GateRefusal, type GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
-import { checkOf, type ComplianceGate, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
+import { checkOf, isCertificateCoverage, type ComplianceGate, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -48,9 +48,12 @@ export interface GateAnswer {
 
 /** The gate's answer with this reader (a request's client, or a command's transaction). */
 export async function decideGate(db: Reader, ask: GateAsk): Promise<GateAnswer> {
-  const style = await readGateStyle(db, ask.styleId)
+  const found = await readGateStyle(db, ask.styleId)
+  // Work that begins asks first if its product protects its rider (as category II until it is said); what runs already goes on as it began.
+  const style = found && ask.gate === 'WORK_ORDER_RELEASE' && !found.row.protectionSaid ? { ...found, subject: { ...found.subject, ppeCategory: 'CATEGORY_II' as const }, asksProtection: true } : found
   if (!style) throw new DomainError('not_found', 'Style not found.')
-  const requirements = await gateRequirements(db)
+  const every = await gateRequirements(db)
+  const requirements = style.asksProtection ? every.filter(isCertificateCoverage) : every
   const overrides = await overridesFor(db, ask.gate, ask.subjectType, ask.subjectId, ask.now)
   const labelTemplateId = ask.labelTemplateId ?? (await styleLabelTemplateId(db, ask.styleId))
   // B-W2b-283 (FU1:01): a market the style is sold in (Style.marketCodes) checks its languages; none named: as before.

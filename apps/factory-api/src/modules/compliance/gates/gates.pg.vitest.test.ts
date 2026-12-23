@@ -246,6 +246,29 @@ describe('the one gate (PRD-272)', () => {
     expect(outbox.map((row) => row.payload.requirementCode)).toContain('DOC-IT')
   })
 
+  it('work begins only on a product of which somebody said if it protects its rider; what left the gate before goes on as it began', async () => {
+    const [product] = await admin<{ id: string; category: string; standard: string | null; class: string | null }>(`SELECT s.id, s."ppeCategory"::text AS category, s."ppeStandard" AS standard, s."ppeClass" AS class FROM "Style" s JOIN "WorkOrder" w ON w."styleId" = s.id WHERE w.id = $1`, [draftWorkOrder])
+    const past = async (set: string, values: unknown[] = []) => {
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "Style" SET ${set} WHERE id = $1`, [product!.id, ...values])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+    // Kept as not protective, but nobody ever said it (its work of before runs on).
+    await past(`"ppeCategory" = 'NOT_PPE', "protectionSaid" = false, "ppeStandard" = NULL, "ppeClass" = NULL`)
+    const line = async (gate: string) => (await ok(call('viewer', 'GET', `/compliance/gates/check?gate=${gate}&subjectType=WorkOrder&subjectId=${draftWorkOrder}`))).lines.find((entry: Json) => entry.requirement.kind === 'CERTIFICATE' && entry.state === 'MISSING')
+    expect((await line('WORK_ORDER_RELEASE')).message).toContain('Nobody said yet if')
+    expect(await line('FINAL_RELEASE')).toBeUndefined()
+    const workOrder = (await admin<{ version: number }>(`SELECT version FROM "WorkOrder" WHERE id = $1`, [draftWorkOrder]))[0]!
+    expect((await refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)).message).toContain('Nobody said yet if')
+    // Said: it protects nobody, so nothing of it is asked any more.
+    await past('"protectionSaid" = true')
+    expect(await line('WORK_ORDER_RELEASE')).toBeUndefined()
+    await past(`"ppeCategory" = $2::"PpeCategory", "ppeStandard" = $3, "ppeClass" = $4`, [product!.category, product!.standard, product!.class])
+  })
+
   it('writes W1\'s certificate requirement row on its first refusal when a tenant has none (recordRefusals)', async () => {
     const tenant = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ComplianceRequirement" WHERE "tenantId" = $1 AND code = 'CERT-COVERAGE'`, [ids.tenant])
     expect(tenant[0]!.n).toBe(1)
