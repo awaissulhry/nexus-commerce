@@ -1,7 +1,7 @@
 import { resolveText, type StoredText } from '@nexus/factory-domain/product/style-texts/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
-import { resolvedTextsOf } from '../../modules/product/style-texts/texts'
+import { namesOf, resolvedTextsOf } from '../../modules/product/style-texts/texts'
 
 /**
  * A PRODUCT'S NAME AS A CUSTOMER READS IT: the one read for every page, mail and list of the portal. The rule is the product's own
@@ -27,6 +27,17 @@ export async function namedFor<Row extends { readonly id: string; readonly name:
   return rows.map((row) => ({ ...row, name: names.get(row.id) ?? row.name }))
 }
 
+/** Every name of these products, in any language and the factory's own (it stands on papers): what a customer may type to find one, never shown. */
+export async function everyNameOf(db: Reader, styleIds: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
+  if (styleIds.length === 0) return new Map()
+  return namesOf(db, await db.style.findMany({ where: { id: { in: [...new Set(styleIds)] } }, select: { id: true, name: true, nameI18n: true } }))
+}
+
+/** The language of a customer who reads a page behind a link: nobody signed in there. */
+export async function languageOfParty(db: Reader, partyId: string): Promise<ReaderLocale> {
+  return (await db.party.findUnique({ where: { id: partyId }, select: { language: true } }))?.language === 'it' ? 'it' : 'en'
+}
+
 /** What a read that already holds the product must take to name it without another read (`productNameOf`). */
 export const PRODUCT_NAME = { name: true, nameI18n: true, company: { select: { locale: true } }, texts: { select: { language: true, name: true, shortDescription: true, longDescription: true } } } as const
 
@@ -34,15 +45,20 @@ export const PRODUCT_NAME = { name: true, nameI18n: true, company: { select: { l
 export const productNameOf = (style: { readonly name: string; readonly nameI18n: unknown; readonly company: { readonly locale: string } | null; readonly texts: readonly StoredText[] }, locale: ReaderLocale): string =>
   resolveText(style.texts, { name: style.name, nameI18n: (style.nameI18n as Record<string, string> | null) ?? null, description: null }, locale, style.company?.locale ?? 'it').name.trim() || style.name
 
+/** The names of the products with these codes (a code is one product of the factory), for what holds only the code. */
+export async function productNamesByCode(db: Reader, codes: readonly string[], locale: ReaderLocale): Promise<ReadonlyMap<string, string>> {
+  if (codes.length === 0) return new Map()
+  const rows = await namedFor(db, await db.style.findMany({ where: { code: { in: [...new Set(codes)] } }, select: { id: true, code: true, name: true } }), locale)
+  return new Map(rows.map((row) => [row.code, row.name]))
+}
+
 interface BoxesView {
   readonly boxes: { contents: { products: { styleCode: string; styleName: string }[] }[] }[]
 }
 /** What lies in each box, each product by the name its reader knows it by (its code, printed on the box too, stands beside it). */
 export async function boxesNamedFor<View extends BoxesView>(db: Reader, views: ReadonlyMap<string, View>, locale: ReaderLocale): Promise<Map<string, View>> {
-  const codes = new Set([...views.values()].flatMap((view) => view.boxes.flatMap((box) => box.contents.flatMap((part) => part.products.map((product) => product.styleCode)))))
-  if (codes.size === 0) return new Map(views)
-  const rows = await namedFor(db, await db.style.findMany({ where: { code: { in: [...codes] } }, select: { id: true, code: true, name: true } }), locale)
-  const nameOf = new Map(rows.map((row) => [row.code, row.name]))
+  const nameOf = await productNamesByCode(db, [...views.values()].flatMap((view) => view.boxes.flatMap((box) => box.contents.flatMap((part) => part.products.map((product) => product.styleCode)))), locale)
+  if (nameOf.size === 0) return new Map(views)
   const named = (view: View): View => ({ ...view, boxes: view.boxes.map((box) => ({ ...box, contents: box.contents.map((part) => ({ ...part, products: part.products.map((product) => ({ ...product, styleName: nameOf.get(product.styleCode) ?? product.styleName })) })) })) })
   return new Map([...views].map(([id, view]) => [id, named(view)]))
 }
@@ -54,4 +70,39 @@ export const LEATHER_NAME = { id: true, name: true, nameI18n: true } as const
 export const leatherNameIn = (value: { readonly name: string; readonly nameI18n: unknown }, locale: ReaderLocale | null | undefined): string => {
   const words = locale && value.nameI18n && typeof value.nameI18n === 'object' ? (value.nameI18n as Record<string, unknown>)[locale] : undefined
   return typeof words === 'string' && words.trim() !== '' ? words.trim() : value.name
+}
+
+/** The product and the colour of a line, as the factory keeps them. */
+export interface LineOf {
+  readonly code: string
+  readonly name: string
+  readonly colour: string
+}
+/**
+ * Words of a line that nobody typed: the product's code and name, and the colour (sales/quotes/lines defaultLineDescription), or its name and the
+ * colour (sales/returns/returnable), with the size behind them. They are said again with the name the reader knows the product by, whatever it was
+ * called when the line was made; null: a person typed them, and they stay.
+ */
+export function unwritten(words: string, line: LineOf, name: string, locale: ReaderLocale): string | null {
+  const said = words.trim()
+  const code = `${line.code} `
+  const end = ` - ${line.colour}`
+  const at = said.startsWith(code) ? said.indexOf(end, code.length + 1) : -1
+  const short = `${line.name}, ${line.colour}`
+  const [head, tail] = at > 0 ? [`${code}${name}${end}`, said.slice(at + end.length)] : said.startsWith(short) ? [`${name}, ${line.colour}`, said.slice(short.length)] : [null, '']
+  if (head === null || (tail !== '' && !tail.startsWith(', '))) return null
+  return `${head}${locale === 'it' ? tail.replace(', made to measure', ', su misura').replace(', size ', ', taglia ') : tail}`
+}
+
+/** The same lines of a return, each whose words nobody typed (they came with the sold line) by the name its reader knows its product by. */
+export async function linesWordedFor<Line extends { readonly description: string; readonly salesOrderLineId: string | null }>(db: Reader, lines: readonly Line[], locale: ReaderLocale | null | undefined): Promise<Line[]> {
+  const ids = [...new Set(lines.flatMap((line) => line.salesOrderLineId ?? []))]
+  if (!locale || ids.length === 0) return [...lines]
+  const sold = new Map((await db.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, styleId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } })).map((row) => [row.id, row]))
+  const names = await productNamesIn(db, [...new Set([...sold.values()].map((row) => row.styleId))], locale)
+  return lines.map((line) => {
+    const of = sold.get(line.salesOrderLineId ?? '')
+    const words = of ? unwritten(line.description, { code: of.style.code, name: of.style.name, colour: of.colourway.name }, names.get(of.styleId) ?? of.style.name, locale) : null
+    return words === null ? line : { ...line, description: words }
+  })
 }

@@ -1,3 +1,4 @@
+import type { ReaderLocale } from '../../portal/product-name'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
@@ -255,10 +256,10 @@ function namedRoles(book: FaceBook | null, keys: ReadonlyMap<string, string | nu
 }
 
 /** The lines the page's quiet lines name, in the tenant's scope (the office's own reader); fails closed (no words) on any error. */
-async function portalQuietLines(request: FastifyRequest, tenantId: string, ref: RecordRef, rows: readonly MessageRow[]): Promise<Map<string, QuietLineWords>> {
+async function portalQuietLines(request: FastifyRequest, tenantId: string, ref: RecordRef, rows: readonly MessageRow[], locale: ReaderLocale): Promise<Map<string, QuietLineWords>> {
   if (ref.type !== 'SalesOrder' || !rows.some((row) => quietLineIdOf(row) !== null)) return new Map()
   try {
-    return await systemCallerOf(request)(tenantId).withClient((db) => quietLineWordsOf(db, { recordType: ref.type, recordId: ref.id }, rows))
+    return await systemCallerOf(request)(tenantId).withClient((db) => quietLineWordsOf(db, { recordType: ref.type, recordId: ref.id }, rows, locale))
   } catch {
     return new Map()
   }
@@ -414,7 +415,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   }))
   const links = finishedLinks(read.links, { erased, mine, walled, shown: shownNames })
   // owr-s1-c2: who made each quiet line, the lines they name, the named factory writers' roles (one tenant read for the lines).
-  const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown), roles: namedRoles(faced.book, faced.keys) }
+  const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown, caller.session.person.locale.toLowerCase().startsWith('it') ? 'it' : 'en'), roles: namedRoles(faced.book, faced.keys) }
   // ---- end tw-s S.1
   // Two ticks: somebody of the office opened the chat after a message of theirs (read in the tenant's scope; answered as a yes, never who).
   const theirs = read.shown.filter((row) => sideOf(row.direction) === 'PARTNER' && !read.gone.has(row.id) && !erased.has(row.id))

@@ -397,7 +397,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const people = await writer.scoped((client) => readPeople(client, [row.id]))
   const styleIds = [...listed.map((line) => line.styleId), ...custom.flatMap((line) => (line.styleId ? [line.styleId] : []))]
   const { catalogue, mtm, editedBy } = await writer.inTenant(async (db) => ({
-    catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds }),
+    catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds, locale: writer.door === 'portal' ? writer.locale : null }),
     mtm: officeAdds || custom.length > 0 ? await madeToMeasureOf(db, row.companyId, row.partyId) : NO_MTM,
     editedBy: await colleagueNameOf(db, row.partyId, row.lastEditedById),
   }))
