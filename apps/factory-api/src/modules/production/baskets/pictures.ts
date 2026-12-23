@@ -9,14 +9,15 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { filePictures } from '../../product/images/small-pictures'
 import { FLOOR_MESSAGES } from '../dispatch/mywork-messages'
-import { garmentPicturesOf, productLooksOf } from '../print-start/store'
+import { productLooksOf } from '../print-start/store'
 import type { Reader } from '../scans/store'
 import type { BasketPictureView } from './pictures-contract'
 
 /**
  * The picture of a basket — ONE rule for the phone, the board, the team leader's lists, the office's page of the basket, the final check, the package
  * and the design page: the design of its OWN order line; a line without one, the order's picture; without that, the product's (the front of its
- * colour version, else its picture with no side marked). `of` says which. The PRINTED card alone has another order, by its own approved look: the product's front first (cardPicturesOf).
+ * colour version, else its picture with no side marked). `of` says which. The PRINTED card
+ * the same, but never the order's picture (cardPicturesOf).
  *
  *   the floor   only a file shared with the floor of its site (sales/orders/floor-designs.ts). A line whose design the floor may not see shows no
  *               other order file in its place: a red suit is never made from the picture of a blue one
@@ -50,28 +51,26 @@ export async function basketPicturesOf(db: Reader, cellIds: readonly string[], a
 }
 
 /**
- * Of the PRINTED cards of baskets, by their cell (../prints/sheet.ts), by the card's approved look: the product's own FRONT picture in the colour of the
- * basket (print-start/store garmentPicturesOf); without one, the design of its line (its page is printed beside the card, so the card asks no sharing
- * with the floor; never a priced file or body data); without that, the product's picture with no side marked; else none: never the order's picture, which can be another suit's.
+ * Of the PRINTED cards of baskets, by their cell (../prints/sheet.ts): the design of its OWN line first, as on the phone, so two suits of one product
+ * with two designs have two cards (its page is printed beside the card, so the card asks no sharing with the floor; never a priced file or body
+ * data); a line without one, the product's: its front in the colour of the basket, else its picture with no side marked; else none: never the order's picture,
+ * which can be another suit's.
  */
 export async function cardPicturesOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   const cells = await cellsOf(db, cellIds)
-  const out = await frontsOf(db, cells)
-  const bare = cells.filter((cell) => !out.has(cell.id))
-  const lines = await linePicturesOf(db, bare.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))
-  for (const cell of bare) {
+  const lines = await linePicturesOf(db, cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))
+  const out = new Map<string, BasketPicture>()
+  for (const cell of cells) {
     const line = cell.salesOrderLineId ? lines.get(cell.salesOrderLineId) : undefined
     if (line?.picture.of === 'LINE') out.set(cell.id, line.picture)
   }
-  for (const [id, own] of await frontsOf(db, cells.filter((cell) => !out.has(cell.id)), null)) out.set(id, own)
+  for (const [id, look] of await productLooksOf(db, asksOf(cells.filter((cell) => !out.has(cell.id))))) out.set(id, ofProduct(look))
   return out
 }
 
 const CELL = { id: true, salesOrderLineId: true, colourwayId: true, workOrder: { select: { tenantId: true, companyId: true, siteId: true, styleId: true, styleRevisionId: true } } } as const
 const cellsOf = async (db: Reader, cellIds: readonly string[]) => (cellIds.length === 0 ? [] : db.workOrderSize.findMany({ where: { id: { in: [...new Set(cellIds)] } }, select: CELL }))
 
-/** The product's own front, in the colour of each cell (`side` null: its picture with no side marked). */
-const frontsOf = async (db: Reader, cells: Cells, side: 'FRONT' | null = 'FRONT'): Promise<Map<string, BasketPicture>> => new Map([...(await garmentPicturesOf(db, asksOf(cells), side))].map(([id, look]) => [id, ofProduct(look)]))
 type Cells = Awaited<ReturnType<typeof cellsOf>>
 const asksOf = (cells: Cells) => cells.map((cell) => ({ key: cell.id, colourwayId: cell.colourwayId, ...cell.workOrder }))
 const ofProduct = (look: { readonly fileId: string; readonly contentType: string }): BasketPicture => ({ ...look, of: 'PRODUCT', since: null })
