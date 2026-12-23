@@ -51,7 +51,7 @@ describe('a row of Today opens where its person can do it', () => {
   })
 
   it('a question from outside: their own page is a chat beside Today, an order of ours to them is its page', () => {
-    expect(hrefOf(rowOf('OUTSIDE_ASKS', 'accounting.export'))).toBe('/home/today?chat=Party%3Ar1%3ASEED-1')
+    expect(hrefOf(rowOf('OUTSIDE_ASKS', 'accounting.export'))).toBe('/home/today?chat=Party%3Ar1')
     expect(hrefOf(rowOf('OUTSIDE_ASKS', 'purchasing.send', 'PurchaseOrder'))).toBe('/purchasing/orders/r1')
     expect(hrefOf(rowOf('OUTSIDE_ASKS', 'purchasing.send', 'SubcontractOrder')).startsWith('/records/')).toBe(false)
   })
