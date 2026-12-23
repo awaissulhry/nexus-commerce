@@ -315,6 +315,54 @@ describe('the worker hands jobs to the relay (QUEUED → SENT → PRINTED)', () 
   })
 })
 
+describe('the practice printer of a local copy', () => {
+  const target = (address: string, mode = 'RELAY') => admin(`UPDATE "Printer" SET "relayTarget" = $2, mode = $3::"PrinterMode" WHERE id = $1`, [labelPrinter.id, address, mode])
+  const status = async (jobId: string) => (await jobRow(jobId)).status
+  beforeAll(() => usePrintRelays(printRelays({ FAKE: fakePrintRelay({ environment: 'local', printsAfterMs: 40 }) })))
+  afterAll(async () => {
+    usePrintRelays(printRelays({ FAKE: relay }))
+    await target('label-printer-1:9100')
+  })
+
+  it('says "printed" by itself a moment later, as a real relay does; nobody waits for it', async () => {
+    const job = await queueLabel('printer', labelPrinter.id)
+    await handle(job.id)
+    expect(['SENT', 'PRINTED']).toContain(await status(job.id))
+    await expect.poll(() => status(job.id)).toBe('PRINTED')
+    expect((await jobRow(job.id)).printedAt).not.toBeNull()
+    expect((await admin<{ action: string }>('SELECT action FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at, id', [job.id])).map((row) => row.action)).toEqual(['print.queue', 'print.markSent', 'print.relayReport'])
+  })
+
+  it('takes the job of a printer that a tablet serves too: no tablet stands there in a practice copy', async () => {
+    await target('label-printer-1:9100', 'DIRECT')
+    const job = await queueLabel('printer', labelPrinter.id)
+    // Any other relay leaves it to the tablet.
+    usePrintRelays(printRelays({ FAKE: relay }))
+    await handle(job.id)
+    expect(await status(job.id)).toBe('QUEUED')
+    usePrintRelays(printRelays({ FAKE: fakePrintRelay({ environment: 'local', printsAfterMs: 40 }) }))
+    await handle(job.id)
+    await expect.poll(() => status(job.id)).toBe('PRINTED')
+  })
+
+  it('never answers when its address begins with "off", and a word that comes too late changes nothing', async () => {
+    await target('off')
+    const silent = await queueLabel('printer', labelPrinter.id)
+    await handle(silent.id)
+    await new Promise((done) => setTimeout(done, 300))
+    expect(await status(silent.id)).toBe('SENT')
+
+    // Its word comes too late: the job failed meanwhile. It changes nothing, and nothing breaks.
+    await target('label-printer-1:9100')
+    usePrintRelays(printRelays({ FAKE: fakePrintRelay({ environment: 'local', printsAfterMs: 500 }) }))
+    const job = await queueLabel('printer', labelPrinter.id)
+    await handle(job.id)
+    await applyRelayReport(system(), { jobId: job.id, outcome: 'FAILED', message: 'No labels left.' })
+    await new Promise((done) => setTimeout(done, 1_200))
+    expect(await jobRow(job.id)).toMatchObject({ status: 'FAILED', lastError: 'No labels left.', printedAt: null })
+  })
+})
+
 describe('document jobs: a stored PDF on an A4 printer', () => {
   it('queues an available PDF of the printer\'s company and gives the relay a short download made on request', async () => {
     const office = callerFor(database, { audience: 'office', tenantId: tenantA, actorId: user, grants: [], requestId: newId() })
