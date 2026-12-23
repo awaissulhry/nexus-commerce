@@ -113,7 +113,10 @@
     "by": {
       "OUR_DRIVER": "nostro autista",
       "THEY_COLLECT": "lo ritirano loro"
-    }
+    },
+    "newLabel_one": "La scatola {boxes} non ha la nuova etichetta",
+    "newLabel_other": "Le scatole {boxes} non hanno la nuova etichetta",
+    "newLabelPrint": "Stampa la nuova etichetta"
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova",

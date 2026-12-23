@@ -12,7 +12,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalBand, usePortalFrame, usePortalUnsaved } from '../../shell/frame'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { changePackage, fetchPackage, fetchPackages, fetchPieces, fetchPrice, sendPackage, type Pack, type PiecesRead, type Transport } from './api'
-import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packagesOpen, packName, pickedOf, pickRow, readsPackages, refusalSaid, sendHeld, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
+import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packagesOpen, packName, pickedOf, pickRow, pickShare, readsPackages, refusalSaid, sendHeld, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
 import { sendLabel, useKnown, usePackageActs, useRead } from './use-packages'
 import { PackageForm } from './view/PackageForm'
 import { PackageListView } from './view/PackageListView'
@@ -148,7 +148,10 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
   const to = draft.to ?? (from?.to && isHidden(from.to) ? null : (places.find((place) => place.from !== 'CUSTOMER')?.to ?? null))
 
   // ── the price, before it is sent ──
-  const lineIds = useMemo(() => [...new Set([...picked.rows.map(({ row }) => row.salesOrderLineId)])].sort().join(','), [picked.rows])
+  const lineIds = useMemo(
+    () => [...new Set([...picked.rows.map(({ row }) => row.salesOrderLineId), ...picked.boxes.flatMap((box) => box.shares.map((share) => share.salesOrderLineId)), ...picked.some.map(({ share }) => share.salesOrderLineId)])].sort().join(','),
+    [picked],
+  )
   const [transport, setTransport] = useState<Transport | null>(null)
   const maySend = pieces?.maySend ?? false
   useEffect(() => {
@@ -217,7 +220,8 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
   if (read.state === 'failed') return <Failed t={t} onRetry={reload} />
   if (!pieces) return <Reading />
   const title = address.change && from ? t('form.changeTitle', { name: packName(t, from.seq) }) : t('form.title')
-  const takeOut = (id: string) => change(draft.boxes.includes(id) ? tickBox(draft, id, false) : { ...draft, picks: Object.fromEntries(Object.entries(draft.picks).filter(([entry]) => entry !== id)) })
+  const without = (picks: Readonly<Record<string, number>>, id: string) => Object.fromEntries(Object.entries(picks).filter(([entry]) => entry !== id))
+  const takeOut = (id: string) => change(draft.boxes.includes(id) ? tickBox(draft, id, false) : { ...draft, picks: without(draft.picks, id), some: without(draft.some, id) })
   const form = (
     <PackageForm
       words={words}
@@ -256,6 +260,7 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
         }}
         onPick={(row, quantity) => change(pickRow(draft, row, quantity))}
         onBox={(box, on) => change(tickBox(draft, box.shipmentId, on))}
+        onShare={(box, share, quantity) => change(pickShare(draft, box, share, quantity))}
       />
       {narrow ? (
         <>
@@ -273,7 +278,7 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
           {open === 'form' ? (
             <Modal open onClose={() => setOpen(null)} size="detail" title={`${title} · ${t('pieces', { count: picked.pieces })}`}>
               {/* One kind of piece stands with its picture in the list right below. */}
-              {picked.rows.length > 1 ? <Pictures shares={picked.rows.map(({ row, quantity }) => ({ piece: row.piece, quantity }))} /> : null}
+              {picked.rows.length + picked.some.length > 1 ? <Pictures shares={[...picked.rows.map(({ row, quantity }) => ({ piece: row.piece, quantity })), ...picked.some.map(({ share, quantity }) => ({ piece: share.piece, quantity }))]} /> : null}
               {form}
             </Modal>
           ) : null}

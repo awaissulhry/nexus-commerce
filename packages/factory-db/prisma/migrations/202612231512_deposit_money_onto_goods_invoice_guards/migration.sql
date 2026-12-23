@@ -301,10 +301,10 @@ $$;
 CREATE OR REPLACE FUNCTION "factory_sales_order_milestone_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   kept CONSTANT text[] := ARRAY['tenantId'];
+  back boolean := false;
   -- A step paid with a deposit that is asked for again is open again with it.
   paid_columns CONSTANT text[] := ARRAY['status', 'paidAt', 'version', 'updatedAt'];
   reopened boolean := false;
-  back boolean := false;
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'sales: payment schedule step % is cancelled, never deleted', OLD."id"
@@ -325,11 +325,11 @@ BEGIN
       RAISE EXCEPTION 'sales: the order and creation of payment schedule step % never change', OLD."id"
         USING ERRCODE = 'check_violation';
     END IF;
-    reopened := OLD."status" = 'PAID' AND NEW."status" = 'OPEN' AND NEW."depositRequestId" IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM "DepositRequest" d WHERE d."tenantId" = NEW."tenantId" AND d."id" = NEW."depositRequestId" AND d."status" = 'PAID');
-    -- Take back: a cancel taken back asks for the same step again, with its amount and its day.
+    -- Take back: a cancel taken back opens the same step again, with its amount and its day.
     back := OLD."status" = 'CANCELLED' AND NEW."status" = 'OPEN' AND "factory_override_allows"('TAKE_BACK_CANCEL')
             AND (to_jsonb(NEW) - (kept || ARRAY['status', 'statusNote', 'version', 'updatedAt'])) IS NOT DISTINCT FROM (to_jsonb(OLD) - (kept || ARRAY['status', 'statusNote', 'version', 'updatedAt']));
+    reopened := OLD."status" = 'PAID' AND NEW."status" = 'OPEN' AND NEW."depositRequestId" IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM "DepositRequest" d WHERE d."tenantId" = NEW."tenantId" AND d."id" = NEW."depositRequestId" AND d."status" = 'PAID');
     IF NOT back AND OLD."status" <> 'OPEN' AND (to_jsonb(NEW) - kept - CASE WHEN reopened THEN paid_columns ELSE '{}'::text[] END)
        IS DISTINCT FROM (to_jsonb(OLD) - kept - CASE WHEN reopened THEN paid_columns ELSE '{}'::text[] END) THEN
       RAISE EXCEPTION 'sales: payment schedule step % is %; it never changes', OLD."id", OLD."status"

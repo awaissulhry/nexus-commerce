@@ -18,10 +18,10 @@ describe('owr-gh-s2-ship-window: the window after a warned act', () => {
   const window = read('./ShipmentWindow.tsx')
 
   it('F2: a warned or passable answer reads the shipment again and tells the host, before the warning shows', () => {
-    const start = window.indexOf('const found = warningsOf(error)')
-    const reread = window.indexOf('if (found || passable) {\n        onChanged?.()\n        void load()\n      }', start)
+    const start = window.indexOf('const atDoor = atTheDoor?.(error) ?? false')
+    const reread = window.indexOf('if (atDoor || passable) {\n        onChanged?.()\n        void load()\n      }', start)
     expect(reread).toBeGreaterThan(start)
-    expect(reread).toBeLessThan(window.indexOf('if (found) setWarnings(found)', start))
+    expect(reread).toBeLessThan(window.indexOf('if (passable && again) setLeaving(', start))
   })
 
   it('F3: Add resends itself with the reason, under its own words — never the Ship fallback', () => {

@@ -566,6 +566,7 @@ describe('a PAID deposit that issues no deposit invoice is carried onto its orde
   let deposit: string
   let payment: string
   let allocation: string
+  let other: { id: string }
 
   beforeAll(async () => {
     invoiceOfOrder = await draft({ salesOrderId: A.orderSO2 })
@@ -573,11 +574,13 @@ describe('a PAID deposit that issues no deposit invoice is carried onto its orde
     deposit = randomUUID()
     payment = randomUUID()
     allocation = randomUUID()
+    other = { id: randomUUID() }
     await as(office(), (client) =>
       client.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(
           ...insertSql('DepositRequest', { id: deposit, companyId: A.companyA, partyId: A.P1, orderId: A.orderSO2, kind: 'ACCONTO', currency: 'EUR', amount: 5000, dueDate: '2026-11-10', fiscalDocument: 'NONE', fiscalRule: 'test.deposit.EU_B2B_VIES' }),
         )
+        await tx.$executeRawUnsafe(...insertSql('DepositRequest', { id: other.id, companyId: A.companyA, partyId: A.P1, orderId: A.orderSO2, kind: 'ACCONTO', currency: 'EUR', amount: 7000, dueDate: '2026-11-10', fiscalDocument: 'NONE', fiscalRule: 'test.deposit.EU_B2B_VIES' }))
         await tx.$executeRawUnsafe(...insertSql('Payment', { id: payment, companyId: A.companyA, partyId: A.P1, amount: 5000, receivedOn: '2026-11-08', externalRef: `TRN-${tag()}` }))
         await tx.$executeRawUnsafe(...insertSql('PaymentAllocation', { id: allocation, companyId: A.companyA, partyId: A.P1, paymentId: payment, depositRequestId: deposit, amount: 5000 }))
         await tx.$executeRawUnsafe(`UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1::uuid`, deposit)
@@ -598,21 +601,38 @@ describe('a PAID deposit that issues no deposit invoice is carried onto its orde
     await expect(inOneCommand([['PaymentAllocation', reversal(randomUUID())]])).rejects.toThrow(/carried onto an invoice of its order/)
   })
 
-  it('the carry goes to an invoice of the order, for the opposite amount, from a reversal of a deposit', async () => {
-    const r1 = randomUUID()
-    await expect(inOneCommand([['PaymentAllocation', reversal(r1)], ['PaymentAllocation', carry(r1, { invoiceId: receivables.money.sampleInvoiceId })]])).rejects.toThrow(/not an invoice of its order/)
-    const r2 = randomUUID()
-    await expect(inOneCommand([['PaymentAllocation', reversal(r2)], ['PaymentAllocation', carry(r2, { amount: 4000 })]])).rejects.toThrow(/opposite amount/)
+  /** What stays on the deposit: placed again, naming the same reversal. */
+  const rest = (reversalId: string, amount: number, row: Record<string, unknown> = {}) => carry(reversalId, { depositRequestId: deposit, invoiceId: null, amount, ...row })
+
+  it('what was taken off goes to invoices of the order, the rest to the same deposit: all of it, never more, never only back', async () => {
+    const refused = async (rows: (reversalId: string) => Record<string, unknown>[], why: RegExp) => {
+      const r = randomUUID()
+      await expect(inOneCommand([['PaymentAllocation', reversal(r)], ...rows(r).map((row) => ['PaymentAllocation', row] as [string, Record<string, unknown>])])).rejects.toThrow(why)
+    }
+    await refused((r) => [carry(r, { invoiceId: receivables.money.sampleInvoiceId })], /not an invoice of its order/)
+    await refused((r) => [carry(r, { amount: 4000 })], /4000 of it is placed again, 4000 on invoices/)
+    await refused((r) => [carry(r, { amount: 4000 }), rest(r, 900)], /4900 of it is placed again/)
+    await refused((r) => [carry(r, { amount: 4000 }), rest(r, 1001)], /which was 5000 and has 4000 placed again already/)
+    await refused((r) => [rest(r, 5000)], /5000 of it is placed again, 0 on invoices/)
+    await refused((r) => [carry(r, { amount: 4000 }), rest(r, 1000, { depositRequestId: other.id })], /what no invoice takes stays on its own/)
+    await refused((r) => [carry(r, { amount: -5000 })], /has an amount above 0, or is a reversal/)
     await expect(inOneCommand([['PaymentAllocation', carry(allocation)]])).rejects.toThrow(/not a reversal of a deposit/)
-    const r3 = randomUUID()
-    await expect(inOneCommand([['PaymentAllocation', reversal(r3)], ['PaymentAllocation', carry(r3, { depositRequestId: deposit, invoiceId: null })]])).rejects.toThrow(/it pays an invoice/)
+    // Money that comes from nowhere never lands on a paid deposit.
+    await expect(inOneCommand([['PaymentAllocation', { id: randomUUID(), companyId: A.companyA, partyId: A.P1, paymentId: payment, depositRequestId: deposit, amount: 1 }]])).rejects.toThrow()
   })
 
-  it('reversal and carry in one command: the deposit’s money now pays the order’s invoice', async () => {
+  it('in one command 40.00 go onto the order’s invoice and 10.00 stay; later those go too; then nothing is left to take off', async () => {
+    const held = () =>
+      sql(office(), `SELECT coalesce(sum(amount) FILTER (WHERE "depositRequestId" IS NOT NULL), 0)::int AS deposit, coalesce(sum(amount) FILTER (WHERE "invoiceId" IS NOT NULL), 0)::int AS invoice FROM "PaymentAllocation" WHERE "paymentId" = $1::uuid`, payment)
     const r = randomUUID()
-    expect(await inOneCommand([['PaymentAllocation', reversal(r)], ['PaymentAllocation', carry(r)]])).toBeUndefined()
-    const placed = await sql(office(), `SELECT coalesce(sum(amount) FILTER (WHERE "depositRequestId" IS NOT NULL), 0)::int AS deposit, coalesce(sum(amount) FILTER (WHERE "invoiceId" IS NOT NULL), 0)::int AS invoice FROM "PaymentAllocation" WHERE "paymentId" = $1::uuid`, payment)
-    expect(placed).toEqual([{ deposit: 0, invoice: 5000 }])
+    const stays = rest(r, 1000)
+    expect(await inOneCommand([['PaymentAllocation', reversal(r)], ['PaymentAllocation', carry(r, { amount: 4000 })], ['PaymentAllocation', stays]])).toBeUndefined()
+    expect(await held()).toEqual([{ deposit: 1000, invoice: 4000 }])
+    // Once it is said, no part is added to it.
+    await expect(inOneCommand([['PaymentAllocation', carry(r, { amount: 1 })]])).rejects.toThrow(/has 5000 placed again already/)
+    const r2 = randomUUID()
+    expect(await inOneCommand([['PaymentAllocation', { ...reversal(r2), amount: -1000, reversalOfId: stays.id }], ['PaymentAllocation', carry(r2, { amount: 1000 })]])).toBeUndefined()
+    expect(await held()).toEqual([{ deposit: 0, invoice: 5000 }])
     await expect(inOneCommand([['PaymentAllocation', reversal(randomUUID())]])).rejects.toThrow(/reversed already/)
   })
 

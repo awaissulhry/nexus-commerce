@@ -37,7 +37,7 @@ import { mayWrite } from '../../../modules/product/materials/store'
 import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { SCALE_SCOPE } from '../../../modules/product/styles/store'
 import { styleWall } from '../../../modules/product/styles/styles'
-import { LIST_SCOPE } from '../../../modules/sales/pricelists/store'
+import { priceListWall } from '../../../modules/sales/pricelists/store'
 import { missingCentres } from '../../../modules/production/departments/make'
 import { missingStations } from '../../../modules/production/departments/stations'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
@@ -271,7 +271,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
 
     let prices: SetupView['prices'] = null
     if (holds(actor, PRICE_LISTS_VIEW)) {
-      const mine = scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput
+      const mine = priceListWall(actor)
       const withPrices = (status: 'ACTIVE' | 'DRAFT') => client.priceList.count({ where: { AND: [mine, { status: 'ACTIVE', versions: { some: { status, entries: { some: {} } } } }] } })
       const listed = await withPrices('ACTIVE')
       const agreed = listed > 0 ? 0 : await client.agreedPrice.count({ where: { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.AgreedPriceWhereInput, { state: 'AGREED' }] } })

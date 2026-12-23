@@ -63,7 +63,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
   const live = await liveDdtOf(db, shipment.id)
   const mayNote = mayOn(context, SHIPPING_DDT_ISSUE, shipment)
   const due = shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? await leavingWarningsOf(db, shipment, { toOurWarehouse: leg !== null }) : []
-  const unpaid = due.length === 0 ? [] : await db.salesOrderMilestone.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, kind: 'BEFORE_SHIPPING', status: 'OPEN' }, select: { orderId: true } })
+  const unpaid = !due.includes('PAYMENT_DUE_AT_SHIP') ? [] : await db.salesOrderMilestone.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, kind: 'BEFORE_SHIPPING', status: 'OPEN' }, select: { orderId: true } })
   const hold = await holdInForce(db, shipment.id)
 
   // The usual courier first, then what this customer's packages allow, then who carried before.
@@ -127,6 +127,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
       number: live?.number ?? (shipment.ddtRequired && mayNote ? await expectedDdtNumber(db, shipment.companyId, businessDate(serverClock.now())) : null),
     },
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
+    leavingAsks: due,
     notPaid: [...new Set(unpaid.map((row) => orders.find((order) => order.id === row.orderId)?.number ?? ''))].filter((number) => number !== ''),
     papers: await readPapers(db, context, shipment),
     hold: hold?.reason ?? null,

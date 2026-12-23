@@ -1,8 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useMailNow } from '../../../../lib/mail-now/context'
 import { useToast } from '@nexus/ui/components'
+import { useMailNow } from '../../../../lib/mail-now/context'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -96,7 +96,9 @@ import { TrackingLinkCard } from '../tracking-link/TrackingLinkCard'
 import { BoxesCard } from '../boxes/BoxesCard' // box labels with a QR: each box received, on Carrier & tracking
 // B-W2b-410
 import { useRecordDepth } from '../queue/record-depth'
+import type { Passed } from '../../leaving/door'
 import { LEAVING_NS } from '../../leaving/model'
+import { useDoor } from '../../leaving/use-door'
 import { readPapers, type Papers } from '../../papers-needed/api'
 import { PAPERS_NS } from '../../papers-needed/model'
 import { useAskForPaper } from '../../papers-needed/use-ask'
@@ -116,12 +118,12 @@ import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the docked thread on the shipment (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 // ---- owb-ss3 step 3.3: to our warehouse first (the SAME marks and window as the order's Shipments tab) and the payment warning ----
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { LegActWindow } from '../../../sales/orders/record/shipments/legs/LegActWindow'
 import { legActsOf, legByShipment, shipRightsOf, type LegAct } from '../../../sales/orders/record/shipments/legs/model'
 import { useOrderLegs } from '../../../sales/orders/record/shipments/legs/use-legs'
+import { newLabelsPdf } from '../../../sales/orders/record/shipments/legs/api'
 import { LegBanner } from '../../../sales/orders/record/shipments/legs/view/LegBanner'
-import { handOverWarningsOf, withLegReason } from './doors'
+import { withLegReason } from './doors'
 import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // owr-b-69 (BLOCKS D44, D47)
 
 /**
@@ -198,9 +200,6 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const [sent, setSent] = useState<SentLinks | null>(null)
   // owb-ss3: the leg's window (It arrived at the warehouse · Send on to the customer) and the hand-over's warnings once refused.
   const [legAct, setLegAct] = useState<LegAct | null>(null)
-  const [handOverWarnings, setHandOverWarnings] = useState<OrderWarningKind[] | null>(null)
-  const handOverWarningsRef = useRef<OrderWarningKind[] | null>(null)
-  handOverWarningsRef.current = handOverWarnings
   // owr-ov-d1 (BLOCKS D15 "The papers travel", D41 "Buy anyway, the carrier decides"): the act refused with warnings that may be
   // passed opens "Do it anyway…"; its press sends the act again with the reason.
   const t = useT('shipments')
@@ -528,10 +527,18 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
 
   const version = () => current.current?.version ?? 1
   const value = shipment.status === 'ready' ? shipment.value : null
+  const handOverAsks = value?.leavingAsks && value.leavingAsks.length > 0 ? value.leavingAsks : null
   const liveDdt = ddts.value?.find((row) => row.status === 'LIVE') ?? null
 
   // ---- owb-ss3 step 3.3: the shipment's leg (GET /shipping/warehouse-legs of its order, read again with each version) ----
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
+  // The new labels that did not come out at our warehouse, as a PDF; then the red line goes.
+  const newLabel = () => {
+    if (!value) return
+    openPdfWhenMade(() => newLabelsPdf(api, value.id), `${value.number}.pdf`)
+      .then(() => void load())
+      .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: packProblem(error).detail ?? null }))
+  }
   const legs = useOrderLegs(api, value?.salesOrderId ?? null, value ? `${value.status}:${value.version}` : null)
   const leg = value ? (legByShipment(legs.legs).get(value.id) ?? null) : null
   // The first leg travels as a TRANSFER (preset, read only); after it arrived, the usual SALE. The draft is read again with it.
@@ -574,7 +581,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     voided,
     candidates, // F-OP-130
     picked, // F-OP-130
-    handOverWarnings, // owb-ss3
+    handOverWarnings: handOverAsks,
     undo, // owr-b-69
   }
 
@@ -706,23 +713,22 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     setDialog({ kind: 'sendLink' })
   }, [giveLink, dialog, value?.status, documentsRead])
 
-  const handOver = (at: Parameters<typeof handOverBody>[0], override?: OverrideInput) => {
-    const overrides = handOverWarningsRef.current
+  const door = useDoor({ busy, reload: load })
+  // What is open about it was read before the press (the dialog says it), so the press passes it on.
+  const handOver = (at: Parameters<typeof handOverBody>[0], passed: Passed = handOverAsks ? { overrides: handOverAsks } : {}) => {
     void write(
       async () => {
-        const shipped = await shipShipment(api, shipmentId, version(), { ...handOverBody(at), ...(overrides && overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
-        setOverrideAsk(null)
+        const shipped = await shipShipment(api, shipmentId, version(), { ...handOverBody(at), ...passed })
+        door.close()
         setGiveLink(byHand)
         return shipped
       },
       'notice.shipped',
       {
         onRefused: (error) => {
-          if (askOverride(t('step.handOver'), (next) => handOver(at, next))(error)) return true
-          const found = handOverWarningsOf(error)
-          if (!found) return false
-          setHandOverWarnings(found)
-          return true
+          if (door.ask(error, { id: shipmentId, number: current.current?.number ?? '', customer: current.current?.party.legalName }, (next) => handOver(at, next), passed)) return true
+          door.close()
+          return false
         },
       },
     )
@@ -801,7 +807,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       leg={
         value && leg ? (
           <>
-            <LegBanner leg={leg} status={value.status} acts={legActsOf(leg, rights)} onAct={setLegAct} />
+            <LegBanner leg={leg} status={value.status} acts={legActsOf(leg, rights)} onAct={setLegAct} {...(can.pack ? { onNewLabel: newLabel } : {})} />
             {legAct ? <LegActWindow open act={legAct} salesOrderId={value.salesOrderId} shipmentId={value.id} onClose={() => setLegAct(null)} onDone={() => void load()} /> : null}
           </>
         ) : null
@@ -829,7 +835,6 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
           setBought(null)
           setSent(null)
           setVoided(null)
-          setHandOverWarnings(null) // owb-ss3: a new dialog starts without the warnings
           if (next?.kind === 'issueDdt' && value && !ddtForm) setDdtForm(withLegReason(ddtFormFor(value, preview?.value ?? null), leg, liveDdt !== null))
           // F-OP-130 (N6): "Add an order's garments…" opens on the list of the customer's orders that may join.
           if (next?.kind === 'addOrder' && value) {
@@ -876,15 +881,25 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         },
         onIssueDdt: () => {
           if (!value || !ddtForm) return
-          const key = keyOf('issueDdt')
-          void write(
-            async () => {
-              const answer = await issueDdt(api, shipmentId, ddtRequestOf(ddtForm, value.transportBy, version()), key)
-              if (answer.pdfProblem) setNotice({ tone: 'warning', words: { key: 'notice.ddtNoPdf', params: { number: answer.ddt.number } } })
-            },
-            ddtForm.ship ? 'notice.ddtShipped' : 'notice.ddtIssued',
-            { key: 'issueDdt' },
-          )
+          // With "it leaves now" the door asks here too.
+          const issue = (passed: Passed = {}) =>
+            void write(
+              async () => {
+                const answer = await issueDdt(api, shipmentId, { ...ddtRequestOf(ddtForm, value.transportBy, version()), ...passed }, keyOf('issueDdt'))
+                door.close()
+                if (answer.pdfProblem) setNotice({ tone: 'warning', words: { key: 'notice.ddtNoPdf', params: { number: answer.ddt.number } } })
+              },
+              ddtForm.ship ? 'notice.ddtShipped' : 'notice.ddtIssued',
+              {
+                key: 'issueDdt',
+                onRefused: (error) => {
+                  if (!door.ask(error, { id: shipmentId, number: value.number, customer: value.party.legalName }, issue, passed)) return false
+                  dropKey('issueDdt')
+                  return true
+                },
+              },
+            )
+          issue(ddtForm.ship && handOverAsks ? { overrides: handOverAsks } : {})
         },
         onAnnulDdt: (ddtId, reason) => void write(async () => void (await annulDdt(api, ddtId, version(), reason)), 'notice.ddtAnnulled'),
         onDownloadDdt: (ddtId) => void write(async () => openPresigned(await ddtPdfLink(api, ddtId)), null),
@@ -950,6 +965,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       />
     ) : null}
     {packing && value ? <PackWindow target={{ kind: 'shipment', shipmentId, name: value.number }} onClose={() => setPacking(false)} onDone={() => void load()} /> : null}
+    {door.window}
     <DoItAnywayWindow
       open={overrideAsk !== null}
       onClose={() => setOverrideAsk(null)}

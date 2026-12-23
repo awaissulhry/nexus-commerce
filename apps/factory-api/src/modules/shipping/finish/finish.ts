@@ -1,5 +1,6 @@
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { finishRefusalPath, takeBackRefusal, TAKEN_BACK_WORDS, type FinishNote } from '@nexus/factory-domain/shipping/finish/rules'
 import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
 import { SHIPPING_LABELS_VOID } from '@nexus/factory-domain/shipping/labels/permissions'
@@ -15,6 +16,7 @@ import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, ty
 import { labelsDue, readBench } from '../cartons/store'
 import { printMarks } from '../cartons/marks'
 import { floorUnreleasedReason, type PackCallers } from '../cells'
+import { recordInCommand } from '../collection/collection'
 import { cancelDdtInCommand, issueInCommand, printSafely, shipInCommand } from '../ddt/ddt'
 import { liveDdtOf } from '../ddt/store'
 import type { CarrierRuntime } from '../labels/carrier'
@@ -106,8 +108,14 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   }
   if (body.leaves && !packedBefore) waits = await credit()
   const leaves = body.leaves === true && waits === null
-  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
-  else if (leaves) await shipInCommand(tools, shipment.id, { overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  // Who fetches it is kept before it goes, in this same command: goods never leave without the name that was typed.
+  if (leaves && body.collectedBy && shipment.transportBy === 'RECIPIENT') {
+    const problems = collectionProblems({ collectedByName: body.collectedBy.name, vehiclePlate: body.collectedBy.plate ?? null }).map((issue) => ({ ...issue, path: issue.path.endsWith('vehiclePlate') ? 'body/collectedBy/plate' : 'body/collectedBy/name' }))
+    if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+    await recordInCommand(tools, shipment.id, { collectedByName: collectorOf(body.collectedBy.name), ...(body.collectedBy.plate ? { vehiclePlate: plateOf(body.collectedBy.plate) } : {}) })
+  }
+  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, printsLabels: true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  else if (leaves) await shipInCommand(tools, shipment.id, { printsLabels: true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
   tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(seen.size > 0 ? { seen: [...seen] } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
@@ -116,16 +124,18 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
 }
 
 /** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
-function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves' | 'newNote'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
-  if ((body.leaves || body.transport || body.newNote) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
+function assertOffice(context: ShippingContext, body: Pick<FinishBody, 'transport' | 'leaves' | 'newNote' | 'collectedBy'>, scope: ShipmentHeader | { companyId: string; siteId: string; partyId: string }): void {
+  if ((body.leaves || body.transport || body.newNote || body.collectedBy) && (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, scope))) throw new ForbiddenError()
 }
 
 const mayIssueOn = (context: ShippingContext, scope: { companyId: string; siteId: string; partyId: string }): boolean => context.audience === 'office' && mayOn(context, SHIPPING_DDT_ISSUE, scope)
 
 /** POST /shipping/packing/:shipmentId/finish (see the file's comment). */
-export async function finishBox(deps: FinishDeps, callers: PackCallers, shipmentId: string, body: FinishBody, idempotencyKey?: string) {
+export async function finishBox(deps: FinishDeps, callers: PackCallers, shipmentId: string, sent: FinishBody, idempotencyKey?: string) {
   const { caller } = callers
   const context = shippingContextOf(caller)
+  // A payment or a price is seen by the office only: what a floor device says of it is no yes, and "It left" asks.
+  const body: FinishBody = context.audience === 'office' ? sent : { ...sent, overrides: undefined }
   const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
   assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
   assertOffice(context, body, shipment!)

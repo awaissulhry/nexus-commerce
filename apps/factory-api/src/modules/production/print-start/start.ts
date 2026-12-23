@@ -39,7 +39,8 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, startSizeProblems } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designAnswerOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf, type PrintLine } from './store'
+import { unitProblems } from './units'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
@@ -148,7 +149,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // preview reads too (owr-s3-27: printChecksInCommand).
         const found = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         const { drafts, checks } = found
-        const refusals = [...found.refusals, ...yes, ...(await startSizeProblems(tx, lines))]
+        const refusals = [...found.refusals, ...yes]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
@@ -236,7 +237,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
 }
 
 /** The ways of the lines whose work orders this print releases (./own-ways.ts), with what cannot be done: the preview's dry run says it before the press. */
-export async function waysAtPrint(tx: CommandTools['tx'], orderId: string, lines: Awaited<ReturnType<typeof goodsLinesOf>>, drafts: readonly Pick<PrintDraft, 'id' | 'siteId'>[]) {
+export async function waysAtPrint(tx: CommandTools['tx'], orderId: string, lines: readonly PrintLine[], drafts: readonly Pick<PrintDraft, 'id' | 'siteId'>[]) {
   const released = new Set(drafts.map((draft) => draft.id))
   const workOrders = (await workOrdersOf(tx, lines.map((line) => line.id))).filter((workOrder) => released.has(workOrder.id))
   const switches = await basketsAtPrintBySite(tx, [...new Set(workOrders.map((workOrder) => workOrder.siteId))])
@@ -287,7 +288,7 @@ export async function printChecksInCommand(
   tools: CommandTools,
   context: Parameters<typeof createWorkOrderInCommand>[1],
   current: Parameters<typeof draftGroupsOf>[1],
-  lines: Awaited<ReturnType<typeof goodsLinesOf>>,
+  lines: readonly PrintLine[],
   /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
   override?: OverrideInput | null,
   /** "Make one first" (../one-first): one piece of this size, of the ONE line given, and nothing else. */
@@ -355,10 +356,12 @@ export async function printChecksInCommand(
   }
   const drafts: PrintDraft[] = []
   const checks: WorkOrderChecks[] = []
+  const starting = new Set<string>()
   for (const workOrder of await workOrdersOf(tx, lines.map((line) => line.id))) {
     const header = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(header)) continue
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
+    for (const cell of facts.cells) if (cell.salesOrderLineId) starting.add(cell.salesOrderLineId)
     // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
     const range = facts.style.sizes.join(', ')
     const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !sizeFitsStyle(cell.size, facts.style))
@@ -368,6 +371,8 @@ export async function printChecksInCommand(
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   refusals.push(...(await certificateProblems(tx, drafts.map((draft) => draft.revisionId))))
+  // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.
+  refusals.push(...(await unitProblems(tx, [...starting].map((id) => ({ id })), todayOfCommand(tools))))
   return { drafts, checks, refusals }
 }
 

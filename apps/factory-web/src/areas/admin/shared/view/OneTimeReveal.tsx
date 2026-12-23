@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { Banner } from '@nexus/ui/components'
 import { Button, Checkbox } from '@nexus/ui/primitives'
@@ -18,6 +18,15 @@ export interface RevealModel {
   owner: string
 }
 
+/** The tick "I stored it", and the one secret it was set for. */
+export interface StoredTick {
+  readonly secret: string | null
+  readonly stored: boolean
+}
+export const secretOf = (model: Pick<RevealModel, 'kind' | 'value'> | null): string | null => (model ? `${model.kind}:${model.value ?? ''}` : null)
+/** The tick as it stands for this secret: another secret (or none: the window is closed) starts without one, and the one before is forgotten. */
+export const tickFor = (tick: StoredTick, secret: string | null): StoredTick => (tick.secret === secret ? tick : { secret, stored: false })
+
 /**
  * OneTimeReveal — the design's new DS part (02 "New DS parts": a secret shown once, with Copy and Print and an explicit
  * "I stored it" before it can close), built here from DS Modal, QrCode, Checkbox and Button until the DS adds it (DS
@@ -25,9 +34,13 @@ export interface RevealModel {
  */
 export function OneTimeReveal({ model, onClose, extra }: { model: RevealModel | null; onClose?: () => void; extra?: ReactNode }) {
   const t = useT('admin')
-  const [stored, setStored] = useState(false)
-  useEffect(() => setStored(false), [model?.value, model?.kind])
+  // Set while it is drawn, not after: when the PIN comes right after the badge, its window never shows the badge's tick, not even for a moment.
+  const secret = secretOf(model)
+  const [tick, setTick] = useState<StoredTick>({ secret, stored: false })
+  const now = tickFor(tick, secret)
+  if (now !== tick) setTick(now)
   if (!model) return null
+  const { stored } = now
   const text = model.printed ?? model.value
   return (
     <Modal
@@ -69,7 +82,7 @@ export function OneTimeReveal({ model, onClose, extra }: { model: RevealModel | 
               />
             )}
             {extra}
-            <Checkbox checked={stored} onChange={(event) => setStored(event.target.checked)} label={t(`reveal.${model.kind}.stored`)} />
+            <Checkbox checked={stored} onChange={(event) => setTick({ secret, stored: event.target.checked })} label={t(`reveal.${model.kind}.stored`)} />
           </>
         )}
       </div>

@@ -8,6 +8,7 @@ export const manifest = defineManifest({
   'GET /shipping/shipments/:shipmentId/warehouse-parts': { audiences: ['office'], permission: 'shipping.view', scope: 'record' },
   'POST /shipping/shipments/:shipmentId/warehouse-parts': { audiences: ['office'], permission: 'shipping.manage', scope: 'record' },
   'POST /shipping/warehouse-parts/:partId/take-back': { audiences: ['office'], permission: 'shipping.manage', scope: 'record' },
+  'POST /shipping/warehouse-parts/:partId/arrived': { audiences: ['office'], permission: 'shipping.manage', scope: 'record' },
   'PUT /shipping/warehouse-parts/:partId/tracking': { audiences: ['office'], permission: 'shipping.manage', scope: 'record' },
   'POST /shipping/warehouse-parts/:partId/customs-invoice': { audiences: ['office'], permission: 'shipping.customs.manage', scope: 'record' },
   'POST /shipping/warehouse-parts/:partId/postal-form': { audiences: ['office'], permission: 'shipping.customs.manage', scope: 'record' },

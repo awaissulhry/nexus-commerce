@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
-import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { COLLECTION_LIMITS } from '@nexus/factory-domain/shipping/collection/rules'
 import { FINISH_LIMITS, FINISH_NOTES, FINISH_TRANSPORTS } from '@nexus/factory-domain/shipping/finish/rules'
 import { createShipmentContract } from '../shipments/contract'
 import { statusSchema } from '../views'
@@ -44,6 +45,8 @@ const finishFields = {
   }).optional(),
   /** It leaves with this press (office, shipping.manage). */
   leaves: z.boolean().optional(),
+  /** The customer fetches it with this press: who took it, and the plate. Kept in the same command, so goods never go without the name that was typed. */
+  collectedBy: input({ name: z.string().trim().min(1).max(COLLECTION_LIMITS.name), plate: z.string().trim().max(COLLECTION_LIMITS.plate * 2).nullish() }).optional(),
   /** Its note says another day than the one it leaves: annul it and make it again now (shipping.ddt.cancel and issue; the number stays used). */
   newNote: z.boolean().optional(),
   /** Print the box labels and the note on the site's printers (default yes). */
@@ -155,6 +158,8 @@ const windowView = output({
   invoiceTravels: z.boolean(),
   /** Orders with a payment due before the goods leave (no amount). */
   notPaid: z.array(z.string()),
+  /** All that is asked when it leaves with this press, the payment among it. */
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)),
   /** The papers it needs, who makes each, and what it can not leave without: said before the packing. */
   papers: papersView,
   /** Who packs this box now. */

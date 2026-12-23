@@ -20,6 +20,7 @@ import {
 } from '@nexus/factory-domain/planning/promise/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -27,7 +28,7 @@ import { countryOf } from '../../compliance/gates/facts'
 import { officeContextOf } from '../access'
 import { scheduleWorld } from '../schedule/service'
 import { dayOf, SITE_COLUMNS, type Reader, type SiteRow } from '../store'
-import { certificatesOn, type SizeCertificate } from './certificates'
+import { certificatesOn, unitOfLine, type SizeCertificate } from './certificates'
 import { answerPromises } from './engine'
 import { whereOf } from './read'
 import { PROMISABLE_ORDER_STATUSES, mayPromiseAt, readPromiseRows } from './store'
@@ -62,6 +63,7 @@ const LINE_SELECT = {
   styleRevisionId: true,
   colourwayId: true,
   baseSize: true,
+  measurementProfileId: true,
   siteId: true,
   promiseDate: true,
   requestedDate: true,
@@ -174,13 +176,13 @@ async function lineView(db: Reader, context: OfficeContext, line: LineRow, site:
   })
 
   // What nothing makes yet: the calculator, from the line's own place in the plan.
-  const askSize = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? ''
+  const askSize = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
   const asked = perSize.filter((entry) => entry.uncovered > 0)
   const warnings: PromiseWarning[] = []
   const engineOf = new Map<string, { date: BusinessDate | null; state: SizeState; certificate: SizeCertificate | null }>()
   if (asked.length > 0) {
     const [answer] = await answerPromises(db, where, [
-      { key: 'line', orderLineId: line.id, styleId: line.styleId, colourwayId: line.colourwayId, revisionId: line.styleRevisionId, sizes: asked.map((entry) => ({ size: askSize(entry.size), quantity: entry.uncovered })), madeToMeasure: line.kind === 'MADE_TO_MEASURE', wantedDate: null, optionValueIds: (await lineOptionsOf(db, [line.id])).get(line.id) ?? [] },
+      { key: 'line', orderLineId: line.id, styleId: line.styleId, colourwayId: line.colourwayId, revisionId: line.styleRevisionId, sizes: asked.map((entry) => ({ size: askSize(entry.size), quantity: entry.uncovered })), ...unitOfLine(line), wantedDate: null, optionValueIds: (await lineOptionsOf(db, [line.id])).get(line.id) ?? [] },
     ])
     for (const size of answer!.sizes) engineOf.set(size.size, { date: size.date ?? size.readyDate, state: size.state, certificate: size.certificate })
     warnings.push(...answer!.warnings)
@@ -201,7 +203,7 @@ async function lineView(db: Reader, context: OfficeContext, line: LineRow, site:
   const certificateOf = new Map<string, SizeCertificate>()
   for (const day of [...new Set(proposals.flatMap((row) => (row.proposed ? [row.proposed] : [])))].sort()) {
     const onDay = proposals.filter((row) => row.proposed === day)
-    const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((row) => ({ key: askSize(row.entry.size), colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: askSize(row.entry.size) })), market: where.market, destination: where.destination, day, now })
+    const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((row) => ({ key: askSize(row.entry.size), colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: askSize(row.entry.size), ...unitOfLine(line) })), market: where.market, destination: where.destination, day, now })
     for (const [key, answer] of answers) certificateOf.set(key, answer)
   }
   const rows = proposals.map(({ entry, proposed, engine }) => {
@@ -309,11 +311,11 @@ export async function recordPromise(caller: CommandCaller, orderLineId: string, 
     if (problems.length > 0) throw new ValidationError('The promise cannot be recorded like this.', problems)
     // PLN-179: only sizes a valid certificate covers through their date are promised.
     const { where } = await whereOf(db, site, now, countryOf(line.order.shipTo))
-    const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? ''
+    const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
     const refused: { path: string; message: string }[] = []
     for (const day of [...new Set(asks.map((ask) => ask.date))].sort()) {
       const onDay = asks.flatMap((ask, index) => (ask.date === day ? (ask.size === null && line.kind !== 'MADE_TO_MEASURE' ? sizes.filter((entry) => entry.size !== null && max0(entry.ordered - shipped(entry.size)) > 0).map((entry) => ({ index, size: entry.size! })) : [{ index, size: sizeOf(ask.size) }]) : []))
-      const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((entry) => ({ key: entry.size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: entry.size })), market: where.market, destination: where.destination, day, now })
+      const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((entry) => ({ key: entry.size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: entry.size, ...unitOfLine(line) })), market: where.market, destination: where.destination, day, now })
       for (const entry of onDay) {
         const answer = answers.get(entry.size)
         if (answer?.state === 'MISSING') refused.push({ path: `body/sizes/${entry.index}/date`, message: answer.words })
