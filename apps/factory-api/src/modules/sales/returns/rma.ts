@@ -126,14 +126,16 @@ export interface PlannedLine {
  * quantities above what may come back (409, "with the sold number"), never thrown. B-W2b-192: the portal's and the claim
  * link's return requests (modules/sales/portal-returns) plan their lines here too. s4 (N29): a FREE row names nothing sold
  * (its words, pieces, reason, wish) and comes back in `free`; `planned` keeps the SOLD lines; each says its body `index`.
+ * Two garments of one item and size may each have a row of their own (its reason, words and photos): together they never take back
+ * more than may come back; `already`: the pieces the return's own live rows take of an item (by soldKeyOf), when rows are added.
  */
-export async function planLines(db: Reader, rows: readonly ReturnableRow[], lines: readonly NewLineBody[], path: string): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
+export async function planLines(db: Reader, rows: readonly ReturnableRow[], lines: readonly NewLineBody[], path: string, already: ReadonlyMap<string, number> = new Map()): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
   const problems: Issue[] = []
   const aboveSold: Issue[] = []
   const planned: PlannedLine[] = []
   const free: PlannedFree[] = []
   const byKey = new Map(rows.map((row) => [soldKeyOf(row), row]))
-  const seen = new Map<string, number>()
+  const here = new Map(already)
   const reasons = new Map<string, Awaited<ReturnType<typeof reasonFor>>>()
   for (const [index, line] of lines.entries()) {
     const at = (field?: string) => `${path}/${index}${field ? `/${field}` : ''}`
@@ -172,13 +174,11 @@ export async function planLines(db: Reader, rows: readonly ReturnableRow[], line
     }
     if (!row) continue
     const key = soldKeyOf(row)
-    if (seen.has(key)) {
-      problems.push({ path: at(line.invoiceLineId ? 'invoiceLineId' : 'salesOrderLineId'), message: `The same as line ${seen.get(key)! + 1}: pick it once, with all its pieces.` })
-      continue
-    }
-    seen.set(key, index)
-    const words = Number.isInteger(line.quantity) && line.quantity >= 1 ? aboveSoldWords(line.quantity, row) : null
+    const whole = Number.isInteger(line.quantity) && line.quantity >= 1
+    const before = already.get(key) ?? 0 // these are in the row's own sums (returnableRows counts every live return)
+    const words = whole ? aboveSoldWords(line.quantity, { sold: row.sold, taken: row.taken - before, shippedLeft: row.shippedLeft === null ? null : row.shippedLeft + before, here: here.get(key) ?? 0 }) : null
     if (words) aboveSold.push({ path: at('quantity'), message: words })
+    here.set(key, (here.get(key) ?? 0) + (whole ? line.quantity : 0))
     planned.push({
       index,
       wish: line.wish ?? null,
@@ -570,23 +570,26 @@ export async function addLines(caller: CommandCaller, returnId: string, body: { 
 }
 
 /**
- * s4 (N28, N29; review #4): the rows a body adds to a return, checked: the limit counts the LIVE rows; a SOLD line whose twin
- * is a live row of the return is refused ("change its pieces instead"), one whose twin was taken out says "put it back"
- * (takenOutTwinWords, or the portal's `twinOutWords`: the customer does not put back what the factory took out); FREE rows have
- * no twin. Shared by the office's add and the portal's (portal-returns/rows.ts).
+ * s4 (N28, N29; review #4): the rows a body adds to a return, checked: the limit counts the LIVE rows; a SOLD line may stand beside
+ * another row of the same item (two garments, each with its own fault), never above what may come back; the very same row asked again
+ * after it was taken out (its item, reason and note) says "put it back" (takenOutTwinWords), and what the factory took out the customer
+ * does not ask again (the portal's `twinOutWords`); FREE rows have no twin. Shared by the office's add and the portal's (portal-returns/rows.ts).
  */
 export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma: Pick<RmaRow, 'id' | 'companyId' | 'partyId'>, lines: readonly NewLineBody[], sight: Sight, twinOutWords?: (twinId: string) => string | null): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
   const { tx, now } = tools
-  const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, kind: true, invoiceLineId: true, salesOrderLineId: true, size: true, removedAt: true } })
+  const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, kind: true, invoiceLineId: true, salesOrderLineId: true, size: true, quantity: true, reasonCode: true, reasonNote: true, removedAt: true } })
   const live = existing.filter((line) => line.removedAt === null)
   if (live.length + lines.length > RETURN_LIMITS.lines) refuse([{ path: 'body/lines', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
   const policy = await policyOf(tx, rma.companyId)
   const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId }, policy, now, sight) // FR-1h: a lot is filled only from a batch the person sees
-  const { planned, free, problems, aboveSold } = await planLines(tx, rows, lines, 'body/lines')
+  const already = new Map<string, number>()
+  for (const line of live) if (line.kind === 'SOLD') already.set(soldKeyOf(line), (already.get(soldKeyOf(line)) ?? 0) + line.quantity)
+  const { planned, free, problems, aboveSold } = await planLines(tx, rows, lines, 'body/lines', already)
   for (const line of planned) {
-    const twins = existing.filter((entry) => entry.kind === 'SOLD' && soldKeyOf({ invoiceLineId: entry.invoiceLineId, salesOrderLineId: entry.salesOrderLineId, size: entry.size }) === soldKeyOf(line.key))
-    const twin = twins.find((entry) => entry.removedAt === null) ?? twins[0]
-    if (twin) problems.push({ path: `body/lines/${line.index}`, message: twin.removedAt === null ? `Already line ${twin.seq} of this return: change its pieces instead.` : (twinOutWords?.(twin.id) ?? takenOutTwinWords(twin.seq).en) })
+    const out = existing.filter((entry) => entry.kind === 'SOLD' && entry.removedAt !== null && soldKeyOf(entry) === soldKeyOf(line.key))
+    const theirs = out.map((entry) => twinOutWords?.(entry.id)).find((words) => !!words)
+    const again = out.find((entry) => entry.reasonCode === line.reasonCode && (entry.reasonNote ?? null) === line.reasonNote)
+    if (theirs || again) problems.push({ path: `body/lines/${line.index}`, message: theirs ?? takenOutTwinWords(again!.seq).en })
   }
   return { planned, free, problems, aboveSold }
 }
@@ -745,8 +748,8 @@ export const TAKE_OUT_REASON_MAX = 500
 
 /**
  * A taken-out row put back inside the caller's command (review #12: the caller took lockSold of what a SOLD row names FIRST,
- * then locked the RMA): the guard's sums run again, so a SOLD row is refused in words above what may still come back, and
- * beside a live twin; the limit counts it. Its PPE register entry opens again as at the insert (openSafetyEntries), and a
+ * then locked the RMA): the guard's sums run again, so a SOLD row is refused in words above what may still come back (another row
+ * of the same item counts like any other); the limit counts it. Its PPE register entry opens again as at the insert (openSafetyEntries), and a
  * REMAKE wish asks the remake as an added row would (review #17).
  */
 export async function putBackInCommand(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'requestedAt'>, current: LineRow, who: RowWho & { readonly via: 'OFFICE' | 'PORTAL' }): Promise<LineRow> {
@@ -756,8 +759,6 @@ export async function putBackInCommand(tools: CommandTools, rma: Pick<RmaRow, 'i
   if (lines.length + 1 > RETURN_LIMITS.lines) refuse([{ path: 'lineId', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
   if (current.kind === 'SOLD') {
     const key = soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size })
-    const twin = lines.find((line) => line.kind === 'SOLD' && soldKeyOf({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size }) === key)
-    if (twin) throw new InvalidStateError(`Line ${twin.seq} takes back the same: change its pieces instead.`)
     const policy = await policyOf(tx, rma.companyId)
     const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
     const row = rows.find((entry) => soldKeyOf(entry) === key)

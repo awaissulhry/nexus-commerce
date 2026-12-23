@@ -92,10 +92,10 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null | un
 export function StillShowsLine({ still }: { still: StillShows }) {
   const t = useT('admin')
   const words = useRoleWords()
-  const said = { person: still.person, limited: words.name(still.limited), wider: words.name(still.wider), money: still.grains.map((grain) => t(`grains.short.${grain}`)).join(', ') }
+  const said = { person: still.person ?? '', limited: words.name(still.limited), wider: words.name(still.wider), money: still.grains.map((grain) => t(`grains.short.${grain}`)).join(', ') }
   return (
     <p>
-      {t('user.still.line', said)} {t('user.still.do', said)}
+      {t(still.person === null ? 'user.still.lineOne' : 'user.still.line', said)} {t('user.still.do', said)}
       {still.more > 0 ? ` ${t('user.still.more', { count: still.more })}` : ''}
     </p>
   )

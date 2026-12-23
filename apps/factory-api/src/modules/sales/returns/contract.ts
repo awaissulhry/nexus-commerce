@@ -69,7 +69,7 @@ export const lineView = output({
   colourway: ref.nullable(),
   /** A protective garment (its style is PPE). */
   ppe: z.boolean(),
-  /** A protective garment returned for a defect or found defective or misused: back on the market only after a safety check. */
+  /** A protective garment with a fault (heldForSafety): back on the market only after a safety check. */
   safety: z.boolean(),
   description: z.string(),
   serial: z.string().nullable(),
@@ -110,6 +110,16 @@ export const lineView = output({
   stock: z.array(output({ moveId: id(), locationId: id().nullable(), locationCode: z.string().nullable(), quantity: z.string() })),
   replacementLineId: id().nullable(),
   version: z.number().int(),
+  /** SOLD names what was sold; FREE is a row in the customer's own words. */
+  kind: z.enum(RETURN_LINE_KINDS),
+  /** No product is known: whether the office said it is a protective garment (null: nobody said; it is treated as one). */
+  protective: z.boolean().nullable(),
+  /** No product is known and nobody said: which garment is it, or at least is it a protective one? */
+  asksWhich: z.boolean(),
+  /** A fault was named: back into stock only with a reason. */
+  restockAsksWhy: z.boolean(),
+  /** Why it went back into stock all the same. */
+  outcomeReason: z.string().nullable(),
 })
 
 export const returnView = output({
@@ -446,6 +456,9 @@ export const dockView = output({
       goodsOutcome: outcome.nullable(),
       place: z.string().nullable(),
       version: z.number().int(),
+      /** False: a free row nobody named yet; it is treated as a protective garment until somebody does. */
+      ppeKnown: z.boolean(),
+      kind: z.enum(RETURN_LINE_KINDS),
     }),
   ),
   receipts: z.array(output({ id: id(), receivedAt: instant(), parcels: z.number().int(), parcelCondition: parcel, customerDdtNumber: z.string().nullable(), photos: z.number().int() })),
@@ -489,6 +502,8 @@ const decisionLine = input({
   toLocationId: id().nullish(),
   /** B-W2b-346 (SAL-351): SIZE_EXCHANGE: the size the customer gets instead (one of the style's other sizes). */
   exchangeSize: z.string().max(40).nullish(),
+  /** Why goods with a named fault go back into stock all the same (asked for only then). */
+  outcomeReason: text(RETURN_LIMITS.outcomeReason).nullish(),
 })
 
 export const previewDecisionsContract = defineContract({
@@ -517,6 +532,8 @@ export const previewDecisionsContract = defineContract({
           agreedWords: money.price(z.array(output({ en: z.string(), it: z.string() }))),
           options: z.array(output({ disposition, outcomes: z.array(output({ outcome, held: z.string().nullable() })), defaultCredit: money.price(z.number().int()) })),
           problems: z.array(issue),
+          /** The places of the site these goods may go to; none: the site has no such place yet. */
+          places: z.array(output({ id: id(), code: z.string(), name: z.string() })),
         }),
       ),
     }),
@@ -735,4 +752,11 @@ export const linkLineContract = defineContract({
     reason: z.string().max(1000).nullish(),
   }),
   response: { 200: recordAnswer },
+})
+
+/** Is a free row a protective garment? Yes, no, or null: the answer taken back. */
+export const protectiveContract = defineContract({
+  params: input({ returnId: id(), lineId: id() }),
+  body: input({ version, protective: z.boolean().nullable(), reason: text(500).nullish() }),
+  response: { 200: output({ return: returnView, registerEntries: z.array(registerEntry) }) },
 })

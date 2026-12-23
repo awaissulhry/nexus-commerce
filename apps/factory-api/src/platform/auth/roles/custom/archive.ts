@@ -6,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../../core/command'
 import { requireContext, type OfficeContext } from '../../../../core/context'
 import { databaseNow } from '../../../audit/security-events/record'
+import { readsPeopleWithRoles } from '../../every-customer'
 import { requireStepUp } from '../../office/account'
 import type { OfficeAuth } from '../../sessions/office-auth'
 import { activeAdmins, heldRoles } from '../access'
@@ -70,7 +71,7 @@ export async function archiveRole(auth: OfficeAuth, request: FastifyRequest, rol
     if (count !== 1) throw stale()
     audit({ recordType: 'Role', recordId: roleId, companyId: null, before: { archivedAt: null }, after: { archivedAt: toUtcIso(at), assignmentsEnded: holding.length }, reason: body.reason })
     emit({ type: 'security.role_archive_changed', subject: roleId, payload: { roleId, archived: true } })
-    return { ...(await roleWithHolders(tx, roleId, now)), stillShows: await stillShows(tx, [...new Set(holding.map((row) => row.userId))], now) }
+    return { ...(await roleWithHolders(tx, roleId, now)), stillShows: await stillShows(tx, [...new Set(holding.map((row) => row.userId))], now, readsPeopleWithRoles(request)) }
   })
   return result
 }

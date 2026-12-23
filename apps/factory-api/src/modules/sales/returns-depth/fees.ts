@@ -5,6 +5,7 @@ import { feeOf, feeWithAmount, pickFeeRule, type FeeDrop, type PolicyChannel } f
 import { defaultCredit, type ReturnCause, type ReturnDisposition } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandCaller } from '../../../core/command'
 import { officeReturn } from '../returns/access'
+import { creditedBefore } from '../returns/before'
 import { currencyOf, lineKeyOf, lineValue, readLines, soldFactsOf, type Reader, type RmaRow } from '../returns/store'
 import { feeRuleLike, readFeeRules } from './store'
 
@@ -79,6 +80,7 @@ export async function previewFees(caller: CommandCaller, returnId: string, body:
     const lines = await readLines(client, rma.id)
     const byId = new Map(lines.map((line) => [line.id, line]))
     const sold = await soldFactsOf(client, lines)
+    const before = await creditedBefore(client, lines, true)
     const problems: Issue[] = []
     const asked = body.lines.flatMap((entry, index) => {
       const line = byId.get(entry.lineId)
@@ -87,7 +89,7 @@ export async function previewFees(caller: CommandCaller, returnId: string, body:
         return []
       }
       const facts = sold.get(lineKeyOf(line))
-      const value = lineValue(facts, line.receivedQuantity)
+      const value = lineValue(facts, line.receivedQuantity, before.get(line.id))
       const credit = entry.creditAmount ?? defaultCredit(entry.disposition, value)
       return [{ line, credit, currency: currencyOf(facts) }]
     })
