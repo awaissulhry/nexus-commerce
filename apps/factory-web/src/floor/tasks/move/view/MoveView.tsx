@@ -77,6 +77,8 @@ export interface MoveViewModel {
   code?: string | null
   /** What is in hand comes from this tablet: as of when. */
   handAsOf?: string | null
+  /** What else is done with it where it is held (a phone at the warehouse: "It has a hole"). */
+  extra?: ReactNode
   /** The place it is taken from, tapped (it lies in several places). */
   picked?: string | null
   /** The pad's number (part of a lot). */
@@ -452,6 +454,7 @@ function HandStep({
       ) : (
         <FloorCard icon={<Package />} kind={t('scanned.LABEL')} code={code} status={{ label: t('hand.blind.status'), tone: 'warning' }} flags={[{ id: 'blind', label: t('hand.blind.body'), tone: 'warning' }]} labels={ds.floorCard} />
       )}
+      {hand ? (model.extra ?? null) : null}
       {hand && hand.lying.length > 1 && !quarantine ? (
         <section className="fw-floor-stack" aria-labelledby="fw-move-from">
           <h2 id="fw-move-from" className="fw-floor-section-title">

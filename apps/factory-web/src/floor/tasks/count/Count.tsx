@@ -344,6 +344,11 @@ export function FloorCount() {
   useEffect(() => {
     if (!online || !may) return
     if (toCountAsOf || toCountProblem) void loadToCount()
+    // What could not be opened without the network opens by itself, as its words say.
+    if (problem?.problem.kind === 'offline' && step.kind !== 'bin' && lastCode) {
+      setProblem(null)
+      void openBin(lastCode)
+    }
     if (step.kind === 'bin' && binAsOf && bin?.count && placeCode) {
       void fetchBin(api, placeCode, bin.count.id).then((answer) => {
         if (answer.ok && answer.value.count) {
