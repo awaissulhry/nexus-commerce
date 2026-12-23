@@ -127,7 +127,7 @@ describe('GET /portal/catalogue/:styleId/sheet.pdf (portalSheetFor)', () => {
     const paper = sheetPaper(read!.facts, 'portal')
     expect(paper.subtitle).toBe('Product sheet')
     expect(paper.rows.find((row) => row.label === 'Family')?.value).toBe('Your design')
-    expect(paper.rows.some((row) => row.label === 'Revision')).toBe(false)
+    expect(paper.rows.some((row) => row.label === 'Version')).toBe(false)
     expect(paperTexts(paper).join(' ')).not.toContain(read!.facts.code)
     expect(paperTexts(paper).join(' ')).not.toContain('€')
   })

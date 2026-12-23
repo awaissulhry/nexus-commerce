@@ -388,7 +388,7 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     const text = textOf(mail!.raw)
     const token = tokenOf(mail!)
     expect(text).toContain(`${WEB_ORIGIN}/l#token=`)
-    expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 rev\. 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 rev\. 1 \(it\)/)
+    expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 version 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 versione 1 \(it\)/)
     expect(headerOf(mail!.raw, 'Reply-To')).toMatch(/^r-[a-z2-7]{26}@reply\./)
     expect(headerOf(mail!.raw, 'Auto-Submitted')).toBe('auto-generated')
     expect(linkTokenHash(token)).toBe((await admin<{ tokenHash: string }>('SELECT "tokenHash" FROM "OneOffLink" WHERE id = $1', [link!.id]))[0]!.tokenHash)

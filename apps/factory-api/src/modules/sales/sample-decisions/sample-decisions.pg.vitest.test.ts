@@ -205,7 +205,7 @@ describe('the brand decides by link (SAL-312)', () => {
     await as(sales, 'POST', '/approvals-out', { kind: 'SAMPLE', recordType: 'SampleRound', recordId: round, question: 'Again.', fileIds: [photo], send: false }, 409)
     const token = tokenOf(asked.url)
     const page = await viaLink(token, 'GET', '/link/approval?language=en')
-    expect(page.content.facts.map((fact: Json) => fact.label)).toEqual(['Sample', 'Style', 'Revision', 'Sizes'])
+    expect(page.content.facts.map((fact: Json) => fact.label)).toEqual(['Sample', 'Style', 'Version', 'Sizes'])
     expect(page.may).toMatchObject({ answer: true, withChanges: true })
     const answered = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: 'Made-up: darker thread on the collar.', typedName: 'Anna Demo' })
     expect(answered.request.decided).toMatch(/^Approved with changes — signed by Anna Demo/)
