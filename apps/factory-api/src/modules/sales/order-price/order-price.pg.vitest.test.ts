@@ -1116,11 +1116,13 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
         expect([after.lines[0], after.net, after.list]).toEqual([[4000, false, 800_000], 822_000, 822_000])
 
         // A first price they never read: it is still to come.
-        await toFollow([lineIds[1]!])
-        await answer((await openQuestions(orderId))[0]!.id, 'APPROVED')
-        await priced(orderId, ['4000', '7321.98'], true)
-        const first = await page()
-        expect([first.lines[1], first.prices[1], /7321\.98|1464396/.test(first.text)]).toEqual([[0, true, 0], null, false])
+        const other = await confirmed(await sentOrder('Made-up suits, a first price they never read', 1))
+        await toFollow((await linesNow(other)).map((line) => line.id))
+        await priced(other, ['7321.98'], true)
+        const first = await as(buyer, 'GET', `/portal/sales-orders/${other}`)
+        expect([Number(first.lines[0].unitPrice), first.lines[0].priceToFollow, first.lines[0].netAmount, first.order.netAmount, /7321\.98|1464396/.test(JSON.stringify(first))]).toEqual([0, true, 0, 0, false])
+        await decide(other, 'approve')
+        expect((await as(buyer, 'GET', `/portal/sales-orders/${other}`)).lines[0]).toMatchObject({ priceToFollow: false, netAmount: 1_464_396 })
       } finally {
         await rules.off()
       }
