@@ -1240,8 +1240,20 @@ describe('a wish of the customer that nobody settled: printed now, the old sizes
     expect(await codes()).toContain('CUSTOMER_ASKS')
     // Today of whoever prints says the same, and who answers it; nothing of who asked.
     const today = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CUSTOMER_ASKS' && row.orders[0].id === order)
-    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true }])
-    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false }])
+    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true, solvedBy: [] }])
+    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false, solvedBy: [] }])
+    // Which role answers it is said by its name, never who keeps the roles while another can; and only a role that somebody holds at the company.
+    const holds = async (name: string, rights: string[], everywhere = true) => {
+      const [role, person] = [newId(), newId()]
+      await force(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions, "updatedAt") VALUES ($1, $2, $3, $4, 'OFFICE', $5, now())`, [role, A.tenant, `custom.${role}`, name, rights])
+      await force(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, 'Made-up Person', 'ACTIVE', now())`, [person, A.tenant, `${person}@example.com`])
+      await force(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day')`, [newId(), A.tenant, person, role, everywhere, everywhere ? [] : [newId()]])
+    }
+    await holds('Seed keeper', ['orders.manage', 'roles.assign'])
+    expect((await today('printer'))[0]!.solvedBy.map((role: Json) => role.name)).toEqual(['Seed keeper'])
+    await holds('Seed sales desk', ['orders.manage'])
+    await holds('Seed other company', ['orders.manage'], false)
+    expect((await today('printer'))[0]!.solvedBy.map((role: Json) => role.name)).toEqual(['Seed sales desk'])
     await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
     expect(await codes()).not.toContain('CUSTOMER_ASKS')
     expect(await today('sales')).toEqual([])
