@@ -1,13 +1,12 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
+import { COMMON_EMERGENCY_NUMBER, emergencyLink } from '@nexus/factory-domain/safety/incidents/emergency'
 import en from '../../../messages/en/floor-problem.json'
 import it from '../../../messages/it/floor-problem.json'
 import ur from '../../../messages/ur/floor-problem.json'
 import { dirOf, type FloorLocale } from '../../lib/i18n/locales'
-import { keptSiteNumber } from '../frame/site-number'
-import { AGAIN_SOON_MS, languageHere } from './here'
+import { AGAIN_SOON_MS, languageHere, numberNow } from './here'
 import './problem.css'
 
 /**
@@ -24,8 +23,9 @@ let triedAt = 0
 
 export function FloorProblem({ kind, onRetry }: { readonly kind: 'broken' | 'nowhere'; readonly onRetry?: () => void }) {
   const locale = useSyncExternalStore<FloorLocale>(never, languageHere, () => 'en')
-  const number = useSyncExternalStore(never, () => keptSiteNumber(null), () => null)
+  const number = useSyncExternalStore(never, numberNow, () => COMMON_EMERGENCY_NUMBER)
   const words = WORDS[locale]
+  const call = words.call.replace('{number}', number)
   const again = () => {
     const soon = Date.now() - triedAt < AGAIN_SOON_MS
     triedAt = Date.now()
@@ -51,13 +51,11 @@ export function FloorProblem({ kind, onRetry }: { readonly kind: 'broken' | 'now
           </button>
         ) : null}
         <p className="fw-broke-hurt">
-          <strong>{words.hurt}</strong> {number === null ? words.ambulance : words.call.replace('{number}', number)}
+          <strong>{words.hurt}</strong> {call}
         </p>
-        {number === null ? null : (
-          <a className="fw-broke-call" href={emergencyLink(number)} aria-label={`${words.hurt} ${words.call.replace('{number}', number)}`}>
-            <bdi dir="ltr">{number}</bdi>
-          </a>
-        )}
+        <a className="fw-broke-call" href={emergencyLink(number)} aria-label={`${words.hurt} ${call}`}>
+          <bdi dir="ltr">{number}</bdi>
+        </a>
       </main>
     </div>
   )

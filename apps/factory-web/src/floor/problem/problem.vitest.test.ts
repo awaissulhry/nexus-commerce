@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { keepSiteNumber } from '../frame/site-number'
-import { isFloorPath, languageHere, SPEAKS } from './here'
+import { isFloorPath, languageHere, NUMBER, numberNow, SPEAKS } from './here'
 
 /**
  * A page of the floor that broke, or an address that leads nowhere: the red Help and the number to call stand there, in the language of the
@@ -45,11 +45,17 @@ describe("the floor's own page for a page that broke", () => {
     expect(html).not.toMatch(/\{\w+\}/)
   })
 
-  it('a device that knows no number says to call the ambulance, and links to no number', async () => {
-    const html = await drawn({ lang: 'en', number: null })
-    expect(html).toContain('Call the ambulance first.')
-    expect(html).not.toContain('tel:')
-    expect(html).toContain('fw-broke-help')
+  it('there is always a number to press: the one the pages showed now, else the kept one, else the one every phone knows', async () => {
+    expect(await drawn({ lang: 'en', number: null })).toMatch(/Call 112 first\.[\s\S]*href="tel:112"/)
+    const localStorage = { getItem: () => JSON.stringify({ deviceId: 'device-1', number: '118' }), setItem: () => undefined }
+    vi.stubGlobal('window', { localStorage })
+    vi.stubGlobal('document', { documentElement: { dataset: {} } })
+    expect(numberNow()).toBe('118')
+    // The office changed it in the shift: every page of this visit shows the new one, and so does this.
+    vi.stubGlobal('document', { documentElement: { dataset: { [NUMBER]: '1122' } } })
+    expect(numberNow()).toBe('1122')
+    vi.stubGlobal('document', undefined)
+    expect(numberNow()).toBe('112')
   })
 
   it('an address that leads nowhere: the same page, with nothing to try again', async () => {
@@ -61,7 +67,7 @@ describe("the floor's own page for a page that broke", () => {
 
   it('needs nothing that may be the broken thing', () => {
     const from = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1])
-    expect(from).toEqual(['react', '@nexus/factory-domain/safety/incidents/emergency', '../../../messages/en/floor-problem.json', '../../../messages/it/floor-problem.json', '../../../messages/ur/floor-problem.json', '../../lib/i18n/locales', '../frame/site-number', './here'])
+    expect(from).toEqual(['react', '@nexus/factory-domain/safety/incidents/emergency', '../../../messages/en/floor-problem.json', '../../../messages/it/floor-problem.json', '../../../messages/ur/floor-problem.json', '../../lib/i18n/locales', './here'])
     expect(source).not.toMatch(/useContext|useT\(|fetch\(|next\//)
   })
 

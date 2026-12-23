@@ -7,8 +7,8 @@ import { startsWith, words } from './_harness/words'
 
 /**
  * THE HEAD WITH THE RED HELP, on every page of a worker's phone (_harness/floor-head.ts): before the sign-in and after it, on a phone and on
- * a low one (the keyboard is open). No jump to a part of the page moves the head off the screen. Then a page breaks, the app breaks, an address
- * leads nowhere: Help and the number to call stand there too. It looks and changes nothing.
+ * a low one (the keyboard is open). No jump to a part of the page moves the head off the screen. Then a page breaks, the app, the root, an
+ * address leads nowhere: Help and the number to call stand there too. It looks and changes nothing.
  * It runs after the stages of the floor or alone on a fresh stack (`--stages floor-head`).
  */
 const SCREENS = [
@@ -69,7 +69,7 @@ export default defineStage({
       await page.locator('.fw-broke a[href="/floor"]').click()
       await expect(page.locator('.nds-floor-frame-main')).toBeVisible({ timeout: 60_000 })
     })
-    await flow.step('the app itself breaks, and an address that leads nowhere: the same page', async () => {
+    await flow.step('the app itself breaks, the root breaks, and an address that leads nowhere: the same page', async () => {
       await gotoSettled(page, '/floor/leads-nowhere')
       await stands(page, 'an address that leads nowhere')
       const broken = await device.context.newPage()
@@ -78,6 +78,19 @@ export default defineStage({
       await broken.goto('/floor/scan')
       await stands(broken, 'the app broke')
       await broken.close()
+      // The root of every page listens for "drop" and nobody else does: when that throws, nothing is left but the last page of all.
+      const rootless = await device.context.newPage()
+      await rootless.setViewportSize(SCREENS[1])
+      await rootless.addInitScript(() => {
+        const listen = window.addEventListener.bind(window)
+        window.addEventListener = ((kind: string, ...rest: [EventListener]) => {
+          if (kind === 'drop') throw new Error('made up')
+          listen(kind, ...rest)
+        }) as typeof window.addEventListener
+      })
+      await rootless.goto('/floor/scan')
+      await stands(rootless, 'the root broke')
+      await rootless.close()
     })
     await page.setViewportSize({ width: 1024, height: 768 })
   },
