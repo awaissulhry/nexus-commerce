@@ -15,9 +15,10 @@ import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/wh
 import { PARTY_SCOPE } from '../../parties/store'
 import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
+import { mayWrite } from '../../product/materials/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, changeHeldOf, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -45,8 +46,12 @@ export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, toda
   const starts = await assignmentStartsOf(db, parties)
   const customers = parties.map(({ priceListId: _list, ...party }) => ({ ...party, from: starts.get(party.id)?.from ?? null, fromSource: starts.get(party.id)?.source ?? null }))
   const fallbackOf = await db.priceList.findMany({ where: { AND: [{ baseListId: list.id }, priceListWall(actor)] }, select: { id: true, code: true, name: true, kind: true, status: true }, orderBy: { code: 'asc' } })
+  // What this reader's page holds back (nothing for who may keep no list at all: their right says it).
+  const keeps = mayWrite(actor, PRICE_LISTS_MANAGE, list.companyId)
   return {
     ...row!,
+    changeHeld: keeps ? await changeHeldOf(db, actor, list.id) : null,
+    giveHeld: keeps ? await giveHeldOf(db, actor, list) : null,
     note: list.note,
     createdAt: toUtcIso(list.createdAt),
     createdById: list.createdById,

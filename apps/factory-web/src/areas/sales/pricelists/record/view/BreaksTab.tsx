@@ -13,6 +13,7 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { percent, unitPrice } from '../../../quotes/model'
 import type { PriceListDetail } from '../../api'
 import type { Minimum, PriceBreak } from '../../depth/api'
+import { manageHeldKey } from '../../model'
 import { movableMinimums, sortedBreaks, surchargeGrid, surchargeSizes, type SurchargeGridRow } from '../../depth/model'
 import { PartState, say, useDay, useDepthWords, useWords } from '../../parts'
 import type { BreaksDepthActions, BreaksDepthModel } from '../record-model'
@@ -144,7 +145,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
 
   const heldWords = model.held ? t(model.held.key, model.held.params) : null
   const breaksPicked = (breaks ?? []).filter((row) => model.selectedBreaks.includes(row.id))
-  const minimumsHeld = !model.can.manage ? w('held.noManage') : list.status === 'ARCHIVED' ? w('held.archived') : model.busy ? w('held.busy') : null
+  const minimumsHeld = !model.can.manage ? w(manageHeldKey(model.can)) : list.status === 'ARCHIVED' ? w('held.archived') : model.busy ? w('held.busy') : null
   const moveHeld = (move: 'archive' | 'reactivate') => minimumsHeld ?? (movableMinimums(minimums ?? [], model.selectedMinimums, move).length === 0 ? t(move === 'archive' ? 'minimums.held.noneActive' : 'minimums.held.noneArchived') : null)
 
   const section = (id: string, title: string, sub: string, action: ReactNode, body: ReactNode) => (

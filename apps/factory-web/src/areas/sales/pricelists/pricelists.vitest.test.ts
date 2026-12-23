@@ -33,6 +33,7 @@ import {
   newListProblems,
   NO_FILTERS,
   nextVersionHeld,
+  onList,
   parseListPrice,
   parseRaisePct,
   priceColumnIds,
@@ -47,6 +48,7 @@ import {
   tileValue,
   versionToShow,
 } from './model'
+import { rulesHeld } from './depth/model'
 import { createProblem, customersProblem, writeProblem } from './problems'
 import { designScreen as recordScreen } from './record/fixtures'
 
@@ -163,6 +165,17 @@ describe('the record: which version, and why its prices are held', () => {
     expect(archiveHeld(DETAIL, can)).toEqual({ key: 'held.archiveCustomers', params: { count: 1 } })
     expect(archiveHeld({ ...DETAIL, customers: [], fallbackOf: [{ id: 'x', code: 'OTHER', name: 'Other', kind: 'CUSTOMER', status: 'ACTIVE' }] }, can)).toEqual({ key: 'held.archiveFallback', params: { lists: 'OTHER' } })
     expect(archiveHeld({ ...DETAIL, customers: [] }, can)).toBeNull()
+  })
+
+  it('on one list: who keeps the lists of their own customers reads why the others are held; the list of the house they still give', () => {
+    const house = onList(can, { changeHeld: 'EVERY_CUSTOMER', giveHeld: null })
+    const others = onList(can, { changeHeld: 'NOT_THEIRS', giveHeld: 'NOT_THEIRS' })
+    expect([pricesHeld(DETAIL, V2, house), nextVersionHeld(DETAIL_IN_FORCE_ONLY, house), archiveHeld(DETAIL, house)?.key]).toEqual(['held.everyCustomer', 'held.everyCustomer', 'held.everyCustomer'])
+    expect([pricesHeld(DETAIL, V2, others), rulesHeld(DETAIL, V2, others)?.key, customersHeld(DETAIL, others)]).toEqual(['held.notTheirs', 'held.notTheirs', 'held.notTheirs'])
+    expect(customersHeld(DETAIL, house)).toBeNull()
+    // Theirs, not read yet, or a role that keeps no list: as before.
+    expect([onList(can, { changeHeld: null, giveHeld: null }), onList(can, null)]).toEqual([can, can])
+    expect(pricesHeld(DETAIL, V2, onList({ ...can, manage: false }, { changeHeld: 'NOT_THEIRS', giveHeld: 'NOT_THEIRS' }))).toBe('held.noManage')
   })
 })
 
