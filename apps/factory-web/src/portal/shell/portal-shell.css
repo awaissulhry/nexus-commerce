@@ -196,8 +196,6 @@ body:has(.fw-portal) > .fw-skip {
   display: inline-flex;
 }
 
-/* owr-s1-4 (4.4): a PLAIN bell — no count on it (the red count is Chat's, as the design's). */
-
 /* owb-po-lm5: Chat WITH its word and a red count badge on its corner. owr-s1-17 (look r1; prototype base.css:91 `.ptop .tbtn` 36 high,
    v2.css:487 `.chatbtn` 12 px at each side, semibold, radius 8): as tall as the person button, the portal's 16 px words (on a phone the
    icon alone, 42 × 36). */

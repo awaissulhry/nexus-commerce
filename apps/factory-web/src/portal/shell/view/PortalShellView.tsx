@@ -78,7 +78,7 @@ export interface PortalShellViewModel {
   prefix: string
   /** owr-s1-7 (P1): the menu's counts (Orders: the orders the reader may see; Prices: S4's "not equal"); absent / null: none. */
   menuCounts?: MenuCounts | null
-  /** The bell: unread notifications; null: not known (no badge). */
+  /** The bell: unread notifications; null: not known (no number). */
   bell: { unread: number; complete: boolean } | null
   /** The one notice shown. */
   notice: PortalNotice | null
@@ -425,8 +425,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               </Button>
             ) : null}
             <span ref={bellRef} className="fw-ptop-bell">
-              {/* owr-s1-4 (4.4; design: a PLAIN bell — the red count is Chat's): no badge; its name keeps the unread count in words. */}
-              <ToolbarButton size="lg" icon={<Bell size={18} />} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
+              {/* How many are not read, in the kit's blue count as in the office (the red one is Chat's); gone when all are read. */}
+              <ToolbarButton size="lg" icon={<Bell size={18} />} badge={bell && bell.unread > 0 ? bell.unread : undefined} label={bellLabel} description={t('bell.open')} onClick={() => onOpen?.('notifications')} />
             </span>
             <Menu
               className="fw-pmenu"

@@ -85,6 +85,7 @@ function MoveDialog({ dialog, incident, actions }: { dialog: Extract<RecordDialo
           <ul className="fw-inc-list">
             <li>{t('close.actions', { count: actionsOpen(incident) })}</li>
             <li>{t('close.filings', { count: filingsWaiting(incident) })}</li>
+            {incident.inail.question ? <li>{t(`refusal.OWES_${incident.inail.question}`)}</li> : null}
           </ul>
         )}
       </div>
@@ -421,7 +422,7 @@ function FilingDialog({ model, dialog, incident, actions }: { model: IncidentRec
               </Select>
             </Field>
             {!draft.fatal && (
-              <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() ? t('refusal.NO_FILING_NEEDED') : t('filingDialog.daysHint')}>
+              <Field label={t('filing.expected')} required error={at('expectedAbsenceDays')} hint={type ? t('filingDialog.calls', { type: t(`filingType.${type}`) }) : draft.expectedAbsenceDays.trim() === '0' ? t('filingDialog.zero') : draft.expectedAbsenceDays.trim() ? t('held.filing.absence') : t('filingDialog.daysHint')}>
                 <Input inputMode="numeric" value={draft.expectedAbsenceDays} onChange={(event) => set({ expectedAbsenceDays: event.target.value })} />
               </Field>
             )}

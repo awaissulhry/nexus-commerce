@@ -93,6 +93,22 @@ export function isUrgent(point: Point): boolean {
   return point.urgent === true || NEED_TONE[point.need.kind] === 'red'
 }
 
+/** A row that is red, or hides something red: it stands before the others, whatever order it belongs to. */
+export const isRed = (row: Pick<OrderRow, 'first' | 'urgent'>): boolean => isUrgent(row.first) || row.urgent > 0
+
+/** A row that only holds what can wait ("When you can"): it stands behind its own line, counted. */
+export const canWait = (row: Pick<OrderRow, 'first' | 'more' | 'price' | 'then'>): boolean => row.price === null && row.then.length === 0 && [row.first, ...row.more].every((point) => point.of === 'item' && point.item.severity === 'LOW')
+
+/**
+ * The rows as they are read: where a person was hurt, then the red ones, then the rest, each as the lists stand; what can wait is apart.
+ * `first`: the keys of the rows about a hurt person.
+ */
+export function inReadingOrder(rows: readonly OrderRow[], first: ReadonlySet<string> = new Set()): { readonly now: readonly OrderRow[]; readonly later: readonly OrderRow[] } {
+  const place = (row: OrderRow): number => (first.has(row.first.key) ? 0 : isRed(row) ? 1 : 2)
+  const now = rows.filter((row) => !canWait(row))
+  return { now: [0, 1, 2].flatMap((at) => now.filter((row) => place(row) === at)), later: rows.filter(canWait) }
+}
+
 /** What is done before anything else of an order: the customer's answer, then what stops its print, then what is red, then its next act. */
 const RANK: readonly ((point: Point) => boolean)[] = [
   (point) => (point.of === 'item' && point.item.kind === ASKED) || (point.of === 'lack' && point.lack.kind === 'CUSTOMER_ASKS'),

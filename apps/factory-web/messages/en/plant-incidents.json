@@ -169,6 +169,7 @@
     "waitingHint": "The 48 hours start when the medical certificate is received."
   },
   "filingDialog": {
+    "zero": "No day was lost: INAIL needs no report by days for this person. After a fatal accident: no normal report either. Your answer is kept.",
     "calls": "This absence calls for the {type}.",
     "certificateAt": "Certificate received at",
     "certificateHint": "Starts the 48-hour clock.",
@@ -367,6 +368,8 @@
     "what": "The people involved and the filings open; they stay on this page until you hide them or leave."
   },
   "notice": {
+    "daysOpen": "The days are asked again.",
+    "noDays": "Your answer is kept: no report by days for this person.",
     "actionAdded": "Action added.",
     "actionCancelled": "Action cancelled.",
     "actionDone": "Action done.",
@@ -396,6 +399,8 @@
     "seen_other": "{count} incidents marked seen by safety."
   },
   "people": {
+    "daysAgain": "Ask the days again",
+    "noDays": "no report by days needed",
     "confirm": "Show people ({count})",
     "confirmBody": "The names and injuries of the {count} incidents on this page are shown in the list until you hide them or leave. They never go in an export or a print.",
     "confirmNote": "Who was hurt and how: protected data. Opening it is recorded.",
@@ -500,6 +505,10 @@
     "NO_FILING_NEEDED": "An absence of less than one day beyond the day of the event needs no INAIL filing.",
     "NO_MACHINE": "A maintenance job is for a machine: choose the machine.",
     "OCCURRED_IN_FUTURE": "It happened at the latest now.",
+    "OWES_NOBODY": "Nobody is written as hurt: write who, or say another severity.",
+    "OWES_WHOSE": "Nobody wrote whose report to INAIL it is: write it, or say another severity.",
+    "OWES_DAYS": "A hurt person has no answer yet: write how many days they stay away (0 is an answer), or say another severity.",
+    "OWES_NORMAL": "Nobody said if INAIL gets the normal report too: write it, or say that it is not needed.",
     "PERSON_HAS_FILING": "This person has an INAIL filing: they stay in the incident.",
     "PERSON_OTHER_COMPANY": "The person works for another company: name them as someone from outside.",
     "PERSON_TWICE": "This person is named twice.",

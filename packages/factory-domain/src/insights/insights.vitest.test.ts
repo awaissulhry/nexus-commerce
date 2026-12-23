@@ -404,8 +404,8 @@ describe('the catalogue', () => {
     for (const kind of recordKinds) expect(KIND_RULES[kind].category, kind).toBe(KIND_RULES[kind].decide === 'REVIEW' || OPEN_APPROVALS.includes(kind) ? 'APPROVAL' : 'ALERT')
     // B-W2b-388: a reminder that came back is one of my own rows, as a task is.
     expect(PERSONAL_KINDS.map((kind) => KIND_RULES[kind].category)).toEqual(['TASK', 'MENTION', 'ALERT', 'TASK'])
-    // B-W2b-307: + taskKind (the approval engine's kinds of request).
-    expect(Object.keys(CODE_WORDS).sort()).toEqual(['checks', 'complianceChecks', 'duties', 'entryKind', 'heldReason', 'privacyDuties', 'reasons', 'steps', 'taskKind'])
+    // B-W2b-307: + taskKind (the approval engine's kinds of request); + changed (what a supplier changed of its profile).
+    expect(Object.keys(CODE_WORDS).sort()).toEqual(['changed', 'checks', 'complianceChecks', 'duties', 'entryKind', 'heldReason', 'privacyDuties', 'reasons', 'steps', 'taskKind'])
   })
 
   it('every office template that works on records has home.view; floor roles never do', () => {

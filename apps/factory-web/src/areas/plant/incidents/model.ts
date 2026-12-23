@@ -214,7 +214,7 @@ export function closeHeld(record: IncidentRecord): string | null {
   if (record.status !== 'OPEN') return 'held.notOpen'
   if (actionsOpen(record) > 0) return 'held.actionsOpen'
   if (filingsWaiting(record) > 0) return 'held.filingWaiting'
-  return null
+  return record.inail.question ? `refusal.OWES_${record.inail.question}` : null
 }
 
 export function reopenHeld(record: IncidentRecord): string | null {
@@ -494,9 +494,11 @@ export interface FilingDraft {
   readonly fatal: boolean
 }
 
-/** `fatal`: the accident is fatal, or a life is in danger, so a new report is that one until the person says otherwise. */
+/** `fatal`: nobody wrote whose report of the fatal accident it is, so a new one is that until the person says otherwise. The one hurt person who has no answer yet is chosen. */
 export function filingDraftOf(filing: InailFiling | null, injured: readonly IncidentPerson[], fatal = false): FilingDraft {
-  if (!filing) return { filingId: 'new', personId: injured.length === 1 ? injured[0]!.id : null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal }
+  const open = injured.filter((person) => person.filings === 0 && !person.noDaysReport)
+  const [one] = injured.length === 1 ? injured : open.length === 1 ? open : []
+  if (!filing) return { filingId: 'new', personId: one?.id ?? null, expectedAbsenceDays: '', actualAbsenceDays: '', certificateReference: '', certificateReceivedAt: '', filedAt: '', protocolNumber: '', receipt: null, fatal }
   return {
     filingId: filing.id,
     personId: filing.personId,
@@ -546,7 +548,8 @@ export function filingDraftHeld(draft: FilingDraft, filing: InailFiling | null, 
     if (!draft.personId) return 'held.filing.person'
     const absence = days(draft.expectedAbsenceDays)
     if (absence === null) return 'held.filing.absence'
-    if (filingTypeFor(draft.expectedAbsenceDays) === null) return 'refusal.NO_FILING_NEEDED'
+    // 0 is an answer: no day was lost, so there is nothing to send and nothing else to write.
+    if (absence === 0) return draft.certificateReceivedAt || draft.certificateReference.trim() || draft.filedAt || draft.protocolNumber.trim() || draft.receipt ? 'refusal.NO_FILING_NEEDED' : null
   } else {
     if (draft.expectedAbsenceDays.trim() && days(draft.expectedAbsenceDays) === null) return 'held.filing.absence'
     if (draft.actualAbsenceDays.trim() && days(draft.actualAbsenceDays) === null) return 'held.filing.absence'
@@ -571,6 +574,8 @@ export function filingDraftHeld(draft: FilingDraft, filing: InailFiling | null, 
 
 /** The calls a recorded filing makes, in order: the absence and the certificate, then the filing, then the receipt. */
 export interface FilingPlan {
+  /** 0 days: the person's answer, kept on the person; no filing. */
+  readonly none: { readonly personId: string } | null
   readonly add: { incidentPersonId: string; expectedAbsenceDays: number; certificateReference?: string; certificateReceivedAt?: string } | { incidentPersonId: string; fatal: true } | null
   readonly edit: { expectedAbsenceDays?: number | null; actualAbsenceDays?: number | null; certificateReference?: string | null; certificateReceivedAt?: string } | null
   readonly file: { filedAt: string; protocolNumber: string } | null
@@ -581,8 +586,10 @@ export function filingPlan(draft: FilingDraft, filing: InailFiling | null): Fili
   const file = draft.filedAt && draft.protocolNumber.trim() && filing?.status !== 'FILED' ? { filedAt: new Date(draft.filedAt).toISOString(), protocolNumber: draft.protocolNumber.trim() } : null
   if (draft.filingId === 'new' || !filing) {
     // B-W2b-GF2: a fatal accident's report: the person only (the API makes it due 24 hours after the accident).
-    if (draft.fatal) return { add: { incidentPersonId: draft.personId ?? '', fatal: true }, edit: null, file, receipt: draft.receipt }
+    if (draft.fatal) return { none: null, add: { incidentPersonId: draft.personId ?? '', fatal: true }, edit: null, file, receipt: draft.receipt }
+    if (days(draft.expectedAbsenceDays) === 0) return { none: { personId: draft.personId ?? '' }, add: null, edit: null, file: null, receipt: null }
     return {
+      none: null,
       add: {
         incidentPersonId: draft.personId ?? '',
         expectedAbsenceDays: days(draft.expectedAbsenceDays) ?? 0,
@@ -601,11 +608,11 @@ export function filingPlan(draft: FilingDraft, filing: InailFiling | null): Fili
   if (actual !== filing.actualAbsenceDays) edit.actualAbsenceDays = actual
   if (draft.certificateReference.trim() !== (filing.certificateReference ?? '')) edit.certificateReference = draft.certificateReference.trim() || null
   if (draft.certificateReceivedAt && (!filing.certificateReceivedAt || new Date(draft.certificateReceivedAt).getTime() !== new Date(filing.certificateReceivedAt).getTime())) edit.certificateReceivedAt = new Date(draft.certificateReceivedAt).toISOString()
-  return { add: null, edit: filing.status === 'FILED' || Object.keys(edit).length === 0 ? null : edit, file, receipt: draft.receipt }
+  return { none: null, add: null, edit: filing.status === 'FILED' || Object.keys(edit).length === 0 ? null : edit, file, receipt: draft.receipt }
 }
 
 /** Nothing to send. */
-export const planEmpty = (plan: FilingPlan): boolean => !plan.add && !plan.edit && !plan.file && !plan.receipt
+export const planEmpty = (plan: FilingPlan): boolean => !plan.none && !plan.add && !plan.edit && !plan.file && !plan.receipt
 
 // ---- the API's refusals in our words ----------------------------------------------------------------------------------------
 

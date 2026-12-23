@@ -308,19 +308,18 @@ describe('every design case draws in both languages with no key left on screen',
     expect(head).not.toMatch(/<kbd/i)
   })
 
-  // owr-b-3 (pin moved; plan § 1 group 2, R2 A2): a PLAIN bell — no number on it in any state (the red count is the top bar's Chat);
-  // its name still says the unread count in words.
-  it('the bell in the top bar: plain (no badge), its count in words', () => {
+  // The Owner, 2026-12-23: the bell has its number (the red count is the top bar's Chat); its name says it in words.
+  it('the bell in the top bar: its number, and the same in words', () => {
     const bell = (id: string) => render(shellScreen as DesignScreen<unknown>, shellScreen.cases.find((entry) => entry.id === id)!.model, 'en')
-    expect(bell('bell')).toContain('Notifications: 4 unread')
-    expect(bell('bell')).not.toContain('nds-tbtn-badge')
-    expect(bell('bell-unknown')).toContain('the count is not available now')
+    expect(bell('bell')).toContain('4 unread messages')
+    expect(bell('bell')).toMatch(/nds-tbtn-badge"[^>]*>4</)
+    expect(bell('bell-unknown')).toContain('the number is not available now')
     expect(bell('bell-unknown')).not.toContain('nds-tbtn-badge')
     expect(bell('bell-none')).not.toContain('nds-tbtn-badge')
-    expect(bell('bell-many')).toContain('Notifications: more than')
-    expect(bell('bell-many')).not.toContain('nds-tbtn-badge')
+    expect(bell('bell-many')).toContain('More than')
+    expect(bell('bell-many')).toMatch(/nds-tbtn-badge"[^>]*>99\+</)
     // No bell for a case without one (a person who does not reach Home).
-    expect(bell('owner')).not.toContain('Notifications: ')
+    expect(bell('owner')).not.toContain('unread message')
   })
 })
 

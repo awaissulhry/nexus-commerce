@@ -191,6 +191,11 @@ export const INCIDENT_REFUSALS = [
   // B-W2b-GF2: the fatal accident's report.
   'FATAL_NO_CERTIFICATE',
   'FATAL_IS_INJURY',
+  // What the accident still owes INAIL holds the close (./owed.ts, each question its own words).
+  'OWES_NOBODY',
+  'OWES_WHOSE',
+  'OWES_DAYS',
+  'OWES_NORMAL',
   'FILED_BEFORE_EVENT',
   'PHOTOS_FULL',
   'PHOTO_WINDOW',
@@ -242,6 +247,10 @@ export const REFUSAL_WORDS: Readonly<Record<IncidentRefusalCode, string>> = Obje
   FILED_IN_FUTURE: 'It was filed at the latest now.',
   PERSON_HAS_FILING: 'This person has an INAIL filing: they stay in the incident (mark the filing not needed if it was a mistake).',
   FATAL_NO_CERTIFICATE: 'A fatal accident is reported within 24 hours of the accident, not of a certificate: it takes no certificate and no absence.',
+  OWES_NOBODY: 'It stays open while nobody is written as hurt: write who, or say another severity.',
+  OWES_WHOSE: 'It stays open while nobody wrote whose report to INAIL it is: write it, or say another severity.',
+  OWES_DAYS: 'It stays open while a hurt person has no answer: write how many days they stay away (0 is an answer), or say another severity.',
+  OWES_NORMAL: 'It stays open while nobody said if INAIL gets the normal report too: write it, or say that it is not needed.',
   FATAL_IS_INJURY: 'Only an injury can be fatal: say first that a person was hurt.',
   FILED_BEFORE_EVENT: 'A filing is sent after the incident happened.',
   PHOTOS_FULL: 'A report from a tablet takes up to 4 photos; the office adds more.',
@@ -307,11 +316,12 @@ export const KIND_WORDS: Readonly<Record<IncidentKind, { readonly en: string; re
 
 // ---- closing -----------------------------------------------------------------------------------------------------------
 
-/** Close (null: it may close). The guard holds the same. */
-export function closeRefusal(facts: { readonly status: IncidentStatus; readonly actionsOpen: number; readonly filingsWaiting: number }): IncidentRefusal | null {
+/** Close (null: it may close). The guard holds the same of the actions and the filings; what is still owed to INAIL (`question`) is asked here. A cancel gives none: it says its reason. */
+export function closeRefusal(facts: { readonly status: IncidentStatus; readonly actionsOpen: number; readonly filingsWaiting: number; readonly question?: 'NOBODY' | 'WHOSE' | 'DAYS' | 'NORMAL' | null }): IncidentRefusal | null {
   if (facts.status !== 'OPEN') return refusalOf('NOT_OPEN')
   if (facts.actionsOpen > 0) return refusalOf('ACTIONS_OPEN')
   if (facts.filingsWaiting > 0) return refusalOf('FILING_WAITING')
+  if (facts.question) return refusalOf(`OWES_${facts.question}`)
   return null
 }
 
@@ -374,19 +384,22 @@ export function countdownOf(dueAt: Date, now: Date): Countdown {
 export const INAIL_TIMER_KIND = 'INAIL_FILING_DUE'
 export const INAIL_REMINDER_HOURS = [24, 4, 0] as const
 
-export function reminderPlan(dueAt: Date, now: Date): { readonly timerKey: string; readonly fireAt: Date; readonly hoursBefore: number }[] {
+/** The same stages while a fatal accident has no report of anybody: kept with the accident itself, for there is no filing to keep them. */
+export const FATAL_OPEN_TIMER_KIND = 'INAIL_FATAL_OPEN'
+
+export function reminderPlan(dueAt: Date, now: Date, kind: string = INAIL_TIMER_KIND): { readonly timerKey: string; readonly fireAt: Date; readonly hoursBefore: number }[] {
   const stages = INAIL_REMINDER_HOURS.map((hours) => ({ hours, at: new Date(dueAt.getTime() - hours * 3_600_000) }))
   const passed = stages.filter((stage) => stage.at.getTime() <= now.getTime())
   const latestPassed = passed.length > 0 ? passed[passed.length - 1]! : null
   return stages
     .filter((stage) => stage.at.getTime() > now.getTime() || stage === latestPassed)
-    .map((stage) => ({ timerKey: stage.hours === 0 ? INAIL_TIMER_KIND : `${INAIL_TIMER_KIND}:-${stage.hours}h`, fireAt: stage.at.getTime() > now.getTime() ? stage.at : now, hoursBefore: stage.hours }))
+    .map((stage) => ({ timerKey: stage.hours === 0 ? kind : `${kind}:-${stage.hours}h`, fireAt: stage.at.getTime() > now.getTime() ? stage.at : now, hoursBefore: stage.hours }))
 }
 
 /** The hours before the deadline a reminder's key stands for (24, 4 or 0), or null when it is not one of these. */
-export function reminderHoursOf(timerKey: string): number | null {
-  if (timerKey === INAIL_TIMER_KIND) return 0
-  const match = new RegExp(`^${INAIL_TIMER_KIND}:-([0-9]+)h$`).exec(timerKey)
+export function reminderHoursOf(timerKey: string, kind: string = INAIL_TIMER_KIND): number | null {
+  if (timerKey === kind) return 0
+  const match = new RegExp(`^${kind}:-([0-9]+)h$`).exec(timerKey)
   if (!match) return null
   const hours = Number(match[1])
   return (INAIL_REMINDER_HOURS as readonly number[]).includes(hours) ? hours : null

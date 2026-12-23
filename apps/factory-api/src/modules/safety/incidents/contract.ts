@@ -3,6 +3,7 @@ import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { JOB_TYPES, PRIORITIES } from '@nexus/factory-domain/plant/rules'
+import { INAIL_QUESTIONS } from '@nexus/factory-domain/safety/incidents/owed'
 import {
   ACTION_LINKS,
   ACTION_STATUSES,
@@ -169,7 +170,8 @@ export const recordContract = defineContract({
         cancelled: byOut.extend({ reason: z.string().nullable() }).nullable(),
         people: peopleCount.extend({ canOpen: z.boolean() }),
         actions: z.array(actionOut),
-        inail: output({ deadlines: z.array(deadlineOut), canOpen: z.boolean(), law: z.string(), rule: ruleOut }),
+        /** `question`: what is still owed to INAIL and holds the close (factory-domain safety/incidents/owed.ts); never of whom. */
+        inail: output({ question: z.enum(INAIL_QUESTIONS).nullable(), deadlines: z.array(deadlineOut), canOpen: z.boolean(), law: z.string(), rule: ruleOut }),
         photos: z.array(photoOut),
         version: z.number().int(),
         canManage: z.boolean(),
@@ -331,6 +333,8 @@ const personWriteOut = output({ person: output({ id: id(), version: z.number().i
 
 export const addPersonContract = defineContract({ params: incidentParams, body: personIn, response: { 200: personWriteOut, 201: personWriteOut } })
 export const editPersonContract = defineContract({ params: personParams, body: personIn.extend({ version: version() }), response: { 200: personWriteOut } })
+/** One hurt person of ours: INAIL needs no report by days for them; and the way back. */
+export const answerDaysContract = defineContract({ params: personParams, body: input({ version: version() }), response: { 200: personWriteOut } })
 export const removePersonContract = defineContract({ params: personParams, body: input({ version: version() }), response: { 200: personWriteOut } })
 
 const personOut = output({
@@ -343,6 +347,7 @@ const personOut = output({
   nature: z.enum(INJURY_NATURES).nullable(),
   firstAidGiven: z.boolean(),
   sentToHospital: z.boolean(),
+  noDaysReport: z.boolean(),
   filings: z.number().int(),
   version: z.number().int(),
 })

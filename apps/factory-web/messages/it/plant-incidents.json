@@ -169,6 +169,7 @@
     "waitingHint": "Le 48 ore partono dalla ricezione del certificato medico."
   },
   "filingDialog": {
+    "zero": "Nessun giorno perso: per questa persona l’INAIL non vuole la denuncia per giorni. Dopo un infortunio mortale: nemmeno la denuncia normale. La tua risposta resta.",
     "calls": "Questa assenza richiede la {type}.",
     "certificateAt": "Certificato ricevuto il",
     "certificateHint": "Fa partire le 48 ore.",
@@ -367,6 +368,8 @@
     "what": "Si aprono le persone coinvolte e le denunce; restano su questa pagina finché le nascondi o esci."
   },
   "notice": {
+    "daysOpen": "I giorni sono chiesti di nuovo.",
+    "noDays": "La tua risposta resta: per questa persona nessuna denuncia per giorni.",
     "actionAdded": "Azione aggiunta.",
     "actionCancelled": "Azione annullata.",
     "actionDone": "Azione fatta.",
@@ -396,6 +399,8 @@
     "seen_other": "{count} eventi segnati come visti dalla sicurezza."
   },
   "people": {
+    "daysAgain": "Chiedi di nuovo i giorni",
+    "noDays": "non serve la denuncia per giorni",
     "confirm": "Mostra le persone ({count})",
     "confirmBody": "I nomi e le lesioni dei {count} eventi di questa pagina restano nell’elenco finché li nascondi o esci. Non vanno mai in un’esportazione o in una stampa.",
     "confirmNote": "Chi si è fatto male e come: dati protetti. L’apertura viene registrata.",
@@ -500,6 +505,10 @@
     "NO_FILING_NEEDED": "Un’assenza inferiore a un giorno oltre quello dell’evento non richiede denuncia INAIL.",
     "NO_MACHINE": "Un intervento riguarda una macchina: scegli la macchina.",
     "OCCURRED_IN_FUTURE": "È successo al più tardi adesso.",
+    "OWES_NOBODY": "Nessuno è scritto come ferito: scrivi chi, o indica un’altra gravità.",
+    "OWES_WHOSE": "Nessuno ha scritto di chi è la denuncia all’INAIL: scrivila, o indica un’altra gravità.",
+    "OWES_DAYS": "Una persona ferita non ha ancora una risposta: scrivi quanti giorni resta a casa (0 è una risposta), o indica un’altra gravità.",
+    "OWES_NORMAL": "Nessuno ha detto se l’INAIL riceve anche la denuncia normale: scrivila, o di’ che non serve.",
     "PERSON_HAS_FILING": "Questa persona ha una denuncia INAIL: resta nell’evento.",
     "PERSON_OTHER_COMPANY": "La persona lavora per un’altra azienda: indicala come esterno.",
     "PERSON_TWICE": "Questa persona è indicata due volte.",

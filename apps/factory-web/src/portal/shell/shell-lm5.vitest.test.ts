@@ -33,12 +33,12 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(html).not.toMatch(/fw-ptop-name">[^<]* portal</)
   })
 
-  it('Chat WITH its word and a red count badge; a PLAIN bell (owr-s1-4); the letters avatar and the name, no person icon, no chevron', () => {
+  it('Chat WITH its word and a red count badge; the bell with its number; the letters avatar and the name, no person icon, no chevron', () => {
     const html = draw('customer')
     expect(html).toMatch(/class="[^"]*fw-ptop-chat[^"]*"[^>]*>.*?<span class="fw-ptop-chat-words">Chat<\/span><span class="fw-ptop-badge" aria-hidden="true">2<\/span>/)
-    // owr-s1-4 (moved pin; design: the red count is Chat's): no badge on the bell; its name keeps the unread count in words.
-    const bell = html.slice(html.indexOf('fw-ptop-bell'), html.indexOf('</span>', html.indexOf('fw-ptop-bell')))
-    expect(bell).not.toContain('nds-tbtn-badge')
+    // The Owner, 2026-12-23: how many are not read stands on the bell, in the kit's own count; the red one is Chat's.
+    const bell = html.slice(html.indexOf('fw-ptop-bell'), html.indexOf('</button>', html.indexOf('fw-ptop-bell')))
+    expect(bell).toContain('nds-tbtn-badge')
     expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
     expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger\);/)
     expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)

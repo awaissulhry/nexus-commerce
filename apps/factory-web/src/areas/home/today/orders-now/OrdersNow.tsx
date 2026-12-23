@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Factory, Hand, History, Kanban } from 'lucide-react'
+import { ChevronDown, ChevronUp, Factory, Hand, History, Kanban } from 'lucide-react'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -32,8 +32,9 @@ import { NAMED } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
-import { numbersOf, onePerOrder, pointsOf, type Point } from './one-order'
+import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
 import { OneOrder } from './OneOrder'
+import { pressOf } from './press'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 
@@ -170,12 +171,15 @@ function Now() {
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
   const asked = queued ? (queue.status === 'ready' ? queue.value : null) : mine.status === 'ready' ? mine.value : null
   const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
+  const { now: rowsNow, later } = inReadingOrder(orderRows, asked?.first)
+  const [laterOpen, setLaterOpen] = useState(false)
+  const laterId = useId()
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
   const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
-  // The number of the card is the number of its rows: what is seen is what is counted.
-  const waiting = orderRows.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
+  // The number of the card is the number of its rows: what is seen is what is counted. What can wait has its own line, with its own number.
+  const waiting = rowsNow.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
@@ -271,10 +275,15 @@ function Now() {
     const item = queueItem(point.item, prefix)
     return (
       <RowCard key={point.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`}>
+        <Link className="nds-btn sm" href={item.href}>
+          {t(`orders.press.${pressOf(point.item)}`)}
+        </Link>
         {more}
       </RowCard>
     )
   }
+
+  const rowOf = (row: OrderRow) => <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
 
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
@@ -328,12 +337,20 @@ function Now() {
           ) : (
             <RowCards>
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
-              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
-              {orderRows.map((row) => (
-                <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
-              ))}
+              {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
+              {rowsNow.map(rowOf)}
             </RowCards>
           )}
+          {ready && later.length > 0 ? (
+            <div className="fw-onow-later">
+              <Button size="sm" variant="quiet" aria-expanded={laterOpen} aria-controls={laterId} onClick={() => setLaterOpen((now) => !now)}>
+                {t('orders.whenYouCan', { count: later.length })} {laterOpen ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+              </Button>
+              <div id={laterId} role="group" aria-label={t('orders.whenYouCan', { count: later.length })} hidden={!laterOpen}>
+                {laterOpen ? <RowCards>{later.map(rowOf)}</RowCards> : null}
+              </div>
+            </div>
+          ) : null}
           {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
             <p className="fw-onow-quiet">
               {mine.value.more ? <Link href={`${prefix}/home/today?tile=APPROVAL`}>{t('orders.moreMine')}</Link> : null}

@@ -7,6 +7,7 @@ import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
 // B-W2b-GF2: a fatal accident's deadline follows the incident's time.
 import { endFatalReport, moveFatalDeadlines, startFatalReport } from './filings'
+import { keepFatalBell, questionOf } from './owed'
 import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
 
 /**
@@ -120,8 +121,9 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
     if (occurredAt && occurredAt.getTime() !== row.occurredAt.getTime()) await moveFatalDeadlines(tools, row, occurredAt)
     // The 24 hours of a fatal accident start with the word, not with the first thought of the report.
     const accident = { ...row, occurredAt: occurredAt ?? row.occurredAt }
-    if (severity === 'FATAL' && row.severity !== 'FATAL') await startFatalReport(tools, accident)
+    if (severity === 'FATAL' && row.severity !== 'FATAL') await startFatalReport(tools, accident, true)
     if (severity !== 'FATAL' && row.severity === 'FATAL') await endFatalReport(tools, accident)
+    if (severity === 'FATAL' || row.severity === 'FATAL') await keepFatalBell(tools, accident)
     tools.audit({ action: 'safety.editIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { ...data, ...(occurredAt ? { occurredAt: occurredAt.toISOString() } : {}) } })
     changed(tools, row, 'EDITED', 'OPEN')
     return { incident: { id: row.id, version: row.version + 1 } }
@@ -159,10 +161,10 @@ async function holds(tx: CommandTx, incidentId: string) {
   return { actionsOpen, filingsWaiting }
 }
 
-/** POST /safety/incidents/:id/close. */
+/** POST /safety/incidents/:id/close: it asks what Today's row asks (./owed.ts), else one press would end what the law still wants. */
 export function closeIncident(caller: CommandCaller, incidentId: string, body: { readonly version: number }, idempotencyKey?: string) {
   return onIncident(caller, incidentId, 'safety.closeIncident', body, idempotencyKey, async (tools, row) => {
-    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)) }))
+    refuse(closeRefusal({ status: row.status as IncidentStatus, ...(await holds(tools.tx, row.id)), question: (await questionOf(tools.tx, row.id)).question }))
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CLOSED', closedAt: tools.now, closedById: actorIdOf(tools.context), version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.closeIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CLOSED' } })
     changed(tools, row, 'CLOSED', 'CLOSED')
@@ -176,6 +178,7 @@ export function reopenIncident(caller: CommandCaller, incidentId: string, body: 
     if (row.status !== 'CLOSED') refuse(refusalOf('NOT_CLOSED'))
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'OPEN', closedAt: null, closedById: null, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.reopenIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'CLOSED' }, after: { status: 'OPEN' } })
+    await keepFatalBell(tools, row)
     changed(tools, row, 'REOPENED', 'OPEN')
     return { incident: { id: row.id, version: row.version + 1, status: 'OPEN' as const } }
   })
@@ -191,6 +194,7 @@ export function cancelIncident(caller: CommandCaller, incidentId: string, body: 
     if (helpCallId) await callWaitsAgainInCommand(tools, helpCallId, row)
     await tools.tx.incident.update({ where: { id: row.id }, data: { status: 'CANCELLED', helpCallId: null, cancelledAt: tools.now, cancelledById: actorIdOf(tools.context), cancelReason: reason, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.cancelIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: 'CANCELLED' }, reason })
+    await keepFatalBell(tools, row)
     changed(tools, row, 'CANCELLED', 'CANCELLED')
     return { incident: { id: row.id, version: row.version + 1, status: 'CANCELLED' as const } }
   })

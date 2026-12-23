@@ -17,6 +17,7 @@ import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
 import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isoOrNull, peopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
 import { actionsOf } from './actions'
 import { photosOf } from './files'
+import { questionOf } from './owed'
 
 /**
  * The incidents' reads (B-W2b-125; design plant.incidents: band countdown chip, deadline banner, tiles, the anonymised list,
@@ -189,6 +190,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
     }
     const request = row.maintenanceRequestId ? await db.maintenanceRequest.findUnique({ where: { id: row.maintenanceRequestId }, select: { id: true, status: true, unsafe: true } }) : null
     const count = people.get(row.id) ?? { count: 0, injured: 0 }
+    const { question } = await questionOf(db, row.id)
     const canManage = may(context, SAFETY_INCIDENTS_MANAGE, row)
     const canPeople = may(context, SAFETY_INCIDENTS_PEOPLE, row)
     return {
@@ -217,7 +219,7 @@ async function recordOf(caller: CommandCaller, incidentId: string) {
         /** "One person involved": everyone with the view sees the count; the names and injuries through POST …/people/open. */
         people: { ...count, canOpen: canPeople && count.count > 0 },
         actions: actions.map(({ ownerId, doneById, ...action }) => ({ ...action, owner: ownerId ? { id: ownerId, name: users.get(ownerId) ?? '' } : null, doneBy: doneById ? (users.get(doneById) ?? null) : null })),
-        inail: { deadlines: deadlines.get(row.id) ?? [], canOpen: canPeople && (deadlines.get(row.id) ?? []).length > 0, law: INCIDENT_LAW, rule: ruleOf() },
+        inail: { question, deadlines: deadlines.get(row.id) ?? [], canOpen: canPeople && (deadlines.get(row.id) ?? []).length > 0, law: INCIDENT_LAW, rule: ruleOf() },
         photos,
         version: row.version,
         canManage,

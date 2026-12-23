@@ -205,7 +205,7 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
         <ProtectedValue
           label={t('people.value')}
           allowed={!held}
-          value={opened ? <PeopleList people={opened.value} /> : undefined}
+          value={opened ? <PeopleList people={opened.value} onDaysAgain={incident.canPeople && incident.status === 'OPEN' ? actions?.onDaysAgain : undefined} /> : undefined}
           onOpen={() => actions?.onOpenPeople?.()}
           opening={model.people.state === 'reading'}
           failed={model.people.state === 'error'}
@@ -219,7 +219,7 @@ function PeoplePanel({ model, incident, actions }: { model: IncidentRecordModel;
   )
 }
 
-export function PeopleList({ people }: { people: readonly IncidentPerson[] }) {
+export function PeopleList({ people, onDaysAgain }: { people: readonly IncidentPerson[]; onDaysAgain?: ((person: IncidentPerson) => void) | undefined }) {
   const t = useWords()
   if (people.length === 0) return <span>{t('people.none')}</span>
   return (
@@ -229,6 +229,15 @@ export function PeopleList({ people }: { people: readonly IncidentPerson[] }) {
           <b>{personName(person)}</b> · {t(`involvement.${person.involvement}`)}
           {person.involvement === 'INJURED' && injuryText(t, person) ? ` · ${injuryText(t, person)}` : ''}
           {person.employee === null ? ` · ${t('person.outside')}` : ''}
+          {person.noDaysReport ? ` · ${t('people.noDays')}` : ''}
+          {person.noDaysReport && onDaysAgain ? (
+            <>
+              {' '}
+              <Button size="sm" variant="quiet" onClick={() => onDaysAgain(person)}>
+                {t('people.daysAgain')}
+              </Button>
+            </>
+          ) : null}
         </li>
       ))}
     </ul>

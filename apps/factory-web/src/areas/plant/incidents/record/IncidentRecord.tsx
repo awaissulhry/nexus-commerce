@@ -14,6 +14,7 @@ import {
   actionDone,
   addAction,
   addFiling,
+  answerDays,
   cancelIncident,
   editAction,
   editFiling,
@@ -163,7 +164,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     if (then !== 'filings' || !openedFilings) return
     const first = openedFilings.filings.find((filing) => filing.status === 'DUE') ?? openedFilings.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
     fresh()
-    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(openedPeople ?? []), incident?.severity === 'FATAL'), busy: false, problem: null, done: [] })
+    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(openedPeople ?? []), incident?.inail.question === 'WHOSE'), busy: false, problem: null, done: [] })
   }
 
   // ---- the actions ---------------------------------------------------------------------------------------------------------
@@ -243,6 +244,12 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     busy()
     const done: string[] = [...dialog.done]
     try {
+      if (plan.none && !done.includes('add')) {
+        const person = people.state === 'open' ? people.value.find((entry) => entry.id === plan.none!.personId) : undefined
+        if (!person) throw new Error('the person was not read')
+        await answerDays(api, incident.id, person, true, `${writeKey.current}.none`)
+        done.push('add')
+      }
       let target: { id: string; version: number } | null = filing ? { id: filing.id, version: filing.version } : null
       if (plan.add && !done.includes('add')) {
         const added = await addFiling(api, incident.id, plan.add, `${writeKey.current}.add`)
@@ -265,11 +272,25 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
       }
       fresh()
       setDialog(null)
-      setNotice({ tone: 'success', key: plan.file ? 'notice.filed' : 'notice.filingSaved' })
+      setNotice({ tone: 'success', key: plan.none ? 'notice.noDays' : plan.file ? 'notice.filed' : 'notice.filingSaved' })
       await read()
       await openFilingsNow()
+      if (plan.none) await openPeopleNow()
     } catch (error) {
       setDialog((current) => (current?.kind === 'filing' ? { ...current, busy: false, problem: problemOf(error), done } : current))
+    }
+  }
+
+  /** "0 days" taken back: the question is asked again. */
+  const askDaysAgain = async (person: IncidentPerson) => {
+    if (!incident) return
+    try {
+      await answerDays(api, incident.id, person, false, newIdempotencyKey())
+      setNotice({ tone: 'success', key: 'notice.daysOpen' })
+      await read()
+      await openPeopleNow()
+    } catch (error) {
+      setNotice({ tone: 'danger', key: problemOf(error).key })
     }
   }
 
@@ -394,7 +415,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
             // A filing needs the protected reads first: the note says so; with both open the dialog opens at once.
             if (next?.kind === 'peopleNote' && filings.state === 'open' && people.state === 'open') {
               const first = filings.value.filings.find((filing) => filing.status === 'DUE') ?? filings.value.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
-              setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value), incident?.severity === 'FATAL'), busy: false, problem: null, done: [] })
+              setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value), incident?.inail.question === 'WHOSE'), busy: false, problem: null, done: [] })
               return
             }
             setDialog(next)
@@ -419,6 +440,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
           onFilingDraft: (draft) => setDialog((current) => (current?.kind === 'filing' ? { ...current, draft, problem: null } : current)),
           onFilingSave: () => void saveFiling(),
           onFilingNeeded: (filing, needed) => void setNeeded(filing, needed),
+          onDaysAgain: (person) => void askDaysAgain(person),
           onOpenReceipt: (filing) => {
             if (incident && filing.receipt) void openAddress(receiptAddress(api, incident.id, filing.id, filing.receipt.fileId))
           },

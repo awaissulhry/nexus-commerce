@@ -1190,8 +1190,12 @@ describe('a wish of the customer that nobody settled: printed now, the old sizes
     expect(await codes()).toContain('CUSTOMER_ASKS')
     // Today of whoever prints says the same, and who answers it; nothing of who asked.
     const today = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CUSTOMER_ASKS' && row.orders[0].id === order)
-    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true }])
-    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false }])
+    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true, solvedBy: [] }])
+    const [told] = await today('printer')
+    expect(told).toMatchObject({ stopsPrint: true, maySolve: false })
+    // Which role answers a cancel is said, by its name; never who keeps the roles while another can.
+    expect(told!.solvedBy.length).toBeGreaterThan(0)
+    expect(told!.solvedBy.map((role: Json) => role.key)).not.toContain('owner')
     await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
     expect(await codes()).not.toContain('CUSTOMER_ASKS')
     expect(await today('sales')).toEqual([])
