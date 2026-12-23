@@ -2,6 +2,7 @@ import { BUSINESS_TIME_ZONE } from '../../core/time'
 import { CUSTOMER_NUMBER_KINDS, customerNumberOf, type CustomerNumberKind } from '../../sales/customer-numbers'
 import { isPartnerTaskKind, taskWords, type PortalLocale } from '../tasks/kinds'
 import { GATE_WORDS, isBrandGate } from '../../production-brand/portal-read' // B-PR-31: {gate}
+import { repairBackWords } from '../../sales/repairs-depth/told'
 import { packageNoticeWords } from '../../shipping-packages/words'
 import { returnOutcomeWords } from '../../sales/portal-returns/outcome-words'
 import { frequencyOf, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
@@ -98,6 +99,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.no': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said no to {label}{why}', it: 'Abbiamo detto no a {label}{why}' },
   'portal.package.looks_again': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We are looking at {label} again', it: 'Stiamo guardando di nuovo {label}' },
   'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
+  // A repaired garment goes back to its customer ({label}: the garment as they name it; {back}: what was done and how it goes, sales/repairs-depth/told).
+  'portal.repair.sent_back': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label}: {back}', it: '{label}: {back}' },
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
   'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
@@ -288,4 +291,5 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
     .replace('{carrier}', () => pack.carrier)
     .replace('{comes}', () => pack.comes)
     .replace('{why}', () => pack.why)
+    .replace('{back}', () => repairBackWords(notice.params, locale))
 }

@@ -47,6 +47,8 @@ export interface InspectorQueue {
   readonly rows: readonly InspectorRow[]
   /** More rows than one read carries (the API's limit). */
   readonly capped: boolean
+  /** Restricted orders this person is not named for today: how many. */
+  readonly onlyNamed?: number | undefined
 }
 
 /** The API's words in the screen's language (Italian and English come with every code). */

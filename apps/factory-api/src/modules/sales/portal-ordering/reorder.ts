@@ -120,7 +120,7 @@ function planOf(line: OrderLines['order']['lines'][number], revisions: OrderLine
 export async function pastOrder(app: FastifyInstance, request: FastifyRequest, orderId: string) {
   const reader = portalReader(app, request)
   const { order, revisions } = await orderLinesOf(request, reader, orderId)
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: order.companyId, partyId: reader.session.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId) }))
+  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: order.companyId, partyId: reader.session.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
   return {
     // owr-s2-9 (the portal series wall): `number` is the customer's own number words, never the office's series.
     order: { id: order.id, number: ownNumberWords(order.customerSeq, order.customerRef), yourNumber: customerNumberOf('ORDER', order.customerSeq) /* B-TH-304 */, customerRef: order.customerRef, orderDate: dayText(order.orderDate) },
@@ -175,7 +175,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
   const row = await ownRequest(writer, requestId)
   if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
   const { order, revisions } = await orderLinesOf(request, reader, body.orderId)
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId) }))
+  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
   const issues: Issue[] = []
   const chosen = body.lines ?? order.lines.map((line) => ({ orderLineId: line.id, colourwayId: undefined }))
   const lines: NewLine[] = []

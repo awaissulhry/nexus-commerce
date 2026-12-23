@@ -224,7 +224,7 @@ async function askFacts(request: FastifyRequest, reader: PortalReader, orderId: 
     cuts: await readCuts(client, lines.map((line) => line.id)),
     // B-PR-26: a partly shipped order's lines that shipped in full (nothing of them is left to cancel).
     shippedInFull: order.status === 'PARTLY_SHIPPED' ? await readShippedInFull(client, order.id) : new Set<string>(),
-    catalogue: await readCatalogue(client, lines),
+    catalogue: await readCatalogue(client, lines, reader.locale),
     reasons: await readCancelReasons(client),
     // B-PR-25: the customer's limits (office-only settings, its own row) and whether a pause holds its work.
     limits: await client.portalSettings.findUnique({ where: { id: order.partyId }, select: { partyId: true, productionUrgencyOn: true, productionAskKinds: true } }),
@@ -917,7 +917,7 @@ async function viewFacts(request: FastifyRequest, reader: PortalReader, order: P
   // B-OC-003: + when each lapses (its approval's due time), from the same read.
   const { states: counters, dues: counterDues } = await request.withClient((client) => readCounterFacts(client, rows))
   const tenant = await reader.inTenant(async (client) => ({
-    catalogue: await readCatalogue(client, lines),
+    catalogue: await readCatalogue(client, lines, reader.locale),
     reasons: await reasonWordsOf(client, rows.flatMap((row) => (row.reasonCode ? [row.reasonCode] : []))),
     // B-W2b-F14: the cancel fee in force (a waiting cancel shows it). B-PR-25: only to a reader with prices.
     cancelFeePct: reader.seesPrices && rows.some((row) => row.kind === 'CANCEL' && row.status === 'OPEN') ? (await readCutoffs(client, reader.session.tenantId, order.companyId)).cancelFeePct : null,

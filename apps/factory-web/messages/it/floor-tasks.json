@@ -88,5 +88,7 @@
     "busy": "Un momento…",
     "pickFirst": "Scegli prima un motivo.",
     "words": "Scrivi perché (poche parole)"
-  }
+  },
+  "onlyNamed_one": "{count} ordine qui è solo per persone indicate. Chiedi al capo squadra.",
+  "onlyNamed_other": "{count} ordini qui sono solo per persone indicate. Chiedi al capo squadra."
 }

@@ -618,6 +618,8 @@ export const repairSchema = z.object({
   internalNote: z.string().nullable(),
   /** What the customer's page shows of it now; `asSent`: they asked for it themselves and keep reading what they sent (absent on an older answer). */
   customerReads: z.object({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }).optional(),
+  /** How many people of the customer hear that the garment goes back; null: it went, or ended (absent on an older answer). */
+  hearsOfIt: z.looseObject({ people: z.number(), inPortal: z.number() }).nullable().optional(),
   /** What the fitting found that asked for this alteration; `words` null: only for people who may read measures. */
   fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable(), points: z.array(z.object({ name: z.string(), change: z.string(), noted: z.boolean() })), notes: z.string().nullable(), sheetLanguage: z.enum(['it', 'en']) }).nullable().optional(),
   createdAt: z.string(),

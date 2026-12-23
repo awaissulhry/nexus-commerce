@@ -118,7 +118,7 @@ async function listOf(request: FastifyRequest, place: AskPlace, now: Date) {
   const asks = await request.withClient((client) => readAsks(client, place.order.id))
   const { reader } = place
   const files = await askFilesOf({ door: 'portal', preview: reader.session.preview, actor: reader.actor, seesPrices: reader.seesPrices, scoped: (work) => request.withClient(work), inTenant: (work) => reader.inTenant(work) }, place.order, asks)
-  const names = await place.reader.inTenant((db) => readAskNames(db, asks))
+  const names = await place.reader.inTenant((db) => readAskNames(db, asks, place.locale))
   const all = new Map(asks.map((ask) => [ask.id, ask]))
   const verdict = await verdictOf(place, now)
   const { sees } = await orderPrivacy(request, reader, { salesOrderId: place.order.id }) // N22 (session 6)

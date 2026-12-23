@@ -32,6 +32,7 @@ import { inquiryWaiting } from './inquiries'
 import { shipmentsAtRisk } from './shipments-at-risk'
 // B-W2b-388: my reminders that came back.
 import { reminders } from './reminders'
+import { repairChecks } from './repair-checks'
 // B-SA-044: work-order changes waiting for who may apply them.
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
@@ -108,6 +109,8 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  // Repaired protective garments that wait for their safety check.
+  REPAIR_TO_CHECK: repairChecks,
   RETURN_TO_INSPECT: returnsToInspect,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.

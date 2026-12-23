@@ -82,7 +82,7 @@ export const fetchClaims = (api: ApiClient, show: ClaimShow, signal?: AbortSigna
 
 export const fetchClaim = async (api: ApiClient, id: string, signal?: AbortSignal): Promise<Claim> => (await api.get(path(id), { schema: claimSchema, signal })).claim
 
-export const answerClaim = async (api: ApiClient, id: string, body: AnswerBody, idempotencyKey: string): Promise<Claim> => (await api.post(`${path(id)}/answer`, { body, schema: claimSchema, idempotencyKey })).claim
+export const answerClaim = async (api: ApiClient, id: string, body: AnswerBody, idempotencyKey: string): Promise<Claim> => (await api.post(`${path(id)}/answer`, { body, schema: claimSchema, idempotencyKey, keepalive: true })).claim
 
 /** One file of the answer, through the conversation's own door. Its id goes with the answer; null: it is still being checked, and cannot go yet. */
 export const sendClaimFile = async (api: ApiClient, id: string, chosen: File): Promise<string | null> =>

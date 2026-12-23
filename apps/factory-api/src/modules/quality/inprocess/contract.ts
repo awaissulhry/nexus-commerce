@@ -100,7 +100,7 @@ const params = input({ checkId: id() })
 
 export const listContract = defineContract({
   querystring: input({ siteId: id().optional(), lineId: id().optional(), workOrderId: id().optional(), workOrderOperationId: id().optional(), kind: kind.optional(), status: status.optional(), date: businessDate().optional(), /** N33: the filter bar's term (office). */ f: filterTerm() }),
-  response: { 200: output({ checks: z.array(checkRow), counts: output({ open: z.number().int(), decided: z.number().int(), firstPiecesOpen: z.number().int() }), capped: z.boolean() }) },
+  response: { 200: output({ checks: z.array(checkRow), counts: output({ open: z.number().int(), decided: z.number().int(), firstPiecesOpen: z.number().int() }), /** Restricted orders this person is not named for today (the floor): a number only. */ onlyNamed: z.number().int(), capped: z.boolean() }) },
 })
 
 export const getContract = defineContract({ params, response: checkAnswer })
@@ -180,6 +180,8 @@ export const rovingContract = defineContract({
         }),
       ),
       lineChecksToday: z.number().int(),
+      /** Restricted orders on the line this person is not named for today (the floor): a number only. */
+      onlyNamed: z.number().int(),
       asOf: instant(),
     }),
   },

@@ -14,6 +14,7 @@ import { inprocessBar } from '../inspections-bar' // N33
 import { endOfLineDhu } from '../../production/boards/quality'
 import { devicePlaceOf } from '../../production/calls/store'
 import { firstPieceCardOf } from '../../production/terminal/first-piece'
+import { closedWorkOrders } from '../final/named-only'
 import { assertOn, checkerOf, floorOf, mayOn, mayOnWork, systemOf, workOrderReachFor, type Checker } from './access'
 // B-PR-06 (the brand wall): B-PR-03's helpers.
 import { assertEveryParty, workOrderWhere } from '../../production/work-orders/scope'
@@ -48,6 +49,10 @@ async function lineFor(caller: CommandCaller, context: Checker, lineId: string |
   return line
 }
 
+/** The restricted orders' work orders among these that this person of the floor is not named for today. */
+const closedTo = async (caller: CommandCaller, context: Checker, ids: readonly (string | null)[]): Promise<ReadonlySet<string>> =>
+  context.audience === 'floor' ? closedWorkOrders(caller, context, [...new Set(ids.filter((one): one is string => one !== null))]) : new Set()
+
 // ---- the list -------------------------------------------------------------------------------------------------------------------
 
 export interface ListQuery {
@@ -68,7 +73,7 @@ export async function listChecks(caller: CommandCaller, query: ListQuery, file?:
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
   const limit = file?.limit ?? LIMITS.list
   if (!file && !siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', message: 'Name the site, the line or the work order.' }])
-  return caller.withClient(async (db) => {
+  const read = await caller.withClient(async (db) => {
     let range: { start: Date; end: Date } | null = null
     if (query.date) {
       const anchor = siteId ?? (query.lineId ? (await readLine(db, query.lineId))?.siteId : query.workOrderId ? (await readWorkOrder(db, query.workOrderId))?.siteId : null)
@@ -90,10 +95,15 @@ export async function listChecks(caller: CommandCaller, query: ListQuery, file?:
       ],
     }
     const rows = await db.inProcessCheck.findMany({ where, select: CHECK_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
-    const shown = rows.slice(0, limit).filter((row) => mayOn(context, QUALITY_INPROCESS_VIEW, row))
+    return { shown: rows.slice(0, limit).filter((row) => mayOn(context, QUALITY_INPROCESS_VIEW, row)), capped: rows.length > limit }
+  })
+  // On the floor the checks of a restricted order are for who is named today (../final/named-only.ts): how many orders, never which.
+  const closed = await closedTo(caller, context, read.shown.map((row) => row.workOrderId))
+  const shown = read.shown.filter((row) => row.workOrderId === null || !closed.has(row.workOrderId))
+  return caller.withClient(async (db) => {
     const look = await lookupsOf(db, shown)
     const counts = { open: shown.filter((row) => row.status === 'OPEN').length, decided: shown.filter((row) => row.status === 'DECIDED').length, firstPiecesOpen: shown.filter((row) => row.kind === 'FIRST_PIECE' && row.status === 'OPEN').length }
-    return { checks: shown.map((row) => checkRowOf(row, look)), counts, capped: rows.length > limit }
+    return { checks: shown.map((row) => checkRowOf(row, look)), counts, onlyNamed: closed.size, capped: read.capped }
   })
 }
 
@@ -144,7 +154,7 @@ export async function rovingBoard(caller: CommandCaller, query: { readonly lineI
   const line = await lineFor(caller, context, query.lineId)
   // B-PR-06: the line's board shows every customer's work orders on it and the line's counts: it needs every customer.
   assertEveryParty(actorOf(context), QUALITY_INPROCESS_VIEW, line)
-  return caller.withClient(async (db) => {
+  const board = await caller.withClient(async (db) => {
     const { day, range } = await dayAt(db, line.siteId, query.date)
     const stations = await db.station.findMany({ where: { lineId: line.id }, select: { id: true, workCentreId: true } })
     const centres = new Set(stations.map((row) => row.workCentreId))
@@ -183,6 +193,8 @@ export async function rovingBoard(caller: CommandCaller, query: { readonly lineI
       asOf: toUtcIso(now()),
     }
   })
+  const closed = await closedTo(caller, context, board.tiles.map((tile) => tile.workOrder.id))
+  return { ...board, tiles: board.tiles.filter((tile) => !closed.has(tile.workOrder.id)), onlyNamed: closed.size }
 }
 
 // ---- the first-piece hold of a bundle -------------------------------------------------------------------------------------------

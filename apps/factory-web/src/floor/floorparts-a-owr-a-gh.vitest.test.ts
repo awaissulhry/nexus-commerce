@@ -25,6 +25,13 @@ describe('owr-a-gh-floorparts-a — the floor parts at phone width and in Urdu',
     expect(block).toMatch(/\.nds-floor-frame \.nds-floor-operator-name \{\s*unicode-bidi: plaintext;/)
   })
 
+  it('Help is one red button on every frame: the bar of a task draws it with the colours of the phone\'s head', () => {
+    const phoneHead = readFileSync(new URL('./frame/phone.css', import.meta.url), 'utf8')
+    const rule = (source: string, selector: string) => source.slice(source.indexOf(`${selector} {`)).split('}')[0]!
+    const [bar, head] = [rule(css, '.nds-floor-frame .nds-floor-header .nds-floor-help.nds-floor-btn'), rule(phoneHead, '.fw-fhead .fw-fhead-help.nds-floor-btn')]
+    for (const line of ['border: 2px solid var(--nds-danger-strong);', 'background: var(--nds-surface);', 'color: var(--nds-danger-text);']) expect([bar.includes(line), head.includes(line)], line).toEqual([true, true])
+  })
+
   it('VS22 + VS23: the action bar rows 12 px apart; desktop bar buttons at their own width; the PIN ring off the keys', () => {
     expect(phone).toMatch(/\.nds-floor-frame \.nds-floor-actionbar-actions \{\s*row-gap: var\(--nds-space-12\);/)
     expect(block).toMatch(/@container nds-floor-frame \(min-width: 760px\) \{\s*\.nds-floor-frame \.nds-floor-actionbar-actions > \.nds-floor-btn \{\s*flex: 0 1 auto;/)
