@@ -255,9 +255,9 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
     const source = readFileSync(new URL('./sheet.ts', import.meta.url), 'utf8')
     expect(source).toContain("import { shownPictures } from '../../sales/portal-ordering/catalogue-pictures'")
     expect(source).toContain('const shown = new Set(((await shownPictures(db, input.partyId, [input.offered])).get(styleId) ?? []).map((picture) => picture.id))')
-    expect(source).toContain("return sheetRead(db, styleId, version?.id ?? null, 'portal', input.companyId, input.partyId, input.locale, shown)")
+    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'portal', input.companyId, input.partyId, input.locale, shown)")
     for (const copy of ['priced: false', 'BODY_PHOTO', "kind: { in: ['SKETCH', 'PHOTO'] }"]) expect(source, copy).not.toContain(copy)
     // the office door passes no filter
-    expect(source).toContain("return sheetRead(db, styleId, version?.id ?? null, 'office', workCompany, null)")
+    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)")
   })
 })
