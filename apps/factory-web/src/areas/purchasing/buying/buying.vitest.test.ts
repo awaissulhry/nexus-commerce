@@ -75,7 +75,8 @@ describe('To buy', () => {
   it('says why, what is left and by when', () => {
     expect(leftOf(buyRow())).toBe('40.0000')
     expect([leftOf(shelfRow()), wantedAlwaysOf(shelfRow())]).toEqual(['18.0000', '20.0000'])
-    expect(leftOf(askedRow())).toBeNull()
+    // Somebody asked for it: what is here is said too, unless it is not this reader's to read.
+    expect([leftOf(askedRow()), leftOf(askedRow({ asked: { ...askedRow().asked!, here: null } }))]).toEqual(['1.0000', null])
     expect(hurryOf(buyRow(), TODAY)).toBe('today')
     expect(hurryOf(buyRow({ orderBy: { date: '2027-01-01', leadTimeDays: 14, passed: false, closedDaysSkipped: 0 } }), TODAY)).toBe('soon')
     expect(hurryOf(shelfRow(), TODAY)).toBe('none')
@@ -244,6 +245,16 @@ describe('the page "To buy"', () => {
     expect(since([])).toContain('The same thing was ordered since then')
   })
 
+  it('a line somebody asked for says what is here already, what waits for its check and what comes: each once', () => {
+    const line = (over: Partial<ReturnType<typeof askedRow>>, here: { usable: string; waiting: string } | null) => render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [askedRow({ ...over, asked: { ...askedRow().asked!, here } })] }), onAction: nothing }))
+    const cover = { onHold: '100.0000', comes: '30.0000', comesOn: '2027-01-06', late: '0.0000', written: '0.0000', orders: [], toBuy: '0.0000' }
+    const html = line({ cover }, { usable: '40.0000', waiting: '100.0000' })
+    for (const text of ['40 pcs left', '100 pcs more are here and wait for a check', '30 pcs more come by ']) expect(html.split(text), text).toHaveLength(2)
+    // Not this reader's to read: nothing is said, never "0 left".
+    const blind = line({}, null)
+    for (const text of ['left', 'wait for a check']) expect(blind, text).not.toContain(`pcs ${text}`)
+  })
+
   it('an empty list says what the app does by itself, only when it does', () => {
     expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [] }), onAction: nothing }))).toContain('The app looks every morning at 05:00')
     // What is never asked for here is said, each with the page where a number is written on it; once, what the last plan does not ask any more.
@@ -298,6 +309,10 @@ describe('the window on the screen', () => {
     const html = render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: { ...FACTS, neededOn: '2026-12-23', needDate: '2026-12-28' } } }), actions }))
     expect(html).toContain('Your orders need it on 23')
     expect(render(createElement(OrderWindow, { model: model(), actions }))).not.toContain('Your orders need it on')
+    // New ones were asked for already: said beside the thing, by name only to who may read it.
+    const twice = (supplier: string | null) => render(createElement(OrderWindow, { model: model({ draft: draftOf({ lines: draftOf().lines.map((line) => ({ ...line, replacement: { supplier } })) }) }), actions }))
+    expect(twice('Seed Zips')).toContain('New ones were asked from Seed Zips for bad goods. If you order it too, it comes twice.')
+    expect(twice(null)).toContain('New ones were asked for, for bad goods.')
   })
   it('compiles for both languages with the thing to add', () => {
     expect(orderThing().sold).toBe(true)

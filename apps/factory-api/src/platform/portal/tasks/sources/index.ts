@@ -12,6 +12,7 @@ import { SUPPLIER_DOCUMENT_SOURCE } from '../../../../modules/purchasing/portal-
 import { APPROVALS_SOURCE } from '../../../approvals-out/task-source'
 // B-W2b-256: a declaration asked of a supplier in its portal (answered by its upload).
 import { SUPPLIER_DECLARATION_SOURCE } from '../../../../modules/compliance/declarations-asked/task-source'
+import { CLAIM_TASK_SOURCE } from '../../../../modules/purchasing/claims/tasks'
 // owr-s3-asks: what an order asks of its customer: the deposit, the rest before shipping, a worker's question.
 import { DEPOSIT_REQUEST_SOURCE, FLOOR_ASK_SOURCE, REST_REQUEST_SOURCE } from '../../../../modules/sales/orders/ask-sources'
 
@@ -57,6 +58,8 @@ export const TASK_SOURCES: readonly TaskSource[] = Object.freeze([
   DEPOSIT_REQUEST_SOURCE,
   REST_REQUEST_SOURCE,
   FLOOR_ASK_SOURCE,
+  // A claim we sent a supplier: its answer in the portal closes it (modules/purchasing/claims/tasks).
+  CLAIM_TASK_SOURCE,
 ])
 
 const byPrefix = new Map<string, TaskSource>()

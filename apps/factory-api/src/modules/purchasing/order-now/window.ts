@@ -17,6 +17,7 @@ import { passableHold } from '@nexus/factory-domain/purchasing/requests/draft-ov
 import { holdFactsOf } from '../from-plan'
 import { resolveRequests } from '../requests/convert'
 import type { Built } from '../requests/build'
+import { wholeOf } from '../requests/queue'
 import { assertMay, CONTACT_COLUMNS, decimal, ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, seesCost, unitsOf, type ItemRow, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 
@@ -128,6 +129,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
         quantity: entry.quantity,
         needDate: entry.needDate < today ? today : entry.needDate,
         ...forWhatOf(entry),
+        replacement: entry.replacement !== null ? { supplier: wholeOf(actorOf(context), entry) ? entry.replacement : null } : null,
       }
     })
     const leads = built.flatMap((entry) => (entry.orderBy.leadTimeDays === null ? [] : [entry.orderBy.leadTimeDays]))

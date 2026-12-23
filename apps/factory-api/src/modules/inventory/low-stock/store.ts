@@ -2,15 +2,16 @@ import type { Uom } from '@nexus/factory-db'
 import { lowStockOf, lowStockWords, minimumOf, type MinimumBasis } from '@nexus/factory-domain/inventory/low-stock/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { readReservations } from '../../planning/inputs'
-import { readPurchases, readStock, type Reader } from '../../planning/store'
+import { thereAt } from '../../planning/readiness/there'
+import { readPurchases, type Reader } from '../../planning/store'
 import { fixed } from '../stock/read-kit'
 
 /**
  * Below the minimum (B-W2b-314; SCM-281): for each site, every material (and colour, where the site keeps its own
  * parameters for one) whose planning parameters keep a minimum (factory-domain inventory/low-stock `minimumOf`: MIN_MAX
  * minStock, REORDER_POINT the point, else the safety stock), what the site has and expects — on hand (the ledger, every
- * place of the site), + what open purchase lines still bring, − what ACTIVE reservations of open demand hold, as planning
- * counts them (planning/store readStock, readPurchases; planning/inputs readReservations) — and whether it is below.
+ * place of the site; good, or only waiting for its check: what is bad or put aside is not there, as on "To buy"), + what open purchase lines still bring, − what ACTIVE reservations of open demand hold, as planning
+ * counts them (planning/readiness/there thereAt, planning/store readPurchases; planning/inputs readReservations) — and whether it is below.
  * The stock page's tile and list (./read.ts) and the LOW_STOCK alert rule (./alerts.ts) read it; no money, no person.
  */
 
@@ -54,12 +55,11 @@ export async function readLowStock(db: Reader, scope: LowStockScope): Promise<Lo
   for (const siteId of [...new Set(planned.map((entry) => entry.row.siteId))]) {
     const ofSite = planned.filter((entry) => entry.row.siteId === siteId)
     const itemIds = [...new Set(ofSite.map((entry) => entry.row.itemId))]
-    const stock = await readStock(db, siteId, itemIds)
+    const onHandOf = await thereAt(db, siteId, itemIds)
     const purchases = await readPurchases(db, siteId, itemIds)
     const reservations = (await readReservations(db, siteId, itemIds)).filter((row) => row.demandOpen)
     const sum = (entries: readonly { itemId: string; itemColourId: string | null; quantity: Decimal }[], itemId: string, colourId: string | null) =>
       entries.filter((entry) => entry.itemId === itemId && (colourId === null || entry.itemColourId === colourId)).reduce((total, entry) => total.plus(entry.quantity), ZERO)
-    const onHandOf = stock.map((entry) => ({ itemId: entry.itemId, itemColourId: entry.itemColourId, quantity: new Dec(entry.quantity) }))
     const onOrderOf = purchases.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId, quantity: new Dec(line.openQuantity.toString()) }))
     const reservedOf = reservations.map((row) => ({ itemId: row.itemId, itemColourId: row.itemColourId, quantity: new Dec(row.open) }))
     for (const { row, minimum } of ofSite) {

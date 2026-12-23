@@ -257,7 +257,7 @@ export const events = [
     type: 'supplier_claim.answered',
     context: 'purchasing',
     description: "The supplier's answer to a claim was recorded: accepted (a credit or a replacement comes) or rejected.",
-    payload: z.strictObject({ ...claim, remedy: z.enum(['CREDIT', 'REPLACEMENT']).nullable() }),
+    payload: z.strictObject({ ...claim, remedy: z.enum(['CREDIT', 'REPLACEMENT']).nullable(), /** PORTAL: the supplier's own person answered (absent: the office wrote it down). */ by: z.literal('PORTAL').optional() }),
     live: claimLive,
   }),
   defineEvent({

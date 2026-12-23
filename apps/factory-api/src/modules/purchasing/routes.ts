@@ -139,6 +139,8 @@ import {
   sendClaimContract,
   updateClaimContract,
 } from './claims/contract'
+import { answerPortalClaim, listPortalClaims, portalClaim } from './claims/portal'
+import { answerPortalClaimContract, portalClaimContract, portalClaimsContract } from './claims/portal-contract'
 import { returnGoods, returnToSupplier } from './claims/returns'
 import { sendCheck as claimSendCheck, sendClaim } from './claims/send'
 // B-W2b-14: a claim's photos and letter (./claims), the Owner's reminder switch (./reminders/settings).
@@ -593,6 +595,11 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   app.post('/portal/purchase-orders/:purchaseOrderId/confirm', { schema: portalConfirmContract }, async (request) => confirmInPortal(app, request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/portal/purchase-orders/:purchaseOrderId/decline', { schema: portalDeclineContract }, async (request) => declineInPortal(app, request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
+
+  // Our claims on the supplier in its portal (./claims/portal): the list, one claim, its answer. Files go through the conversation's own door.
+  app.get('/portal/claims', { schema: portalClaimsContract }, async (request) => listPortalClaims(request, request.query.show, appClock(app).now()))
+  app.get('/portal/claims/:claimId', { schema: portalClaimContract }, async (request) => portalClaim(request, request.params.claimId))
+  app.post('/portal/claims/:claimId/answer', { schema: answerPortalClaimContract }, async (request) => answerPortalClaim(app, request, request.params.claimId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2b-182 (SCM-106, SCM-107): the supplier's ship notices (./ship-notices): the list, the lines it may ship, the packing
   // list's template, one notice with its checks, a new one from a confirmed order, its terms and lines, the packing list by

@@ -94,6 +94,9 @@ export const claimSchema = rowSchema.extend({
   goodsReceipt: z.object({ id: z.string(), number: z.string(), supplierDdtNumber: z.string().nullable(), supplierDdtDate: z.string().nullable() }).nullable(),
   purchaseOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
   supplierAnswer: z.string().nullable(),
+  /** The day the supplier said the new goods come by, and the files it sent, both in its portal. */
+  supplierBy: z.string().nullable().default(null),
+  supplierFiles: z.array(claimFileSchema).default([]),
   closeNote: z.string().nullable(),
   cancelledAt: z.string().nullable(),
   cancelReason: z.string().nullable(),
@@ -218,6 +221,8 @@ export interface SendBody {
   version: number
   remedy?: ClaimRemedy
   mail: MailBody | null
+  /** The photos that go to the supplier. */
+  photoIds?: string[]
 }
 
 export async function sendClaim(api: ApiClient, id: string, body: SendBody, idempotencyKey: string): Promise<Claim> {

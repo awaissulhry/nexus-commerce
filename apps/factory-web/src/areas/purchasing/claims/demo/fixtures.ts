@@ -196,6 +196,8 @@ export function claim(kind: 'RETURN' | 'CLAIM', status: ClaimStatus, over: Parti
     credit: { currency: 'EUR', remedy: 'CREDIT', expected: status === 'ACCEPTED' && kind === 'CLAIM' ? 1500 : value, value, matched: null, difference: null },
     // B-W2b-14: photos, letters, the supplier's contact (made up; the design cases add them).
     photos: [],
+    supplierBy: null,
+    supplierFiles: [],
     discrepancyPhotos: [],
     letters: [],
     supplierContact: { id: uid('6161', 1), name: 'Ufficio qualità Demo', email: 'qualita@conceria-demo.example.com', roles: ['QUALITY'] },

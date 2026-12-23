@@ -12,7 +12,7 @@ import { dayAt, quantity } from '../../../_shared/buying/model'
 import type { BuyRequest, NotCounted } from '../../requests/api'
 import type { AskedRequest } from '../../requests/ask/api'
 import type { BuyingCounts } from '../api'
-import { alsoCounted, asTyped, canOrder, countIsOld, dayOfCount, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
+import { alsoCounted, asTyped, canOrder, countIsOld, dayOfCount, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, waitsOf, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { LateLines, type LateModel } from './LateLines'
@@ -402,6 +402,7 @@ function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: B
   const locale = useLocale()
   const unit = t(`uom.${row.baseUom}`)
   const since = row.asked?.orderedSince ?? null
+  const waits = waitsOf(row)
   let first: ReactNode
   let second: string
   if (row.kind === 'ASKED') {
@@ -436,14 +437,14 @@ function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: B
     <>
       <span>{first}</span>
       <span className="fw-bn-hint">{second}</span>
-      {row.kind === 'PLAN' && row.cover
-        ? behindOf(row.cover).map((entry) => (
+      {row.kind !== 'REORDER' && row.cover
+        ? behindOf(row.cover).filter((entry) => !(waits && entry.say === 'waits')).map((entry) => (
             <span key={entry.say} className="fw-bn-hint">
               {t(`behind.${entry.say}`, { quantity: quantity(entry.quantity, locale), uom: unit, day: entry.day ? formatDate(dayAt(entry.day), { locale }) : '', order: entry.orders })}
             </span>
           ))
         : null}
-      {row.reorder && Number(row.reorder.waiting) > 0 ? <span className="fw-bn-hint">{t('behind.waits', { quantity: quantity(row.reorder.waiting, locale), uom: unit })}</span> : null}
+      {waits ? <span className="fw-bn-hint">{t('behind.waits', { quantity: quantity(waits, locale), uom: unit })}</span> : null}
       {row.replacement ? <span className="fw-bn-warn">{row.replacement.supplier ? t('replacement', { supplier: row.replacement.supplier }) : t('replacementHidden')}</span> : null}
       {since ? <span className="fw-bn-warn">{since.orders.length > 0 ? t('orderedSince', { orders: since.orders.map((order) => order.number).join(', ') }) : t('orderedSinceHidden')}</span> : null}
       {also ? <span className="fw-bn-warn">{t('alsoCounted', { quantity: quantity(also.quantity, locale), uom: t(`uom.${also.uom}`) })}</span> : null}
