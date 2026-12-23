@@ -34,6 +34,16 @@ export function updateStep(input: { running: string; latest: string | null; queu
   return 'apply'
 }
 
+/**
+ * Is a person told of the new version, with the button that loads it? Only when the reload of the tablet itself brought the old version once more, on a screen at
+ * rest with nothing to send. While a task is open nothing is said: numbers are tapped there and photos are on their way, a press would lose them, and the
+ * tablet takes the new version by itself when the person is done.
+ */
+export function mayTakeByHand(input: { running: string; latest: string | null; queued: number; sending: boolean; online: boolean; path: string; triedFor?: string | null }): boolean {
+  if (!input.latest || input.latest === input.running || input.triedFor !== input.latest) return false
+  return input.queued === 0 && !input.sending && input.online && RESTING_PATHS.includes(input.path)
+}
+
 export interface UpdateSnapshot {
   /** The version this page runs. */
   readonly running: string

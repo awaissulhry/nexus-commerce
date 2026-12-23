@@ -108,6 +108,10 @@ export function useAnswers(options: {
     return () => clearTimeout(over)
   }, [rests])
 
+  /** What was pressed to open the window. Each question of a row has a window of its own, so only this knows where the keyboard was. */
+  const opener = useRef<HTMLElement | null>(null)
+  const returnFocusTo = useCallback(() => opener.current, [])
+
   const close = useCallback(() => {
     setShown((now) => (now?.busy ? now : null))
     closed.current?.()
@@ -168,6 +172,7 @@ export function useAnswers(options: {
       facts={alone ? <Facts facts={facts} /> : null}
       left={shown.next.reduce((sum, asks) => sum + asks.length, 0)}
       onClose={close}
+      returnFocusTo={returnFocusTo}
       onBig={(big) => setShown((now) => (now ? { ...now, big } : now))}
       onTick={(id) => edit((drafts) => ticked(drafts, id))}
       onWrite={(id) => edit((drafts) => writing(drafts, id))}
@@ -175,7 +180,11 @@ export function useAnswers(options: {
       onSend={() => void send()}
     />
   ) : null
-  const open = useCallback((asks: readonly Ask[], pressed: string | null = null) => (asks.length > 0 ? setShown(startAt(stepsOf(asks, pressed))) : undefined), [])
+  const open = useCallback((asks: readonly Ask[], pressed: string | null = null) => {
+    if (asks.length === 0) return
+    opener.current = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)
+    setShown(startAt(stepsOf(asks, pressed)))
+  }, [])
   return useMemo(() => ({ files, open, window: inWindow }), [files, open, inWindow])
 }
 

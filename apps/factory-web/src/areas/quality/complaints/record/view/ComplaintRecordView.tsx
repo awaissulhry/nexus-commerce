@@ -458,7 +458,7 @@ function FactsForm({ model, actions }: { model: ComplaintRecordModel; actions?: 
   return (
     <div className="fw-q-stack">
       {edit.problem && <Banner tone="danger" title={t(edit.problem)} />}
-      <Field label={t('log.words')} required htmlFor={ids.words}>
+      <Field label={t('log.words')} hint={t('log.wordsHint')} required htmlFor={ids.words}>
         <Textarea id={ids.words} rows={5} value={draft.description} onChange={(event) => set({ description: event.target.value })} />
       </Field>
       <div className="fw-q-form-three">

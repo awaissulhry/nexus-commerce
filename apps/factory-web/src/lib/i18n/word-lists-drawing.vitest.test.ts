@@ -237,4 +237,42 @@ describe('a list that does not come', () => {
     expect([lists.readList('en', 'undo')!.undo, doc.documentElement.dataset.words]).toEqual(['Undo', undefined])
     await close()
   })
+
+  it('words of the older version are asked for again a few times: when the right ones come they take their place, and the line goes', async () => {
+    const { lists, doc, close } = await page('React’s own')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let old = 5
+    answers = async (address) => (old-- > 0 ? Response.json({ version: 'older', words: { undo: 'older words', gone: 'x' } }) : right(address))
+    const ended = lists.loadLists(['en/undo'])!
+    await vi.advanceTimersByTimeAsync(500)
+    await ended
+    expect([lists.readList('en', 'undo')!.undo, doc.documentElement.dataset.words]).toEqual(['older words', 'other'])
+    let told = 0
+    lists.onList(() => void told++)
+    await vi.advanceTimersByTimeAsync(4 * 30_000 + 1000)
+    expect([lists.readList('en', 'undo')!.undo, lists.readList('en', 'undo')!.gone, doc.documentElement.dataset.words, told]).toEqual(['Undo', undefined, undefined, 1])
+    await close()
+  })
+
+  it('a page that is of an older version for good asks ten times, not for ever', async () => {
+    const { lists, close } = await page('React’s own')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let count = 0
+    answers = async () => (count++, Response.json({ version: 'newer', words: { undo: 'newer words' } }))
+    const ended = lists.loadLists(['en/undo'])!
+    await vi.advanceTimersByTimeAsync(500)
+    await ended
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(count).toBe(2 + 10)
+    await close()
+  })
+
+  it('a new version of the app is said in the same line, and goes when the server is back at this one; a part that does not come is said first', async () => {
+    const { lists, doc, close } = await page('React’s own')
+    lists.sayNewVersion(true)
+    expect(doc.documentElement.dataset.words).toBe('new')
+    lists.sayNewVersion(false)
+    expect(doc.documentElement.dataset.words).toBeUndefined()
+    await close()
+  })
 })

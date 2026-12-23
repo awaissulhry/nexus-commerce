@@ -121,9 +121,11 @@ async function zipOf(person: Portal, orderIds: readonly string[]): Promise<{ nam
 async function photoOf(recordType: string, recordId: string): Promise<string> {
   return (await storeGeneratedFile(world.h.files, system(), { companyId: world.w.companyId, recordType, recordId, kind: 'PHOTO', originalName: `Made-up ${recordType} ${recordId.slice(-8)}.png` /* fix-pr-4: each record's own name (A's and B's were one marker) */, contentType: 'image/png', body: PNG })).id
 }
+/** The made-up photo is the same picture on every record: the office's yes to that goes with each question. */
+const KNOWN = { reason: '', codes: ['SAME_FILE_KNOWN'], ticked: ['SAME_FILE_KNOWN'] }
 /** The office asks the customer to approve a record (its photo with it); the request's id. */
 async function ask(kind: string, recordType: string, recordId: string): Promise<string> {
-  const made = await as(owner, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false }, 201)
+  const made = await as(owner, 'POST', '/approvals-out', { kind, recordType, recordId, question: `Made-up: please approve this ${kind.toLowerCase()}.`, fileIds: [await photoOf(recordType, recordId)], send: false, override: KNOWN }, 201)
   return made.request.id as string
 }
 /** A PDF shared with a customer on its order (as the order's files panel shares it). */

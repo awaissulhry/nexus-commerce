@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import { draftNotice, type DraftFacts } from '@nexus/factory-domain/compliance/recall/drafts'
 import { noticePaper } from '@nexus/factory-domain/compliance/recall/paper'
+import { withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
 import { RECALL_MANAGE, RECALL_SEND } from '@nexus/factory-domain/compliance/recall/permissions'
 import { defaultDecision, metOnProblems, noticeSendProblems, RECALL_LAW, RECALL_LIMITS, wordsProblems, type AuthorityChannel, type NoticeDecision, type NoticeStatus } from '@nexus/factory-domain/compliance/recall/rules'
 import { paperLanguageOf } from '@nexus/factory-domain/compliance/techfiles/paper'
@@ -180,7 +181,11 @@ export async function noticesOfEntry(db: Reader, context: OfficeContext, entryId
 
 // ---- draft and edit --------------------------------------------------------------------------------------------------------
 
-/** The facts a draft is made from: the entry, its company and style. */
+/** What the customer of the return said that opened this entry (none: another record did, or a person). */
+const customerNotesOf = async (db: Reader, entry: Pick<EntryRecord, 'sourceType' | 'sourceId'>): Promise<(string | null)[]> =>
+  entry.sourceType === 'ReturnAuthorisation' && entry.sourceId !== null ? (await db.returnLine.findMany({ where: { returnId: entry.sourceId }, select: { reasonNote: true } })).map((line) => line.reasonNote) : []
+
+/** The facts a draft is made from: the entry, its company and style. What the customer of a return said stays inside. */
 export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { readonly wholeStyle: boolean; readonly batchNumbers: readonly string[]; readonly serialCount: number }): Promise<DraftFacts> {
   const names = await draftNames(db, entry.companyId, entry.styleId)
   return {
@@ -190,7 +195,7 @@ export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { rea
     wholeStyle: scope?.wholeStyle ?? false,
     batchNumbers: scope?.batchNumbers ?? entry.batchNumbers,
     serialCount: scope?.serialCount ?? entry.serials.length,
-    description: entry.description,
+    description: withoutCustomerWords(entry.description, await customerNotesOf(db, entry)),
     investigation: entry.investigation,
     risk: entry.risk,
     actionTaken: entry.actionTaken,

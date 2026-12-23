@@ -150,7 +150,7 @@ export interface JobModel {
 
 export type FinalStep =
   | { kind: 'loading'; code?: string | null }
-  | { kind: 'pick'; rows: BenchRowModel[]; scanned?: { code: string; why: 'notFound' | 'notReady'; status?: string } | null }
+  | { kind: 'pick'; /** Restricted orders this person is not named for: a number, never which. */ onlyNamed?: number; rows: BenchRowModel[]; scanned?: { code: string; why: 'notFound' | 'notReady'; status?: string } | null }
   | { kind: 'gate'; order: OrderModel }
   | { kind: 'plan'; order: OrderModel; plan: Plan; field: PlanField | null; maxLot: number; picks?: readonly LotPick[]; picked?: ReadonlySet<string> }
   | { kind: 'checklist'; order: OrderModel; inspection: InspectionModel; group: ChecklistGroup; failing: string | null }
@@ -362,7 +362,12 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               {step.scanned.why === 'notFound' ? t('pick.notFound', { code: step.scanned.code }) : t('pick.notReady', { code: step.scanned.code, status: statusWord(t, step.scanned.status ?? '') })}
             </TaskLine>
           ) : null}
-          {step.rows.length === 0 ? (
+          {step.onlyNamed ? (
+            <TaskLine tone="info" icon={<Lock />}>
+              {t('named.list', { count: step.onlyNamed })}
+            </TaskLine>
+          ) : null}
+          {step.rows.length === 0 && step.onlyNamed ? null : step.rows.length === 0 ? (
             <FloorState tone="info" icon={<ShieldCheck />} title={t('pick.empty.title')} text={t('pick.empty.body')} />
           ) : (
             <section className="fw-floor-stack" aria-labelledby="fw-final-rows">
@@ -1067,6 +1072,7 @@ function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt
 
 /** The screen's words for a release check's code (a 409 `checks/<CODE>`), else null (the API's words show). */
 function refusalWords(t: Translate, code: string): { message: string; fix: string | null } | null {
+  if (code === 'NAMED_ONLY') return { message: t('named.message'), fix: t('named.fix') }
   const message = t(`check.${code}`)
   if (message === `check.${code}`) return null
   return { message: t('refusedCheck', { check: message }), fix: t(`fix.${code}`) }

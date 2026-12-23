@@ -34,6 +34,7 @@ import { designScreen as listScreen } from './list/fixtures'
 import {
   addressOf,
   addressText,
+  BLANK_CASE_REPAIR,
   caseChangesOf,
   caseDraftOf,
   caseDraftProblems,
@@ -58,6 +59,7 @@ import {
   primaryOf,
   PROBLEM_KEYS,
   recordHref,
+  repairBodyOf,
   refusalOf,
   rowVerbHeld,
   SAVED_ROWS,
@@ -117,6 +119,12 @@ describe('the address: the tiles and saved rows are the API’s `view`, one chip
   it('an unknown count is "—", never 0', () => {
     expect(tileValue(null, 'new')).toBe('—')
     expect(tileValue({ tiles: { new: 0, waitingCustomer: 2, waitingPart: 1 } }, 'new')).toBe('0')
+  })
+
+  it('make a repair: pressed as it opens, the case’s words stay with the office; only what is typed or taken is for the customer', () => {
+    expect(repairBodyOf(BLANK_CASE_REPAIR)).toEqual({ kind: 'REPAIR', workWanted: null, customerReads: [] })
+    expect(repairBodyOf({ ...BLANK_CASE_REPAIR, problem: ' The zip is stuck. ', received: true })).toEqual({ kind: 'REPAIR', problem: 'The zip is stuck.', workWanted: null, customerReads: ['problem'], received: {} })
+    expect(repairBodyOf({ ...BLANK_CASE_REPAIR, workWanted: 'A new zip.' }).customerReads).toEqual(['workWanted'])
   })
 
   it('a case opens its page; a row verb opens it with that verb’s dialog', () => {

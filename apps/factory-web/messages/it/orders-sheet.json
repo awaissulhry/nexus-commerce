@@ -655,6 +655,7 @@
     "no": "No",
     "act": {
       "open": "Apri",
+      "addLine": "Compila le righe",
       "confirm": "Conferma",
       "send": "Invia…",
       "withdraw": "Ritirate questo ordine. Resta sotto “Ritirati”.",
@@ -901,6 +902,8 @@
       "withSubject": "La bozza “{subject}” viene fatta per questo cliente.",
       "search": "Trova un cliente…",
       "none": "Nessun cliente trovato.",
+      "noneAsk": "Nessun cliente trovato. Lo crea chi può aggiungere clienti: chiedetelo a loro.",
+      "new": "Nuovo cliente “{name}”…",
       "started": "La bozza per {customer} è fatta. È sotto “Bozze”.",
       "chosen": "Cliente",
       "start": "Inizia l'ordine",

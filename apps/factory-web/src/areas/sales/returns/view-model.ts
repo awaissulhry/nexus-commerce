@@ -14,6 +14,7 @@ import type {
   RepairPreview,
   RepairRow,
   Returnable,
+  ReturnLine,
   Rma,
 } from './api'
 import type {
@@ -21,6 +22,7 @@ import type {
   DdtDraft,
   DecisionDraft,
   FinishReason,
+  IntakeDraft,
   NewRepairDraft,
   NewReturnLineDraft,
   ReceiptDraft,
@@ -160,9 +162,22 @@ export type RmaTab = (typeof RMA_TABS)[number]
 export const MERGED_RMA_TABS: Readonly<Record<string, RmaTab>> = Object.freeze({ activity: 'lines' })
 // ---- end B-TH-259
 
+/** The look at one line that came back, as typed. */
+export interface GradeDraft {
+  readonly id: string
+  readonly grade: string
+  readonly cause: string
+  readonly note: string
+}
+/** What the line says now: empty, or its grade to be corrected (until it is decided). */
+export const gradeDraftOf = (line: Pick<ReturnLine, 'id' | 'grade' | 'cause' | 'conditionNote'>): GradeDraft => ({ id: line.id, grade: line.grade ?? '', cause: line.cause ?? '', note: line.conditionNote ?? '' })
+/** What is sent: the lines with a grade, each with its own. */
+export const gradesOf = (lines: readonly GradeDraft[]) => lines.filter((line) => line.grade !== '').map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null }))
+
 export type RmaDialog =
   | { readonly kind: 'receive'; readonly draft: ReceiptDraft }
-  | { readonly kind: 'grade'; readonly lineIds: readonly string[]; readonly grade: string; readonly cause: string; readonly note: string }
+  /** Each garment has its own grade, cause and note; one without a grade is left for later. */
+  | { readonly kind: 'grade'; readonly lines: readonly GradeDraft[] }
   | { readonly kind: 'decide'; readonly lineIds: readonly string[] }
   | { readonly kind: 'replacement'; readonly note: string }
   | { readonly kind: 'ddt'; readonly draft: DdtDraft; readonly preview: DdtPreview | null; readonly previewing: boolean }
@@ -243,13 +258,7 @@ export function tabOfAddress<T extends string>(tabs: readonly T[], merged: Reado
 }
 // ---- end B-TH-259
 
-export interface IntakeDraft {
-  readonly kind: Repair['kind']
-  readonly problem: string
-  readonly inboundDdtNumber: string
-  readonly inboundDdtDate: string
-  readonly internalNote: string
-}
+export type { IntakeDraft } from './model'
 
 export type RepairDialog =
   | { readonly kind: 'receive'; readonly ddtNumber: string; readonly ddtDate: string; readonly note: string }

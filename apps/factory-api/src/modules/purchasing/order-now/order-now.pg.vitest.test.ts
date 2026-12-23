@@ -475,7 +475,7 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
       [line, ZIP, workOrder, lining],
     )
     await count()
-  })
+  }, 180_000)
 
   it('ordered for a day after the need it is on its way: no page asks for it again, also when the app counted once more', async () => {
     const [row, ...others] = await listed()

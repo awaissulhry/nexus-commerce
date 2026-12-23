@@ -30,6 +30,9 @@ import { cellLockOf, priceLockOf, type CellLock } from '../lines-table'
  * put back; a line whose sizes are all typed to 0 is left out (the server takes it out; it stays to be seen under "Taken out").
  */
 
+/** "Anna, Bo +2"; null: nobody can say, or this reader may not know. */
+export const namesText = (madeFor: OrderLine['madeFor']): string | null => (madeFor ? `${madeFor.names.join(', ')}${madeFor.count > madeFor.names.length ? ` +${madeFor.count - madeFor.names.length}` : ''}` : null)
+
 /** The order's goods lines as the grid's rows read them. `note`: the customer's words; the floor's own note is never one (`floorNoteOf`). */
 export function officeLinesIn(order: Pick<Order, 'lines'>, known: (styleId: string) => KnownProduct | null): OrderLineIn[] {
   return goodsLines(order).map((line) => {
@@ -46,7 +49,7 @@ export function officeLinesIn(order: Pick<Order, 'lines'>, known: (styleId: stri
       colourText: null,
       material: line.materialText ?? line.material?.name ?? null,
       madeToMeasure: line.kind === 'MADE_TO_MEASURE',
-      person: line.rider?.name ?? null,
+      person: line.rider?.name ?? namesText(line.madeFor),
       note: line.customerNote ?? typedDescriptionOf(line),
       shipTo: line.shipTo,
       shipToAddressId: line.shipToAddressId ?? null,

@@ -311,7 +311,7 @@
     "noReturns": "Il tuo ruolo non vede i resi",
     "batchHint": "Come stampato in etichetta.",
     "words": "Cosa è successo, con le parole del cliente",
-    "wordsHint": "Scrivilo come l’ha detto il cliente; la qualità lo smista.",
+    "wordsHint": "Scrivilo come l’ha detto il cliente; la qualità lo smista. Il cliente legge questo testo.",
     "channel": "Come è arrivato",
     "receivedOn": "Ricevuto il",
     "now": "Adesso",
