@@ -1,3 +1,5 @@
+import { productNamesIn } from '../../../platform/portal/product-name'
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -16,7 +18,6 @@ import { contextOf } from '../bom/store'
 import { mainMaterialOf } from '../leathers/leathers'
 import { withoutOthersPictures } from '../styles/colours-of-others'
 import { readStyle } from '../styles/store'
-import { catalogueTextsOf } from '../style-texts/texts'
 import { pictureBytes } from '../techpack/documents'
 import { renderSheet } from './pdf'
 import type { SheetQuery } from './contract'
@@ -93,28 +94,13 @@ export async function materialsOf(db: Reader, styleId: string, revisionId: strin
 }
 
 /**
- * owr-s4-20c (look round 4 SP-5 / W67 d: the customer's page named the product "Seed motorcycle jacket 2", its PDF "Seed production jacket";
- * design prod.js:142-143 ONE paper, :180 the file named by the product's name): the portal door names the product as the customer's
- * catalogue does — its name in the person's language (the style's texts, else W1's nameI18n: style-texts catalogueTextsOf, the portal
- * catalogue's own rule), else its name. The office door keeps the style's name.
- */
-async function portalNameOf(db: Reader, style: { readonly id: string; readonly name: string; readonly nameI18n: unknown }, locale: string | null): Promise<string> {
-  const language = (locale ?? '').slice(0, 2).toLowerCase()
-  if (language !== 'it' && language !== 'en') return style.name
-  const texts = (await catalogueTextsOf(db, [style.id], language)).get(style.id)
-  const own = ((style.nameI18n ?? {}) as { readonly it?: unknown; readonly en?: unknown })[language]
-  const named = texts?.nameI18n[language] ?? (typeof own === 'string' ? own : undefined)
-  return named?.trim() || style.name
-}
-
-/**
  * The facts of the sheet for one door (see the module comment); `revisionId` is the revision to read the material and pictures of.
  * owr-s4-20c: `locale` = the portal person's language (the product's name as the customer reads it); the office passes none.
  */
 async function sheetRead(db: Reader, styleId: string, revisionId: string | null, door: SheetDoor, companyId: string | null, partyId: string | null, locale: string | null = null, shown: ReadonlySet<string> | null = null): Promise<SheetRead> {
   const style = await db.style.findUnique({
     where: { id: styleId },
-    select: { id: true, name: true, nameI18n: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, ppeStandard: true, ppeClass: true, companyId: true },
+    select: { id: true, name: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, ppeStandard: true, ppeClass: true, companyId: true },
   })
   if (!style) throw new NotFoundError('Style not found.')
   const type = style.productTypeProfileId ? await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }) : null
@@ -126,7 +112,8 @@ async function sheetRead(db: Reader, styleId: string, revisionId: string | null,
   const pictures = await pictureFilesOf(db, styleId, revisionId, shown)
   return {
     facts: {
-      name: door === 'portal' ? await portalNameOf(db, style, locale) : style.name,
+      // The one read of a product's name for a customer: the page, its paper and the file's name say the same.
+      name: door === 'portal' && locale !== null ? ((await productNamesIn(db, [style.id], partnerLocaleOf(locale))).get(style.id) ?? style.name) : style.name,
       code: style.code,
       productType: style.productType,
       typeName: type?.name ?? null,

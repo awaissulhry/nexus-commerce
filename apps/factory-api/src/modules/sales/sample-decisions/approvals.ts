@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import { SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -213,7 +214,7 @@ export const SAMPLE_ROUND_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     const round = await readRoundRow(client, request.recordId)
     if (!round) return { facts: [], revisedOrder: null }
     const [style, revision, colourways] = await Promise.all([
-      client.style.findUnique({ where: { id: round.styleId }, select: { code: true, name: true } }),
+      client.style.findMany({ where: { id: round.styleId }, select: { id: true, code: true, name: true } }).then((rows) => namedFor(client, rows, locale)).then((rows) => rows[0]),
       client.styleRevision.findUnique({ where: { id: round.revisionId }, select: { revision: true } }),
       client.colourway.findMany({ where: { styleId: round.styleId }, select: { id: true, code: true } }),
     ])
@@ -319,7 +320,8 @@ export const SAMPLE_SWATCH_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
   async content(client, request, locale: ApprovalLocale) {
     const basics = await swatchBasics(client, request.recordId)
     if (!basics) return { facts: [], revisedOrder: null }
-    const { swatch, style, item, colour, lot } = basics
+    const { swatch, item, colour, lot } = basics
+    const [style] = basics.style ? await namedFor(client, [{ ...basics.style, id: swatch.styleId }], locale) : []
     return {
       facts: [
         { label: words(locale, 'Modello', 'Style'), value: style ? `${style.code} ${style.name}` : '' },

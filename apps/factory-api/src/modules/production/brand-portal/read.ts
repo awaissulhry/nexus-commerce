@@ -368,7 +368,7 @@ function inChip(chip: ProductionChip, row: ListRow): boolean {
 
 /** Every row in the customer's own order, searched, with the chips' counts and the rows of the chip asked. */
 export async function listRows(read: ProductionRead, query: ListQuery, now: Date): Promise<{ chips: { chip: ProductionChip; count: number; words: Words }[]; items: ListRow[] }> {
-  const styles = (await read.reader.inTenant((client) => namesOf(client, [...new Set(goodsOf(read.lines).map((line) => line.styleId))], []))).styles
+  const styles = (await read.reader.inTenant((client) => namesOf(client, [...new Set(goodsOf(read.lines).map((line) => line.styleId))], [], read.reader.locale))).styles
   const ordered = brandList(
     read.orders.map((order) => urgencyRowOf(read, order)),
     { partyId: read.partyId, urgencyOn: read.settings.urgencyOn },
@@ -406,7 +406,7 @@ export async function productionProducts(app: FastifyInstance, request: FastifyR
     return readLines(client, orders.map((order) => order.id))
   })
   const ids = [...new Set(goodsOf(lines).map((line) => line.styleId))]
-  const { styles } = await reader.inTenant((client) => namesOf(client, ids, []))
+  const { styles } = await reader.inTenant((client) => namesOf(client, ids, [], reader.locale))
   return ids
     .flatMap((id) => {
       const style = styles.get(id)
@@ -578,7 +578,7 @@ export async function productionOrder(app: FastifyInstance, request: FastifyRequ
   const tenant = await reader.inTenant(async (client) => ({
     work: await readWork(client, read.partyId, own.lines, { words: true }),
     history: await orderHistory(client, order.id),
-    names: await namesOf(client, [...new Set(own.lines.map((line) => line.styleId))], [...new Set(own.lines.map((line) => line.colourwayId))]),
+    names: await namesOf(client, [...new Set(own.lines.map((line) => line.styleId))], [...new Set(own.lines.map((line) => line.colourwayId))], reader.locale),
     facts: goodsOf(own.lines).length > 0 ? await readOrderProductionFacts(client, keeperPlanningContext(reader.session.tenantId, String(request.id)), order.id, now, { health: false }) : null,
   }))
   const facts = tenant.facts && tenant.facts.order.partyId === read.partyId ? tenant.facts : null

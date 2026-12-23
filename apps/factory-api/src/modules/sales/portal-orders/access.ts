@@ -1,3 +1,4 @@
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -20,6 +21,8 @@ export interface PortalReader {
   readonly session: PortalSession
   readonly actor: Actor
   readonly seesPrices: boolean
+  /** The language this person reads the portal in. */
+  readonly locale: 'it' | 'en'
   /** A read in the tenant's scope (office, as the person). */
   inTenant<T>(work: (client: FactoryClient) => Promise<T>): Promise<T>
 }
@@ -28,7 +31,7 @@ export function portalReader(app: FastifyInstance, request: FastifyRequest): Por
   const session = portalSessionOf(request)
   const actor = actorOf(requireContext(request))
   const auth = portalOf(app).auth
-  return { session, actor, seesPrices: heldGrains(actor).has('price'), inTenant: (work) => auth.inTenant(session.tenantId, session.userId, work) }
+  return { session, actor, seesPrices: heldGrains(actor).has('price'), locale: partnerLocaleOf(session.person.locale), inTenant: (work) => auth.inTenant(session.tenantId, session.userId, work) }
 }
 
 /**

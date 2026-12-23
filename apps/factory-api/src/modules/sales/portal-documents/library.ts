@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -243,7 +244,7 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
     const codes = uniq([...creations.values()].map((created) => text(created.details.styleCode)))
     const byCode = await readStylesByCode(client, codes)
     const styleIds = uniq([...compliance.map((row) => row.styleId), ...byCode.map((row) => row.id), ...own.files.filter((file) => file.recordType === 'Style').map((file) => file.recordId)])
-    const styles = await readStyles(client, styleIds)
+    const styles = await namedFor(client, await readStyles(client, styleIds), reader.locale)
     const withdrawnStyles = uniq(compliance.filter((row) => row.status === 'WITHDRAWN').map((row) => row.styleId))
     const issued = await readIssuedDocumentsOfStyles(client, withdrawnStyles)
     const invoiceFiles = invoiceFileIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: invoiceFileIds }, status: 'AVAILABLE' }, select: { id: true, originalName: true, contentType: true, sizeBytes: true, sha256: true } }) : []

@@ -1,3 +1,4 @@
+import { LEATHER_NAME, type ReaderLocale, leatherNameIn, namedFor } from '../../../platform/portal/product-name'
 import { priceYesOpen } from '../orders-depth/approval'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
@@ -106,12 +107,13 @@ export const lineOpen = (record: Pick<PriceRecord, 'kind' | 'status'>, line: Pic
   OPEN[record.kind].includes(record.status) || (record.kind === 'ORDER' && LEFT_STATUSES.includes(record.status) && line.price === null)
 export const pricesOpen = (record: Pick<PriceRecord, 'kind' | 'status'>, lines: readonly Pick<PriceLine, 'price'>[]): boolean => OPEN[record.kind].includes(record.status) || lines.some((line) => lineOpen(record, line))
 
-async function namesOf(db: Reader, lines: readonly { readonly styleId: string | null; readonly materialValueId: string | null }[]) {
+async function namesOf(db: Reader, lines: readonly { readonly styleId: string | null; readonly materialValueId: string | null }[], locale?: ReaderLocale) {
   const styleIds = [...new Set(lines.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const valueIds = [...new Set(lines.flatMap((line) => (line.materialValueId ? [line.materialValueId] : [])))]
+  const kept = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
   return {
-    styles: new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style.name?.trim() || style.code])),
-    values: new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name])),
+    styles: new Map((await namedFor(db, kept, locale)).map((style) => [style.id, style.name?.trim() || style.code])),
+    values: new Map((valueIds.length === 0 ? [] : await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: LEATHER_NAME })).map((value) => [value.id, leatherNameIn(value, locale)])),
   }
 }
 
@@ -139,7 +141,7 @@ async function pricesByColour(db: Reader, record: PriceRecord, day: string, chai
 /** Where a price nobody typed comes from: agreed for the year, our offer that waits for their yes, or the list. */
 const ofYearOrList = (source: string): 'AGREED' | 'OFFER' | 'LIST' => (source === 'LIST' || source === 'OFFER' ? source : 'AGREED')
 
-async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Promise<PriceLine[]> {
+async function requestPriceLines(db: Reader, record: PriceRecord, now: Date, locale?: ReaderLocale): Promise<PriceLine[]> {
   const rows = await readLines(db, [record.id])
   const people = rows.some((row) => row.byPerson) ? await readPeople(db, [record.id]) : []
   const piecesOf = (row: LineRow): number => {
@@ -154,7 +156,7 @@ async function requestPriceLines(db: Reader, record: PriceRecord, now: Date): Pr
   // catalogue (not released yet, no size offered) is another question, and changes no price.
   const live = catalogue ? await requestLineUnitPricesOf(db, record, day, catalogue.chain.levels, named.map(({ row, styleId, colourwayId }) => ({ id: row.id, styleId, colourwayId, materialValueId: row.materialValueId, sizes: [{ quantity: piecesOf(row) }] }))) : new Map<string, { unitPrice: string; source: string } | null>()
   const byColour = catalogue ? await pricesByColour(db, record, day, catalogue.chain.levels, named, uncoloured, piecesOf) : new Map<string, ReturnType<typeof priceOfColours>>()
-  const names = await namesOf(db, rows)
+  const names = await namesOf(db, rows, locale)
   return rows.map((row): PriceLine => {
     const found = live.get(row.id) ?? null
     const known = found?.unitPrice ?? null
@@ -185,16 +187,16 @@ function bySizeOf(row: { readonly priceToFollow: boolean; readonly quantity: num
   return row.sizes.map((size) => ({ size: size.size, pieces: size.quantity, price: text(size.unitPrice) ?? line }))
 }
 
-const orderPriceLines = async (db: Reader, record: PriceRecord): Promise<PriceLine[]> => pricedOrderLines(db, [record.id])
+const orderPriceLines = async (db: Reader, record: PriceRecord, locale?: ReaderLocale): Promise<PriceLine[]> => pricedOrderLines(db, [record.id], locale)
 
 /** The goods lines of these orders with their prices as they stand, order by order. */
-export async function pricedOrderLines(db: Reader, orderIds: readonly string[]): Promise<(PriceLine & { readonly orderId: string })[]> {
+export async function pricedOrderLines(db: Reader, orderIds: readonly string[], locale?: ReaderLocale): Promise<(PriceLine & { readonly orderId: string })[]> {
   if (orderIds.length === 0) return []
   // A line that is closed whole before it ever had a price (the same pieces in another colour) asks for none.
   const rows = (await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, takenOut: false }, select: { id: true, orderId: true, kind: true, closedShortQuantity: true, version: true, styleId: true, colourwayId: true, description: true, quantity: true, sizes: { select: { size: true, quantity: true, unitPrice: true }, orderBy: { size: 'asc' } }, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })).filter(isGoodsLine).filter((row) => !(row.priceToFollow && row.closedShortQuantity !== null && row.closedShortQuantity >= row.quantity))
   const leathers = await orderLineLeathers(db, rows.map((row) => row.id))
   const lines = rows.map((row) => ({ ...row, materialValueId: leathers.get(row.id) ?? null }))
-  const names = await namesOf(db, lines)
+  const names = await namesOf(db, lines, locale)
   return lines.map((row) => ({
     orderId: row.orderId,
     lineId: row.id,
@@ -451,8 +453,8 @@ async function agreedOn(db: Reader, record: PriceRecord, answeredAt: Date | null
 const SAID: Partial<Record<string, GivenOnce['said']>> = { APPROVED: 'YES', APPROVED_WITH_CHANGES: 'YES', REFUSED: 'NO' }
 
 /** `holds` off: the customer's own page needs the lines and the ask alone. */
-export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, options: { readonly holds?: boolean } = {}): Promise<PriceFacts> {
-  const lines = record.kind === 'REQUEST' ? await requestPriceLines(db, record, now) : await orderPriceLines(db, record)
+export async function priceFactsOf(db: Reader, record: PriceRecord, now: Date, options: { readonly holds?: boolean; /** a customer reads them: the products in their language */ readonly locale?: ReaderLocale } = {}): Promise<PriceFacts> {
+  const lines = record.kind === 'REQUEST' ? await requestPriceLines(db, record, now, options.locale) : await orderPriceLines(db, record, options.locale)
   const sources = await splitSourcesOf(db, record)
   const given = await givenRowsOf(db, record, sources)
   const asks = answeredAsSeen(await withChangedOrders(db, await asksOf(db, record, sources), given), given)
