@@ -1,3 +1,4 @@
+import { resolveText, type StoredText } from '@nexus/factory-domain/product/style-texts/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
 import { resolvedTextsOf } from '../../modules/product/style-texts/texts'
@@ -25,6 +26,13 @@ export async function namedFor<Row extends { readonly id: string; readonly name:
   const names = await productNamesIn(db, rows.map((row) => row.id), locale)
   return rows.map((row) => ({ ...row, name: names.get(row.id) ?? row.name }))
 }
+
+/** What a read that already holds the product must take to name it without another read (`productNameOf`). */
+export const PRODUCT_NAME = { name: true, nameI18n: true, company: { select: { locale: true } }, texts: { select: { language: true, name: true, shortDescription: true, longDescription: true } } } as const
+
+/** The same name, of a product read with PRODUCT_NAME. */
+export const productNameOf = (style: { readonly name: string; readonly nameI18n: unknown; readonly company: { readonly locale: string } | null; readonly texts: readonly StoredText[] }, locale: ReaderLocale): string =>
+  resolveText(style.texts, { name: style.name, nameI18n: (style.nameI18n as Record<string, string> | null) ?? null, description: null }, locale, style.company?.locale ?? 'it').name.trim() || style.name
 
 interface BoxesView {
   readonly boxes: { contents: { products: { styleCode: string; styleName: string }[] }[] }[]
