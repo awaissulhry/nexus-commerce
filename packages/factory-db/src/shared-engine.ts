@@ -105,7 +105,7 @@ export interface SharedEngineOptions {
   readonly insideTransaction?: 'refuse' | 'report'
   /** The small pool such a connection comes from. Without one (tests), the usual pool. */
   readonly innerLane?: Pool | undefined
-  /** Told of every problem; the same place in the code once. Default: a line on standard error. */
+  /** Told of every problem; the same place in the code once. Default: a line on standard error, with the problem's `kind` as a logger would write it: one search finds it in every process. */
   readonly report?: (problem: DatabaseProblem) => void
 }
 
@@ -144,7 +144,7 @@ export interface SharedEngine {
   close(): Promise<void>
 }
 
-const toStandardError = (problem: DatabaseProblem): void => console.error(`factory-db: ${problem.message}${problem.stack ? `\n${problem.stack}` : ''}`)
+const toStandardError = (problem: DatabaseProblem): void => console.error(`factory-db: ${problem.kind}: ${problem.message}${problem.stack ? `\n${problem.stack}` : ''}`)
 
 export function sharedEngine(pool: Pool, options: SharedEngineOptions = {}): SharedEngine {
   if (Prisma.prismaVersion.client !== REVIEWED_PRISMA_VERSION) {

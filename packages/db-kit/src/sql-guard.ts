@@ -176,8 +176,38 @@ function classify(tokens: Token[]): StatementKind {
  */
 export function checkStatement(sql: string): StatementKind {
   if (typeof sql !== 'string') return refuse('no statement text')
+  return readOnce(sql)
+}
+
+function readStatement(sql: string): StatementKind {
   const standard = classify(tokenize(sql, false))
   const escaped = classify(tokenize(sql, true))
   if (standard !== escaped) refuse('a statement that reads differently with backslash escapes')
   return standard
 }
+
+/**
+ * The same text, letter by letter, always reads the same: a text that passed is not read again (one answer can ask the server hundreds of statements,
+ * nearly all of them in a text it had before). Only what PASSED is kept, never a refusal: a refused text is read, and refused, each time. `room`: how
+ * many characters are kept in all; the oldest texts leave first, and a text of more than a hundredth of it is never kept.
+ */
+export function rememberPassed(read: (sql: string) => StatementKind, room: number): (sql: string) => StatementKind {
+  const passed = new Map<string, StatementKind>()
+  let held = 0
+  return (sql) => {
+    const before = passed.get(sql)
+    if (before !== undefined) return before
+    const kind = read(sql)
+    if (sql.length > room / 100) return kind
+    passed.set(sql, kind)
+    held += sql.length
+    for (const oldest of passed.keys()) {
+      if (held <= room) break
+      passed.delete(oldest)
+      held -= oldest.length
+    }
+    return kind
+  }
+}
+/** Some thousand statements, about 4 MB. */
+const readOnce = rememberPassed(readStatement, 4_000_000)
