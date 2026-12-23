@@ -575,17 +575,18 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     expect(aql.plan).toMatchObject({ codeLetter: 'H', sampleSize: 50 })
   })
 
-  it('Q06 the inspector takes SEED-INS-0009 and finishes it: a decision without the count and the identity refused; the count, the batch, a photo of the CE mark; PASS signed with a fresh code', async () => {
+  it('Q06 the inspector takes SEED-INS-0009 and finishes it: a decision without the count refused; the count, no batch while no garment has its label, a photo of the CE mark; PASS signed with a fresh code', async () => {
     const base = `/quality/inspections/${S().ins9}`
     const current = (await ok(P.inspector, 'GET', base)).inspection
     await ok(P.inspector, 'POST', '/quality/inspections/assign', { inspections: [{ id: S().ins9, version: current.version }], assigneeId: P.inspector.id })
     let sheet = await ok(P.inspector, 'GET', `${base}/sheet`)
     expect(sheet.plan).toMatchObject({ code: 'FIN-JACKET', number: 1 })
     await stepped(w, P.inspector)
-    expect(pathsOf((await ok(P.inspector, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' }, 400)).error)).toEqual(expect.arrayContaining(['body/identity', 'body/inspected']))
+    expect(pathsOf((await ok(P.inspector, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' }, 400)).error)).toEqual(['body/inspected'])
     sheet = await ok(P.inspector, 'POST', `${base}/count`, { version: sheet.inspection.version, inspected: 2 })
-    sheet = await ok(P.inspector, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: ['SEED-BT-0001'] })
-    expect(sheet.identity).toMatchObject({ mode: 'BATCH', done: true, ok: true })
+    // The labels print after the inspection: there is no number to read yet, and none is taken.
+    expect(sheet.identity).toMatchObject({ mode: 'BATCH', later: true, done: true, ok: null })
+    expect(pathsOf((await ok(P.inspector, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: ['SEED-BT-0001'] }, 400)).error)).toEqual(['body/add'])
     const image = Buffer.from('made-up front photo of the golden flow')
     const announced = await ok(P.inspector, 'POST', `${base}/results/${id('inspection-plans:result:final:CE_MARK')}/photos`, { originalName: 'front.jpg', contentType: 'image/jpeg', sizeBytes: image.length, sha256: sha256(image) }, 201)
     expect(announced.file).toMatchObject({ kind: 'PHOTO', status: 'PENDING_UPLOAD' })
@@ -681,7 +682,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     })
     sheet = await ok(P.inspector2, 'PUT', `${base}/measurements`, { version: sheet.inspection.version, measurements: [{ checkCode: 'CHEST', size: '52', sampleIndex: 1, measured: '58.2' }, { checkCode: 'CHEST', size: '52', sampleIndex: 2, measured: '57.8' }] })
     sheet = await ok(P.inspector2, 'POST', `${base}/count`, { version: sheet.inspection.version, inspected: 2 })
-    sheet = await ok(P.inspector2, 'POST', `${base}/identity`, { version: sheet.inspection.version, add: ['SEED-BT-0001'] })
+    expect(sheet.identity).toMatchObject({ later: true, done: true })
     expect(sheet.photos.waiting).toEqual(['Front photo', 'Back photo', 'Label photo'])
     await stepped(w, P.inspector2)
     const early = await call(P.inspector2.browser, 'POST', `${base}/decide`, { version: sheet.inspection.version, result: 'PASS' })

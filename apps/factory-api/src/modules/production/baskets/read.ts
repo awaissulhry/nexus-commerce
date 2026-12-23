@@ -210,15 +210,19 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
 
 /**
  * The new count of a basket that came back (./new-count-waits.ts): `waits` until it is answered, wherever the basket is by now, with the garments that
- * are left once the answer is yes; `refused` when the answer was no since it last came back here and nothing was asked since.
+ * are left once the answer is yes; to a team leader also a count somebody asked to correct; `refused` when the answer was no since it last came back here and nothing was asked since.
  */
 async function newCountOf(
   caller: CommandCaller,
   basket: { readonly bundle: { readonly id: string; readonly code: string }; readonly route: readonly ScanOperation[]; readonly flow: { readonly quantity: number; readonly standing: ReadonlyMap<string, ScanFact> }; readonly scans: readonly ScanFact[]; readonly place: BasketPlace; readonly moves: readonly MoveFact[] },
   readerId: string | null,
+  leads: boolean,
 ): Promise<{ readonly waits: BasketView['countWaits']; readonly refused: boolean }> {
   const { place, moves, scans } = basket
   const waiting = await caller.withClient((client) => newCountWaits(client, scans))
+  // A count somebody asked to correct stops nothing here; the team leader is led to this page for their yes (the row of their home), so they find it here.
+  const asked = waiting === null && leads ? ((await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [...standingScans(scans).values()].map((scan) => scan.id), status: 'PENDING' }))).at(-1) ?? null) : null
+  if (asked) return { waits: { requestId: asked.id, version: asked.version, good: asked.goodQuantity, scrap: asked.scrapQuantity, rework: asked.reworkQuantity, lines: asked.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && asked.askedById === readerId }, refused: false }
   if (waiting) {
     const counts = { goodQuantity: waiting.goodQuantity, scrapQuantity: waiting.scrapQuantity, reworkQuantity: waiting.reworkQuantity }
     const good = leftAfterCount(basket.bundle, basket.route, waiting.workOrderOperationId, basket.flow, counts)
@@ -493,7 +497,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // Pattern and Cutting read the measures of the basket in their hands here; everybody else on the paper.
   const { stop } = floor && toMeasure && !hidden && holds(actor, 'floor.work') ? await measuresHere(caller, floor, { bundleId, workOrderId, workOrderSizeId: facts.own.workOrderSizeId, toMeasure: true }) : { stop: 'ON_PAPER' as const }
   const measures = stop === null ? ('OPEN' as const) : stop === 'NOT_STARTED' ? ('START_FIRST' as const) : null
-  const newCount = hidden ? { waits: null, refused: false } : await newCountOf(caller, facts, floor?.actorId ?? null)
+  const newCount = hidden ? { waits: null, refused: false } : await newCountOf(caller, facts, floor?.actorId ?? null, floor !== null && holds(actor, FLOOR_LEAD))
 
   return {
     scanned: query.via === 'scan',

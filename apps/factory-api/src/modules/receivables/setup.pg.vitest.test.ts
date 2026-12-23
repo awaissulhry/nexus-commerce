@@ -194,7 +194,13 @@ describe('the steps, their words, and who the switch holds back', () => {
     expect(again.text.subject).toContain('Secondo sollecito')
     const second = () => call('finance', 'POST', `/receivables/reminders/${again.id}/approve`, { version: again.version, send: true })
     expect(await refusal(second(), 409)).toEqual(['reminder/SENT_TODAY'])
+    const pressed = clock.at
     clock.at = new Date(clock.at.getTime() + 86_400_000)
+    // The first mail still waits to go: they would come together.
+    expect(await refusal(second(), 409)).toEqual(['reminder/SENT_TODAY'])
+    await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+    await admin(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = $2 WHERE "recordId" = $1`, [byHand.id, pressed])
+    await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
     expect((await ok(second())).reminder.status).toBe('SENT')
   })
 

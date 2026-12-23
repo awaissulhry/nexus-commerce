@@ -13,6 +13,9 @@ import { CALL_LIMITS } from './rules'
  *   the same place, or    the calls of it ring again, all of them: nobody knows which person it is about
  *   no place is known
  *   another place         a call of its own; the ones before stay as they are
+ *   kept with no network  (it comes later than a minute) only a call of the very same station answers it: who pressed saw no card that asks them, so
+ *                         a department, or no place, may be about anybody (apps/factory-api production/calls/station tells SAME or OTHER). A SOLVED
+ *                         call never answers it: it rings nobody any more
  *   an old call           (half an hour without a sign of life) answers nothing, also not at its own place
  */
 

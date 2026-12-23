@@ -13,8 +13,8 @@ import { customerPaperNumber } from '../sales/quotes/document'
  * Q2 = A (next round PR-12, D6; the Owner's answer of 2026-12-18): the mail names the quote and the order as the customer knows
  * them — the quote by its own number and version ("#3 v1", sales/quotes/document customerPaperNumber), the order by its PO, else
  * its own number ("#12", sales/customer-numbers customerOrderRefOf: the rule of every paper and mail to a customer) — never the
- * office's QT-… or SO-…: the input holds no office number. The bank's reference on the page is in the same words, with the
- * deposit's own code (sales/deposits depositReference).
+ * office's QT-… or SO-…: the input holds no office number. The bank's reference on the page keeps the office number (unique),
+ * with the deposit's own code (sales/deposits depositReference).
  */
 
 /** The customer's own facts of a quote version: its running number (Quote.customerSeq) and the version. */

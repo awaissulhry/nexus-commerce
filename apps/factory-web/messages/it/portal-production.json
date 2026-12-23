@@ -46,7 +46,7 @@
     "here": "{count} di {of} pz qui",
     "none": "Nessun ordine qui",
     "searching": "Ordini che corrispondono a “{q}”",
-    "statusOnly": "La fabbrica condivide lo stato dei vostri ordini: ogni ordine è in una delle cinque fasi.",
+    "statusOnly": "La fabbrica condivide lo stato dei vostri ordini: ogni ordine è tutto in una colonna.",
     "notStarted_one": "{count} ordine non ancora iniziato:",
     "notStarted_other": "{count} ordini non ancora iniziati:",
     "elsewhere_one": "{count} ordine in lavorazione, senza un reparto da mostrare ora:",

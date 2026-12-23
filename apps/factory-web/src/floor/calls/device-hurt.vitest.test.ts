@@ -36,6 +36,13 @@ describe('a person is hurt and nobody is signed in', () => {
     expect(draw({ failed: true })).not.toContain('goes by itself')
   })
 
+  it('no network: another person hurt is kept beside the call that waits; while it is on its way there is no such button yet', () => {
+    expect(draw({ unsent: 'saved', unsentCount: 2 })).toMatch(/NOT SENT YET[^]*2 calls wait here, one for each person\.[^]*Another person is hurt: call for them too/)
+    expect(draw({ unsent: 'saved', rests: true })).toContain('One moment: you have only just pressed.')
+    expect(draw({ unsent: 'sending' })).not.toContain('Another person is hurt')
+    expect(draw({ unsent: 'saved', unsentCount: 1 })).not.toContain('calls wait here')
+  })
+
   it('out: who comes is counted and not named; nobody has it: it says so; pressed again it calls again', () => {
     expect(draw({ state: state({ calls: [call()] }) })).toMatch(/Help is called\.[^]*Sent to people who can help[^]*Call again: it rings once more/)
     expect(draw({ state: state({ calls: [call({ heard: false })] }) })).toContain('Nobody has this on the phone now.')

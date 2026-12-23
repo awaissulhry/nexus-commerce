@@ -28,8 +28,10 @@ export async function pressHurt(input: { readonly api: ApiClient; readonly queue
   return answer?.ok ? { kind: 'sent' } : { kind: 'failed' }
 }
 
-/** The one this person has saved on the device and the office has not taken yet. */
-export function hurtWaiting(queued: readonly QueuedCall[], workerId: string | null, station: Pick<HelpStation, 'tiles'> | null): QueuedCall | null {
+/** Those this person has saved on the device and the office has not taken yet, the oldest first: one for each person hurt. */
+export function hurtsWaiting(queued: readonly QueuedCall[], workerId: string | null, station: Pick<HelpStation, 'tiles'> | null): QueuedCall[] {
   const type = station?.tiles.find((tile) => tile.type.code === HURT_PAYLOAD.code)?.type ?? { id: '', code: String(HURT_PAYLOAD.code) }
-  return queued.find((call) => call.workerId === workerId && isOf(call.typeId, type)) ?? null
+  return queued.filter((call) => call.workerId === workerId && isOf(call.typeId, type))
 }
+/** The first of them; null: none. */
+export const hurtWaiting = (...input: Parameters<typeof hurtsWaiting>): QueuedCall | null => hurtsWaiting(...input)[0] ?? null

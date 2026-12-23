@@ -129,7 +129,7 @@ export async function settlementOf(db: Reader, orderId: string): Promise<OrderSe
   const way = await taxOfficeOf(db, order.companyId)
   const issued = [...invoices, ...deposits, ...credits].filter((document) => document.status === 'ISSUED').map((document) => document.id)
   const facts: SettlementFacts = {
-    taxOffice: way !== null && way !== 'accountant',
+    taxOffice: way !== null,
     sentElsewhere: way === null ? new Set() : await sentElsewhere(db, issued),
     order: { id: order.id, number: order.number, status: order.status, currency: order.currency },
     lines: lines.map((line) => ({

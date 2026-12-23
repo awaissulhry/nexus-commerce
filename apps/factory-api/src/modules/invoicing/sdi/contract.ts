@@ -28,6 +28,8 @@ export const sdiView = output({
   canSend: z.boolean(),
   /** The deposits' invoices that go before it in the same press; one that was `refused` is repaired first. */
   depositsFirst: z.array(output({ id: id(), number: z.string(), refused: z.boolean() })),
+  /** The accountant gave it in, or a person said that it went another way: a send asks `again`. */
+  wentAnotherWay: z.boolean(),
   /** REJECTED: the last day to send the corrected file again (five working days after the NS). */
   deadline: output({ deadline: z.string(), workingDaysLeft: z.number().int(), overdue: z.boolean() }).nullable(),
   /** REJECTED: the checks the resend runs, each with where to fix it. */
@@ -67,7 +69,7 @@ const one = output({ sdi: sdiView })
 
 export const getSdiContract = defineContract({ params: invoiceParams, response: { 200: one } })
 
-export const sendSdiContract = defineContract({ params: invoiceParams, body: input({ version: z.number().int().min(1).optional() }), response: { 200: one } })
+export const sendSdiContract = defineContract({ params: invoiceParams, body: input({ version: z.number().int().min(1).optional(), /** It went another way (sdi/WENT_ANOTHER_WAY), and a person sends it all the same. */ again: z.boolean().optional() }), response: { 200: one } })
 
 export const correctSdiContract = defineContract({
   params: invoiceParams,

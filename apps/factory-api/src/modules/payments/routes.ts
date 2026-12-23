@@ -174,7 +174,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   app.post('/payments/bank/statements/dry-run', { schema: dryRunStatementContract }, async (request) => dryRunStatement(request, request.body))
 
-  app.post('/payments/bank/statements', { schema: importStatementContract }, async (request, reply) => reply.code(201).send(await importStatement(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/payments/bank/statements', { schema: importStatementContract }, async (request, reply) => reply.code(201).send(await importStatement(request, request.body, () => requireStepUp(officeAuthOf(app), request), idempotencyKeyFrom(request))))
 
   app.get('/payments/bank/lines', { schema: listLinesContract }, async (request) => listLines(request, request.query))
 

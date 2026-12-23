@@ -1,3 +1,5 @@
+import type { CustomerLine } from '@nexus/factory-domain/planning/promise-keep/repromise'
+import { nameIn } from '@nexus/factory-domain/product/options/rules'
 import { z } from 'zod'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -44,7 +46,7 @@ export const KEEP_LINE_SELECT = {
   requestedDate: true,
   closedShortAt: true,
   sizes: { select: { size: true, quantity: true } },
-  style: { select: { id: true, code: true, name: true, sizes: true, baseSize: true } },
+  style: { select: { id: true, code: true, name: true, nameI18n: true, sizes: true, baseSize: true } },
   colourway: { select: { id: true, code: true, name: true } },
   order: {
     select: {
@@ -58,6 +60,7 @@ export const KEEP_LINE_SELECT = {
       createdAt: true,
       createdById: true,
       customerRef: true,
+      customerSeq: true,
       language: true,
       priorityLevel: true,
       priority: true,
@@ -72,6 +75,14 @@ export async function readKeepLine(db: Reader, orderLineId: string) {
   return isUuid(orderLineId) ? db.salesOrderLine.findUnique({ where: { id: orderLineId }, select: KEEP_LINE_SELECT }) : null
 }
 export type KeepLine = NonNullable<Awaited<ReturnType<typeof readKeepLine>>>
+
+/** The line as its customer names it, in their language: for every word that goes to them. */
+export const customerLineOf = (line: KeepLine, language: 'it' | 'en'): CustomerLine => ({
+  customerSeq: line.order.customerSeq,
+  customerRef: line.order.customerRef,
+  product: nameIn({ name: line.style.name, nameI18n: line.style.nameI18n as Readonly<Record<string, string>> | null }, language),
+  colour: line.colourway?.name ?? null,
+})
 
 /** A customer as the lists name it: its trade name, else its legal name. */
 export const customerOf = (party: { readonly id: string; readonly code: string; readonly legalName: string; readonly tradeName: string | null }) => ({ id: party.id, code: party.code, name: party.tradeName ?? party.legalName })

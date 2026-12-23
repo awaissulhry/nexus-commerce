@@ -139,6 +139,10 @@
       "message": "Questa chiamata è stata annullata.",
       "fix": "Chiama di nuovo se ti serve ancora aiuto."
     },
+    "CALLED_AGAIN": {
+      "message": "Hanno chiamato di nuovo.",
+      "fix": "Guarda prima la persona ferita. Poi premi di nuovo."
+    },
     "REQUEST_SET": {
       "message": "Questa chiamata dice già perché e quanto.",
       "fix": "Aggiungi parole alla chiamata, oppure annullala e inviane una nuova."

@@ -573,7 +573,7 @@ describe('a person hurt is never answered by an old call, and never silent while
     await bellsOf(sent.id)
     expect(await bells()).toBe(before + 1)
     // The same press sent twice by the phone rings once.
-    await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(1)} WHERE id = $1`, [sent.id])
+    await replica(`UPDATE "HelpCall" SET "rungAt" = ${MINUTES(1)}, "pressedAgainAt" = ${MINUTES(1)} WHERE id = $1`, [sent.id])
     const again = { code: SAFETY_CODE, clientEventId: clientId() }
     const event = { clientEventId: again.clientEventId, seq: 1, kind: 'andon.call.send', occurredAt: new Date().toISOString(), workerId: P.caller.worker, payload: { code: SAFETY_CODE } }
     for (let time = 0; time < 2; time++) expect((await ok('caller', 'POST', '/floor/sync', { sentAt: new Date().toISOString(), events: [event] })).events[0].status).toBe('duplicate')
@@ -879,21 +879,156 @@ describe('a person hurt is never answered by an old call, and never silent while
     expect((await hurtCards('red')).map((row) => row.id).sort()).toEqual([old.id, today.call.id].sort())
   })
 
-  it('kept with no network at another place, and sent when the call of here is solved: it goes out; the one of the same place was answered', async () => {
+  it('kept with no network, and sent when a call of theirs is solved: it goes out, whatever its place; two people may be hurt at one place', async () => {
     const there = await elsewhereOf()
     await fresh()
-    const kept = async (device: 'tablet' | 'caller') =>
-      (await ok(device, 'POST', '/floor/sync', { sentAt: new Date().toISOString(), events: [{ clientEventId: clientId(), seq: 1, kind: 'andon.call.send', occurredAt: new Date(Date.now() - 5 * 60_000).toISOString(), workerId: P.caller.worker, payload: { code: SAFETY_CODE } }] })).events[0]
+    const kept = async (device: 'tablet' | 'caller', minutesAgo: number) =>
+      (await ok(device, 'POST', '/floor/sync', { sentAt: new Date().toISOString(), events: [{ clientEventId: clientId(), seq: 1, kind: 'andon.call.send', occurredAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), workerId: P.caller.worker, payload: { code: SAFETY_CODE } }] })).events[0]
     const solved = await send('tablet', SAFETY_CODE)
     await ok('line', 'POST', `/production/calls/${solved.id}/solve`, {})
     await pickHere(there.id)
     await replica(`UPDATE "AuditLog" SET at = at - interval '20 minutes' WHERE action = 'floor.session.pickDepartment' AND "recordId" = (SELECT "currentSessionId" FROM "Device" WHERE id = $1)`, [P.caller.phone])
-    expect((await kept('tablet')).status).toBe('duplicate')
-    expect((await kept('caller')).status).toBe('accepted')
+    expect((await kept('tablet', 7)).status).toBe('accepted')
+    expect((await kept('caller', 5)).status).toBe('accepted')
     await quiet()
     await replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '5 hours', "createdAt" = "createdAt" - interval '5 hours', "solvedAt" = "solvedAt" - interval '5 hours', "seenAt" = NULL, "onTheWayAt" = "onTheWayAt" - interval '5 hours' WHERE id = $1`, [solved.id])
     await signOut('caller')
     await signIn('caller')
+  })
+
+  /** What a phone kept with no network, sent now. */
+  const kept = async (session: string, minutesAgo: number, kind: 'andon.call.send' | 'andon.call.answer', payload: object, worker = P.caller.worker): Promise<Json> =>
+    (await ok(session, 'POST', '/floor/sync', { sentAt: new Date().toISOString(), events: [{ clientEventId: clientId(), seq: 1, kind, occurredAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), workerId: worker, payload }] })).events[0]
+  /** The solved calls of the cases before lie hours back: they answer no press of here. */
+  const longSolved = () =>
+    replica(`UPDATE "HelpCall" SET "sentAt" = "sentAt" - interval '5 hours', "createdAt" = "createdAt" - interval '5 hours', "solvedAt" = "solvedAt" - interval '5 hours', "seenAt" = NULL, "onTheWayAt" = NULL, "onTheWayById" = NULL WHERE "tenantId" = $1 AND status = 'SOLVED'`, [A.tenant])
+
+  it('kept with no network on a phone that says no place, and a call of theirs was solved meanwhile: nobody can tell that it was about the same person, so it goes out', async () => {
+    const there = await elsewhereOf()
+    for (const from of ['the tablet of a station', 'a department']) {
+      await longSolved()
+      await fresh()
+      if (from === 'a department') await pickHere(there.id)
+      const first = await send(from === 'a department' ? 'caller' : 'tablet', SAFETY_CODE)
+      await age(first.id, 10)
+      await ok('line', 'POST', `/production/calls/${first.id}/solve`, {})
+      await signOut('caller')
+      await signIn('caller')
+      const said = await kept('caller', 5, 'andon.call.send', { code: SAFETY_CODE })
+      expect(said.status, from).toBe('accepted')
+      expect(said.result.id, from).not.toBe(first.id)
+      expect(await screensOf(said.result.id), from).toEqual(['red', 'line', 'green'])
+    }
+  })
+
+  it('kept with no network, and a call of theirs is open: only one of the very same station answers it. No place, or a department: a call of its own that rings, also when somebody is with the first one or it rang by itself since', async () => {
+    const there = await elsewhereOf()
+    for (const [place, since] of [['no place', 'somebody is there'], ['no place', 'it rang by itself'], ['the same department', 'it rang by itself']] as const) {
+      const why = `${place}, ${since}`
+      await fresh()
+      if (place === 'the same department') await pickHere(there.id)
+      const first = await send(place === 'the same department' ? 'caller' : 'tablet', SAFETY_CODE)
+      await age(first.id, 10)
+      if (since === 'somebody is there') await ok('line', 'POST', `/production/calls/${first.id}/here`, {})
+      else {
+        await minute()
+        expect(await rings(first.id), why).toEqual(['TIME'])
+      }
+      const said = await kept('caller', 5, 'andon.call.send', { code: SAFETY_CODE })
+      expect(said.status, why).toBe('accepted')
+      expect(said.result.id, why).not.toBe(first.id)
+      expect(await screensOf(said.result.id), why).toEqual(['red', 'line', 'green'])
+      expect(await stands(first.id), why).toMatchObject(OPEN_STILL)
+    }
+    // At the very same station: whoever comes there sees both. It is the call that is there, and it rings again.
+    await fresh()
+    const here = await send('tablet', SAFETY_CODE)
+    await age(here.id, 10)
+    expect(await kept('tablet', 5, 'andon.call.send', { code: SAFETY_CODE })).toMatchObject({ status: 'duplicate', result: { id: here.id } })
+    expect(await rings(here.id)).toEqual(['PRESSED'])
+  })
+
+  it('kept with no network, and another department picked since: the call never says the wrong place, it says that nobody knows it yet', async () => {
+    const there = await elsewhereOf()
+    await fresh()
+    await pickHere(there.id)
+    const said = await kept('caller', 5, 'andon.call.send', { code: SAFETY_CODE })
+    expect(await stands(said.result.id)).toMatchObject({ status: 'SENT', place: null })
+    expect((await hurtCards('red'))[0]).toMatchObject({ id: said.result.id, place: { told: 'UNKNOWN' } })
+  })
+
+  it('two presses kept with no network, the second for another person: two calls', async () => {
+    await longSolved()
+    await fresh()
+    const first = await kept('caller', 6, 'andon.call.send', { code: SAFETY_CODE })
+    const second = await kept('caller', 5, 'andon.call.send', { code: SAFETY_CODE, another: true })
+    expect([first.status, second.status]).toEqual(['accepted', 'accepted'])
+    expect((await hurtCards('red')).map((row) => row.id).sort()).toEqual([first.result.id, second.result.id].sort())
+  })
+
+  it('"Solved" or "By mistake" kept with no network, and they called again since: it ends nothing, says why, and the call rings on; said anew it ends the call', async () => {
+    for (const [session, step] of [['caller', 'CANCELLED'], ['caller', 'SOLVED'], ['line', 'SOLVED']] as const) {
+      await longSolved()
+      await fresh()
+      const call = await send('tablet', SAFETY_CODE)
+      await ok('line', 'POST', `/production/calls/${call.id}/on-the-way`, {})
+      await age(call.id, 10)
+      // Who came said it a moment after the call, as it is in life.
+      await replica(`UPDATE "HelpCallComer" SET "comingAt" = "comingAt" + interval '2 seconds' WHERE "callId" = $1`, [call.id])
+      expect(await pressAgain('tablet')).toMatchObject({ existing: true, call: { id: call.id } })
+      const late = await kept(session, 5, 'andon.call.answer', { callId: call.id, step }, P[session].worker)
+      expect(late, `${session} ${step}`).toMatchObject({ status: 'refused', refusal: { code: 'CALLED_AGAIN' } })
+      expect((await stands(call.id)).status, `${session} ${step}`).toMatch(/^(SENT|SEEN)$/)
+      await replica(`UPDATE "HelpCall" SET "rungAt" = "rungAt" - interval '3 minutes', "pressedAgainAt" = "pressedAgainAt" - interval '3 minutes' WHERE id = $1`, [call.id])
+      await minute()
+      expect(await rings(call.id), `${session} ${step}`).toEqual(['PRESSED', 'TIME'])
+      const now = await kept(session, 0, 'andon.call.answer', { callId: call.id, step }, P[session].worker)
+      expect(now.status, `${session} ${step}`).toBe('accepted')
+      expect((await stands(call.id)).status, `${session} ${step}`).toBe(step)
+    }
+  })
+
+  it('"Solved" on a screen that did not know yet that they called again: it ends nothing; the screen of now ends it, also after a ring of the clock', async () => {
+    await longSolved()
+    await fresh()
+    const first = await send('tablet', SAFETY_CODE)
+    await age(first.id, 3)
+    const old = (await hurtCards('line'))[0]
+    expect(old.pressedAt).toBe((await stationCall(first.id)).pressedAt)
+    await pressAgain('tablet')
+    const early = await call('line', 'POST', `/production/calls/${first.id}/solve`, { sawPressAt: old.pressedAt })
+    expect(early.statusCode).toBe(409)
+    expect(early.body).toContain('CALLED_AGAIN')
+    const mistake = await call('caller', 'POST', `/production/calls/station/${first.id}/cancel`, { sawPressAt: old.pressedAt })
+    expect(mistake.body).toContain('CALLED_AGAIN')
+    const fresher = (await hurtCards('line'))[0]
+    expect(fresher.pressedAt > old.pressedAt).toBe(true)
+    await replica(`UPDATE "HelpCall" SET "rungAt" = "rungAt" - interval '3 minutes' WHERE id = $1`, [first.id])
+    await minute()
+    await ok('line', 'POST', `/production/calls/${first.id}/solve`, { sawPressAt: fresher.pressedAt })
+    expect((await stands(first.id)).status).toBe('SOLVED')
+  })
+
+  it('a press a moment after a ring of the clock is written down as every other one: a "Solved" of before it ends nothing', async () => {
+    await longSolved()
+    await fresh()
+    const first = await send('tablet', SAFETY_CODE)
+    await age(first.id, 10)
+    await minute()
+    expect(await rings(first.id)).toEqual(['TIME'])
+    expect(await pressAgain('tablet')).toMatchObject({ existing: true, call: { id: first.id } })
+    expect(await rings(first.id)).toEqual(['TIME', 'PRESSED'])
+    expect(await kept('line', 5, 'andon.call.answer', { callId: first.id, step: 'SOLVED' }, P.line.worker)).toMatchObject({ status: 'refused', refusal: { code: 'CALLED_AGAIN' } })
+    // The second tap of that press still rings nobody.
+    await pressAgain('tablet')
+    expect(await rings(first.id)).toEqual(['TIME', 'PRESSED'])
+  })
+
+  it('five calls that nobody ever closed do not hide the call of now from who made it', async () => {
+    await fresh()
+    for (let day = 1; day <= 5; day += 1) await age((await send('caller', SAFETY_CODE)).id, day * 24 * 60)
+    const now = await send('caller', SAFETY_CODE)
+    expect((await ok('caller', 'GET', '/production/calls/for-me')).own.map((row: Json) => row.id)).toEqual([now.id])
   })
 
   it('helped five hours ago and nobody closed it: the person picks another department to work, and no call is made and no bell rings', async () => {

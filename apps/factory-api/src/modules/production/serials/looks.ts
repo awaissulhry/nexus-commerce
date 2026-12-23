@@ -1,14 +1,14 @@
 import type { Prisma } from '@nexus/factory-db'
-import { hadLabels, unlookedHere, unlookedOn, type LookFacts } from '@nexus/factory-domain/production/serials/looks'
-import { leavesNothingToLookAt, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
-import { signedBeforeLabels } from '@nexus/factory-domain/quality/final/plan'
+import { hadLabels, toLookOn, unlookedHere, type LookFacts, type OnBasket } from '@nexus/factory-domain/production/serials/looks'
+import { leavesNothingToLookAt, type LabelTally, type Standing } from '@nexus/factory-domain/production/serials/owed'
+import { normalCode, scansOf, signedBeforeLabels } from '@nexus/factory-domain/quality/final/plan'
 import { labelNotLookedAt } from '@nexus/factory-domain/quality/final/tiles'
 import { derivedId } from '../../inventory/unplanned/store'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { checklistAnswers } from '../../quality/final/inspections'
 import { userNames } from '../../quality/plans/store'
 import { workerNames } from '../scans/store'
-import type { Left, OnShipment } from './parts'
+import { emptiedOf, type Left, type OnShipment } from './parts'
 import type { Reader } from './store'
 
 /**
@@ -54,6 +54,7 @@ interface Note {
   readonly quantity: number
   readonly reason: string
   readonly bundleId: string | null
+  readonly shipmentId: string | null
 }
 
 /** The signed check says itself that it saw no label: every point of the label was "not there", or its labels came after it. */
@@ -61,25 +62,27 @@ const sawNoLabel = (checklist: unknown): boolean => signedBeforeLabels(checklist
 
 /**
  * Of BATCH cells: what was looked at. The check of a release did it only when the garments had their labels as it was signed, whatever it says of
- * them: a label that was printed later is another matter, also for a check that asks nothing of labels (a sampling plan). `left`: what left the
- * house, read through the tenant's view.
+ * them: a label that was printed later is another matter. An inspection on a plan never did it: it reads the one number of the batch once, and no
+ * label of the others. `left`: what left the house, read through the tenant's view.
  */
 export async function batchLooks(db: Reader, cellIds: readonly string[], given: { readonly left: Left; readonly since: ReadonlyMap<string, Date>; readonly tallies: ReadonlyMap<string, LabelTally>; readonly notes: ReadonlyMap<string, readonly Note[]> }): Promise<Map<string, CellLooks>> {
   const ids = [...cellIds]
   if (ids.length === 0) return new Map()
   const releases = await db.qualityRelease.findMany({
     where: { workOrderSizeId: { in: ids } },
-    select: { workOrderSizeId: true, bundleId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true, reversedAt: true } }, inspection: { select: { checklist: true, decidedAt: true } } },
+    select: { workOrderSizeId: true, bundleId: true, quantity: true, releasedAt: true, reversals: { select: { quantity: true, reversedAt: true } }, inspection: { select: { checklist: true, decidedAt: true, planVersionId: true } } },
     orderBy: [{ releasedAt: 'asc' }, { id: 'asc' }],
   })
-  const entries = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, tracking: 'BATCH', kind: 'LOOKED' }, select: { id: true, workOrderSizeId: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true, createdById: true, deviceId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const said = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids }, tracking: 'BATCH', kind: 'LOOKED' }, select: { id: true, workOrderSizeId: true, quantity: true, bundleId: true, shipmentId: true, createdAt: true, createdById: true, deviceId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const emptied = await emptiedOf(db, said.map((row) => row.shipmentId))
+  const entries = said.filter((row) => row.shipmentId === null || !emptied.has(row.shipmentId))
   const there = new Set(entries.map((row) => row.id))
   const backs = new Set(entries.map((row) => lookedBackId(row.id)))
   return new Map(
     ids.map((id) => {
       const own = releases.filter((row) => row.workOrderSizeId === id)
       const events = own.flatMap((row) => [{ at: row.releasedAt.getTime(), quantity: row.quantity, basketId: row.bundleId }, ...row.reversals.map((entry) => ({ at: entry.reversedAt.getTime(), quantity: -entry.quantity, basketId: row.bundleId }))])
-      const notes = (given.notes.get(id) ?? []).map((note) => ({ at: Date.parse(note.at), quantity: note.quantity, basketId: note.bundleId, reason: note.reason }))
+      const notes = (given.notes.get(id) ?? []).map((note) => ({ at: Date.parse(note.at), quantity: note.quantity, basketId: note.bundleId, shipmentId: note.shipmentId, reason: note.reason }))
       const tally = given.tallies.get(id)!
       const since = given.since.get(id)
       const released = own.flatMap((row) => {
@@ -87,7 +90,7 @@ export async function batchLooks(db: Reader, cellIds: readonly string[], given: 
         // From before labels were counted here: nobody is asked about them.
         const looked =
           (since !== undefined && row.releasedAt < since) ||
-          (!sawNoLabel(row.inspection.checklist) && hadLabels(tally, notes, events, { signedAt: (row.inspection.decidedAt ?? row.releasedAt).getTime(), releasedAt: at, basketId: row.bundleId, garments: row.quantity }))
+          (row.inspection.planVersionId === null && !sawNoLabel(row.inspection.checklist) && hadLabels(tally, notes, events, { signedAt: (row.inspection.decidedAt ?? row.releasedAt).getTime(), releasedAt: at, basketId: row.bundleId, garments: row.quantity }))
         return [{ at, quantity: row.quantity, basketId: row.bundleId, looked }, ...row.reversals.map((entry) => ({ at: entry.reversedAt.getTime(), quantity: -entry.quantity, basketId: row.bundleId, looked }))]
       })
       const rows = entries
@@ -114,11 +117,11 @@ export interface LookSubject {
  * How many labels somebody can look at now, and on which baskets a press is: what nobody looked at, less what has no label yet (`owed`, of the
  * same garments; `lacks`: of a basket). Garments that left can be looked at only while they lie in a warehouse of ours.
  */
-export function toLookAt(cellId: string, { facts }: CellLooks, on: LookSubject, label: { readonly owed: number; readonly lacks: (basketId: string) => number }): { readonly count: number; readonly baskets: readonly { readonly basketId: string; readonly most: number }[] } {
+export function toLookAt(cellId: string, { facts }: CellLooks, on: LookSubject, label: Pick<Standing, 'lacks' | 'bareOn' | 'keptFor'> & { readonly owed: number }): { readonly count: number; readonly baskets: readonly OnBasket[] } {
   if (on.shipment) {
     if (on.shipment.gone && !on.shipment.inWarehouse) return { count: 0, baskets: [] }
-    const { count, baskets } = unlookedOn(facts, { id: on.shipment.id, gone: on.shipment.gone, ...on.shipment.own(cellId) }, on.shipment.leaves.get(cellId) ?? [])
-    return { count: Math.max(0, count - label.owed), baskets }
+    const { shipment } = on
+    return toLookOn(facts, { id: shipment.id, gone: shipment.gone, ...shipment.own(cellId) }, shipment.leaves.get(cellId) ?? [], label)
   }
   const house = unlookedHere(facts)
   if (on.basketId !== undefined) return { count: Math.max(0, house.lacks(on.basketId) - label.owed), baskets: [{ basketId: on.basketId, most: Number.MAX_SAFE_INTEGER }] }
@@ -138,7 +141,7 @@ export const saidOf = ({ rows }: CellLooks, on: LookSubject & { readonly cellId:
 export async function serialLooks(db: Reader, cellIds: readonly string[], since: ReadonlyMap<string, Date>, lost: ReadonlySet<string>, where: Prisma.GarmentSerialWhereInput = {}): Promise<SerialLook[]> {
   if (cellIds.length === 0) return []
   const serials = await db.garmentSerial.findMany({ where: { AND: [{ workOrderSizeId: { in: [...cellIds] }, status: 'RELEASED', releaseId: { not: null } }, where] }, select: { id: true, serial: true, workOrderSizeId: true, releaseId: true, createdAt: true }, orderBy: [{ serial: 'asc' }] })
-  const releases = await db.qualityRelease.findMany({ where: { id: { in: [...new Set(serials.flatMap((row) => row.releaseId ?? []))] } }, select: { id: true, workOrderSizeId: true, releasedAt: true, inspection: { select: { checklist: true, decidedAt: true } } } })
+  const releases = await db.qualityRelease.findMany({ where: { id: { in: [...new Set(serials.flatMap((row) => row.releaseId ?? []))] } }, select: { id: true, workOrderSizeId: true, releasedAt: true, inspection: { select: { checklist: true, decidedAt: true, planVersionId: true } } } })
   const releaseOf = new Map(releases.filter((row) => row.releasedAt >= (since.get(row.workOrderSizeId) ?? row.releasedAt)).map((row) => [row.id, row]))
   const log = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, tracking: 'SERIAL', kind: { in: ['LOOKED', 'REPRINT'] } }, select: { id: true, kind: true, serialIds: true, createdAt: true, createdById: true, deviceId: true }, orderBy: [{ createdAt: 'asc' }] })
   const entries = log.filter((row) => row.kind === 'LOOKED')
@@ -157,7 +160,10 @@ export async function serialLooks(db: Reader, cellIds: readonly string[], since:
     const newer = (than: Date) => (renewed.get(row.id) ?? than) > than
     // Its label came with its number: the check looked at it only when that was before it was signed.
     const signedAt = release.inspection.decidedAt ?? release.releasedAt
-    if (!sawNoLabel(release.inspection.checklist) && row.createdAt < signedAt && !newer(signedAt)) return []
+    // On a plan it read the number of every garment it was for: of this one only when it is among them.
+    const { checklist, planVersionId } = release.inspection
+    const read = planVersionId === null || scansOf(checklist).some((scan) => scan.code !== null && normalCode(scan.code) === normalCode(row.serial))
+    if (read && !sawNoLabel(checklist) && row.createdAt < signedAt && !newer(signedAt)) return []
     const look = said.get(row.id) ?? null
     return [{ id: row.id, serial: row.serial, workOrderSizeId: row.workOrderSizeId, said: look && look.at >= release.releasedAt && !newer(look.at) ? look : null }]
   })

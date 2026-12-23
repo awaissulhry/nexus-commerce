@@ -312,6 +312,8 @@ export const sdiSchema = z.object({
   version: z.number(),
   state: z.object({ code: z.enum(SDI_STATE_CODES), next: z.object({ action: z.enum(SDI_NEXT_ACTIONS) }) }),
   canSend: z.boolean(),
+  /** The accountant gave it in, or a person said that it went another way: the send asks first. */
+  wentAnotherWay: z.boolean().optional(),
   depositsFirst: z.array(z.object({ id: z.string(), number: z.string(), refused: z.boolean() })).optional(),
   deadline: z.object({ deadline: z.string(), workingDaysLeft: z.number(), overdue: z.boolean() }).nullable(),
   resend: z.object({ ready: z.boolean(), problems: z.array(problemSchema) }).nullable(),
@@ -348,8 +350,8 @@ export async function getSdi(api: ApiClient, id: string, signal?: AbortSignal): 
 }
 
 /** Sends an issued (or rejected, or failed) invoice to SDI (invoices.issue and a fresh step-up). */
-export async function sendToSdi(api: ApiClient, id: string, version: number, idempotencyKey: string): Promise<Sdi> {
-  return (await api.post(`${invoicePath(id)}/sdi/send`, { body: { version }, schema: z.object({ sdi: sdiSchema }), idempotencyKey })).sdi
+export async function sendToSdi(api: ApiClient, id: string, version: number, idempotencyKey: string, again = false): Promise<Sdi> {
+  return (await api.post(`${invoicePath(id)}/sdi/send`, { body: { version, ...(again ? { again } : {}) }, schema: z.object({ sdi: sdiSchema }), idempotencyKey })).sdi
 }
 
 const correctionSchema = z.object({ invoice: invoiceSchema, resend: z.object({ ready: z.boolean(), problems: z.array(problemSchema) }) })

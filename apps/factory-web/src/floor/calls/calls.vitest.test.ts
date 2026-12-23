@@ -28,7 +28,7 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
   mine: false,
   here: false,
   comers: [],
-  rung: 0,
+  rung: 0, pressedAt: null,
   again: false,
   before: null,
   closed: null,
@@ -199,8 +199,8 @@ describe('somebody calls me', () => {
 
   it('rung again it sounds again, for who comes too, until I am there', () => {
     expect(soundFor([hurt('h', { rung: 0 })], [hurt('h', { rung: 1 })])).toBe('error')
-    expect(soundFor([hurt('h', { rung: 0, mine: true })], [hurt('h', { rung: 1, mine: true })])).toBe('error')
-    expect(soundFor([hurt('h', { rung: 0, mine: true, here: true })], [hurt('h', { rung: 1, mine: true, here: true })])).toBeNull()
+    expect(soundFor([hurt('h', { rung: 0, pressedAt: null, mine: true })], [hurt('h', { rung: 1, mine: true })])).toBe('error')
+    expect(soundFor([hurt('h', { rung: 0, pressedAt: null, mine: true, here: true })], [hurt('h', { rung: 1, mine: true, here: true })])).toBeNull()
     expect(soundFor([hurt('h', { rung: 1 })], [hurt('h', { rung: 1 })])).toBeNull()
   })
 

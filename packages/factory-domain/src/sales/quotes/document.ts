@@ -90,7 +90,8 @@ export interface CustomerQuote {
 
 /**
  * The office's number of a version: the quote's number and the version ("QT-2026-0001 v2"). The office's screens and records
- * only, never a paper, a mail or a bank's reference the customer reads (customerPaperNumber; sales/deposits depositReference).
+ * only, and the bank's reference (sales/deposits depositReference: unique for the factory's bank) — never a paper or a mail
+ * the customer reads (customerPaperNumber).
  */
 export const quoteDocumentNumber = (number: string, revision: number): string => `${number} v${revision}`
 

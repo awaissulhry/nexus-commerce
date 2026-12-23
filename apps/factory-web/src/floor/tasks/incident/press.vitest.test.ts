@@ -118,6 +118,23 @@ describe('the red button and the place, pressed on the page', () => {
     expect(draw()).not.toContain('In Stitching')
   })
 
+  it('nobody knows the place: the question and its keys stand right under "help is called", before who has the call and before the names; the number stands above it', () => {
+    world.station = stationWith({ ...outCall(null), heard: { at: 'FLOOR', now: false, names: [], phones: null } } as never)
+    const html = draw()
+    const order = ['>112<', 'Help is called: Safety.', 'Call 112. Call out loud.', 'Where is the hurt person?', 'Stitching', 'Tap the place', 'Nobody has this on the phone now.'].map((words) => [words, html.indexOf(words)] as const)
+    for (const [words, at] of order) expect(at, words).toBeGreaterThan(-1)
+    expect(order.map(([, at]) => at)).toEqual(order.map(([, at]) => at).toSorted((a, b) => a - b))
+    // Somebody has it: nothing to shout. The place is known: who has it stands first again.
+    world.station = stationWith(outCall(null))
+    expect(draw()).not.toContain('Call out loud.')
+  })
+
+  it('before the press the red button stands above the names of the first aiders', () => {
+    const html = draw()
+    expect(html.indexOf('Call for help: Safety')).toBeGreaterThan(-1)
+    expect(html.indexOf('Call for help: Safety')).toBeLessThan(html.search(/first aider/i))
+  })
+
   it('the question has the width of the page: it is measured by its own width, which a row that wraps does not give', () => {
     expect(readFileSync(new URL('../help/help.css', import.meta.url), 'utf8')).toMatch(/\.fw-hp-where \{[^}]*container: fw-hp-where \/ inline-size;[^}]*inline-size: 100%;/)
   })
@@ -207,6 +224,27 @@ describe('the red button and the place, pressed on the page', () => {
     draw()
     await press('Another person is hurt: call for them too')
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
+  })
+
+  it('no network, and the first call still waits: another person hurt is kept too, once the first press is no double tap any more; the page counts them', async () => {
+    const waits = (id: string, secondsAgo: number) => ({ ...kept('waiting'), clientEventId: id, occurredAt: new Date(Date.now() - secondsAgo * 1000).toISOString() })
+    world.items = [waits('e-0', 5)]
+    expect(draw()).toContain('One moment: you have only just pressed.')
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([])
+    world.items = [waits('e-0', 60)]
+    expect(draw()).toMatch(/NOT SENT YET[^]*Another person is hurt: call for them too/)
+    await press('Another person is hurt: call for them too')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY', another: true } }])
+    world.items = [waits('e-0', 60), waits('e-1', 5)]
+    expect(draw()).toContain('2 calls wait here, one for each person.')
+  })
+
+  it('"By mistake" that was refused, because the call was pressed again since: the page says so, and the call stands there as open', () => {
+    world.station = stationWith(outCall('Stitching'))
+    expect(draw()).not.toContain('They called again.')
+    world.items = [{ ...kept('recorded'), clientEventId: 'e-9', kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' }, state: 'refused', refusal: { code: 'CALLED_AGAIN', message: '', fix: null } }]
+    expect(draw()).toMatch(/Help is called: Safety\.[^]*They called again\. Look at the hurt person first\./)
   })
 
   it('the place is told: it is not asked again', () => {

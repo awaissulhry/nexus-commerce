@@ -97,62 +97,70 @@ export const messageLanguageOf = (language: string | null | undefined): MessageL
 /** "11 dicembre 2026" / "11 December 2026". */
 export const longDay = (date: BusinessDate, language: MessageLanguage): string => `${Number(date.slice(8, 10))} ${MONTHS[language][Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`
 
-export interface MessageInput {
-  readonly language: MessageLanguage
-  readonly orderNumber: string
+/** A line of an order as its customer names it: their own number and reference, the product and its colour by name. Never the factory's number, never a code. */
+export interface CustomerLine {
+  /** "Your order 14"; null: it has no number of its own. */
+  readonly customerSeq: number | null
   readonly customerRef: string | null
-  readonly lineSeq: number
-  readonly style: { readonly code: string; readonly name: string }
-  readonly colourway: { readonly code: string; readonly name: string } | null
+  readonly product: string
+  readonly colour: string | null
+}
+
+export interface MessageInput extends CustomerLine {
+  readonly language: MessageLanguage
   readonly sizes: readonly ProposalSize[]
   readonly reasonCode: string
 }
 
+type OwnOrder = Pick<CustomerLine, 'customerSeq' | 'customerRef'>
+/** "14", else their reference, else nothing. */
+const ownNumberOf = (order: OwnOrder): string => (order.customerSeq === null ? (order.customerRef?.trim() ?? '') : String(order.customerSeq))
+
+/** "vostro ordine 14" · "your order 14" (their reference where it has no number of its own). */
+export const orderWordsOf = (order: OwnOrder, language: MessageLanguage): string => `${language === 'it' ? 'vostro ordine' : 'your order'}${ownNumberOf(order) ? ` ${ownNumberOf(order)}` : ''}`
+
+/** " (vostro riferimento PO-77)", or nothing. */
+export const referenceWordsOf = (order: OwnOrder, language: MessageLanguage): string => {
+  const ref = order.customerSeq === null ? '' : (order.customerRef?.trim() ?? '')
+  return ref ? (language === 'it' ? ` (vostro riferimento ${ref})` : ` (your reference ${ref})`) : ''
+}
+
+/** "Giacca touring, colore Nero" · "Touring jacket, colour Black". */
+export const productWordsOf = (line: Pick<CustomerLine, 'product' | 'colour'>, language: MessageLanguage): string =>
+  `${line.product}${line.colour ? (language === 'it' ? `, colore ${line.colour}` : `, colour ${line.colour}`) : ''}`
+
 /**
- * The words to the customer, in their language: the order, the line, each size from → to, the reason in its curated words
+ * The words to the customer, in their language: their order, the product, each size from → to, the reason in its curated words
  * (never the office's note), and an apology when a date moves later. The planner may write other words; sales may edit them
  * before sending.
  */
 export function customerMessageOf(input: MessageInput): { subject: string; body: string } {
   const { language } = input
+  const it = language === 'it'
   const code = (PROMISE_REASON_CODES as readonly string[]).includes(input.reasonCode) ? (input.reasonCode as PromiseReasonCode) : 'PLANNING'
   const reason = PROMISE_REASON_WORDS[code][language]
   const later = input.sizes.some((entry) => entry.from !== null && daysFrom(entry.from, entry.to) > 0)
-  const ref = input.customerRef ? (language === 'it' ? ` (vostro riferimento ${input.customerRef})` : ` (your reference ${input.customerRef})`) : ''
-  const what = `${input.style.code} ${input.style.name}${input.colourway ? ` ${input.colourway.code}` : ''}`
+  const order = orderWordsOf(input, language)
+  const ref = referenceWordsOf(input, language)
+  const what = productWordsOf(input, language)
   const lines = input.sizes.map((entry) => {
-    const label = entry.size === null ? (language === 'it' ? 'capo' : 'garment') : language === 'it' ? `taglia ${entry.size}` : `size ${entry.size}`
+    const label = entry.size === null ? (it ? 'capo' : 'garment') : it ? `taglia ${entry.size}` : `size ${entry.size}`
     return `- ${label}: ${entry.from ? `${longDay(entry.from, language)} → ` : ''}${longDay(entry.to, language)}`
   })
-  if (language === 'it') {
-    return {
-      subject: `Ordine ${input.orderNumber}: nuova data di consegna`,
-      body: [
-        'Gentile cliente,',
-        '',
-        `la data prevista per l'ordine ${input.orderNumber}${ref}, riga ${input.lineSeq} – ${what}, cambia:`,
-        ...lines,
-        '',
-        `Motivo: ${reason}.`,
-        ...(later ? ['Ci scusiamo per il disagio.'] : []),
-        'Per qualsiasi domanda rispondete pure a questo messaggio.',
-      ].join('\n'),
-    }
-  }
-  return {
-    subject: `Order ${input.orderNumber}: new delivery date`,
-    body: [
-      'Dear customer,',
-      '',
-      `the date planned for order ${input.orderNumber}${ref}, line ${input.lineSeq} – ${what}, changes:`,
-      ...lines,
-      '',
-      `Reason: ${reason}.`,
-      ...(later ? ['We are sorry for the inconvenience.'] : []),
-      'If you have any question, just reply to this message.',
-    ].join('\n'),
-  }
+  return it
+    ? {
+        subject: `Il ${order}: nuova data di consegna`,
+        body: ['Gentile cliente,', '', `cambia la data di consegna del ${order}${ref}, ${what}:`, ...lines, '', `Motivo: ${reason}.`, ...(later ? ['Ci scusiamo per il disagio.'] : []), 'Per qualsiasi domanda rispondete pure a questo messaggio.'].join('\n'),
+      }
+    : {
+        subject: `${order.charAt(0).toUpperCase()}${order.slice(1)}: new delivery date`,
+        body: ['Dear customer,', '', `the delivery date of ${order}${ref}, ${what}, changes:`, ...lines, '', `Reason: ${reason}.`, ...(later ? ['We are sorry for the inconvenience.'] : []), 'If you have any question, just reply to this message.'].join('\n'),
+      }
 }
+
+/** A text to the customer, whoever wrote it: where the factory's own number of the order stands, it says the customer's. */
+export const forCustomer = (text: string, officeNumber: string, order: OwnOrder): string =>
+  officeNumber === '' ? text : text.replaceAll(` ${officeNumber}`, ownNumberOf(order) ? ` ${ownNumberOf(order)}` : '').replaceAll(officeNumber, ownNumberOf(order))
 
 /** "52: 4 Dec → 11 Dec; 54: 4 Dec → 18 Dec" (office words, English). */
 export const proposalWords = (sizes: readonly ProposalSize[], dayWords: (date: BusinessDate) => string): string =>

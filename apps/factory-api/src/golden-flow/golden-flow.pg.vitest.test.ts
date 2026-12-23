@@ -14,6 +14,7 @@ import {
   assertWorkerHandlers,
   drain,
   floorWorker,
+  labelsLookedAt,
   linkBrowser,
   linkTokenSentTo,
   ok,
@@ -680,6 +681,8 @@ describe('the golden flow: a brand size run from the customer to the paid invoic
       keep(release.id)
     }
     await drain(w)
+    // Their labels came after the inspection: no garment leaves before somebody looked at its own.
+    await labelsLookedAt(G.tablets.PACKING, G.wo.id, PIECES)
     for (const bundle of G.bundles as Json[]) expect((await report('gf', G.wo, 'PACKING', bundle)).scan.goodQuantity).toBe(bundle.quantity)
     const wip = await ok(P.planner, 'GET', `/production/scans/work-orders/${G.wo.id}/wip`)
     expect(wip).toMatchObject({ allFinished: true, readyToComplete: true })
@@ -877,6 +880,7 @@ async function madeOnTheFloor(orderLineId: string, key: string, spare: number): 
     await stepped(w, P.inspector)
     await ok(P.inspector, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cell.id, quantity: cell.quantity }, 201)
   }
+  await labelsLookedAt(G.tablets.PACKING, wo.id, pieces)
   for (const bundle of bundles as Json[]) await report(`gf-${key}`, wo, 'PACKING', bundle)
   await ok(P.planner, 'POST', `/production/work-orders/${wo.id}/complete`, {})
   await drain(w)

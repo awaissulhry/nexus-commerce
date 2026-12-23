@@ -206,7 +206,7 @@
     "RIBA_IN_COLLECTION": "Ri.Ba. collecting: the bank presents one of its instalments on its due day.",
     "PAYMENT_PROCESSING": "Payment in progress: a card or SEPA payment, or a bank line that pays it, is being processed.",
     "SAID_PAID": "They say they paid: the customer pressed “I paid” and nobody has answered yet.",
-    "SENT_TODAY": "One went today already: a customer gets one reminder a day."
+    "SENT_TODAY": "One went today already, or waits to go: a customer gets one reminder a day."
   },
   "reminder": {
     "byHand": "Prepared by hand",
@@ -309,6 +309,7 @@
     "open": "Open at the end of the period",
     "nothingOpen": "Nothing open.",
     "dueAssumed": "no day was agreed: 30 days, as the law says",
+    "dueCounted": "no day was agreed: we count 30 days",
     "remindersSent_one": "{count} reminder sent so far.",
     "remindersSent_other": "{count} reminders sent so far.",
     "lines": "Movements",
@@ -413,7 +414,7 @@
     "NO_LADDER": "The company has no reminder ladder: set its steps in the receivables settings first.",
     "NOT_A_CALL": "Only a call is recorded with what was said.",
     "NOTHING_LATE": "Nothing is late on these invoices yet. A reminder asks only for what is past its day.",
-    "SENT_TODAY": "A reminder about this went today already. One a day is enough."
+    "SENT_TODAY": "A reminder about this went today already, or waits to go. One a day is enough."
   },
   "csv": {
     "file": "receivables-{day}",

@@ -101,21 +101,20 @@ export const bankWords = (text: string): string => text.replace(/[^A-Za-z0-9/\-?
  */
 export const depositCode = (requestId: string): string => `D${(BigInt(`0x${requestId.replace(/-/g, '').slice(-12)}`) % 100_000_000n).toString().padStart(8, '0')}`
 
-/** What a deposit is for, as its customer calls it: the order by its PO or its own number, the quote by its own number. */
-export interface DepositNamed {
-  readonly order: { readonly customerRef: string | null; readonly customerSeq: number | null } | null
-  readonly quote: { readonly customerSeq: number | null } | null
+/** What a deposit is asked on, by the office's own numbers: its quote with the version (quoteDocumentNumber), else its order. */
+export interface DepositDocument {
+  readonly quote: string | null
+  readonly order: string | null
 }
 
 /**
- * The reference (causale) the customer writes on the transfer: what it is for in the customer's own numbers, then the deposit's code. Never a
- * number of the office's series.
+ * The reference (causale) the customer writes on the transfer. Q2 = A: it alone KEEPS the office's number,
+ * the quote and version it pays for, or the order a request was made on, so the factory's bank can tell every payment apart. Then the code of
+ * this one deposit: two deposits of one order have two. Every other word a customer reads names the order by its own number.
  */
-export function depositReference(requestId: string, named: DepositNamed, language: DocumentLanguage): string {
-  const order = bankWords(named.order?.customerRef ?? '').slice(0, 35).trim() || (named.order?.customerSeq ?? '').toString()
-  const quote = (named.quote?.customerSeq ?? '').toString()
-  const words = language === 'it' ? { deposit: 'Acconto', order: 'ordine', quote: 'offerta' } : { deposit: 'Deposit', order: 'order', quote: 'quote' }
-  return [words.deposit, ...(order ? [words.order, order] : quote ? [words.quote, quote] : []), depositCode(requestId)].join(' ')
+export function depositReference(requestId: string, document: DepositDocument, language: DocumentLanguage): string {
+  const words = language === 'it' ? { deposit: 'Acconto', order: 'ordine', quote: 'offerta' } : { deposit: 'Deposit', order: 'order', quote: 'quotation' }
+  return [words.deposit, ...(document.quote ? [words.quote, document.quote] : document.order ? [words.order, document.order] : []), depositCode(requestId)].join(' ')
 }
 
 export interface PaymentInstructions {

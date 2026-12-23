@@ -42,6 +42,7 @@
   "helpedMeans": "Dopo “Sì” non viene più nessuno.",
   "nobodyCame": "Non è ancora arrivato nessuno.",
   "failed": "Non è partito. Premi di nuovo.",
+  "calledAgain": "Hanno chiamato di nuovo. Guarda prima la persona ferita. Poi premi di nuovo.",
   "more_one": "Ancora {count} chiamata",
   "more_other": "Ancora {count} chiamate",
   "less": "Mostra meno",
@@ -70,7 +71,9 @@
     "title": "NON ANCORA INVIATO",
     "do": "Chiama il {number}. Grida aiuto.",
     "doAmbulance": "Chiama l’ambulanza. Grida aiuto.",
-    "goes": "Nessuno lo sa. Parte da solo quando c’è la rete."
+    "goes": "Nessuno lo sa. Parte da solo quando c’è la rete.",
+    "many": "{count} chiamate aspettano qui, una per ogni persona.",
+    "rests": "Un momento: hai appena premuto."
   },
   "closed": {
     "FIRST_AIDER": "Un addetto al primo soccorso ha chiuso questa chiamata.",

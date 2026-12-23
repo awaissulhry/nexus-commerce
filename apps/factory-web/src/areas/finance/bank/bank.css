@@ -270,6 +270,20 @@ p.fw-bank-muted[role='status'] {
   min-width: 0;
 }
 
+/* The account a person says yes to: whose it is, and its whole number, large. */
+.fw-bank-ours {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+  color: var(--nds-text-strong);
+}
+
+.fw-bank-ours b {
+  font-size: var(--nds-font-size-lg);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .fw-bank-balance {
   display: flex;
   flex-wrap: wrap;

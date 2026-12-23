@@ -23,8 +23,8 @@
   "kpi": {
     "notEqual_one": "Riga non uguale",
     "notEqual_other": "Righe non uguali",
-    "notPriced_one": "Riga ancora senza prezzo",
-    "notPriced_other": "Righe ancora senza prezzo",
+    "notPriced_one": "Riga a cui manca un prezzo",
+    "notPriced_other": "Righe a cui manca un prezzo",
     "equal_one": "Riga uguale",
     "equal_other": "Righe uguali",
     "own": {
@@ -37,7 +37,7 @@
     "label": "Quali righe",
     "all": "Tutte",
     "neq": "Non uguali",
-    "open": "Ancora senza prezzo",
+    "open": "Manca un prezzo",
     "eq": "Uguali"
   },
   "toolbar": {
@@ -145,6 +145,7 @@
     "typeOwn": "Un prezzo o =una somma",
     "typeOurs": "Il nostro prezzo",
     "notPriced": "Ancora senza prezzo",
+    "missing": "Manca un prezzo",
     "back": "Torna al prezzo concordato ({price})"
   },
   "act": {
@@ -172,6 +173,8 @@
     "equal": "Uguale",
     "notEqual": "≠ {diff}",
     "someOf": "≠ {unequal} di {compared}",
+    "partly_one": "A {count} riga manca un prezzo",
+    "partly_other": "A {count} righe manca un prezzo",
     "open": "Vedi i due prezzi"
   },
   "totals": {
