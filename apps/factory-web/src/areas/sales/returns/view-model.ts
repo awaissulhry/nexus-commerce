@@ -261,9 +261,9 @@ export interface RmaActions extends CloseActions, NewRepairActions, RmaDepthActi
   onDialogSubmit?: () => void
   onDecision?: (lineId: string, patch: Partial<DecisionDraft>) => void
   onDecide?: (lineIds: readonly string[]) => void
-  /** A free row is this delivered garment (once, never back) · a protective garment or not (null: taken back) · read the garments again. */
+  /** A free row is this delivered garment (once, never back) · a protective garment or not, then why (null: taken back) · read the garments again. */
   onWhichGarment?: (lineId: string, sold: ReturnableLine) => void
-  onProtective?: (lineId: string, protective: boolean | null) => void
+  onProtective?: (lineId: string, protective: boolean | null, reason?: string) => void
   onWhichAgain?: () => void
   onDecisionPreview?: () => void
   onMakeRepair?: (lineId: string) => void

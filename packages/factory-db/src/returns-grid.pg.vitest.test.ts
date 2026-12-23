@@ -370,11 +370,12 @@ describe('ReturnPriceProposal (N28: the two amounts)', () => {
 })
 
 describe('which garment a free row is, and why goods with a fault go back into stock', () => {
-  it('said of a free row only, also once the goods arrived, until it is decided; never by the dock', async () => {
+  it('said of a row without a product, also once the goods arrived, until it is decided; never by the dock', async () => {
     const rma = await newReturn()
     const free = await newLine(rma, { kind: 'FREE' })
     const sold = await newLine(rma)
-    await expect(update(office(), 'ReturnLine', sold, 'protective = false')).rejects.toThrow(/its product says if it is a protective garment/)
+    // An invoice line that bills no order line names no product either.
+    expect(await update(office(), 'ReturnLine', sold, 'protective = false, version = version + 1')).toBe(1)
     await receive(rma, [[free, 1], [sold, 1]])
     expect(await update(office(), 'ReturnLine', free, 'protective = true, version = version + 1')).toBe(1)
     expect(await update(office(), 'ReturnLine', free, 'protective = NULL, version = version + 1')).toBe(1)

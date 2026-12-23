@@ -416,13 +416,14 @@ function placeOf(draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome'
 export const asksWhy = (draft: DecisionDraft, line: Pick<ReturnLine, 'suggestedOutcome' | 'kind' | 'restockAsksWhy'>): boolean => line.restockAsksWhy === true && outcomeOf(draft, line) === 'RESTOCK'
 
 /** What the preview refuses, in words that say what to do. */
-export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null, lines: readonly Pick<ReturnLine, 'id' | 'kind'>[]): Words[] {
+export function previewProblemsOf(preview: Pick<DecisionPreview, 'lines'> | null, lines: readonly Pick<ReturnLine, 'id' | 'kind' | 'ppe'>[]): Words[] {
   return (preview?.lines ?? []).flatMap((line) =>
     line.problems.map((problem): Words => {
       const params = { seq: line.seq }
       if (problem.path.endsWith('/toLocationId')) return { key: line.places?.length === 0 ? 'decide.problem.noPlace' : 'decide.problem.place', params }
-      if (problem.path.endsWith('/outcomeReason')) return { key: 'decide.problem.why', params }
-      if (lines.find((entry) => entry.id === line.lineId)?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
+      const row = lines.find((entry) => entry.id === line.lineId)
+      if (problem.path.endsWith('/outcomeReason')) return { key: row?.ppe ? 'decide.problem.look' : 'decide.problem.why', params }
+      if (row?.kind === 'FREE' && /\/(goodsOutcome|creditAmount)$/.test(problem.path)) return { key: 'decide.problem.which', params }
       return { key: 'decide.problem.line', params }
     }),
   )
@@ -445,7 +446,7 @@ export function decisionDraftProblems(drafts: Readonly<Record<string, DecisionDr
     const draft = drafts[line.id]
     if (!draft || !draft.disposition) continue
     if (draft.disposition === 'SIZE_EXCHANGE' && !draft.exchangeSize) out.push({ key: 'depth:exchange.pickSize', params: { seq: line.seq } })
-    if (asksWhy(draft, line) && !draft.why?.trim()) out.push({ key: 'decide.problem.why', params: { seq: line.seq } })
+    if (asksWhy(draft, line) && !draft.why?.trim()) out.push({ key: line.ppe ? 'decide.problem.look' : 'decide.problem.why', params: { seq: line.seq } })
     // F-CP-160: a credit is an amount this reader cannot see (B-CP-026): a credit-only line is decided by a price holder.
     if (creditsBlind(draft, price)) out.push({ key: BLIND_PRICE_KEY })
     if (price && draft.credit.trim() !== '') {

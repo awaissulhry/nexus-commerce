@@ -10,7 +10,7 @@ import {
   expectsGoods,
   followUpOf,
   freightPayerNow,
-  isSafetyReturn,
+  heldForSafety,
   restockHeldWords,
   returnActions,
   restockAsksWhy,
@@ -30,6 +30,7 @@ import {
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import { creditedBefore } from './before'
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
@@ -262,8 +263,15 @@ export const lineKeyOf = (line: { readonly salesOrderLineId: string | null; read
 /** The currency of what a line sold: the invoice's, else the order's. */
 export const currencyOf = (sold: SoldFacts | undefined): string | null => sold?.invoiceLine?.currency ?? sold?.orderLine?.currency ?? null
 
-/** What `pieces` of the line are worth, net (minor units): the invoice line's amount, else the order line's. */
-export function lineValue(sold: SoldFacts | undefined, pieces: number): number | null {
+/**
+ * What `pieces` of the line are worth, net (minor units): the invoice line's amount, else the order line's. `before`: the pieces of it that
+ * were credited already (./before.ts): then what is left up to these pieces, so all rows together are the line's amount to the cent.
+ */
+export function lineValue(sold: SoldFacts | undefined, pieces: number, before = 0): number | null {
+  if (before > 0 && pieces > 0) {
+    const [upTo, taken] = [lineValue(sold, before + pieces), lineValue(sold, before)]
+    return upTo === null || taken === null ? null : upTo - taken
+  }
   if (!sold) return null
   const currency = currencyOf(sold)
   if (!currency) return null
@@ -349,6 +357,8 @@ export interface RecordFacts {
   readonly policy: ReturnPolicy
   /** B-W2b-16: the repair orders made from each line that are not cancelled. */
   readonly repairs: Map<string, number>
+  /** The pieces of the same sold line credited before each line (./before.ts). */
+  readonly before: Map<string, number>
 }
 
 /** Everything the record shows (flat reads, in order). */
@@ -356,6 +366,7 @@ export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFa
   const lines = await readLines(db, rma.id)
   const receipts = await db.returnReceipt.findMany({ where: { returnId: rma.id }, select: RECEIPT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const sold = await soldFactsOf(db, lines)
+  const before = await creditedBefore(db, lines, true)
   const party = await db.party.findUnique({ where: { id: rma.partyId }, select: { id: true, code: true, legalName: true } })
   const companyRow = await db.company.findUnique({ where: { id: rma.companyId }, select: { id: true, code: true, legalName: true } })
   const company = companyRow ? { id: companyRow.id, code: companyRow.code, name: companyRow.legalName } : null
@@ -369,7 +380,7 @@ export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFa
   const ddts = await sourceDdtsOf(db as CommandTx, { type: 'ReturnAuthorisation', id: rma.id })
   const policy = await policyOf(db, rma.companyId)
   const repairs = await liveRepairsByLine(db, lines.map((line) => line.id))
-  return { rma, lines, receipts, sold, party, company, site, salesOrder, replacementOrder, reasons, linePhotos, receiptPhotos, moves, ddts, policy, repairs }
+  return { rma, lines, receipts, sold, party, company, site, salesOrder, replacementOrder, reasons, linePhotos, receiptPhotos, moves, ddts, policy, repairs, before }
 }
 
 /** B-W2b-16: the repair orders made from each of these lines that are not cancelled (one per garment received). */
@@ -396,12 +407,12 @@ const price = <T>(value: T) => asMoney('price', value)
 export const w2aDispositionOf = (disposition: string | null): ReturnDisposition | null => (disposition === null ? null : (disposition as ReturnDisposition))
 
 /** One line of the record (prices and credit values marked with the price grain). */
-export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reasons' | 'linePhotos' | 'moves'>) {
+export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reasons' | 'linePhotos' | 'moves' | 'before'>) {
   const sold = facts.sold.get(lineKeyOf(line))
   const ppe = treatedAsProtective(line, sold?.style)
   const reason = facts.reasons.get(line.reasonCode)
   const currency = currencyOf(sold)
-  const value = lineValue(sold, line.receivedQuantity)
+  const value = lineValue(sold, line.receivedQuantity, facts.before.get(line.id))
   const moves = facts.moves.get(line.id) ?? []
   const place = moves[0]?.locationCode ?? null
   const decided = line.disposition !== null
@@ -419,7 +430,7 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     style: sold?.style ? { id: sold.style.id, code: sold.style.code, name: sold.style.name } : null,
     colourway: sold?.colourway ?? null,
     ppe,
-    safety: isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null }),
+    safety: heldForSafety(judgedOf(line, ppe, sold)),
     description: line.description,
     serial: line.serial,
     batchNumber: line.batchNumber,
@@ -455,21 +466,33 @@ export function lineView(line: LineRow, facts: Pick<RecordFacts, 'sold' | 'reaso
     stock: moves.map((move) => ({ moveId: move.id, locationId: move.locationId, locationCode: move.locationCode, quantity: move.quantity })),
     replacementLineId: line.replacementLineId,
     version: line.version,
-    // Which garment a free row is: what the office said of it, and whether it is still to be asked.
+    // Which garment it is, where no product says it: what the office said of it, and whether it is still to be asked.
     kind: line.kind,
-    protective: line.kind === 'FREE' ? line.protective : null,
-    asksWhich: line.kind === 'FREE' && line.protective === null && line.disposition === null && line.removedAt === null,
+    protective: sold?.style ? null : line.protective,
+    asksWhich: !sold?.style && line.protective === null && line.disposition === null && line.removedAt === null && (line.receivedQuantity > 0 || expectsGoods(line)),
     // A fault was named: back into stock only with a reason; the reason it was decided with.
     restockAsksWhy: graded ? restockAsksWhy(graded) : false,
     outcomeReason: line.outcomeReason,
   }
 }
 
-/** A graded line as the outcome rules read it: whether it counts as protective, and every word that may name a fault. */
-export const gradedOf = (line: Pick<FloorLineRow, 'grade' | 'cause' | 'reasonCode' | 'reasonNote' | 'conditionNote' | 'description'>, ppe: boolean, product: { readonly style: { readonly name: string } | null; readonly colourway: { readonly name: string } | null } | undefined): GradedLine | null =>
-  line.grade
-    ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe, reasonCode: line.reasonCode, reasonNote: line.reasonNote, conditionNote: line.conditionNote, ownWords: wordsBeside(line.description, [product?.style?.name, product?.colourway?.name]) }
-    : null
+/** A line as the outcome rules read it: whether it counts as protective, and every word that may name a fault. */
+export const judgedOf = (
+  line: Pick<FloorLineRow, 'grade' | 'cause' | 'reasonCode' | 'reasonNote' | 'conditionNote' | 'description'>,
+  ppe: boolean,
+  product: { readonly style: { readonly name: string } | null; readonly colourway: { readonly name: string } | null; readonly orderLine?: SoldFacts['orderLine']; readonly invoiceLine?: SoldFacts['invoiceLine'] } | undefined,
+): Omit<GradedLine, 'grade'> & { readonly grade: ReturnGrade | null } => ({
+  grade: line.grade as ReturnGrade | null,
+  cause: line.cause as ReturnCause | null,
+  ppe,
+  reasonCode: line.reasonCode,
+  reasonNote: line.reasonNote,
+  conditionNote: line.conditionNote,
+  ownWords: wordsBeside(line.description, [product?.invoiceLine?.description, product?.orderLine?.description, product?.style?.name, product?.colourway?.name]),
+})
+
+/** The same once it is graded; null: not yet. */
+export const gradedOf = (...[line, ppe, product]: Parameters<typeof judgedOf>): GradedLine | null => (line.grade ? { ...judgedOf(line, ppe, product), grade: line.grade as ReturnGrade } : null)
 
 /** The record: header, lines, receipts, status steps, what it offers now, the policy in force (office). */
 export function returnView(facts: RecordFacts, now: Date) {

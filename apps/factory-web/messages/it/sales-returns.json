@@ -178,7 +178,7 @@
       "place": "Lo stabilimento non ha un’ubicazione così.",
       "ppeRestock": "Un DPI usato non torna mai a magazzino come nuovo.",
       "restock": "Solo un capo nuovo o come nuovo torna a magazzino come nuovo.",
-      "safety": "Un DPI reso per difetto: solo riparazione, quarantena o rottamazione.",
+      "safety": "Un DPI con un difetto: solo riparazione, quarantena o rottamazione.",
       "which": "Dire prima quale capo è."
     },
     "hint": "Decidi questa riga:",
@@ -193,7 +193,8 @@
       "why": "Riga {seq}: è stato indicato un difetto. Dire perché torna comunque a magazzino.",
       "which": "Riga {seq}: dire prima quale capo è. Poi può andare a magazzino o essere accreditata.",
       "place": "Riga {seq}: dire in quale posto va la merce.",
-      "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crearlo in Magazzino › Ubicazioni, o decidere in un altro modo."
+      "noPlace": "Riga {seq}: questa sede non ha ancora un posto per questa merce. Crearlo in Magazzino › Ubicazioni, o decidere in un altro modo.",
+      "look": "Riga {seq}: un capo di protezione. Valutarlo «Nessun difetto», o dire perché torna a magazzino."
     },
     "repairNext": "Dopo la decisione, crea l’ordine di riparazione da questa riga.",
     "why": "Perché torna comunque a magazzino?",
@@ -208,7 +209,8 @@
       "QUARANTINE": "Questa sede non ha ancora un posto per la merce in attesa della qualità.",
       "SECOND_QUALITY": "Questa sede non ha ancora un posto per la seconda scelta."
     },
-    "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere."
+    "stays": "Una decisione resta com’è: la merce si muove subito in magazzino e il cliente la legge. Guarda ancora una volta prima di premere.",
+    "whyLook": "Nessuno ha ancora accertato che questo capo di protezione non ha difetti. Cambiare la valutazione in «Nessun difetto», o dire qui perché: le parole restano."
   },
   "disposition": {
     "CREDIT_ONLY": "Solo accredito",
@@ -412,7 +414,7 @@
     "photoCount_other": "{count} foto",
     "photos": "Foto",
     "receivedOf": "{received} di {count} pezzi ricevuti",
-    "safety": "Un DPI reso per difetto: torna sul mercato solo dopo un controllo di sicurezza (riparazione, quarantena o rottamazione).",
+    "safety": "Un DPI con un difetto: torna sul mercato solo dopo un controllo di sicurezza (riparazione, quarantena o rottamazione).",
     "stockMoved": "{quantity} in {place}",
     "suggested": "Esito suggerito",
     "change": "Cambia la valutazione…"
@@ -1103,7 +1105,14 @@
       "yesRegister": "La riga {seq} è un capo di protezione con un difetto: scriverla a mano nel registro DPI (Conformità).",
       "no": "La riga {seq} non è un capo di protezione.",
       "back": "Riga {seq}: la risposta è stata tolta."
-    }
+    },
+    "titleBilled": "Riga {seq}: è un capo di protezione?",
+    "whyBilled": "«{words}» è stato fatturato senza un prodotto. Finché nessuno lo dice, vale come capo di protezione.",
+    "protective": "È un capo di protezione?",
+    "whyNone": "Perché non è un capo di protezione?",
+    "whyNoneHint": "Resta nella cronologia.",
+    "whyNoneNeeded": "Dire prima perché.",
+    "saveNone": "Non lo è"
   },
   "said": {
     "customer": "Il cliente dice:",

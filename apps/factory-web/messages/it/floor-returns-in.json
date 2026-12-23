@@ -170,10 +170,11 @@
     "BACK_TO_CUSTOMER": "di nuovo al cliente"
   },
   "restockHeld": {
-    "safety": "Un capo di protezione reso per un difetto torna sul mercato solo dopo una verifica di sicurezza: riparazione, quarantena o scarto.",
+    "safety": "Un capo di protezione con un difetto torna sul mercato solo dopo una verifica di sicurezza: riparazione, quarantena o scarto.",
     "usedPpe": "Un capo di protezione usato non torna mai a magazzino come nuovo.",
     "notNew": "Solo un capo nuovo o come nuovo torna a magazzino come nuovo.",
-    "fault": "È stato indicato un difetto: non torna a magazzino senza un motivo."
+    "fault": "È stato indicato un difetto: non torna a magazzino senza un motivo.",
+    "look": "Un capo di protezione: qualcuno dice prima che non ha difetti, o perché torna a magazzino."
   },
   "route": {
     "type": "Dove va",

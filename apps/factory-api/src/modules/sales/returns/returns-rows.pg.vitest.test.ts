@@ -15,6 +15,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, type Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { returnCreditNotes } from '../../invoicing/credit-note/from-return'
 import { authoriseReturn } from '../portal-returns/office'
 import { splitLine } from '../returns-outcomes/split'
 import { decideReturn, previewDecisions } from './decide'
@@ -521,8 +522,11 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
     // Taken back, then "no": it may go back to the customer; the fault still keeps the stock away.
     const undone = await sayProtective(officeCaller(), jacket.id, jacket.lineId, { version: yes.return.version, protective: null })
     expect(undone.return.lines[0]).toMatchObject({ protective: null, asksWhich: true })
-    const no = await sayProtective(officeCaller(), jacket.id, jacket.lineId, { version: undone.return.version, protective: false })
+    // "No" takes a gate away: it says why, and the words stay in the history.
+    await expect(sayProtective(officeCaller(), jacket.id, jacket.lineId, { version: undone.return.version, protective: false, reason: ' ' })).rejects.toThrow('Say why it is not a protective garment.')
+    const no = await sayProtective(officeCaller(), jacket.id, jacket.lineId, { version: undone.return.version, protective: false, reason: 'A fashion jacket: no label, no protectors.' })
     expect(no.return.lines[0]).toMatchObject({ protective: false, ppe: false, safety: false, suggestedOutcome: 'REPAIR', restockAsksWhy: true })
+    expect(await one(`SELECT reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'returns.sayProtective' AND reason IS NOT NULL`, [jacket.lineId])).toEqual({ reason: 'A fashion jacket: no label, no protectors.' })
     expect((await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'returns.sayProtective' ORDER BY "at", id`, [jacket.lineId])).map((row) => row.after.protective)).toEqual([true, null, false])
     const decided = await decideReturn(officeCaller(), jacket.id, { version: no.return.version, lines: [{ lineId: jacket.lineId, disposition: 'RETURN_UNCHANGED' }] })
     // Decided: the answer stands, in the database too.
@@ -532,11 +536,11 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
 
   it('a named garment answers by its product; who may not change returns, and another return’s line, get nothing', async () => {
     const sold = await arrived({ invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_SIZE' }, { grade: 'NEW' }).catch((error: unknown) => error)
-    const row = await one<{ id: string; returnId: string }>(`SELECT id, "returnId" FROM "ReturnLine" WHERE kind = 'SOLD' AND "removedAt" IS NULL AND disposition IS NULL AND "returnId" IN (SELECT id FROM "ReturnAuthorisation" WHERE status IN ('AUTHORISED', 'RECEIVED')) LIMIT 1`)
+    const row = await one<{ id: string; returnId: string }>(`SELECT id, "returnId" FROM "ReturnLine" WHERE kind = 'SOLD' AND "salesOrderLineId" IS NOT NULL AND "removedAt" IS NULL AND disposition IS NULL AND "returnId" IN (SELECT id FROM "ReturnAuthorisation" WHERE status IN ('AUTHORISED', 'RECEIVED')) LIMIT 1`)
     expect(row, String(sold)).toBeTruthy()
     const version = await versionOf(row.returnId)
-    await expect(sayProtective(officeCaller(), row.returnId, row.id, { version, protective: false })).rejects.toThrow(/its product says if it is a protective garment/)
-    await expect(sayProtective(officeCaller(), row.returnId, newId(), { version, protective: false })).rejects.toThrow('Return line not found.')
+    await expect(sayProtective(officeCaller(), row.returnId, row.id, { version, protective: false, reason: 'x' })).rejects.toThrow(/its product says if it is a protective garment/)
+    await expect(sayProtective(officeCaller(), row.returnId, newId(), { version, protective: false, reason: 'x' })).rejects.toThrow('Return line not found.')
     await expect(admin('UPDATE "ReturnLine" SET protective = false WHERE id = $1', [row.id])).rejects.toThrow(/its product says/)
     const reader = callerFor(h.database, { audience: 'office', tenantId: T, actorId: officeId, requestId: newId(), grants: [{ permissions: ['sales.returns.view'], companies: 'all', sites: 'all', parties: 'all' }] } as never)
     await expect(sayProtective(reader, row.returnId, row.id, { version, protective: true })).rejects.toMatchObject({ code: 'forbidden' })
@@ -567,17 +571,18 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
 
   it('second quality is asked for its place once: never the place of the good garments; the next time the last one stands', async () => {
     await force(`UPDATE "ShipmentLine" SET quantity = quantity + 2 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
-    const good = async () => arrived({ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE' }, { grade: 'GOOD' })
+    const good = async () => arrived({ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE' }, { grade: 'GOOD', cause: 'NO_FAULT' })
     const first = await good()
     const second = { lineId: first.lineId, disposition: 'REPLACE', goodsOutcome: 'SECOND_QUALITY' } as const
     const asked = (await previewDecisions(officeCaller(), first.id, { lines: [second] })).lines[0]!
     expect(asked).toMatchObject({ place: null, problems: [{ path: 'body/lines/0/toLocationId' }] })
-    // Every shelf of the site but the one the good garments go to; never the dock or the quality shelf.
+    // The shelves of the site outside the finished goods; never the dock or the quality shelf.
     const kinds = await admin<{ id: string; kind: string }>('SELECT id, kind::text AS kind FROM "Location" WHERE id = ANY($1::uuid[])', [asked.places.map((place) => place.id)])
     expect(kinds.length).toBeGreaterThan(0)
-    for (const { kind } of kinds) expect(['FINISHED_GOODS', 'WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE']).toContain(kind)
+    for (const { kind } of kinds) expect(['WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE']).toContain(kind)
     const restock = (await previewDecisions(officeCaller(), first.id, { lines: [{ ...second, goodsOutcome: 'RESTOCK' }] })).lines[0]!
     expect(asked.places.map((place) => place.id)).not.toContain(restock.place?.id)
+    await expect(decideReturn(officeCaller(), first.id, { version: first.version, lines: [{ ...second, toLocationId: restock.place!.id }] })).rejects.toMatchObject({ issues: [{ path: 'body/lines/0/toLocationId', message: expect.stringMatching(/holds the good garments/) }] })
     const shelf = asked.places[0]!
     const decided = await decideReturn(officeCaller(), first.id, { version: first.version, lines: [{ ...second, toLocationId: shelf.id }] })
     expect(decided.return.lines[0]).toMatchObject({ goodsOutcome: 'SECOND_QUALITY', stock: [{ locationId: shelf.id }] })
@@ -603,5 +608,31 @@ describe('which garment is it, and what may go back into stock', { timeout: SLOW
     } finally {
       await force(`UPDATE "Style" SET "ppeCategory" = $2::"PpeCategory" WHERE id = $1`, [style.styleId, style.category])
     }
+  })
+})
+
+describe('all rows of one invoice line are its amount to the cent', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('two pieces billed 90.05 come back in two rows: 45.03 and 45.02, on one credit note of 90.05', async () => {
+    // A made-up issued invoice line of two pieces, 90.05 net.
+    const line = newId()
+    await force(`INSERT INTO "InvoiceLine" SELECT * FROM jsonb_populate_record(NULL::"InvoiceLine", (SELECT to_jsonb(l) || $1::jsonb FROM "InvoiceLine" l WHERE l.id = $2))`, [JSON.stringify({ id: line, seq: 90, quantity: 2, unitPrice: 45.025, discountPct: null, netAmount: 9005, description: 'Made-up gloves, a pair' }), SAMPLE_LINE])
+    const row = (reasonNote: string) => ({ invoiceLineId: line, quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote })
+    const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [row('Too small.'), row('Too large.')] })
+    const ids = made.return.lines.map((entry) => entry.id as string)
+    const received = await receiveReturn(officeCaller(), made.return.id, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: ids.map((lineId) => ({ lineId, quantity: 1 })) })
+    const graded = await gradeReturn(officeCaller(), made.return.id, { version: received.return.version, lines: ids.map((lineId) => ({ lineId, grade: 'NEW', cause: 'NO_FAULT' }) as never) })
+    const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
+    expect((await getReturn(officeCaller(), made.return.id)).return.lines.map((entry) => plain(entry.receivedValue))).toEqual([4503, 4502])
+    const credit = (lineId: string) => ({ lineId, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP' }) as const
+    const preview = await previewDecisions(officeCaller(), made.return.id, { lines: ids.map(credit) })
+    expect(preview.lines.map((entry) => plain(entry.creditAmount))).toEqual([4503, 4502])
+    // Decided one after the other, the second first: the same sum.
+    const second = await decideReturn(officeCaller(), made.return.id, { version: graded.return.version, lines: [credit(ids[1]!)] })
+    await decideReturn(officeCaller(), made.return.id, { version: second.return.version, lines: [credit(ids[0]!)] })
+    const credited = await admin<{ creditAmount: number }>('SELECT "creditAmount" FROM "ReturnLine" WHERE "returnId" = $1 ORDER BY seq', [made.return.id])
+    expect(credited.map((entry) => entry.creditAmount)).toEqual([4502, 4503])
+    const finance = callerFor(h.database, { audience: 'office', tenantId: T, actorId: officeId, requestId: newId(), grants: [{ permissions: [...OFFICE, 'invoices.view'], companies: 'all', sites: 'all', parties: 'all' }] } as never)
+    const { toCredit } = await returnCreditNotes(finance, made.return.id)
+    expect(toCredit.map((note) => [plain(note.netTotal), note.lines.length])).toEqual([[9005, 2]])
   })
 })

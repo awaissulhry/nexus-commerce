@@ -102,7 +102,7 @@ function ReceiveDialog({ model, dialog, actions }: { model: RmaModel; dialog: Ex
         </div>
         <section aria-label={t('receive.linesLabel')} className="fw-q-stack">
           {open.map((line) => (
-            <Field key={line.id} label={t('receive.line', { seq: line.seq, garment: garmentOf(line) || line.description })} hint={t('receive.expects', { count: line.quantity - line.receivedQuantity })}>
+            <Field key={line.id} label={t('receive.line', { seq: line.seq, garment: garmentOf(line) || line.description })} hint={[t('receive.expects', { count: line.quantity - line.receivedQuantity }), locale === 'it' ? line.reason?.labelIt : line.reason?.labelEn, line.reasonNote ? `“${line.reasonNote}”` : null].filter(Boolean).join(' · ')}>
               <Input inputMode="numeric" value={draft.lines[line.id] ?? ''} onChange={(event) => set({ lines: { ...draft.lines, [line.id]: event.target.value } })} aria-label={t('receive.piecesOf', { seq: line.seq })} />
             </Field>
           ))}

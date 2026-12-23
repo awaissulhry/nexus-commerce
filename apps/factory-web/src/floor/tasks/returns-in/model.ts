@@ -1,4 +1,4 @@
-import { isSafetyReturn, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
+import { heldForSafety, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
 import type { DockLine, DockReturn, ParcelCondition, ReceiptBody, ReturnGrade } from './api'
 
 /**
@@ -118,12 +118,12 @@ const judged = (line: Judged, grade: ReturnGrade): GradedLine => ({
 })
 
 /** Why it does not go back to the stock as new for this grade (factory-domain's rules), as a code the screen words. */
-export type RestockHeld = 'safety' | 'usedPpe' | 'notNew' | 'fault' | null
+export type RestockHeld = 'safety' | 'usedPpe' | 'notNew' | 'fault' | 'look' | null
 export function restockHeldOf(line: Judged, grade: ReturnGrade): RestockHeld {
   const graded = judged(line, grade)
-  if (isSafetyReturn(graded)) return 'safety'
+  if (heldForSafety(graded)) return 'safety'
   if (restockHeldWords(graded) !== null) return line.ppe ? 'usedPpe' : 'notNew'
-  return restockAsksWhy(graded) ? 'fault' : null
+  return restockAsksWhy(graded) ? (line.ppe ? 'look' : 'fault') : null
 }
 
 /** Where the return policy suggests the garment goes after this grade (the office decides: the floor only shows it); null: not before somebody says which garment it is. */

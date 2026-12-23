@@ -24,7 +24,7 @@ export function useWhichGarment({ api, rma, may, latest, onAnswer, onRefused, on
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<WhichModel['refused']>(null)
   const sending = useRef(false)
-  const asks = may && !!rma?.lines.some((line) => line.asksWhich)
+  const asks = may && !!rma?.lines.some((line) => line.asksWhich && line.kind === 'FREE')
   const companyId = rma?.companyId
   const partyId = rma?.partyId
   const version = rma?.version
@@ -68,9 +68,9 @@ export function useWhichGarment({ api, rma, may, latest, onAnswer, onRefused, on
         const line = next.lines.find((entry) => entry.id === lineId)
         return { next, words: { key: 'which.done.linked', params: { seq: line?.seq ?? 0, garment: (line && garmentOf(line)) || sold.description } } }
       }),
-    onProtective: (lineId: string, protective: boolean | null) =>
+    onProtective: (lineId: string, protective: boolean | null, reason?: string) =>
       void send(lineId, async (current) => {
-        const answer = await sayProtective(api, current, lineId, protective, newIdempotencyKey())
+        const answer = await sayProtective(api, current, lineId, protective, reason?.trim() || null, newIdempotencyKey())
         const seq = answer.return.lines.find((entry) => entry.id === lineId)?.seq ?? 0
         const key = protective === null ? 'which.done.back' : !protective ? 'which.done.no' : answer.registerEntries.length > 0 ? 'which.done.yesRegister' : 'which.done.yes'
         return { next: answer.return, words: { key, params: { seq } } }

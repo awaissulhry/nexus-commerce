@@ -69,7 +69,7 @@ export const lineView = output({
   colourway: ref.nullable(),
   /** A protective garment (its style is PPE). */
   ppe: z.boolean(),
-  /** A protective garment returned for a defect or found defective or misused: back on the market only after a safety check. */
+  /** A protective garment with a fault (heldForSafety): back on the market only after a safety check. */
   safety: z.boolean(),
   description: z.string(),
   serial: z.string().nullable(),
@@ -112,9 +112,9 @@ export const lineView = output({
   version: z.number().int(),
   /** SOLD names what was sold; FREE is a row in the customer's own words. */
   kind: z.enum(RETURN_LINE_KINDS),
-  /** A free row: whether the office said it is a protective garment (null: nobody said; it is treated as one). */
+  /** No product is known: whether the office said it is a protective garment (null: nobody said; it is treated as one). */
   protective: z.boolean().nullable(),
-  /** A free row still to be named: which garment is it, or at least is it a protective one? */
+  /** No product is known and nobody said: which garment is it, or at least is it a protective one? */
   asksWhich: z.boolean(),
   /** A fault was named: back into stock only with a reason. */
   restockAsksWhy: z.boolean(),
@@ -752,6 +752,6 @@ export const linkLineContract = defineContract({
 /** Is a free row a protective garment? Yes, no, or null: the answer taken back. */
 export const protectiveContract = defineContract({
   params: input({ returnId: id(), lineId: id() }),
-  body: input({ version, protective: z.boolean().nullable() }),
+  body: input({ version, protective: z.boolean().nullable(), reason: text(500).nullish() }),
   response: { 200: output({ return: returnView, registerEntries: z.array(registerEntry) }) },
 })

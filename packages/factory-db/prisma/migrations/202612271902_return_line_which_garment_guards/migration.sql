@@ -1,4 +1,4 @@
--- The guard of a return's line (202612181201_returns_grid_guards), whole and unchanged but for two columns: whether a free row is a
+-- The guard of a return's line (202612181201_returns_grid_guards), whole and unchanged but for two columns: whether a row without a product is a
 -- protective garment and why goods with a named fault went into stock all the same may be written once the goods arrived, too.
 CREATE OR REPLACE FUNCTION "factory_return_line_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -135,9 +135,9 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
   END IF;
-  -- Whether a free row is a protective garment is said of a free row only, and stands once the row is decided (its decision was made on it).
-  -- A row linked to what was sold keeps what was said of it before; its product counts from then on.
-  IF NEW."protective" IS NOT NULL AND NEW."kind" = 'SOLD' AND (TG_OP = 'INSERT' OR NEW."protective" IS DISTINCT FROM OLD."protective") THEN
+  -- Whether it is a protective garment is said only of a row that names no product (a free row, an invoice line without its order line), and
+  -- stands once the row is decided (its decision was made on it). A row linked to what was sold keeps what was said; its product counts then.
+  IF NEW."protective" IS NOT NULL AND NEW."salesOrderLineId" IS NOT NULL AND (TG_OP = 'INSERT' OR NEW."protective" IS DISTINCT FROM OLD."protective") THEN
     RAISE EXCEPTION 'returns: RMA line % names what was sold: its product says if it is a protective garment', NEW."id"
       USING ERRCODE = 'check_violation';
   END IF;

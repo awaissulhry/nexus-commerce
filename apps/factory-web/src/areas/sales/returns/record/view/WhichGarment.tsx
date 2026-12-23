@@ -10,15 +10,18 @@ import { say, useWords } from '../../view/parts'
 
 /**
  * What must be known before the goods of a row may go anywhere (its rules: factory-domain sales/returns/rules.ts):
- *   a free row (the customer's own words)   "Which garment is it?" — one of the garments this customer got, the return's own order first;
- *                                           not among them: a protective garment or not. Until somebody says it, it counts as one. The
+ *   no product is known (the customer's own words, a line billed without one)   "Which garment is it?" — one of the garments this customer got, the return's own order first;
+ *                                           not among them: a protective garment, or none and why. Until somebody says it, it counts as one. The
  *                                           answer can be changed until the row is decided; a garment picked stays.
  *   back into stock with a named fault      why, in a few words; it is kept with the decision.
  */
 export function WhichGarment({ line, model, actions }: { line: ReturnLine; model: RmaModel; actions?: RmaActions }) {
-  if (line.kind !== 'FREE' || line.disposition !== null) return null
+  if (!speaksOfGarment(line)) return null
   return line.asksWhich ? <Ask line={line} model={model} actions={actions} /> : <Said line={line} model={model} actions={actions} />
 }
+
+/** A row of which no product is known, not decided: it asks, or it was answered. */
+const speaksOfGarment = (line: ReturnLine): boolean => line.disposition === null && (line.asksWhich === true || (line.protective !== null && line.protective !== undefined))
 
 /** Under the decision: why it goes back into stock all the same; decided, the reason that was kept. */
 export function RestockWhy({ line, model, actions }: { line: ReturnLine; model: RmaModel; actions?: RmaActions }) {
@@ -27,12 +30,12 @@ export function RestockWhy({ line, model, actions }: { line: ReturnLine; model: 
   return asksWhy(model.decisions[line.id] ?? EMPTY_DECISION, line) ? <Why line={line} model={model} actions={actions} /> : null
 }
 
-/** The free rows, above the lines: said before the goods arrive, the warehouse sees it at the door. */
+/** The rows without a known product, above the lines: said before the goods arrive, the warehouse sees it at the door. */
 export function WhichGarments({ model, actions }: { model: RmaModel; actions?: RmaActions }) {
   return (
     <>
       {model.rma.lines
-        .filter((line) => line.kind === 'FREE' && line.disposition === null)
+        .filter(speaksOfGarment)
         .map((line) => (
           <WhichGarment key={line.id} line={line} model={model} actions={actions} />
         ))}
@@ -55,16 +58,19 @@ function Ask({ line, model, actions }: { line: ReturnLine; model: RmaModel; acti
   const t = useWords()
   const id = useId()
   const [picked, setPicked] = useState('')
+  const [none, setNone] = useState<string | null>(null)
+  const free = line.kind === 'FREE'
+  const title = t(free ? 'which.title' : 'which.titleBilled', { seq: line.seq })
   const which = model.which
   const garments = garmentsFor(line, which?.returnable ?? [], model.rma.salesOrder?.id ?? null)
   const sold = garments.find((entry) => returnableKey(entry) === picked) ?? null
   const held = heldWords(model, t)
   return (
-    <section className="fw-q-stack" aria-label={t('which.title', { seq: line.seq })}>
-      <strong>{t('which.title', { seq: line.seq })}</strong>
-      <span className="fw-q-hint">{t('which.why', { words: line.description })}</span>
+    <section className="fw-q-stack" aria-label={title}>
+      <strong>{title}</strong>
+      <span className="fw-q-hint">{t(free ? 'which.why' : 'which.whyBilled', { words: line.description })}</span>
       {which?.refused?.lineId === line.id && <span role="alert">{say(t, which.refused.words)}</span>}
-      {which?.problem ? (
+      {!free ? null : which?.problem ? (
         <span className="fw-q-actions" role="alert">
           {t(which.problem)}
           <Button size="sm" onClick={() => actions?.onWhichAgain?.()}>
@@ -88,16 +94,34 @@ function Ask({ line, model, actions }: { line: ReturnLine; model: RmaModel; acti
           </span>
         </Field>
       )}
-      <span className="fw-q-actions" role="group" aria-label={t('which.notThere')}>
-        <span className="fw-q-hint">{t('which.notThere')}</span>
+      <span className="fw-q-actions" role="group" aria-label={t(free ? 'which.notThere' : 'which.protective')}>
+        {free && <span className="fw-q-hint">{t('which.notThere')}</span>}
         <Button size="sm" heldReason={held} onClick={() => actions?.onProtective?.(line.id, true)}>
           {t('which.yes')}
         </Button>
-        <Button size="sm" heldReason={held} onClick={() => actions?.onProtective?.(line.id, false)}>
+        <Button size="sm" heldReason={held} aria-expanded={none !== null} onClick={() => setNone(none === null ? '' : null)}>
           {t('which.no')}
         </Button>
       </span>
+      {none !== null && <WhyNone value={none} held={held} onChange={setNone} onSave={() => actions?.onProtective?.(line.id, false, none)} />}
     </section>
+  )
+}
+
+/** "No" takes a gate away: one line of words with it, kept in the history. */
+function WhyNone({ value, held, onChange, onSave }: { value: string; held: string | null; onChange: (value: string) => void; onSave: () => void }) {
+  const t = useWords()
+  const id = useId()
+  const why = held ?? (value.trim() === '' ? t('which.whyNoneNeeded') : null)
+  return (
+    <Field label={t('which.whyNone')} hint={t('which.whyNoneHint')} required htmlFor={id}>
+      <span className="fw-q-actions">
+        <Input id={id} autoFocus value={value} maxLength={500} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && why === null && onSave()} />
+        <Button size="sm" variant="primary" heldReason={why} onClick={onSave}>
+          {t('which.saveNone')}
+        </Button>
+      </span>
+    </Field>
   )
 }
 
@@ -118,7 +142,7 @@ function Why({ line, model, actions }: { line: ReturnLine; model: RmaModel; acti
   const t = useWords()
   const id = useId()
   return (
-    <Field label={t('decide.why')} hint={t('decide.whyHint')} required htmlFor={id}>
+    <Field label={t('decide.why')} hint={t(line.ppe ? 'decide.whyLook' : 'decide.whyHint')} required htmlFor={id}>
       <Input id={id} value={model.decisions[line.id]?.why ?? ''} maxLength={500} onChange={(event) => actions?.onDecision?.(line.id, { why: event.target.value })} />
     </Field>
   )

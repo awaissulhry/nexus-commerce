@@ -168,6 +168,8 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
   const lineName = (line: DockLine) => garmentOf(line) || t('line.number', { seq: line.seq })
   // owr-a-gh-floor-data-labels-2: in the floor's language (Urdu: the office's own words, else a standard return reason's).
   const reasonOf = (line: DockLine) => (line.reason ? dataWords({ code: line.reasonCode, ...line.reason }, 'RETURN', dataLanguage) : line.reasonCode)
+  // Two garments of one size are two rows: what the customer says of each tells them apart.
+  const saidOf = (line: DockLine) => [reasonOf(line), line.reasonNote ? `“${line.reasonNote}”` : null].filter(Boolean).join(' · ')
 
   let actions: FloorActions | null = null
   let body: ReactNode
@@ -312,7 +314,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
                           <span className="fw-floor-code">{t('line.number', { seq: line.seq })}</span> · {lineName(line)}
                         </>
                       }
-                      meta={[line.serial ? t('line.serial', { code: line.serial }) : null, line.batchNumber ? t('line.batch', { code: line.batchNumber }) : null, reasonOf(line), line.ppe ? t('line.ppe') : null].filter(Boolean).join(' · ')}
+                      meta={[line.serial ? t('line.serial', { code: line.serial }) : null, line.batchNumber ? t('line.batch', { code: line.batchNumber }) : null, saidOf(line), line.ppe ? t(line.ppeKnown === false ? 'line.ppeUnknown' : 'line.ppe') : null].filter(Boolean).join(' · ')}
                       status={counted === line.expected ? t('line.complete') : line.receivedQuantity > 0 ? t('line.partly', { count: line.receivedQuantity }) : t('line.waiting')}
                       count={`${counted} / ${line.expected}`}
                       countLabel={t('line.countLabel', { counted, expected: line.expected })}
@@ -377,7 +379,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
             statusTone="warning"
             big={{ value: String(line.receivedQuantity), label: t('grade.pieces', { count: line.receivedQuantity }) }}
             facts={[
-              { label: t('grade.reason'), value: reasonOf(line) },
+              { label: t('grade.reason'), value: saidOf(line) },
               ...(line.serial ? [{ label: t('grade.serial'), value: line.serial }] : []),
               ...(line.batchNumber ? [{ label: t('grade.batch'), value: line.batchNumber }] : []),
               { label: t('grade.return'), value: dock.number },

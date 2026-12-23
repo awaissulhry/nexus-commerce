@@ -15,12 +15,12 @@ import {
   type FinishFacts,
   type SendBackLine,
 } from '@nexus/factory-domain/sales/returns-outcomes/rules'
-import { isSafetyReturn, treatedAsProtective, type GoodsOutcome, type ReturnCause, type ReturnDisposition, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { heldForSafety, treatedAsProtective, type GoodsOutcome, type ReturnDisposition, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
 import { officeReturn } from '../returns/access'
-import { dayOrNull, lineKeyOf, LINE_RECORD, photoCounts, readLines, readRma, soldFactsOf, type LineRow, type Reader, type RmaRow, type SoldFacts } from '../returns/store'
+import { dayOrNull, judgedOf, lineKeyOf, LINE_RECORD, photoCounts, readLines, readRma, soldFactsOf, type LineRow, type Reader, type RmaRow, type SoldFacts } from '../returns/store'
 import { exchangeFactsOf, styleSizesOf } from './exchange'
 import { remakeOf, type RemakeAsked } from './store'
 
@@ -81,7 +81,7 @@ export function sendBackLineOf(line: LineRow, sold: SoldFacts | undefined, onDdt
     graded: line.grade !== null,
     disposition: line.disposition as ReturnDisposition | null,
     goodsOutcome: line.goodsOutcome as GoodsOutcome | null,
-    safety: isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null }),
+    safety: heldForSafety(judgedOf(line, ppe, sold)),
     onDdt,
   }
 }

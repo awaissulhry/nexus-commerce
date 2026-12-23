@@ -33,6 +33,7 @@ import { defaultPlaceOf, finishedItemFor, finishedPlaces, readSkus, skuKey, stan
 import { decisionFees } from '../returns-depth/fees'
 import { exchangeProblemsFor } from '../returns-outcomes/exchange'
 import { officeReturn } from './access'
+import { creditedBefore, sourceOf } from './before'
 import { goodsPlaces, lastSecondPlace, type GoodsPlace } from './goods-places'
 import { openSafetyEntries, type SafetyEntry } from './register'
 import { lockReturn, recordOf, touchReturn } from './rma'
@@ -169,6 +170,7 @@ async function placeFor(db: Reader, siteId: string, outcome: GoodsOutcome, toLoc
   const named = toLocationId ?? (await lastSecondPlace(db, siteId))
   const place = named && isUuid(named) ? await db.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
   if (!place || place.siteId !== siteId || place.status !== 'ACTIVE' || place.kind === 'SUBCONTRACTOR') return { place: null, problems: [{ path: `${at}/toLocationId`, message: 'Name the second-quality place of the site the goods go to.' }] }
+  if ((await finishedPlaces(db, siteId)).some((entry) => entry.id === place.id)) return { place: null, problems: [{ path: `${at}/toLocationId`, message: `${place.code} holds the good garments: second quality goes to another place, only the place tells them apart.` }] }
   return { place: { id: place.id, code: place.code }, problems: [] }
 }
 
@@ -179,6 +181,8 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
   // s4 (N28): the agreed amount of each line (for all the pieces it was asked for: its own and those split from it).
   const agreedOf = checkOfLines(lines.map((line) => ({ id: line.id, value: null })), await proposalsOf(db, [rma.id]))
   const askedOf = askedPiecesOf(lines)
+  const before = await creditedBefore(db, lines)
+  const here = new Map<string, number>()
   const planned: PlannedDecision[] = []
   const seen = new Set<string>()
   for (const [index, entry] of body.lines.entries()) {
@@ -193,7 +197,9 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     const disposition = entry.disposition
     // B-W2b-360 (SAL-353): a remade unit's goods are scrapped unless the decision holds them in quarantine.
     const goodsOutcome = entry.goodsOutcome ?? (disposition === 'REMAKE' ? REMAKE_DEFAULT_OUTCOME : outcomeFor(disposition, line, facts))
-    const value = lineValue(facts, line.receivedQuantity)
+    // What is left of the sold line up to these pieces: credited before, or by a line above in this decision.
+    const source = sourceOf(line)
+    const value = lineValue(facts, line.receivedQuantity, (before.get(line.id) ?? 0) + (source ? (here.get(source) ?? 0) : 0))
     const graded = factsOf(line, facts)
     const decision = { disposition, goodsOutcome, ...(entry.creditAmount !== undefined && entry.creditAmount !== null ? { creditAmount: entry.creditAmount } : {}), outcomeReason: entry.outcomeReason }
     // s4 (N28; review #15): the agreed amount cut to the pieces that came back (agreed × received ÷ asked, rounded down).
@@ -215,6 +221,7 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     if (free && (disposition === 'CREDIT_ONLY' || (entry.creditAmount ?? 0) > 0)) problems.push({ path: `${at}/creditAmount`, message: FREE_ROW_CREDIT_WORDS })
     for (const problem of decisionProblems(remake ? { ...decision, disposition: 'REPLACE' } : decision, { received: line.receivedQuantity, value, agreed, ...(graded ?? {}) })) if (!free || problem.path !== 'creditAmount') problems.push({ path: `${at}/${problem.path}`, message: problem.message })
     const creditAmount = entry.creditAmount ?? defaultCredit(disposition, value, agreed)
+    if (source && creditAmount > 0) here.set(source, (here.get(source) ?? 0) + line.receivedQuantity)
     const { place, problems: placeProblems } = await placeFor(db, rma.siteId, goodsOutcome, entry.toLocationId, at)
     problems.push(...placeProblems)
     let sku: SkuRow | null = null

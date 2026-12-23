@@ -22,6 +22,8 @@ describe('back into stock with a named fault', () => {
     const back = draft({ outcome: 'RESTOCK' })
     expect(asksWhy(back, seam)).toBe(true)
     expect(asksWhy(back, { ...seam, restockAsksWhy: false })).toBe(false)
+    // A protective garment nobody found faultless: the words say what opens it.
+    expect(decisionDraftProblems({ [line.id]: back }, [{ ...seam, ppe: true }], true)).toEqual([{ key: 'decide.problem.look', params: { seq: line.seq } }])
     expect(decisionDraftProblems({ [line.id]: back }, [seam], true)).toEqual([{ key: 'decide.problem.why', params: { seq: line.seq } }])
     expect(decisionDraftProblems({ [line.id]: { ...back, why: 'A loose thread' } }, [seam], true)).toEqual([])
     expect(decisionLinesOf({ [line.id]: { ...back, why: ' A loose thread ' } }, [seam], true)).toEqual([{ lineId: line.id, disposition: 'REPLACE', goodsOutcome: 'RESTOCK', outcomeReason: 'A loose thread' }])
@@ -71,6 +73,7 @@ describe('the question on the page', () => {
   it.each([
     ['rma-which', 'en', ['Line 30: which garment is it?', 'Until somebody says it, it counts as a protective garment.', 'It is this one', 'Yes, protective']],
     ['rma-which', 'it', ['Riga 30: quale capo è?', 'vale come capo di protezione', 'È questo', 'Sì, di protezione']],
+    ['rma-which-billed', 'en', ['Line 20: is it a protective garment?', 'was billed without a product', 'Yes, protective']],
     ['rma-which-lines', 'en', ['Line 30: which garment is it?']],
     ['rma-which-said', 'en', ['Line 30 is not a protective garment.', 'Change']],
     ['rma-which-unread', 'en', ['What the customer got could not be read.', 'Try again', 'Yes, protective']],
