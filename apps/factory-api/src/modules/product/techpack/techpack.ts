@@ -9,6 +9,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { contextOf, readRevisionFor, type RevisionRow } from '../bom/store'
 import { styleCompliance } from '../compliance/read'
 import { loadTechPack, readTechPackStyle, type TechPackStyleRow } from './facts'
+import { readsLibrary } from '../materials/pick'
 
 /**
  * The live tech pack through the API (B-W2b-230; PRD-130, PRD-133, PRD-134, PRD-136, PRD-147; design products.styles
@@ -89,7 +90,9 @@ export async function composeTechPack(
       seesTestsOf: (companyId) => can(actor, 'compliance.certificates.view', { companyId }),
     }),
   )
-  return { facts, view: techPackViewOf(facts, { audience: ask.audience, language: ask.language, sections: ask.sections, notAllowed }) }
+  const view = techPackViewOf(facts, { audience: ask.audience, language: ask.language, sections: ask.sections, notAllowed })
+  // Who does not read the library of materials (the factory designer) reads no supplier of one here either.
+  return { facts, view: view.bom && !readsLibrary(context, style.companyId) ? { ...view, bom: { ...view.bom, sections: view.bom.sections.map((section) => ({ ...section, lines: section.lines.map((line) => (line.supplierParty ? { ...line, supplierParty: null } : line)) })) } } : view }
 }
 
 /** GET /product/styles/:styleId/revisions/:revisionId/tech-pack */

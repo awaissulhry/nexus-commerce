@@ -112,7 +112,8 @@
     "leaveIt": "Lascia così",
     "otherUnit": "Si conta in un’altra unità. Togli questo e aggiungi il nuovo.",
     "noColour": "Ancora nessun colore",
-    "colourOf": "Colore di {name}"
+    "colourOf": "Colore di {name}",
+    "askNew": "Chiedi all’ufficio di aggiungerlo ai materiali."
   },
   "patterns": {
     "title": "Cartamodelli",

@@ -30,6 +30,7 @@ import { assertMayEditDraft, mayDesign, mayManage, newestRevisionStatus } from '
 import { requireEditRule } from '../lifecycle/edit-rule'
 import { bumpValue, contextOf, lockGroupShared, namesOf, optionsGuarded, type Db } from '../options/store'
 import { readStyle } from '../styles/store'
+import { mayTake, othersMaterials, readsLibrary } from '../materials/pick'
 
 /**
  * owr-s4-5a (lane owr-, S4 step 1 = C9; brief owr-s4-server-B.md § 1 + § 6 "Shape", S4 lead answers 1 and 2; design mat.js "Main
@@ -218,6 +219,15 @@ async function choicesOf(db: Db, companyId: string | null): Promise<LeathersView
   })
 }
 
+/** …of them what this reader may put into this product: who does not read the library sees no leather of another brand (../materials/pick). */
+async function choicesFor(db: Db, state: LeatherState, context: RequestContext): Promise<LeathersView['choices']> {
+  const all = await choicesOf(db, state.style.companyId)
+  if (readsLibrary(context, state.style.companyId)) return all
+  const { brandPartyId } = await db.style.findUniqueOrThrow({ where: { id: state.style.id }, select: { brandPartyId: true } })
+  const others = await othersMaterials(db, { brandPartyId }, all.map((choice) => ({ id: choice.itemId, code: choice.code, name: choice.name, kind: 'LEATHER' })))
+  return all.filter((choice) => !others.has(choice.itemId))
+}
+
 /** Why the person may not change the leathers now (the PUT's refusals, said before the press); null: they may. */
 function heldOf(state: LeatherState, context: RequestContext): Words | null {
   const companyId = state.style.companyId
@@ -244,7 +254,7 @@ async function viewOf(db: Db, state: LeatherState, context: RequestContext): Pro
     leathers,
     // owr-s4-15b: the newest revision's main material by the ONE rule (mainMaterialOf above), for every reader of the product.
     mainMaterial: mainMaterialNamesOf(leathers, state.revision ? await materialLinesOf(db, state.revision.id) : []),
-    choices: await choicesOf(db, state.style.companyId),
+    choices: await choicesFor(db, state, context),
     mayChange: held === null,
     held: held ? { ...held } : null,
   }
@@ -288,6 +298,8 @@ export async function setLeathers(caller: CommandCaller, styleId: string, body: 
       if (state.style.status === 'ARCHIVED') throw new InvalidStateError(LEATHER_HELD_WORDS.ARCHIVED.en)
       await lockMaterials(tx, body.itemIds)
       const items = new Map<string, WantedItem>((await tx.item.findMany({ where: { id: { in: [...body.itemIds] } }, select: ITEM_HEAD })).map((item) => [item.id, item]))
+      // Another brand's own leather is as unknown as a wrong id, for who does not read the library.
+      for (const itemId of [...items.keys()]) if (!(await mayTake(tools, { ...state.style, brandPartyId: seen.brandPartyId }, itemId))) items.delete(itemId)
       const shared = state.groupOf !== null && !state.groupOf.own
       const refusal = leathersRefusal({ itemIds: body.itemIds, revisionStatus: state.revision?.status ?? null, mainItemId: state.mainItemId, items, companyId: state.style.companyId, shared })
       if (refusal) throw leatherRefused(refusal, body.itemIds)

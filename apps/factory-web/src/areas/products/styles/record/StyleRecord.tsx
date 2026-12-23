@@ -35,7 +35,9 @@ import {
   documentDownload,
   takeBackDocument,
   exportBom,
-  findMaterials,
+  finderOf,
+  findToAdd,
+  type FoundMaterial,
   getLeathers,
   productSheetPdf,
   putLeathers,
@@ -195,6 +197,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const [costCompare, setCostCompare] = useState<CostDiffView | null>(null)
   const [costCell, setCostCell] = useState<{ colourwayId: string; size: string } | null>(null)
   const [materials, setMaterials] = useState<Record<string, MaterialView | null>>({})
+  const [picked, setPicked] = useState<NonNullable<StyleRecordViewModel['picked']>>({})
   const [materialSearch, setMaterialSearch] = useState<StyleRecordViewModel['materialSearch']>({ query: '', results: null, problem: null })
   const [leatherFacts, setLeatherFacts] = useState<LeatherFacts | null>(null)
   /** The latest version of the revision in view (a revision's BOM and routing are one versioned record). */
@@ -658,10 +661,15 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       afterRouting()
     }, done)
 
+  const keepPicked = (rows: readonly FoundMaterial[]) => setPicked((current) => ({ ...current, ...Object.fromEntries(rows.filter((row) => row.colours).map((row) => [row.id, row])) }))
   const loadMaterial = (itemId: string) => {
     // owr-s4-20c (look round 4 W80: Dina's Materials tab asked GET /product/materials/<id> and got 403): a material's own read is
     // product.materials.view (api product/materials manifest) — a role without it never asks (the parts that would show it say "—").
-    if (!can.materials) return
+    if (!can.materials) {
+      const code = bom.status === 'ready' ? bom.value.lines.find((line) => line.item.id === itemId)?.item.code : undefined
+      if (finderOf(session.permissions) === 'pick' && code) findToAdd(api, session.permissions, code, { id: styleId, companyId }).then(keepPicked).catch(() => undefined)
+      return
+    }
     setMaterials((current) => (itemId in current ? current : { ...current, [itemId]: null }))
     getMaterial(api, itemId)
       .then((material) => setMaterials((current) => ({ ...current, [itemId]: material })))
@@ -671,8 +679,11 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const onMaterialQuery = (query: string) => {
     const mine = ++materialSeq.current
     setMaterialSearch({ query, results: null, problem: null })
-    findMaterials(api, query, companyId)
-      .then((results) => mine === materialSeq.current && setMaterialSearch({ query, results, problem: null }))
+    findToAdd(api, session.permissions, query, { id: styleId, companyId })
+      .then((results) => {
+        keepPicked(results)
+        if (mine === materialSeq.current) setMaterialSearch({ query, results, problem: null })
+      })
       .catch((error: unknown) => mine === materialSeq.current && setMaterialSearch({ query, results: null, problem: readProblem(error) }))
   }
 
@@ -833,6 +844,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     libraries,
     materials,
     materialSearch,
+    picked,
     leatherFacts,
     leathers,
     bomView,

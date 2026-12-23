@@ -20,6 +20,7 @@ import { contextOf, readStyleFor as readBomStyle } from '../bom/store'
 import type { Reader } from './facts'
 import { renderTechPack } from './pdf'
 import { companyOfCopy, composeTechPack, notAllowedFor, readTechPackTarget } from './techpack'
+import { readsLibrary } from '../materials/pick'
 
 /**
  * The tech pack PDF (B-W2b-230; PRD-131 PDF for subcontractors and brands, PRD-133 per audience, PRD-138 the QR to the current
@@ -207,7 +208,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
         recordType: RECORD,
         recordId: revision.id,
         companyId,
-        after: { generatedDocumentId: id, version, label, pages: rendered.pages, audience: body.audience, language: body.language, layout, sections: [...sections], partyId: party?.id ?? null, fileId: stored.id, fingerprint, code: printedCode },
+        after: { generatedDocumentId: id, version, label, pages: rendered.pages, audience: body.audience, language: body.language, layout, sections: [...sections], /** A material's supplier stands on it. */ suppliers: (view.bom?.sections ?? []).some((section) => section.lines.some((line) => Boolean(line.supplierParty))), partyId: party?.id ?? null, fileId: stored.id, fingerprint, code: printedCode },
       })
       tools.emit({
         type: 'style.tech_pack_made',
@@ -232,15 +233,15 @@ function labelOf(versions: readonly { readonly id: string; readonly version: num
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null)
 
 /** What each make's audit row kept (owr-s4-7s): the number of parts and of pages, by GeneratedDocument id. */
-async function makeFacts(db: Reader, revisionIds: readonly string[]): Promise<Map<string, { parts: number | null; pages: number | null }>> {
+async function makeFacts(db: Reader, revisionIds: readonly string[]): Promise<Map<string, { parts: number | null; pages: number | null; suppliers: boolean | null }>> {
   if (revisionIds.length === 0) return new Map()
   const rows = await db.auditLog.findMany({ where: { action: MAKE_ACTION, recordType: RECORD, recordId: { in: [...revisionIds] } }, select: { after: true } })
-  const out = new Map<string, { parts: number | null; pages: number | null }>()
+  const out = new Map<string, { parts: number | null; pages: number | null; suppliers: boolean | null }>()
   for (const row of rows) {
     const after = record(row.after)
     const id = typeof after?.['generatedDocumentId'] === 'string' ? after['generatedDocumentId'] : null
     if (!id) continue
-    out.set(id, { parts: Array.isArray(after?.['sections']) ? after['sections'].length : null, pages: typeof after?.['pages'] === 'number' ? after['pages'] : null })
+    out.set(id, { parts: Array.isArray(after?.['sections']) ? after['sections'].length : null, pages: typeof after?.['pages'] === 'number' ? after['pages'] : null, suppliers: typeof after?.['suppliers'] === 'boolean' ? after['suppliers'] : null })
   }
   return out
 }
@@ -350,11 +351,16 @@ export async function techPackVersions(caller: CommandCaller, styleId: string, r
 
 /** GET …/tech-pack/versions/:documentId/pdf: the stored PDF of one version (another revision's or kind's is not found). */
 export async function techPackVersionPdf(caller: CommandCaller, styleId: string, revisionId: string, documentId: string): Promise<{ pdf: Buffer; fileName: string }> {
-  const { revision } = await readTechPackTarget(caller, styleId, revisionId)
+  const { style, revision } = await readTechPackTarget(caller, styleId, revisionId)
   const row = isUuid(documentId)
-    ? await caller.withClient((client) => client.generatedDocument.findUnique({ where: { id: documentId }, select: { recordType: true, recordId: true, kind: true, fileId: true } }))
+    ? await caller.withClient((client) => client.generatedDocument.findUnique({ where: { id: documentId }, select: { recordType: true, recordId: true, kind: true, fileId: true, layout: true } }))
     : null
   if (!row || row.recordType !== RECORD || row.recordId !== revision.id || row.kind !== KIND) throw new NotFoundError('Tech pack version not found.')
+  // The factory's own copy may name the supplier of a material: who does not read the library opens it only when it is known to name none.
+  if (!readsLibrary(contextOf(caller), style.companyId) && audienceOfLayout(row.layout) === 'INTERNAL') {
+    const made = (await caller.withClient((client) => makeFacts(client, [revision.id]))).get(documentId)
+    if (made?.suppliers !== false) throw new ForbiddenError('This copy may name suppliers of materials. Ask the office for the workshop’s copy.')
+  }
   const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: row.fileId }, select: { status: true, originalName: true, sizeBytes: true, storeAccountId: true, storageKey: true } }))
   if (!file || file.status !== 'AVAILABLE') throw new NotFoundError('Tech pack version not found.')
   // B-W2b-F56: missing from the store 404, the store not answering 503 (the files platform's one reader).
