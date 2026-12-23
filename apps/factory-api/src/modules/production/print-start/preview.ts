@@ -163,6 +163,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
+      dividedFrom: first ? [] : (dry?.divided ?? []),
     }
   })
 }
@@ -172,6 +173,8 @@ class DryRunAnswer extends Error {
   constructor(
     readonly checks: WorkOrderChecks[],
     readonly extras: ExtraProblem[],
+    /** The prepared work orders that make another order too. */
+    readonly divided: string[] = [],
   ) {
     super('The print preview\'s dry run, rolled back.')
   }
@@ -187,7 +190,7 @@ class DryRunAnswer extends Error {
  * SAME_SIZE_TWICE, else WORK_ORDERS with the create's own words; before, ONE WORK_ORDERS problem the window said as "a making site or a
  * number series is missing" whatever the cause). Anything else the steps refuse in words is WORK_ORDERS in those words.
  */
-async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof printChecksInCommand>[1], orderId: string): Promise<{ checks: WorkOrderChecks[]; extras: ExtraProblem[] }> {
+async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof printChecksInCommand>[1], orderId: string): Promise<{ checks: WorkOrderChecks[]; extras: ExtraProblem[]; divided: string[] }> {
   try {
     await command(caller, { name: 'production.printStartPreview', input: { orderId } }, async (tools) => {
       const current = await orderNow(tools.tx, orderId)
@@ -238,10 +241,10 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         tried.add(revisionId)
         for (const stop of await productStopsInCommand(tools, { styleId: draft.styleId, revisionId, companyId: draft.companyId })) extras.push({ code: 'PRODUCT_RELEASE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: stop.words, ...(stop.overridable ? { override: stop.code } : {}) })
       }
-      throw new DryRunAnswer(checks, extras)
+      throw new DryRunAnswer(checks, extras, found.divided.map((entry) => entry.from))
     })
   } catch (error) {
-    if (error instanceof DryRunAnswer) return { checks: error.checks, extras: error.extras }
+    if (error instanceof DryRunAnswer) return { checks: error.checks, extras: error.extras, divided: error.divided }
     throw error
   }
   throw new Error('The print preview\'s dry run ended without its answer.')

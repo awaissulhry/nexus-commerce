@@ -287,8 +287,12 @@ describe('the bench records on the plan (QHS-014, QHS-023, QHS-052)', () => {
     expect(recorded.at(-1)).toMatchObject({ inspected: 2, sampleSize: 2, verdict: 'accept', workOrderId: A.wo1 })
   })
 
-  it('the batch check: the work order batch scanned once; another number fails the check', async () => {
+  it('the batch check: nothing to scan while no garment has a label; once labels are printed, the work order batch scanned once; another number fails the check', async () => {
     let sheet = await sheetOf('inspector', refs.office)
+    expect(sheet.identity).toMatchObject({ mode: 'BATCH', later: true, done: true, ok: null, words: 'The labels come after this inspection. A person looks at each one when it is sewn in.' })
+    // Somebody prints the labels ahead, one more than for what is released: from now on the check asks for the batch.
+    await admin(`INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber") SELECT $1, w."tenantId", w."companyId", w."siteId", w.id, c.id, 'PRINT', 'BATCH', 1 + (SELECT coalesce(sum(r.quantity), 0) FROM "QualityRelease" r WHERE r."workOrderSizeId" = c.id), w."batchNumber" FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $2 LIMIT 1`, [newId(), A.wo1])
+    sheet = await sheetOf('inspector', refs.office)
     expect(sheet.identity).toMatchObject({ mode: 'BATCH', batchNumber: 'SEED-BT-0001', done: false, ok: null })
     sheet = await ok('inspector', 'POST', `/quality/inspections/${refs.office}/identity`, { version: sheet.inspection.version, add: ['seed-bt-0009'] })
     expect(sheet.identity).toMatchObject({ done: true, ok: false, unknown: ['SEED-BT-0009'] })

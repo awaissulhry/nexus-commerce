@@ -24,6 +24,8 @@ import { Dec, HUNDRED, ZERO } from '../../tax/decimal'
 export const SPLIT_OFF_ACTION = 'orders.splitOff'
 /** The history row of a line's first price, when it was still to come at the Confirm. */
 export const FIRST_PRICE_ACTION = 'orders.firstPrice'
+/** Nobody has to say yes to the order's sum any more, after a no or a question that was open: what is asked later is a new question. */
+export const PRICE_YES_OVER_ACTION = 'orders.priceYesOver'
 
 export const SALES_ORDER_PRIORITY_LEVELS = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
 export type SalesOrderPriorityLevel = (typeof SALES_ORDER_PRIORITY_LEVELS)[number]

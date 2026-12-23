@@ -888,7 +888,6 @@
     "revoked_other": "{count} older pages stopped opening.",
     "contactTyped": "the customer’s invoices contact"
   },
-
   "sdiSend": {
     "title": "Send {number} to SDI",
     "body": "The deposit invoice of {date} goes to the Exchange System, which delivers it to the customer. It cannot be changed after.",
@@ -1034,7 +1033,13 @@
       "rate_limited": "Too many requests: wait a moment.",
       "unavailable": "The factory server is not answering: nothing was changed.",
       "step_up": "Your authenticator code is needed.",
-      "internal": "Something went wrong on the server: nothing was changed."
+      "internal": "Something went wrong on the server: nothing was changed.",
+      "second": {
+        "ASK_WAITS": "A second person of the factory is asked about the price first. The customer is asked by itself, after their yes.",
+        "ASK_NO": "The second person of the factory said no to this price. Set another price first, then the customer is asked.",
+        "PAPER_WAITS": "A second person of the factory is asked about the price first. The paper is made after their yes.",
+        "PAPER_NO": "The second person of the factory said no to this price. Set another price first, then the paper is made."
+      }
     }
   },
   "amend": {

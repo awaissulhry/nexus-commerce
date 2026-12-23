@@ -327,6 +327,7 @@
     "serials": "Expected {expected} · scanned {scanned} · missing {missing} · unknown {unknown} · without a number {noNumber}",
     "batchDone": "Batch {batch} checked once.",
     "batchOpen": "The batch label is not checked yet.",
+    "later": "The labels come after this inspection. A person looks at each one when it is sewn in.",
     "ok": "Clean: every garment checked is of this lot.",
     "fail": "The check fails the lot: a missing or unknown number.",
     "open": "Not done yet: it holds a pass.",

@@ -9,6 +9,7 @@ import {
   countProblem,
   identityEntry,
   identitySummary,
+  LABELS_COME_LATER,
   inspectedNow,
   keepsSampleEntry,
   PLAN_LIMITS,
@@ -242,9 +243,10 @@ export async function changeIdentity(caller: CommandCaller, inspectionId: string
     const { tx, now } = tools
     const row = await lockInspection(tx, inspection.id, body.version)
     const facts = await identityFacts(tx, header, row)
+    if (facts.unlabelled && (body.add?.length ?? 0) > 0) throw invalid(LABELS_COME_LATER, [{ path: 'add', message: 'No garment has a label yet.' }])
     const changed = changeScans(facts.scans, body, { at: now.toISOString(), by: context.audience === 'floor' ? 'FLOOR' : 'OFFICE' })
     if (changed.problems.length > 0) throw invalid(changed.problems.length === 1 ? changed.problems[0]!.message : 'The scans are not valid.', changed.problems)
-    const summary = identitySummary({ mode: facts.mode, expected: facts.expected.map((serial) => serial.serial), batchNumber: header.batchNumber, lotSize: row.lotSize, scans: changed.scans })
+    const summary = identitySummary({ mode: facts.mode, expected: facts.expected.map((serial) => serial.serial), batchNumber: header.batchNumber, lotSize: row.lotSize, scans: changed.scans, unlabelled: facts.unlabelled })
     await bump(tx, context, row, now, { checklist: withEntry(row.checklist, identityEntry(facts.mode, changed.scans, summary)) })
     tools.audit({ recordType: 'Inspection', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { identity: facts.summary.words }, after: { identity: summary.words, added: body.add ?? [], removed: body.remove ?? [], duplicates: changed.duplicates } })
     await emitRecorded(tools, row, 'IDENTITY', await stateAfter(tx, row, inspectedNow(row), binding))

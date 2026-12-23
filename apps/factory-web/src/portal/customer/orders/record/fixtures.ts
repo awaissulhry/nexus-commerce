@@ -502,7 +502,7 @@ const PO6_MONEY = {
     { key: 'VAT' as const, amount: 19475 },
   ],
   plan: [
-    { id: 'deposit', kind: 'DEPOSIT' as const, percent: 30, amount: 32400, due: dayAt(2), state: 'DUE' as const, paid: 0, noticeOpen: false },
+    { id: 'deposit', kind: 'DEPOSIT' as const, percent: 30, amount: 32400, due: dayAt(0), state: 'DUE' as const, paid: 0, noticeOpen: false },
     { id: 'REST', kind: 'REST' as const, percent: 70, amount: 75600, due: null, state: 'LATER' as const, paid: 0, noticeOpen: false },
   ],
   invoices: [],

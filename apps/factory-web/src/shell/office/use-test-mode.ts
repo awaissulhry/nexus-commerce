@@ -22,7 +22,7 @@ const noticesSchema = z.object({
   // B-W2b-F58: the API keeps a local mailbox (FACTORY_ENV=local only).
   localMailbox: z.boolean().default(false),
   // Can mail go now, and from which address (null from an API without it: nothing is said).
-  mail: z.object({ ready: z.boolean(), from: z.string().nullable(), ownMailbox: z.boolean(), because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED', 'NO_ANSWER']).nullable(), canConnect: z.boolean(), mayWrite: z.boolean().default(true) }).nullable().default(null),
+  mail: z.object({ ready: z.boolean(), from: z.string().nullable(), ownMailbox: z.boolean(), because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED', 'NO_ANSWER']).nullable(), canConnect: z.boolean() }).nullable().default(null),
 })
 
 /** What the shell's notices say: the test modes, and whether this API keeps a local mailbox (B-W2b-F58). */

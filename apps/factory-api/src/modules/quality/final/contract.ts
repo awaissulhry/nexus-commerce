@@ -744,6 +744,8 @@ export const sheetOut = output({
     noNumber: z.number().int(),
     done: z.boolean(),
     ok: z.boolean().nullable(),
+    /** No garment has a label yet: nothing is scanned here, a person looks at each label when it is sewn in. */
+    later: z.boolean(),
     words,
     scans: z.number().int(),
     batchNumber: z.string().nullable(),

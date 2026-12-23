@@ -2,6 +2,7 @@ import { STANDING_PRINT } from '../../production/print-start/store'
 import { waitsOfOrders } from '../orders-depth/approval'
 import { whoseYesOf } from '../orders-depth/whose-yes'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -9,6 +10,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
+import { SALES_MTM_REVIEW } from '@nexus/factory-domain/sales/mtm/permissions'
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { daysLate, piecesKept, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -34,6 +36,7 @@ import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr
 import { styleLeatherNamesOf } from '../portal-ordering/choice-leather' // owr-s5-f1011 (row 38): the leathers a style offers, by name
 import { materialsOf } from '../portal-ordering/materials' // owr-s5-f1011 (row 38): the leathers a "New: <kind>" line may pick
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
+import { typedFor } from '../../brand-privacy/mask'
 import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
 // owb-of2: the customer's own columns only through S1's ONE reader.
@@ -326,7 +329,9 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const lastChanges = await lastChangesOf(client, page)
   const yesWaits = await waitsOfOrders(client, orderRows.filter((row) => row.status === 'PENDING_APPROVAL').map((row) => row.id))
   const yesIsOurs = new Set([...yesWaits].flatMap(([id, reasons]) => (reasons.length === 1 && reasons[0] === 'NO_REQUEST' ? [id] : [])))
-  const whoseYes = await whoseYesOf(client, context.tenantId, yesWaits, serverClock.now())
+  // Who must say yes is said to who confirms orders, so it is looked up for their orders alone.
+  const managed = new Set(orderRows.filter((row) => mayOn(context, ORDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId })).map((row) => row.id))
+  const whoseYes = await whoseYesOf(client, { tenantId: context.tenantId, id: context.actorId, decides: (companyId) => can(actor, APPROVALS_DECIDE, { companyId }) }, new Map([...yesWaits].filter(([id]) => managed.has(id))), serverClock.now())
   // s3-after-print (N11): the printed orders whose files the customer changed since, not seen yet — one rule with the order page's notice.
   const filesChanged = await filesChangedAfterPrintIn(client, orderRows.filter((row) => orderFacts.of.get(row.id)?.printed), actor)
   // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
@@ -350,8 +355,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         id: row.id,
         version: row.version,
         number: row.number,
-        subject: row.portalOrderRequests[0]?.subject ?? null,
-        snippet: snippetOf(row.portalOrderRequests[0]?.note), // N32
+        subject: typedFor(actor, scope, row.portalOrderRequests[0]?.subject ?? null),
+        snippet: snippetOf(typedFor(actor, scope, row.portalOrderRequests[0]?.note ?? null)), // N32
         party,
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
@@ -384,8 +389,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         customerOnHold,
         pieces: facts.pieces,
         // Its confirm was taken back, and nobody else is asked: every list of orders offers the Confirm, as its own page does.
-        // Who must say yes is said to who confirms orders, and to nobody else who only reads them.
-        waitsFor: mayManage ? (whoseYes.get(row.id) ?? null) : null,
+        waitsFor: whoseYes.get(row.id) ?? null,
+        measuresToReview: yesWaits.get(row.id)?.includes('MEASUREMENTS') === true && mayOn(context, SALES_MTM_REVIEW, scope),
         may: { confirm: mayManage && yesIsOurs.has(row.id), deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
         lines: (orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
         departments: departments.get(row.id) ?? null,
@@ -401,8 +406,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       id: row.id,
       version: row.version,
       number: row.number,
-      subject: row.subject,
-      snippet: snippetOf(row.note), // N32
+      subject: typedFor(actor, scope, row.subject),
+      snippet: snippetOf(typedFor(actor, scope, row.note)), // N32
       party,
       life,
       byHand: null, // N16: a Draft or Sent order has no step by hand
@@ -435,6 +440,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       // owb-of-wf5 (the Owner 2026-11-30 "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`): a SENT request's cells
       // are typed as a draft's by the office with orders.manage (the right the confirmed row's AMEND reads too).
       waitsFor: null,
+      measuresToReview: false,
       may: { confirm: open && mayManage, deleteDraft: row.status === 'DRAFT' && row.number === null && mayManage, editLines: open && mayManage ? 'DRAFT' : null },
       lines: facts.lines,
       departments: requestDepartments.get(row.id) ?? null, // owr-s2-26: the request's bar (above)

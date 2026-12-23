@@ -139,21 +139,44 @@
   }
 }
 
-/* The device's call in the bar over a PIN pad (view/DeviceHurtSaid.tsx). */
+/* The device's call in the bar over a PIN pad (view/DeviceHurtSaid.tsx): the words are a button that opens Help. */
 .fw-call-said {
   flex: 0 1 auto;
   min-width: 0;
-  padding: var(--nds-space-4) var(--nds-space-8);
   border-radius: var(--nds-density-radius);
+}
+.fw-call-said > .nds-floor-btn {
+  height: auto;
+  padding: var(--nds-space-4) var(--nds-space-8);
+  color: inherit;
   font-size: var(--nds-density-font-label);
-  font-weight: var(--nds-font-weight-bold);
   line-height: 1.2;
+  text-align: center;
+  white-space: normal;
 }
 .fw-call-said[data-tone='danger'] {
   background: var(--nds-danger-soft);
   color: var(--nds-danger-text);
 }
+.fw-call-said[data-tone='warning'] {
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
 .fw-call-said[data-tone='success'] {
   background: var(--nds-success-soft);
   color: var(--nds-success-text);
+}
+
+/* The question on the card of a newer call: where is the hurt person? (view/SamePerson.tsx) */
+.fw-call-same {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-density-radius);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+}
+.fw-call-same > p {
+  margin: 0;
 }

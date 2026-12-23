@@ -13,6 +13,8 @@ export const manifest = defineManifest({
   'POST /production/calls/station/:callId/details': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
   'POST /production/calls/station/:callId/solve': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/station/:callId/cancel': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'POST /production/calls/station/:callId/same': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  'POST /production/calls/station/:callId/again': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
   // The open calls the person signed in here hears (./heard.ts): who may answer one, and a first aider the calls for a person hurt; the
   // handler gives everybody else an empty list.
   'GET /production/calls/for-me': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },

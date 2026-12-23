@@ -76,6 +76,8 @@ export const previewSchema = z.object({
   card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
   /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
   onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+  /** Prepared work orders that make another order too: that one stays prepared. */
+  dividedFrom: z.array(z.string()).optional(),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 

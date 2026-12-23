@@ -5,7 +5,7 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { orderRecord, shipmentsRead } from './design-data'
 import { addProblemOf, filesAnswerOf, withGroupWords } from './files-tab'
-import { headPartsOf, invoicePayOf, moneyStandOf, noticeBodyOf, planLineOf, stepDueOf, stepNameOf, stepPercentOf, type PlanStep } from './money'
+import { dueHintOf, headPartsOf, invoicePayOf, moneyStandOf, noticeBodyOf, planLineOf, stepDueOf, stepNameOf, stepPercentOf, type PlanStep } from './money'
 import { ORDER_PAGE_NS } from './page-words'
 import { designScreen as recordScreen } from './record/fixtures'
 import { shipAnswerOf, shipmentPlaceOf, shipmentsShownOf, stayPlaceOf, whereOf } from './shipments-where'
@@ -28,12 +28,14 @@ const NO_RAW_KEY = /\b(money|ship|filesTab|sec)\.[a-zA-Z]+\.[a-zA-Z.]+/
 const step = (over: Partial<PlanStep>): PlanStep => ({ id: 's', kind: 'DEPOSIT', percent: null, amount: 32400, due: null, state: 'DUE', paid: 0, noticeOpen: false, ...over })
 
 describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, Invoices', () => {
+  const TODAY = '2026-11-27'
+  const bill = (open: number, amount = open) => ({ id: 'i', kind: 'INVOICE' as const, number: 'FT-1', date: '2026-11-01', amount, open, documentId: null })
   const plan = [step({ id: 'd' }), step({ id: 'REST', kind: 'REST', amount: 75600, state: 'LATER' })]
 
   it('the sentence: each step in words; settled · cancelled · no price yet', () => {
-    expect(headPartsOf(plan).map((part) => part.key)).toEqual(['DUE', 'LATER_INVOICE'])
-    expect(headPartsOf([step({ state: 'LATE', due: '2026-11-01' })])[0]).toMatchObject({ key: 'LATE', date: '2026-11-01' })
-    expect(headPartsOf([step({ state: 'PART_PAID', paid: 10000 })])[0]).toMatchObject({ key: 'PART_PAID', open: 22400 })
+    expect(headPartsOf({ plan, invoices: [] }, TODAY).map((part) => part.key)).toEqual(['DUE', 'LATER_INVOICE'])
+    expect(headPartsOf({ plan: [step({ state: 'LATE', due: '2026-11-01' })], invoices: [] }, TODAY)[0]).toMatchObject({ key: 'LATE', date: '2026-11-01' })
+    expect(headPartsOf({ plan: [step({ state: 'PART_PAID', paid: 10000 })], invoices: [] }, TODAY)[0]).toMatchObject({ key: 'PART_PAID', open: 22400 })
     expect(moneyStandOf({ totals: { order: 108000, invoiced: 0, paid: 0, stillToPay: 108000 }, plan }, 'CONFIRMED')).toBe('open')
     expect(moneyStandOf({ totals: { order: 108000, invoiced: 0, paid: 108000, stillToPay: 0 }, plan }, 'CONFIRMED')).toBe('settled')
     expect(moneyStandOf({ totals: { order: 0, invoiced: 0, paid: 0, stillToPay: 0 }, plan: [] }, 'CONFIRMED')).toBe('noPrice')
@@ -48,12 +50,39 @@ describe('owb-po-lm4 — Money: the plan in ONE sentence, four tiles, Payments, 
     expect(stepNameOf(plan, plan[1]!).key).toBe('REST')
     expect(stepNameOf([plan[1]!], plan[1]!).key).toBe('ONLY')
     expect(stepPercentOf(plan[1]!, 108000)).toBe(70)
-    expect(stepDueOf(plan[0]!).key).toBe('DEPOSIT_DUE')
-    expect(stepDueOf(plan[1]!).key).toBe('LATER_INVOICE')
-    expect(stepDueOf(step({ state: 'LATER', due: '2026-12-24' }))).toEqual({ key: 'LATER_DAY', date: '2026-12-24' })
+    expect(stepDueOf(plan[0]!, TODAY).key).toBe('DEPOSIT_DUE')
+    expect(stepDueOf(plan[1]!, TODAY).key).toBe('LATER_INVOICE')
+    expect(stepDueOf(step({ state: 'LATER', due: '2026-12-24' }), TODAY)).toEqual({ key: 'LATER_DAY', date: '2026-12-24' })
     expect(invoicePayOf({ kind: 'INVOICE', amount: 100, open: 0 })).toBe('PAID')
     expect(invoicePayOf({ kind: 'INVOICE', amount: 100, open: 40 })).toBe('PART')
     expect(invoicePayOf({ kind: 'CREDIT_NOTE', amount: 100, open: 0 })).toBeNull()
+  })
+
+  it('"due now" is said only when the day came; before it the day is said, after it that it is late', () => {
+    const rest = (over: Partial<PlanStep>) => step({ id: 'REST', kind: 'REST', amount: 97600, ...over })
+    const says = (one: PlanStep, invoices = [bill(97600)]) => {
+      const read = { plan: [one], invoices }
+      return [headPartsOf(read, TODAY)[0]!.key, stepDueOf(one, TODAY).key, dueHintOf(read, TODAY)]
+    }
+    // Its invoice is there, its day is still ahead.
+    expect(says(rest({ due: '2027-01-11' }))).toEqual(['LATER_DAY', 'LATER_DAY', { key: 'dueBy', amount: 97600, date: '2027-01-11' }])
+    expect(says(rest({ due: '2027-01-11', state: 'PART_PAID', paid: 40000 }), [bill(57600, 97600)])).toEqual(['PART_PAID', 'LATER_DAY', { key: 'dueBy', amount: 57600, date: '2027-01-11' }])
+    // The day itself, and after it.
+    expect(says(rest({ due: TODAY }))).toEqual(['DUE', 'DUE', { key: 'dueNow', amount: 97600, date: null }])
+    expect(says(rest({ due: '2026-11-05', state: 'LATE' }))).toEqual(['LATE', 'LATE', { key: 'dueNow', amount: 97600, date: null }])
+    expect(says(rest({ due: '2026-11-05', state: 'PART_PAID', paid: 40000 }), [bill(57600, 97600)])).toEqual(['PART_PAID', 'LATE', { key: 'dueNow', amount: 57600, date: null }])
+    // No invoice asks for it yet.
+    expect(says(rest({ state: 'LATER' }), [])).toEqual(['LATER_INVOICE', 'LATER_INVOICE', { key: 'notDue', amount: 0, date: null }])
+    // Two days ahead: the next one, with its own sum.
+    expect(dueHintOf({ plan: [step({ id: 'a', kind: 'MILESTONE', amount: 300, due: '2027-02-01' }), step({ id: 'b', kind: 'MILESTONE', amount: 700, due: '2027-01-05' })], invoices: [] }, TODAY)).toEqual({ key: 'dueBy', amount: 700, date: '2027-01-05' })
+  })
+
+  it('an order invoiced in parts: only what its invoices ask is due, never the whole rest', () => {
+    const read = { plan: [step({ id: 'REST', kind: 'REST', amount: 341600, due: '2027-01-11' })], invoices: [bill(97600)] }
+    expect(headPartsOf(read, TODAY)[0]).toMatchObject({ key: 'LATER_DAY', open: 97600 })
+    expect(dueHintOf(read, TODAY)).toEqual({ key: 'dueBy', amount: 97600, date: '2027-01-11' })
+    // One invoice for two orders asks of this one no more than what is open on it.
+    expect(dueHintOf({ plan: [step({ id: 'REST', kind: 'REST', amount: 97600, paid: 40000, state: 'PART_PAID', due: '2027-01-11' })], invoices: [bill(86400, 146400)] }, TODAY)).toMatchObject({ amount: 57600 })
   })
 
   it('"I paid" on the rest goes as no step (the server holds no step for the rest)', () => {

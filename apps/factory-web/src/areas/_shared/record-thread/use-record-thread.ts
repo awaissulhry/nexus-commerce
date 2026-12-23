@@ -30,7 +30,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix, companyPrefixOf } from '../../../lib/session/session'
 import { CHAT_SWITCHES } from '@nexus/factory-domain/threads/chat/waiting'
 import { isDesigner } from '../../../lib/session/designer' // the designer's wall
-import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile } from '../../../record-panels/api'
+import { completeUpload, downloadLink, listEmails, listFiles, listPeople, readTimeline, requestUpload, setThreadStatus, type ApiFile, type MailNames } from '../../../record-panels/api'
 import { useLiveChanges } from '../../../record-panels/live'
 import { liveParts } from '../../../record-panels/model'
 import { putToStore, sha256Hex, storeUrl, StoreError } from '../../../record-panels/store'
@@ -38,7 +38,7 @@ import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage
 // B-TH-236 / B-TH-237: the portal reply, Undo, the links and the amount; refusals in words.
 import { takeBackMail, type MessageLinks } from './api'
 import { draftOfTaken, sendWaiting, takeBackWaiting, useWaitingClock, waitingCard, waitingFrom, waitingIdOf, withWaiting, writeToCustomer, type LinkedMessage, type WaitingMessage } from './waiting'
-import { backInBox } from './state'
+import { backInBox, inWhoseName, NO_MAIL_NAMES } from './state'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, answerFloorAsk, postFloorNote } from './api'
 import { deletedHere, floorMoved, sendRefusalKey } from './chat-sends'
@@ -174,6 +174,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
 
   const [server, setServer] = useState<ServerThread>(EMPTY_SERVER)
   const [emails, setEmails] = useState<ReadonlyMap<string, ThreadApiEmail>>(new Map())
+  const [mailNames, setMailNames] = useState<MailNames>(NO_MAIL_NAMES)
   const [deliveries, setDeliveries] = useState<ReadonlyMap<string, ThreadApiDelivery>>(new Map())
   const [files, setFiles] = useState<ApiFile[]>([])
   const [filesRead, setFilesRead] = useState(false) // B-TH-300
@@ -282,7 +283,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [api, key, server.cursor])
   const loadEmails = useCallback(async () => {
     try {
-      const { emails: list } = await listEmails(api, key)
+      const { emails: list, goesOn, companies } = await listEmails(api, key)
+      setMailNames({ goesOn, companies })
       setEmails(new Map(list.flatMap((email) => (email.messageId ? [[email.messageId, email] as const] : []))))
     } catch {
       // The mail states are a detail of the cards: without them the messages still show.
@@ -770,8 +772,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       context,
       draft: work.draft,
       notes: work.notes,
-      // Whose name stands on the mail: an answer to a mail of ours goes on from there; else this page's company, when the customer belongs to all.
-      mail: { shared: host.record.companyId === null, from: work.draft.link ? (emails.get(work.draft.link.messageId)?.from?.address ?? null) : null },
+      mail: inWhoseName(mailNames, session.company?.id ?? null, work.draft.link?.messageId ?? null),
       sending,
       files: work.files,
       recordFiles,

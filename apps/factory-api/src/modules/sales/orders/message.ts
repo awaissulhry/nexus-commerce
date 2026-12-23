@@ -6,8 +6,9 @@ import { writtenMessageOf } from '@nexus/factory-domain/sales/orders/written-mes
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { requestFileActsOf, THE_FACTORY, type SenderFace } from '../file-acts/acts'
-import { contactStepFor, isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
+import { isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
 import { withoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
+import { personHidden } from '../../brand-privacy/mask'
 import { DRAFT_FILE_COLUMNS, draftFilesWhere } from '../portal-ordering/store'
 import type { Reader } from './store'
 
@@ -68,7 +69,7 @@ export async function messageOf(db: Reader, reader: HeadReader, record: { readon
   const designer = !portal && isFactoryDesigner(reader.actor, scope)
   const read = (text: string): string => (designer ? withoutContacts(text) : text)
   const person = request.sentAt ? await faceOf(db, reader.door, request.partyId, request.sentById) : null
-  const nameless = designer && person?.side === 'CUSTOMER' && contactStepFor(reader.actor, request.partyId, 'orderId' in record ? record.orderId : record.requestId) !== 'WRITE'
+  const nameless = designer && person?.side === 'CUSTOMER' && personHidden(reader.actor, scope, 'orderId' in record ? record.orderId : record.requestId)
   const customer = nameless ? await db.party.findUnique({ where: { id: request.partyId }, select: { legalName: true, tradeName: true } }) : null
   return {
     subject: written.subject === null ? null : read(written.subject),

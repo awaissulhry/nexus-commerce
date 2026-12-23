@@ -8,7 +8,7 @@ import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, pricesMoved, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
@@ -994,7 +994,7 @@ export async function amendInCommand(
   const amendmentId = newId()
   // B-W2b-309: the priced parts and fee and the extra deposit the row names (append-only: named at insert). B-OP-010: no yes.
   // Our second person answers about the new sum first: until then the customer is asked for no money of this change. A split moves no money.
-  const sumChange = { priceMoved: pricesMoved(plan.before, after), was: { orderId: order.id, netAmount: plan.before.header.netAmount, lines: plan.before.lines } }
+  const sumChange = { was: { orderId: order.id, netAmount: plan.before.header.netAmount, lines: plan.before.lines } }
   const secondFirst = options.leftOutMoved !== true && (await secondAnswersFirst(tools, order.id, sumChange))
   const extras = await amendmentExtras(tools, fresh, { revision, before: plan.before, after }, { ...changeOptions, secondFirst })
   await tx.salesOrderAmendment.create({

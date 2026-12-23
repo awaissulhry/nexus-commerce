@@ -111,8 +111,11 @@ export const sheetRowSchema = z.object({
   restricted: z.boolean(),
   customerOnHold: z.boolean(),
   pieces: z.number(),
-  // Whose yes a waiting order waits for, by role and name; `asked` false: nobody asked for it yet. Absent: an older answer.
-  waitsFor: z.object({ what: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']), asked: z.boolean(), role: z.object({ key: z.string(), name: z.string() }).nullable(), people: z.array(z.string()) }).nullable().optional().catch(undefined),
+  // Whose yes a waiting order waits for, by role and name; `asked` false: nobody asked for it yet, null: not looked up (a long list). `changed`:
+  // the order changed since, so it must be asked again, or taken back by who may. Absent: an older answer.
+  waitsFor: z.object({ what: z.enum(['CREDIT', 'YES', 'MEASUREMENTS', 'MORE_MEASURES']), asked: z.boolean().nullable(), changed: z.object({ by: z.string().nullable(), mine: z.boolean(), takeBack: z.boolean() }).nullable().default(null), role: z.object({ key: z.string(), name: z.string() }).nullable(), people: z.array(z.string()) }).nullable().optional().catch(undefined),
+  // It waits for the factory to look at a rider's measures, and the reader is one who does.
+  measuresToReview: z.boolean().default(false),
   may: z.object({ confirm: z.boolean(), deleteDraft: z.boolean(), editLines: z.enum(['DRAFT', 'AMEND']).nullable() }),
   lines: z.array(sheetLineSchema),
   /** owb-of-wf2 (W5): an ORDER row's departments (numbers and states only); null: none to show (a request, no route, or walled). */

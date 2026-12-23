@@ -196,7 +196,7 @@ export async function openedCall(caller: CommandCaller, callId: string) {
   const context = floorOf(caller)
   return systemView(caller).withClient(async (db: Reader) => {
     const ring = await db.callRing.findFirst({ where: { siteId: context.siteId, alarm: { callId }, phoneAlarm: { deviceId: context.deviceId, workerId: context.actorId } }, select: { id: true } })
-    const call = ring ? await db.helpCall.findUnique({ where: { id: callId }, select: { status: true, perPerson: true, seenAt: true, lapsedAt: true, onTheWayAt: true, onTheWayById: true, comers: { where: { endedAt: null }, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } }, standsElsewhere: true, place: true, type: { select: { code: true } }, station: { select: { companyId: true, code: true, name: true } } } }) : null
+    const call = ring ? await db.helpCall.findUnique({ where: { id: callId }, select: { status: true, perPerson: true, seenAt: true, lapsedAt: true, onTheWayAt: true, onTheWayById: true, comers: { where: { endedAt: null }, orderBy: { comingAt: 'asc' }, select: { personId: true, comingAt: true, hereAt: true } }, standsElsewhere: true, place: true, callerPlace: true, type: { select: { code: true } }, station: { select: { companyId: true, code: true, name: true } } } }) : null
     if (!call) return { call: null }
     const status = statusOf(call)
     const by = status === 'ON_THE_WAY' ? onTheWayOf(call).by : null

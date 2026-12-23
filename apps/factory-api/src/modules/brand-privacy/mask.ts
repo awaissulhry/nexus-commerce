@@ -1,4 +1,6 @@
-import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { contactStepFor, isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
+import { withoutContacts, wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { addressFor, HIDDEN_ADDRESS, withoutPerson, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules'
 
 /**
@@ -51,5 +53,19 @@ export const changeRequestFor = <T extends { shipTo: unknown; lineFields: readon
     : sees.address
       ? { ...row, shipTo: withoutPerson(row.shipTo), lineFields: row.lineFields.map((field) => ({ ...field, shipTo: withoutPerson(field.shipTo) })) }
       : { ...row, shipTo: null, lineFields: row.lineFields.map((field) => ({ ...field, shipTo: null })) }
+
+interface OfCustomer {
+  readonly companyId: string
+  readonly partyId: string
+}
+
+/**
+ * What a customer typed over its order, for a person of the office: the order's name, the first words of its message. The factory's
+ * designer reads the words and no way to a person in them, in every list as on the page; everybody else reads them as they were typed.
+ */
+export const typedFor = (actor: Actor, at: OfCustomer, text: string | null): string | null => (text !== null && isFactoryDesigner(actor, at) ? withoutContacts(text) : text)
+
+/** A person of the customer has no name for a designer who may not write to the customer here (`recordId`: the order, or the sent order): the customer's stands for it. */
+export const personHidden = (actor: Actor, at: OfCustomer, recordId: string): boolean => isFactoryDesigner(actor, at) && contactStepFor(actor, at.partyId, recordId) !== 'WRITE'
 
 export { HIDDEN_ADDRESS }

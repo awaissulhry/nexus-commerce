@@ -88,6 +88,27 @@ describe('the push worker', () => {
     expect(new Function('self', PUSH_WORKER_SOURCE)(scope)).toBeUndefined()
     expect(types).toEqual(['install', 'activate', 'push', 'notificationclick'])
   })
+
+  it('of two calls about one person hurt the line that gave way goes away, and only that one; a browser that cannot do it still shows the new line', async () => {
+    const run = async (message: object, can = true) => {
+      const did: string[] = []
+      const heard = new Map<string, (event: unknown) => void>()
+      const registration = {
+        showNotification: async (_: string, options: { tag?: string }) => void did.push(`shows ${options.tag}`),
+        ...(can ? { getNotifications: async ({ tag }: { tag: string }) => [{ close: () => void did.push(`closes ${tag}`) }] } : {}),
+      }
+      const scope = { addEventListener: (type: string, listener: (event: unknown) => void) => void heard.set(type, listener), registration, clients: { matchAll: async () => [], openWindow: async () => undefined, claim: async () => undefined }, location: { origin: 'https://factory.example.com' }, skipWaiting: async () => undefined }
+      new Function('self', PUSH_WORKER_SOURCE)(scope)
+      let work: Promise<unknown> = Promise.resolve()
+      heard.get('push')!({ data: { text: () => JSON.stringify({ v: 1, title: 'Someone is hurt', body: 'SEW-01', url: '/floor', ...message }) }, waitUntil: (done: Promise<unknown>) => void (work = done) })
+      await work
+      return did
+    }
+    expect(await run({ tag: 'call:first', instead: 'call:second' })).toEqual(['shows call:first', 'closes call:second'])
+    expect(await run({ tag: 'call:first' })).toEqual(['shows call:first'])
+    expect(await run({ tag: 'call:first', instead: 'call:first' })).toEqual(['shows call:first'])
+    expect(await run({ tag: 'call:first', instead: 'call:second' }, false)).toEqual(['shows call:first'])
+  })
 })
 
 describe('the cases', () => {

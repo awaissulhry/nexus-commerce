@@ -323,6 +323,7 @@ export const designScreen = defineDesignScreen<OperationViewModel>({
       model: model({ kind: 'refused', code: 'WORK_ORDER_NOT_OPEN', message: '', fix: null, card: { ...CARD, workOrder: { ...CARD.workOrder, status: 'CANCELLED' } }, scanned: BUNDLE }),
       note: 'A work order on hold, done or cancelled takes no report; the refusal says why, Finish never shows.',
     },
+    { id: 'waits', label: 'Waits for its final inspection', model: model({ kind: 'waits', code: 'WAITS_INSPECTION', message: '', fix: null, card: CARD, scanned: BUNDLE }) },
     { id: 'previous', label: 'Refused: the operation before is not reported', model: model({ kind: 'refused', code: 'PREVIOUS_NOT_REPORTED', message: '', fix: null, card: CARD, scanned: BUNDLE }) },
     {
       id: 'leave',

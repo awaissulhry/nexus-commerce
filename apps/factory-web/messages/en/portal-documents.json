@@ -305,6 +305,7 @@
     "notYours": "Invoices are not part of your access: ask your admin.",
     "notYoursAsk": "Invoices are not part of your access: ask {names}.",
     "nothingOpen": "Nothing is left to pay on this invoice. It stays in All documents.",
+    "depositPaid": "Nothing is left to pay on this deposit.",
     "unread": "What is to pay could not be read: try again in a moment."
   },
   "conformity": {

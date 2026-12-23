@@ -15,16 +15,13 @@ export default defineStage({
     const planner = await flow.desk('planner')
     const wip = () => flow.read(planner.page, `/production/scans/work-orders/${workOrder.id}/wip`)
 
-    // The labels were printed on another tablet after the inspection: the inspector opens the order anew, so its checks are those of now.
-    let read = false
     for (const [size, quantity] of Object.entries(SIZES)) {
       await flow.step(`release of size ${size}: ${quantity} garments, packing can start`, async () => {
         await quiet(page)
-        if (!read || !(await page.getByText(/^INS-.* · passed/).first().isVisible())) {
+        if (!(await page.getByText(/^INS-.* · passed/).first().isVisible())) {
           await signIn(flow, device, await worker(flow, 'bench'))
           await tile(page, 'Final inspection')
           await scanUntil(page, workOrder.number, page.getByText(/^INS-.* · passed/), { field: "Scan the work order's traveller" })
-          read = true
         }
         // The card of the size (the deepest block that names it and holds a Release button).
         const card = page
@@ -32,7 +29,8 @@ export default defineStage({
           .filter({ has: page.getByText(`RED ${size}`, { exact: true }) })
           .filter({ has: page.getByRole('button', { name: 'Release', exact: true }) })
           .last()
-        await press(card.getByRole('button', { name: 'Release', exact: true }))
+        // The labels were printed on another tablet after the inspection: the inspector's open page reads itself again, within half a minute.
+        await press(card.getByRole('button', { name: 'Release', exact: true }), 60_000)
         await answerOf(page, 'POST', /^\/quality\/releases$/, async () => {
           await press(page.getByRole('button', { name: new RegExp(`^Release ${quantity} garments?`) }))
           await signWithPin(page, bench.pin)

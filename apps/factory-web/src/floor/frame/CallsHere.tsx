@@ -72,6 +72,7 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
           <CallsStrip
             {...strip}
             calls={whole}
+            among={calls}
             onPress={(id, word) => {
               by(id, 'open')
               strip.onPress(id, word)

@@ -751,7 +751,7 @@ async function planDecision(db: Reader, row: InspectionRow, header: LabelHeader,
   const results = (await resultsOf(db, row.id)).map((result) => resultRow(result, photos.get(result.id) ?? 0))
   const measurements = (await measurementsOf(db, row.id)).map(measurementRow)
   const identity = await identityFacts(db, header, row)
-  const identityRecord = identity.scans.length > 0 ? identityEntry(identity.mode, identity.scans, identity.summary) : null
+  const identityRecord = identity.scans.length > 0 || identity.summary.later ? identityEntry(identity.mode, identity.scans, identity.summary) : null
   const inspected = inspectedNow(row)
   const checklist = planChecklist(binding.checks, results, measurements, { inspected, sampleSize: row.sampleSize, identity: identityRecord })
   const checks = checksState(binding.checks, results, measurements)

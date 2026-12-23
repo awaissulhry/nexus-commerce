@@ -7,7 +7,7 @@ import { useOfficeApi } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { problemOf } from '../model'
 import { useWhen, useWords } from '../view/parts'
-import { readHurtCalls, sayNoReport, setReportCall, takeBackNoReport, type HurtCall, type HurtCalls } from './api'
+import { closeHurtCall, readHurtCalls, sayNoReport, setReportCall, takeBackNoReport, type HurtCall, type HurtCalls } from './api'
 import { HurtCallWindow } from './HurtCallWindow'
 import { cameWords, HurtCallsView } from './HurtCallsView'
 
@@ -71,6 +71,15 @@ export function HurtCallsBlock({ siteId, turn, onReport, onChanged }: { siteId: 
         actions={{
           onOpen: (call) => setOpened(call.id),
           onReport: (call) => onReport(call, call.came.some((one) => !one.withdrew) ? t('hurtCall.cameInReport', { people: cameWords(call.came, t, when.time) }) : ''),
+          onClose: (call) => {
+            if (busy) return
+            setBusy(call.id)
+            setProblem(null)
+            void closeHurtCall(api, call.id, newIdempotencyKey())
+              .then(onChanged, (error: unknown) => setProblem(problemOf(error).key))
+              .then(read)
+              .finally(() => setBusy(null))
+          },
           onNoReport: (call, reason: NoReportReason) =>
             void press(
               call,

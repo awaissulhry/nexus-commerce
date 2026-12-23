@@ -15,6 +15,7 @@ import { openDesignerAsks } from '../../production/calls/asks'
 import { placedOf } from '../../production/prints/placements'
 import { mainPictureThumbnails } from '../../product/images/main-picture'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from '../orders/access'
+import { typedFor } from '../../brand-privacy/mask'
 import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-order'
 import { mayAskCustomer, mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import { readsCustomerWords, wallScopesOf } from '../../../platform/threads/records' // the designer's wall
@@ -257,7 +258,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const placed = toPlace.length > 0 ? await placedOf(client, { orderIds: toPlace.map((order) => order.id) }) : new Map<string, { done: number; of: number }>()
     const codes: NonNullable<DesignDeskView['codes']> = toPlace.flatMap((order) => {
       const count = placed.get(order.id)
-      return count && count.of > 0 ? [{ orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, placed: count.done, pages: count.of }] : []
+      return count && count.of > 0 ? [{ orderId: order.id, number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), placed: count.done, pages: count.of }] : []
     })
 
     // ---- (d) the floor's asks to the designer, through S5's read, per company of the orders it sees ----
@@ -305,7 +306,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           companyId: (record.order ?? record.request)!.companyId,
           language: languageOf(record.order?.language ?? record.request?.party.language),
           number: record.order?.number ?? record.request?.number ?? null,
-          subject: record.order ? (record.order.portalOrderRequests[0]?.subject ?? null) : (record.request?.subject ?? null),
+          subject: typedFor(actor, (record.order ?? record.request)!, record.order ? (record.order.portalOrderRequests[0]?.subject ?? null) : (record.request?.subject ?? null)),
           party: { code: party.code, name: nameOf(party) },
           why: record.row.why,
           since: toUtcIso(record.row.since),
@@ -325,13 +326,13 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         // owr-s1-r5-3: a Draft / Sent order's own design request — its card names the request (record REQUEST; `orderId` is its id).
         const request = approval.recordType === REQUEST_RECORD ? requestOf.get(approval.recordId) : undefined
         if (request) {
-          return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, companyId: request.companyId, language: languageOf(request.party.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: request.number ?? '', subject: request.subject, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+          return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, companyId: request.companyId, language: languageOf(request.party.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: request.number ?? '', subject: typedFor(actor, request, request.subject), kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
             party: { code: request.party.code, name: nameOf(request.party) }, pieces: requestPieces.get(request.id) ?? 0, life: orderLifeOf({ request: { status: request.status } }).life, send: requestSendOf(request), ...toOffice(requestPlaceOf(request)), change: changeOf(approval), waits: waiting.get(request.id) ?? null, ...workingOn(request.id) }]
         }
         const orderId = designRecords.orderOf(approval) // owr-s1-r5-2
         const order = orderId ? orderOf.get(orderId) : undefined
         if (!order) return []
-        return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, companyId: order.companyId, language: languageOf(order.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+        return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, companyId: order.companyId, language: languageOf(order.language), answeredAt: approval.answeredAt ? toUtcIso(approval.answeredAt) : null, number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
           party: { code: order.party.code, name: nameOf(order.party) }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */, ...toOffice(placeOf(order)), change: changeOf(approval), waits: waiting.get(order.id) ?? null, ...workingOn(order.id) }]
       }),
@@ -339,7 +340,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         const place = workOf(row)
         const order = place?.type === ORDER_RECORD ? orderOf.get(place.id) : undefined
         const request = place?.type === REQUEST_RECORD ? requestOf.get(place.id) : undefined
-        const card = order ? { number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, party: order.party } : request ? { number: request.number ?? '', subject: request.subject, party: request.party } : null
+        const card = order ? { number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), party: order.party } : request ? { number: request.number ?? '', subject: typedFor(actor, request, request.subject), party: request.party } : null
         if (!place || !card) return []
         const code = codes.find((one) => one.orderId === place.id)
         return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null }]
