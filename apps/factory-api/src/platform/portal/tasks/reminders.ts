@@ -6,6 +6,7 @@ import { callerFor, COMMAND_SETTINGS, runCommand } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { tasksAboutBefore } from '../../approvals-out/picture-before'
 import { activeTenants, systemContext } from '../../outbox/system'
 import { markRemindedInCommand, taskById, TASK_COLUMNS } from './store'
 
@@ -42,7 +43,9 @@ export async function remindPartnerTasks(options: ReminderOptions): Promise<numb
       const candidates = await caller.withClient((client) =>
         client.partnerTask.findMany({ where: { status: 'OPEN', dueAt: { not: null, lte: new Date(now.getTime() + REMIND_BEFORE_MS) } }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: BATCH, select: TASK_COLUMNS }),
       )
-      for (const candidate of candidates.filter((task) => reminderDue(task, now))) {
+      const due = candidates.filter((task) => reminderDue(task, now))
+      const held = due.length > 0 ? await caller.withClient((client) => tasksAboutBefore(client, due)) : new Set<string>()
+      for (const candidate of due.filter((task) => !held.has(task.id))) {
         try {
           const outcome = await runCommand(
             caller,

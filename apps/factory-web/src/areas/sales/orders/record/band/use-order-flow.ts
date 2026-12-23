@@ -25,7 +25,7 @@ import { readProblem, romeToday } from '../../model' // FR-10 (R2 #10): + readPr
 import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designApprovedOf, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designAskOpen, designFilesOf, DESIGNS_IN_ONE, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
@@ -347,7 +347,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         setDesign((now) => ({ ...now, busy: false, handedOver, problem: next ? null : 'design.noDesign' }))
         if (!next) return
         setShown(next)
-        setReplaces(designStateOf(requests) === 'WAITS')
+        setReplaces(designAskOpen(requests))
         setLooking(true)
       },
       (error: unknown) => setDesign((now) => ({ ...now, busy: false, problem: flowProblemOf(error, 'design.failed').key })),

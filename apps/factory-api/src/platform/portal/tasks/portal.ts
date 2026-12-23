@@ -7,6 +7,7 @@ import { commandOn } from './clock'
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../../auth/portal/authenticator'
 import { portalOf } from '../../auth/portal/service'
+import { tasksAboutBefore } from '../../approvals-out/picture-before'
 import { partyReaders } from './people'
 import { assignInCommand, closeOne, reopenInCommand, taskById, TASK_COLUMNS, type AssignWhy, type TaskRow } from './store'
 import { sourceOf } from './sources'
@@ -60,7 +61,10 @@ export async function myTasks(request: FastifyRequest, state: 'OPEN' | 'DONE', n
       select: TASK_COLUMNS,
     }),
   )
-  const mine = rows.filter((row) => isTaskFor(actor, row))
+  const forMe = rows.filter((row) => isTaskFor(actor, row))
+  // A design that was changed since waits for the factory's new question: no badge asks for a yes to the old one.
+  const held = state === 'OPEN' && forMe.length > 0 ? await portalOf(request.server).auth.inTenant(session.tenantId, session.userId, (client) => tasksAboutBefore(client, forMe)) : new Set<string>()
+  const mine = forMe.filter((row) => !held.has(row.id))
   if (state === 'OPEN') mine.sort(byDue)
   const code = await partyCode(request, session)
   // B-W2b-F14: the names of the colleagues tasks are handed to (the partner reads its own party's people).

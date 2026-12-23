@@ -34,6 +34,8 @@ export const waitingApprovalSchema = z.object({
   files: z.array(file).default([]),
   /** Whether THIS person may answer it now (an older answer: not said). */
   may: z.object({ answer: z.boolean(), withChanges: z.boolean() }).optional(),
+  /** The order has another design since it was asked: nobody answers this one, a new question comes. */
+  changed: z.boolean().optional(),
   /** An answer that can still be taken back; null: none. */
   held: z.object({ holdId: z.string(), decision: z.enum(APPROVAL_DECISIONS) }).nullable().optional(),
 })

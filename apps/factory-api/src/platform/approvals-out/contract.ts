@@ -68,7 +68,7 @@ const officeRequestView = output({
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: instant(),
-  /** A design: the order has another picture since it was asked; the yes is for the picture before ("Ask again"). */
+  /** A design: the order has another picture since it was asked; nobody can say yes to it any more, or the yes was for the picture before ("Ask again"). */
   pictureBefore: z.boolean(),
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
@@ -232,6 +232,8 @@ const pageView = {
   }),
   files: z.array(fileView),
   may: output({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),
+  /** The order has another design since it was asked: a new question comes. */
+  changed: z.boolean(),
   locale,
 }
 
@@ -290,6 +292,8 @@ export const portalListContract = defineContract({
           files: z.array(fileView),
           /** Whether THIS person may answer it now. */
           may: output({ answer: z.boolean(), withChanges: z.boolean() }),
+          /** The order has another design since it was asked: nobody answers it, a new question comes. */
+          changed: z.boolean(),
           /** An answer of its party that can still be taken back; null: none. */
           held: output({ holdId: id(), decision: z.enum(APPROVAL_DECISIONS) }).nullable(),
           /** N14 (owner round 2026-12-17, Session 3 PR 2): the customer's order (or Draft / Sent order) it is about, for who sees orders; null: another record. */

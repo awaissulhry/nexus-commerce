@@ -235,7 +235,7 @@
       "heldBare": "The order is on hold",
       "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
-      "designBefore": "The customer’s yes was for the picture before",
+      "designBefore": "The question to the customer was for the picture before",
       "designWaits": "The design waits for the customer’s approval",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",

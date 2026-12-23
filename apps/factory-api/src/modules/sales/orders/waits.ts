@@ -22,6 +22,7 @@ import { dayOf } from '../portal-orders/store'
 import type { DraftWriter } from '../portal-ordering/writer'
 import { mayOn, officeContextOf, type OrderScope } from './access'
 import { paidOnDeposits } from '../../payments/paid-on-deposit'
+import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderDesignRecords } from './design-records'
 import type { Reader } from './store'
 import { priceFactsOf, priceRecordOf } from '../order-price/facts'
@@ -259,11 +260,13 @@ async function approvalsThatWait(
     select: { id: true, recordType: true, recordId: true, partyId: true, kind: true, status: true, dueAt: true, createdAt: true, answeredAt: true, reversedAt: true, answerHolds: { where: { state: 'WAITING' }, select: { id: true } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
+  // A design that was changed since waits for the office's new question, not for the customer.
+  const changed = await openAboutBefore(db, rows)
   const orderOf = (row: (typeof rows)[number]): string | null =>
     row.recordType === 'SalesOrderAmendment' ? (orderOfRevision.get(row.recordId) ?? null) : (orderOfRound.get(row.id) ?? designs.orderOf(row) ?? (requestIds.includes(row.recordId) ? row.recordId : null))
   for (const row of rows) {
     // An answer the customer gave some seconds ago, and can still take back, is given: it waits for nobody.
-    if (row.status !== 'OPEN' || row.answerHolds.length > 0) continue
+    if (row.status !== 'OPEN' || row.answerHolds.length > 0 || changed.has(row.id)) continue
     const id = orderOf(row)
     const scope = id ? scopeOf.get(id) : undefined
     if (!scope || !reader.seesApprovals(scope)) continue
