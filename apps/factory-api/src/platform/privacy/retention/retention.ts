@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { anyOf, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { PRIVACY_RETENTION_MANAGE } from '@nexus/factory-domain/privacy/retention/permissions'
@@ -192,9 +192,7 @@ async function readRule(caller: CommandCaller, ruleId: string): Promise<{ contex
 export async function listRetention(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeOf(caller)
   const visible = scopeWhere(actorOf(context), PRIVACY_VIEW, { company: 'companyId' }) as Prisma.RetentionRuleWhereInput
-  // Prisma drops an empty filter inside OR: every company's rules are a plain `{}`.
-  const everyCompany = Object.keys(visible).length === 0
-  const where: Prisma.RetentionRuleWhereInput = query.companyId ? { OR: [{ companyId: null }, { AND: [visible, { companyId: query.companyId }] }] } : everyCompany ? {} : { OR: [{ companyId: null }, visible] }
+  const where: Prisma.RetentionRuleWhereInput = query.companyId ? { OR: [{ companyId: null }, { AND: [visible, { companyId: query.companyId }] }] } : (anyOf([{ companyId: null }, visible as WhereClause]) as Prisma.RetentionRuleWhereInput)
   const rules = await caller.withClient(async (client) => {
     const rows = await client.retentionRule.findMany({ where, select: RULE_SELECT, orderBy: [{ recordType: 'asc' }, { companyId: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }] })
     const lasts = new Map<string, SweepRow>()
