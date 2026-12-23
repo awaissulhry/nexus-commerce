@@ -111,6 +111,29 @@ export interface GoodsInvoiced {
   readonly stillToInvoice: MinorUnits
 }
 
+export interface OrderLineBilled {
+  readonly quantity: number
+  /** Pieces that will never be made or sent (the line was closed short). */
+  readonly closedShort: number
+  /** A fee given back: it is never invoiced. */
+  readonly feeCredited: boolean
+  readonly netAmount: MinorUnits
+  /** Pieces (a fee: its times) on issued invoices, without what a credit note says was a wrong invoice. */
+  readonly billed: number
+}
+/**
+ * What of an order no invoice asks for yet, VAT included. Counted by the pieces of each line, not by their money: a price changed on the
+ * invoice leaves nothing open. `byHand`: goods an invoice names without a line of the order, net.
+ */
+export function stillToInvoiceOf(order: { readonly netAmount: MinorUnits; readonly grossAmount: MinorUnits }, lines: readonly OrderLineBilled[], byHand: MinorUnits = 0): MinorUnits {
+  if (order.netAmount <= 0) return 0
+  const net = lines.reduce((sum, line) => {
+    if (line.feeCredited || line.quantity <= 0) return sum
+    return sum + (line.netAmount * Math.max(0, line.quantity - line.closedShort - line.billed)) / line.quantity
+  }, 0)
+  return Math.round((order.grossAmount * Math.max(0, net - byHand)) / order.netAmount)
+}
+
 /**
  * Where money of a deposit goes that is on no invoice yet:
  *   GOODS_INVOICE        onto the issued invoices of the goods that did not take it off, as far as they are open: another invoice would ask the

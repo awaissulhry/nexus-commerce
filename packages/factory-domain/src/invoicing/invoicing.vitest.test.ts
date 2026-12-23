@@ -6,7 +6,7 @@ import { validateXML } from 'xmllint-wasm'
 import { legalProblems } from '../documents/legal'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
-import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositMoneyPlaces, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
+import { customerOrderCitation, depositFirstWords, depositInvoiceDecision, depositMoneyPlaces, stillToInvoiceOf, depositInvoiceDraft, depositTreatment, waitingDepositMoney } from './deposit'
 import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, printedAddressOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
@@ -167,6 +167,20 @@ describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
         return [required, amount]
       }
       expect([decision(null), decision({ open: [102480], stillToInvoice: 0 }), decision({ open: [0], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 90000 })]).toEqual([[true, 30000], [false, 0], [false, 0], [true, 29900]])
+    })
+    it('what is still to invoice: by the pieces of each line, fees too, without what will never be made', () => {
+      const order = { netAmount: 120000, grossAmount: 146400 }
+      const line = (more: object) => ({ quantity: 10, closedShort: 0, feeCredited: false, netAmount: 100000, billed: 0, ...more })
+      const fee = (more: object = {}) => line({ quantity: 1, netAmount: 20000, ...more })
+      expect(stillToInvoiceOf(order, [line({}), fee()])).toBe(146400)
+      expect(stillToInvoiceOf(order, [line({ billed: 4 }), fee()])).toBe(97600)
+      // All of it, the fee too; three pieces never made; a fee given back.
+      expect(stillToInvoiceOf(order, [line({ billed: 10 }), fee({ billed: 1 })])).toBe(0)
+      expect(stillToInvoiceOf(order, [line({ billed: 7, closedShort: 3 }), fee({ feeCredited: true })])).toBe(0)
+      // More pieces of one line do not pay for another; goods typed by hand count by their money.
+      expect(stillToInvoiceOf(order, [line({ billed: 12 }), fee()])).toBe(24400)
+      expect(stillToInvoiceOf(order, [line({ billed: 10 }), fee()], 20000)).toBe(0)
+      expect(stillToInvoiceOf({ netAmount: 0, grossAmount: 0 }, [line({ netAmount: 0 })])).toBe(0)
     })
     it('the words say how long, in both languages', () => {
       expect(depositFirstWords('DEPOSIT_INVOICE_WAITS', { minutes: 6 }).en).toContain('in about 6 minutes')
