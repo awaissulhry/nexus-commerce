@@ -151,8 +151,14 @@ describe('the run on the multi-level explosion with the order line’s options (
     expect(wadding).toMatchObject({ action: 'BUY' })
     // 0.8 m² + 8 % per liner, for every liner the garments still need.
     expect(Number(wadding!.grossQuantity)).toBeCloseTo(Number(liner!.grossQuantity) * 0.864, 4)
-    // SEED-SO-0001 black 50/52/54 = 2/4/2 with the name: 2 × 4.5 + 4 × 5 + 2 × 5.5 m.
-    expect(lineOf(plan, options.itemIds.thread)).toMatchObject({ action: 'BUY', grossQuantity: '40.0000' })
+    // No order counts sewing thread. Where somebody wrote a number on it, the orders count too: SEED-SO-0001 black 50/52/54 = 2/4/2 with the
+    // name: 2 × 4.5 + 4 × 5 + 2 × 5.5 m.
+    expect(lineOf(plan, options.itemIds.thread)).toBeUndefined()
+    const rowId = newId()
+    await admin(`INSERT INTO "ItemPlanning" (id, "tenantId", "companyId", "siteId", "itemId", method, "minStock", "maxStock") VALUES ($1, $2, $3, $4, $5, 'MIN_MAX', 1, 2)`, [rowId, A.tenant, A.companyA, A.siteA1, options.itemIds.thread])
+    await runPlan()
+    expect(lineOf(await latest(), options.itemIds.thread)).toMatchObject({ action: 'BUY', grossQuantity: '40.0000' })
+    await admin(`DELETE FROM "ItemPlanning" WHERE id = $1`, [rowId])
   })
 
   it('a phantom liner passes its parts through: no part to make, the wadding still bought', async () => {

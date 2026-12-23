@@ -439,6 +439,7 @@
     "needed": "needed",
     "missing": "missing",
     "free": "free",
+    "notCounted": "No order counts it, because it is not kept by the piece. Do you want to be told before it runs out? Press “You want … always…” in its menu.",
     "needs": "Order {order} needs it on {day}.",
     "needsStep": "Order {order} needs it at {step} on {day}.",
     "comes": "{quantity} come on {day} ({order}).",
