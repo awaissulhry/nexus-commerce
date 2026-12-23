@@ -498,7 +498,7 @@
       "DELIVERY_ADDRESS.WAITING": "{customer} added a delivery address for our check: {address}.",
       "DELIVERY_ADDRESS.blocks": "No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.",
       "CHANGE_ORDER.SUBMITTED": "Change order {number} for {style} waits for your approval: {title}.",
-      "CHANGE_ORDER.blocks": "Its new revision is not released until every required approver says yes.",
+      "CHANGE_ORDER.blocks": "Its new version is not released until every required approver says yes.",
       "SMV_CHANGE.PROPOSED": "Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.",
       "SMV_CHANGE.blocks": "Routings, piece rates and costs keep the current minutes until a second person approves it.",
       "PLAN_VERSION.SUBMITTED": "Inspection plan {code} version {number} waits for your approval.",

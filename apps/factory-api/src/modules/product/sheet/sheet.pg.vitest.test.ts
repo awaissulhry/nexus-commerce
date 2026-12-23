@@ -100,7 +100,7 @@ describe('GET /product/styles/:styleId/sheet.pdf (office)', () => {
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
     const text = pdfFlatText(pdf)
     expect(text).toContain(`${style!.code} · product sheet`)
-    for (const word of ['TYPE', 'FAMILY', 'SIZES', 'MATERIAL', 'REVISION', 'Front', 'Back', 'no price on this page']) expect(text, word).toContain(word)
+    for (const word of ['TYPE', 'FAMILY', 'SIZES', 'MATERIAL', 'VERSION', 'Front', 'Back', 'no price on this page']) expect(text, word).toContain(word)
     expect(text).not.toContain('€')
   })
 

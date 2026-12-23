@@ -2704,7 +2704,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     expect((offer.parts as Json[]).filter((part) => part.available).map((part) => part.part)).toEqual(expect.arrayContaining(['BOM', 'ROUTING']))
     const answer = await ok(P.manager, 'POST', `/product/styles/${H.jacket()}/duplicate`, { code: 'GFD-JKT-02', name: 'Golden daily jacket, summer copy', season: 'SS28', parts: ['BOM', 'ROUTING'], generateSkus: true }, 201)
     expect(answer.style).toMatchObject({ code: 'GFD-JKT-02', status: 'DRAFT', revisionState: 'DRAFT', draftRevision: 1 })
-    expect(answer.revision).toMatchObject({ revision: 1, status: 'DRAFT', changeNote: expect.stringMatching(/^Copied from SEED-JKT-01 revision \d+\.$/) })
+    expect(answer.version).toMatchObject({ revision: 1, status: 'DRAFT', changeNote: expect.stringMatching(/^Copied from SEED-JKT-01 revision \d+\.$/) })
     expect(answer.copied).toMatchObject({ from: { styleId: H.jacket(), code: 'SEED-JKT-01' }, parts: ['BOM', 'ROUTING'] })
     expect(answer.copied.bomLines).toBeGreaterThan(0)
     G.styleCopy = answer.style
@@ -2749,7 +2749,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     // The garment label of revision 2 (the label preview: the same cell the floor's label print reads) holds the class label.
     const preview = await ok(P.inspector, 'GET', `/compliance/labels/${H.jacketLabel()}/preview?styleRevisionId=${G.copyRev2.id}&size=52`)
     expect(preview.cell).toMatchObject({ styleId: G.styleCopy.id, revision: 2, certificate: { outcome: 'refused', number: 'SEED-CERT-0001' } })
-    expect(preview.cell.certificate.reasons[0]).toMatch(/^Revision 2 changes the type certificate SEED-CERT-0001 approved \(seams \(thread\)\): .*so its class label is held/)
+    expect(preview.cell.certificate.reasons[0]).toMatch(/^Version 2 changes the type certificate SEED-CERT-0001 approved \(seams \(thread\)\): .*so its class label is held/)
   })
 
   it('H17 the inspector decides the change needs no notified body (an answer before telling it is refused in words): the class label prints again', async () => {
