@@ -489,6 +489,24 @@ describe('B-W2b-F1: one PPE register entry per return, naming every shipment its
     await ok('sales', 'PATCH', `/sales/returns/${made.return.id}/lines/${line10.id}`, { version: added.return.version, reasonCode: 'DEFECT', reasonNote: 'The armour pocket tore at the shoulder seam.' })
     expect(await read()).toMatchObject({ shipmentIds: [shipments['52'], shipments['54']], version: 2 })
   })
+
+  it('what the inspector wrote stays on the return: the register entry has the finding by its name, the NCR has the note beside the link, not in the words it prints', async () => {
+    await force(`UPDATE "ShipmentLine" SET quantity = 3 WHERE "salesOrderLineId" = $1 AND size = '52'`, [RED_LINE])
+    const made = await ok('sales', 'POST', '/sales/returns', { companyId: companyA, partyId: P1, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', reasonNote: 'Too small.' }] }, 201)
+    expect(made.registerEntries).toEqual([])
+    const lineId = made.return.lines[0].id as string
+    const received = await ok('sales', 'POST', `/sales/returns/${made.return.id}/receipts`, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId, quantity: 1 }] }, 201)
+    const graded = await ok('sales', 'POST', `/sales/returns/${made.return.id}/grades`, { version: received.return.version, lines: [{ lineId, grade: 'DAMAGED', cause: 'OUR_DEFECT', conditionNote: 'MADE-UP remark: the seam of line 4 again.' }] })
+    const { prefill } = await ok('owner', 'GET', `/quality/ncr/prefill?recordType=ReturnLine&recordId=${lineId}`)
+    expect(prefill).toMatchObject({ description: 'Too small.' })
+    const ncr = (await ok('owner', 'POST', '/quality/ncr', { from: { recordType: 'ReturnLine', recordId: lineId }, severity: 'MAJOR' }, 201)).record
+    expect(ncr.ncr.description).toBe('Too small.')
+    expect(ncr.links).toContainEqual(expect.objectContaining({ recordType: 'ReturnAuthorisation', note: 'Line 10: MADE-UP remark: the seam of line 4 again.' }))
+    const decided = await ok('sales', 'POST', `/sales/returns/${made.return.id}/decisions`, { version: graded.return.version, lines: [{ lineId, disposition: 'REPAIR', goodsOutcome: 'REPAIR' }] })
+    const [entry] = await admin(`SELECT description FROM "PpeRegisterEntry" WHERE id = $1`, [decided.registerEntries[0].entryId])
+    expect(entry!.description).toMatch(/line 10: .*found our defect at the inspection\. The customer: Too small\.$/)
+    expect(entry!.description).not.toContain('MADE-UP')
+  })
 })
 
 // ── B-SA-004b (Sales page plan P17') ──

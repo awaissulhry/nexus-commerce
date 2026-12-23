@@ -15,18 +15,18 @@ const words = (row: Repair, found: { history?: readonly { action: string; after:
 const none = { problem: null, workWanted: null }
 
 describe('whose words a repair holds', () => {
-  it('asked by the customer: the request as it was sent; with no history of it only while nobody changed the repair', async () => {
+  it('asked by the customer: the request as it was sent; without that history nothing', async () => {
     const sent = { action: 'repairsDepth.request', after: { problem: 'The zip is stuck.', workWanted: null } }
     const changed = { action: 'repairs.change', after: { problem: 'Text on the repair.' } }
     expect(await words(repair({ channel: 'PORTAL' }), { history: [sent, changed] })).toEqual({ problem: 'The zip is stuck.', workWanted: null })
-    expect(await words(repair({ channel: 'LINK' }))).toEqual({ problem: 'Text on the repair.', workWanted: 'Work on the repair.' })
+    expect(await words(repair({ channel: 'LINK' }))).toEqual(none)
     expect(await words(repair({ channel: 'LINK' }), { history: [changed] })).toEqual(none)
   })
-  it('from a return: the note on its line, or nothing; from a complaint: only when the repair says the same', async () => {
+  it('from a return: the note on its line, or nothing; from a complaint: its own description, whatever the repair says', async () => {
     expect(await words(repair({ returnLineId: 'l1' }), { note: ' The seam is open. ' })).toEqual({ problem: 'The seam is open.', workWanted: null })
     expect(await words(repair({ returnLineId: 'l1' }), { note: null })).toEqual(none)
     expect(await words(repair({ complaintId: 'c1' }), { complaint: 'Text on the repair.' })).toEqual({ problem: 'Text on the repair.', workWanted: null })
-    expect(await words(repair({ complaintId: 'c1' }), { complaint: 'Something else.' })).toEqual(none)
+    expect(await words(repair({ complaintId: 'c1' }), { complaint: 'Something else.' })).toEqual({ problem: 'Something else.', workWanted: null })
   })
   it('typed in the office: only while the last who wrote it knew that the customer reads it', async () => {
     const made = (reads?: string[]) => ({ action: 'repairs.create', after: { number: 'REP-1', ...(reads ? { customerReads: reads } : {}) } })

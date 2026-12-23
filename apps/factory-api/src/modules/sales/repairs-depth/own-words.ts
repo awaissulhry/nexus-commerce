@@ -15,10 +15,10 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
  * texts were also filled from elsewhere (an inspection, a fitting), and rows made so stay as they are. So a text is never shown as it stands on the
  * repair, but only when the history of the repair says where it comes from.
  *
- *   asked in the portal or by link   as it was sent, whatever the office wrote since; without that history, only while nobody changed the repair
+ *   asked in the portal or by link   as it was sent, whatever the office wrote since; without that history nothing
  *   typed in the office              in a field that says that the customer reads it (`customerReads`, kept with each write since the fields say so)
  *   made from a return               else what stands on that line as the customer's note: their return's page shows the same
- *   made from a complaint            else the complaint's description, as the complaint's page shows it, when the repair says the same
+ *   made from a complaint            else the complaint's description: the complaint's page shows them the same
  *   anything else                    nothing: nobody can tell whose words they are
  */
 export async function ownWordsOf(db: Reader, repair: Pick<CustomerRepairRow, 'id' | 'channel' | 'problem' | 'workWanted' | 'returnLineId' | 'complaintId'>): Promise<OwnWords> {
@@ -26,9 +26,7 @@ export async function ownWordsOf(db: Reader, repair: Pick<CustomerRepairRow, 'id
   const history = rows.map((row) => ({ action: row.action, after: (row.after ?? {}) as Readonly<Record<string, unknown>> }))
   if (repair.channel !== 'OFFICE') {
     const asked = history.find((row) => row.action === 'repairsDepth.request')?.after
-    if (asked) return { problem: text(asked.problem), workWanted: text(asked.workWanted) }
-    const changed = history.some((row) => 'problem' in row.after || 'workWanted' in row.after)
-    return changed ? { problem: null, workWanted: null } : { problem: text(repair.problem), workWanted: text(repair.workWanted) }
+    return { problem: text(asked?.problem), workWanted: text(asked?.workWanted) }
   }
   /** The last write of the field was typed for the customer to read. */
   const forThem = (field: Field): boolean => {
@@ -40,9 +38,8 @@ export async function ownWordsOf(db: Reader, repair: Pick<CustomerRepairRow, 'id
 }
 
 /** What the customer said on the record the repair was made from. */
-async function fromSource(db: Reader, repair: Pick<CustomerRepairRow, 'problem' | 'returnLineId' | 'complaintId'>): Promise<string | null> {
+async function fromSource(db: Reader, repair: Pick<CustomerRepairRow, 'returnLineId' | 'complaintId'>): Promise<string | null> {
   if (repair.returnLineId) return text((await db.returnLine.findUnique({ where: { id: repair.returnLineId }, select: { reasonNote: true } }))?.reasonNote)
   if (!repair.complaintId) return null
-  const said = text((await db.complaint.findUnique({ where: { id: repair.complaintId }, select: { description: true } }))?.description)
-  return said !== null && said === text(repair.problem) ? said : null
+  return text((await db.complaint.findUnique({ where: { id: repair.complaintId }, select: { description: true } }))?.description)
 }
