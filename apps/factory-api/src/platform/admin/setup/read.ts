@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { siteCountry } from '@nexus/factory-domain/documents/legal'
@@ -296,7 +296,8 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     let prices: SetupView['prices'] = null
     if (holds(actor, PRICE_LISTS_VIEW)) {
       const mine = priceListWall(actor)
-      const today = dayValue(businessDate(serverClock.now()))
+      // The day on which an order looks for its price today (sales/pricelists): one day for every company, so the point says what an order finds.
+      const today = dayValue(businessDate(serverClock.now(), BUSINESS_TIME_ZONE))
       const inUse = (version: Prisma.PriceListVersionWhereInput): Prisma.PriceListWhereInput => ({ status: 'ACTIVE', versions: { some: { AND: [version, { entries: { some: {} } }] } } })
       // In the money of a company that may use it: an order reads no other.
       const companies = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, currency: true } })
