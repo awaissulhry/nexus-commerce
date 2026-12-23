@@ -33,3 +33,10 @@ describe('what this phone still has to send of a basket', () => {
     expect(page).toMatch(/still = watchTopWindow\(document, \(top\) => \{\s*if \(top !== null \|\| !here\) return\s*here = false\s*goHomeNow\.current\(\)/)
   })
 })
+
+describe('the red Help opened with no network', () => {
+  it('its pictures come by themselves once the network does: the window reads again, and only when it has none', () => {
+    const help = readFileSync(new URL('../help/HelpWindow.tsx', import.meta.url), 'utf8')
+    expect(help).toMatch(/if \(!open \|\| !online \|\| types \|\| step\.kind !== 'problem' \|\| savedId\) return\s*setStep\(\{ kind: 'loading' \}\)\s*void loadTypes\(\)\s*\}, \[online\]\)/)
+  })
+})
