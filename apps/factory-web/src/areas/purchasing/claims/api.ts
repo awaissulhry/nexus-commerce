@@ -221,6 +221,8 @@ export interface SendBody {
   version: number
   remedy?: ClaimRemedy
   mail: MailBody | null
+  /** The photos that go to the supplier. */
+  photoIds?: string[]
 }
 
 export async function sendClaim(api: ApiClient, id: string, body: SendBody, idempotencyKey: string): Promise<Claim> {

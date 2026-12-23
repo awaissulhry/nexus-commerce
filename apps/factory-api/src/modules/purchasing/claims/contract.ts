@@ -287,6 +287,8 @@ export const sendClaimContract = defineContract({
     remedy: remedy.optional(),
     /** The claim by e-mail on its thread; null: the supplier was told another way (the goods travel with the return DDT). */
     mail: mailInput.nullable(),
+    /** The claim's photos chosen for the supplier (at most 5): copies with nothing but the picture, in the mail and on the claim in its portal. Left out: none. */
+    photoIds: z.array(id()).max(5).optional(),
   }),
   response: { 200: output({ claim: claimDetail, emailId: id().nullable(), /** B-W2b-14: the letter version the mail carried. */ letterId: id().nullable() }) },
 })

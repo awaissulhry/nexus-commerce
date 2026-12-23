@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -103,6 +104,15 @@ async function uploaded(browser: Browser, claimId: string, name: string, type = 
   const put = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
   expect(put.statusCode, put.body).toBeLessThan(300)
   await as(browser, 'POST', `/portal/threads/SupplierClaim/${claimId}/files/${announced.file.id}/complete`)
+  return announced.file.id as string
+}
+/** A photo the office puts on the claim; `colour` null: bytes that are no picture. */
+async function officePhoto(claimId: string, name: string, colour: string | null): Promise<string> {
+  const bytes = colour ? await sharp({ create: { width: 40, height: 30, channels: 3, background: colour } }).jpeg().toBuffer() : Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(name)])
+  const announced = await as(buyer, 'POST', `/purchasing/claims/${claimId}/photos`, { originalName: name, contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
+  const put = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+  expect(put.statusCode, put.body).toBeLessThan(300)
+  await as(buyer, 'POST', `/purchasing/claims/${claimId}/photos/${announced.file.id}/complete`)
   return announced.file.id as string
 }
 /** Nothing of money, of ours or of others may be in what a supplier gets. */
@@ -260,6 +270,26 @@ describe('our claim in the supplier’s portal', () => {
     await as(buyer, 'POST', `/purchasing/claims/${third.id}/close`, { version: third.version, note: 'Settled (made-up).' })
     expect((await as(anna, 'GET', `/portal/claims/${third.id}`)).claim).toMatchObject({ state: 'CLOSED', canAnswer: false, answer: null })
     expect((await as(anna, 'GET', '/portal/tasks')).items.filter((task: Json) => task.record.id === third.id)).toEqual([])
+  })
+
+  it('the supplier sees the photos a person ticked and no other, by a name that says nothing, also when it was told another way; asked again, each stands there once', async () => {
+    let made = await draft()
+    const [red, blue, broken] = [await officePhoto(made.id, 'Brand Alpha hide.jpg', 'red'), await officePhoto(made.id, 'blue.jpg', 'blue'), await officePhoto(made.id, 'broken.jpg', null)]
+    made = (await as(buyer, 'GET', `/purchasing/claims/${made.id}`)).claim
+    const sendWith = async (photoIds: string[], status = 200) => as(buyer, 'POST', `/purchasing/claims/${made.id}/send`, { version: made.version, mail: null, photoIds }, status)
+    // One that does not open, or is not the claim's, is said; nothing went.
+    for (const id of [broken, newId()]) expect((await sendWith([red, id], 400)).error.issues[0].path).toBe('body/photoIds/1')
+    await as(anna, 'GET', `/portal/claims/${made.id}`, undefined, 404)
+    made = (await sendWith([red])).claim
+    const seen = async () => (await as(anna, 'GET', `/portal/claims/${made.id}`)).claim.files as Json[]
+    expect(await seen()).toEqual([expect.objectContaining({ kind: 'PHOTO', name: 'photo-1.jpg', contentType: 'image/jpeg', ready: true })])
+    expect((await anna.get(`/files/${(await seen())[0]!.id}/download`)).status).toBe(200)
+    expect((await otto.get(`/files/${(await seen())[0]!.id}/download`)).status).toBe(404)
+    expect((await anna.get(`/files/${red}/download`)).status).toBe(404)
+    await as(anna, 'POST', `/portal/claims/${made.id}/answer`, { version: made.version, answer: 'NO', words: 'We see nothing (made-up).' })
+    made = (await as(buyer, 'GET', `/purchasing/claims/${made.id}`)).claim
+    made = (await sendWith([red, blue])).claim
+    expect((await seen()).map((file) => file.kind)).toEqual(['PHOTO', 'PHOTO'])
   })
 
   it('the mail it goes out with is the claim, not a new message beside it; its letter and nothing else of the claim’s files stand on the page', async () => {
