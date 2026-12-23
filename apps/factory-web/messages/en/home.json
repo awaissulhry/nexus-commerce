@@ -1036,6 +1036,8 @@
       "catalogueHint": "Orders customers sent from their portal catalogue, waiting for Accept or Refuse",
       "waiting": "Waiting on us over a working day",
       "waitingHint": "Everyone's, as Incoming's tile counts them (Needs me now lists only yours or nobody's)",
+      "replies": "Customers waiting for our answer",
+      "repliesHint": "Conversations in which the customer wrote last: Incoming's Customer replies",
       "open": "Open",
       "lineLabel": "{what}: {count}. Open in Incoming"
     }
