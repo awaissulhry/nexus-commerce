@@ -102,7 +102,7 @@ export async function looksOfCell(db: Reader, inspection: Pick<InspectionRow, 'i
   }
   const released = releases.reduce((sum, release) => sum + (release.inspectionId === inspection.id ? release.quantity : 0), 0)
   const before = await stillReleased(db, inspection.id, stands, baskets, releases)
-  return { looked: { garments: garmentsLookedAt(stands, [own]), released, ...(own.length === 0 ? { nothing: true } : {}), ...(before ? { before } : {}) }, once, number }
+  return { looked: { garments: garmentsLookedAt(stands, [own]), released, ...(own.length === 0 ? { nothing: true } : {}), ...(named.size > seen.size ? { back: true } : {}), ...(before ? { before } : {}) }, once, number }
 }
 
 type CellBasket = { readonly bundleId: string; readonly from: readonly { readonly bundleId: string; readonly at: Date }[]; readonly garments: number; readonly since: Date | null }
