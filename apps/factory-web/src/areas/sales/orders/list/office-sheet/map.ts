@@ -15,7 +15,7 @@ import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choic
 import { isMaterialTopic, MATERIAL_TOPIC } from '@nexus/factory-domain/sales/portal-ordering/line-moves' // owr-s5-f1011 (row 38)
 import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-s5-f1011 (row 38)
 import { lateOfOrder } from '../../../../../lib/production/late'
-import { withAsk, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1): the Late tile's field of the bar
+import { withAsk, type ChoiceAsk, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1): the Late tile's field of the bar
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -92,7 +92,7 @@ const windowDoor = (act: OfficeWindow | 'confirm', key: string): SheetChip['door
  * this person last opened it: "New order" · "n new file" (its Files) · "n new" (its messages; an answer without them: the chat's unread).
  * N11 (s3-after-print): between the two "File changed after print" (its Files), until somebody of the office presses Seen.
  */
-export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, waits: Translate = waitsWordsFor('en')): SheetChip[] {
+export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, waits: Translate = waitsWordsFor('en'), problemFirst = false): SheetChip[] {
   const key = orderKeyOf(row)
   const news = row.news
   const home = page(pageOf(prefix, row))
@@ -121,7 +121,13 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, wai
   if (news.design === 'APPROVED') add('success', 'check', t('office.chip.designApproved'), home)
   if (news.design === 'BEFORE') add('warning', 'image', t('office.chip.designBefore'), home, t('office.chip.designBeforeHint'))
   if (news.design === 'CHANGE') add('info', 'image', t('office.chip.designChange'), home)
-  if (news.problems > 0) add('danger', 'alert-triangle', t('office.chip.problems', { count: news.problems }), page(pageOf(prefix, row, 'production')))
+  const problems = problemsOf(row)
+  if (problems > 0) {
+    const chip: SheetChip = { tone: 'danger', icon: 'alert-triangle', words: t('office.chip.problems', { count: problems }), door: page(pageOf(prefix, row, 'production')) }
+    // A list of problems says them first: behind "+ 1" nobody sees why the order is here.
+    if (problemFirst) out.unshift(chip)
+    else out.push(chip)
+  }
   if (news.next === 'SHIP') add('success', 'truck', t('office.chip.ship'), windowDoor('ship', key))
   if (news.label === 'RECEIVED') add('success', 'check', t('office.chip.labelReceived'), page(pageOf(prefix, row, 'shipments')))
   if (news.label === 'WAITS') add('warning', 'hourglass', t('office.chip.labelWaits'), page(pageOf(prefix, row, 'shipments')))
@@ -145,7 +151,7 @@ const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>
  * owr-a-f15b (F15 W10; prototype sheet.js:97): with the `products` words, each piece line whose kind the read names says its name
  * ("Race suit 1", lib/order-lines/line-label: its place among the row's lines); without them, or a line with no kind, as before.
  */
-export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false, mayStep = false /* N16: orders.step */, waits?: Translate /* N14: the words of "N for you" */): OrdersSheetOrder {
+export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false, mayStep = false /* N16: orders.step */, waits?: Translate /* N14: the words of "N for you" */, problemFirst = false): OrdersSheetOrder {
   const key = orderKeyOf(row)
   const labels = products ? lineLabelsOf(row.lines, products) : null
   const labelOf = (lineId: string): { label?: string } => {
@@ -176,7 +182,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     byHand: row.byHand, // N16: the step shown was set by hand (the Where chip draws the hand chip)
     picture: row.picture,
     pair: sheetPairOf(row.pictures), // owr-s2-40 (D3 a): the first line's front + back, while no picture of its own is chosen
-    chips: newsChipsOf(row, prefix, t, waits),
+    chips: newsChipsOf(row, prefix, t, waits, problemFirst),
     unread: row.unread, // N15 (Session 3 PR 2): bold on a soft tint
     snippet: row.snippet, // N32: the grey second line under the subject
     pieces: row.pieces,
@@ -195,10 +201,7 @@ export const OFFICE_COLUMNS: readonly SheetColumnId[] = Object.freeze(['what', '
 export type TileId = keyof SheetTiles
 
 /** A tile's own field of the filter bar (N33's `f`): the field and what it asks. */
-export interface TileAsk {
-  readonly field: 'promised'
-  readonly ask: DayAsk
-}
+export type TileAsk = { readonly field: 'promised'; readonly ask: DayAsk } | { readonly field: 'problem'; readonly ask: ChoiceAsk }
 
 /**
  * Video fix PR-1 (O1; the Owner's yes 2026-12-20 — it leaves the prototype's office.js:24 `office|production`): "Late" opens every
@@ -208,23 +211,35 @@ export interface TileAsk {
  */
 export const LATE_ASK: TileAsk = Object.freeze<TileAsk>({ field: 'promised', ask: Object.freeze<DayAsk>({ kind: 'day', words: ['late'], from: null, to: null }) })
 
+/** "Problems" opens the orders it counted: All with `problem:yes`, the API's one rule for the number and the filter (sales/orders/sheet-filter.ts problemWhere). */
+export const PROBLEM_ASK: TileAsk = Object.freeze<TileAsk>({ field: 'problem', ask: Object.freeze<ChoiceAsk>({ kind: 'choice', values: Object.freeze(['yes']) }) })
+
 /**
- * The six tiles (`officeKpis`): each one's tone and the sheet filter it opens. owr-s5-f1011 (plan-S2 F11 row 44; prototype office.js:24
- * `office|board!`, and the same tiles on Today, office.js:47): `board` — for a reader of work orders (workorders.view, the Baskets board's
- * own right) the tile opens the Baskets board instead (boardHrefOf); anyone else: the filter, as before. Video fix PR-1 (O1): `bar` —
- * the tile's own field of the filter bar, put in beside the tab (Late: All + `promised:late`).
+ * The six tiles (`officeKpis`): each one's tone and the sheet filter it opens. `bar` — the tile's own field of the filter bar, put in beside the
+ * tab (Late: All + `promised:late`; Problems: All + `problem:yes`), so a tile opens exactly what it counted. `without` — the tab of a reader who
+ * may not use that field (no right to see the work): their number is 0.
  */
-export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone; readonly filter: SheetFilter; readonly board?: true; readonly bar?: TileAsk }> = Object.freeze([
+export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone; readonly filter: SheetFilter; readonly bar?: TileAsk; readonly without?: SheetFilter }> = Object.freeze([
   { id: 'incoming', tone: 'info', filter: 'incoming' },
   { id: 'waitingForPrint', tone: 'neutral', filter: 'confirmed' },
   { id: 'inProduction', tone: 'warning', filter: 'production' },
-  { id: 'problems', tone: 'danger', filter: 'production', board: true },
+  { id: 'problems', tone: 'danger', filter: 'all', bar: PROBLEM_ASK, without: 'production' },
   { id: 'late', tone: 'danger', filter: 'all', bar: LATE_ASK },
   { id: 'readyToShip', tone: 'success', filter: 'ready' },
 ])
 
-/** The filter bar's term with a tile's own field put in (that field replaced, every other one kept); a tile without one: the term as it is. */
+/** What a tile opens for this reader: its tab and its own field of the bar; `seesWork`: they may see the work (workorders.view). */
+export const tileDoorOf = (tile: (typeof TILES)[number], seesWork: boolean): { readonly filter: SheetFilter; readonly bar?: TileAsk } =>
+  tile.without && !seesWork ? { filter: tile.without } : { filter: tile.filter, ...(tile.bar ? { bar: tile.bar } : {}) }
+
+/** The filter bar's term with a tile's own field put in (that field replaced, every other one kept: the tiles count under the bar); a tile without one: the term as it is. */
 export const tileTermOf = (f: string, bar: TileAsk | undefined): string => (bar ? withAsk(f, bar.field, bar.ask) : f)
+
+/** The list is asked for the orders with a problem: each row says that first. */
+export const asksProblems = (f: string): boolean => f !== '' && tileTermOf(f, PROBLEM_ASK) === f
+
+/** The open problems of an order, as the tile counts it: the questions of its work, and its lines with a basket the floor called about. */
+export const problemsOf = (row: Pick<SheetRowRead, 'news' | 'lines'>): number => row.news.problems + row.lines.filter((line) => line.place?.problem === true).length
 
 /** The tiles that are the filter they set, by their tab: Incoming, Waiting for the print, In production, Ready to ship. */
 const PRESSES: ReadonlySet<TileId> = new Set<TileId>(['incoming', 'waitingForPrint', 'inProduction', 'readyToShip'])
@@ -258,16 +273,13 @@ export function filtersOf(counts: SheetCounts | null, t: Translate, withdrawn = 
 /** owb-of-lm1 (LOOK MATCH, prototype office.js O_FILTERS): each tab's count chip tone. */
 export const FILTER_TONE: Readonly<Partial<Record<SheetFilter, SheetTabTone>>> = Object.freeze({ drafts: 'slate', incoming: 'blue', confirmed: 'emerald', production: 'orange', ready: 'emerald', shipped: 'slate', delivered: 'emerald' })
 
-/** owr-s5-f1011 (row 44): the Baskets board (Production › Baskets, its nav right workorders.view). */
-export const boardHrefOf = (prefix: string): string => `${prefix}/production/baskets`
-
-/**
- * The tiles as the sheet draws them; owr-s5-f1011 (row 44): `board` (the board's address, for a reader of work orders) — a board tile opens
- * it. Video fix PR-1 (O1): a press hands over the tile's tab and its own field of the bar (Late: All + `promised:late`).
- */
-export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter, bar?: TileAsk) => void, board: string | null = null): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void; href?: string }> {
+/** The tiles as the sheet draws them: a press hands over the tile's tab and its own field of the bar (`tileDoorOf`). */
+export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter, bar?: TileAsk) => void, seesWork = false): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }> {
   if (!tiles) return []
-  return TILES.map((tile) => ({ id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(tile.filter, tile.bar), ...(tile.board && board ? { href: board } : {}) }))
+  return TILES.map((tile) => {
+    const door = tileDoorOf(tile, seesWork)
+    return { id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(door.filter, door.bar) }
+  })
 }
 
 // ---- the bulk acts' plans: each skips what it cannot do and says how many ---------------------------------------------------------

@@ -353,6 +353,21 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
     }
   })
 
+  it('"Problems": the number of the tile is the orders its filter keeps, also those with a basket the floor called about; nobody without workorders.view counts one', async () => {
+    const page = await sheet('measures', '?limit=100&f=problem%3Ayes')
+    const kept = page.rows.map((row) => row.id)
+    expect(kept).toContain(w.ids.so2)
+    expect(page.tiles.problems).toBe(kept.length)
+    // The call is answered: the order goes, but for an open question of the work itself.
+    const [asked] = await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "ProductionIssue" WHERE status = 'OPEN' AND "salesOrderId" = $1`, [w.ids.so2])
+    await w.planted([{ sql: `UPDATE "HelpCall" SET status = 'CANCELLED' WHERE id = $1`, values: [F.call] }])
+    const after = await sheet('measures', '?limit=100&f=problem%3Ayes')
+    expect(after.rows.map((row) => row.id).includes(w.ids.so2)).toBe(asked!.n > 0)
+    expect(after.tiles.problems).toBe(after.rows.length)
+    await w.planted([{ sql: `UPDATE "HelpCall" SET status = 'SENT' WHERE id = $1`, values: [F.call] }])
+    expect((await sheet('priced', '?limit=100')).tiles.problems).toBe(0)
+  })
+
   it('row 40 WALL: the problem flag only with workorders.view over the order — the place itself behind the production wall as the bar', async () => {
     for (const who of ['priced', 'p4Walls'] as const) {
       const order = rowOf(await sheet(who, '?limit=100'), w.ids.so2)
