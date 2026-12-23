@@ -66,6 +66,8 @@ function plan(over: Over): BuyRequest {
     expectedAmount: 176400,
     hold: null,
     warnings: [],
+    cover: null,
+    replacement: null,
     plan: {
       runId: RUN,
       runStatus: 'DONE',
@@ -77,6 +79,7 @@ function plan(over: Over): BuyRequest {
       heldStock: '35',
       onOrder: '62',
       netQuantity: '398',
+      toBuy: '398',
       suggestedQuantity: '398',
       suggestedUom: 'FT2',
       orders: [{ id: uid('9191', 1), number: 'SO-DEMO-0101' }],
@@ -122,7 +125,7 @@ function reorder(over: Over): BuyRequest {
     unitPrice: '1.850000',
     expectedAmount: 37000,
     plan: null,
-    reorder: { method: 'REORDER_POINT', position: '22', usable: '40', onOrder: '0', reserved: '18', level: '24', triggered: true, quantity: '150', why: 'position at or below the point', note: null },
+    reorder: { method: 'REORDER_POINT', position: '22', usable: '40', waiting: '0', onOrder: '0', reserved: '18', level: '24', triggered: true, quantity: '150', why: 'position at or below the point', note: null },
     ...rest,
   }
 }
@@ -198,7 +201,7 @@ const BLOCKED = reorder({
   siteId: SITE_SOUTH.id,
   site: { code: SITE_SOUTH.code, name: SITE_SOUTH.name },
   hold: { code: 'SUPPLIER_BLOCKED', message: 'x' },
-  reorder: { method: 'MIN_MAX', position: '30', usable: '30', onOrder: '0', reserved: '0', level: '40', triggered: true, quantity: '70', why: 'below min', note: 'Scorta per le riparazioni.' },
+  reorder: { method: 'MIN_MAX', position: '30', usable: '30', waiting: '0', onOrder: '0', reserved: '0', level: '40', triggered: true, quantity: '70', why: 'below min', note: 'Scorta per le riparazioni.' },
   quantity: '70',
   rounding: [{ rule: 'UP_TO_MAXIMUM', quantity: '70' }],
 })
@@ -216,6 +219,8 @@ const askedPart = (over: Partial<NonNullable<BuyRequest['asked']>> = {}): NonNul
   uom: 'FT2',
   workOrder: null,
   shortage: null,
+  orderedSince: null,
+  forOrders: null,
   approvalTaskId: null,
   rejected: null,
   convertedAt: null,

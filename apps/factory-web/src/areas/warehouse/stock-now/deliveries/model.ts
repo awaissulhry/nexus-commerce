@@ -35,7 +35,8 @@ export const isEmptyList = (list: Deliveries): boolean => list.coming.length + l
 export const nothingComes = (list: Deliveries): boolean => list.coming.length + list.fromCustomers.length === 0
 
 // ---- the window ----
-export type LeatherWay = 'EACH' | 'LIST' | 'SUM'
+/** How the hides of a line are written down; NONE: a person said that none of them came. */
+export type LeatherWay = 'EACH' | 'LIST' | 'SUM' | 'NONE'
 export interface HideDraft {
   readonly key: string
   readonly supplierCode: string
@@ -103,14 +104,16 @@ const isLeather = (line: DueLine): boolean => line.item.tracking === 'HIDE'
 const filled = (hide: HideDraft): boolean => hide.area.trim() !== ''
 export const nameOf = (line: Pick<DueLine, 'item' | 'colour'>): string => [line.item.name, line.colour?.name].filter(Boolean).join(', ')
 
-/** How much of a line came, in the order's unit; null: a number is missing or wrong. */
+/** How much of a line came, in the order's unit; null: a number is missing or wrong. Hides nobody wrote down are not "missing": nobody said yet whether they came. */
 export function cameOf(line: DueLine, draft: CameLineDraft): string | null {
   if (!isLeather(line)) return numberOf(draft.came)
   if (draft.way === 'SUM') return numberOf(draft.sum.area)
+  if (draft.way === 'NONE') return '0'
+  if (!draft.hides.some(filled)) return null
   const areas = draft.hides.filter(filled).map((hide) => numberOf(hide.area))
   return areas.some((area) => area === null) ? null : sumDecimals(areas as string[])
 }
-export const hidesCame = (draft: CameLineDraft): number => (draft.way === 'SUM' ? Number(numberOf(draft.sum.hides) ?? '0') : draft.hides.filter(filled).length)
+export const hidesCame = (draft: CameLineDraft): number => (draft.way === 'SUM' ? Number(numberOf(draft.sum.hides) ?? '0') : draft.way === 'NONE' ? 0 : draft.hides.filter(filled).length)
 
 export interface LineState {
   readonly came: string | null
@@ -129,7 +132,7 @@ export function stateOf(line: DueLine, draft: CameLineDraft): LineState {
   const share = (pct: string | null) => multiplyDecimals(all, pct ?? '0', 100)
   const under = subtractDecimals(open, share(line.underPct))
   const over = sumDecimals([open, share(line.overPct)])
-  const bad = isLeather(line) ? (draft.way === 'SUM' ? '0' : sumDecimals(draft.hides.filter((hide) => filled(hide) && hide.notGood).map((hide) => numberOf(hide.area) ?? '0'))) : (draft.notGood ? (numberOf(draft.notGood.quantity) ?? '0') : '0')
+  const bad = isLeather(line) ? (draft.way === 'SUM' || draft.way === 'NONE' ? '0' : sumDecimals(draft.hides.filter((hide) => filled(hide) && hide.notGood).map((hide) => numberOf(hide.area) ?? '0'))) : (draft.notGood ? (numberOf(draft.notGood.quantity) ?? '0') : '0')
   return {
     came,
     missing: compareDecimals(came, under) < 0 ? subtractDecimals(open, came) : null,
@@ -181,7 +184,7 @@ export function cameHeld(facts: DeliveryFacts, draft: CameDraft): Phrase | null 
     const own = draft.lines.find((entry) => entry.id === line.purchaseOrderLineId)!
     const state = stateOf(line, own)
     const thing = nameOf(line)
-    if (state.came === null) return { key: 'came.held.number', params: { thing } }
+    if (state.came === null) return { key: leatherUnsaid(line, own) ? 'came.held.did' : 'came.held.number', params: { thing } }
     if (isLeather(line) && own.way === 'SUM' && compareDecimals(state.came, '0') > 0) {
       const hides = Number(numberOf(own.sum.hides) ?? 'NaN')
       if (!Number.isInteger(hides) || hides < 1) return { key: 'came.held.hides', params: { thing } }
@@ -196,9 +199,9 @@ export function cameHeld(facts: DeliveryFacts, draft: CameDraft): Phrase | null 
   return some ? null : { key: 'came.held.nothing' }
 }
 
-/** Nothing measured yet for a leather line somebody counts hide by hide: the window asks for it instead of sending "nothing came". */
-export const leatherOpen = (facts: DeliveryFacts, draft: CameDraft): readonly string[] =>
-  facts.lines.filter((line) => isLeather(line) && hidesCame(draft.lines.find((entry) => entry.id === line.purchaseOrderLineId)!) === 0).map(nameOf)
+/** Leather nobody wrote anything about: the window asks whether it came, and the supplier is told nothing of it. */
+const leatherUnsaid = (line: DueLine, draft: CameLineDraft): boolean => isLeather(line) && (draft.way === 'EACH' || draft.way === 'LIST') && !draft.hides.some(filled)
+export const leatherOpen = (facts: DeliveryFacts, draft: CameDraft): readonly string[] => facts.lines.filter((line) => leatherUnsaid(line, draft.lines.find((entry) => entry.id === line.purchaseOrderLineId)!)).map(nameOf)
 
 export function bodyOf(facts: DeliveryFacts, draft: CameDraft, photos: number): CameBody {
   const trouble = troubleOf(facts, draft)
@@ -217,6 +220,7 @@ export function bodyOf(facts: DeliveryFacts, draft: CameDraft, photos: number): 
       }
       if (isLeather(line)) {
         if (own.way === 'SUM') return compareDecimals(state.came ?? '0', '0') > 0 ? { ...base, sum: { area: state.came!, hides: hidesCame(own) } } : { ...base, hides: [] }
+        if (own.way === 'NONE') return { ...base, hides: [] }
         return { ...base, hides: own.hides.filter(filled).map((hide) => ({ area: numberOf(hide.area)!, supplierCode: hide.supplierCode.trim() || null, grade: hide.grade, ...(hide.notGood ? { notGood: { fault: hide.notGood.fault, word: hide.notGood.word.trim() || null } } : {}) })) }
       }
       return { ...base, came: state.came!, ...(own.notGood && state.bad ? { notGood: { fault: own.notGood.fault, quantity: state.bad, word: own.notGood.word.trim() || null } } : {}) }

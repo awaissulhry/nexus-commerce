@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GET } from '../../app/push-sw.js/route'
 import { FLOOR_LOCALES, baseLocaleOf } from '../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { KEEPING_WORKER_SOURCE, NO_NETWORK_PAGE, NO_NETWORK_STORE, PUSH_WORKER_SOURCE } from '../../sw/push'
+import { wordsForDevice } from '../frame/device-words'
 import { floorVersionResponse } from '../install'
 import { keepNoNetworkPage } from './keep'
 import { noNetworkPage, noNetworkWords } from './page'
@@ -137,9 +139,9 @@ describe('the server switches it off', () => {
 })
 
 describe('the page', () => {
-  const page = (locale: (typeof FLOOR_LOCALES)[number], number = '118') => {
+  const page = (locale: (typeof FLOOR_LOCALES)[number], number = '118', waits = false) => {
     const messages = messagesFor(locale, ['floor', 'floor-help', 'floor-incident', 'floor-calls'])
-    return noNetworkPage({ locale, number, words: noNetworkWords((namespace) => createTranslator(baseLocaleOf(locale), messages[namespace] ?? {}), number) })
+    return noNetworkPage({ locale, number, words: noNetworkWords((namespace) => createTranslator(baseLocaleOf(locale), messages[namespace] ?? {}), number, waits)! })
   }
 
   it('says no network, the number of this site, shout, try again: in the language of the screen', () => {
@@ -149,6 +151,26 @@ describe('the page', () => {
     expect(page('it')).toContain('<html lang="it" dir="ltr">')
     expect(page('ur')).toContain('<html lang="ur" dir="rtl">')
     for (const locale of FLOOR_LOCALES) expect(page(locale), locale).not.toMatch(/>[a-z]+\.[a-zA-Z.]+</)
+  })
+
+  it('while reports wait on this device it says that they are safe, in every language; else not a word of it', () => {
+    const saved = { en: 'Your work is saved on this device.', it: 'Il tuo lavoro è salvato su questo dispositivo.', ur: 'آپ کا کام اس ڈیوائس میں محفوظ ہے۔' }
+    for (const locale of FLOOR_LOCALES) {
+      expect(page(locale, '118', true), locale).toContain(`</h1>\n<p>${saved[locale]}</p>`)
+      expect(page(locale), locale).not.toContain(saved[locale])
+      // The floor names the device in the hand.
+      expect(wordsForDevice({ 'floor-help': { 'noNetwork.saved': saved[locale] } }, locale, 'tablet')['floor-help']!['noNetwork.saved'], locale).toMatch(/tablet|ٹیبلٹ/)
+      expect(wordsForDevice({ 'floor-help': { 'noNetwork.saved': saved[locale] } }, locale, 'phone')['floor-help']!['noNetwork.saved'], locale).toMatch(/phone|telefono|فون/)
+    }
+    // A call for a person hurt that waits is no work that is safe: nobody knows of it.
+    expect(readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')).toMatch(/reportsWait = queuedCount\(queueSnapshot\.items\.filter\(\(item\) => !isHurt\(item\)\)\) \+ keptSnapshot\.waiting > 0/)
+  })
+
+  it('a word that is not on this device yet: no page at all, never one that shows a key', () => {
+    const messages = messagesFor('it', ['floor', 'floor-help', 'floor-incident', 'floor-calls'])
+    const say = (without: string) => (namespace: string) => createTranslator('it', namespace === without ? {} : (messages[namespace] ?? {}))
+    expect(noNetworkWords(say(''), '118', true)).not.toBeNull()
+    for (const namespace of Object.keys(messages)) expect(noNetworkWords(say(namespace), '118', true), namespace).toBeNull()
   })
 
   it('needs nothing from anywhere, and a number is only ever text', () => {
@@ -191,7 +213,7 @@ describe('the page', () => {
 describe('the app puts it there', () => {
   const browser = (over: object = {}) => {
     const did: string[] = []
-    return { did, by: { wanted: async () => true, put: async (html: string) => void did.push(`page ${html}`), install: async () => void did.push('worker'), ...over } }
+    return { did, by: { wanted: async () => true, has: async () => false, put: async (html: string) => void did.push(`page ${html}`), remove: async () => void did.push('removed'), install: async () => void did.push('worker'), ...over } }
   }
   it('two at the same moment, first the number of every phone and then the one of the site: the last one is on the device, however slow the first is', async () => {
     const slow = browser({ wanted: () => new Promise((done) => setTimeout(() => done(true), 30)) })
@@ -207,10 +229,27 @@ describe('the app puts it there', () => {
     const good = browser()
     expect(await keepNoNetworkPage('one', good.by)).toBe(true)
     expect(good.did).toEqual(['page one', 'worker'])
-    for (const over of [{ wanted: async () => false }, { wanted: down }, { put: down }]) {
+    for (const over of [{ wanted: down }, { put: down }]) {
       const none = browser(over)
       expect(await keepNoNetworkPage('one', none.by)).toBe(false)
       expect(none.did).toEqual([])
     }
+  })
+
+  it('reports begin to wait when the network is gone: where the page is already the new one takes its place without the server; where it is not, nothing is put', async () => {
+    const there = browser({ has: async () => true, wanted: down })
+    expect(await keepNoNetworkPage('your work is saved', there.by)).toBe(false)
+    expect(there.did).toEqual(['page your work is saved'])
+    // A server that hangs holds up nobody: the next page is written at once.
+    const hangs = browser({ has: async () => true, wanted: () => new Promise(() => undefined) })
+    void keepNoNetworkPage('one', hangs.by)
+    void keepNoNetworkPage('two', hangs.by)
+    await vi.waitFor(() => expect(hangs.did.at(-1)).toBe('page two'))
+  })
+
+  it('the server does not want it any more: the page goes', async () => {
+    const off = browser({ has: async () => true, wanted: async () => false })
+    expect(await keepNoNetworkPage('one', off.by)).toBe(false)
+    expect(off.did.at(-1)).toBe('removed')
   })
 })

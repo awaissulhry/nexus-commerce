@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
+import { APPROVALS_RULES_MANAGE, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
 import { events as approvalEvents } from '@nexus/factory-domain/approvals/events'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -28,14 +28,25 @@ import { capped, CHECK_LIMIT, SOURCE_LIMIT, type Source } from './common'
 
 const ROW = { id: true, fingerprint: true, preview: true, kind: true, recordType: true, recordId: true, companyId: true, siteId: true, summary: true, requestedAt: true, dueAt: true, requestedById: true, createdById: true, requestedByWorkerId: true } as const satisfies Prisma.ApprovalTaskSelect
 
+/** The wall between customers for one load of Today: both sources below ask it for the same viewer, it is read once. */
+const walls = new WeakMap<Viewer, ReturnType<typeof customerWall>>()
+function wallOf(db: Reader, viewer: Viewer): ReturnType<typeof customerWall> {
+  const wall = walls.get(viewer) ?? customerWall(db, viewer.actor)
+  walls.set(viewer, wall)
+  return wall
+}
+
 export const approvalTask: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     const roles = await approverRolesOf(db, viewer.personId, viewer.now)
-    const found = await db.approvalTask.findMany({ where: { AND: [waitingFor(viewer.actor, viewer.personId, roles), await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: ROW })
+    const found = await db.approvalTask.findMany({ where: { AND: [waitingFor(viewer.actor, viewer.personId, roles), await wallOf(db, viewer)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: SOURCE_LIMIT + 1, select: ROW })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
+    let left: Set<string> | null = null
     const candidates: AttentionCandidate[] = []
     for (const [index, row] of rows.entries()) {
       const { label, changed } = index < CHECK_LIMIT ? await subjectNow(db, row) : { label: row.recordType, changed: false }
+      // Who may take it back and send it again has that row (yesAgain): not a second one that says who must ask again.
+      if (changed && row.kind === 'PURCHASE_ORDER' && (left ??= new Set((await othersOrders(db, viewer)).map((other) => other.id))).has(row.id)) continue
       candidates.push({
         kind: 'APPROVAL_TASK',
         // The engine's kind of request (PURCHASE_ORDER, PRICE_CHANGE …): the inbox groups and bulk-approves by it.
@@ -62,7 +73,7 @@ export const approvalTask: Source = async ({ caller, viewer }) =>
 const LEFT_ALONE_MS = 24 * 60 * 60_000
 export const yesAgain: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
-    const found = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING' }, askedBy(viewer.personId), await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT + 1, select: ROW })
+    const found = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING' }, askedBy(viewer.personId), await wallOf(db, viewer)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT + 1, select: ROW })
     const { rows, complete } = capped(found, CHECK_LIMIT)
     const candidates: AttentionCandidate[] = []
     for (const row of await othersOrders(db, viewer)) {
@@ -107,10 +118,15 @@ async function othersOrders(db: Reader, viewer: Viewer) {
   const asked = await db.approvalTask.findMany({ where: { AND: [{ status: 'PENDING', kind: 'PURCHASE_ORDER' }, { NOT: askedBy(viewer.personId) }, await customerWall(db, viewer.actor)] }, orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }], take: CHECK_LIMIT, select: ROW })
   const askers = asked.flatMap((row) => (row.requestedById ? [row.requestedById] : []))
   const here = new Set((askers.length === 0 ? [] : await db.user.findMany({ where: { id: { in: askers }, status: 'ACTIVE' }, select: { id: true } })).map((user) => user.id))
-  const alone = asked.filter((row) => viewer.now.getTime() - row.requestedAt.getTime() > LEFT_ALONE_MS || !row.requestedById || !here.has(row.requestedById))
   // Only an order that waits for this very request can be taken back.
-  const waiting = new Set((alone.length === 0 ? [] : await db.purchaseOrder.findMany({ where: { id: { in: alone.map((row) => row.recordId) }, status: 'PENDING_APPROVAL' }, select: { approvalTaskId: true } })).map((order) => order.approvalTaskId))
-  return alone.filter((row) => waiting.has(row.id))
+  const orders = asked.length === 0 ? [] : await db.purchaseOrder.findMany({ where: { id: { in: asked.map((row) => row.recordId) }, status: 'PENDING_APPROVAL' }, select: { approvalTaskId: true, updatedAt: true } })
+  // The day counts from the last time anybody touched the order, not from the asking: who asked may still be at it.
+  const touched = new Map(orders.map((order) => [order.approvalTaskId, order.updatedAt.getTime()]))
+  return asked.filter((row) => {
+    const last = touched.get(row.id)
+    if (last === undefined || !can(viewer.actor, PURCHASING_SEND, { companyId: row.companyId, siteId: row.siteId })) return false
+    return !row.requestedById || !here.has(row.requestedById) || viewer.now.getTime() - Math.max(last, row.requestedAt.getTime()) > LEFT_ALONE_MS
+  })
 }
 
 const askerName = async (db: Reader, id: string | null): Promise<string> => (id ? (await peopleNames(db, [id])).get(id) : undefined) ?? 'Who asked'
@@ -148,6 +164,33 @@ async function taskOf(context: RuleContext, taskId: string) {
   })
 }
 
+/**
+ * Nobody can say yes to it: its rule names a role or a person that is not there, asked it, or is kept to other customers. It would wait for ever in
+ * silence, so who asked and who keeps the rules hear it, once, with the request itself. Only who can open what it is about.
+ */
+async function nobodyCan(context: RuleContext, task: NonNullable<Awaited<ReturnType<typeof taskOf>>>, label: string): Promise<Draft[]> {
+  const place = { companyId: task.companyId, ...(task.siteId ? { siteId: task.siteId } : {}) }
+  const drafts: Draft[] = []
+  // Who asked is taken by name: they may be beyond the first people that are read.
+  for (const userId of new Set([...(task.requestedById ? [task.requestedById] : []), ...(await context.people())])) {
+    const reader = await context.reader(userId)
+    if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, APPROVALS_VIEW, place)) continue
+    if (userId !== task.requestedById && !can(reader.actor, APPROVALS_RULES_MANAGE, { companyId: task.companyId })) continue
+    if (!(await reachesSubject(context.tx, reader.actor, task.recordType, task.recordId))) continue
+    drafts.push({
+      userId,
+      category: 'APPROVAL',
+      record: { type: 'ApprovalTask', id: task.id, label },
+      companyId: task.companyId,
+      anchor: `approval:${task.id}`,
+      messageKey: 'notifications.approval.taskNobody',
+      params: { title: task.summary, kind: task.kind, taskId: task.id },
+      actorId: null,
+    })
+  }
+  return drafts
+}
+
 export const APPROVAL_TASK_NOTICES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'insights.approvalTaskAsked',
@@ -159,6 +202,7 @@ export const APPROVAL_TASK_NOTICES: readonly FanOutRule[] = Object.freeze([
       const askers = await askersOfTask(context.tx, task)
       const deciders = await decidersOf(context.tx, context.tenantId, task, task, askers, context.now, task)
       const label = await subjectLabel(context.tx, task)
+      if (deciders.length === 0) return nobodyCan(context, task, label)
       const drafts: Draft[] = []
       for (const decider of deciders) {
         const reader = await context.reader(decider.id)

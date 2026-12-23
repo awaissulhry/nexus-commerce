@@ -1,3 +1,4 @@
+import { saidPromise } from '../../modules/sales/portal-orders/store'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: returns and complaints by the customer's own number
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -87,7 +88,7 @@ export const SHARE_RECORDS: Readonly<Record<string, ShareRecordAdapter>> = Objec
   SalesOrder: adapter('SalesOrder', ORDERS_VIEW, ORDERS_MANAGE, async (client, id) => {
     const row = await client.salesOrder.findUnique({ where: { id }, select: { number: true, customerRef: true, status: true, orderDate: true, requestedDate: true, promiseDate: true } })
     return row
-      ? { reference: row.number, theirRef: row.customerRef, values: { number: row.number, theirRef: row.customerRef, status: row.status, orderDate: day(row.orderDate), requestedDate: day(row.requestedDate), promiseDate: day(row.promiseDate) } }
+      ? { reference: row.number, theirRef: row.customerRef, values: { number: row.number, theirRef: row.customerRef, status: row.status, orderDate: day(row.orderDate), requestedDate: day(row.requestedDate), promiseDate: saidPromise(row.status, row.promiseDate) } }
       : null
   }),
   PurchaseOrder: adapter('PurchaseOrder', PURCHASING_VIEW, PURCHASING_MANAGE, async (client, id) => {

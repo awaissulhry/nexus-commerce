@@ -603,6 +603,7 @@ function draftProblem(error: unknown) {
   return writeProblem(error, (paths, info) => {
     if (info.kind === 'conflict' && /blocked|archived/i.test(message)) return phrase('plan.notice.supplierBlocked')
     if (info.kind === 'conflict' && /newer plan|superseded/i.test(message)) return phrase('plan.notice.planChanged')
+    if (info.kind === 'conflict' && /nothing to buy/i.test(message)) return phrase('plan.notice.nothingToBuy')
     if (info.kind === 'conflict') return phrase('plan.notice.lineChanged')
     if (info.kind === 'invalid' && paths.some((path) => path.includes('supplierId'))) return phrase('plan.notice.needsSupplier')
     return null

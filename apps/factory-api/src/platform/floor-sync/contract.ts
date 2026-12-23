@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { ACCIDENT_REPORT_KIND } from '@nexus/factory-domain/floor-sync/kinds'
 import { DISCARD_REASON_MAX, DISCARD_REASON_MIN, MAX_SYNC_EVENTS, CLIENT_EVENT_ID } from '@nexus/factory-domain/floor-sync/rules'
 import { SCAN_ID_KINDS } from '@nexus/factory-domain/numbering/kinds'
 import { blockView } from '../numbering/contract'
@@ -49,6 +50,24 @@ const refusalAnswer = output({
 
 const clock = output({ deviceSentAt: instant(), skewSeconds: z.number().int(), off: z.boolean(), flagged: z.boolean() })
 
+const eventAnswer = output({
+  clientEventId: z.string(),
+  seq: z.number().int(),
+  kind: z.string(),
+  /** accepted: recorded now; duplicate: recorded before; refused: kept with its reason; waiting: another person's. */
+  status: z.enum(['accepted', 'duplicate', 'refused', 'waiting']),
+  /** When the server recorded it (accepted, duplicate). */
+  serverTime: instant().nullable(),
+  result: output({ type: z.string(), id: id() }).nullable(),
+  refusal: refusalAnswer.nullable(),
+})
+
+/** ./device-report.ts: the report of an accident, by the device alone. Nobody is named in the answer. */
+export const deviceReportContract = defineContract({
+  body: input({ sentAt: instant().optional(), event: event.extend({ kind: z.literal(ACCIDENT_REPORT_KIND) }) }),
+  response: { 200: output({ serverTime: instant(), clock: clock.nullable(), event: eventAnswer }) },
+})
+
 export const syncContract = defineContract({
   body: input({
     /** The tablet's clock at the send (the clock check, PLT-240). */
@@ -65,19 +84,7 @@ export const syncContract = defineContract({
     200: output({
       serverTime: instant(),
       clock: clock.nullable(),
-      events: z.array(
-        output({
-          clientEventId: z.string(),
-          seq: z.number().int(),
-          kind: z.string(),
-          /** accepted: recorded now; duplicate: recorded before; refused: kept with its reason; waiting: another person's. */
-          status: z.enum(['accepted', 'duplicate', 'refused', 'waiting']),
-          /** When the server recorded it (accepted, duplicate). */
-          serverTime: instant().nullable(),
-          result: output({ type: z.string(), id: id() }).nullable(),
-          refusal: refusalAnswer.nullable(),
-        }),
-      ),
+      events: z.array(eventAnswer),
       /** The tablet's open number blocks after the top-up (only when it sent `blocks`). */
       blocks: output({ scanTag: z.string(), blocks: z.array(blockView) }).nullable(),
     }),
