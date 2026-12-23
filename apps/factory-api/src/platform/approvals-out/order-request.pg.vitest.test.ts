@@ -380,6 +380,11 @@ describe('owr-s1-r5-4 the portal’s Draft / Sent page: the design that waits fo
     expect(await badge(old)).toEqual([false, toAnswer - 1])
     expect((await as(buyerA, 'GET', `/portal/approvals/${old}`)).may).toMatchObject({ answer: false, held: expect.stringMatching(/changed since|è cambiata/) })
     expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/before-work`)).design).toMatchObject({ step: 'BEFORE', approvalId: old })
+    // "The customer said yes" at the office: refused under a code of its own, so the page says in the reader's language to ask again.
+    await stepUp(h, manager.browser, manager.secret)
+    const stale = await one<{ version: number }>('SELECT version FROM "ApprovalRequest" WHERE id = $1', [old])
+    const said = await as(manager.browser, 'POST', `/approvals-out/${old}/decide-for-party`, { version: stale.version, decision: 'APPROVED', typedName: 'Made-up buyer on the phone', reason: 'Made-up: their buyer said yes by phone.' }, 409)
+    expect(pathsOf(said).at(-1)).toBe('refusal/DESIGN_CHANGED')
     await as(owner.browser, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: raceKit, question: 'Made-up: and this one?', fileIds: [other.id], send: false, override: { reason: 'Made-up: the picture was changed', codes: ['REPLACES_WAITING'] } }, 201)
     const waiting = await open()
     expect(waiting).not.toBe(old)
