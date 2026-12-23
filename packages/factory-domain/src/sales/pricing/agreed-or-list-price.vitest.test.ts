@@ -206,7 +206,17 @@ describe('a new year: its price is an offer until the customer says yes', () => 
     expect(priced(years.filter((row) => row.year === 2027), 12)).toEqual({ unitPrice: '130', source: 'OFFER' })
   })
 
-  it('a range and a card read the same: one price per step of the newest year', () => {
-    expect(countingFactsOf(years, '2027-01-01').map((row) => [row.fromQuantity, row.unitPrice, row.state])).toEqual([[1, '100', 'AGREED'], [31, '100', 'AGREED']])
+  it('a range and a card read the same as a line: every quantity from which another price counts', () => {
+    // (From 51 pieces the last year agreed 95; the new year's only offer stands from 31.)
+    expect(countingFactsOf(years, '2027-01-01').map((row) => [row.fromQuantity, row.unitPrice, row.state])).toEqual([[1, '100', 'AGREED'], [31, '100', 'AGREED'], [51, '95', 'AGREED']])
+  })
+
+  it('the new year has a price for some quantities only: the others look back to the one agreed before, else the list', () => {
+    const some = [fact('JKT', COW, 2026, 1, '100'), fact('JKT', COW, 2026, 51, '90'), fact('JKT', COW, 2027, 1, '130')]
+    const steps = [{ year: 2026, fromQuantity: 1 }, { year: 2026, fromQuantity: 51 }, { year: 2027, fromQuantity: 1 }, { year: 2027, fromQuantity: 51 }]
+    const at = (orderQuantity: number) => agreedFactOf(ask('JKT', 'BLK', { materialValueId: COW, orderQuantity, day: '2027-01-02' }), some, steps)?.unitPrice ?? null
+    expect([at(10), at(60)]).toEqual(['130', '90'])
+    expect(countingFactsOf(some, '2027-01-02', steps).map((row) => [row.fromQuantity, row.unitPrice])).toEqual([[1, '130'], [51, '90']])
+    expect(agreedFactOf(ask('JKT', 'BLK', { materialValueId: COW, orderQuantity: 60, day: '2027-01-02' }), some.filter((row) => row.year === 2027), steps)).toBeNull()
   })
 })

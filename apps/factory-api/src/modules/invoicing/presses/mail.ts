@@ -16,6 +16,7 @@ import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { companyMailReady, NO_SENDER_ISSUE, sendEmail, suppressedAmong } from '../../../platform/email-out/outbound'
 import { shareWithParty } from '../sdi/copy'
 import { paidBeforeOn } from '../../payments/paid-before'
+import { underpaymentWrittenOff } from '../../payments/write-offs/sums'
 import { mayOn, officeContextOf, officeInvoice, readInvoice, readLines, balanceOf, type InvoiceRow, type Reader } from '../store'
 
 /**
@@ -77,7 +78,7 @@ export async function paidBefore(db: Reader, invoice: InvoiceRow): Promise<numbe
 export async function moneyOfMail(db: Reader, invoice: InvoiceRow): Promise<{ readonly open: number; readonly paid: number; readonly before: number }> {
   const paid = (await db.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
   const credited = (await db.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
-  return { open: balanceOf(invoice, paid, credited).open, paid, before: await paidBefore(db, invoice) }
+  return { open: balanceOf(invoice, paid, credited, 0, await underpaymentWrittenOff(db, invoice.id)).open, paid, before: await paidBefore(db, invoice) }
 }
 
 export interface MailInput {

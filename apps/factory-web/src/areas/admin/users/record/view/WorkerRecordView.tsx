@@ -359,7 +359,12 @@ function RolesModal({ model, open, onClose, actions }: { model: WorkerRecordMode
 function Confirm({ model, dialog, onClose, actions }: { model: WorkerRecordModel; dialog: WorkerDialog | null; onClose: () => void; actions?: WorkerRecordActions }) {
   const t = useT('admin')
   const [reason, setReason] = useState('')
-  useEffect(() => setReason(''), [dialog])
+  // Taken off while the window is drawn, never after it: a press in that moment would still find the reason of the one before.
+  const [reasonFor, setReasonFor] = useState(dialog)
+  if (reasonFor !== dialog) {
+    setReasonFor(dialog)
+    setReason('')
+  }
   if (!dialog || dialog === 'roles') return null
   const name = model.worker?.displayName ?? ''
   const run = () =>

@@ -404,7 +404,12 @@ export function PrinterModal({
 export function RevokeConfirm({ device, busy, problem, onClose, onRevoke }: { device: Device | null; busy: boolean; problem: string | null; onClose: () => void; onRevoke?: (device: Device) => Promise<boolean> }) {
   const t = useT('admin')
   const [typed, setTyped] = useState('')
-  useEffect(() => setTyped(''), [device?.id])
+  // Taken off while the window is drawn, never after it: a press in that moment would still find the word of the one before.
+  const [typedFor, setTypedFor] = useState(device?.id)
+  if (typedFor !== device?.id) {
+    setTypedFor(device?.id)
+    setTyped('')
+  }
   if (!device) return null
   const match = phraseMatches(typed, device.name)
   return (

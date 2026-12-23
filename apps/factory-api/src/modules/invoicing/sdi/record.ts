@@ -86,6 +86,9 @@ export async function recordSendResult(tools: Tools, submissionId: string, resul
     if (result.ok && send.providerRef === null) {
       await tools.tx.sdiSubmission.update({ where: { id: send.id }, data: { providerRef: result.receipt.providerRef, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'invoices.sdiSendResult', recordType: 'SdiSubmission', recordId: send.id, companyId, before: { status: send.status }, after: { status: send.status, providerRef: 'named', late: true } })
+    } else {
+      // Two that carried the same send (the press and the job that follows its paper): the first wrote the answer. This one leaves its row.
+      tools.audit({ action: 'invoices.sdiSendResult', recordType: 'SdiSubmission', recordId: send.id, companyId, after: { status: send.status, unchanged: true } })
     }
     return { sendStatus: send.status, invoiceStatus: null }
   }

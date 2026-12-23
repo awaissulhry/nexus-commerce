@@ -207,7 +207,12 @@ function BatchDialog({ people, held = null, busy = false, initial, onRetryPeople
   const named = batch.namesOther && words && batch.records.length >= 2 ? batch.namesOther(`${draft.title}\n${draft.description}`) : []
   const namedKey = named.join('\n')
   const [noOther, setNoOther] = useState(false)
-  useEffect(() => setNoOther(false), [namedKey])
+  // Taken off while the window is drawn, never after it: a press in that moment would still find the tick of the one before.
+  const [tickFor, setTickFor] = useState(namedKey)
+  if (tickFor !== namedKey) {
+    setTickFor(namedKey)
+    setNoOther(false)
+  }
   const namesHeld = named.length > 0 && !noOther && words ? host(`${words.prefix}.namesOther.held`) : null
   // ---- end F-CL-104
   const about = batch.about === true && words ? words.prefix : null // F-CL-301: the host's picture words live under this prefix

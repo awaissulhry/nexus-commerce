@@ -96,11 +96,22 @@ describe('F-OM-102: the tiles — the server\'s figures only', () => {
   it('How it adds up: Order total − never billed − credit notes − paid − written off = still to pay; rows only when not zero', () => {
     // gh-s1-money-tab (C8): an order whose figures add up (its total = credited + paid + written off), as the server's would.
     const value = order('SHIPPED', { grossAmount: 1232200, money: { stillToPay: 0, paid: 1218500, neverBilled: 0, credited: 12200, writtenOff: 1500, depositsPaid: 366000 } })
-    const written = settlement({ invoices: [{ id: 'i1', docType: 'TD24', number: 'FT-2026-00012', status: 'DELIVERED', grossTotal: 1220000, openAmount: 0, writtenOffAmount: 1500, freight: 4000 }] })
+    const written = settlement({ invoices: [{ id: 'i1', docType: 'TD24', number: 'FT-2026-00012', status: 'DELIVERED', grossTotal: 1220000, openAmount: 0, writtenOffAmount: 1500 }] })
     const adds = totals(value, { settlement: written }).adds!
-    expect(adds.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign])).toEqual([['total', 'plus'], ['credited', 'minus'], ['paid', 'minus'], ['writtenOff', 'minus'], ['still', 'sum'], ['freight', 'aside']])
+    expect(adds.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign])).toEqual([['total', 'plus'], ['credited', 'minus'], ['paid', 'minus'], ['writtenOff', 'minus'], ['still', 'sum']])
     expect(adds.find((row) => row.sign === 'sum')!.amount).toBe(0)
     expect(sumOf(adds)).toBe(0)
+  })
+
+  it('the transport is in the total once an invoice asks it, a row of its own; before, the total says that it comes', () => {
+    const paid = order('SHIPPED', { grossAmount: 8540, money: { stillToPay: 0, paid: 10004, neverBilled: 0, credited: 0, writtenOff: 0, depositsPaid: 0, charged: 1464 } })
+    const shown = totals(paid, { settlement: settlement() })
+    expect(tile(shown, 'total')).toMatchObject({ amount: 10004, hint: { key: 'moneyTab.totals.hint.and', words: { second: { key: 'moneyTab.totals.hint.charged', money: { amount: 1464 } } } } })
+    expect(shown.adds!.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign, row.amount])).toEqual([['lines', 'plus', 8540], ['charged', 'plus', 1464], ['paid', 'minus', 10004], ['still', 'sum', 0]])
+    expect(sumOf(shown.adds!)).toBe(0)
+    const before = order('CONFIRMED', { money: { stillToPay: 761280, paid: 0, neverBilled: 0, credited: 0, writtenOff: 0, depositsPaid: 0, transport: { amount: 1200, per: 'DELIVERY' } } })
+    expect(tile(totals(before, { settlement: settlement() }), 'total')!.hint).toMatchObject({ words: { second: { key: 'moneyTab.totals.transport.DELIVERY', money: { amount: 1200 } } } })
+    for (const locale of ['en', 'it'] as const) for (const per of ['ALL', 'DELIVERY', 'BOX']) expect(CATALOGUE[locale]['orders']![`moneyTab.totals.transport.${per}`], `${locale} ${per}`).toContain('{amount}')
   })
 
   it('gh-s1-money-tab (C8): paid 100 % up front, then closed short — "Paid too much" is its own row and the sum adds up', () => {
