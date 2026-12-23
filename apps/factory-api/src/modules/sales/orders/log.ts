@@ -3,12 +3,15 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext } from '@nexus/factory-domain/sales/order-log/build'
+import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
 import type { FaceGate, LogAudience, LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { nameInstead } from '../../brand-privacy/facts'
+import { typedIn } from '../../brand-privacy/mask'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
 
@@ -194,13 +197,38 @@ export async function peopleOf(db: Reader, rows: readonly AuditRead[], door: Log
   return { names, actorParties, hiddenWorkerRows }
 }
 
+/** The order, or the sent order, a row of the log is about, and whose it is. */
+export interface LogPlace {
+  readonly companyId: string
+  readonly partyId: string
+  readonly recordId: string
+}
+
+/**
+ * The built rows as this person of the office reads them. To the factory's designer who may not write to the customer there, a person of the
+ * customer is the customer, and what was typed (a line, an ask, a reason, a file's name) holds no way to a person. Anybody else: as they are.
+ */
+export async function officeRows(db: Reader, actor: Actor, read: readonly Pick<AuditRead, 'id' | 'audience'>[], rows: readonly OrderLogRow[], placeOf: (rowId: string) => LogPlace): Promise<OrderLogRow[]> {
+  const theirs = new Set(read.filter((row) => row.audience === 'PARTNER' || row.audience === 'LINK').map((row) => row.id))
+  const instead = new Map<string, string | null>()
+  for (const row of rows) {
+    const place = placeOf(row.id)
+    if (!instead.has(place.recordId)) instead.set(place.recordId, await nameInstead(db, actor, place, place.recordId))
+  }
+  return rows.map((row) => {
+    const place = placeOf(row.id)
+    const name = theirs.has(row.id) ? (instead.get(place.recordId) ?? null) : null
+    return typedIn(actor, place, name === null ? row : { ...row, who: { ...row.who, name } })
+  })
+}
+
 /** One page of the log, as the office reads it. */
-async function officeAnswer(db: Reader, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
+async function officeAnswer(db: Reader, actor: Actor, place: LogPlace, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
   const page = await readLogPage(db, records, query, filter)
   const people = await peopleOf(db, page.rows, 'office')
   const gate: FaceGate = { workerNamesOpen: true }
   const rows = buildOrderLog(page.rows, { door: 'office', gate, ...people, labels: records.labels })
-  return { rows: [...rows], nextCursor: page.nextCursor }
+  return { rows: await officeRows(db, actor, page.rows, rows, () => place), nextCursor: page.nextCursor }
 }
 
 /** GET /sales/orders/:orderId/log (see the file's head). */
@@ -208,8 +236,9 @@ export async function officeOrderLog(caller: CommandCaller, orderId: string, que
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const order = isUuid(orderId) ? await client.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, partyId: true } }) : null
-    await assertSees(client, context, ORDERS_VIEW, order, { salesOrderId: orderId }, 'Sales order')
-    return officeAnswer(client, await orderRecordsOf(client, orderId, seesPrices(actorOf(context))), query)
+    const { companyId, partyId } = await assertSees(client, context, ORDERS_VIEW, order, { salesOrderId: orderId }, 'Sales order')
+    const actor = actorOf(context)
+    return officeAnswer(client, actor, { companyId, partyId, recordId: orderId }, await orderRecordsOf(client, orderId, seesPrices(actor)), query)
   })
 }
 
@@ -220,10 +249,12 @@ export async function officeRequestLog(caller: CommandCaller, requestId: string,
     const request = isUuid(requestId) ? await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { companyId: true, partyId: true } }) : null
     if (!request) throw new NotFoundError('Order request not found.')
     await assertSees(client, context, ORDERS_VIEW, request, { requestId }, 'Order request')
-    const sees = seesPrices(actorOf(context))
-    if (query.lineId === undefined) return officeAnswer(client, await requestRecordsOf(client, requestId, sees), query)
+    const actor = actorOf(context)
+    const place = { ...request, recordId: requestId }
+    const sees = seesPrices(actor)
+    if (query.lineId === undefined) return officeAnswer(client, actor, place, await requestRecordsOf(client, requestId, sees), query)
     const line = await requestLineRecordsOf(client, requestId, query.lineId, sees)
     if (!line) throw new NotFoundError('Line not found.')
-    return officeAnswer(client, line, query, { lineId: query.lineId })
+    return officeAnswer(client, actor, place, line, query, { lineId: query.lineId })
   })
 }

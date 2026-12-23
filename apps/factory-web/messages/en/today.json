@@ -67,10 +67,10 @@
       "waits_other": "{orders} wait for it before the print",
       "waitsMore_one": "{orders} and {count} more wait for it before the print",
       "waitsMore_other": "{orders} and {count} more wait for it before the print",
-      "needs_one": "{orders} needs it. The print may start without it, with a reason",
-      "needs_other": "{orders} need it. The print may start without it, with a reason",
-      "needsMore_one": "{orders} and {count} more need it. The print may start without it, with a reason",
-      "needsMore_other": "{orders} and {count} more need it. The print may start without it, with a reason",
+      "needs_one": "{orders} needs this much. The print may start without it, with a reason",
+      "needs_other": "{orders} need this much together. The print may start without it, with a reason",
+      "needsMore_one": "{orders} and {count} more need this much together. The print may start without it, with a reason",
+      "needsMore_other": "{orders} and {count} more need this much together. The print may start without it, with a reason",
       "by": {
         "CUSTOMER_ASKS": "{who} answers it.",
         "CERTIFICATE": "{who} adds it.",
@@ -129,8 +129,10 @@
         "CUSTOMER_ASKS": "Answer it",
         "CERTIFICATE": "Add the certificate",
         "PRODUCT": "Open the product",
-        "MATERIAL": "Order it"
-      }
+        "MATERIAL": "Order it",
+        "written": "Open the order"
+      },
+      "written": "{name}: {amount} are on {order}, which did not go yet"
     },
     "bell_one": "{count} new line in the bell",
     "bell_other": "{count} new lines in the bell",

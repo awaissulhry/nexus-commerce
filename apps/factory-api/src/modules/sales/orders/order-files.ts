@@ -14,6 +14,7 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import { WORKSHEET_KIND } from '@nexus/factory-domain/sales/mtm/worksheet'
 import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
+import { nameInstead } from '../../brand-privacy/facts'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { MAX_COPY_HOPS } from '../../../platform/files/content-wall'
@@ -968,7 +969,7 @@ export async function orderFiles(caller: CommandCaller, orderId: string, query: 
   // ---- end B-OF-001
   // ---- s3-files (N11, N31; contract § 4): who sent each file (the customer's own, or the factory's), what the reader may change on it,
   // and on ?removed=true when and by whom it was removed and whether the reader may put it back.
-  const acts = await caller.withClient((db) => officeFileActsOf(db, actor, orderScope, shownFiles.map((file) => file.id), removed))
+  const acts = await caller.withClient((db) => officeFileActsOf(db, actor, { ...orderScope, id: read.order.id }, shownFiles.map((file) => file.id), removed))
   // ---- end s3-files
   const groups = read.groups.map((group) => ({
     key: group.key,
@@ -1018,18 +1019,19 @@ interface FileActs {
 }
 
 /** The office's facts of the shown files (a few batched queries): the sender, the acts the reader may take, the remove. */
-async function officeFileActsOf(db: Db, actor: Actor, scope: { readonly companyId: string | null; readonly partyId: string | null }, ids: readonly string[], removed: boolean): Promise<FileActs> {
+async function officeFileActsOf(db: Db, actor: Actor, order: { readonly id: string; readonly companyId: string; readonly partyId: string }, ids: readonly string[], removed: boolean): Promise<FileActs> {
   if (ids.length === 0) return { senders: new Map(), change: new Map(), removedFacts: new Map() }
   const rows = await db.storedFile.findMany({ where: { id: { in: [...ids] } }, select: { id: true, seriesId: true, kind: true, contentType: true, sizeBytes: true, sha256: true, recordType: true, recordId: true, category: true, updatedAt: true } })
   const owners = await ownersOf(db, rows)
   const actorIds = unique([...owners.values()].flatMap((owner) => (owner.actorId ? [owner.actorId] : [])))
   const names = new Map((actorIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+  const instead = await nameInstead(db, actor, order, order.id) // the designer's wall
   const senders = new Map<string, SenderFace>()
   for (const [id, owner] of owners) {
     const name = owner.actorId ? names.get(owner.actorId) : undefined
-    senders.set(id, owner.side === 'CUSTOMER' ? { side: 'CUSTOMER', name: name ?? '' } : { side: 'FACTORY', name: name ?? THE_FACTORY })
+    senders.set(id, owner.side === 'CUSTOMER' ? { side: 'CUSTOMER', name: instead ?? name ?? '' } : { side: 'FACTORY', name: name ?? THE_FACTORY })
   }
-  return { senders, change: await officeCanChange(db, actor, scope, rows), removedFacts: removed ? await removedFactsOf(db, 'office', null, rows) : new Map() }
+  return { senders, change: await officeCanChange(db, actor, { companyId: order.companyId, partyId: order.partyId }, rows), removedFacts: removed ? await removedFactsOf(db, 'office', null, rows, instead) : new Map() }
 }
 
 /** The s3-files fields of one listed file (contract § 4): `from` + side and name; live: canChange; removed: status, when, by whom, put back. */

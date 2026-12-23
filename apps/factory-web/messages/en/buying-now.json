@@ -80,7 +80,7 @@
     "MATERIAL_ARCHIVED": "The material is archived: it is not bought any more.",
     "NOT_OPEN": "Somebody decided this already.",
     "PLAN_REPLACED": "A newer count replaced this line: read the list again.",
-    "NOT_NEEDED": "There is enough again.",
+    "NOT_NEEDED": "It is here, it comes, or it is on an order already.",
     "WAITING_APPROVAL": "It waits for a yes first."
   },
   "col": {
@@ -179,7 +179,11 @@
       "changed": "Something changed meanwhile, so nothing was ordered. Close this and look at the list again.",
       "other": "It could not be ordered. Nothing was sent."
     },
-    "sample": "A sample order…"
+    "sample": "A sample order…",
+    "newFor": "{thing}: from whom do you buy it?",
+    "newSupplier": "New supplier…",
+    "newSupplierHint": "It opens beside. Come back here, and the name is in the list.",
+    "neededOn": "Your orders need it on {day}."
   },
   "how": {
     "label": "How do you order?",
@@ -342,7 +346,17 @@
     "supplier": "Open the supplier",
     "cancel": "Cancel the order…",
     "wordsBuyer_one": "Please ask {supplier} about order {order}: it is {count} day late.",
-    "wordsBuyer_other": "Please ask {supplier} about order {order}: it is {count} days late."
+    "wordsBuyer_other": "Please ask {supplier} about order {order}: it is {count} days late.",
+    "lately": {
+      "title": "Came lately",
+      "show_one": "Show {count} order",
+      "show_other": "Show {count} orders",
+      "hide": "Hide",
+      "on": "came {day}",
+      "done": "the invoice is here",
+      "TEST": "waits for its test",
+      "INVOICE": "no invoice yet"
+    }
   },
   "allOrders": "All orders, also the old ones",
   "yes": {
@@ -376,5 +390,20 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
-  }
+  },
+  "countOld": "Counted {when}. What is missing since then is not on this list.",
+  "alsoCounted": "The app has {quantity} {uom} of it on this list already. Tick this line only if it is on top.",
+  "orderedSince": "Ordered since then: {orders}. Tick this line only if it is on top.",
+  "orderedSinceHidden": "The same thing was ordered since then. Tick this line only if it is on top.",
+  "notBought": "{thing} cannot be ordered: it is archived, or you make it yourselves.",
+  "behind": {
+    "waits": "{quantity} {uom} more are here and wait for a check",
+    "comesOn": "{quantity} {uom} more come by {day}",
+    "late": "{quantity} {uom} more are ordered and late",
+    "partLate": "{quantity} {uom} of them are late",
+    "written": "{quantity} {uom} more are on {order}, which did not go yet",
+    "waitsYes": "{quantity} {uom} more are on {order}, which waits for a yes"
+  },
+  "replacement": "New ones were asked from {supplier} for bad goods. Tick this line only if you do not want to wait for them.",
+  "replacementHidden": "New ones were asked for, for bad goods. Tick this line only if you do not want to wait for them."
 }

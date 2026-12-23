@@ -5,6 +5,7 @@ import { ACT_KINDS, NO_BACK, type ActKind } from '@nexus/factory-domain/inventor
 import { HOLD_WHYS, STOCK_GROUPS } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import type { ApiClient } from '../../../../lib/api/client'
+import { coverFields } from '../../../_shared/buying/cover'
 
 /**
  * The calls of Stock › Now and Stock › History (apps/factory-api modules/inventory/stock-now): where it lies, one material with all that is
@@ -19,6 +20,12 @@ const hold = z.object({ why: z.enum(HOLD_WHYS), words: both.nullable(), note: z.
 export type Hold = z.infer<typeof hold>
 const material = z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), baseUom: uom, tracking: z.enum(ITEM_TRACKINGS) })
 export type Material = z.infer<typeof material>
+
+/** What stands behind a missing thing, and what the buyer has of it on the list. */
+const cover = z
+  .object({ ...coverFields, buyer: z.object({ counted: z.boolean(), askedBy: z.array(z.string()) }).nullable() })
+  .nullable()
+export type Cover = NonNullable<z.infer<typeof cover>>
 
 const rowSchema = z.object({
   key: z.string(),
@@ -39,6 +46,7 @@ const rowSchema = z.object({
   lot: z.object({ id: z.string(), code: z.string() }).nullable(),
   forOrders: z.string().nullable(),
   missing: z.string().nullable(),
+  cover,
   free: z.string().nullable(),
   firstShort: z.object({ orderId: z.string(), orderNumber: z.string(), day: z.string() }).nullable(),
   madeFor: z.array(z.object({ orderId: z.string(), number: z.string(), customer: z.string() })),
@@ -84,6 +92,7 @@ const itemSchema = z.object({
   usualOrder: z.object({ quantity: z.string(), uom }).nullable(),
   always: z.string().nullable(),
   numbers: z.object({ there: z.string(), onHold: z.string(), ofCustomers: z.string(), away: z.string(), forOrders: z.string().nullable(), missing: z.string().nullable(), free: z.string().nullable(), inRolls: z.string() }),
+  cover,
   short: z
     .object({
       orderId: z.string(),

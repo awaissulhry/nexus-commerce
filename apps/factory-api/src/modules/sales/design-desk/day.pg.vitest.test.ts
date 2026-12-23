@@ -6,6 +6,7 @@ import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
 import { storeGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { adminOf, everywhere, fileOf, idOf, officeAs, OWNER, planted, portalAs, postedByPortal, s3World, written, type S3World } from '../../../platform/threads/chat/testing/s3-world'
@@ -99,6 +100,14 @@ describe('the designer’s day on the desk', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(names).not.toContain('Made-up offer.jpg')
     expect(names).not.toContain('Made-up sizes.jpg')
     expect(after.fileCount).toBe(names.length)
+    // The files of its lines too: the logo belongs to the product; the sheet of who wears it never comes.
+    const [line] = await admin<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1', [R.order])
+    await fileOf(h, world, { type: 'SalesOrderLine', id: line!.id }, { kind: 'PHOTO', name: 'Made-up logo of the line.png' })
+    const lineSheet = await fileOf(h, world, { type: 'SalesOrderLine', id: line!.id }, { kind: 'PHOTO', name: 'Made-up sheet of the line.jpg' })
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, values: [lineSheet] }])
+    const withLine = await card()
+    expect(withLine.files.map((file: Json) => file.name)).toEqual(expect.arrayContaining([...names, 'Made-up logo of the line.png']))
+    expect(withLine.fileCount).toBe(names.length + 1)
     expect(text(await desk())).not.toContain('CUSTOMERWORDS')
     // Taken back: the word leaves the card.
     const pass = (await ok(designer.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes.find((one: Json) => one.kind === 'SHOWN')
@@ -123,6 +132,10 @@ describe('the designer’s day on the desk', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     const waiting = (await ok(sales.get(`/threads/SalesOrder/${R.order}/designer-passes`))).passes.find((one: Json) => one.id === withOffice.passId)
     expect(waiting).toMatchObject({ kind: 'DESIGN', state: 'WAITS', words: WORD, design: { fileId: R.design } })
     expect(text(await ok(sales.get(`/threads/SalesOrder/${R.order}?limit=200`)))).toContain('OFFICEWORD')
+    // Who reads English and who reads Italian: both read the designer's own word before the app's sentence.
+    const [note] = await admin<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."bodyText" LIKE '%OFFICEWORD%' ORDER BY m."createdAt" DESC LIMIT 1`, [R.order])
+    expect(inLanguage(note!.bodyText, 'en')).toBe(`${WORD}\n\nThe design is ready. Look at it and send it to the customer.`)
+    expect(inLanguage(note!.bodyText, 'it')).toBe(`${WORD}\n\nLa grafica è pronta. Guardala e mandala al cliente.`)
     expect(await customerReads()).not.toContain('OFFICEWORD')
     expect(await customerReads()).not.toContain('Made-up lion 2')
     await ok(sales.post(`/designer-passes/${withOffice.passId}/decline`, { version: 1, words: 'Made-up: the logo is cut.' }, key()))

@@ -184,7 +184,7 @@
     "MATERIAL_ARCHIVED": "{material} is archived: nothing can be bought",
     "NOT_OPEN": "No longer open: someone decided it meanwhile",
     "PLAN_REPLACED": "A newer plan replaced this line: read the list again",
-    "NOT_NEEDED": "The stock is no longer at the reorder point: nothing to buy",
+    "NOT_NEEDED": "Nothing to buy now: there is enough, it comes, or it is on an order already",
     "WAITING_APPROVAL": "It waits for a yes first"
   },
   "warning": {
