@@ -9,7 +9,8 @@ import { HANDOVER_TOPICS } from '../production/dispatch/handover'
  *
  *   dispatch.assignment_changed   an operator was assigned or reassigned, or work was moved, put in order or taken off (the
  *                                 board, the station's list and My work read again)
- *   dispatch.handover_written     a line's handover note of a shift was written or edited
+ *   dispatch.handover_written     a line's (or a team's that has no line) handover note of a shift was written or edited
+ *   dispatch.handover_changed     such a note was read by the next leader, or taken back before anybody read it
  *
  * Reach the office's board (production.dispatch.view) and the floor devices of the site (floor.work: the lists of its
  * tablets). Ids, days and states only: never who (Statuto dei Lavoratori art. 4), never the words of a note.
@@ -39,16 +40,25 @@ export const events = [
   defineEvent({
     type: 'dispatch.handover_written',
     context: 'dispatch',
-    description: "A line's handover note of a shift was written or edited (its topics, never its words).",
+    description: "A line's or a team's handover note of a shift was written or edited (its topics, never its words).",
     payload: z.strictObject({
       noteId: z.uuid(),
       siteId: z.uuid(),
-      lineId: z.uuid(),
+      /** The line it is of; null: a team's that has no line. */
+      lineId: z.uuid().nullable(),
+      teamId: z.uuid().nullable().optional(),
       shiftDate: z.iso.date(),
       shiftLabel: z.string(),
       topics: z.array(z.enum(HANDOVER_TOPICS)),
       by: z.enum(['OFFICE', 'FLOOR']),
     }),
-    live: { ...live, fields: ['noteId', 'lineId', 'shiftDate', 'shiftLabel', 'topics'] },
+    live: { ...live, fields: ['noteId', 'lineId', 'teamId', 'shiftDate', 'shiftLabel', 'topics'] },
+  }),
+  defineEvent({
+    type: 'dispatch.handover_changed',
+    context: 'dispatch',
+    description: 'A handover note was read by the next team leader (never who), or taken back by its writer before anybody read it.',
+    payload: z.strictObject({ noteId: z.uuid(), siteId: z.uuid(), change: z.enum(['SEEN', 'TAKEN_BACK']) }),
+    live: { ...live, fields: ['noteId', 'change'] },
   }),
 ] as const

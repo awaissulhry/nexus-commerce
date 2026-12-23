@@ -22,7 +22,7 @@ import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import { rowGives, rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
-import { givesToday, todayAt } from '../dispatch/gives'
+import { giveDays, givesToday } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
 import { basketPicturesOf, pictureViews } from './pictures'
 import { routeAndPlace } from './read'
@@ -99,6 +99,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const checksReader = holds(actor, QUALITY_INSPECTIONS_VIEW)
   const mayCheck = checksReader && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
   const now = serverClock.now()
+  const days = await giveDays(caller, context.siteId, now)
 
   const read = await caller.withClient(async (db: Reader) => {
     const departments = await departmentLooks(db)
@@ -122,7 +123,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const since = new Date(now.getTime() - DAY_MS)
     const siteCalls = await readCalls(db, { siteId: context.siteId, bundleId: { not: null }, OR: [{ status: { in: [...IN_CALLS] } }, { solvedAt: { gte: since } }] }, 200)
     // S5 N25 (G1): what was given to this worker TODAY (dispatch/gives.ts; a give of another day opens nothing and is on no list).
-    const today = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now))
+    const today = await givesToday(db, context.siteId, days)
     const gives = today.filter((row) => row.workerId === context.actorId)
     const stationId = await deviceStationOf(db, context.deviceId)
     const scanSubject = await scanSubjectFor(db, context.siteId)

@@ -807,8 +807,10 @@
       "basketFlag": "Fai prima questo sui cesti",
       "basketLate": "Sarà in ritardo: detto all'ufficio",
       "suggestion": "Di' all'ufficio",
-      "teamMissing": "Assenti oggi",
-      "teamAsk": "Chiedi aiuto all'ufficio"
+      "teamMissing": "Persone che oggi non ci sono",
+      "teamAsk": "Chiedi aiuto all'ufficio",
+      "shareOut": "Cesti distribuiti",
+      "handoverSeen": "Nota di passaggio letta"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {
@@ -878,6 +880,18 @@
       "CONFLICT": {
         "message": "L'ufficio non ha potuto registrarla ora.",
         "fix": "Si reinvia da sola; se resta qui, chiedi al capo squadra."
+      },
+      "GIVE_OF_ANOTHER_DAY": {
+        "message": "Questi cesti sono stati distribuiti un altro giorno. Non è stato dato niente.",
+        "fix": "Distribuisci di nuovo oggi."
+      },
+      "SHARE_STOPPED": {
+        "message": "Qualcuno ha cambiato prima uno di questi cesti. Non è stato dato niente.",
+        "fix": "Distribuisci di nuovo."
+      },
+      "SHARE_ASKS": {
+        "message": "Per una di queste persone serve un sì con un motivo. Non è stato dato niente.",
+        "fix": "Distribuisci di nuovo: il telefono te lo chiede."
       }
     }
   },

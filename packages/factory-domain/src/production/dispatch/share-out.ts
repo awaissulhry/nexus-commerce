@@ -12,7 +12,8 @@ import { givenToOf, rowGives, type GiveRow, type PlacedBasket } from './hand'
  *   DONE_HERE        its work at the step it stands at is reported already
  *   STOPPED          its work order takes no work (not released, closed)
  *   TAKEN            somebody has it now (given to them today, or they work on it), and the person who pressed did not say they saw that
- *                    (`passOn` names the baskets they saw with somebody: those go on to the new person)
+ *                    (`passOn` names the baskets they saw with somebody, and with WHOM: those go on to the new person. With somebody
+ *                    else by now, it is TAKEN: a list that was read a while ago never takes a basket from another person in silence)
  *   already          the person has it today already: nothing to do, said in the answer, no refusal
  */
 
@@ -43,11 +44,19 @@ export interface SharePlan {
   readonly already: readonly string[]
 }
 
+/** The baskets the page showed with somebody, each with that person; null: the page did not say who. */
+export type SeenWith = ReadonlyMap<string, string | null>
+export const seenWithOf = (passOn: readonly (string | { readonly bundleId: string; readonly workerId: string })[] | undefined): SeenWith => new Map((passOn ?? []).map((one) => (typeof one === 'string' ? [one, null] : [one.bundleId, one.workerId])))
+const sawWith = (seen: SeenWith, bundleId: string, holder: string): boolean => {
+  const with_ = seen.get(bundleId)
+  return with_ !== undefined && (with_ === null || with_ === holder)
+}
+
 /**
- * What a press gives, or what stops it. `rows`: today's gives of the site; `working`: who works on each basket at its step now (another
+ * What a press gives, or what stops it. `rows`: the site's gives that stand now (today's, and a running night shift's), the oldest first; `working`: who works on each basket at its step now (another
  * person's open stretch), by basket.
  */
-export function sharePlan(input: { readonly gives: readonly ShareGive[]; readonly baskets: ReadonlyMap<string, ShareBasket>; readonly rows: readonly GiveRow[]; readonly working: ReadonlyMap<string, string>; readonly passOn: ReadonlySet<string> }): SharePlan {
+export function sharePlan(input: { readonly gives: readonly ShareGive[]; readonly baskets: ReadonlyMap<string, ShareBasket>; readonly rows: readonly GiveRow[]; readonly working: ReadonlyMap<string, string>; readonly passOn: SeenWith }): SharePlan {
   const stops: { bundleId: string; name: string; stop: ShareStop }[] = []
   const already: string[] = []
   const seen = new Set<string>()
@@ -68,7 +77,7 @@ export function sharePlan(input: { readonly gives: readonly ShareGive[]; readonl
       else if (input.rows.some((row) => row.workerId === give.workerId && rowGives(row, basket))) already.push(bundleId)
       else {
         const holder = input.working.get(bundleId) ?? givenTo.get(bundleId) ?? null
-        if (holder !== null && holder !== give.workerId && !input.passOn.has(bundleId)) stopped('TAKEN')
+        if (holder !== null && holder !== give.workerId && !sawWith(input.passOn, bundleId, holder)) stopped('TAKEN')
         else steps.set(basket.operationId, [...(steps.get(basket.operationId) ?? []), bundleId])
       }
     }

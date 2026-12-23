@@ -1,0 +1,151 @@
+{
+  "card": {
+    "hello": "Buongiorno, {name}",
+    "helloNoName": "Buongiorno",
+    "today": "Oggi",
+    "end": "Fine giornata",
+    "here_one": "è qui",
+    "here_other": "sono qui",
+    "missing_one": "oggi non c’è",
+    "missing_other": "oggi non c’è",
+    "forToday": "per oggi",
+    "noneToday": "Per oggi non è promesso niente",
+    "done_one": "{done} su {count} è fatto",
+    "done_other": "{done} su {count} sono fatti",
+    "doneToday": "fatti",
+    "half": "a metà",
+    "problems_one": "problema",
+    "problems_other": "problemi"
+  },
+  "share": {
+    "open_one": "Distribuisci {count} cesto",
+    "open_other": "Distribuisci {count} cesti",
+    "none": "Nessun cesto aspetta una persona.",
+    "waits_one": "{count} cesto aspetta una persona.",
+    "waits_other": "{count} cesti aspettano una persona.",
+    "of": "di {name}",
+    "title_one": "Distribuisci {count} cesto",
+    "title_other": "Distribuisci {count} cesti",
+    "titleOf_one": "{count} cesto di {names}",
+    "titleOf_other": "{count} cesti di {names}",
+    "lead": "Prima quelli urgenti. Tocca un nome per cambiarlo.",
+    "leadOf": "Chi li prende oggi? Tocca un nome per cambiarlo.",
+    "note": "È solo una proposta: persone che sono qui, con meno lavoro, che l’hanno già fatto. Non si dà niente prima che tu prema.",
+    "give_one": "Dai {count} cesto",
+    "give_other": "Dai tutti e {count}",
+    "nobody": "Nessuno",
+    "change": "{code}: {name}. Cambia",
+    "whom": "Chi riceve {code}?",
+    "pickSomebody": "Prima scegli una persona.",
+    "nothingGiven": "Non è stato ancora dato niente. Guarda le righe rosse, poi premi di nuovo.",
+    "offline": "Niente rete. Aspetta su questo telefono e parte quando torna la rete.",
+    "unfit": "Non è ancora abilitato per questa fase: ti si chiede perché."
+  },
+  "stop": {
+    "TWICE": "C’è due volte.",
+    "READY": "È pronto da spedire.",
+    "DONE_HERE": "Qui il lavoro è fatto.",
+    "STOPPED": "Il suo lavoro ora è fermo.",
+    "TAKEN": "Adesso ce l’ha qualcuno.",
+    "TAKEN_BY": "Adesso ce l’ha {name}."
+  },
+  "refused": {
+    "SHARE_STOPPED_one": "{count} cesto non è stato dato: qualcuno l’ha cambiato prima.",
+    "SHARE_STOPPED_other": "{count} cesti non sono stati dati: qualcuno ne ha cambiato uno prima.",
+    "STOPPED_BY_one": "{count} cesto non è stato dato: qualcuno ha cambiato prima {names}.",
+    "STOPPED_BY_other": "{count} cesti non sono stati dati: qualcuno ha cambiato prima {names}.",
+    "SHARE_ASKS_one": "{count} cesto non è stato dato: serve un sì con un motivo.",
+    "SHARE_ASKS_other": "{count} cesti non sono stati dati: per una persona serve un sì con un motivo.",
+    "GIVE_OF_ANOTHER_DAY_one": "{count} cesto non è stato dato: hai premuto un altro giorno.",
+    "GIVE_OF_ANOTHER_DAY_other": "{count} cesti non sono stati dati: hai premuto un altro giorno.",
+    "other_one": "{count} cesto non è stato dato. Distribuisci di nuovo.",
+    "other_other": "{count} cesti non sono stati dati. Distribuisci di nuovo."
+  },
+  "kept_one": "{count} cesto non è ancora inviato. Parte quando torna la rete.",
+  "kept_other": "{count} cesti non sono ancora inviati. Partono quando torna la rete.",
+  "away": {
+    "who_one": "{names} oggi non c’è",
+    "who_other": "{names} oggi non ci sono",
+    "baskets_one": "{count} cesto aspetta",
+    "baskets_other": "{count} cesti aspettano",
+    "open": "Ad altri…"
+  },
+  "answer": {
+    "label": "L’ufficio ha risposto",
+    "office": "l’ufficio",
+    "moved": "Il nuovo giorno va bene: {day}",
+    "stays": "Il giorno resta: {day}",
+    "movedNoDay": "Il nuovo giorno va bene",
+    "staysNoDay": "Il giorno resta"
+  },
+  "told": {
+    "one": "{code}: l’ufficio lo sa. La risposta arriva qui.",
+    "many": "L’ufficio sa di {count} cesti. Le risposte arrivano qui."
+  },
+  "late": {
+    "title": "Forse in ritardo",
+    "count_one": "{count} forse in ritardo",
+    "count_other": "{count} forse in ritardo",
+    "tell": "Sarà in ritardo…",
+    "atSince": "{dept} dalle {time}.",
+    "waitsSince": "Aspetta a {dept} dalle {time}.",
+    "at": "A {dept}.",
+    "waitsAt": "Aspetta a {dept}.",
+    "then": "Poi {depts}"
+  },
+  "when": {
+    "title": "{code}: quando è pronto?",
+    "lead": "L’ufficio lo legge subito e risponde qui.",
+    "send": "Dillo all’ufficio",
+    "pickWhy": "Prima di’ perché.",
+    "offline": "Niente rete. Aspetta su questo telefono e parte quando torna la rete."
+  },
+  "free": {
+    "one": "{name} non ha lavoro",
+    "many_one": "{name} e {count} altra persona non hanno lavoro",
+    "many_other": "{name} e altre {count} persone non hanno lavoro",
+    "wait_one": "{count} cesto aspetta",
+    "wait_other": "{count} cesti aspettano"
+  },
+  "half": {
+    "title": "A metà"
+  },
+  "tomorrow": {
+    "title": "Per domani"
+  },
+  "handover": {
+    "open": "Passa il turno",
+    "change": "Cambia la nota",
+    "written": "Turno passato alle {time}. Non ancora letta.",
+    "read": "La tua nota è stata letta alle {time}.",
+    "lead": "Il prossimo capo squadra la vede per prima.",
+    "facts": "Cosa trova il prossimo capo squadra",
+    "openCall": "aperto",
+    "nothing": "Tutto fatto. Non c’è niente di aperto."
+  },
+  "first": "Fallo per primo",
+  "firstOn": "Ora è primo",
+  "firstKept": "{code}: salvato su questo telefono, non ancora inviato.",
+  "give": "Dai…",
+  "seen": "Visto",
+  "today": "oggi",
+  "size": "Taglia {size}",
+  "toMeasure": "Su misura",
+  "noDept": "fuori",
+  "notHere": "oggi non c’è",
+  "you": "Tu",
+  "all_one": "Tutti i cesti ({count})",
+  "all_other": "Tutti i cesti ({count})",
+  "back": "La mia giornata",
+  "goesHome": "Non è più qui: ad altri…",
+  "counts": {
+    "label": "Nuovi conteggi che aspettano",
+    "yours": "Un nuovo conteggio aspetta il tuo sì",
+    "other": "Il tuo nuovo conteggio aspetta il sì di un altro capo squadra",
+    "pieces_one": "{count} pezzo, prima {was}",
+    "pieces_other": "{count} pezzi, prima {was}",
+    "open": "Guarda…",
+    "more_one": "Dopo questi ne aspetta {count}",
+    "more_other": "Dopo questi ne aspettano {count}"
+  }
+}

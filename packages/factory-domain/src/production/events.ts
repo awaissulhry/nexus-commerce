@@ -107,6 +107,8 @@ import { HOLD_PASS_KINDS } from './baskets/pass'
  *                                           drawing, or another picture of the order): the site's phones read again; ids only
  *   production.basket_late_told             owr-s5-2: a team leader told Will be late for baskets of a work order (one
  *                                           warning per work order); ids only, no reason, no days, no person, no device
+ *   production.basket_late_changed          a late warning was answered by the office, or taken back by who told it: the leader's
+ *                                           phone reads the answer at once; ids only, never the answer or a person
  *   production.basket_hold_passed           owr-s5-c15-fold (BLOCKS.md C12, C13, C19): a hold of a work order was passed for one
  *                                           basket, or its first piece's run let go on, with a reason (the office is told: its
  *                                           record re-reads); ids and kinds only, no reason, no person, no device
@@ -1058,6 +1060,19 @@ export const events = [
       bundleIds: z.array(z.uuid()).min(1),
     }),
     live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'warningId', 'bundleId', 'bundleIds'] },
+  }),
+  defineEvent({
+    type: 'production.basket_late_changed',
+    context: 'production',
+    description: 'A "will be late" changed: the office answered it (the day stays, or it moved), took its answer back, or the team leader took the warning back.',
+    payload: z.strictObject({
+      workOrderId: z.uuid(),
+      partyId: livePartyId(),
+      warningId: z.uuid(),
+      /** The one basket it is about; null: the whole work order. */
+      bundleId: z.uuid().nullable(),
+    }),
+    live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'warningId', 'bundleId'] },
   }),
   // ---- end owr-s5-2
   // owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): the office is told a hold was passed on the floor.

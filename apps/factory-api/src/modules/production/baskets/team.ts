@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { NO_TEAM, NO_TEAM_ORDERS, teamTiles } from '@nexus/factory-domain/production/baskets/board'
 // owr-s5-15: the asks the team leader answers are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
 import { FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
@@ -23,13 +23,14 @@ import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './s
 import { openWorkOfWorkers } from '../terminal/timing'
 // S5 N25 + N27: today's gives on the rows, the people and the tiles.
 import { givenRowsOf, personDay } from '@nexus/factory-domain/production/dispatch/hand'
-import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
+import { giveDaysOf, givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
+import { leaderDay } from './leader-day'
+import { workDayOf } from './work-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
-import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
-import { voicesOf } from './handover-voice-read'
+import { handoversOf } from './handovers'
 
 /**
  * The team leader's home on a phone (owb- order workflow, S5 fl4 step 1; `_owb-fl-common.md` § 3 "fl2 (built in fl4)"; design
@@ -60,9 +61,14 @@ import { voicesOf } from './handover-voice-read'
  *   ask         owb-fl-lm4: the team's open "Ask the office for help" (its kind and when), or null — the card then says
  *               "The office is told" until the office says Done
  *   doneToday   the team's baskets reported at their route's last step today
+ *   handovers   what the leader before left for this one, and this leader's own note with when it was read (./handovers.ts): also of a team
+ *               that has no line. `handover` is the first of them, as the Team part shows it
  *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows); owr-s5-6 (F3): with
  *               its topics and its newest voice (an AUDIO file of the note: ./handover-voice-read.ts), never who wrote it; owr-s5-25: of a
  *               shift that has begun (never a row dated ahead of today)
+ *
+ *   day         the leader's day: the moment of the shift, who is here, what is for today, who could take what waits, what may be late
+ *               and what the office answered (./leader-day.ts)
  *
  * Read in the tenant's system view after the floor's checks (the floor role reads no People, OrderTeam or Party).
  *
@@ -107,23 +113,23 @@ export async function teamHome(caller: CommandCaller) {
   const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db) => {
     const zero = { working: 0, given: 0, waiting: 0, late: 0, problem: 0 }
-    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false }
+    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, handovers: { notes: [], mine: null, readAt: null }, more: false, day: null }
     const team = await leaderTeam(db, context, now)
     if (!team) return { team: null, empty: NO_TEAM, numbers: zero, ...nothing }
     const teamLook = { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour, lineId: team.lineId }
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { timezone: true } })
     const today = businessDate(now, site?.timezone)
-    const dayStart = businessDayStart(today, site?.timezone)
+    const work = await workDayOf(db, { siteId: context.siteId, lineId: team.lineId, timezone: site?.timezone ?? null, leaderId: context.actorId, now })
+    const dayStart = work.start
     const day = new Date(`${today}T00:00:00.000Z`)
 
-    // owr-s5-25 step 8: the newest note of a shift that has begun (shiftDate up to today at the site) — the write's own rule (dispatch/
-    // handover.ts: "A note is written in its shift, not ahead of it."). A row dated later (only the seeds' calendar makes one: seed/andon's
-    // note of 17 November moves on with the seeds' future) never hides the note written today.
-    const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId, shiftDate: { lte: day } }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true } }) : null
-    // owr-s5-6 (F3; P/fplus.js handCard): the note's topics (each its chip) and its newest voice (the Voice chip; played on the phone).
-    // owr-f1-wall4 (row 17): only a voice shared with this site's floor.
-    const voiceId = handoverRow ? ((await voicesOf(db, [handoverRow.id], context.siteId)).get(handoverRow.id) ?? null) : null
-    const handover = handoverRow ? { id: handoverRow.id, shiftDate: handoverRow.shiftDate.toISOString().slice(0, 10), shiftLabel: handoverRow.shiftLabel, topics: [...(handoverRow.topics as HandoverTopic[])], text: handoverRow.text, writtenAt: toUtcIso(handoverRow.createdAt), voice: voiceId ? { fileId: voiceId } : null } : null
+    // owr-s5-25 step 8: the newest note of a shift that has begun, for this leader (./handovers.ts): its line's, or a team's without one; with
+    // its topics (each its chip) and its newest voice shared with this site's floor (played on the phone).
+    const handovers = await handoversOf(db, { team, siteId: context.siteId, work, leaderId: context.actorId })
+    const [left] = handovers.notes
+    // The Team part of a line shows its newest note, also the leader's own.
+    const note = team.lineId && handovers.mine && (!left || handovers.mine.writtenAt >= left.writtenAt) ? handovers.mine : (left ?? handovers.mine)
+    const handover = note ? { id: note.id, shiftDate: note.shiftDate, shiftLabel: note.shiftLabel, topics: note.topics, text: note.text, writtenAt: note.writtenAt, voice: note.voice } : null
 
     // The team's people and who of them is signed in now.
     const subject = await scanSubjectFor(db, context.siteId)
@@ -138,16 +144,18 @@ export async function teamHome(caller: CommandCaller) {
     // The first sign-in of today ("signed in 07:58"); a session of before today names no time.
     const firstIn = new Map<string, Date>()
     for (const row of sessionsToday ?? []) if (row.startedAt.getTime() >= dayStart.getTime() && !firstIn.has(row.workerId)) firstIn.set(row.workerId, row.startedAt)
-    const counted = workers.filter((worker) => !signedIn.has(worker.id)).length
+    // One meaning everywhere on the leader's phone: who did not come today. A site that names nobody knows only who is signed in now.
+    const counted = workers.filter((worker) => !(cameToday ?? signedIn).has(worker.id)).length
     // owb-fl-lm4: the leader's number for today, once set, in place of the counted one; the team's open ask.
-    const shown = missingShown((await missingTodayOf(db, [team.id], today)).get(team.id), counted)
+    const missingSetTo = (await missingTodayOf(db, [team.id], today)).get(team.id) ?? (work.day < today ? (await missingTodayOf(db, [team.id], work.day)).get(team.id) : null) ?? null
+    const shown = missingShown(missingSetTo, counted)
     const openAsk = await openTeamAskOf(db, team.id)
     const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
 
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: reached, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const { facts: reached, departments, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
@@ -159,7 +167,9 @@ export async function teamHome(caller: CommandCaller) {
     const more = moreOwn || nobodys.more
     const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), 'floor')
     // S5 N25 (G1): who each basket was given to today.
-    const givenTo = givenRowsOf(await givesToday(db, context.siteId, today), facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId })))
+    const placed = facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId }))
+    // After midnight what the night shift was given before it still stands, under what was given since (dispatch/gives.ts giveDays).
+    const givenTo = givenRowsOf(await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now)), placed)
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
@@ -181,7 +191,7 @@ export async function teamHome(caller: CommandCaller) {
       salesOrderId,
       customerCode: baskets[0]?.customerCode ?? null,
       picture: pictures.get(baskets[0]!.workOrderSizeId) ?? null,
-      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId) })),
+      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId), due: fact.promised, since: fact.since ? toUtcIso(fact.since) : null })),
       subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
       number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
       due: salesOrderId ? (heads.get(salesOrderId)?.due ?? null) : null,
@@ -243,7 +253,8 @@ export async function teamHome(caller: CommandCaller) {
           by: call.workerId ? (askers.get(call.workerId) ?? null) : null,
         },
       })),
-      ...(handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null, call: null }] : []),
+      // The leader's own note is no news to them, and one the next leader has read is done.
+      ...handovers.notes.filter((one) => !one.mine && one.seenAt === null).map((one) => ({ kind: 'HANDOVER' as const, bundleId: null, code: null, words: one.text ?? one.shiftLabel, at: one.writtenAt, picture: null, call: null, noteId: one.id, noteVersion: one.version })),
     ]
 
     // Who has what: a name and a basket only where the site names workers (the names read above).
@@ -279,6 +290,28 @@ export async function teamHome(caller: CommandCaller) {
       }
     })
 
+    const theDay = await leaderDay(db, {
+      team,
+      siteId: context.siteId,
+      timezone: site?.timezone ?? null,
+      today,
+      workDay: work.day,
+      dayStart,
+      shift: work.shift,
+      now,
+      leaderId: context.actorId,
+      deviceId: context.deviceId,
+      own,
+      nobodys: nobodys.facts,
+      departments,
+      ofTeam: { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] },
+      givenTo,
+      workers,
+      cameToday,
+      signedInNow: signedIn,
+      missingSet: missingSetTo,
+    })
+
     return {
       team: teamLook,
       empty: facts.length === 0 ? NO_TEAM_ORDERS : null,
@@ -290,7 +323,9 @@ export async function teamHome(caller: CommandCaller) {
       ask,
       doneToday: facts.filter((fact) => fact.finishedAt !== null && fact.finishedAt.getTime() >= dayStart.getTime()).length,
       handover,
+      handovers,
       more,
+      day: theDay,
     }
   })
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { SUGGESTION_LIMITS } from '@nexus/factory-domain/production/baskets/signals'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
@@ -48,3 +48,9 @@ export const handoverVoiceDownloadContract = defineContract({
   params: input({ noteId: id(), fileId: id() }),
   response: { 200: output({ download: presignedView }) },
 })
+
+/** A note read by the next leader, or taken back by its writer: `seenAt` says when it was read. */
+/** `version`: the words that were read ("Seen" is of these only); not named: the ones that stand. */
+export const handoverSeenBody = input({ version: z.number().int().positive().optional() })
+export const handoverSeenContract = defineContract({ params: input({ noteId: id() }), body: handoverSeenBody.nullish(), response: { 200: output({ note: output({ id: id(), seenAt: instant().nullable() }), replayed: z.boolean() }) } })
+export const handoverChangeContract = defineContract({ params: input({ noteId: id() }), response: { 200: output({ note: output({ id: id(), seenAt: instant().nullable() }), replayed: z.boolean() }) } })

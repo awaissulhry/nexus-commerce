@@ -106,7 +106,7 @@ export function PhoneHead({ nav, department, all = false, warehouse = false, per
             <span className="fw-fhead-dname">{department.shortName}</span>
           </>
         ) : (
-          <span className="fw-fhead-dname">{fwb('dept.none')}</span>
+          <span className="fw-fhead-dname">{fwb('dept.title')}</span>
         )}
         <ChevronDown className="fw-fhead-chev" aria-hidden="true" />
       </FloorButton>
