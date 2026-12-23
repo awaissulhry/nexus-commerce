@@ -1,3 +1,4 @@
+import { showProblemsOf } from '../../threads/replies'
 import type { FactoryClient } from '@nexus/factory-db'
 import { EMAIL_SEND, FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -51,10 +52,13 @@ export async function checkMisSend(caller: CommandCaller, record: RecordRef, bod
     const names = new Map((partyIds.length === 0 ? [] : await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, nameOf(party)]))
 
     const files = body.attachments.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: body.attachments } }, select: { id: true, originalName: true, contentType: true, sizeBytes: true, visibility: true, partyId: true, companyId: true, recordType: true, recordId: true } })
+    // The office's own files go too, by the chat's rule: only one that may not is said to stay (what is asked about, the box asked already).
+    const own = partyId === null ? [] : body.attachments.filter((fileId) => files.some((row) => row.id === fileId && row.partyId !== partyId && row.recordType === record.type && row.recordId === record.id))
+    const stay = own.length === 0 ? new Set<number>() : new Set((await showProblemsOf(client, context, record, own, true)).flatMap((issue) => /^body\/attachments\/(\d+)$/.exec(issue.path)?.[1] ?? []).map(Number))
     const attachments = body.attachments.flatMap((fileId) => {
       const file = files.find((row) => row.id === fileId)
       if (!file || file.recordType !== record.type || file.recordId !== record.id || !can(actor, FILES_READ, { companyId: file.companyId })) return []
-      const shared = partyId !== null && file.partyId === partyId && file.visibility.includes('PARTNER')
+      const shared = partyId !== null && ((file.partyId === partyId && file.visibility.includes('PARTNER')) || (own.includes(fileId) && !stay.has(own.indexOf(fileId))))
       return [{ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, audience: shared ? ('PARTY' as const) : ('OFFICE' as const) }]
     })
 

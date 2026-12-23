@@ -327,7 +327,7 @@ describe('sending from a record thread (COL-024)', () => {
     ])
     expect(await admin(`SELECT id FROM "Thread" WHERE "recordId" = $1`, [quoteNew])).toEqual([])
     const unshared = await send(sales, quote, { to: ['ok@example.com'], subject: 'X', body: 'Text', attachments: [officeFile] })
-    expect(unshared.body.error.issues).toEqual([{ path: 'body/attachments/0', message: "Share the file with the record's party first." }])
+    expect(unshared.body.error.issues).toEqual([expect.objectContaining({ path: 'refusal/NO_SHARE_RIGHT' }), expect.objectContaining({ path: 'body/attachments/0' })])
     // Another company's record, and a person without email.send.
     expect((await send(salesB, quote, { to: ['ok@example.com'], subject: 'X', body: 'Text' })).status).toBe(404)
   })
