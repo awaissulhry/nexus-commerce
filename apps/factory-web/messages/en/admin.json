@@ -923,6 +923,12 @@
     "live": "Live",
     "ended": "Ended",
     "end": "End",
+    "still": {
+      "line": "{person} still sees money ({money}) everywhere “{wider}” reaches, because of “{limited}”.",
+      "do": "End one of the two, or limit “{wider}” in the same way.",
+      "more_one": "It is the same for one more person.",
+      "more_other": "It is the same for {count} more people."
+    },
     "further": {
       "title": "These two roles do not go together for {name}",
       "has": "{name} sees more than they should: two roles do not go together",
