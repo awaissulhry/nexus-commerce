@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { DdtFields } from '../view/DdtFields'
 import { ReturnsMessages } from '../view/parts'
-import { isNewer } from '../view-model'
+import { changedByOthers } from '../view-model'
 import { designScreen } from './fixtures'
-import { PhotosView } from './LinePhotos'
+import { customersFirst, PhotosView } from './LinePhotos'
 
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
 vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
@@ -46,6 +46,16 @@ describe('the photos of each garment', () => {
     expect(draw({}, 'it')).toContain('Foto 1 di 2: Demo jacket. Ingrandisci')
     expect(textOf(draw({ photos: [] })).trim()).toBe('')
     expect(textOf(draw({ photos: [], failed: true }))).toContain('The photos could not be read.')
+    expect(textOf(draw({ photos: [], failed: true, whole: true }))).toContain('The photos of the whole return could not be read.')
+  })
+  it('each says whose it is: the customer’s first, then ours, with the day; who sent it is in its name', () => {
+    const from = (side: 'CUSTOMER' | 'FACTORY', name: string, at: string) => ({ side, name, at })
+    const photos = customersFirst([{ id: 'dock', url: null, from: from('FACTORY', '', '2026-12-23T10:00:00.000Z') }, { id: 'theirs', url: null, from: from('CUSTOMER', 'Made-up Person', '2026-12-20T10:00:00.000Z') }])
+    expect(photos.map((photo) => photo.id)).toEqual(['theirs', 'dock'])
+    const html = renderView(Words, createElement(PhotosView, { photos, what: 'Demo jacket' }), 'en')
+    expect(html).toMatch(/Photo 1 of 2: Demo jacket · The customer’s, 20\/12\/2026 · Made-up Person/)
+    expect(textOf(html)).toMatch(/The customer’s, 20\/12\/2026.*Ours, 23\/12\/2026/s)
+    expect(textOf(renderView(Words, createElement(PhotosView, { photos, what: 'Demo jacket' }), 'it'))).toContain('Nostra, ')
   })
 })
 
@@ -73,7 +83,22 @@ describe('the page says only what is true', () => {
     expect(textOf(fresh)).not.toContain('the DDT')
     expect(textOf(draw(['body/carrier', 'body/destination']))).toContain('1 thing stops the DDT')
   })
-  it('“Someone changed it” is said only when the server has something newer than the page', () => {
-    expect([isNewer({ version: 4 }, { version: 4 }), isNewer({ version: 5 }, { version: 4 }), isNewer(null, { version: 4 }), isNewer({ version: 5 }, null)]).toEqual([false, true, false, false])
+  it('“Someone changed it”: never for one’s own press, whose news comes into the next window; always for a colleague’s', async () => {
+    const world = { server: 4, page: 4, busy: false }
+    const news = () => changedByOthers({ busy: () => world.busy, page: () => ({ version: world.page }), read: async () => ({ version: world.server }) })
+    // One's own press: it runs (nothing is said), the page reads what it made, the next window opens, and only then the news of it comes.
+    world.busy = true
+    world.server = 5
+    expect(await news()).toBe(false)
+    world.busy = false
+    world.page = 5
+    expect(await news()).toBe(false)
+    // A colleague's.
+    world.server = 6
+    expect(await news()).toBe(true)
+    // The news was asked about, and meanwhile one pressed: the answer of the press says it.
+    expect(await changedByOthers({ busy: () => world.busy, page: () => ({ version: 5 }), read: async () => ((world.busy = true), { version: 6 }) })).toBe(false)
+    world.busy = false
+    expect(await changedByOthers({ busy: () => false, page: () => ({ version: 5 }), read: () => Promise.reject(new Error('no network')) })).toBe(false)
   })
 })

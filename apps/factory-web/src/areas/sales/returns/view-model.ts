@@ -353,5 +353,13 @@ export interface RepairActions extends EstimateActions {
   onCopy?: (text: string) => void
 }
 
-/** Behind an open window: is what the server has newer than what the page read last? Its own press is in the page already. */
+/**
+ * News while a window is open: did somebody ELSE change it? The news of one's own press comes some moments later, often into the next window; by then
+ * the page has read what that press made. While a press runs, its answer reads the page again anyway.
+ */
+export async function changedByOthers<Page extends { readonly version: number }>(now: { readonly busy: () => boolean; readonly page: () => Page | null; readonly read: () => Promise<Page | null> }): Promise<boolean> {
+  if (now.busy()) return false
+  const next = await now.read().catch(() => null)
+  return !now.busy() && isNewer(next, now.page())
+}
 export const isNewer = (server: Pick<Rma, 'version'> | null, page: Pick<Rma, 'version'> | null): boolean => server !== null && page !== null && server.version !== page.version

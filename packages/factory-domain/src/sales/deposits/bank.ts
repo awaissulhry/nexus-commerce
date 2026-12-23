@@ -24,6 +24,9 @@ const BIC = /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/
 export const normaliseIban = (value: string): string => value.replace(/\s+/g, '').toUpperCase()
 
 /** An IBAN as a notice shows it: the country, the check digits and the last four characters (`IT60…3456`). */
+/** The last four of an account's number: what a person knows it by. */
+export const accountEnds = (account: { readonly iban?: string | null; readonly accountNumber?: string | null }): string | null => (account.iban ?? account.accountNumber ?? null)?.replace(/\s+/g, '').slice(-4) || null
+
 export const maskIban = (iban: string | null): string | null => (iban === null ? null : `${iban.slice(0, 4)}…${iban.slice(-4)}`)
 
 export interface BankDetailsInput {

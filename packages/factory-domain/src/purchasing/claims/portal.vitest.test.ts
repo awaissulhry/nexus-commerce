@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { outcomeOf, PORTAL_CLAIM_ANSWERS, portalAnswerProblems, portalClaimHeld, portalClaimStateOf, saidOf, SHOW_STATUSES } from './portal'
+import type { Actor } from '../../core/permissions'
+import { EVENT_CATALOGUE } from '../../events/catalogue'
+import { liveMessageFor } from '../../events/live'
+import { partnerLiveViewFor } from '../../portal/notifications/live'
+import { outcomeOf, PORTAL_CLAIM_ANSWERS, PORTAL_CLAIM_READS, portalAnswerProblems, portalClaimHeld, portalClaimStateOf, saidOf, SHOW_STATUSES } from './portal'
 import { CLAIM_LIMITS, CLAIM_STATUSES } from './rules'
 
 describe('a claim in the supplier’s portal', () => {
@@ -30,5 +34,26 @@ describe('a claim in the supplier’s portal', () => {
 
   it('only while it waits', () => {
     expect([portalClaimHeld('SENT', 'en'), portalClaimHeld('ACCEPTED', 'en'), portalClaimHeld('CLOSED', 'it')]).toEqual([null, 'This claim was answered already. If something changes, write to us in the messages.', 'Questo reclamo è chiuso.'])
+  })
+
+  it('its open page hears that we closed it or that the goods went back: only this supplier’s, who may open it, the claim’s id alone', () => {
+    const [mine, theirs] = ['00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b2']
+    const base = { supplierClaimId: '00000000-0000-4000-8000-0000000000c3', number: 'SEED-CLM-0001' }
+    const message = (type: string, payload: Record<string, unknown>) => {
+      const definition = EVENT_CATALOGUE.get(type, 1)
+      return liveMessageFor({ eventId: '00000000-0000-4000-8000-0000000000d4', type, version: 1, context: 'purchasing', tenantId: 't-1', companyId: 'co-1', siteId: null, subject: base.supplierClaimId, correlationId: 'x', causationId: null, occurredAt: '2026-12-23T10:00:00.000Z', payload: definition.payload.parse(payload) } as never, definition)!
+    }
+    const person = (partyId: string, permission: string): Actor => ({ audience: 'partner', tenantId: 't-1', partyId, grants: [{ permissions: [permission], companies: 'all', sites: 'all', parties: [partyId] }] }) as Actor
+    const closed = message('supplier_claim.closed', { ...base, status: 'CLOSED', discrepanciesClosed: 1, partyId: mine })
+    const back = message('supplier_claim.goods_returned', { ...base, status: 'SENT', lineIds: [], moveIds: [], ddtId: null, partyId: mine })
+    for (const event of [closed, back]) {
+      for (const permission of PORTAL_CLAIM_READS) {
+        expect(partnerLiveViewFor(event, person(mine, permission), EVENT_CATALOGUE)?.fields, permission).toEqual({ supplierClaimId: base.supplierClaimId })
+        expect(partnerLiveViewFor(event, person(theirs, permission), EVENT_CATALOGUE)).toBeNull()
+      }
+      expect(partnerLiveViewFor(event, person(mine, 'portal.home.view'), EVENT_CATALOGUE)).toBeNull()
+    }
+    // A claim the supplier does not know yet names no party: nobody outside hears it.
+    expect(partnerLiveViewFor(message('supplier_claim.goods_returned', { ...base, status: 'DRAFT', lineIds: [], moveIds: [], ddtId: null }), person(mine, PORTAL_CLAIM_READS[0]!), EVENT_CATALOGUE)).toBeNull()
   })
 })
