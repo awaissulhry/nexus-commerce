@@ -175,7 +175,7 @@
       "lines_other": "righe {lines}",
       "short": "servono {needed}, qui ce ne sono {there}, mancano {missing}.",
       "notCounted": "servono {needed}. Nessuno lo ha ancora contato qui.",
-      "nobodyCounts": "Non contati per gli ordini: {things}. Guarda se ce n’è abbastanza. Per contarne uno, scrivi sulla sua pagina quanti ne vuoi sempre.",
+      "nobodyCounts": "Non contati per gli ordini: {things}. Guarda se ce n’è abbastanza. Per contarne uno, scrivi quanti ne vuoi sempre: sulla sua pagina, sotto Giacenza.",
       "comes": "Arriva il {day}.",
       "notOrdered": "Non è tutto ordinato.",
       "more_one": "Mostra {count} altro",
