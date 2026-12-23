@@ -125,6 +125,7 @@ function ClaimContainer({ id }: { readonly id: string }) {
       prefix: frame.prefix,
       claim,
       mayOpenOrders: frame.me.permissions.includes('portal.purchaseOrders.view'),
+      answered: answer.now.state === 'soon' || answer.now.state === 'going',
       onAnswer: () => {
         answerAt.current?.scrollIntoView({ block: 'center' })
         ;(answerAt.current?.querySelector('button') ?? answerAt.current)?.focus({ preventScroll: true })

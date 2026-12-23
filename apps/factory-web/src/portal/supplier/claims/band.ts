@@ -20,12 +20,12 @@ export const workTabsOf = (input: { readonly t: ClaimWords['t']; readonly prefix
   ],
 })
 
-export function claimBandOf(input: { readonly words: ClaimWords; readonly prefix: string; readonly claim: Claim | null; readonly mayOpenOrders: boolean; readonly onAnswer?: () => void }): PortalBand {
+export function claimBandOf(input: { readonly words: ClaimWords; readonly prefix: string; readonly claim: Claim | null; readonly mayOpenOrders: boolean; /** An answer waits to go, or is on its way. */ readonly answered?: boolean; readonly onAnswer?: () => void }): PortalBand {
   const { words, prefix, claim } = input
   const { t } = words
   const back = { href: claimsHref(prefix), label: t('list.title') }
   if (!claim) return { back }
-  const waits = claim.state === 'WAITS_YOU' && claim.canAnswer
+  const waits = claim.state === 'WAITS_YOU' && claim.canAnswer && !input.answered
   return {
     title: t('claim.title', { number: claim.number }),
     back,

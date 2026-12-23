@@ -185,7 +185,8 @@
 }
 
 .fw-psc-label {
-  font-weight: 500;
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
 }
 
 @media (max-width: 720px) {
@@ -196,6 +197,15 @@
   .fw-psc-answers {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .fw-psc-answers > *,
+  .fw-psc-answers button {
+    width: 100%;
+  }
+
+  .fw-psc-answers button {
+    min-height: 44px;
   }
 
   .fw-psc-paper {
