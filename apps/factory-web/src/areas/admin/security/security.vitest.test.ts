@@ -287,7 +287,9 @@ describe('every link Security & health builds resolves to a route', () => {
     const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', NAMESPACE]) }, ...nodes))
     const hrefs = hrefsOf(html)
     expect(hrefs).toContain(`${PREFIX}/admin/roles/r1?tab=rules`)
-    for (const kind of ATTENTION_KINDS) expect(hrefs, kind).toContain(`${PREFIX}${built[kind]}`)
+    // A mail domain's records stand on the technician's page; `#mail` alone is the page where the mailbox is connected.
+    const opened = { ...built, mailDomain: '/admin/connections?view=technician#mail' }
+    for (const kind of ATTENTION_KINDS) expect(hrefs, kind).toContain(`${PREFIX}${opened[kind]}`)
     for (const href of hrefs) expect(routeOf(href), href).not.toBeNull()
     // The sections the attention links name are drawn by this page.
     const security = sectionsOf(render(designScreen as DesignScreen<unknown>, designScreen.cases[0]!.model, 'en'))
