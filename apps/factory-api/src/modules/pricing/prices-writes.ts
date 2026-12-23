@@ -375,14 +375,12 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
   const live = await liveAgreedOf(caller, found)
   if (live === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
   const agreed = live.price
-  // Agreed at 0: why it is free is that agreement; the history says so, and nobody is asked to write it again.
-  const freeWhy = samePrice(agreed, '0') ? PRICES_WRITE_WORDS.back : undefined
   if (samePrice(found.line.unitPrice.toString(), agreed)) {
     // Our offer is no price they agreed to: the line does not say so.
     if (live.offer) return { line: await officeLineView(caller, body.orderId, lineId) }
     if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
-  } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, freeWhy, idempotencyKey, live.offer ? 'HAND' : 'AGREED')
-  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back, freeReason: freeWhy }, idempotencyKey)
+  } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, undefined, idempotencyKey, live.offer ? 'HAND' : 'AGREED')
+  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 

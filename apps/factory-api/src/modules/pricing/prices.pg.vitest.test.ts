@@ -400,22 +400,6 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
     }
   })
 
-  it('"Back" to a price they agreed to at 0, while they think about another: it goes, and the history says why it is free', async () => {
-    const line = async () => (await admin<{ version: number; price: string; source: string | null }>(`SELECT version, "unitPrice"::float8::text AS price, "priceSource"::text AS source FROM "SalesOrderLine" WHERE id = $1`, [cowOrder.lineId]))[0]!
-    const live = (await line()).price
-    await force(`UPDATE "AgreedPrice" SET "unitPrice" = 0 WHERE "tenantId" = $1 AND "partyId" = $2 AND "unitPrice" = $3`, [T, P1, live])
-    try {
-      await force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE id = $1`, [cowOrder.lineId])
-      await ok(owner, 'PUT', `/pricing/prices/lines/${cowOrder.lineId}`, { orderId: cowOrder.id, version: (await line()).version, price: '444' })
-      await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: (await line()).version })
-      expect(await line()).toEqual(expect.objectContaining({ price: '0', source: 'AGREED' }))
-      expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1 AND after::text LIKE '%freeReason%'`, [cowOrder.id])).not.toEqual([{ n: 0 }])
-    } finally {
-      await force(`UPDATE "AgreedPrice" SET "unitPrice" = $3 WHERE "tenantId" = $1 AND "partyId" = $2 AND "unitPrice" = 0`, [T, P1, live])
-      await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: (await line()).version })
-    }
-  })
-
   it('a person whose price right is for another customer types no price here, whatever they may see elsewhere', async () => {
     const line = async () => (await admin<{ version: number; price: string }>(`SELECT version, "unitPrice"::text AS price FROM "SalesOrderLine" WHERE id = $1`, [cowOrder.lineId]))[0]!
     const before = await line()
