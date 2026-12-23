@@ -1,3 +1,4 @@
+import { offersOf } from '../../modules/sales/portal-ordering/offers'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -315,6 +316,8 @@ export interface RecordSummary extends SummaryLink {
   readonly theirRef: string | null
   readonly state: { readonly code: string; readonly words: Words } | null
   readonly parent: SummaryLink | null
+  /** The portal's, a quote that waits for a yes or no: until which day, and who of theirs has the link to answer. */
+  readonly waits?: { readonly until: string | null; readonly linkTo: string | null } | null
   // ---- follow-up (th9-web-b): the record's party — the customer or supplier its shared messages reach — for an OFFICE reader only, so
   // the docked thread offers "Reply to <party>" before the first message (the thread, and so its party, exists only after one). The
   // portal answer never carries it (absent): a portal reader is told nothing it does not already own (brand wall).
@@ -386,13 +389,16 @@ async function partnerSummary(request: FastifyRequest, record: RecordRef): Promi
     const summarize = readerOf(record.type)
     const read = summarize ? await reader.inTenant((db) => summarize(db, record.id)) : null
     const parentRecord = read?.parent ? await openForPartner(client, caller, kinds, reader, read.parent) : null
+    // An offer past its last day is over at once, as the customer's order says it, not only after the night's job.
+    const offer = record.type === 'Quote' ? (await reader.inTenant((db) => offersOf(db, { ids: [record.id], partyId: caller.context.partyId }))).get(record.id) : undefined
     return {
       recordType: record.type,
       recordId: record.id,
       type: recordTypeWordsOf(record.type),
       label: partnerLabel(opened),
       theirRef: opened.theirRef,
-      state: stateOf(opened.status),
+      state: stateOf(offer?.state === 'EXPIRED' ? 'EXPIRED' : opened.status),
+      ...(offer?.state === 'SENT' ? { waits: { until: offer.validUntil, linkTo: offer.sentTo } } : {}),
       parent: parentRecord && read?.parent ? { recordType: read.parent.type, recordId: parentRecord.id, type: recordTypeWordsOf(read.parent.type), label: partnerLabel(parentRecord) } : null,
     }
   })

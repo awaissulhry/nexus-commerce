@@ -697,12 +697,12 @@ async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderI
     const quote = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
     return { salesOrder: named ? { id: named.id, number: orderNumberFor(writer.door, named) } : null, quote, offer: null, orderSeq: named?.customerSeq ?? null }
   }
-  const offer = (await writer.scoped((client) => offersOf(client, { ids: [row.quoteId], partyId: row.partyId }))).get(row.quoteId)
+  const offer = (await writer.inTenant((client) => offersOf(client, { ids: [row.quoteId], partyId: row.partyId }))).get(row.quoteId)
   const order = await orderNamed(row.salesOrderId ?? offer?.orderId)
   return {
     salesOrder: order ? { id: order.id, number: orderNumberFor(writer.door, order) } : null,
     quote: offer?.number ? { id: offer.id, number: offer.number } : null,
-    offer: offer ? { id: offer.id, state: offer.state, number: offer.number, validUntil: offer.validUntil } : null,
+    offer: offer ? { id: offer.id, state: offer.state, number: offer.number, validUntil: offer.validUntil, sentTo: offer.sentTo } : null,
     orderSeq: order?.customerSeq ?? null,
   }
 }

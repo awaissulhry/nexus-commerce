@@ -1,5 +1,4 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
@@ -24,14 +23,12 @@ type Client = FactoryClient | CommandTx
 
 export type OfferMove = { readonly do: 'open' | 'reopen' | 'move' | 'done' | 'cancel'; readonly dueAt: Date | null }
 
-/** The end of a business day (Europe/Rome), the last millisecond: a yes on that day is still in time. */
-const endOfDay = (day: BusinessDate | null): Date | null => (day ? new Date(businessDayRange(day).end.getTime() - 1) : null)
 const sameTime = (a: Date | null, b: Date | null): boolean => (a?.getTime() ?? null) === (b?.getTime() ?? null)
 
 /** What the task needs to follow the offer (pure); null: nothing. */
-export function offerMoveOf(offer: { readonly state: OfferState; readonly validUntil: BusinessDate | null }, task: Pick<TaskRow, 'status' | 'dueAt'> | null): OfferMove | null {
+export function offerMoveOf(offer: { readonly state: OfferState; readonly lastMoment: Date | null }, task: Pick<TaskRow, 'status' | 'dueAt'> | null): OfferMove | null {
   if (offer.state === 'SENT') {
-    const dueAt = endOfDay(offer.validUntil)
+    const dueAt = offer.lastMoment // a yes on that day is still in time
     if (!task) return { do: 'open', dueAt }
     if (task.status !== 'OPEN') return { do: 'reopen', dueAt }
     return sameTime(task.dueAt, dueAt) ? null : { do: 'move', dueAt }

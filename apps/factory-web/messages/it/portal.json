@@ -304,7 +304,12 @@
       "messagesNewLabel_other": "Chat, {count} messaggi nuovi",
       "back": "Indietro"
     },
-    "quoteWaits": "Aspetta il vostro sì o no: il link è nell’e-mail.",
+    "quoteWaits": {
+      "until": "Aspetta un sì o un no fino al {day}.",
+      "open": "Aspetta un sì o un no.",
+      "linkTo": "Il link è nell’e-mail a {name}.",
+      "link": "Il link è nell’e-mail."
+    },
     "summary": {
       "title": "Su questa pratica",
       "details": "Dettagli della pratica",

@@ -275,10 +275,10 @@ export const recordContract = defineContract({
         designApproved: z.boolean().optional(),
         /**
          * The factory makes one piece first and waits for the customer's word before it makes the rest (./first-piece.ts): it is made (MAKING),
-         * it is there and their word is asked (WAITS), or what they said (YES, CHANGE), while the rest is not started; `whole`: of every line of
+         * it is there and their word is asked (WAITS), or what they said (YES; CHANGED: yes, but the product was changed since; CHANGE), while the rest is not started; `whole`: of every line of
          * the order, else only of its own. null: none.
          */
-        firstPiece: output({ step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), lineId: id(), whole: z.boolean() }).nullable().optional(),
+        firstPiece: output({ step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGED', 'CHANGE']), lineId: id(), whole: z.boolean() }).nullable().optional(),
         /** owb-po-lms1: the past order this one remakes (a reorder's), by the customer's own number; null: none. */
         remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
         /**

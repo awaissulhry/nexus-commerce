@@ -895,7 +895,9 @@
       "production": "Your pieces go through the departments, one after the other.",
       "first": {
         "MAKING": "The factory makes one piece first. It asks for your yes before it makes the rest.",
-        "WAITS": "The first piece is made. Tell the factory yes, or what to change: then it makes the rest.",
+        "WAITS": "The first piece is made. The factory waits for your yes before it makes the rest.",
+        "WAITS_YOU": "The first piece is made. Tell the factory yes, or what to change, in the chat: then it makes the rest.",
+        "CHANGED": "You said yes to the first piece. The product was changed since, and the rest is not started yet.",
         "YES": "You said yes to the first piece. The factory makes the rest.",
         "CHANGE": "You want a change on the first piece. The rest is not started yet."
       },

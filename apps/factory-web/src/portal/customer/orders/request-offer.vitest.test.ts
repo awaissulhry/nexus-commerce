@@ -18,8 +18,8 @@ const record = (offer: Offer | null, salesOrder: { id: string; number: string } 
 }
 const frameOf = (one: DraftRecord, locale: 'en' | 'it' = 'en') => requestFrameOf(one, { orderName: 'Your order', locale }, { mayOrder: true, mayDraft: true, preview: false })
 const offerOf = (state: Offer['state']): Offer => ({ id: 'q-1', state, number: state === 'PREPARED' ? null : '#5', validUntil: state === 'PREPARED' ? null : '2027-01-22' })
-function page(state: Offer['state'], locale: 'en' | 'it' = 'en', own: PortalOrderPageModel | null = null): string {
-  const one = record(offerOf(state)), frame = frameOf(one, locale), words = orderWords(locale), lines = requestLinesOf(one, locale)
+function page(state: Offer['state'], locale: 'en' | 'it' = 'en', own: PortalOrderPageModel | null = null, sentTo: string | null = null): string {
+  const one = record({ ...offerOf(state), sentTo }), frame = frameOf(one, locale), words = orderWords(locale), lines = requestLinesOf(one, locale)
   const look = {
     lines,
     steps: requestStepsOf(frame.status, frame.pieces, words),
@@ -48,6 +48,12 @@ describe('a sent order that the factory answered with an offer', () => {
     expect(text).toMatch(/Waiting on you\s*1\s*Quote #5/i)
     expect(text).not.toMatch(/Nothing presses today|(offer|quote)\.\./)
     expect(frameOf(record(offerOf('SENT'))).life).toBe('SENT')
+  })
+  it('says who of theirs has the link', () => {
+    const said = (sentTo: string | null, locale: 'en' | 'it' = 'en') => textOf(page('SENT', locale, null, sentTo))
+    expect(said('Anna Example')).toMatch(/It waits for your yes or no until .+: the link is in the e-mail to Anna Example\./)
+    expect(said('Anna Example', 'it')).toMatch(/il link è nell’e-mail a Anna Example\./)
+    expect(said(null)).toMatch(/the link is in the e-mail\./)
   })
   it('who sees no prices reads how it stands, and gets no door that is shut for them', () => {
     const blind = frameOf({ ...record(offerOf('SENT')), seesPrices: false })

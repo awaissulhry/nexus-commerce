@@ -52,6 +52,7 @@ import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): th
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
+import { offersFor } from '../portal-ordering/offers'
 import { orderFirstPiece } from './first-piece'
 import { designApprovedOf, designerHelpsOf } from '../orders/designer-helps'
 import { graphicsHelpWaiting } from '../orders/graphics-help'
@@ -263,7 +264,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const shown = shipments.filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
     const shipped = await shippedPieces(client, shipments.filter((row) => hasLeft(row.status)).map((row) => row.id))
     const tracking = await readTracking(client, shown.filter((row) => isOnTheWay(row.status)).map((row) => row.id))
-    const requests = await sentRequests(client, companyId)
+    const requests = await sentRequests(client, companyId, offersFor(reader))
     // owr-s2-23 (S4's ask): each order's subject, the order record's ONE rule (the partner scope: the party's own requests only).
     const subjects = await orderSubjects(client, ids)
     // owr-s2-fl3: the party's drafts (the partner read, the party named), only when asked by a draft keeper.

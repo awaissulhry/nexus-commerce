@@ -10,7 +10,7 @@ import { recordTypeKey } from '../thread-model'
 import { PortalThread } from '../thread/PortalThread'
 import { RecordView, type RecordSummaryModel } from '../view/RecordView'
 import { fetchRecordSummary, type RecordSummary } from './api'
-import { parentHref, summaryTone } from './model'
+import { parentHref, quoteWaitsOf, summaryTone } from './model'
 
 /**
  * The portal's generic page (B-W2b-173; B-TH-274: P-ANY, PL5): `/p/<party>/open/<type>/<id>` — any record from a list, a
@@ -82,7 +82,7 @@ export function RecordPage({ type, id }: { type: string; id: string }) {
 
   return (
     <RecordView
-      model={{ missing, subtitle: account ? null : type === 'Quote' && read?.state?.code === 'SENT' ? t('record.quoteWaits') : (record?.subtitle ?? null), homeHref: frame.prefix, account, summary: summaryModel }}
+      model={{ missing, subtitle: account ? null : read?.waits ? quoteWaitsOf(read.waits, locale, t) : (record?.subtitle ?? null), homeHref: frame.prefix, account, summary: summaryModel }}
       onRetrySummary={() => {
         setSummary((current) => ({ ...current, state: 'loading' }))
         void loadSummary()

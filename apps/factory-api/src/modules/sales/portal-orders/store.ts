@@ -1,6 +1,6 @@
 import { namesOf as everyNameOf } from '../../product/style-texts/texts'
 import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
-import { offerIsOver, offersOf, offerStands, type RequestOffer } from '../portal-ordering/offers'
+import { offerIsOver, offerStands, type OffersRead, type RequestOffer } from '../portal-ordering/offers'
 import { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST } from './listed'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
@@ -246,7 +246,7 @@ export async function orderSubjects(db: Reader, orderIds: readonly string[]): Pr
  * The party's SENT portal requests with no order yet (the list's "Requested"), with their pieces; and those the factory answered with an offer
  * that still stands (`offer`), until its order is made: that one is then their row.
  */
-export async function sentRequests(db: Reader, companyId: string) {
+export async function sentRequests(db: Reader, companyId: string, offersRead: OffersRead) {
   const requests = await db.portalOrderRequest.findMany({
     where: { companyId, OR: [LISTED_REQUEST, OFFERED_REQUEST] },
     // pg-fx4: its subject (the draft's title, od- s.3: partner-readable) names the row. NEVER `styleIds` or `decidedById` here: the
@@ -256,7 +256,7 @@ export async function sentRequests(db: Reader, companyId: string) {
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     take: ORDERS_MAX,
   })
-  const offers = await offersOf(db, { ids: requests.map((row) => row.quoteId) })
+  const offers = await offersRead(requests.map((row) => row.quoteId))
   const standing = requests.flatMap((row): ((typeof requests)[number] & { readonly offer: RequestOffer | null })[] => {
     const offer = row.quoteId ? offers.get(row.quoteId) : undefined
     return row.status === 'SENT' ? [{ ...row, offer: null }] : offerStands(offer) ? [{ ...row, offer }] : []
@@ -278,14 +278,14 @@ export type ClosedRequestStatus = (typeof CLOSED_REQUEST_STATUSES)[number]
  * sentRequests' facts — read in the partner's own scope, the party named too (row-level security: the party's own rows only). The same partner-readable columns as
  * sentRequests and its status; never the office's series (`number`), never who decided or why.
  */
-export async function closedRequests(db: Reader, input: { readonly companyId: string; readonly partyId: string }) {
+export async function closedRequests(db: Reader, input: { readonly companyId: string; readonly partyId: string }, offersRead: OffersRead) {
   const requests = await db.portalOrderRequest.findMany({
     where: { companyId: input.companyId, partyId: input.partyId, OR: [{ status: { in: [...CLOSED_REQUEST_STATUSES] } }, OFFERED_REQUEST] },
     select: { id: true, customerRef: true, subject: true, requestedDate: true, sentAt: true, currency: true, customerSeq: true, status: true, quoteId: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: ORDERS_MAX,
   })
-  const offers = await offersOf(db, { ids: requests.map((row) => row.quoteId), partyId: input.partyId })
+  const offers = await offersRead(requests.map((row) => row.quoteId))
   const closed = requests.flatMap((row): (Omit<(typeof requests)[number], 'status'> & { readonly status: ClosedRequestStatus; readonly offer: RequestOffer | null })[] => {
     const offer = row.quoteId ? offers.get(row.quoteId) : undefined
     if (row.status !== 'ACCEPTED') return [{ ...row, status: row.status as ClosedRequestStatus, offer: null }]

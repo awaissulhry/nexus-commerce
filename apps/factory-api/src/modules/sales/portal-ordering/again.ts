@@ -34,7 +34,7 @@ export async function draftAgain(app: FastifyInstance, request: FastifyRequest, 
   const row = await ownRequest(writer, requestId)
   const say = (words: { readonly it: string; readonly en: string }) => words[writer.locale]
   // Answered with an offer that is over, and no order came of it: it may be asked for again too.
-  const offer = row.status === 'ACCEPTED' && row.quoteId ? (await writer.scoped((client) => offersOf(client, { ids: [row.quoteId], partyId: writer.partyId }))).get(row.quoteId) : undefined
+  const offer = row.status === 'ACCEPTED' && row.quoteId ? (await writer.inTenant((client) => offersOf(client, { ids: [row.quoteId], partyId: writer.partyId }))).get(row.quoteId) : undefined
   if (row.status !== 'REFUSED' && row.status !== 'WITHDRAWN' && !offerIsOver(offer)) throw new InvalidStateError(say(AGAIN_WORDS.NOT_CLOSED))
   const [lines, address, drafts] = await writer.scoped((client) =>
     Promise.all([

@@ -90,7 +90,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   // One piece is made first and the customer's word is asked: the next step says so, and of which line when it is not the whole order.
   const firstPiece = order.firstPiece ?? null
   const firstLine = firstPiece && !firstPiece.whole ? record.lines.find((line) => line.id === firstPiece.lineId) : undefined
-  const first = firstPiece ? { step: firstPiece.step, of: firstLine ? lineName(firstLine, t) : null } : null
+  const first = firstPiece ? { step: firstPiece.step, of: firstLine ? lineName(firstLine, t) : null, mine: waits?.rows.forYou.some((row) => row.kind === 'FIRST_PIECE') ?? false } : null
   const where: WhereLookModel = {
     life,
     tone: life === 'production' && department && (SECTION_TONES as readonly string[]).includes(department.tone) ? (department.tone as SectionTone) : LIFE_TONE[life],

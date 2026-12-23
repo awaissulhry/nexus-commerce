@@ -1,4 +1,4 @@
-import { offerIsOver, offersOf, type RequestOffer } from '../portal-ordering/offers'
+import { offerIsOver, offersFor, offersOf, type RequestOffer } from '../portal-ordering/offers'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -188,7 +188,7 @@ const OFFER_OVER_WORDS = { it: 'Offerta chiusa', en: 'Quote closed' } as const
  * number, no office series, no price — filtered by the search; `styles` for the filter bar. Their life is WITHDRAWN (sheetFacts).
  */
 export async function closedRows(request: FastifyRequest, reader: PortalReader, q: string | undefined): Promise<{ readonly rows: SheetItem[]; readonly styles: Map<string, string[]> }> {
-  const found = (await request.withClient((client) => closedRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }))).filter((row) => closedFound(q, row))
+  const found = (await request.withClient((client) => closedRequests(client, { companyId: reader.session.company.id, partyId: reader.session.partyId }, offersFor(reader)))).filter((row) => closedFound(q, row))
   const rows: SheetItem[] = found.map((row) => ({
     kind: 'REQUEST',
     id: row.id,

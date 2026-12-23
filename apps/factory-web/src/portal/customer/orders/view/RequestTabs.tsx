@@ -144,7 +144,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
     line: null,
     cancelled: closed ? page('request.closed.stop') : null,
     steps: look.steps,
-    next: closed ? page(`request.closed.${closed}.next`) : draft ? page('request.look.nextDraft') : offer ? page(offer.state === 'SENT' && until ? 'request.offer.SENT.nextUntil' : `request.offer.${offer.state}.next`, { day: until ?? '' }) : t('look.next.sent'),
+    next: closed ? page(`request.closed.${closed}.next`) : draft ? page('request.look.nextDraft') : offer ? page(offer.state === 'SENT' ? `request.offer.SENT.next${until ? 'Until' : ''}${offer.sentTo ? 'To' : ''}` : `request.offer.${offer.state}.next`, { day: until ?? '', name: offer.sentTo ?? '' }) : t('look.next.sent'),
     facts: { pieces: frame.pieces, promised: '—', open },
     lines: look.lines,
     // P/rec.js pieceWhere: before the factory confirms, every line is "Not started". owr-s1-p4 (owr-portal-fb's ask): at the share level

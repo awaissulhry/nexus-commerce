@@ -59,6 +59,8 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     // Who sets prices opens the window; anyone else reads the words (the order's lines say who has it).
     PRICE: () => (input.setPrice ? { run: input.setPrice } : null),
     // Our offer that answers the sent order is a quote of its own; the page names it with its link.
+    // The customer's answer to the first piece is written on Production.
+    FIRST_PIECE: tab('production'),
     QUOTE: (row) => (input.quoteHref ? { href: input.quoteHref(row.door.id) } : null),
   }
 }

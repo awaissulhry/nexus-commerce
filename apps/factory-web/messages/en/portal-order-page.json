@@ -34,6 +34,8 @@
       "SENT": {
         "head": "The factory sent you its quote",
         "next": "It waits for your yes or no: the link is in the e-mail.",
+        "nextTo": "It waits for your yes or no: the link is in the e-mail to {name}.",
+        "nextUntilTo": "It waits for your yes or no until {day}: the link is in the e-mail to {name}.",
         "nextUntil": "It waits for your yes or no until {day}: the link is in the e-mail."
       },
       "ACCEPTED": {

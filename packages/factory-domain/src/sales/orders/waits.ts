@@ -11,7 +11,8 @@ import type { Words } from '../portal-orders/status'
  *   ONE fact = ONE row. Each fact has the side whose turn it is. "For you" is the reader's own side, "on the other side" the rest: so
  *   the two sides always agree, and a count is always the number of rows its window shows (waitCountsOf counts waitRowsOf's rows).
  *
- *   the customer's turn   OFFER (our offer that answers their sent order: yes or no) · DESIGN (artwork, proof) · SAMPLE (a sample, colour, leather, fabric or trim) · ACCEPT (the changed order) ·
+ *   the customer's turn   OFFER (our offer that answers their sent order: yes or no) · FIRST_PIECE (one piece is made first: their word, before
+ *                         the rest is made; one row an order) · DESIGN (artwork, proof) · SAMPLE (a sample, colour, leather, fabric or trim) · ACCEPT (the changed order) ·
  *                         REPROMISE (a new promise date) · COUNTER (our counter-offer) · FILE (a document we asked for) · TASK (another
  *                         hand task) · QUESTION (a worker's question passed to them) · FILE_CHECK (our file for their ask) · LABEL (the shipping label) · PRICE (our price for this
  *                         order) · DEPOSIT · REST
@@ -28,7 +29,7 @@ import type { Words } from '../portal-orders/status'
  *   end        a closed or cancelled order waits for nobody; a payment still open on one that was delivered waits.
  */
 
-export const CUSTOMER_TURN_KINDS = ['OFFER', 'DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'PRICE', 'DEPOSIT', 'REST'] as const
+export const CUSTOMER_TURN_KINDS = ['OFFER', 'FIRST_PIECE', 'DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'PRICE', 'DEPOSIT', 'REST'] as const
 export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'NEW_LINES', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'PRICE_MISSING', 'PRICE_TOO_HIGH', 'REVISION_REFUSED', 'REPROMISE_REFUSED', 'FLOOR_ASK'] as const
 /** The office's own: a customer is never told of one, whatever is read. */
 export const OFFICE_ONLY_WAIT_KINDS: readonly string[] = ['FLOOR_ASK']
@@ -72,7 +73,7 @@ export function noticeWaits(notice: { readonly state: string; readonly namesStep
 export type WaitSide = 'OFFICE' | 'PORTAL'
 
 /** What a row opens: the record of that id (MESSAGE: one message of the order's chat; LINES: the order's own lines, its id). */
-export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE', 'PRICE', 'FLOOR_ASK', 'QUOTE'] as const
+export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE', 'PRICE', 'FLOOR_ASK', 'QUOTE', 'FIRST_PIECE'] as const
 export type WaitDoorTo = (typeof WAIT_DOORS)[number]
 export interface WaitDoor {
   readonly to: WaitDoorTo
@@ -115,6 +116,7 @@ export const turnOf = (kind: OrderWaitKind): 'CUSTOMER' | 'FACTORY' => (CUSTOMER
 export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind, Words>>>> = Object.freeze({
   OFFICE: {
     OFFER: { it: 'Il cliente risponde alla nostra offerta', en: 'The customer answers our quote' },
+    FIRST_PIECE: { it: 'Il cliente dice sì al primo capo, o che cosa cambiare', en: 'The customer says yes to the first piece, or what to change' },
     DESIGN: { it: 'Il cliente approva la grafica', en: 'The customer approves the design' },
     SAMPLE: { it: 'Il cliente approva il campione', en: 'The customer approves the sample' },
     ACCEPT: { it: "Il cliente accetta l'ordine modificato", en: 'The customer accepts the changed order' },
@@ -142,6 +144,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
   },
   PORTAL: {
     OFFER: { it: 'Dite sì o no all’offerta', en: 'Say yes or no to the quote' },
+    FIRST_PIECE: { it: 'Dite sì al primo capo, o che cosa cambiare', en: 'Say yes to the first piece, or what to change' },
     DESIGN: { it: 'Approvate il disegno', en: 'Approve the design' },
     SAMPLE: { it: 'Approvate il campione', en: 'Approve the sample' },
     ACCEPT: { it: "Accettate l'ordine modificato", en: 'Accept the changed order' },

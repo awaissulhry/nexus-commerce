@@ -895,7 +895,9 @@
       "production": "I vostri pezzi passano per i reparti, uno dopo l'altro.",
       "first": {
         "MAKING": "La fabbrica fa prima un capo solo. Vi chiede il sì prima di fare gli altri.",
-        "WAITS": "Il primo capo è fatto. Dite alla fabbrica di sì, o che cosa cambiare: poi fa gli altri.",
+        "WAITS": "Il primo capo è fatto. La fabbrica aspetta il vostro sì prima di fare gli altri.",
+        "WAITS_YOU": "Il primo capo è fatto. Dite alla fabbrica nella chat di sì, o che cosa cambiare: poi fa gli altri.",
+        "CHANGED": "Avete detto di sì al primo capo. Dopo il prodotto è cambiato, e gli altri non sono ancora iniziati.",
         "YES": "Avete detto di sì al primo capo. La fabbrica fa gli altri.",
         "CHANGE": "Volete un cambio sul primo capo. Gli altri non sono ancora iniziati."
       },

@@ -111,6 +111,8 @@ export function portalWaitDoorsOf(input: {
     FLOOR_ASK: changes, // the office's own: a customer's read never has one
     PRICE: () => at(input.tab('lines')),
     QUOTE: (row) => at(input.quote?.(row.door.id) ?? null),
+    // Their word about the first piece is written in the order's chat.
+    FIRST_PIECE: () => (input.chat ? { run: input.chat } : null),
   }
 }
 

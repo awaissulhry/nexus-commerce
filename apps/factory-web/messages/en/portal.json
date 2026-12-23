@@ -304,7 +304,12 @@
       "messagesNewLabel_other": "Chat, {count} new messages",
       "back": "Back"
     },
-    "quoteWaits": "It waits for your yes or no: the link is in the e-mail.",
+    "quoteWaits": {
+      "until": "It waits for a yes or no until {day}.",
+      "open": "It waits for a yes or no.",
+      "linkTo": "The link is in the e-mail to {name}.",
+      "link": "The link is in the e-mail."
+    },
     "summary": {
       "title": "About this record",
       "details": "Details of this record",

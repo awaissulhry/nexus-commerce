@@ -1,4 +1,5 @@
 import { OFFERED_REQUEST } from '../portal-orders/listed'
+import { firstPiecesThatWait } from '../portal-orders/first-piece'
 import { offersOf } from '../portal-ordering/offers'
 import { orderOfferKey } from '../quotes/offer-source'
 import { GATE_WAITS, ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
@@ -133,12 +134,17 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   const offers = await offersOf(db, { ids: offered.map((row) => row.quoteId) }, now)
   for (const row of offered) {
     const offer = offers.get(row.quoteId!)
-    if (offer?.state === 'SENT' && offer.partyId === row.partyId && reader.isTaskForReader({ kind: 'ACCEPT_QUOTE', sourceKey: orderOfferKey(offer.id) }, row)) add(row.id, row.partyId, { kind: 'OFFER', since: offer.sentAt ?? now, due: offer.validUntil ? endOfDay(new Date(offer.validUntil)) : null, door: { to: 'QUOTE', id: offer.id }, what: reader.side === 'PORTAL' ? offer.number : null })
+    if (offer?.state === 'SENT' && offer.partyId === row.partyId && reader.isTaskForReader({ kind: 'ACCEPT_QUOTE', sourceKey: orderOfferKey(offer.id) }, row)) add(row.id, row.partyId, { kind: 'OFFER', since: offer.sentAt ?? now, due: offer.lastMoment, door: { to: 'QUOTE', id: offer.id }, what: reader.side === 'PORTAL' ? offer.number : null })
   }
   const orderIds = orders.map((row) => row.id)
   const requestIds = requests.map((row) => row.id)
   const records = [...(orderIds.length > 0 ? [{ recordType: 'SalesOrder', recordId: { in: orderIds } }] : []), ...(requestIds.length > 0 ? [{ recordType: 'PortalOrderRequest', recordId: { in: requestIds } }] : [])]
 
+  // One piece is made first: the rest waits for the customer's word.
+  for (const row of orderIds.length === 0 ? [] : await firstPiecesThatWait(db, orderIds)) {
+    const scope = scopeOf.get(row.orderId)
+    if (scope && reader.seesApprovals(scope)) add(row.orderId, scope.partyId, { kind: 'FIRST_PIECE', since: row.since, door: { to: 'FIRST_PIECE', id: row.pieceId } })
+  }
   await approvalsThatWait(db, reader, orders, requestIds, scopeOf, add)
   await pricesThatWait(db, reader, orderIds, requestIds, scopeOf, add)
 

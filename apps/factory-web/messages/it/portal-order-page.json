@@ -34,6 +34,8 @@
       "SENT": {
         "head": "La fabbrica vi ha mandato la sua offerta",
         "next": "Aspetta il vostro sì o no: il link è nell’e-mail.",
+        "nextTo": "Aspetta il vostro sì o no: il link è nell’e-mail a {name}.",
+        "nextUntilTo": "Aspetta il vostro sì o no fino al {day}: il link è nell’e-mail a {name}.",
         "nextUntil": "Aspetta il vostro sì o no fino al {day}: il link è nell’e-mail."
       },
       "ACCEPTED": {

@@ -446,6 +446,12 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect(await sheet(browsers.buyer)).toEqual([expect.objectContaining({ id: sent.id, ...quote, waitCounts: { forYou: 1, onOther: 0 } })])
     const page = (await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.id}`)).request as Json
     expect(page.waits).toEqual({ forYou: [expect.objectContaining({ kind: 'OFFER', label: { it: `Dite sì o no all’offerta ${page.offer.number}`, en: `Say yes or no to quote ${page.offer.number}` }, late: false, door: { to: 'QUOTE', id } })], onOther: [] })
+    // Who of theirs has the link: the person the quote names, on the order's page and on the quote's own, never our number.
+    const contact = await one<{ name: string }>('SELECT c.name FROM "Quote" q JOIN "PartyContact" c ON c.id = q."contactId" WHERE q.id = $1', [id])
+    expect(page.offer).toMatchObject({ state: 'SENT', validUntil: '2099-01-22', sentTo: contact.name })
+    const about = (await ok(browsers.buyer, 'GET', `/records/Quote/${id}/summary`)).summary as Json
+    expect(about).toMatchObject({ state: { code: 'SENT' }, waits: { until: '2099-01-22', linkTo: contact.name }, parent: { recordType: 'PortalOrderRequest', recordId: sent.id } })
+    expect((await call(browsers.other, 'GET', `/records/Quote/${id}/summary`)).status).toBe(404)
     expect(await sheet(browsers.viewer)).toEqual([expect.objectContaining({ id: sent.id, ...quote, waitCounts: { forYou: 0, onOther: 0 } })])
     expect(await list(browsers.viewer)).toEqual([expect.objectContaining({ id: sent.id, needsYou: false })])
     expect(await list(browsers.other)).toEqual([])
@@ -463,6 +469,20 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     await past(`UPDATE "QuoteVersion" SET "validUntil" = '2099-02-22' WHERE "quoteId" = '${id}'`)
     expect(await followOffer(system(), id)).toBe('move')
     expect((await tasks(browsers.buyer))[0]).toMatchObject({ dueAt: '2099-02-22T22:59:59.999Z' })
+
+    // Its last day passed, before the night's job: over everywhere at once, also on Home.
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2025-01-22' WHERE "quoteId" = '${id}'; UPDATE "PartnerTask" SET "dueAt" = '2025-01-22T22:59:59.999Z' WHERE "sourceKey" = 'OrderQuote:${id}'`)
+    expect([await tasks(browsers.buyer), await list(browsers.buyer)]).toEqual([[], []])
+    const over = (await ok(browsers.buyer, 'GET', `/records/Quote/${id}/summary`)).summary as Json
+    expect(over).toMatchObject({ state: { code: 'EXPIRED' } })
+    expect(over).not.toHaveProperty('waits')
+    // The day ends on the clock of the company that sent it.
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2099-02-22' WHERE "quoteId" = '${id}'`)
+    await past(`UPDATE "Company" SET timezone = 'Asia/Karachi' WHERE id = '${companyA}'`)
+    expect(await followOffer(system(), id)).toBe('move')
+    expect((await tasks(browsers.buyer))[0]).toMatchObject({ dueAt: '2099-02-22T18:59:59.999Z' })
+    await past(`UPDATE "Company" SET timezone = 'Europe/Rome' WHERE id = '${companyA}'`)
+    expect(await followOffer(system(), id)).toBe('move')
 
     // Said yes to, its order not made yet: the row stays and nothing waits. Over: it is kept with the withdrawn ones, and no list or count holds it.
     for (const [status, does, listed] of [['ACCEPTED', 'done', true], ['SENT', 'reopen', true], ['DECLINED', 'done', false], ['SENT', 'reopen', true], ['CANCELLED', 'cancel', false], ['SENT', 'reopen', true], ['EXPIRED', 'cancel', false]] as const) {
