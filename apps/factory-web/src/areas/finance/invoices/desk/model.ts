@@ -132,6 +132,8 @@ export const termsMissing = (look: Pick<Look, 'taxOffice' | 'dueDate' | 'docType
 /** The place that repairs a problem, and the word of its link; null: not this person's to open. */
 export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
   if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
+  // The card of the paper stands on the invoice's own page.
+  if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
   if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
   if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
   if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
@@ -140,7 +142,7 @@ export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly p
 }
 
 /** A stop said at once, with the place that repairs it. */
-export const stopWords = (problem: PressProblem): { readonly key: string; readonly fix: ReturnType<typeof checkOf>['fix'] } => checkOf(problem)
+export const stopWords = (problem: PressProblem): ReturnType<typeof checkOf> => checkOf(problem)
 
 const MAIL_PROBLEMS = ['CAME_BACK', 'NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
@@ -151,11 +153,11 @@ export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.len
 /** What of a reminder's holds no reason passes: a stop is lifted, a changed sum is written again. */
 export const hardHolds = (held: Reminder['held']): Reminder['held'] => held.filter((entry) => !HOLDS_WITH_REASON.includes(entry.code))
 /** Why a press was refused, in this page's words, else in the words of the checks before an issue (catalogue `finance`). */
-export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string } {
+export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string; readonly params?: { readonly account: string } } {
   const code = problem.path === 'body/version' || problem.path.endsWith('/version') ? 'VERSION' : problem.code
   if (code.startsWith(HOLD)) return { from: 'finance-desk', key: holdKey(code) }
   if ((DEPOSIT_FIRST as readonly string[]).includes(code)) return { from: 'finance', key: `problem.write.${code}` }
-  return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key }
+  return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key, params: checkOf(problem).params }
 }
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const
 

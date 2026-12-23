@@ -245,6 +245,25 @@ describe('session 2 PR 4: the history follows the price right (office)', () => {
   })
 })
 
+describe('the history follows who hears that an order waits for money (office)', () => {
+  it('to who does not, no row that tells of a payment and nothing typed in it, and no short page; to who has the order in hand every row', async () => {
+    const row = (action: string, minute: number, reason: string | null = null) => audit({ recordType: 'SalesOrder', recordId: seeded.order, action, after: {}, reason, at: `2026-12-12T10:0${minute}:00.000Z` })
+    const rows = [row('orders.promise', 0), row('orders.waiveStep', 1, 'Made-up reason: 1234 euro came in cash'), row('orders.paymentNotice.answer', 2), row('orders.planByHand', 3), row('payments.depositRestKept', 4), row('orders.priority', 5)]
+    await planted(rows)
+    const ids = rows.map((entry) => entry.values[0] as string)
+    const seen = async (session: string) => {
+      const answer = await get(session, `/sales/orders/${seeded.order}/log?limit=100`)
+      expect(answer.statusCode, answer.body).toBe(200)
+      return { said: answer.body, ids: (answer.json().rows as Json[]).map((entry) => entry.id as string).filter((entry) => ids.includes(entry)) }
+    }
+    const without = await seen('reader')
+    expect(without.ids).toEqual([ids[5], ids[0]])
+    expect(without.said).not.toContain('1234 euro')
+    expect((await get('reader', `/sales/orders/${seeded.order}/log?limit=2`)).json().rows).toHaveLength(2)
+    expect((await seen('manager')).ids).toEqual([...ids].reverse())
+  })
+})
+
 describe('WS-OWB-5: the order\'s picture (office)', () => {
   it('another customer\'s person: 404; a file that is not the order\'s, or a priced one: 400 in words; the order\'s own: set, logged', async () => {
     const own = await pictureFile('SalesOrder', seeded.order, 'made-up front.jpg')

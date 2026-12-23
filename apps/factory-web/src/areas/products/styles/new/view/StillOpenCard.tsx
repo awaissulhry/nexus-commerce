@@ -20,6 +20,8 @@ export interface StillOpenActions {
   readonly onRelease: () => void
   /** COLOURWAY: the page's own window for a colour. */
   readonly onColour: () => void
+  /** LABEL: the window that makes the standard label in one press. */
+  readonly onLabel: () => void
 }
 
 const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
@@ -74,8 +76,8 @@ function Row({ row, asking, href, actions }: { readonly row: OpenRow; readonly a
       </span>
       <Tag tone={STOPS_TONE[row.stops]}>{t(`open.stops.${row.stops}`)}</Tag>
       {row.mine ? (
-        row.code === 'RELEASE' || row.code === 'COLOURWAY' ? (
-          <Button size="sm" onClick={row.code === 'RELEASE' ? actions.onRelease : actions.onColour}>{t(`open.act.${row.code}`)}</Button>
+        row.code === 'RELEASE' || row.code === 'COLOURWAY' || row.code === 'LABEL' ? (
+          <Button size="sm" onClick={row.code === 'RELEASE' ? actions.onRelease : row.code === 'LABEL' ? actions.onLabel : actions.onColour}>{t(`open.act.${row.code}`)}</Button>
         ) : href ? (
           <Link className="nds-btn sm" href={href}>{t(`open.act.${row.code}`)}</Link>
         ) : null

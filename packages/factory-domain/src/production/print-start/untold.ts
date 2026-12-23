@@ -17,9 +17,11 @@ export interface Untold {
 /** The history's word for the press that prints the approved drawing. */
 export const PRINT_DRAWING_ACTION = 'production.printDrawing'
 
-/** The last word of the customer about the design is no yes, and nobody asked again. Asked at every door, the print's window too. */
-export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE'): ExtraProblem =>
-  ask('DESIGN_NO', answer === 'REFUSED'
+/** The last word of the customer about the design is no yes, or was taken back, and nobody asked again. Asked at every door, the print's window too. */
+export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE' | 'BACK'): ExtraProblem =>
+  ask('DESIGN_NO', answer === 'BACK'
+    ? { en: 'The customer’s answer about the design was taken back. Nobody asked them again since.', it: 'La risposta del cliente sulla grafica è stata ritirata. Da allora nessuno gliel’ha più chiesto.' }
+    : answer === 'REFUSED'
     ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
     : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' })
 
@@ -28,10 +30,8 @@ export const drawingNotPrinted = (): ExtraProblem =>
   ask('DRAWING_NOT_PRINTED', { en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })
 
 /** These lines have a page of a drawing that the customer's last yes is not about. Asked at every door. */
-export const pageBefore = (lines: readonly number[], takenBack: boolean): ExtraProblem =>
-  ask('PAGE_BEFORE', takenBack
-    ? { en: `${linesOf(lines).en}: the customer’s yes to its page was taken back.`, it: `${linesOf(lines).it}: il sì del cliente alla sua pagina è stato ritirato.` }
-    : { en: `${linesOf(lines).en}: its page is from the drawing before. The customer’s last yes was about something else.`, it: `${linesOf(lines).it}: la sua pagina è del disegno di prima. L’ultimo sì del cliente riguardava altro.` })
+export const pageBefore = (lines: readonly number[]): ExtraProblem =>
+  ask('PAGE_BEFORE', { en: `${linesOf(lines).en}: its page is from the drawing before. The customer’s last yes was about something else.`, it: `${linesOf(lines).it}: la sua pagina è del disegno di prima. L’ultimo sì del cliente riguardava altro.` })
 
 const ask = (code: ExtraProblem['code'], said: Words): ExtraProblem => ({ code, override: code, workOrderNumber: null, words: said.en, said })
 const both = (parts: readonly Words[]): Words => ({ en: parts.map((part) => part.en).join(' '), it: parts.map((part) => part.it).join(' ') })

@@ -23,6 +23,7 @@ export default defineIndexer({
     'supplier_invoice.paid': 'subject',
     'supplier_invoice.payment_taken_back': 'subject',
     'supplier_invoice.claim_settled': 'subject',
+    'supplier_invoice.claim_untied': 'subject',
     'supplier_invoice.difference_accepted': 'subject',
     'party.updated': bySubjectIn((tx, partyId, take) => tx.supplierInvoice.findMany({ where: { partyId }, select: { id: true }, orderBy: { id: 'asc' }, take })),
   },

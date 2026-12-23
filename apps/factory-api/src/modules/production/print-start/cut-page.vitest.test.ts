@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFOperator } from 'pdf-lib'
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFName, PDFOperator, PDFString, PDFTextField, StandardFonts } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { cutPage } from './cut-page'
 
@@ -33,6 +33,28 @@ describe('one page taken out of a drawing', () => {
     const used = one.getPage(0).node.Resources()!.lookup(name('Properties'), PDFDict).get(name('Old'))
     expect(used).toBeDefined()
     expect(used).toBe(off)
+  })
+  it('what somebody typed into a field keeps the letters it is drawn with', async () => {
+    const pdf = await PDFDocument.create()
+    const form = pdf.getForm()
+    for (const [index, said] of ['Made-up 46', 'Made-up 52'].entries()) {
+      const field = form.createTextField(`size.${index + 1}`)
+      field.addToPage(pdf.addPage([300, 400]), { x: 20, y: 300, width: 200, height: 30 })
+      field.setText(said)
+    }
+    // The reader draws them itself, with the letters the form names: no picture of the field is in the file.
+    const letters = await pdf.embedFont(StandardFonts.Helvetica)
+    form.acroForm.dict.set(name('NeedAppearances'), PDFBool.True)
+    form.acroForm.dict.set(name('DA'), PDFString.of('/Helv 12 Tf 0 g'))
+    form.acroForm.dict.set(name('DR'), pdf.context.obj({ Font: { Helv: letters.ref } }))
+    for (const field of form.getFields()) for (const widget of field.acroField.getWidgets()) widget.dict.delete(name('AP'))
+    const one = await PDFDocument.load((await cutPage(await pdf.save({ updateFieldAppearances: false }), 2)).body!)
+    const own = one.catalog.lookup(name('AcroForm'), PDFDict)
+    expect(own.lookup(name('NeedAppearances'))).toBe(PDFBool.True)
+    expect(own.lookup(name('DR'), PDFDict).lookup(name('Font'), PDFDict).lookup(name('Helv'), PDFDict).get(name('BaseFont'))).toBe(name('Helvetica'))
+    expect(own.get(name('DA'))?.toString()).toBe('(/Helv 12 Tf 0 g)')
+    expect(one.getForm().getFields().filter((field) => field instanceof PDFTextField).map((field) => (field as PDFTextField).getText())).toContain('Made-up 52')
+    expect(one.getPages()).toHaveLength(1)
   })
   it('a page that is not there gives none; a damaged file is refused in words', async () => {
     expect(await cutPage(await layered(), 3)).toEqual({ body: null, of: 2 })

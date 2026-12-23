@@ -16,6 +16,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { senderForCompany } from '../../email-out/mailbox/account'
+import { refuseStrangeAccount } from '../../documents/accounts'
 import type {
   CompanyView,
   CreateCompanyBody,
@@ -360,6 +361,8 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
   const changes: Prisma.CompanyUpdateInput = {}
   for (const [key, value] of Object.entries(plain)) if (value !== undefined) (changes as Record<string, unknown>)[key] = value
   if (address) changes.address = address
+  // The foot of every paper. Another account goes there only with the look of the papers (documents/looks: a fresh code, every Owner hears it).
+  if (fields.documentFooter) await caller.withClient((client) => refuseStrangeAccount(client, before.id, 'body/documentFooter', [fields.documentFooter], before.documentFooter ? [before.documentFooter] : []))
   if (fields.status === 'ARCHIVED' && before.status !== 'ARCHIVED') {
     const sites = await caller.withClient((client) => client.site.count({ where: { companyId: before.id, status: 'ACTIVE' } }))
     if (sites > 0) inUse('The company', { sites })

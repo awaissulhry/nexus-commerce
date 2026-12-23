@@ -110,7 +110,7 @@ export const SUBSTITUTION_STATUS_WORDS = pick(['WAITING', 'APPROVED', 'ISSUED', 
   WITHDRAWN: { en: 'Withdrawn', it: 'Ritirata' },
 })
 export const COST_SHEET_STATE_WORDS = pick(['DRAFT', 'APPROVED', 'FROZEN'] as const, { APPROVED: { en: 'Approved and locked', it: 'Approvata e bloccata' }, FROZEN: { en: 'Replaced by a newer version', it: 'Sostituita da una versione più recente' } })
-export const DISPOSITION_WORDS = pick(['REPAIR', 'REMAKE', 'REPLACE', 'CREDIT_ONLY', 'RETURN_UNCHANGED', 'SCRAP', 'SIZE_EXCHANGE'] as const, {
+export const DISPOSITION_WORDS = pick(['REPAIR', 'REMAKE', 'REPLACE', 'CREDIT_ONLY', 'RETURN_UNCHANGED', 'SCRAP', 'SIZE_EXCHANGE', 'OURS'] as const, {
   REPAIR: { en: 'Repair', it: 'Riparazione' },
   REMAKE: { en: 'Make it again', it: 'Rifacimento' },
   REPLACE: { en: 'Replace', it: 'Sostituzione' },
@@ -118,6 +118,7 @@ export const DISPOSITION_WORDS = pick(['REPAIR', 'REMAKE', 'REPLACE', 'CREDIT_ON
   RETURN_UNCHANGED: { en: 'Send back unchanged', it: 'Restituzione senza modifiche' },
   SCRAP: { en: 'Scrap', it: 'Scarto' },
   SIZE_EXCHANGE: { en: 'Exchange for another size', it: 'Cambio taglia' },
+  OURS: { en: 'It is ours', it: 'È nostro' },
 })
 export const CUSTOMER_DECISION_STATUS_WORDS = pick(['OPEN', 'DECIDED_FOR_CUSTOMER', 'APPROVED', 'APPROVED_WITH_CHANGES', 'REFUSED'] as const, {
   OPEN: { en: 'Waiting for the customer', it: 'In attesa del cliente' },

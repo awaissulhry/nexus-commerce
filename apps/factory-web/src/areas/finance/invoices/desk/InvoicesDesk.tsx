@@ -247,7 +247,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (refused.length > 0 && (going.length > 0 || asked.results.length > 1)) {
         const words = refused.map((row) => {
           const why = pressProblemOf(row.problems[0]!)
-          return `${names[row.index] ?? ''}: ${why.from === 'finance' ? f(why.key) : t(why.key)}`
+          return `${names[row.index] ?? ''}: ${why.from === 'finance' ? f(why.key, why.params) : t(why.key)}`
         })
         setNotice({ tone: 'warning', words: { key: 'notice.some', params: { count: refused.length } }, list: words })
       }
@@ -287,7 +287,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
         const warnings = warningsOf(row.problems)
         if (warnings) return setAnyway({ warnings, words: t('go.send'), run: (reason) => void invoiceAndSend(reason) })
         const why = pressProblemOf(row.problems[0] ?? { code: 'OTHER', path: '', message: '' })
-        setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key })
+        setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key, params: why.params })
         return void look()
       }
       settled(asked, [seen.party.name])
@@ -308,7 +308,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       if (warnings) return setAnyway({ warnings: warnings.map(({ code }) => ({ code, words: t(holdKey(code)) })), words: t('late.send'), run: (reason) => void sendReminder(customer, reason) })
       if (!settled(asked, [customer]) && problems[0]) {
         const why = pressProblemOf(problems[0])
-        setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key })
+        setSideProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key, params: why.params })
       }
       await read()
     })

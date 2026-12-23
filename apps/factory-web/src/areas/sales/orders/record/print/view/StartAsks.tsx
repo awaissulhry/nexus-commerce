@@ -6,14 +6,15 @@ import { AlertTriangle, CircleAlert, Files, Printer } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
-import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
+import { materialSaidOf, onlyItsCheck } from '@nexus/factory-domain/production/print-start/material'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { withUnit } from '../../../../../_shared/stock/model'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
-import { solverHrefOf, solverOfProblem } from '../../before-print/model'
+import { checkHrefOf, NO_DOORS, solverHrefOf, solverOfProblem, type CheckDoors } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { MaterialsRead, PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
@@ -32,6 +33,8 @@ export interface StartAsksModel {
   readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[]; /** On its list and counted by no order (sewing thread): nobody knows whether it is short. */ readonly notCounted?: readonly { readonly name: string }[]; /** Ordered in a leather its list does not follow. */ readonly leathers?: MaterialsRead['leathers'] } | null
   /** The company's path, for the places where a point is solved; null: no link. */
   readonly prefix: string | null
+  /** The pages of a check this person may open; absent: none. */
+  readonly doors?: CheckDoors
   /** The drawing is on its way to the printer. */
   readonly drawingBusy?: boolean
 }
@@ -130,7 +133,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             key={ask.key}
             done={done}
             title={t(`start.ask.${ask.key}`)}
-            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : ask.key === 'DRAWING' ? <p>{[(preview.drawing?.files ?? []).flatMap((file) => file.name ?? []).join(', '), t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
+            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} prefix={prefix} doors={model.doors} /> : ask.key === 'DRAWING' ? <p>{[(preview.drawing?.files ?? []).flatMap((file) => file.name ?? []).join(', '), t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
             {...(ask.key === 'DRAWING' && actions?.onDrawing && opensDrawing(preview.drawing) ? { aside: <><Button size="sm" onClick={actions.onPages}><Files size={14} aria-hidden /> {t('pages.open')}</Button> <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button></> } : {})}
             {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' || ask.key === 'DRAWING' || ask.key === 'PAGE' || ask.key === 'DESIGN' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
@@ -155,7 +158,7 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
       {good.length > 0 || noList || onlyNamed ? (
         <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t(preview.refused ? 'start.alsoOpen' : 'start.goodToKnow')}>
           {rows(good.filter((problem) => !(named && problem.code === 'MATERIAL')))}
-          {named && (onlyNamed || good.some((problem) => problem.code === 'MATERIAL')) ? <Materials rows={materials.missing} /> : null}
+          {named && (onlyNamed || good.some((problem) => problem.code === 'MATERIAL')) ? <Materials rows={materials.missing} prefix={prefix} doors={model.doors} /> : null}
           {noList ? <p>{f('bp.noList')}</p> : null}
         </Banner>
       ) : null}
@@ -178,7 +181,7 @@ function sameThingOnce(problems: readonly PrintProblem[]): { readonly problem: P
 }
 
 /** Each missing material: its name, how much the order needs, what lies here for it, when the rest comes, the lines it is for. */
-export function Materials({ rows }: { readonly rows: readonly MaterialRow[] }): ReactElement {
+export function Materials({ rows, prefix = null, doors = NO_DOORS }: { readonly rows: readonly MaterialRow[]; /** The company's path, for the way to the check; null: no link. */ readonly prefix?: string | null; readonly doors?: CheckDoors }): ReactElement {
   const t = useT('print-start')
   const locale = useLocale()
   const amount = (value: string, uom: string) => withUnit(value, uom as Uom, (unit) => t(`uom.${unit}`), locale)
@@ -188,8 +191,18 @@ export function Materials({ rows }: { readonly rows: readonly MaterialRow[] }): 
         <li key={`${row.itemId}|${row.itemColourId ?? ''}`}>
           <b>{[row.name, row.colour].filter(Boolean).join(' · ')}</b>
           {row.lines.length > 0 ? ` (${t('start.material.lines', { lines: row.lines.join(', '), count: row.lines.length })})` : ''}:{' '}
-          {row.counted ? t('start.material.short', { needed: amount(row.needed, row.uom), there: amount(row.there, row.uom), missing: amount(row.missing, row.uom) }) : t('start.material.notCounted', { needed: amount(row.needed, row.uom) })}{' '}
-          {row.comesOn ? t('start.material.comes', { day: formatDate(`${row.comesOn}T12:00:00Z`, { locale }) }) : t('start.material.notOrdered')}
+          {Number(row.waits) > 0 ? (
+            <>
+              {t('start.material.waits', { needed: amount(row.needed, row.uom), there: amount(row.there, row.uom), waits: amount(row.waits, row.uom) })}{' '}
+              {prefix && checkHrefOf([row], doors) ? <Link href={`${prefix}${checkHrefOf([row], doors)}`} target="_blank" rel="noopener noreferrer">{t('start.material.check')}</Link> : null}{' '}
+              {onlyItsCheck(row) ? null : t('start.material.rest', { rest: amount(new Dec(row.missing).minus(row.waits).toFixed(4), row.uom) })}{' '}
+            </>
+          ) : row.counted ? (
+            t('start.material.short', { needed: amount(row.needed, row.uom), there: amount(row.there, row.uom), missing: amount(row.missing, row.uom) })
+          ) : (
+            t('start.material.notCounted', { needed: amount(row.needed, row.uom) })
+          )}{' '}
+          {onlyItsCheck(row) ? null : row.comesOn ? t('start.material.comes', { day: formatDate(`${row.comesOn}T12:00:00Z`, { locale }) }) : t('start.material.notOrdered')}
         </li>
       ))}
     </ul>

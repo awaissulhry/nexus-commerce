@@ -56,4 +56,11 @@ export const events = [
     payload: z.strictObject({ replyId: z.uuid(), shared: z.boolean(), change: z.enum(REPLY_CHANGES) }),
     live: { permission: 'email.send', fields: ['replyId', 'shared', 'change'] },
   }),
+  defineEvent({
+    type: 'document_look.account_named',
+    context: 'templates',
+    description: "A look that names a bank account which is none of the company's own dresses its papers from now on. Every Owner is told at once (platform/notifications/rules/bank-account).",
+    // The last four of each account; who did it. For the Owners' notice only.
+    payload: z.strictObject({ lookId: z.uuid(), companyId: z.uuid(), revision: z.number().int().min(1), ends: z.array(z.string().max(4)).min(1), byId: z.uuid().nullable() }),
+  }),
 ] as const

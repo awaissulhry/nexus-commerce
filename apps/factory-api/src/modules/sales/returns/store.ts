@@ -411,12 +411,13 @@ export async function readRecordFacts(db: Reader, rma: RmaRow): Promise<RecordFa
 async function stillRunning(db: Reader, lines: readonly LineRow[], replacement: { readonly status: string } | null): Promise<ReturnRun[]> {
   const ids = lines.map((line) => line.id)
   if (ids.length === 0) return []
-  const credited = lines.filter((line) => (line.creditAmount ?? 0) > 0).map((line) => line.id)
+  // Goods nobody invoiced yet have no invoice to credit: no credit note is waited for.
+  const credited = lines.filter((line) => (line.creditAmount ?? 0) > 0 && line.invoiceLineId !== null).map((line) => line.id)
   const out = credited.length > 0 ? new Set((await db.invoiceLine.findMany({ where: { returnLineId: { in: credited }, invoice: { number: { not: null } } }, select: { returnLineId: true } })).map((row) => row.returnLineId)) : new Set()
   return [
     ...((await db.repairOrder.count({ where: { returnLineId: { in: ids }, stage: { notIn: ['SHIPPED', 'CANCELLED'] } } })) > 0 ? (['REPAIR'] as const) : []),
     ...(credited.some((id) => !out.has(id)) ? (['CREDIT_NOTE'] as const) : []),
-    ...(replacement && !['SHIPPED', 'CLOSED', 'CANCELLED'].includes(replacement.status) ? (['REPLACEMENT'] as const) : []),
+    ...(replacement && !['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'].includes(replacement.status) ? (['REPLACEMENT'] as const) : []),
   ]
 }
 

@@ -8,11 +8,13 @@ import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
 import type { FaceGate, LogAudience, LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
+import { PAYMENT_ACT_STARTS } from '@nexus/factory-domain/sales/order-log/payments'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { nameInstead } from '../../brand-privacy/facts'
 import { typedIn } from '../../brand-privacy/mask'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { hearsWaitsOf } from './money-waits'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
 
 /**
@@ -142,6 +144,8 @@ type AuditRead = LogAuditRow & { readonly siteId: string | null }
 export interface LogPageFilter {
   readonly actions?: readonly string[]
   readonly recordTypes?: ReadonlySet<string>
+  /** true: this person does not hear that an order waits for money: no row that tells of a payment (factory-domain order-log/payments). */
+  readonly noPayments?: boolean
   /** Of a request's own rows only those about this line of it (aboutLine). */
   readonly lineId?: string | undefined
 }
@@ -160,6 +164,7 @@ export async function readLogPage(db: Reader, records: LogRecords, query: { read
       { OR: which },
       ...(priced.length > 0 ? [{ id: { notIn: priced } }] : []),
       ...(filter.actions ? [{ action: { in: [...filter.actions] } }] : []),
+      ...(filter.noPayments ? [{ NOT: { OR: PAYMENT_ACT_STARTS.map((start) => ({ action: { startsWith: start } })) } }] : []),
       ...(after ? [{ OR: [{ at: { lt: after.at } }, { at: after.at, id: { lt: after.id } }] }] : []),
     ],
   }
@@ -224,7 +229,7 @@ export async function officeRows(db: Reader, actor: Actor, read: readonly Pick<A
 
 /** One page of the log, as the office reads it. */
 async function officeAnswer(db: Reader, actor: Actor, place: LogPlace, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
-  const page = await readLogPage(db, records, query, filter)
+  const page = await readLogPage(db, records, query, { ...filter, noPayments: !hearsWaitsOf(actor, place) })
   const people = await peopleOf(db, page.rows, 'office')
   const gate: FaceGate = { workerNamesOpen: true }
   const rows = buildOrderLog(page.rows, { door: 'office', gate, ...people, labels: records.labels })

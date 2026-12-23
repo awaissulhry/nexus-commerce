@@ -328,7 +328,7 @@
     },
     "none": {
       "title": "Nessuna informativa da leggere",
-      "body": "Per questa azienda non è in vigore un'informativa ai lavoratori."
+      "body": "L’ufficio non ha ancora pubblicato l’informativa ai lavoratori. Dillo al capo squadra."
     },
     "newer": {
       "title": "È in vigore una versione più nuova",
@@ -439,6 +439,7 @@
     },
     "held": {
       "notice": "Prima leggi l'informativa",
+      "noNotice": "L’ufficio non ha ancora pubblicato l’informativa ai lavoratori. Dillo al capo squadra.",
       "coming": "Questa pagina non si apre qui"
     },
     "machine": "Guasto macchina",

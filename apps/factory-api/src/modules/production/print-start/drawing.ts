@@ -31,8 +31,8 @@ export interface OrderDrawing {
 
 /** The last word of the customer about the design of the whole order. */
 export interface LastYes {
-  /** `BACK`: their yes was taken back since. */
-  readonly state: 'YES' | 'BACK' | 'NONE'
+  /** Their newest answer is a plain yes that still stands. */
+  readonly said: boolean
   /** What they said a plain yes to, as they saw it; empty without one. */
   readonly files: readonly { readonly id: string; readonly originalName: string; readonly contentType: string; readonly sha256: string | null; readonly sourceFileId: string | null }[]
   /** The pages of a drawing before that went along with the question themselves: each is approved as it is, and none is a drawing of the order. */
@@ -45,7 +45,7 @@ export async function lastYesOf(db: Reader, orderId: string): Promise<LastYes> {
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true, reversedAt: true, markupFileId: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  if (newest?.status !== 'APPROVED' || newest.reversedAt !== null || (await yesesForBefore(db, [newest])).size > 0) return { state: newest?.status === 'APPROVED' && newest.reversedAt !== null ? 'BACK' : 'NONE', files: [], pages: new Set() }
+  if (newest?.status !== 'APPROVED' || newest.reversedAt !== null || (await yesesForBefore(db, [newest])).size > 0) return { said: false, files: [], pages: new Set() }
   const files = await db.storedFile.findMany({
     where: { recordType: 'ApprovalRequest', recordId: newest.id, status: 'AVAILABLE', supersededAt: null, visibility: { hasSome: ['PARTNER', 'LINK'] }, ...(newest.markupFileId ? { id: { not: newest.markupFileId } } : {}) },
     select: { id: true, originalName: true, contentType: true, sha256: true, sourceFileId: true },
@@ -54,7 +54,7 @@ export async function lastYesOf(db: Reader, orderId: string): Promise<LastYes> {
   // A drawing of one page and its page are the same thing: a copy of it is a drawing.
   const cut = await cutPagesOf(db, files.flatMap((file) => (file.sourceFileId ? [file.sourceFileId] : [])))
   const pages = files.flatMap((file) => ((cut.get(file.sourceFileId ?? '')?.of ?? 1) > 1 ? [file.sourceFileId!] : []))
-  return { state: 'YES', files: files.filter((file) => !pages.includes(file.sourceFileId ?? '')), pages: new Set(pages) }
+  return { said: true, files: files.filter((file) => !pages.includes(file.sourceFileId ?? '')), pages: new Set(pages) }
 }
 
 /** A PDF or a picture: what a printer and the floor can show. */
@@ -116,15 +116,15 @@ export async function drawingOf(db: Reader, orderId: string, lines: readonly Pri
 
 /**
  * What every door asks about the design, the print's window too: the last answer is no yes; the approved drawing is on no paper yet; or a page prints that
- * the last yes is not about (they said yes to one product alone since, or their yes was taken back).
+ * the last yes is not about (they said yes to one product alone since).
  */
 export async function drawingProblems(db: Reader, orderId: string, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
   const { no } = await designAnswerOf(db, orderId, lines.map((line) => line.id))
   const standing = await standingOf(db, orderId)
   const drawing = await drawingOf(db, orderId, lines, standing)
   const unprinted = drawing !== null && drawing.printedAt === null
-  const before = standing.yes.state === 'NONE' || unprinted ? [] : lines.filter((line) => standing.shows.get(line.id)?.at === 'BEFORE').map((line) => line.seq)
-  return [...(no ? [designNotAgreed(no)] : []), ...(unprinted ? [drawingNotPrinted()] : []), ...(before.length > 0 ? [pageBefore(before, standing.yes.state === 'BACK')] : [])]
+  const before = !standing.yes.said || unprinted ? [] : lines.filter((line) => standing.shows.get(line.id)?.at === 'BEFORE').map((line) => line.seq)
+  return [...(no ? [designNotAgreed(no)] : []), ...(unprinted ? [drawingNotPrinted()] : []), ...(before.length > 0 ? [pageBefore(before)] : [])]
 }
 
 const NO_DRAWING = { en: 'This order has no approved drawing that needs a print: its products have their own pages, or the customer has not said yes yet.', it: 'Questo ordine non ha un disegno approvato da stampare: i suoi prodotti hanno le loro pagine, o il cliente non ha ancora detto sì.' }

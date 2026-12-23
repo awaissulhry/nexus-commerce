@@ -770,6 +770,8 @@
       "designApproved": "Grafica approvata",
       "designBefore": "Grafica: la domanda era per l’immagine precedente",
       "designBeforeHint": "L’ordine mostra un’altra grafica dopo la domanda al cliente: chiedi di nuovo",
+      "designBack": "Grafica: la risposta è stata ritirata",
+      "designBackHint": "La loro risposta non vale più: chiedi di nuovo al cliente",
       "designChange": "Grafica: modifica chiesta",
       "problems_one": "{count} problema",
       "problems_other": "{count} problemi",
@@ -1039,7 +1041,7 @@
       "urgencyHint": "In ritardo, altrimenti riservato in reparto"
     },
     "restricted": "Riservato",
-    "restrictedHint": "Riservato: in reparto lo vede solo un operaio nominato.",
+    "restrictedHint": "Riservato: in reparto i suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara.",
     "rows_one": "{count} riga",
     "rows_other": "{count} righe",
     "card": {

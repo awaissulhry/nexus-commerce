@@ -246,6 +246,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       milestones: returnMilestones({ status, requestedAt: iso(row.requestedAt), authorisedAt: isoOrNull(row.authorisedAt), receivedAt: isoOrNull(row.receivedAt), inspectedAt: isoOrNull(row.inspectedAt), closedAt: isoOrNull(row.closedAt) }),
       decision: decisionWords({ status, goodsDueBy: dayOrNull(row.goodsDueBy), rejectReason: status === 'REJECTED' ? row.statusReason : null, authorised: row.authorisedAt !== null }),
       goodsDueBy: dayOrNull(row.goodsDueBy),
+      /** They told us that the goods left, whatever the next step is. */
+      saidSent: tasks.has(saidSentKey(row.id)),
       sendTo: sendTo?.name ?? null,
       /** Its address in one line, in both languages (null: not kept, ask us), while the goods are still to be sent. */
       sendToAddress: status === 'AUTHORISED' && sendTo?.address && sendToEn?.address ? { it: sendTo.address, en: sendToEn.address } : null,

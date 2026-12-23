@@ -11,7 +11,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
 import { numberHeld } from '../shared/emergency/emergency'
 import type { SetupAnswer } from './api'
-import { badEnds, badStarts, departmentTicks, emptyBody, endsOf, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf } from './fill'
+import { badEnds, badStarts, departmentTicks, emptyBody, endsOf, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf, whichHour } from './fill'
 import { NO_PHONES, departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
 import { doneCount, PAPER_FIELDS, POINT_IDS, readyLists, type OverviewFacts, type Point, type PointId, type Read } from './model'
 
@@ -155,7 +155,10 @@ describe('the two lists', () => {
   })
 
   it('the ends as a person types them; what is no time is said before the press, an empty field is for later', () => {
-    expect(['17:00', '17', '17.30', '8:00', '22:00, 14:00', '14:00;22:00 6', '14:00, 14:00'].map(endsOf)).toEqual([['17:00'], ['17:00'], ['17:30'], ['08:00'], ['14:00', '22:00'], ['06:00', '14:00', '22:00'], ['14:00']])
+    expect(['17:00', '17', '17.30', '8:00', '22:00, 14:00', '14:00;22:00 6:00', '14:00, 14:00'].map(endsOf)).toEqual([['17:00'], ['17:00'], ['17:30'], ['08:00'], ['14:00', '22:00'], ['06:00', '14:00', '22:00'], ['14:00']])
+    // "5" is the morning or the afternoon: asked, never guessed.
+    expect(['5', '14:00, 6', '11'].map((typed) => [endsOf(typed), whichHour(typed)])).toEqual([[null, { morning: '05:00', afternoon: '17:00' }], [null, { morning: '06:00', afternoon: '18:00' }], [null, { morning: '11:00', afternoon: '23:00' }]])
+    expect(['5:00', '12', '22:00', 'five'].map(whichHour)).toEqual([null, null, null, null])
     expect(['25:00', '17:61', 'five', '17:00 to 18:00', '1700'].map(endsOf)).toEqual([null, null, null, null, null])
     expect(endsOf('  ')).toBe('later')
     const plan = fillPlanOf(EMPTY_SETUP, [])

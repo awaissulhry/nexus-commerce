@@ -72,7 +72,7 @@ export function changeHeld(run: Pick<Run, 'status' | 'can'>, can: FinanceAbiliti
 }
 
 /** A draft's checks as the finance words, each once (two problems of one kind — the company's VAT number and its regime — read as one line). */
-export const checkWordsOf = (problems: ReadonlyArray<{ code: string; path: string }>): string[] => [...new Set(problems.map((problem) => checkOf(problem).key))]
+export const checkWordsOf = (problems: ReadonlyArray<{ code: string; path: string; message?: string }>): Phrase[] => [...new Map(problems.map((problem) => checkOf(problem)).map(({ key, params }) => [`${key}|${params?.account ?? ''}`, { key, ...(params ? { params } : {}) }])).values()]
 
 /** The phrase typed to issue the run (Owner answer P1): the month, as the run names it. */
 export const confirmPhraseOf = (run: Pick<Run, 'month'>): string => run.month

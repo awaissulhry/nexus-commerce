@@ -5,11 +5,14 @@ import type { Lying } from '../../inventory/stock-now/lying'
 import { stockNeedsOf } from './missing'
 import { purchaseFactsOf, type LivePlan } from './service'
 
+/** It lies in the house, it is ours, and only its test or its check is missing. */
+export const waitsHere = (part: Lying): boolean => !part.place.away && part.lot?.ownerPartyId == null && onlyWaits(part.hold?.why ?? null)
+
 /** Of what lies in the house and is ours: what only waits for its test or its check, by `<item>|<colour or nothing>`. */
 export function waitingOf(lying: readonly Lying[]): Map<string, Decimal> {
   const waits = new Map<string, Decimal>()
   for (const part of lying) {
-    if (part.place.away || part.lot?.ownerPartyId != null || !onlyWaits(part.hold?.why ?? null)) continue
+    if (!waitsHere(part)) continue
     const key = `${part.balance.itemId}|${part.balance.itemColourId ?? ''}`
     waits.set(key, (waits.get(key) ?? ZERO).plus(part.balance.onHand))
   }

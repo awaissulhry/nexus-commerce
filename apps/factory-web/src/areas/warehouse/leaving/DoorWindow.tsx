@@ -24,7 +24,7 @@ import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { labelsPdf, printLabels, readBoxLabel } from '../shipments/box-label/api'
 import { readCollection } from '../shipments/collection/api'
-import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine } from './door'
+import { allCameOut, asksLaw, asksPack, asksWhy, BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, BOX_LINES, boxesToPrint, doorHeld, doorLines, EMPTY_DRAFT, GARMENT_LABELS_OWED, LAW_MAX, mayBeOnBox, mayGo, nameOf, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_MAX, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE, solvedKey, whyMax, type DoorDraft, type DoorItem, type DoorLine, takerGroups, takerOf, type Taker } from './door'
 import { labelsSay } from './labels-came'
 import { byCustomer, LEAVING_NS, numbers } from './model'
 import { NoteLine } from './NoteLine'
@@ -84,14 +84,32 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
   /** The boxes this window sent already, by their goods: both buttons mean them again until their label came out. */
   const kept = useRef<Readonly<Record<string, readonly string[]>>>({})
   useEffect(() => () => void (turns.current = -1), [])
-  // Who fetches them may be kept already (they waited for a label, or the note they signed is still to come): then nobody types it twice.
-  const fetched = items.find((item) => item.id !== '' && item.stops.some((stop) => stop.way === 'WHO'))?.id ?? null
+  // Who fetches them may be kept already (they waited for a label, or the note they signed is still to come): then nobody types it twice. Each name stays
+  // with its own goods.
+  const [theirs, setTheirs] = useState<Readonly<Record<string, Taker>>>({})
+  const groups = takerGroups(items, theirs)
+  const fetched = groups.flat().flatMap((item) => (item.id === '' ? [] : [item.id])).join()
   useEffect(() => {
-    if (fetched)
-      readCollection(api, fetched).then(
-        ({ collectedByName, vehiclePlate }) => setDraft((now) => (now.who.name === '' && now.who.plate === '' ? { ...now, who: { name: collectedByName ?? '', plate: vehiclePlate ?? '' } } : now)),
-        () => undefined,
-      )
+    if (fetched === '') return
+    void Promise.all(
+      fetched.split(',').map((id) =>
+        readCollection(api, id).then(
+          ({ collectedByName, vehiclePlate }): readonly [string, Taker][] => (collectedByName ? [[id, { name: collectedByName, plate: vehiclePlate ?? '' }]] : []),
+          () => [],
+        ),
+      ),
+    ).then((read) => {
+      const kept = Object.fromEntries(read.flat())
+      setTheirs(kept)
+      const own = takerGroups(items, kept)
+      setDraft((now) => {
+        if (own.length > 1) return { ...now, takers: { ...kept, ...now.takers } }
+        const [name] = Object.values(kept)
+        return name && now.who.name === '' && now.who.plate === '' ? { ...now, who: name } : now
+      })
+    })
+    // The goods of a window never change: each question is a new window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, fetched])
   const lines = doorLines(items, draft)
   const going = mayGo(items, draft)
@@ -283,9 +301,10 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       return (
         <section key={code} className="fw-door-line">
           <StopAnswer done={line.done} words={saidOf(line) !== null ? t('door.said', { words: saidOf(line)! }) : wordsOf(line)}>
-            {/* A label is bought on the packed shipment, with its price in sight; goods with no shipment yet are packed first. */}
+            {/* A label is bought on the packed shipment, beside its service and its weight; goods that this press did not pack are packed first. */}
+            {waiting.some((item) => !item.id || item.unpacked) ? <span>{t('door.courier.packFirst')}</span> : null}
             {waiting.map((item) =>
-              item.id ? (
+              item.id && !item.unpacked ? (
                 <Link key={item.id} className="nds-btn primary sm" href={`${prefix}/warehouse/shipments/${encodeURIComponent(item.id)}?tab=carrier`} onClick={onClose}>
                   {t('door.courier.buy', { number: items.length > 1 ? item.number : '' })}
                 </Link>
@@ -313,12 +332,23 @@ function Door({ items, busy, act, start = EMPTY_DRAFT, onClose, onGo }: DoorWind
       return (
         <section key={code} className="fw-door-line">
           {lines.length > 1 ? <strong>{t('took.title')}</strong> : null}
-          <Field label={t('took.name')}>
-            <Input value={draft.who.name} maxLength={COLLECTION_LIMITS.name} autoComplete="off" onChange={(event) => setDraft({ ...draft, who: { ...draft.who, name: event.target.value } })} />
-          </Field>
-          <Field label={t('took.plate')} hint={t('took.plateHint')}>
-            <Input value={draft.who.plate} maxLength={COLLECTION_LIMITS.plate} autoComplete="off" onChange={(event) => setDraft({ ...draft, who: { ...draft.who, plate: event.target.value } })} />
-          </Field>
+          {groups.map((group) => {
+            const several = groups.length > 1
+            const whose = [group[0]!.customer, numbers(group)].filter(Boolean).join(' · ')
+            const taker = takerOf(draft, group[0]!)
+            const type = (next: Taker) => setDraft(several ? { ...draft, takers: { ...draft.takers, ...Object.fromEntries(group.map((item) => [nameOf(item), next])) } } : { ...draft, who: next })
+            return (
+              <div key={nameOf(group[0]!)} className="fw-door-line" {...(several ? { role: 'group', 'aria-label': whose } : {})}>
+                {several ? <span aria-hidden>{whose}</span> : null}
+                <Field label={t('took.name')}>
+                  <Input value={taker.name} maxLength={COLLECTION_LIMITS.name} autoComplete="off" onChange={(event) => type({ ...taker, name: event.target.value })} />
+                </Field>
+                <Field label={t('took.plate')} hint={t('took.plateHint')}>
+                  <Input value={taker.plate} maxLength={COLLECTION_LIMITS.plate} autoComplete="off" onChange={(event) => type({ ...taker, plate: event.target.value })} />
+                </Field>
+              </div>
+            )
+          })}
           <p>{t('took.later')}</p>
         </section>
       )

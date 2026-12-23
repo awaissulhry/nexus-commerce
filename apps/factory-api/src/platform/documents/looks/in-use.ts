@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { AttachedLook, LooksByPaper } from '@nexus/factory-domain/documents/look/attached'
+import { wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
 import { paperDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { lookFor, type LookVersion } from '@nexus/factory-domain/documents/look/in-use'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
@@ -107,4 +108,13 @@ export async function looksIn(client: Pick<FactoryClient, 'documentLook' | 'comp
     if (design) byId.set(row.id, { id: row.id, revision: row.revision, design, ...around })
   }
   return Object.fromEntries(PAPERS.flatMap((paper) => (byId.has(chosen.get(paper) ?? '') ? [[paper, byId.get(chosen.get(paper)!)!]] : [])))
+}
+
+/** The words of the looks in use for a customer: an account they name was told to every Owner when they came into use, so a paper may name it too. */
+export async function wordsOfLooksInUse(db: Pick<FactoryClient | CommandTx, 'documentLook'>, companyId: string, partyId: string): Promise<string[]> {
+  const looks = await db.documentLook.findMany({ where: { companyId, scope: { not: 'PAPER' }, usedAt: { not: null }, stoppedAt: null, OR: [{ partyId: null }, { partyId }] }, select: { design: true } })
+  return looks.flatMap((look) => {
+    const design = designOf(look.design)
+    return design ? wordsOfDesign(design) : []
+  })
 }

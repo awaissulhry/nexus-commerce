@@ -27,7 +27,7 @@ import { printAgainShownOf } from '../../print/model' // owr-s2-44 item 3b: the 
 import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired address
 
 /** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
-const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning', BEFORE: 'warning' } as const
+const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning', BEFORE: 'warning', BACK: 'warning' } as const
 
 const DISPOSITIONS = ['FINISH_OLD', 'REWORK', 'SCRAP', 'HOLD']
 

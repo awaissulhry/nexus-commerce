@@ -4,6 +4,7 @@ import type { Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { InvoicePaper, ShownPaper } from '../api'
 import type { Selected, Target, Tool, Unsaid } from './model'
+import type { StepUpModel } from '../../../shared/model'
 
 /** Whose papers the look is put into use for. */
 export type Whom = 'EVERYBODY' | 'CUSTOMER' | 'INVOICE'
@@ -49,6 +50,8 @@ export interface DesignerModel {
   /** May add pictures (files.upload). */
   readonly mayPictures: boolean
   readonly dialog: UseDialog | null
+  /** The fresh code: asked when the papers name another bank account than the company's own. */
+  readonly stepUp?: StepUpModel
   /** Another version begun for the same people and not in use, while nothing is changed here yet; null: nothing to say. */
   readonly otherHref: string | null
   /** The words asked for on the way to "Use it": the thing and the language it lacks (its field takes the focus). */
@@ -79,6 +82,8 @@ export interface DesignerActions {
   onAskUse?: () => void
   onDialog?: (change: Partial<UseDialog>) => void
   onUse?: () => void
+  onSubmitStepUp?: (code: string) => void
+  onCancelStepUp?: () => void
   /** From the window: to the words that stand in one language only. */
   onWriteOther?: (missing: Unsaid) => void
   onClose?: () => void

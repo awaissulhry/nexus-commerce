@@ -216,7 +216,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
       case 'void':
         return void write((k) => voidInvoice(api, invoiceId, version(), open.reason.trim(), k), { tone: 'success', phrases: [{ key: 'notice.voided' }] })
       case 'pay':
-        return void write((k) => payInvoice(api, invoiceId, version(), open.paidOn, open.paymentRef.trim(), k), { tone: 'success', phrases: [{ key: 'notice.paid' }] })
+        return void write((k) => payInvoice(api, invoiceId, version(), open.paidOn, open.paymentRef.trim(), k, false, open.whole === true), { tone: 'success', phrases: [{ key: 'notice.paid' }] })
       case 'moneyBack':
         return void write((k) => payInvoice(api, invoiceId, version(), open.paidOn, open.paymentRef.trim(), k, true), { tone: 'success', phrases: [{ key: 'notice.moneyBack' }] })
       case 'unpay':
@@ -256,7 +256,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
       depth={
         value
           ? {
-              claims: value.status === 'VOIDED' || value.claim ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
+              claims: value.status === 'VOIDED' ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
               area: tab === 'match' ? <AreaCheck invoiceId={value.id} prefix={prefix} version={value.version} /> : null,
               dual: tab === 'approval' ? <DualApproval invoiceId={value.id} version={value.version} /> : null,
               // B-TH-268: the payment batch lives in Approval & payment.

@@ -7,6 +7,8 @@ const order = (status: string) => ({ workOrder: { status } })
 describe('whose turn it is with a repair', () => {
   it('from the garment on the table to the floor: the estimate, the work order, its release, then the floor sews', () => {
     expect([turn({ stage: 'AWAITING_GOODS' }), turn({}), turn({ estimate: 'DRAFT', agreed: true })]).toEqual([null, 'ESTIMATE', 'ESTIMATE'])
+    // The floor sews it already, so it is here: somebody says so.
+    expect([turn({ stage: 'AWAITING_GOODS', ...order('RELEASED') }), turn({ stage: 'AWAITING_GOODS', ...order('IN_PROGRESS') }), turn({ stage: 'AWAITING_GOODS', ...order('COMPLETED') })]).toEqual([null, 'RECEIVE', 'RECEIVE'])
     // Said on a return, or asked by a fitting: no estimate is waited for.
     expect([turn({ agreed: true }), turn({ stage: 'APPROVED' }), turn({ estimate: 'ACCEPTED' })]).toEqual(['MAKE_ORDER', 'MAKE_ORDER', 'MAKE_ORDER'])
     // The customer has it; they said no.
@@ -16,6 +18,8 @@ describe('whose turn it is with a repair', () => {
 
   it('from the last stitch to the customer: repaired, checked, sent; more work found makes a new order', () => {
     expect(turn({ stage: 'IN_REPAIR', ...order('COMPLETED') })).toBe('FINISH')
+    // The floor is done, and nobody completed the work order.
+    expect([turn({ stage: 'IN_REPAIR', workOrder: { status: 'IN_PROGRESS', finished: true } }), turn({ stage: 'IN_REPAIR', workOrder: { status: 'IN_PROGRESS', finished: false } }), turn({ stage: 'IN_REPAIR', workOrder: { status: 'ON_HOLD', finished: true } })]).toEqual(['COMPLETE', null, null])
     expect(turn({ stage: 'IN_REPAIR', ...order('COMPLETED'), rework: true })).toBe('MAKE_ORDER')
     expect((['NOT_CHECKED', 'OUTDATED', 'FAILED', 'PASSED', 'NOT_REQUIRED'] as const).map((safety) => turn({ stage: 'REPAIRED', safety }))).toEqual(['CHECK', 'CHECK', 'FAILED', 'SEND', 'SEND'])
     expect([turn({ stage: 'SHIPPED' }), turn({ stage: 'CANCELLED' })]).toEqual([null, null])

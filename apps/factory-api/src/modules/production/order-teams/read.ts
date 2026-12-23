@@ -173,6 +173,7 @@ export async function orderTeamsAnswer(client: Client, context: OfficeContext, o
     orderId: order.id,
     version: await orderTeamsVersion(client, order.id),
     printed,
+    restricted: (await client.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { floorRestricted: true } })).floorRestricted,
     mode: orderTeamMode(rows),
     plannedBaskets: planned,
     rows: rows.flatMap((row) => {

@@ -186,6 +186,9 @@ describe('send: the version frozen, its PDF, the accept link, the mail (SAL-157,
     const check = await as(sales, 'GET', `${quoteUrl(empty.id)}/send-check`)
     expect(check).toMatchObject({ ready: false, recipient: { name: 'Seed Buyer One', email: BUYER }, language: 'it' })
     expect(check.checks.map((entry: Json) => [entry.code, entry.severity])).toContainEqual(['NO_LINES', 'BLOCKS'])
+    // Its terms ask to pay to somebody else: said, with the place it stands in.
+    await as(sales, 'PATCH', quoteUrl(empty.id), { version: empty.version, termsText: 'Paga su DE89 3704 0044 0532 0130 00', termsVersion: '1' })
+    expect((await as(sales, 'GET', `${quoteUrl(empty.id)}/send-check`)).checks.map((entry: Json) => [entry.code, entry.path])).toContainEqual(['TERMS_ACCOUNT', 'termsText/account'])
     first = await newQuote()
     const ready = await as(sales, 'GET', `${quoteUrl(first.id)}/send-check`)
     // Q2 = A: the paper's number and the mail's subject are the customer's own ("#3 v1"), never the office's QT-….

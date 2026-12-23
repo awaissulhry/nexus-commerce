@@ -39,7 +39,7 @@ import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissi
 import { passChecks } from '../../../platform/overrides/overrides'
 import { remnantsFollowTransfers } from '../remnants/lifecycle'
 // B-W2b-289 (SCM-177, SCM-181): what each kind of place holds, and a blocked place, said before the database's guard.
-import { placeRefusals } from '../locations-depth/moves'
+import { placeRefusals, type ByHand } from '../locations-depth/moves'
 // B-W2b-314 (SCM-196): a posting date apart from the time it happened.
 import { honourPostingDate, postingDateColumn } from '../posting/store'
 
@@ -165,8 +165,9 @@ export interface PostOptions {
   /**
    * A person moves, corrects, counts or gives goods by hand (to a work order, to a workshop; also when such a move is taken back): a finished garment leaves a hold place only by the
    * word that a material needs, too. Left out: the garment's own act moves it (its inspection, its return, its shipment), by its own rules.
+   * An object: a decision of a quality report moves it (../locations-depth/moves ByHand).
    */
-  readonly byHand?: boolean
+  readonly byHand?: ByHand
 }
 
 /** A posted move as postMoves answers it (plain JSON, never a cost). */
@@ -379,7 +380,7 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
     (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index),
     (index) => mayPassAt(QUALITY_LOTS_RELEASE, moves[index]!.siteId) || mayPassAt(QUALITY_LOTS_OVERRIDE, moves[index]!.siteId),
     (index) => options.holdSaid === true || maySayGood(context, facts.sites.get(moves[index]!.siteId)?.companyId ?? null, moves[index]!.siteId),
-    options.byHand === true,
+    options.byHand,
   )
   // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
   // code the caller named already keeps the caller's words.

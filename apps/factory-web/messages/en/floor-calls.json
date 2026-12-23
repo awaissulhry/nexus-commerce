@@ -30,7 +30,8 @@
     "helped": "Yes, helped",
     "notYet": "No, not yet",
     "takeIt": "I take it",
-    "answered": "Answered"
+    "answered": "Answered",
+    "away": "I am not in the factory"
   },
   "youCome": "They read: you are coming.",
   "youHere": "They read: you are here.",
@@ -119,7 +120,11 @@
     "unanswered": "Nobody has answered yet. Shout for help now, and call {number}.",
     "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance.",
     "shout": "Shout for help now, and call {number}.",
-    "shoutAmbulance": "Shout for help now, and call the ambulance."
+    "shoutAmbulance": "Shout for help now, and call the ambulance.",
+    "nobodyHere": "Nobody here has this on the phone. Shout for help now, and call {number}.",
+    "nobodyHereAmbulance": "Nobody here has this on the phone. Shout for help now, and call the ambulance.",
+    "home_one": "Sent also to {count} phone of a person whose shift is over.",
+    "home_other": "Sent also to {count} phones of people whose shift is over."
   },
   "otherCall": "Another call: {place}, {ago}. Perhaps the same person.",
   "same": {
@@ -138,5 +143,6 @@
     "againBefore": "Not right: call again for the first place",
     "offline": "No network: say it when the network is back. Both calls stay.",
     "busy": "One moment."
-  }
+  },
+  "youAway": "This call rings no more on this phone. Your alarm stays on."
 }

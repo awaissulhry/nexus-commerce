@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
+import { NOTHING_READ } from '../first-day'
 
 /**
  * Two ticks: the other side opened the chat after the message was in it. One yes or no for a whole COMPANY — never which person, never when,
@@ -15,7 +16,7 @@ type Reader = FactoryClient | CommandTx
 type Place = { readonly at: Date; readonly id: string }
 
 async function furthest(client: Reader, threadId: string, partyId: string | null): Promise<Place | null> {
-  const marks = await client.threadRead.findMany({ where: { threadId, partyId }, select: { lastReadMessageId: true } })
+  const marks = await client.threadRead.findMany({ where: { threadId, partyId, readAt: { gt: NOTHING_READ } /* "unread" from the first message on: nobody opened it by that mark */ }, select: { lastReadMessageId: true } })
   if (marks.length === 0) return null
   return client.message.findFirst({ where: { threadId, id: { in: marks.map((mark) => mark.lastReadMessageId) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true, at: true } })
 }

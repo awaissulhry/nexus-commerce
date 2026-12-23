@@ -16,7 +16,7 @@ const RECORD: Readonly<Partial<Record<AttentionKind, string>>> = {
   SCAN_CORRECTION: 'ScanCorrectionRequest', SCAN_REFUSAL: 'FloorScanRefusal', INVOICE_TO_ISSUE: 'Party', REGISTER_DUTY: 'PpeRegisterEntry', PRIVACY_DUTY: 'Company', STYLE_COMPLIANCE: 'Style', MAIL_TO_SORT: 'InboundEmail',
   NCR_DECISION: 'Nonconformance', PORTAL_ORDER_REQUEST: 'PortalOrderRequest', RETURN_REQUEST: 'ReturnAuthorisation', ORDER_CHANGE_REQUEST: 'SalesOrder', SUPPLIER_CHANGE: 'Party', SUPPLIER_DOCUMENT: 'Party', DELIVERY_ADDRESS: 'Party', CHANGE_ORDER: 'ChangeOrder',
   SMV_CHANGE: 'OperationTimeVersion', PLAN_VERSION: 'InspectionPlan', APPROVAL_TASK: 'ApprovalTask', INQUIRY_WAITING: 'Inquiry', SHIPMENT_AT_RISK: 'Shipment', WORK_ORDER_CHANGE: 'WorkOrder', DESIGNER_WAITS: 'SalesOrder',
-  SUPPLIER_INVOICES: 'Company', SUPPLIER_INVOICE_YES: 'SupplierInvoice', CUSTOMER_LATE: 'Invoice', FLOOR_ASK: 'SalesOrder', MACHINE_BROKEN: 'MaintenanceRequest', MAIL_STOPPED: 'Mailbox', ACCIDENT_REPORTED: 'Incident', INAIL_DEADLINE: 'Incident', HURT_REPORT: 'HelpCall', LEFT_SIGN_IN_OPEN: 'Employee', PAPER_MISSING: 'Style', FINAL_INSPECTION: 'WorkOrder', REPAIR_TO_CHECK: 'RepairOrder', OUTSIDE_ASKS: 'Party', RETURN_TO_INSPECT: 'ReturnAuthorisation', GARMENT_ON_HOLD: 'Item', DATA_ASKED: 'Company', RETURN_TURN: 'ReturnAuthorisation', REPAIR_TURN: 'RepairOrder',
+  SUPPLIER_INVOICES: 'Company', SUPPLIER_INVOICE_YES: 'SupplierInvoice', CUSTOMER_LATE: 'Invoice', FLOOR_ASK: 'SalesOrder', MACHINE_BROKEN: 'MaintenanceRequest', MAIL_STOPPED: 'Mailbox', ACCIDENT_REPORTED: 'Incident', INAIL_DEADLINE: 'Incident', HURT_REPORT: 'HelpCall', LEFT_SIGN_IN_OPEN: 'Employee', PAPER_MISSING: 'Style', FINAL_INSPECTION: 'WorkOrder', REPAIR_TO_CHECK: 'RepairOrder', OUTSIDE_ASKS: 'Party', RETURN_TO_INSPECT: 'ReturnAuthorisation', GARMENT_ON_HOLD: 'Item', DATA_ASKED: 'Company', RETURN_TURN: 'ReturnAuthorisation', NOTE_MISSING: 'Shipment', REPAIR_TURN: 'RepairOrder',
 }
 /** Rows about any record: a task, a mention, a rule's alert, a reminder and a yes to ask again open their own thing. */
 const ANY: readonly AttentionKind[] = ['TASK_DUE', 'MENTION', 'RULE_ALERT', 'REMINDER', 'YES_AGAIN']
@@ -48,6 +48,13 @@ describe('a row of Today opens where its person can do it', () => {
     expect(hrefOf(rowOf('LOT_HOLD', 'quality.lots.release'))).toBe('/compliance/tests/r1?tab=release')
     expect(hrefOf(rowOf('STYLE_COMPLIANCE', 'compliance.certificates.manage'))).toBe('/products/styles/r1?tab=compliance')
     expect(hrefOf(rowOf('SCAN_REFUSAL', 'production.scan.correct'))).toBe('/production/labour?refused=r1')
+  })
+
+  it('what a changed product asks of its certificate opens there, where one press answers it; a missing one still opens the window that adds it', () => {
+    const row = rowOf('PAPER_MISSING', 'compliance.certificates.manage', 'Certificate')
+    const asks = (key: string) => hrefOf({ ...row, words: { ...row.words, sentence: { ...row.words.sentence, key } } })
+    expect(asks('PAPER_MISSING.CERTIFICATE_CHECK')).toBe('/compliance/certificates/r1?tab=renewals')
+    expect(asks('PAPER_MISSING.CERTIFICATE')).toBe('/compliance/certificates?new=1')
   })
 
   it('a question from outside: their own page is a chat beside Today, an order of ours to them is its page', () => {

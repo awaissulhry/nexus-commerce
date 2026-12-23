@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Circle, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../i18n/ds-parts'
-import { useScopedT } from '../../../i18n/provider'
+import { useLocale, useScopedT } from '../../../i18n/provider'
 import type { ReleaseCheck, WorkOrder } from '../../../../areas/production/_shared/api'
 import { checkItems, materialAsked, releasePassable, type CheckItem } from '../../../../areas/production/_shared/model'
 import type { Part, Phrase } from '../model'
@@ -89,6 +89,7 @@ export function ReleaseDialog({
   onRetry?: () => void
 }) {
   const t = useScopedT(NS)
+  const locale = useLocale()
   const value = check.value
   // owr-ov-b1: a short material asks its reason here; a check this person may pass asks it after the press ("Release anyway…").
   const material = materialAsked(value)
@@ -96,7 +97,7 @@ export function ReleaseDialog({
   const [reason, setReason] = useState(draft?.reason ?? '')
   const needsReason = material
   const reasonOk = reasonLength(reason, 3, 500)
-  const items = listChecks && value ? checkItems(value, workOrder) : []
+  const items = listChecks && value ? checkItems(value, workOrder, locale) : []
   const open = items.filter((item) => item.state === 'BLOCKED').length
   const held = busy
     ? t('held.busy')

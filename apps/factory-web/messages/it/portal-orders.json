@@ -896,7 +896,8 @@
       "productionStatus": "La fabbrica realizza i vostri pezzi.",
       "ready": "La fabbrica lo spedisce.",
       "shipped": "Il corriere ve lo porta.",
-      "delivered": "Nient'altro: è consegnato.",
+      "shippedPartly": "Una parte è partita. La fabbrica spedisce il resto.",
+      "delivered": "È consegnato.",
       "gone": "Nient'altro: è annullato."
     },
     "facts": {
@@ -999,6 +1000,8 @@
       "deposit": "L'acconto è aperto",
       "depositPart": "L'acconto è pagato in parte",
       "reads": "La fabbrica legge il vostro ordine e lo conferma",
+      "offer": "L’offerta {number} aspetta il vostro sì o no",
+      "openOffer": "Aprite l’offerta",
       "designHelp": "La fabbrica lavora alle vostre grafiche",
       "designAsked": "La fabbrica ha la vostra richiesta di aiuto con la grafica",
       "openFiles": "Apri File",

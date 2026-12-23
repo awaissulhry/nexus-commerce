@@ -273,10 +273,10 @@ describe('owr-s3-6: measurement pages — the code placed on its own row, printe
     const stored = (await admin<{ pages: Json[] }>(`SELECT pages FROM "OrderPrint" WHERE id = $1`, [again.printId]))[0]!.pages
     expect(stored).toEqual([{ salesOrderLineId: ids.line, page: 1, kind: 'MEASUREMENTS' }])
     const printed = await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet?printId=${again.printId}`)
-    expect(printed.pages).toEqual([expect.objectContaining({ kind: 'MEASUREMENTS', salesOrderLineId: ids.line, fileId: sheet, page: 1, printNo: 2 })])
-    // The current sheet: the measurement page's number moved, the design page's did not.
+    expect(printed.pages).toEqual([expect.objectContaining({ kind: 'MEASUREMENTS', salesOrderLineId: ids.line, fileId: sheet, page: 1, printNo: 1 })])
+    // The first print had no sheet of measures (it came to the line after it): this is the sheet's own first print. The design page's number did not move.
     const now = (await ok('sales', 'GET', `/production/orders/${ids.order}/print-sheet`)).pages as Json[]
-    expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'MEASUREMENTS')!.printNo).toBe(2)
+    expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'MEASUREMENTS')!.printNo).toBe(1)
     expect(now.find((page) => page.salesOrderLineId === ids.line && page.kind === 'DESIGN')!.printNo).toBe(designNo)
     await pieces(was)
   })

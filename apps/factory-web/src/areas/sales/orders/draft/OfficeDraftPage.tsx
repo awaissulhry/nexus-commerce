@@ -26,6 +26,7 @@ import type { UploadRow } from '../../../../lib/order-draft/view/files'
 import { attach } from '../../../../lib/order-draft/view/OrderTop'
 import { piecesOpenOf, type PiecesMode } from '../../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { CODE_TRIES, codeFromName, codeTry } from '@nexus/factory-domain/product/styles/code'
 import { STYLE_CODE } from '@nexus/factory-domain/product/styles/rules'
 import { findCustomerStyles, listRequestCustomers, readStyle, listScales, type ScaleOption } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
@@ -745,9 +746,11 @@ function OfficeDraftContainer() {
   const openStyle = (name?: string) => {
     const current = recordRef.current
     if (!current || !companyId) return
-    setStyleWin({ draft: { code: '', name: (name ?? draftTitleOf(current.request, t, locale)).slice(0, 200), productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
+    const called = (name ?? draftTitleOf(current.request, t, locale)).slice(0, 200)
+    setStyleWin({ draft: { code: codeFromName(called), name: called, productType: '', sizeScaleId: '', season: '', fileIds: [] }, scales: { status: 'loading' }, busy: false, failed: null })
+    // The only size list there is is the one it takes.
     listScales(api, companyId)
-      .then((value) => setStyleWin((now) => (now ? { ...now, scales: { status: 'ready', value } } : now)))
+      .then((value) => setStyleWin((now) => (now ? { ...now, scales: { status: 'ready', value }, draft: { ...now.draft, sizeScaleId: now.draft.sizeScaleId || (value.length === 1 ? value[0]!.id : '') } } : now)))
       .catch(() => setStyleWin((now) => (now ? { ...now, scales: { status: 'error', problem: 'styleDraft.scalesFailed' } } : now)))
   }
   const styleHeld = (draft: StyleDraftDraft): string | null => (!STYLE_CODE.test(draft.code.trim().toUpperCase()) ? 'styleDraft.held.code' : !draft.productType ? 'styleDraft.held.type' : !draft.sizeScaleId ? 'styleDraft.held.scale' : null)
@@ -758,7 +761,18 @@ function OfficeDraftContainer() {
     const body = { code: draft.code.trim().toUpperCase(), ...(draft.name.trim() ? { name: draft.name.trim() } : {}), productType: draft.productType, ...(draft.sizeScaleId ? { sizeScaleId: draft.sizeScaleId } : {}), ...(draft.season.trim() ? { season: draft.season.trim() } : {}), fileIds: [...draft.fileIds] }
     setStyleWin({ ...styleWin, busy: true, failed: null })
     try {
-      const made = await enqueue(() => makeDraftStyle(api, current.request.id, { version: recordRef.current!.request.version, ...body }, keyFor('style', body)))
+      // A code made from the name that is taken: the next one (-2 to -9), as "A new product" does. A typed code is the person's own.
+      const fromName = body.code === codeFromName(draft.name)
+      const make = async (attempt: number): Promise<Awaited<ReturnType<typeof makeDraftStyle>>> => {
+        const tried = { ...body, code: codeTry(body.code, attempt) }
+        try {
+          return await makeDraftStyle(api, current.request.id, { version: recordRef.current!.request.version, ...tried }, keyFor('style', tried))
+        } catch (error) {
+          if (fromName && attempt < CODE_TRIES && isApiError(error) && error.kind === 'conflict' && /taken/i.test(error.message)) return make(attempt + 1)
+          throw error
+        }
+      }
+      const made = await enqueue(() => make(1))
       setStyleWin(null)
       setStyles((now) => [...(now ?? []), { id: made.styleId, code: made.code, name: draft.name.trim() || made.code, ownLabel: true, status: 'DRAFT', brand: partyId ? { id: partyId } : null, productType: draft.productType }])
       readOffice(current.request.id)
@@ -1089,7 +1103,8 @@ function OfficeDraftContainer() {
         },
         style: {
           onOpen: () => openStyle(),
-          onDraft: (patch) => setStyleWin((now) => (now ? { ...now, draft: { ...now.draft, ...patch } } : now)),
+          // The code follows the name until somebody types one.
+          onDraft: (patch) => setStyleWin((now) => (now ? { ...now, draft: { ...now.draft, ...(patch.name !== undefined && now.draft.code === codeFromName(now.draft.name) ? { code: codeFromName(patch.name) } : {}), ...patch } } : now)),
           onSubmit: () => void sendStyle(),
           onClose: () => {
             if (styleWin?.busy) return

@@ -5,6 +5,7 @@ import { ChevronRight, Landmark } from 'lucide-react'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { Order } from '../../api'
+import { hearsMoneyOf } from '../../model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 import { tabHref } from '../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../lib/tab-link/TabLink'
@@ -63,7 +64,7 @@ export function ShipmentsTab({ order, model, actions }: { order: Order; model: O
               {model.afterSalesDoor /* F-OS-303: Returns' New return, Quality's Log complaint or the claim link, opened in place (its container) */}
               {/* F-OM-104 (P0-B11): the door lands on Money › Invoices & credit notes (invoices.view), else on Payments. owb-ss-lm1c: the
                   prototype's link row (bank icon · "Invoices and payments are on **Money**" · chevron). */}
-              <MoneyLinkRow href={`${tabHref(recordHref, 'money', search) /* F-OP-119: F-OP-210's tab link */}#${model.can.viewInvoices ? 'invoices' : 'payments'}`} />
+              {hearsMoneyOf(model.can, order) && <MoneyLinkRow href={`${tabHref(recordHref, 'money', search) /* F-OP-119: F-OP-210's tab link */}#${model.can.viewInvoices ? 'invoices' : 'payments'}`} />}
             </div>
           )
         }}

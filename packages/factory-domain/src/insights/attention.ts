@@ -32,7 +32,7 @@ import { INVENTORY_STOCK_VIEW } from '../inventory/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
-import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_SHIP, SALES_REPAIRS_VIEW } from '../sales/repairs/permissions'
+import { SALES_REPAIRS_CHECK, SALES_REPAIRS_MANAGE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP, SALES_REPAIRS_VIEW } from '../sales/repairs/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
 // B-W2b-385 (NT1:02): an inquiry waiting for us over a working day.
@@ -171,6 +171,8 @@ export const ATTENTION_KINDS = [
   // Finished garments on a hold place, until Quality said what comes next: for who says that stock is good.
   'GARMENT_ON_HOLD',
   // A return or a repair that waits for the next act of ours: for whoever may do that act, until it is done.
+  // Packed goods without their delivery note: for whoever writes it, until it is there.
+  'NOTE_MISSING',
   'RETURN_TURN',
   'REPAIR_TURN',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
@@ -606,11 +608,23 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['return.decided', 'inventory.moved', 'inventory.count_applied', 'inventory.written_off'],
   }),
+  // A packed shipment that leaves with a delivery note and has none (modules/insights/sources/notes-missing.ts): written on its page.
+  NOTE_MISSING: rule({
+    kind: 'NOTE_MISSING',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
+    label: 'Packed goods without their delivery note',
+    view: SHIPPING_VIEW,
+    act: [SHIPPING_DDT_ISSUE],
+    decide: 'OPEN',
+    live: ['shipment.status_changed', 'shipment.packing_changed', 'ddt.issued', 'ddt.cancelled'],
+  }),
   // The next act of ours on a return whose goods are here (modules/insights/sources/return-turns.ts): decide what was looked at, order the
   // replacement, make the repair, write the note of what goes back as it came. Each to whoever may do it.
   RETURN_TURN: rule({
     kind: 'RETURN_TURN',
-    category: 'ALERT',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
     label: 'Returns that wait for you',
     view: SALES_RETURNS_VIEW,
     act: [SALES_RETURNS_DECIDE, SHIPPING_DDT_ISSUE],
@@ -620,12 +634,13 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   // The next act of ours on a repair (factory-domain sales/repairs/turn; its safety check is REPAIR_TO_CHECK).
   REPAIR_TURN: rule({
     kind: 'REPAIR_TURN',
-    category: 'ALERT',
+    // One person's own act, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
     label: 'Repairs that wait for you',
     view: SALES_REPAIRS_VIEW,
-    act: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE, WORKORDERS_RELEASE, SALES_REPAIRS_SHIP],
+    act: [SALES_REPAIRS_MANAGE, WORKORDERS_MANAGE, WORKORDERS_RELEASE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_SHIP],
     decide: 'OPEN',
-    live: ['repair.created', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.sent', 'repair_estimate.answered', 'repair_estimate.withdrawn', 'workorder.created', 'workorder.released', 'workorder.status_changed'],
+    live: ['repair.created', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.sent', 'repair_estimate.answered', 'repair_estimate.withdrawn', 'workorder.created', 'workorder.released', 'workorder.status_changed', 'production.scan_recorded'],
   }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({
@@ -695,7 +710,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: CERTIFICATES_VIEW,
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
-    live: ['quality.release_waits', 'quality.garments_released', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
+    live: ['quality.release_waits', 'quality.garments_released', 'compliance.type_change_found', 'compliance.type_change_decided', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
   }),
   // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
   SUPPLIER_INVOICES: rule({

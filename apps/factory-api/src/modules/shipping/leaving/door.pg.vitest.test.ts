@@ -568,7 +568,10 @@ describe('"It left"', () => {
       // First to our own warehouse: the label the customer gave is for the way after that.
       const { id: first } = await packed({ ourWarehouse: true })
       await w.force(`UPDATE "Shipment" SET "transportBy" = 'CARRIER', "carrierName" = 'Seed Express', "carrierCode" = 'seed' WHERE id = $1`, [first])
-      await w.force(`UPDATE "ShipmentWarehouseLeg" SET "customerLabelFileId" = $2 WHERE "shipmentId" = $1`, [first, newId()])
+      const theirs = newId()
+      await w.force(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || jsonb_build_object('id', $2::uuid, 'recordType', 'Shipment', 'recordId', $1::uuid, 'category', 'CUSTOMER_LABEL', 'status', 'AVAILABLE', 'storageKey', $3::text, 'seriesId', NULL, 'supersededAt', NULL) FROM "StoredFile" f WHERE f."tenantId" = $4 LIMIT 1))`, [first, theirs, `made-up/${theirs}`, w.tenantId])
+      await w.force(`UPDATE "ShipmentWarehouseLeg" SET "customerLabelFileId" = $2 WHERE "shipmentId" = $1`, [first, theirs])
+      expect(await w.admin(`SELECT category FROM "StoredFile" WHERE id = $1`, [theirs])).toEqual([{ category: 'CUSTOMER_LABEL' }])
       expect(asks(await ship(first))).toEqual([MISSING])
       // The account is paused: nothing can be bought, so nothing is asked.
       await w.force(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE id = $1`, [account])

@@ -468,7 +468,7 @@ describe('a call for help rings', () => {
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
-  it('called at a station, and again from a phone whose department was picked before: the phones say both places', async () => {
+  it('called at a station, and "Call again" on a phone whose department was picked before: the phones say both places; the red button there is a call of its own', async () => {
     const [packing] = await admin<{ id: string; name: string }>(`SELECT id, COALESCE("nameI18n"->>'en', name) AS name FROM "Department" WHERE "tenantId" = $1 AND number = 6`, [A.tenant])
     await admin(`UPDATE "Device" SET "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "deviceId" = $1 AND "endedAt" IS NULL) WHERE id = $1`, [P.caller.phone])
     await ok('caller', 'POST', '/floor/session/department', { departmentId: packing!.id })
@@ -480,9 +480,15 @@ describe('a call for help rings', () => {
     await older(sent.id, 60)
     await replica(`UPDATE "AuditLog" SET at = at - interval '2 minutes' WHERE action = 'floor.session.pickDepartment' AND "tenantId" = $1`, [A.tenant])
     rangSince()
-    expect((await send('caller', SAFETY_CODE)).id).toBe(sent.id)
+    expect((await send('caller', SAFETY_CODE, { again: true })).id).toBe(sent.id)
     await work()
     expect(gotOf('red').at(-1)!.message.body).toBe(`${at.body}\nWho called is near ${packing!.name} now`)
+    // It may be somebody else: every phone rings anew, and says where this one is.
+    const own = await send('caller', SAFETY_CODE)
+    expect(own.id).not.toBe(sent.id)
+    await work()
+    expect(gotOf('red').at(-1)!.message).toMatchObject({ tag: `call:${own.id}`, body: expect.stringContaining(packing!.name) })
+    expect(gotOf('red').at(-1)!.message.body).not.toContain('SEW-01')
     await admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "deviceId" = $1 AND "endedAt" IS NULL`, [tablet])
   })
 
@@ -604,6 +610,92 @@ describe('a call for help rings', () => {
   })
 })
 
+describe('a person is hurt after the end of the shift: the end is a time somebody typed, people stay longer', () => {
+  const HURT = ['Someone is hurt']
+  const hurt = async () => {
+    rangSince()
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    return { id: sent.id as string, rang: rangSince() }
+  }
+  /** Their shift ended so many minutes ago; `reason`: how the sign-in was closed since (null: nobody closed it). */
+  const shiftOver = async (who: Who, minutes: number, reason: string | null = null) => {
+    // Their newest sign-in is the only one: an older one of this file began a moment ago.
+    await replica(`DELETE FROM "FloorSession" WHERE "workerId" = $1 AND id <> (SELECT id FROM "FloorSession" WHERE "workerId" = $1 ORDER BY "startedAt" DESC, id DESC LIMIT 1)`, [P[who].worker])
+    await admin(
+      `UPDATE "FloorSession" SET "endsAt" = now() - make_interval(mins => $2), "idleExpiresAt" = now() - make_interval(mins => $2), "startedAt" = now() - interval '11 hours', "lastSeenAt" = now() - interval '4 hours', "endedAt" = CASE WHEN $3::text IS NULL THEN NULL ELSE now() END, "endReason" = $3::"FloorSessionEndReason" WHERE "workerId" = $1`,
+      [P[who].worker, minutes, reason],
+    )
+  }
+  const over = () => replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status = 'SENT'`, [])
+
+  it('a person is hurt after the end of the shift: the phones of whose shift ended less than two hours ago ring; not later, and not who signed out by hand', async () => {
+    for (const [who, minutes] of [['red', 30], ['line', 119], ['aider', 1], ['inspector', 121]] as const) await shiftOver(who, minutes)
+    const first = await hurt()
+    expect(first.rang).toEqual({ red: HURT, line: HURT, aider: HURT })
+    // Nobody is there for all that: the caller reads that no phone here has it (so what to do, at once), no name, and those phones apart.
+    expect(await saidTo('caller', first.id)).toEqual({ at: 'FLOOR', now: false, names: [], more: 0, phones: { sent: 0, shown: 0, office: 0, nobody: true, home: 3 } })
+    await over()
+    // The next one took the tablet, so the server closed it as the end of the shift; the other one pressed "Sign out" and went home.
+    await shiftOver('red', 30, 'SHIFT_END')
+    await shiftOver('line', 5, 'SIGNED_OUT')
+    expect((await hurt()).rang).toEqual({ red: HURT, aider: HURT })
+  })
+
+  it('who stayed at work still hears it, and every other call ends with the shift', async () => {
+    await shiftOver('red', 30)
+    const { id, rang } = await hurt()
+    expect(rang).toEqual({ red: HURT, line: HURT, aider: HURT })
+    // Who called reads of the two at work, not of three: the third one may be at home, and is not named.
+    const said = await saidTo('caller', id)
+    expect(said).toMatchObject({ now: true, phones: { sent: 2, nobody: false, home: 1 } })
+    expect(said!.names).toHaveLength(2)
+    await over()
+    for (const who of ['line', 'inspector', 'aider'] as const) await shiftOver(who, 5)
+    rangSince()
+    await send('caller', 'QUALITY')
+    await work()
+    expect(rangSince()).toEqual({})
+  })
+
+  it('one at work, one after their shift: ring after ring writes no new line in the history', async () => {
+    await shiftOver('red', 30)
+    for (const who of ['aider', 'inspector'] as const) await signOut('SIGNED_OUT', who)
+    const { id } = await hurt()
+    const lines = async () => (await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.callRang'`, [id])).length
+    expect(await lines()).toBe(1)
+    for (const seconds of [11, 22, 33, 44]) await tick(seconds)
+    expect(rangSince()).toMatchObject({ red: [...HURT, ...HURT, ...HURT, ...HURT], line: [...HURT, ...HURT, ...HURT, ...HURT] })
+    // The first ring, and that nobody came for half a minute: the same two as with the phone at work alone.
+    expect(await lines()).toBe(2)
+  })
+
+  it('"I am not in the factory": this call rings no more on that phone, every other phone goes on, and the next call rings there again', async () => {
+    await shiftOver('red', 30)
+    const { id } = await hurt()
+    await replica(`UPDATE "CallRing" r SET "awayAt" = now() FROM "PhoneAlarm" p, "CallAlarm" a WHERE p.id = r."phoneAlarmId" AND a.id = r."alarmId" AND a."callId" = $1 AND p."workerId" = $2`, [id, P.red.worker])
+    await tick(11)
+    expect(rangSince()).toEqual({ line: HURT, aider: HURT })
+    expect((await saidTo('caller', id))!.phones).toEqual({ sent: 2, shown: 0, office: 0, nobody: false })
+    // They came back and signed in: they are at work, and it rings.
+    await signOut('SHIFT_END', 'red')
+    await signIn('red', { idle: 30, shift: 60 })
+    await tick(22)
+    expect(rangSince().red).toEqual(HURT)
+    await over()
+    await shiftOver('red', 30)
+    expect((await hurt()).rang.red).toEqual(HURT)
+  })
+
+  it('somebody comes: the phones that rang after the shift hear that too', async () => {
+    await shiftOver('red', 30)
+    const { id } = await hurt()
+    await ok('line', 'POST', `/production/calls/${id}/on-the-way`, {})
+    await work()
+    expect(rangSince().red).toHaveLength(1)
+  })
+})
+
 describe('only who is at work, on a phone that is theirs', () => {
   const HURT = ['Someone is hurt']
   const hurt = async () => {
@@ -613,13 +705,13 @@ describe('only who is at work, on a phone that is theirs', () => {
     return { id: sent.id as string, rang: rangSince() }
   }
 
-  it('signed out: no ring. Signed out by the site\'s idle minutes, the phone in a pocket: it rings. The shift is over: it does not', async () => {
+  it('signed out: no ring. Signed out by the site\'s idle minutes, the phone in a pocket: it rings. The shift is long over: it does not', async () => {
     await signOut('SIGNED_OUT', 'red')
     await signOut('IDLE', 'line')
     await signOut('SIGNED_OUT', 'aider')
     await signIn('aider', { idle: 1, shift: 2 })
     expect((await hurt()).rang).toEqual({ line: HURT, aider: HURT })
-    await admin(`UPDATE "FloorSession" SET "endsAt" = now() - interval '1 second', "idleExpiresAt" = now() - interval '1 second', "startedAt" = now() - interval '9 hours', "lastSeenAt" = now() - interval '1 hour' WHERE "workerId" = $1`, [P.aider.worker])
+    await admin(`UPDATE "FloorSession" SET "endsAt" = now() - interval '3 hours', "idleExpiresAt" = now() - interval '3 hours', "startedAt" = now() - interval '9 hours', "lastSeenAt" = now() - interval '4 hours' WHERE "workerId" = $1`, [P.aider.worker])
     await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status = 'SENT'`, [])
     // Nobody has it on a screen any more, so everybody who may answer is asked at once: a phone in a pocket is nobody who is there.
     expect((await hurt()).rang).toEqual({ line: HURT, inspector: HURT })

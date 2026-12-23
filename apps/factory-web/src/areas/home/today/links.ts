@@ -48,10 +48,12 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   }
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
   // A paper that checked pieces wait for: the window that adds it is open.
+  // What a changed product asks of its certificate is answered there, in one press.
+  if (item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE_CHECK') return { ...item, href: `${prefix}/compliance/certificates/${encodeURIComponent(item.record.id)}?tab=renewals`, reviewHref: null }
   if (item.kind === 'PAPER_MISSING') return { ...item, href: item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE' ? `${prefix}/compliance/certificates?new=1` : `${prefix}/compliance/declarations?add=${encodeURIComponent(item.record.id)}`, reviewHref: null }
-  // The transport document of a return is made at its shipments; a draft work order of a repair is released on its own page.
+  // The transport document of a return is made at its shipments; a work order of a repair is released and completed on its own page.
   if (item.words.sentence.key === 'RETURN_TURN.NOTE') return { ...item, href: `${prefix}/sales/returns/${encodeURIComponent(item.record.id)}?tab=shipments`, reviewHref: null }
-  if (item.words.sentence.key === 'REPAIR_TURN.RELEASE') return { ...item, href: `${prefix}${recordAddress({ type: item.record.type, id: item.record.id, label: item.record.label }, built)}`, reviewHref: null }
+  if (item.words.sentence.key === 'REPAIR_TURN.RELEASE' || item.words.sentence.key === 'REPAIR_TURN.COMPLETE') return { ...item, href: `${prefix}${recordAddress({ type: item.record.type, id: item.record.id, label: item.record.label }, built)}`, reviewHref: null }
   // Supplier invoices to look at: the list of all of them.
   if (item.kind === 'SUPPLIER_INVOICES') return { ...item, href: `${prefix}/finance/payables`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }

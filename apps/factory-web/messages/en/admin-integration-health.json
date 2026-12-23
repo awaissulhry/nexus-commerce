@@ -312,6 +312,10 @@
         }
       },
       "notifications": {
+        "alarmsAgain": {
+          "name": "Bank account news, again",
+          "what": "Sends again the mail that says the factory's own bank account changed, until it went (two weeks at most)."
+        },
         "digest": {
           "name": "Daily digests",
           "what": "Every 15 minutes: the daily summaries people turned on are sent at their time."

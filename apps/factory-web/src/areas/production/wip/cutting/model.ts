@@ -1,3 +1,4 @@
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { quantityText } from '../../_shared/model'
@@ -99,7 +100,7 @@ export function boardTiles(board: Cutboard, locale: string): BoardTile[] {
       id: 'hides',
       label: phrase('tile.hides'),
       value: String(board.hides),
-      hint: board.hides === 0 ? phrase('tile.hidesNone') : leather ? phrase('tile.hidesHint', { area: q(leather.used), uom: leather.uom, count: board.cut.leatherPieces }) : phrase('tile.hidesUnits', { count: board.cut.leatherPieces }),
+      hint: board.hides === 0 ? phrase('tile.hidesNone') : leather ? phrase('tile.hidesHint', { area: q(leather.used), uom: unitShort(leather.uom, locale), count: board.cut.leatherPieces }) : phrase('tile.hidesUnits', { count: board.cut.leatherPieces }),
       tone: 'neutral',
     },
     {

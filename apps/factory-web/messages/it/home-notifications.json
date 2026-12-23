@@ -337,6 +337,8 @@
         "fatalOpen": "L’infortunio {record} è mortale, o c’è pericolo di vita: scrivi di chi è la denuncia. L’INAIL deve averla entro il {title}",
         "fatalOpenLate": "L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}",
         "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
+        "hurtCallMistake": "{record}: il pulsante rosso è stato premuto, poi qualcuno ha detto che era un errore. Di’ se è vero, entro {title}",
+        "hurtCallMistakeLate": "{record}: il pulsante rosso è stato premuto per errore? Nessuno ha ancora risposto. La risposta era da dare entro {title}",
         "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}",
         "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione",
         "reportRefusedDue": "{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}",
@@ -382,6 +384,8 @@
       },
       "payables": {
         "yesAsked": "La fattura {record} di {title} aspetta il tuo sì",
+        "claimUntied": "Reclamo {record}: la nota di credito di {title} non era per questo. Il reclamo è di nuovo aperto",
+        "claimAsked": "Nota di credito {record} di {title}: è per uno dei tuoi reclami?",
         "claimSettled": "Reclamo {record}: la nota di credito di {title} è arrivata e il reclamo è chiuso",
         "yesSaid": "{actor} ha detto sì alla fattura {record} di {title}: si può pagare",
         "noSaid": "{actor} ha detto no alla fattura {record} di {title}: il motivo è lì"
@@ -391,7 +395,14 @@
         "changed": "{actor} ha cambiato il conto bancario di {record} ({time}): {what}. Da ora i clienti pagano su quello nuovo. Non va bene? Rimettilo subito a posto",
         "removed": "{actor} ha tolto il conto bancario di {record} ({time}): {what}. Non va bene? Riscrivilo subito",
         "details": "{actor} ha cambiato l'intestatario o la banca del conto di {record} ({time}): {what}. Il numero è lo stesso. Non va bene? Rimettilo subito a posto",
-        "byYou": "Hai cambiato il conto bancario di {record} ({time}): {what}. Tutti i titolari sono avvisati. Non sei stato tu? Cambia subito la password e chiamali"
+        "byYou": "Il conto bancario di {record} è cambiato a tuo nome ({time}): {what}. Non sei stato tu? Rimetti subito il conto, poi cambia la password e chiama un titolare: i titolari sono già avvisati",
+        "byYouAlone": "Il conto bancario di {record} è cambiato a tuo nome ({time}): {what}. Non sei stato tu? Rimetti subito il conto, poi cambia la password",
+        "added": "{actor} ha aggiunto un conto bancario a {record} ({time}): {what}. Da ora le fatture possono riportarlo. Non lo conosci? Non inviare fatture con quel conto e chiedi subito a {actor}",
+        "addedByYou": "A {record} è stato aggiunto un conto bancario a tuo nome ({time}): {what}. Non sei stato tu? Cambia subito la password e chiama un titolare: i titolari sono già avvisati",
+        "addedByYouAlone": "A {record} è stato aggiunto un conto bancario a tuo nome ({time}): {what}. Non sei stato tu? Cambia subito la password",
+        "onPapers": "{actor} ha messo in uso documenti di {record} con un altro conto bancario ({time}): {what}. I clienti possono pagare lì. Non va bene? Ritira subito quell’aspetto",
+        "onPapersByYou": "Documenti di {record} con un altro conto bancario sono in uso a tuo nome ({time}): {what}. Non sei stato tu? Ritira subito quell’aspetto, poi cambia la password e chiama un titolare: i titolari sono già avvisati",
+        "onPapersByYouAlone": "Documenti di {record} con un altro conto bancario sono in uso a tuo nome ({time}): {what}. Non sei stato tu? Ritira subito quell’aspetto, poi cambia la password"
       },
       "money": {
         "sdiRejected": "La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data",

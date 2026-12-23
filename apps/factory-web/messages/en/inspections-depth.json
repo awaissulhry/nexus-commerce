@@ -548,7 +548,7 @@
       "QUANTITY": "Nothing is left to release in this cell.",
       "SERIALS": "The garments' serials are not all ready.",
       "LABELS": "The garment labels are not printed for every garment.",
-      "CERTIFICATE": "No valid certificate covers this style, colour and size.",
+      "CERTIFICATE": "The certificate does not cover this style, colour and size, or a change waits for its answer.",
       "DOCUMENTS": "The Declaration of Conformity or the user information is missing.",
       "LOTS": "A material lot used is not released (tests or documents pending).",
       "MAKER": "You made some of these garments: an inspector who made none releases them.",
