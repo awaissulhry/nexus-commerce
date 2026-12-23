@@ -16,6 +16,7 @@ function leftOf(why: QuantityWhy, label: string): string {
   if (why.kind === 'BEFORE') return `Capi di ${label} guardati: ${why.garments}; già rilasciati: ${why.released}${why.release ? ` (${why.release})` : ''}. Ne possono uscire ancora: ${why.left}. Se un cesto è stato riparato e riguardato, prima si annulla il suo vecchio rilascio.`
   if (why.kind === 'NOTHING') return 'Questo collaudo non dice quali cesti ha guardato: non rilascia nessun capo. Apri un nuovo collaudo e scegli i cesti.'
   if (why.kind === 'LOOKED') return `Questo collaudo ha guardato ${why.garments} di ${label}. Ne restano da rilasciare: ${why.left}.`
+  if (why.kind === 'OVER') return `Di ${label} restano da rilasciare: ${why.left}. In più del previsto: ${why.above}.`
   if (why.kind === 'LOT') return `Il collaudo vale per un lotto di ${why.lot}. Ne restano da rilasciare: ${why.left}.`
   return why.left === 0 ? `Di ${label} non resta nessun capo da rilasciare.` : `Di ${label} restano da rilasciare: ${why.left}.`
 }
@@ -26,7 +27,7 @@ const sentences: Readonly<Record<ReleaseCheckCode, (facts: ReleaseFacts) => stri
     !inspection
       ? 'Manca il collaudo finale: prima si controllano i capi.'
       : inspection.outdated
-        ? `${inspection.label} non vale più per il cesto ${inspection.outdated}: dopo la firma è tornato indietro o è stato ricontrollato.`
+        ? `${inspection.label} non vale più per il cesto ${inspection.outdated}: dopo la firma è tornato indietro, è stato ricontrollato, o il suo rilascio è stato annullato.`
         : inspection.status === 'PASSED'
           ? `${inspection.label}: chi ha firmato risulta tra chi ha fatto questi capi.`
           : inspection.status === 'OPEN'
