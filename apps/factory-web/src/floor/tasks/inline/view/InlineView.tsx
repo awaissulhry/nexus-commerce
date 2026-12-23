@@ -931,14 +931,14 @@ function Notice({ notice, refusal, t }: { notice: TaskProblem | null; refusal: (
   if (notice.kind === 'refused') {
     const own = refusal(notice.code)
     return (
-      <TaskLine tone="danger" icon={<CircleAlert />} alert>
+      <TaskLine tone="danger" icon={<CircleAlert />} alert answers={notice}>
         {own ? `${own.message} ${own.fix}` : `${notice.message} ${notice.fix ?? ''}`.trim()}
       </TaskLine>
     )
   }
   const kind = notice.kind === 'stepUp' ? 'forbidden' : notice.kind
   return (
-    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert>
+    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert answers={notice}>
       {t(`problem.${kind}.title`)}
     </TaskLine>
   )
