@@ -129,8 +129,10 @@
         "CUSTOMER_ASKS": "Answer it",
         "CERTIFICATE": "Add the certificate",
         "PRODUCT": "Open the product",
-        "MATERIAL": "Order it"
-      }
+        "MATERIAL": "Order it",
+        "written": "Open the order"
+      },
+      "written": "{name}: {amount} are on {order}, which did not go yet"
     },
     "bell_one": "{count} new line in the bell",
     "bell_other": "{count} new lines in the bell",

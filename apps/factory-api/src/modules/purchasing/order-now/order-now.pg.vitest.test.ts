@@ -67,6 +67,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['tasks.manage'], companies: [seedId('company:B')], sites: 'all', parties: 'all' }] }),
   reader: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'])] }),
   asker: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['tasks.manage'])] }),
+  // The stock's page and the plan's count: every customer.
+  stock: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['inventory.stock.view', 'inventory.adjust', 'planning.view', 'planning.run'])] }),
   // Kept to this supplier: no customer.
   kept: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'], [P2])] }),
 }
@@ -144,6 +146,8 @@ describe('the window', () => {
     await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-PATCH-1', 'name', 'Seed patch, round', 'kind', 'TRIM', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'purchaseFactor', '1', 'consumptionUom', 'PCS', 'consumptionFactor', '1', 'defaultSupplierId', NULL, 'supplierArticleCode', NULL))).* FROM "Item" i WHERE i.id = $2`, [bare, lining])
     const found = await as('GET', `/purchasing/order-now/things?companyId=${companyA}&supplierId=${P2}&q=round`)
     expect(found.things).toMatchObject([{ item: { id: bare, code: 'SEED-PATCH-1' }, colour: null, uom: 'PCS', sold: false }])
+    // A page that knows the thing asks for that one, whatever else has its code in the name.
+    expect((await as('GET', `/purchasing/order-now/things?companyId=${companyA}&supplierId=${P2}&itemId=${bare}`)).things).toEqual(found.things)
   })
 
   it('proposes a day the supplier can keep: the need, else the first day they can bring it, and says when it is needed', async () => {
@@ -157,6 +161,12 @@ describe('the window', () => {
     const later = await days.request(90)
     const calm = await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: 'ASKED', id: later.id }] })
     expect(calm).toMatchObject({ neededOn: addDays(today(), 90), needDate: addDays(today(), 90) })
+    // Days they are closed do not count: four of them, four days later.
+    const calendar = newId()
+    await admin(`INSERT INTO "WorkCalendar" (id, "tenantId", scope, "companyId", "partyId", name, "timeZone") SELECT $1, $2, 'SUPPLIER', "companyId", id, 'Seed supplier calendar', 'Europe/Rome' FROM "Party" WHERE id = $3`, [calendar, tenant, P2])
+    for (const ahead of [2, 3, 4, 5]) await admin(`INSERT INTO "CalendarDay" (id, "tenantId", "calendarId", date, kind, name) VALUES ($1, $2, $3, $4::date, 'CLOSURE', 'Made-up closed day')`, [newId(), tenant, calendar, addDays(today(), ahead)])
+    expect((await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: 'ASKED', id: soon.id }] })).needDate).toBe(addDays(today(), hurry.usualDays + 4))
+    await admin(`DELETE FROM "CalendarDay" WHERE "calendarId" = $1`, [calendar])
   })
 })
 
@@ -400,12 +410,12 @@ describe('the tab "Ordered"', () => {
 
   it('what came whole stays in sight for two weeks: it waits for its test, and for the invoice of the supplier', async () => {
     const [receipt] = await admin<{ id: string; order: string }>(`SELECT r.id, r."purchaseOrderId" AS "order" FROM "GoodsReceipt" r JOIN "GoodsReceiptLine" l ON l."receiptId" = r.id JOIN "Lot" t ON t."receiptLineId" = l.id WHERE r."tenantId" = $1 AND r."purchaseOrderId" IS NOT NULL AND r.status = 'POSTED' LIMIT 1`, [tenant])
-    const setDay = async (days: number, quality: string) => {
+    const setDay = async (days: number, quality: string, note: string | null = null) => {
       await h.db.admin.query('BEGIN')
       await h.db.admin.query('SET LOCAL session_replication_role = replica')
       await h.db.admin.query(`UPDATE "GoodsReceipt" SET "postedAt" = now() - make_interval(days => $2) WHERE "purchaseOrderId" = $1`, [receipt!.order, days])
       await h.db.admin.query(`UPDATE "PurchaseOrder" SET status = 'RECEIVED' WHERE id = $1`, [receipt!.order])
-      await h.db.admin.query(`UPDATE "Lot" SET "qualityStatus" = $2::"LotQualityStatus" WHERE "receiptLineId" IN (SELECT l.id FROM "GoodsReceiptLine" l JOIN "GoodsReceipt" r ON r.id = l."receiptId" WHERE r."purchaseOrderId" = $1)`, [receipt!.order, quality])
+      await h.db.admin.query(`UPDATE "Lot" SET "qualityStatus" = $2::"LotQualityStatus", "qualityNote" = $3 WHERE "receiptLineId" IN (SELECT l.id FROM "GoodsReceiptLine" l JOIN "GoodsReceipt" r ON r.id = l."receiptId" WHERE r."purchaseOrderId" = $1)`, [receipt!.order, quality, note])
       await h.db.admin.query('COMMIT')
     }
     await setDay(2, 'QUARANTINE')
@@ -413,6 +423,9 @@ describe('the tab "Ordered"', () => {
     expect(await mine(await as('GET', '/purchasing/ordered'))).toMatchObject({ waitsTest: true, invoice: expect.any(Boolean), cameOn: addDays(today(), -2), things: expect.any(Number) })
     // Who does not read supplier invoices is not told of one.
     expect(await mine(await wall('reader', 'GET', '/purchasing/ordered'))).toMatchObject({ waitsTest: true, invoice: null })
+    // Bad goods wait for no test.
+    await setDay(2, 'BLOCKED', 'Made-up fault')
+    expect(await mine(await as('GET', '/purchasing/ordered'))).toMatchObject({ waitsTest: false })
     await setDay(20, 'RELEASED')
     expect(await mine(await as('GET', '/purchasing/ordered'))).toBeUndefined()
   })
@@ -423,5 +436,107 @@ describe('the tab "Ordered"', () => {
     // The people of a company are named only to who works there.
     await wall('elsewhere', 'GET', `/purchasing/who-may?act=BUY&companyId=${companyA}`, undefined, 403)
     expect((await wall('asker', 'GET', `/purchasing/who-may?act=SALES&companyId=${companyA}`)).people.map((person: Json) => person.id)).not.toContain(buyerUser.id)
+  })
+})
+
+describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
+  const ZIP = newId()
+  /** Straight into the rows, past the triggers: only what no page can do. */
+  const replica = async (sql: string, values: unknown[]) => {
+    await h.db.admin.query('BEGIN')
+    await h.db.admin.query('SET LOCAL session_replication_role = replica')
+    await h.db.admin.query(sql, values)
+    await h.db.admin.query('COMMIT')
+  }
+  const count = () => wall('stock', 'POST', '/planning/runs', { siteId: siteA1 }, 201)
+  const queue = async () => as('GET', '/purchasing/requests?status=OPEN&limit=500')
+  const listed = async (): Promise<Json[]> => (await queue()).requests.filter((row: Json) => row.item.id === ZIP)
+  const stock = async (): Promise<Json> => wall('stock', 'GET', `/inventory/now/item?siteId=${siteA1}&itemId=${ZIP}`)
+  const cover = async (): Promise<Json> => (await stock()).cover
+  const order = (row: Json, how: string) => as('POST', '/purchasing/order-now', { ...place, lines: [{ request: { kind: row.kind, id: row.refId, version: row.version }, quantity: row.quantity, uom: row.uom, unitPrice: '1.20' }], needDate: addDays(today(), 40), how }, 201)
+  /** The order goes away and the app counts again: the thing is to buy as before. */
+  const gone = async (orderId: string) => {
+    await replica(`UPDATE "PurchaseOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up.' WHERE id = $1`, [orderId])
+    await count()
+  }
+
+  beforeAll(async () => {
+    // A zip on the released list of the seed's jacket and on its open work order, three for each piece; nobody has one.
+    const line = newId()
+    const workOrder = seedId('production:work-order:WO-0001')
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-ZIP-60', 'name', 'Seed zip black, 60 cm', 'kind', 'TRIM', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'purchaseFactor', '1', 'consumptionUom', 'PCS', 'consumptionFactor', '1', 'standardCost', '1.2', 'defaultSupplierId', $3::text, 'minOrderQty', NULL, 'orderMultiple', NULL))).* FROM "Item" i WHERE i.id = $2`, [ZIP, lining, P2])
+    await replica(
+      `INSERT INTO "BomLine" SELECT (jsonb_populate_record(NULL::"BomLine", to_jsonb(b) || jsonb_build_object('id', $1::text, 'seq', 90, 'itemId', $2::text, 'itemColourId', NULL, 'qty', '3', 'uom', 'PCS', 'wastagePct', '0', 'colourDependent', false, 'sizeDependent', false, 'placement', 'Front'))).* FROM "BomLine" b WHERE b.id = (SELECT "bomLineId" FROM "WorkOrderMaterial" WHERE "workOrderId" = $3 AND "itemId" = $4 LIMIT 1)`,
+      [line, ZIP, workOrder, lining],
+    )
+    await replica(
+      `INSERT INTO "WorkOrderMaterial" SELECT (jsonb_populate_record(NULL::"WorkOrderMaterial", to_jsonb(m) || jsonb_build_object('id', gen_random_uuid()::text, 'bomLineId', $1::text, 'itemId', $2::text, 'itemColourId', NULL, 'quantity', (3 * s.quantity)::text, 'baseQuantity', (3 * s.quantity)::text, 'uom', 'PCS'))).* FROM "WorkOrderMaterial" m JOIN "WorkOrderSize" s ON s.id = m."workOrderSizeId" WHERE m."workOrderId" = $3 AND m."itemId" = $4`,
+      [line, ZIP, workOrder, lining],
+    )
+    await count()
+  })
+
+  it('ordered for a day after the need it is on its way: no page asks for it again, also when the app counted once more', async () => {
+    const [row, ...others] = await listed()
+    const before = await cover()
+    expect(others).toEqual([])
+    expect(Number(before.toBuy)).toBeGreaterThan(0)
+    expect(row).toMatchObject({ kind: 'PLAN', hold: null, quantity: before.toBuy, cover: { toBuy: before.toBuy }, plan: { toBuy: before.toBuy } })
+    const seen = await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: 'PLAN', id: row!.refId }] })
+    expect(seen.lines).toMatchObject([{ quantity: before.toBuy }])
+    const pressed = await order(row!, 'PHONE')
+    expect(await goes(pressed.order.id)).toBe('SENT')
+    expect(await listed()).toEqual([])
+    await count()
+    const after = await queue()
+    expect(after.requests.filter((entry: Json) => entry.item.id === ZIP)).toEqual([])
+    expect(after.counted).toContainEqual({ siteId: siteA1, at: expect.any(String) })
+    expect(await cover()).toMatchObject({ comes: before.toBuy, comesOn: addDays(today(), 40), late: '0.0000', written: '0.0000', toBuy: '0.0000' })
+    // The plan's own page does not draft it a second time either.
+    const [again] = await admin<{ id: string; version: number }>(`SELECT r.id, r.version FROM "MaterialRequirement" r JOIN "PlanningRun" p ON p.id = r."runId" WHERE r."itemId" = $1 AND r.decision = 'OPEN' AND p.status = 'DONE'`, [ZIP])
+    expect((await as('POST', '/purchasing/from-plan', { lines: [{ id: again!.id, version: again!.version }] }, 409)).error.message).toContain('nothing to buy')
+    await gone(pressed.order.id)
+    expect(await listed()).toMatchObject([{ quantity: before.toBuy }])
+  })
+
+  it('an order that nobody sent, or that waits for a yes, is said with its number', async () => {
+    const [row] = await listed()
+    const { toBuy } = await cover()
+    const saved = await order(row!, 'LATER')
+    const written = (waitsYes: boolean) => ({ comes: '0.0000', written: toBuy, orders: [{ id: saved.order.id, number: saved.order.number, waitsYes }], toBuy: '0.0000' })
+    expect(await cover()).toMatchObject(written(false))
+    await count()
+    expect(await listed()).toEqual([])
+    await replica(`UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [saved.order.id])
+    expect(await cover()).toMatchObject(written(true))
+    await gone(saved.order.id)
+  })
+
+  it('what somebody asked for says what the orders still miss, and what was ordered since; not to who is kept to some parties', async () => {
+    const { toBuy } = await cover()
+    await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: ZIP, quantity: '90', uom: 'PCS', needDate: addDays(today(), 20), reason: 'Made-up need.' }, 201)
+    const both = await listed()
+    expect(both.map((row) => row.kind).sort()).toEqual(['ASKED', 'PLAN'])
+    expect(both.find((row) => row.kind === 'ASKED')).toMatchObject({ quantity: '90.0000', asked: { orderedSince: null, forOrders: toBuy } })
+    const pressed = await order(both.find((row) => row.kind === 'PLAN')!, 'PHONE')
+    expect(await goes(pressed.order.id)).toBe('SENT')
+    await count()
+    expect(await listed()).toMatchObject([{ kind: 'ASKED', cover: { toBuy: '0.0000' }, asked: { orderedSince: { orders: [{ id: pressed.order.id, number: pressed.order.number }] }, forOrders: null } }])
+    const kept = (await wall('kept', 'GET', '/purchasing/requests?status=OPEN&limit=500')) as Json
+    const theirs = (kept.requests as Json[]).filter((row) => row.item.id === ZIP)
+    expect(theirs).toMatchObject([{ kind: 'ASKED', cover: null, asked: { orderedSince: { orders: [] }, forOrders: null } }])
+    expect([kept.counted, JSON.stringify(theirs).includes(pressed.order.number)]).toEqual([[], false])
+    await gone(pressed.order.id)
+  })
+
+  it('bad pieces at the hold place are no stock and cover nothing, also where a material has no lots', async () => {
+    const before = await stock()
+    const [hold] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind = 'QUARANTINE' ORDER BY code LIMIT 1`, [siteA1])
+    await wall('stock', 'POST', '/inventory/adjustments', { siteId: siteA1, itemId: ZIP, locationId: hold!.id, direction: 'IN', quantity: '4', note: 'Made-up bad pieces.' }, 201)
+    const after = await stock()
+    expect(after.numbers).toMatchObject({ onHold: '4.0000', missing: before.numbers.missing })
+    expect(after.cover).toEqual(before.cover)
+    await count()
+    expect((await listed()).find((row) => row.kind === 'PLAN')).toMatchObject({ quantity: before.cover.toBuy })
   })
 })

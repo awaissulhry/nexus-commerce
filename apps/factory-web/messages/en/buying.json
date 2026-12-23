@@ -378,7 +378,8 @@
       "supplierBlocked": "The supplier is blocked or archived: pick another approved supplier.",
       "planChanged": "A newer plan replaced this one: the page shows the latest plan now.",
       "lineChanged": "The line changed meanwhile (decided by someone else): it was read again.",
-      "needsSupplier": "Pick a supplier for each line that has none."
+      "needsSupplier": "Pick a supplier for each line that has none.",
+      "nothingToBuy": "Nothing to buy: it is here, on its way, or on an order already."
     },
     "draft": {
       "title": "Draft purchase orders",

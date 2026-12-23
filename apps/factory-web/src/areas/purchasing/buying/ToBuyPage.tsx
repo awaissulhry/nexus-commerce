@@ -17,7 +17,7 @@ import { supplyLateList } from '../../planning/exceptions/supply-late/api'
 import { reopen } from '../../planning/mrp/api'
 import { useChase } from '../orders/depth/use-chase'
 import { ChaseDialog } from '../orders/depth/view/ChaseDialog'
-import { listRequests, readNotCounted, rejectPlanLines, type BuyRequest, type NotCounted } from '../requests/api'
+import { listRequests, readNotCounted, rejectPlanLines, type BuyRequest, type NotCounted, type RequestPage } from '../requests/api'
 import { listAsked, nameMaterial, rejectAsked, type AskedRequest } from '../requests/ask/api'
 import { useAskToBuy } from '../requests/ask/AskToBuy'
 import { useAlways } from './always/use-always'
@@ -59,6 +59,7 @@ export function ToBuyPage() {
   const [words, setWords] = useState<readonly AskedRequest[]>([])
   const [naming, setNaming] = useState<NameMaterialState | null>(null)
   const [more, setMore] = useState(false)
+  const [counted, setCounted] = useState<RequestPage['counted']>([])
   const [failed, setFailed] = useState(false)
   const [q, setQ] = useState('')
   const [ticked, setTicked] = useState<readonly string[]>([])
@@ -83,6 +84,7 @@ export function ToBuyPage() {
       setWords((asked ?? []).filter((row) => row.item === null))
       setRows(all)
       setMore(page.nextCursor !== null)
+      setCounted(page.counted)
       setFailed(false)
       const fresh = usualTicks(all).filter((id) => !seen.current.has(id))
       for (const row of all) seen.current.add(row.id)
@@ -308,7 +310,7 @@ export function ToBuyPage() {
           q,
           ticked,
           typed,
-          countedAt: countedAt(rows ?? []),
+          countedAt: countedAt(counted, session.sites),
           runTime,
           notCounted,
           late: {

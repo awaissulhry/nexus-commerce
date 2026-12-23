@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArchiveX, ArrowLeft, Boxes, Hand, ListChecks, MoreHorizontal, Package, PackageCheck, Printer, Search, Shirt, ShoppingCart } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, useNarrow, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
+import { writtenOrderOf } from '../../../../_shared/buying/cover'
 import type { BuyWay } from '../../../../purchasing/buying/order/use-buy-material'
 import type { StockCounts } from '../../deliveries/api'
 import type { StockRights } from '../../model'
@@ -210,6 +211,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
   const name = thingName(row)
   const chosen = sameRef(ref, model.open)
   const uom = row.item.baseUom
+  const written = writtenOrderOf(row.cover)
   const finished = row.group === 'FINISHED'
   const under = finished
     ? row.madeFor.slice(0, 2).map((order) => `${order.number} · ${order.customer}`).join(' · ')
@@ -286,6 +288,10 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
           <Button size="sm" variant={model.rights.buy === 'ORDER' ? 'primary' : 'secondary'} onClick={() => onAction({ type: 'buy', ref })}>
             <ShoppingCart size={14} aria-hidden /> {t(`now.buy.${model.rights.buy}`)}
           </Button>
+        ) : model.rights.buy === 'ORDER' && written ? (
+          <Link className="nds-btn sm" href={`${model.prefix}/purchasing/orders/${written.id}`}>
+            {t('now.openOrder', { order: written.number })}
+          </Link>
         ) : null}
         <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('moreOf', { thing: name }) }} items={acts} />
       </td>

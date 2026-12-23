@@ -22,7 +22,7 @@ import { useGive } from './use-give'
 import { useMove } from './use-move'
 import { NowView, type NowAction } from './view/NowView'
 
-const EVENTS = ['inventory.', 'purchase_order.', 'workorder.', 'planning.run', 'lot.', 'quality.hold', 'shipment.'] as const
+const EVENTS = ['inventory.', 'purchase_order.', 'purchase_requests.', 'workorder.', 'planning.run', 'lot.', 'quality.hold', 'shipment.'] as const
 
 /**
  * Stock › Now (`/w/<company>/warehouse/stock`; `?show=`, `?find=`, and the material that stands open: `?item=`, `?colour=`, `?at=<site>`).

@@ -5,6 +5,7 @@ import { ArrowRight, Clock, Hand, ListChecks, MapPin, ShoppingCart, X } from 'lu
 import { Banner } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
+import { writtenOrderOf } from '../../../../_shared/buying/cover'
 import { dayAt } from '../../../../_shared/buying/model'
 import { KindTile } from '../../view/KindTile'
 import type { StockItem } from '../api'
@@ -25,6 +26,7 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
   const finished = item.item.kind === 'FINISHED'
   const { missing } = item.numbers
   const usable = usableOf(item)
+  const written = writtenOrderOf(item.cover)
   const bought = [item.supplier ? t('pane.from', { name: item.supplier.name }) : null, item.usualOrder ? t('pane.usual', { quantity: say.amount(item.usualOrder.quantity, item.usualOrder.uom) }) : null, item.always ? t('pane.always', { quantity: say.amount(item.always, uom) }) : null].filter(Boolean).join(' · ')
   const buy = !finished && model.rights.buy ? (
     <Button size="sm" variant={model.rights.buy === 'ORDER' && stillToAsk(item.cover, 'ORDER') ? 'primary' : 'secondary'} onClick={() => onAction({ type: 'buy', ref: open })}>
@@ -85,6 +87,11 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
       {Number(item.numbers.away) > 0 ? <p className="fw-bn-hint">{t('pane.away', { quantity: say.amount(item.numbers.away, uom), where: awayOf(item.lying).join(', ') })}</p> : null}
       {Number(item.numbers.ofCustomers) > 0 ? <p className="fw-bn-hint">{t('pane.ofCustomers', { quantity: say.amount(item.numbers.ofCustomers, uom) })}</p> : null}
       <div className="fw-sn-acts">
+        {model.rights.buy === 'ORDER' && written ? (
+          <Link className="nds-btn primary sm" href={`${model.prefix}/purchasing/orders/${written.id}`}>
+            {t('now.openOrder', { order: written.number })}
+          </Link>
+        ) : null}
         {buy}
         {item.may.give ? (
           <Button size="sm" disabled={Number(usable) <= 0} onClick={() => onAction({ type: 'give', ref: open })}>
@@ -150,10 +157,12 @@ function ShortNote({ item, say, prefix, orders }: { readonly item: StockItem; re
   const short = item.short!
   const day = (value: string) => formatDate(dayAt(value), { locale })
   const comes = short.arrivals.filter((arrival) => !arrival.draft && arrival.day)
+  // Somebody wrote the order and it did not go: "nothing is on its way" would send a second person to order it.
+  const written = Number(item.cover?.written ?? '0') > 0
   return (
     <Banner tone="warning" icon={<Clock size={16} aria-hidden />} title={t(short.step ? 'pane.needsStep' : 'pane.needs', { order: short.orderNumber, step: short.step ?? '', day: day(short.day) })}>
       <span className="fw-bn-hint">
-        {comes.length === 0 ? t('pane.nothingComes') : comes.slice(0, 2).map((arrival) => t(arrival.overdue ? 'pane.late' : 'pane.comes', { quantity: say.amount(arrival.quantity, item.item.baseUom), day: day(arrival.day!), order: arrival.purchaseOrderNumber ?? '' })).join(' ')}
+        {comes.length === 0 ? (written ? null : t('pane.nothingComes')) : comes.slice(0, 2).map((arrival) => t(arrival.overdue ? 'pane.late' : 'pane.comes', { quantity: say.amount(arrival.quantity, item.item.baseUom), day: day(arrival.day!), order: arrival.purchaseOrderNumber ?? '' })).join(' ')}
         {orders ? (
           <>
             {' '}

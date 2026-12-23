@@ -4,11 +4,11 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { useLocale } from '../../../../lib/i18n/provider'
 import type { ApiClient } from '../../../../lib/api/client'
-import { listRequests } from '../../requests/api'
+import { listRequests, type BuyRequest } from '../../requests/api'
 import { useAskToBuy } from '../../requests/ask/AskToBuy'
 import type { Uom } from '../api'
 import { useAskPerson } from '../ask/use-ask-person'
-import { asTyped, buyingRights } from '../model'
+import { asTyped, buyingRights, linesOf } from '../model'
 import { useBuyingWords } from '../words'
 import { thingOf, useOrderWindow } from './use-order-window'
 
@@ -36,8 +36,8 @@ export const buyWayOf = (permissions: readonly string[]): BuyWay => {
 }
 
 /**
- * "Buy…" beside one material, for every page that shows one. Who orders gets the "Order from …" window with it: what the list "To buy" says
- * of it already (so that line is done with the order), else the material with what is missing. Who may not order asks, in the window that is
+ * "Buy…" beside one material, for every page that shows one. Who orders gets the "Order from …" window with it: the line the list "To buy" has
+ * of it already (so that line is done with the order), with what is still to buy, else the material with what is missing. Who may not order asks, in the window that is
  * filled in for them.
  */
 export function useBuyMaterial(input: { readonly api: ApiClient; readonly prefix: string; readonly companyId: string | null; readonly permissions: readonly string[]; readonly onChanged: () => void }) {
@@ -60,15 +60,22 @@ export function useBuyMaterial(input: { readonly api: ApiClient; readonly prefix
     try {
       const { requests } = await listRequests(api, { status: 'OPEN', siteId: material.siteId, q: material.item.code, limit: 100 })
       const listed = requests.filter((row) => row.item.id === material.item.id && (row.colour?.id ?? null) === material.colourId)
-      const waiting = listed.filter((row) => row.supplier)
+      const short = material.missing !== null
+      const waiting = linesOf(listed.filter((row) => row.supplier), short, comma).rows
       const supplierId = waiting[0]?.supplier?.id ?? material.supplier?.id
       const quantity = asTyped(material.missing, comma)
+      const refs = (rows: readonly BuyRequest[]) => rows.map((row) => ({ kind: row.kind, id: row.refId }))
       // Never bought before: the person says from whom, and the window opens with the thing in it.
-      if (!supplierId) return void order.openNew({ companyId: material.companyId, siteId: material.siteId, name: material.name, requests: listed.map((row) => ({ kind: row.kind, id: row.refId })), item: material.item, colourId: material.colourId, quantity, uom: material.uom })
+      if (!supplierId) {
+        const lines = linesOf(listed, short, comma)
+        return void order.openNew({ companyId: material.companyId, siteId: material.siteId, name: material.name, requests: refs(lines.rows), typed: lines.typed, item: material.item, colourId: material.colourId, quantity, uom: material.uom })
+      }
       const place = { companyId: material.companyId, siteId: material.siteId, supplierId }
-      const mine = waiting.filter((row) => row.supplier!.id === supplierId)
-      if (mine.length > 0) return order.open({ place, requests: mine.map((row) => ({ kind: row.kind, id: row.refId })) })
-      order.open({ place, requests: [], things: await thingOf(api, { ...material, quantity }, supplierId) })
+      const mine = linesOf(waiting.filter((row) => row.supplier!.id === supplierId), short, comma)
+      if (mine.rows.length > 0) return order.open({ place, requests: refs(mine.rows), typed: mine.typed })
+      const things = await thingOf(api, { ...material, quantity }, supplierId)
+      if (things.length === 0) return void toast(t('notBought', { thing: material.name }), 'warning')
+      order.open({ place, requests: [], things })
     } catch {
       toast(t('readFailed'), 'danger')
     } finally {

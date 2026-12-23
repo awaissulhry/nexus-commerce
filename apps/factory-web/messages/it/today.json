@@ -129,8 +129,10 @@
         "CUSTOMER_ASKS": "Rispondi",
         "CERTIFICATE": "Aggiungi il certificato",
         "PRODUCT": "Apri il prodotto",
-        "MATERIAL": "Ordinalo"
-      }
+        "MATERIAL": "Ordinalo",
+        "written": "Apri l’ordine"
+      },
+      "written": "{name}: {amount} sono su {order}, che non è ancora partito"
     },
     "bell_one": "{count} riga nuova nella campanella",
     "bell_other": "{count} righe nuove nella campanella",

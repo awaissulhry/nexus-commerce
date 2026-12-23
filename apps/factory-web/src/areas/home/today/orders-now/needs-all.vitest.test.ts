@@ -38,10 +38,13 @@ describe('"Needs you" counts everything only this person can solve', () => {
   })
 
   it('a missing thing opens the place where it is solved', () => {
-    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' }, orders: [] })).toBe('/w/demo/products/styles/s-1?tab=compliance')
-    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' }, orders: [] })).toBe('/w/demo/products/styles/s-1?tab=bom')
-    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1&buy=1')
-    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1&buy=1')
+    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' }, orders: [], written: null })).toBe('/w/demo/products/styles/s-1?tab=compliance')
+    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' }, orders: [], written: null })).toBe('/w/demo/products/styles/s-1?tab=bom')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' }, orders: [], written: null })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1&buy=1')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' }, orders: [], written: null })).toBe('/w/demo/warehouse/stock?item=i-1&buy=1')
+    // Two plants miss it: each row opens its own. Somebody wrote the order: the row opens that one.
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1::site-2', name: 'Seed zip' }, orders: [], written: null })).toBe('/w/demo/warehouse/stock?item=i-1&at=site-2&buy=1')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1::site-2', name: 'Seed zip' }, orders: [], written: { id: 'po-7', number: 'SEED-PO-0007' } })).toBe('/w/demo/purchasing/orders/po-7')
     expect(ordersOf({ orders: [{ id: '1', number: 'SEED-1' }, { id: '2', number: 'SEED-2' }], count: 5 })).toEqual({ named: 'SEED-1, SEED-2', more: 3 })
     const t = createTranslator('en', catalogueFor('en', 'today', 'office'))
     expect(['12.5000', '3.0000', '40'].map((quantity) => plainAmount({ quantity, uom: 'M' }, 'en', t))).toEqual(['12.5 m', '3 m', '40 m'])

@@ -431,12 +431,17 @@
     "away": "altri {quantity} fuori",
     "back": "Torna all’elenco",
     "buyWhy": "Serve all’ordine {order} e manca.",
-    "waitsHere": "{quantity} sono qui, bloccati",
-    "comesOn": "{quantity} arrivano entro il {day}",
-    "comes": "{quantity} sono ordinati",
-    "comesLate": "{quantity} sono ordinati e in ritardo",
     "buyerHas": "chi compra ce l’ha in elenco",
-    "askedBy": "{name} l’ha chiesto a chi compra"
+    "askedBy": "{name} l’ha chiesto a chi compra",
+    "behind": {
+      "waits": "{quantity} sono qui e aspettano un controllo",
+      "comesOn": "{quantity} arrivano entro il {day}",
+      "late": "{quantity} sono ordinati e in ritardo",
+      "partLate": "di questi {quantity} sono in ritardo",
+      "written": "{quantity} sono su {order}, che non è ancora partito",
+      "waitsYes": "{quantity} sono su {order}, che aspetta un sì"
+    },
+    "openOrder": "Apri {order}"
   },
   "pane": {
     "from": "comprato da {name}",

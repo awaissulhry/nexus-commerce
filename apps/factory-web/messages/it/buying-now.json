@@ -80,7 +80,7 @@
     "MATERIAL_ARCHIVED": "Il materiale è archiviato: non si compra più.",
     "NOT_OPEN": "Qualcuno ha già deciso.",
     "PLAN_REPLACED": "Un calcolo più nuovo ha sostituito questa riga: rileggi l’elenco.",
-    "NOT_NEEDED": "Ce n’è di nuovo abbastanza.",
+    "NOT_NEEDED": "È qui, è in arrivo, oppure è già su un ordine.",
     "WAITING_APPROVAL": "Attende prima un sì."
   },
   "col": {
@@ -392,5 +392,16 @@
     "BOX": "scatole"
   },
   "countOld": "Calcolato {when}. Ciò che manca da allora non è in questo elenco.",
-  "alsoCounted": "L’app ne ha già {quantity} {uom} in questo elenco. Ordina questa riga solo se è in più."
+  "alsoCounted": "L’app ne ha già {quantity} {uom} in questo elenco. Spunta questa riga solo se è in più.",
+  "orderedSince": "Da allora è già ordinato: {orders}. Spunta questa riga solo se è in più.",
+  "orderedSinceHidden": "Da allora è già stato ordinato. Spunta questa riga solo se è in più.",
+  "notBought": "{thing} non si può ordinare: è archiviato, oppure lo fate voi.",
+  "behind": {
+    "waits": "altri {quantity} {uom} sono qui e aspettano un controllo",
+    "comesOn": "altri {quantity} {uom} arrivano entro il {day}",
+    "late": "altri {quantity} {uom} sono ordinati e in ritardo",
+    "partLate": "di questi {quantity} {uom} sono in ritardo",
+    "written": "altri {quantity} {uom} sono su {order}, che non è ancora partito",
+    "waitsYes": "altri {quantity} {uom} sono su {order}, che aspetta un sì"
+  }
 }

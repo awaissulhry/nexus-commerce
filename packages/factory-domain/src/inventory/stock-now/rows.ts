@@ -35,6 +35,8 @@ export function holdWhyOf(lot: LotState | null, held: { readonly byHold: boolean
   if (lot.qualityStatus === 'REJECTED') return 'REJECTED'
   if (held.byHold) return 'HOLD'
   if (lot.qualityStatus !== 'RELEASED' && lot.noted) return 'NOT_GOOD'
+  // Somebody stopped it and wrote no word: it does not wait for a test, it was decided.
+  if (lot.qualityStatus === 'BLOCKED') return 'HOLD'
   // A released lot whose test is not here is no stock either (planning/usable says the same).
   if (lot.requiresCrViTest && lot.crViStatus !== 'PASS') return 'TEST_WAITS'
   return lot.qualityStatus === 'RELEASED' ? null : 'CHECK'

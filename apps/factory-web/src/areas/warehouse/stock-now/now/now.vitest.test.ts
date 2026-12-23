@@ -47,12 +47,20 @@ describe('the address', () => {
     expect(nowQueryOf({ show: 'all', find: ' ', open: null })).toBe('')
     // Another page names the material and not the plant: the row that misses it opens, not only the list.
     const seek = nowAddressOf(new URLSearchParams('item=it-zip')).seek!
-    expect(seek).toEqual({ itemId: 'it-zip', colourId: null })
+    expect(seek).toEqual({ itemId: 'it-zip', colourId: null, siteId: null })
     const held = nowRow({ key: 'site-1|it-zip||HOLD|', hold: { why: 'TEST_WAITS', words: null, note: null }, missing: null, cover: null })
     expect(soughtRow([held, nowRow()], seek)).toEqual(nowRow())
     expect(soughtRow([held], seek)).toEqual(held)
     expect(soughtRow([leatherRow()], seek)).toBeNull()
-    expect(soughtRow([leatherRow()], { itemId: 'it-cow', colourId: 'c-blue' })).toBeNull()
+    expect(soughtRow([leatherRow()], { itemId: 'it-cow', colourId: 'c-blue', siteId: null })).toBeNull()
+    // No colour named: the one without a colour, never another colour of it while that one is there.
+    const plain = nowRow({ key: 'site-1|it-cow|||', item: leatherRow().item, colour: null, missing: null, cover: null })
+    const [red, other] = [leatherRow({ hold: null, missing: '9.0000' }), nowRow({ key: 'site-2|it-zip|||', siteId: 'site-2' })]
+    expect(soughtRow([red, plain], { itemId: 'it-cow', colourId: null, siteId: null })).toEqual(plain)
+    expect(soughtRow([red], { itemId: 'it-cow', colourId: null, siteId: null })).toEqual(red)
+    // To buy it at one plant: that plant's row, not the first that misses it.
+    const at = nowAddressOf(new URLSearchParams('item=it-zip&at=site-2&buy=1'))
+    expect([at.open, soughtRow([nowRow(), other], at.seek!)]).toEqual([null, other])
     for (const plain of ['', 'show=hold', 'item=x&at=y&colour=z', 'item=x&buy=1']) expect(opensStockList('now', new URLSearchParams(plain)), plain).toBe(false)
     for (const old of ['view=lots', 'tile=reserved', 'q=zip', 'site=s', 'list=all']) expect(opensStockList('now', new URLSearchParams(old)), old).toBe(true)
     expect(opensStockList('history', new URLSearchParams('thing=x&of=y&at=z&show=given'))).toBe(false)
@@ -61,15 +69,26 @@ describe('the address', () => {
 })
 
 describe('a missing thing', () => {
-  const cover = (over: Partial<Cover> = {}): Cover => ({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: false, toBuy: '80.0000', buyer: null, ...over })
+  const cover = (over: Partial<Cover> = {}): Cover => ({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: '80.0000', buyer: null, ...over })
   const html = (over: Partial<Cover>, buy: NowModel['rights']['buy'] = 'ORDER', locale: 'en' | 'it' = 'en') => render(createElement(NowView, { model: model(WAREHOUSE, { rights: { ...stockRights(WAREHOUSE), buy, always: false }, list: stockNow({ rows: [nowRow({ cover: cover(over) })] }) }), say: say[locale], onAction: nothing }), locale)
 
   it('that is here on hold, or on its way, is not bought a second time', () => {
     for (const over of [{ onHold: '80.0000', toBuy: '0.0000' }, { comes: '80.0000', comesOn: '2026-12-28', toBuy: '0.0000' }]) for (const buy of ['ORDER', 'ASK', 'TELL'] as const) expect(html(over, buy)).not.toMatch(/>\s*(Buy…|Ask to buy…|Tell the buyer…)<\/button>/)
-    expect(html({ onHold: '80.0000', toBuy: '0.0000' })).toContain('80 are here, on hold')
+    expect(html({ onHold: '80.0000', toBuy: '0.0000' })).toContain('80 are here and wait for a check')
     expect(html({ comes: '80.0000', comesOn: '2026-12-28', toBuy: '0.0000' })).toContain('80 come by 28')
-    expect(html({ comes: '80.0000', late: true, toBuy: '0.0000' })).toContain('80 are ordered and late')
-    expect(html({ onHold: '80.0000', toBuy: '0.0000' }, 'ORDER', 'it')).toContain('80 sono qui, bloccati')
+    expect(html({ comes: '80.0000', late: '80.0000', toBuy: '0.0000' })).toContain('80 are ordered and late')
+    expect(html({ comes: '80.0000', comesOn: '2026-12-28', late: '2.0000', toBuy: '0.0000' })).toContain('2 of them are late')
+    expect(html({ onHold: '80.0000', toBuy: '0.0000' }, 'ORDER', 'it')).toContain('80 sono qui e aspettano un controllo')
+  })
+
+  it('that somebody wrote on an order is said with the order, and who orders opens it instead of ordering again', () => {
+    const written = { written: '80.0000', orders: [{ id: 'po-7', number: 'SEED-PO-0007', waitsYes: false }], toBuy: '0.0000' }
+    const buyer = html(written)
+    for (const text of ['80 are on SEED-PO-0007, which did not go yet', '/purchasing/orders/po-7', 'Open SEED-PO-0007']) expect(buyer, text).toContain(text)
+    expect(html(written, 'ASK')).not.toContain('/purchasing/orders/po-7')
+    expect(html({ ...written, orders: [{ id: 'po-7', number: 'SEED-PO-0007', waitsYes: true }] })).toContain('80 are on SEED-PO-0007, which waits for a yes')
+    // A part of it is still to buy: that is the act.
+    expect(html({ ...written, written: '50.0000', toBuy: '30.0000' })).toMatch(/>\s*Buy…<\/button>/)
   })
 
   it('that the buyer has on the list is not asked for again; who orders still orders it', () => {

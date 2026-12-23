@@ -5,6 +5,7 @@ import { ACT_KINDS, NO_BACK, type ActKind } from '@nexus/factory-domain/inventor
 import { HOLD_WHYS, STOCK_GROUPS } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import type { ApiClient } from '../../../../lib/api/client'
+import { coverFields } from '../../../_shared/buying/cover'
 
 /**
  * The calls of Stock › Now and Stock › History (apps/factory-api modules/inventory/stock-now): where it lies, one material with all that is
@@ -20,9 +21,9 @@ export type Hold = z.infer<typeof hold>
 const material = z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string(), baseUom: uom, tracking: z.enum(ITEM_TRACKINGS) })
 export type Material = z.infer<typeof material>
 
-/** What stands behind a missing thing: on hold here, ordered already, still to buy; and what the buyer has of it on the list. */
+/** What stands behind a missing thing, and what the buyer has of it on the list. */
 const cover = z
-  .object({ onHold: z.string(), comes: z.string(), comesOn: z.string().nullable(), late: z.boolean(), toBuy: z.string(), buyer: z.object({ counted: z.boolean(), askedBy: z.array(z.string()) }).nullable() })
+  .object({ ...coverFields, buyer: z.object({ counted: z.boolean(), askedBy: z.array(z.string()) }).nullable() })
   .nullable()
 export type Cover = NonNullable<z.infer<typeof cover>>
 

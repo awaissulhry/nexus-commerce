@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { coverFields } from '../../_shared/buying/cover'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { SET_ASIDE_REASONS } from '@nexus/factory-domain/planning/decisions'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -67,6 +68,8 @@ export const requestSchema = z.object({
   expectedAmount: z.number().nullable().optional(),
   hold: coded(REQUEST_HOLDS).nullable(),
   warnings: z.array(coded(REQUEST_WARNINGS)),
+  /** What stands behind the same thing for the orders now; null: they miss none of it, or the reader does not reach every customer. */
+  cover: z.object(coverFields).nullable(),
   plan: z
     .object({
       runId: z.string(),
@@ -79,6 +82,8 @@ export const requestSchema = z.object({
       heldStock: z.string(),
       onOrder: z.string(),
       netQuantity: z.string(),
+      /** What of it is still to buy now, base unit; null: a firm order, or decided. */
+      toBuy: z.string().nullable(),
       suggestedQuantity: z.string(),
       suggestedUom: uom,
       orders: z.array(z.object({ id: z.string(), number: z.string() })),
@@ -115,6 +120,10 @@ export const requestSchema = z.object({
       description: z.string().nullable(),
       quantity: z.string(),
       uom,
+      /** Ordered after it was asked for; the numbers only for who may read them. */
+      orderedSince: z.object({ orders: z.array(z.object({ id: z.string(), number: z.string() })) }).nullable(),
+      /** What the orders still miss of it, in the unit the line is bought in. */
+      forOrders: z.string().nullable(),
       workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
       shortage: z.object({ word: z.enum(['NOT_ENOUGH', 'DELAYED']), short: z.string(), uom: z.string(), needDate: z.string(), runId: z.string().nullable(), workOrderNumber: z.string() }).nullable(),
       approvalTaskId: z.string().nullable(),
@@ -127,7 +136,7 @@ export const requestSchema = z.object({
 })
 export type BuyRequest = z.infer<typeof requestSchema>
 
-const listSchema = z.object({ asOf: z.string(), requests: z.array(requestSchema), matching: z.number(), /* N33 */ groups: z.record(z.string(), z.number()).optional(), nextCursor: z.string().nullable() })
+const listSchema = z.object({ asOf: z.string(), requests: z.array(requestSchema), matching: z.number(), /* N33 */ groups: z.record(z.string(), z.number()).optional(), nextCursor: z.string().nullable(), /** When the app last counted, by site. */ counted: z.array(z.object({ siteId: z.string(), at: z.string() })) })
 export type RequestPage = z.infer<typeof listSchema>
 
 export interface RequestQuery {

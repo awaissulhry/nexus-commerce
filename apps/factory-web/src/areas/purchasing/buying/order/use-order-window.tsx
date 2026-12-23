@@ -44,6 +44,8 @@ export interface OrderFor {
   readonly name: string
   /** What the list "To buy" says of it already, so that line is done with the order. */
   readonly requests: readonly RequestRef[]
+  /** Numbers for those lines, by their key. */
+  readonly typed: Readonly<Record<string, string>>
   readonly item: { readonly id: string; readonly code: string }
   readonly colourId: string | null
   /** As typed; '' when the number is still to say. */
@@ -152,16 +154,18 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
       const wanted = wants.current
       if (!wanted) return open({ place, requests: [] })
       // The line of the list goes to the plant that misses it; brought to another plant it is a thing by hand.
-      if (wanted.requests.length > 0 && wanted.siteId === site.id) return open({ place, requests: wanted.requests })
+      if (wanted.requests.length > 0 && wanted.siteId === site.id) return open({ place, requests: wanted.requests, typed: wanted.typed })
       const id = ++read.current
       try {
         const things = await thingOf(api, { ...wanted, companyId: site.companyId }, supplierId)
-        if (id === read.current) open({ place, requests: [], things })
+        if (id !== read.current) return
+        if (things.length === 0) toast(t('notBought', { thing: wanted.name }), 'warning')
+        open({ place, requests: [], things })
       } catch (error) {
         if (id === read.current) change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
       }
     },
-    [api, change, open],
+    [api, change, open, t, toast],
   )
 
   // Back from the page where a new supplier was written down: the names are read again.
@@ -335,9 +339,9 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   return { open, openNew, openDraft, close, state, going, element }
 }
 
-/** One material as this supplier's window takes it, with the number that is missing; none: the supplier's list does not know it. */
+/** One material as this supplier's window takes it, with the number that is missing; none: it is not bought (archived, or we make it). */
 export async function thingOf(api: ApiClient, wanted: Pick<OrderFor, 'companyId' | 'item' | 'colourId' | 'quantity' | 'uom'>, supplierId: string): Promise<NonNullable<OrderAsk['things']>> {
-  const things = await findThings(api, { companyId: wanted.companyId, supplierId, q: wanted.item.code })
+  const things = await findThings(api, { companyId: wanted.companyId, supplierId, q: '', itemId: wanted.item.id })
   const thing = things.find((entry) => entry.item.id === wanted.item.id && (entry.colour?.id ?? null) === wanted.colourId)
   return thing ? [{ thing, quantity: thing.uom === wanted.uom ? wanted.quantity : '' }] : []
 }

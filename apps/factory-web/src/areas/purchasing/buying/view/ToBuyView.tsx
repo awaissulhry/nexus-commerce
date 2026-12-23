@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/comp
 import { Button, Checkbox, InfoTip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { behindOf } from '../../../_shared/buying/cover'
 import { dayAt, quantity } from '../../../_shared/buying/model'
 import type { BuyRequest, NotCounted } from '../../requests/api'
 import type { AskedRequest } from '../../requests/ask/api'
@@ -111,6 +112,19 @@ export function ToBuyView({ model, onAction }: { readonly model: ToBuyModel; rea
             </>
           }
         />
+        {model.rows !== null && countIsOld(model.countedAt, model.today) ? (
+          <Banner
+            tone="warning"
+            title={t('countOld', { when: formatDateTime(model.countedAt!, { locale }) })}
+            action={
+              model.rights.count ? (
+                <Button size="sm" onClick={() => onAction({ type: 'count' })} heldReason={model.busy ? t('window.busy') : null}>
+                  {t('countNow')}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : null}
         {model.rows === null ? (
           <Reading failed={model.failed} onRetry={() => onAction({ type: 'retry' })} />
         ) : model.rows.length === 0 && model.words.length === 0 ? (
@@ -121,19 +135,6 @@ export function ToBuyView({ model, onAction }: { readonly model: ToBuyModel; rea
               <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find')} placeholder={t('find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
               {countIsOld(model.countedAt, model.today) ? null : <span className="fw-bn-hint">{countedWords(model, t, locale)}</span>}
             </div>
-            {countIsOld(model.countedAt, model.today) ? (
-              <Banner
-                tone="warning"
-                title={t('countOld', { when: formatDateTime(model.countedAt!, { locale }) })}
-                action={
-                  model.rights.count ? (
-                    <Button size="sm" onClick={() => onAction({ type: 'count' })} heldReason={model.busy ? t('window.busy') : null}>
-                      {t('countNow')}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : null}
             {rows.length === 0 && words.length === 0 ? <EmptyState title={t('noMatch')} /> : <List model={model} rows={rows} words={words} onAction={onAction} />}
             {model.more ? <p className="fw-bn-note">{t('moreRows')}</p> : null}
           </>
@@ -395,11 +396,12 @@ function Row({ model, row, onAction }: { readonly model: ToBuyModel; readonly ro
   )
 }
 
-/** Why it is on the list, and who saw it. */
+/** Why it is on the list, who saw it, and what is done about it already. */
 function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: BuyRequest | null; readonly prefix: string }) {
   const t = useBuyingWords()
   const locale = useLocale()
   const unit = t(`uom.${row.baseUom}`)
+  const since = row.asked?.orderedSince ?? null
   let first: ReactNode
   let second: string
   if (row.kind === 'ASKED') {
@@ -410,7 +412,7 @@ function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: B
     second = t('appSees')
   } else {
     const { named, more } = ordersSaid(row.plan?.orders.map((order) => order.number) ?? [])
-    const missing = quantity(row.plan?.netQuantity ?? row.baseQuantity, locale)
+    const missing = quantity(row.plan?.toBuy ?? row.plan?.netQuantity ?? row.baseQuantity, locale)
     first =
       named.length === 0 ? (
         t('missing', { quantity: missing, uom: unit })
@@ -434,6 +436,14 @@ function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: B
     <>
       <span>{first}</span>
       <span className="fw-bn-hint">{second}</span>
+      {row.kind === 'PLAN' && row.cover
+        ? behindOf(row.cover).map((entry) => (
+            <span key={entry.say} className="fw-bn-hint">
+              {t(`behind.${entry.say}`, { quantity: quantity(entry.quantity, locale), uom: unit, day: entry.day ? formatDate(dayAt(entry.day), { locale }) : '', order: entry.orders })}
+            </span>
+          ))
+        : null}
+      {since ? <span className="fw-bn-warn">{since.orders.length > 0 ? t('orderedSince', { orders: since.orders.map((order) => order.number).join(', ') }) : t('orderedSinceHidden')}</span> : null}
       {also ? <span className="fw-bn-warn">{t('alsoCounted', { quantity: quantity(also.quantity, locale), uom: t(`uom.${also.uom}`) })}</span> : null}
       {row.hold && row.hold.code !== 'NO_SUPPLIER' ? <span className="fw-bn-warn">{t(`hold.${row.hold.code}`)}</span> : null}
     </>

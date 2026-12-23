@@ -23,7 +23,7 @@ export const nowRow = (over: Partial<NowRow> = {}): NowRow => ({
   lot: null,
   forOrders: '120.0000',
   missing: '80.0000',
-  cover: { onHold: '0.0000', comes: '0.0000', comesOn: null, late: false, toBuy: '80.0000', buyer: null },
+  cover: { onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: '80.0000', buyer: null },
   free: '0.0000',
   firstShort: { orderId: 'so-112', orderNumber: 'SEED-SO-0112', day: '2026-12-28' },
   madeFor: [],
@@ -75,7 +75,7 @@ export const stockItem = (over: Partial<StockItem> = {}): StockItem => ({
   usualOrder: { quantity: '200.0000', uom: 'PCS' },
   always: null,
   numbers: { there: '40.0000', onHold: '0.0000', ofCustomers: '0.0000', away: '0.0000', forOrders: '120.0000', missing: '80.0000', free: '0.0000', inRolls: '0.0000' },
-  cover: { onHold: '0.0000', comes: '80.0000', comesOn: '2026-12-23', late: false, toBuy: '0.0000', buyer: null },
+  cover: { onHold: '0.0000', comes: '80.0000', comesOn: '2026-12-23', late: '0.0000', written: '0.0000', orders: [], toBuy: '0.0000', buyer: null },
   short: { orderId: 'so-112', orderNumber: 'SEED-SO-0112', day: '2026-12-28', step: 'Stitching', missing: '80.0000', comesOn: '2026-12-23', arrivals: [{ purchaseOrderNumber: 'SEED-PO-0031', day: '2026-12-23', quantity: '200.0000', overdue: false, draft: false }] },
   lying: [lyingPart()],
   needs: [

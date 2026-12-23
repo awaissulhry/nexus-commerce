@@ -87,6 +87,13 @@ const SESSIONS: Record<string, SessionContext> = {
 type Json = Record<string, any>
 type Method = 'GET' | 'POST' | 'PATCH'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+/** Past the triggers: only to put a lot back where no page can. */
+async function past(sql: string, values: unknown[]): Promise<void> {
+  await db.admin.query('BEGIN')
+  await db.admin.query('SET LOCAL session_replication_role = replica')
+  await db.admin.query(sql, values)
+  await db.admin.query('COMMIT')
+}
 const run = randomBytes(4).toString('hex')
 let keys = 0
 const call = (session: string, method: Method, url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': `now-${run}-${++keys}` }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -150,7 +157,7 @@ describe('where is it, how much, and for whom', { timeout: 120_000 }, () => {
     const row = rowOf(await list(), ZIP, null)!
     expect(row).toMatchObject({ group: 'TRIMS', place: null, places: 0, there: '0.0000', missing: row.forOrders, free: '0.0000', firstShort: { orderId: order, orderNumber: 'SEED-SO-0002', day: '2026-12-04' } })
     expect(Number(row.missing)).toBeGreaterThanOrEqual(21)
-    expect(row.cover).toEqual({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: false, toBuy: row.missing, buyer: null })
+    expect(row.cover).toEqual({ onHold: '0.0000', comes: '0.0000', comesOn: null, late: '0.0000', written: '0.0000', orders: [], toBuy: row.missing, buyer: null })
   })
 
   it('says it when the buyer has it already: somebody asked, or the app counted it for the orders', async () => {
@@ -310,7 +317,12 @@ describe('give to an order', { timeout: 120_000 }, () => {
     const none = await refused('warehouse', 'POST', '/inventory/now/give', give({ ...lining, quantity: '1' }), 409)
     expect(none.paths).toContain('refusal/NOT_ENOUGH')
     expect(Number(none.facts.onHold)).toBeGreaterThan(50)
-    // It is missing for the orders, but it is here: nobody is told to buy it again.
+    // It is bad: it helps no order, so all that is missing is to buy.
+    const bad = rowOf(await list(), A.lining, A.liningGRY)!
+    expect(Number(bad.missing)).toBeGreaterThan(0)
+    expect(bad.cover).toMatchObject({ onHold: '0.0000', toBuy: bad.missing })
+    // It only waits for its check: it is missing for the orders, but it is here, so nobody is told to buy it again.
+    await past(`UPDATE "Lot" SET "qualityStatus" = 'QUARANTINE', "qualityNote" = NULL WHERE id = ANY($1::uuid[])`, [[old.id, fresh]])
     const waits = rowOf(await list(), A.lining, A.liningGRY)!
     expect(Number(waits.missing)).toBeGreaterThan(0)
     expect(waits.cover).toMatchObject({ onHold: waits.missing, toBuy: '0.0000' })

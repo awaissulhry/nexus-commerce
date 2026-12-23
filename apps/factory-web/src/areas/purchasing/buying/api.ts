@@ -51,7 +51,7 @@ export const readOrderWindow = (api: ApiClient, body: OrderPlace & { readonly re
 
 const thingSchema = z.object({ ...thing, sold: z.boolean() })
 export type OrderThing = z.infer<typeof thingSchema>
-export const findThings = async (api: ApiClient, query: { readonly companyId: string; readonly supplierId: string; readonly q: string }, signal?: AbortSignal): Promise<OrderThing[]> =>
+export const findThings = async (api: ApiClient, query: { readonly companyId: string; readonly supplierId: string; readonly q: string; readonly itemId?: string }, signal?: AbortSignal): Promise<OrderThing[]> =>
   (await api.get('/purchasing/order-now/things', { query: { ...query, q: query.q.trim() || undefined }, schema: z.object({ things: z.array(thingSchema) }), signal })).things
 
 const orderHead = z.object({ id: z.string(), number: z.string(), status: z.string(), version: z.number() })

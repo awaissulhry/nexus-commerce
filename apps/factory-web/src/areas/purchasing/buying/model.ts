@@ -112,8 +112,24 @@ export function groupsOf(rows: readonly BuyRequest[], today: string): BuyGroup[]
     .sort((a, b) => urgent(a) - urgent(b) || (a.supplier?.name ?? '').localeCompare(b.supplier?.name ?? ''))
 }
 
-/** The things ticked when the page opens: everything one press can order. */
-export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter(canOrder).map((row) => row.id)
+/**
+ * The things ticked when the page opens: everything one press can order, each thing once. What somebody asked for waits for a tick of its own
+ * while the app has the same on the list, or when something that brings it was ordered since.
+ */
+export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter((row) => canOrder(row) && alsoCounted(row, rows) === null && !row.asked?.orderedSince).map((row) => row.id)
+
+/**
+ * The lines of the list a window opens with for one material: what the app counted; else the one somebody asked for first, with what the orders
+ * still miss (`short`: the person came from that number). Never both: the thing would come twice.
+ */
+export function linesOf(rows: readonly BuyRequest[], short: boolean, comma: boolean): { readonly rows: readonly BuyRequest[]; readonly typed: Readonly<Record<string, string>> } {
+  const counted = rows.filter((row) => row.kind !== 'ASKED')
+  if (counted.length > 0) return { rows: counted, typed: {} }
+  const [first] = rows
+  if (!first) return { rows: [], typed: {} }
+  const left = short ? first.asked?.forOrders : null
+  return { rows: [first], typed: left ? { [lineKey({ kind: first.kind, id: first.refId }, first.item.id, first.colour?.id ?? null)]: asTyped(left, comma) } : {} }
+}
 
 /** The words of a row, a supplier or an order the search looks in. */
 export const matches = (row: BuyRequest, q: string): boolean => {
@@ -122,8 +138,8 @@ export const matches = (row: BuyRequest, q: string): boolean => {
   return [row.item.name, row.item.code, row.colour?.name, row.supplier?.name, row.asked?.requestedBy.name, row.asked?.reason, ...(row.plan?.orders.map((order) => order.number) ?? [])].some((text) => (text ?? '').toLowerCase().includes(asked))
 }
 
-/** When the newest plan behind these rows was counted; null: none of them comes from a plan. */
-export const countedAt = (rows: readonly BuyRequest[]): string | null => rows.flatMap((row) => (row.plan ? [row.plan.runStartedAt] : [])).sort().at(-1) ?? null
+/** When the app counted what is missing: of several plants the one it looked at longest ago, so that no plant hides behind another; null: never. */
+export const countedAt = (counted: readonly { readonly siteId: string; readonly at: string }[], sites: readonly { readonly id: string }[]): string | null => counted.filter((entry) => sites.some((site) => site.id === entry.siteId)).map((entry) => entry.at).sort()[0] ?? null
 
 /** The day of a moment, as the plants' clock says it. */
 export const dayOfCount = (at: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIME_ZONE }).format(new Date(at))

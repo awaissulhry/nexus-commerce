@@ -2,12 +2,13 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { PrintNeedRow } from './api'
 
-/** The page where a missing thing is solved: the product's own tab, the Stock with the window that orders the material, or the customer's wish on its order. */
-export function needHref(prefix: string, row: Pick<PrintNeedRow, 'kind' | 'on' | 'orders'>): string {
+/** The page where a missing thing is solved: the product's own tab, the Stock of the plant that misses it with the window that orders it, the order somebody wrote and did not send, or the customer's wish on its order. */
+export function needHref(prefix: string, row: Pick<PrintNeedRow, 'kind' | 'on' | 'orders' | 'written'>): string {
+  if (row.written) return `${prefix}/purchasing/orders/${encodeURIComponent(row.written.id)}`
   if (row.kind === 'CUSTOMER_ASKS') return `${prefix}/sales/orders/${encodeURIComponent(row.orders[0]?.id ?? '')}?tab=changes&open=${encodeURIComponent(row.on.id)}`
   if (row.kind === 'MATERIAL') {
-    const [item = '', colour] = row.on.id.split(':')
-    return `${prefix}/warehouse/stock?item=${encodeURIComponent(item)}${colour ? `&colour=${encodeURIComponent(colour)}` : ''}&buy=1`
+    const [item = '', colour, site] = row.on.id.split(':')
+    return `${prefix}/warehouse/stock?item=${encodeURIComponent(item)}${colour ? `&colour=${encodeURIComponent(colour)}` : ''}${site ? `&at=${encodeURIComponent(site)}` : ''}&buy=1`
   }
   return `${prefix}/products/styles/${encodeURIComponent(row.on.id)}?tab=${row.kind === 'CERTIFICATE' ? 'compliance' : 'bom'}`
 }

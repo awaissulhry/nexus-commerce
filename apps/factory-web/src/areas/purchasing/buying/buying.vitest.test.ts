@@ -5,10 +5,11 @@ import { ApiError } from '../../../lib/api/errors'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { SupplyLate } from '../../planning/exceptions/supply-late/api'
 import type { CameRow } from './api'
+import type { BuyRequest } from '../requests/api'
 import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
 import { lateLinesOf } from './late'
 import { opensLongList } from './long-list'
-import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, comesToday, countIsOld, groupsOf, hurryOf, leftOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
+import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, comesToday, countedAt, countIsOld, groupsOf, hurryOf, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
 import { OrderedView, type OrderedModel } from './view/OrderedView'
 import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
 import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
@@ -46,6 +47,23 @@ describe('To buy', () => {
     expect(groupsOf(rows, TODAY).map((group) => [group.supplier?.name ?? null, group.rows.length, group.days])).toEqual([['Seed Zips', 2, 5], ['Seed Tannery', 1, 14], [null, 1, 5]])
     expect(usualTicks(rows)).toEqual(['plan:r-2', 'reorder:p-1', 'plan:r-1'])
     expect(groupsOf([buyRow(), buyRow({ id: 'plan:r-9', siteId: 'site-2' })], TODAY)).toHaveLength(2)
+    // The same thing twice on the list, or ordered since somebody asked for it: nobody buys it twice by forgetting to look.
+    const zip = (over: Partial<NonNullable<BuyRequest['asked']>> = {}) => askedRow({ item: buyRow().item, supplier: buyRow().supplier, hold: null, asked: { ...askedRow().asked!, ...over } })
+    expect(usualTicks([zip()])).toEqual(['asked:q-1'])
+    expect(usualTicks([zip(), buyRow()])).toEqual(['plan:r-1'])
+    expect(usualTicks([zip({ orderedSince: { orders: [{ id: 'po-1', number: 'SEED-PO-0031' }] } })])).toEqual([])
+  })
+
+  it('a window for one thing opens with one line of it: what the app counted, else what was asked for, with the number the orders still miss', () => {
+    const asked = askedRow({ item: buyRow().item, supplier: buyRow().supplier, hold: null, asked: { ...askedRow().asked!, forOrders: '3.5000' } })
+    expect(linesOf([asked, buyRow()], true, false)).toEqual({ rows: [buyRow()], typed: {} })
+    expect(linesOf([asked, { ...asked, refId: 'q-2' }], true, true)).toEqual({ rows: [asked], typed: { 'ASKED:q-1': '3,5' } })
+    // Nothing is missing: the person wants more, so the line keeps what was asked for.
+    expect(linesOf([asked], false, false)).toEqual({ rows: [asked], typed: {} })
+    expect(linesOf([], true, false)).toEqual({ rows: [], typed: {} })
+  })
+
+  it('a line that something holds is not ordered', () => {
     expect(canOrder(buyRow({ hold: { code: 'SUPPLIER_BLOCKED', message: '' } }))).toBe(false)
   })
 
@@ -203,6 +221,20 @@ describe('the page "To buy"', () => {
     expect(alsoCounted(askedRow(), [askedRow(), buyRow()])).toBeNull()
     expect(alsoCounted(buyRow(), [zip, buyRow()])).toBeNull()
     expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [buyRow(), zip] }), onAction: nothing }))).toContain('The app has 200 pcs of it on this list already')
+    // A list with nothing on it says an old count too; of two plants the one counted longest ago is said, a plant that is not theirs never.
+    expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [], countedAt: '2026-10-30T09:00:00.000Z' }), onAction: nothing }))).toContain('What is missing since then is not on this list')
+    const counted = [{ siteId: 'site-1', at: '2026-12-22T04:00:00.000Z' }, { siteId: 'site-2', at: '2026-12-15T04:00:00.000Z' }, { siteId: 'site-9', at: '2026-01-01T04:00:00.000Z' }]
+    expect([countedAt(counted, [{ id: 'site-1' }, { id: 'site-2' }]), countedAt(counted, [{ id: 'site-1' }]), countedAt([], [])]).toEqual(['2026-12-15T04:00:00.000Z', '2026-12-22T04:00:00.000Z', null])
+  })
+
+  it('a row says what is done about it already, and what was ordered since somebody asked', () => {
+    const cover = { onHold: '20.0000', comes: '30.0000', comesOn: '2027-01-06', late: '0.0000', written: '10.0000', orders: [{ id: 'po-7', number: 'SEED-PO-0007', waitsYes: true }], toBuy: '20.0000' }
+    const row = buyRow({ cover, plan: { ...buyRow().plan!, toBuy: '20.0000' } })
+    const html = render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [row] }), onAction: nothing }))
+    for (const text of ['20 pcs missing for order', '20 pcs more are here and wait for a check', '30 pcs more come by ', '06', '10 pcs more are on SEED-PO-0007, which waits for a yes']) expect(html, text).toContain(text)
+    const since = (orders: { id: string; number: string }[]) => render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [askedRow({ asked: { ...askedRow().asked!, orderedSince: { orders } } })] }), onAction: nothing }))
+    expect(since([{ id: 'po-7', number: 'SEED-PO-0007' }])).toContain('Ordered since then: SEED-PO-0007')
+    expect(since([])).toContain('The same thing was ordered since then')
   })
 
   it('an empty list says what the app does by itself, only when it does', () => {
