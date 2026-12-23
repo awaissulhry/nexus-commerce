@@ -67,7 +67,7 @@ async function portalsOf(db: Reader, context: RequestContext, companyId: string 
   const on = await db.portalSettings.findMany({ where: { portalOn: true }, select: { partyId: true } })
   if (on.length === 0) return { count: 0, names: [] }
   const where: Prisma.PartyWhereInput = {
-    AND: [{ id: { in: on.map((row) => row.partyId) } }, { status: 'ACTIVE' }, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, companyId === null ? {} : { OR: [{ companyId: null }, { companyId }] }, scopeWhere(actorOf(context), 'parties.view', PARTY_SCOPE) as Prisma.PartyWhereInput],
+    AND: [{ id: { in: on.map((row) => row.partyId) } }, { status: { in: ['PROSPECT', 'ACTIVE'] } }, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, companyId === null ? {} : { OR: [{ companyId: null }, { companyId }] }, scopeWhere(actorOf(context), 'parties.view', PARTY_SCOPE) as Prisma.PartyWhereInput],
   }
   const rows = await db.party.findMany({ where, select: { legalName: true, tradeName: true }, orderBy: { code: 'asc' }, take: 5 })
   return { count: await db.party.count({ where }), names: rows.map((row) => row.tradeName?.trim() || row.legalName) }

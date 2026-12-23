@@ -102,6 +102,11 @@ function Grid({ asks, drafts, files, busy, onBig, onTick, onWrite, onWords }: An
               <span className="fw-pans-about">{words.aboutOf(ask)}</span>
               {ask.question.trim() ? <span className="fw-pans-asks">{ask.question}</span> : null}
             </SelectableCard>
+            {face && files.of(face)?.state === 'error' ? (
+              <Button size="sm" onClick={() => files.want(face, true)}>
+                {t('window.again')}
+              </Button>
+            ) : null}
             {face || ask.question.trim() ? (
               <Button size="sm" variant="quiet" onClick={() => onBig(ask.id)}>
                 <Maximize2 size={14} aria-hidden />

@@ -71,6 +71,7 @@ describe('a yes counts only for what is on the screen', () => {
     const sight = (back: Sight) => (file: { readonly id: string }): Sight => (file.id === 'b' ? back : 'seen')
     expect([waitsForFiles([more], {}, sight('loading')), waitsForFiles([more], {}, sight('failed')), waitsForFiles([more], {}, sight('other')), waitsForFiles([more], {}, sight('seen'))]).toEqual(['window.reading', 'window.notSeen', 'window.openFirst', null])
     expect(waitsForFiles([more], worded({}, 'ask-5', 'The back is wrong.'), sight('failed'))).toBeNull()
+    expect(waitsForFiles([design, more], {}, sight('failed')), 'beside others it can lose its tick').toBe('window.notSeenOf')
     expect(waitsForFiles([design, more], ticked({}, 'ask-5'), sight('failed')), 'its tick taken off, the others go').toBeNull()
     expect(answersOf([more], {}, sight('failed'))[0]!.files).toEqual(['f'])
     // What the page has of a file, as a yes asks it: nothing yet is still loading.

@@ -127,7 +127,7 @@ export function OverviewTab({ style, model, actions, depth, stillOpen }: { style
         </div>
         <div>
           <PictureSection model={model} actions={actions} />
-          <FactsSection style={style} model={model} actions={actions} />
+          <FactsSection style={style} model={model} actions={actions} everyCustomer={depth?.everyCustomer} />
           {has('used') ? <UsedSection model={model} actions={actions} /> : null}
         </div>
       </div>
@@ -234,7 +234,7 @@ function DesignSection({ style, model, actions }: { style: StyleView; model: Sty
 }
 
 /** Product facts: what the product is, read; "Change" opens today's identity form in the section (product.styles.manage, or the designer on a draft). */
-function FactsSection({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+function FactsSection({ style, model, actions, everyCustomer }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; /** The tick "For every customer", in the open: nobody looks for it in a closed section. */ everyCustomer?: ReactNode }) {
   const { t, tp, say } = useProductWords()
   const may = mayEditFacts(style, model.can)
   const [editing, setEditing] = useState(Boolean(model.identityDraft) && may)
@@ -277,6 +277,7 @@ function FactsSection({ style, model, actions }: { style: StyleView; model: Styl
           ]}
         />
       )}
+      {everyCustomer}
     </Section>
   )
 }

@@ -200,7 +200,7 @@ function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCa
   const late = row.health !== null && row.health.code !== 'ON_TRACK'
   return (
     <article className={asRow ? 'fw-pboard-card is-row' : 'fw-pboard-card'}>
-      <RecordPicture source={other?.picture?.source ?? 'customerOrder'} recordId={other?.picture?.id ?? row.id} number={name} size={asRow ? 'phone' : 'line'} read={model.pictures} />
+      <RecordPicture source={other?.picture?.source ?? 'customerOrder'} recordId={other?.picture?.id ?? row.id} number={name} size={asRow ? 'phone' : 'line'} read={other && !other.picture ? null : model.pictures} />
       <span className="fw-pboard-words">
         {/* the whole card opens the order: this link is stretched over it, the menu stands above it */}
         <OrderLink row={row} className="fw-pboard-open" model={model} actions={actions}>

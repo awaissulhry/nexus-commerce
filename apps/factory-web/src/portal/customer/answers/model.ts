@@ -116,9 +116,9 @@ export const WORDS_MAX = 4000
 /** How far a file of an ask is on the screen: `other`: this page cannot draw it, the person opens it first. */
 export type Sight = 'loading' | 'failed' | 'other' | 'seen'
 /** Why a yes rests (a key of `portal-answers`): a file of what is ticked is not on the screen. What to change can always be said. */
-export function waitsForFiles(asks: readonly Ask[], drafts: Drafts, sight: (file: AskFile) => Sight): 'window.reading' | 'window.notSeen' | 'window.openFirst' | null {
+export function waitsForFiles(asks: readonly Ask[], drafts: Drafts, sight: (file: AskFile) => Sight): 'window.reading' | 'window.notSeen' | 'window.notSeenOf' | 'window.openFirst' | null {
   const states = asks.filter((ask) => draftOf(drafts, ask.id).yes).flatMap((ask) => ask.files.map(sight))
-  return states.includes('failed') ? 'window.notSeen' : states.includes('other') ? 'window.openFirst' : states.includes('loading') ? 'window.reading' : null
+  return states.includes('failed') ? (asks.length > 1 ? 'window.notSeenOf' : 'window.notSeen') : states.includes('other') ? 'window.openFirst' : states.includes('loading') ? 'window.reading' : null
 }
 
 /**
