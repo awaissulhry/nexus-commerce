@@ -29,7 +29,7 @@ export const benchRowSchema = z.object({
   pieces: z.number(),
   finished: z.number().nullable(),
   /** The baskets that wait at the quality step for their inspection, and garments that went past it with none (optional: an older API leaves it out). */
-  waiting: z.object({ baskets: z.array(z.object({ bundleId: z.string(), code: z.string(), garments: z.number(), open: z.boolean().optional() })), past: z.number() }).optional(),
+  waiting: z.object({ baskets: z.array(z.object({ bundleId: z.string(), code: z.string(), garments: z.number(), open: z.boolean().optional() })), past: z.number(), pastIds: z.array(z.string()).optional() }).optional(),
   released: z.number(),
   openInspectionId: z.string().nullable(),
   /** B-W2b-17: the open inspection's number, due time and assignee (optional: an older API leaves it out). */

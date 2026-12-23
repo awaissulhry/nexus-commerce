@@ -1,6 +1,6 @@
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
-import type { ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
-import { answersPackaging, checkedBasketOf, leavesPackaging, type CheckedBasket } from '@nexus/factory-domain/quality/final/tiles'
+import { checkedOperationOf, type ScanOperation, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { answersPackaging, checkedBasketOf, leavesPackaging, passStepOf, type CheckedBasket } from '@nexus/factory-domain/quality/final/tiles'
 import { checkSignedRefusal, releasedBasketRefusal, type PageWhy } from '@nexus/factory-domain/quality/release/basket'
 import type { LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import { applicablePlans } from '@nexus/factory-domain/quality/final/plan'
@@ -141,23 +141,27 @@ export async function standingChecksOfBaskets(db: Reader, baskets: readonly { re
   return baskets.length === 0 ? new Map() : standingChecksOf(db, await checkedBasketsOf(db, baskets))
 }
 
-async function checkedBasketsOf(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[]): Promise<CheckedBasket[]> {
+/** `stepOf`: the step they are judged at (an inspection of a lot: the checked step of any routing). */
+async function checkedBasketsOf(db: Reader, baskets: readonly { readonly bundleId: string; readonly workOrderId: string }[], stepOf: (route: readonly ScanOperation[]) => ScanOperation | null = passStepOf): Promise<CheckedBasket[]> {
   const ids = baskets.map((basket) => basket.bundleId)
   const moves = await readMoves(db, ids)
   const edits = await readEdits(db, ids)
   const operations = await readOperationsOf(db, baskets.map((basket) => basket.workOrderId))
-  return baskets.map(({ bundleId, workOrderId }) => checkedBasketOf(bundleId, basketRoute(operations.get(workOrderId) ?? [], edits.get(bundleId) ?? []), moves.get(bundleId) ?? []))
+  return baskets.map(({ bundleId, workOrderId }) => {
+    const route = basketRoute(operations.get(workOrderId) ?? [], edits.get(bundleId) ?? [])
+    return checkedBasketOf(bundleId, route, moves.get(bundleId) ?? [], stepOf(route))
+  })
 }
 
 /** Of the baskets an inspection of a lot named, the ones that did not go back since it was opened, and of which no report was taken back: what it looked at still stands. */
 export async function stillAsThen(db: Reader, workOrderId: string, lot: readonly LotBasket[]): Promise<LotBasket[]> {
   if (lot.length === 0) return []
-  const baskets = new Map((await checkedBasketsOf(db, lot.map(({ bundleId }) => ({ bundleId, workOrderId })))).map((basket) => [basket.bundleId, basket]))
+  const baskets = new Map((await checkedBasketsOf(db, lot.map(({ bundleId }) => ({ bundleId, workOrderId })), checkedOperationOf)).map((basket) => [basket.bundleId, basket]))
   const undone = await db.operationScan.findMany({ where: { kind: 'UNDO', bundleId: { in: [...baskets.keys()] } }, select: { bundleId: true, workOrderOperationId: true, serverTime: true } })
   return lot.filter(({ bundleId, at }) => {
     const basket = baskets.get(bundleId)
     const then = Date.parse(at)
-    if (!basket || basket.passStepId === null || (basket.since !== null && then <= basket.since.getTime())) return false
+    if (!basket || (basket.since !== null && then <= basket.since.getTime())) return false
     return !undone.some((row) => row.bundleId === bundleId && basket.upTo.includes(row.workOrderOperationId) && row.serverTime.getTime() > then)
   })
 }

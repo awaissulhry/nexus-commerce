@@ -94,6 +94,13 @@ describe('the release gate', () => {
     expect(releaseStops(releaseChecks(lot({ garments: 0, released: 0 })), { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops.map((check) => check.code)).toEqual(['QUANTITY'])
   })
 
+  it('an inspection that names no basket releases nothing, says so, and says the way out; an old one keeps its number', () => {
+    const lot = (looked: { garments: number; released: number; nothing?: boolean } | undefined) => facts({ inspection: { label: 'INS-9', status: 'PASSED', lotSize: 6, releasedFrom: 0, looked } })
+    const none = lot({ garments: 0, released: 0, nothing: true })
+    expect([releasable(none), releasable(lot(undefined))]).toEqual([0, 6])
+    expect(releaseChecks(none).find((check) => check.code === 'QUANTITY')).toMatchObject({ state: 'OPEN', message: expect.stringContaining('names no basket'), fix: 'Open a new final inspection and pick the baskets that you check.' })
+  })
+
   it('a check of ONE basket that no longer speaks of it releases nothing, and nobody passes that with a reason', () => {
     const outdated = facts({ inspection: { label: 'INS-7', status: 'PASSED', lotSize: 6, releasedFrom: 0, outdated: 'B-0007' } })
     expect(releasable(outdated)).toBe(0)

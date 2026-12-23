@@ -747,7 +747,7 @@ export function PlanOpenBody({ open, onLot, onEdit, onPick }: { open: PlanOpenMo
       <h2 id="fw-fp-open" className="fw-floor-section-title">
         {t('open.title')}
       </h2>
-      {picks.length > 0 ? <LotPicks picks={picks} picked={open.picked ?? new Set()} onPick={(id) => onPick?.(id)} /> : null}
+      {open.picks ? <LotPicks picks={picks} picked={open.picked ?? new Set()} onPick={(id) => onPick?.(id)} /> : null}
       <TaskCard
         icon={<ClipboardCheck />}
         type={t('open.plan')}

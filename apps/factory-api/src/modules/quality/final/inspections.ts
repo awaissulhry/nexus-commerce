@@ -520,7 +520,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
       assignedInspectorWorkerId: assignee.workerId,
       dueAt,
       bundleId: work.bundleId ?? null,
-      ...(looks && looks.kept.length > 0 ? { lotBaskets: looks.kept as unknown as Prisma.InputJsonValue } : {}),
+      ...(looks ? { lotBaskets: looks.kept as unknown as Prisma.InputJsonValue } : {}),
       note: body.note?.trim() || null,
       createdAt: now,
       updatedAt: now,
