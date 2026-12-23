@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { Columns3, Home, ShoppingBag, Truck } from 'lucide-react'
 import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } from '@nexus/ui/patterns/shell/index'
+import { STOCK } from '../nav/own-work'
 
 /**
  * owr-b-3 step 3.3 (plan § 1 group 2 "Phone bar: Today · Orders · Baskets · Shipping"; R2 B; prototype ui.js:177 `bottomBar('office', …)`;
@@ -9,7 +10,7 @@ import { findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem } fr
  * person's navigation: the right decides) is HIDDEN, never held (the DS bar has no held tab, and a tab that opens "not allowed" would be a
  * dead door): the Factory designer, who opens neither Orders nor Shipping, sees fewer tabs. Every area that holds none of the person's
  * tabs is a row of the person menu on a phone (as the portal, owb-po-lm5); an area that holds a tab's page is reached from that page's
- * heading button (its sub-sidebar). A place left empty in the bar is filled with the first pages of the person's own work (`OWN_WORK`,
+ * heading button (its sub-sidebar). A place left empty in the bar is filled with the first pages of the person's own work (nav/own-work.ts `OWN_WORK`,
  * by the right that work needs), never with a page they may only look at. Who keeps the stock has Stock fourth, and finds Orders in the
  * menu. A person with none of the four (one who still waits for two-factor) keeps their own `tab` areas.
  *
@@ -55,34 +56,6 @@ export interface PhonePlace {
 
 /** How many tabs the bar has room for. */
 const ROOM = 4
-
-/** Warehouse › Stock: the fourth tab of who keeps the stock or buys for it. */
-export const STOCK = '/warehouse/stock'
-
-/**
- * What fills an empty place of the bar: the page somebody's own work is on, told by the right that work needs (to look at a page is not to
- * work on it). The first ones of this list whose page the person may open.
- */
-export const OWN_WORK: ReadonlyArray<{ readonly href: string; readonly right: string }> = Object.freeze([
-  { href: '/admin', right: 'companies.manage' },
-  { href: '/finance/invoices', right: 'invoices.manage' },
-  { href: '/purchasing/orders', right: 'purchasing.manage' },
-  { href: '/quality/inspections', right: 'quality.inspections.record' },
-  { href: '/plant/jobs', right: 'plant.jobs.work' },
-  { href: '/plant/incidents', right: 'safety.incidents.manage' },
-  { href: '/people/employees', right: 'people.employees.manage' },
-  { href: '/people/attendance', right: 'people.attendance.manage' },
-  { href: '/plant/health', right: 'safety.health.manage' },
-  { href: '/production/floor', right: 'production.dispatch.manage' },
-  { href: '/plant/machines', right: 'plant.machines.manage' },
-  { href: '/products/materials', right: 'product.materials.manage' },
-  { href: '/products/styles', right: 'product.styles.manage' },
-  // Who buys looks at what lies there before anything else (what they buy comes first).
-  { href: STOCK, right: 'purchasing.manage' },
-])
-/** Whose work is the stock itself, and who writes no order: they only look at Orders, so Stock, the first of their own work, has its place in a bar that is full. */
-const stockIsWork = (can: (right: string) => boolean): boolean => can('inventory.adjust') && !can('orders.manage')
-export const ownWorkOf = (can: (right: string) => boolean): string[] => [...new Set([...(stockIsWork(can) ? [STOCK] : []), ...OWN_WORK.filter((entry) => can(entry.right)).map((entry) => entry.href)])]
 
 /** The area of the person's navigation that holds a page (a row or a row under a row with exactly that address), or null. */
 function areaHolding(nav: AreaNav, href: string): AreaNavArea | null {

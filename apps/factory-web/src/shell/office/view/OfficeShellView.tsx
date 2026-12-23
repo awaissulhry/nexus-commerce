@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bell, Eye, EyeOff, Home, Languages, LogOut, Mail, Monitor, Moon, Search, Sun, UserRound, X } from 'lucide-react'
 import { Banner, DetailPopover, Menu, SearchTrigger, Tabs, type MenuItemDef, type TabLinkComponent } from '@nexus/ui/components'
@@ -136,7 +136,7 @@ export interface OfficeShellViewModel {
   counts?: Readonly<Record<string, number>>
   /** What the search finds besides records and pages: the acts and the settings of this person (palette/find-list), company-free. Absent: none. */
   finds?: readonly Findable[]
-  /** The pages of the person's own work, for an empty place of the phone's bar (phone-bar.ts `ownWorkOf`). Absent: none. */
+  /** The pages of the person's own work, for an empty place of the phone's bar (nav/own-work.ts `ownWorkOf`). Absent: none. */
   ownWork?: readonly string[]
   /** The person's own choices in their menu (use-own-menu.ts). Absent: their rows are not drawn (a design case of another part). */
   own?: { readonly nextLocale: Locale; readonly here: StartHere | null; /** A message key. */ readonly starts: string } | null
@@ -589,7 +589,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         />
         <div className="fw-office-page">
           {headArea && pagesOf(headArea) > 1 ? (
-            <div className="fw-office-subheader">
+            // The button that opens the area's pages says the area's name beside its sign (office-shell.css draws it).
+            <div className="fw-office-subheader" style={{ '--fw-area-name': JSON.stringify(headArea.label) } as CSSProperties}>
               <WorkspaceSubheader
                 chrome={chrome}
                 navigationLabel={t('subnav.label', { area: headArea.label })}
