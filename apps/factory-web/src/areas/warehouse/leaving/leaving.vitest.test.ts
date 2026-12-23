@@ -159,6 +159,16 @@ describe('the way back', () => {
   })
 })
 
+describe('a box without the courier’s label', () => {
+  it('is a line of its own with "Buy it now…" to the shipment and "They have their own"; goods with no shipment yet have no such way', () => {
+    const stop = { code: 'COURIER_LABEL_MISSING', words: '1 box has no courier label.', way: 'WORDS' as const }
+    const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [stop] }
+    expect(doorHeld([item], EMPTY_DRAFT)).toBe('door.held.why')
+    const said = { ...EMPTY_DRAFT, said: { [solvedKey(item, stop.code)]: { words: 'They have their own', code: stop.code } } }
+    expect([doorHeld([item], said), passedOf(item, said)]).toEqual([null, { override: { reason: 'They have their own', codes: [stop.code] } }])
+  })
+})
+
 describe('a label sent to the printer', () => {
   /** A printer that says these, one read after the other (the last one again and again), on a clock that a sleep moves on. */
   const at = (answers: readonly (readonly { parcelId: string; state: 'WAITS' | 'PRINTED' | 'FAILED' }[] | 'lost')[], stopsAt = Infinity) => {

@@ -18,6 +18,7 @@ import { noteOpened } from '../ddt/note-print'
 import { liveDdtOf } from '../ddt/store'
 import { mergePdfs, PdfMergeError } from '../shipment-pack/pdf-merge'
 import { readShipment } from '../store'
+import { givenLabelIds } from '../labels/theirs'
 import { finishRefused } from './boxes'
 
 /**
@@ -34,10 +35,7 @@ const PICTURES = ['image/png', 'image/jpeg']
 /** The files somebody gave as the courier's label of this shipment: its package's, its warehouse leg's, the newest of its own. */
 export async function courierLabelFilesOf(caller: CommandCaller, shipment: { readonly id: string; readonly packageId: string | null }) {
   return caller.withClient(async (client) => {
-    const pack = shipment.packageId ? await client.package.findUnique({ where: { id: shipment.packageId }, select: { labelFileId: true } }) : null
-    const leg = await client.shipmentWarehouseLeg.findFirst({ where: { shipmentId: shipment.id }, select: { customerLabelFileId: true } })
-    const own = await client.storedFile.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, status: 'AVAILABLE', category: 'CUSTOMER_LABEL' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } })
-    const ids = [...new Set([own?.id, leg?.customerLabelFileId, pack?.labelFileId].filter((id): id is string => typeof id === 'string'))]
+    const ids = await givenLabelIds(client, shipment)
     return ids.length === 0 ? [] : client.storedFile.findMany({ where: { id: { in: ids }, status: 'AVAILABLE' }, select: { ...FILE, originalName: true } })
   })
 }

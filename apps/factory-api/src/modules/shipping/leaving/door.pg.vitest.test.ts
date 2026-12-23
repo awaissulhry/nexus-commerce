@@ -531,6 +531,65 @@ describe('"It left"', () => {
     }
   })
 
+  it('boxes that go by courier without its label are asked about where a courier is connected, and only there; a number typed by hand, a label somebody gave, or an answer lets them go', async () => {
+    const byCourier = async (): Promise<string> => {
+      const { id } = await packed()
+      await w.force(`UPDATE "Shipment" SET "transportBy" = 'CARRIER', "carrierName" = 'Seed Express', "carrierCode" = 'seed' WHERE id = $1`, [id])
+      return id
+    }
+    const ship = (id: string, body: Json = {}) => post(`/shipping/shipments/${id}/ship`, body)
+    const MISSING = 'override/COURIER_LABEL_MISSING'
+    // No courier is connected here: nothing is asked.
+    expect((await ship(await byCourier())).status).toBe(200)
+    const account = newId()
+    await w.admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, $3, 'SENDCLOUD', 'sc-door', 'Courier (made-up)', 'FAKE', 6000, 1000)`, [account, w.tenantId, w.companyId])
+    const connected = (testMode: boolean, on = true) => w.force(`UPDATE "ShippingSettings" SET "integrationAccountId" = $2, "testMode" = $3 WHERE id = $1`, [w.siteId, on ? account : null, testMode])
+    try {
+      // In test mode a label reaches no courier: still nothing.
+      await connected(true)
+      expect((await ship(await byCourier())).status).toBe(200)
+      await connected(false)
+      const id = await byCourier()
+      const asked = await ship(id)
+      expect(asks(asked)).toEqual([MISSING])
+      expect(asked.body.error.issues[0]).toMatchObject({ message: '1 box has no courier label.', words: { it: '1 scatola non ha l’etichetta del corriere.' } })
+      // Our own driver needs none; and "They have their own" is kept in the history.
+      expect((await ship((await packed()).id)).status).toBe(200)
+      const reason = 'They have their own'
+      expect((await ship(id, { override: { reason, codes: ['COURIER_LABEL_MISSING'] } })).status).toBe(200)
+      expect(await lastOf(id, 'shipping.ship')).toMatchObject({ overridden: { codes: ['COURIER_LABEL_MISSING'], reason } })
+      // The number typed by hand: the label was made elsewhere.
+      const typed = await byCourier()
+      await w.force(`UPDATE "Shipment" SET "manualTrackingNumber" = 'SEED-1' WHERE id = $1`, [typed])
+      expect((await ship(typed)).status).toBe(200)
+      // The account is paused: nothing can be bought, so nothing is asked.
+      await w.force(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE id = $1`, [account])
+      expect((await ship(await byCourier())).status).toBe(200)
+    } finally {
+      await connected(true, false)
+    }
+  })
+
+  it('an order that is ready: "choose how to ship" is its next act only while a piece is on no shipment', async () => {
+    const news = async (): Promise<Json> => (await w.office('sales', 'GET', '/sales/orders/sheet?life=all&limit=100')).body.rows.find((row: Json) => row.id === w.orders.alpha2).news
+    const [{ status }] = (await w.admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2])) as [{ status: string }]
+    await w.force(`UPDATE "SalesOrder" SET status = 'READY' WHERE id = $1`, [w.orders.alpha2])
+    try {
+      const cellId = await w.release(w.lines.alpha2.BLK, '50', 2)
+      expect(await news()).toMatchObject({ next: 'SHIP', shipChosen: false })
+      const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cellId, quantity: 2 }] })
+      expect(made.status, made.text).toBe(201)
+      expect(await news()).toMatchObject({ next: null, shipChosen: true })
+      // The shipment is given up: it is to be chosen again.
+      const { shipment } = made.body
+      const off = await post(`/shipping/shipments/${shipment.id}/cancel`, { version: shipment.version, reason: 'Made-up: another way' })
+      expect(off.status, off.text).toBe(200)
+      expect(await news()).toMatchObject({ next: 'SHIP', shipChosen: false })
+    } finally {
+      await w.force(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [w.orders.alpha2, status])
+    }
+  })
+
   it('the old one was a PDF: the same; the new one as a PDF is on paper', async () => {
     const printer = (await w.admin<{ id: string }>(`SELECT id FROM "Printer" WHERE code = 'LBL-DOOR'`))[0]!.id
     const { id } = await packed()

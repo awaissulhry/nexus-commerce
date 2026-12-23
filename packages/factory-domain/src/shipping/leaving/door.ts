@@ -15,6 +15,7 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
  *                             "The new label is on the box"
  *   BOX_LABEL_NOT_OUT         a box whose good label never came out of the printer: print it, or say that it is on the box
  *   NOTE_NOT_OUT              the delivery note that never came out of the paper printer: print it, or say that it is with the goods
+ *   COURIER_LABEL_MISSING     a box that goes by courier without the courier's label, where a courier is connected: buy it, or say whose it is
  *   PACK_POINTS_NOT_TICKED    the tag, the paper for the user and the bag that nobody looked at: words about them (withPackAnswer)
  *   the others of the door    who fetched them, the customer's answer that is still to come
  *   the warnings of the order a payment, a price (sales/warnings/kinds): one press passes them
@@ -26,6 +27,7 @@ export const BOX_LABEL_AGAIN = 'BOX_LABEL_AGAIN'
 export const BOX_LABEL_OLD_ON = 'BOX_LABEL_OLD_ON'
 export const BOX_LABEL_NOT_OUT = 'BOX_LABEL_NOT_OUT'
 export const NOTE_NOT_OUT = 'NOTE_NOT_OUT'
+export const COURIER_LABEL_MISSING = 'COURIER_LABEL_MISSING'
 /** The answers that pass an old label, named beside the codes of the press: a new one was sent and is on the box; or somebody put it right by hand. */
 export const BOX_LABEL_NEW_ON = 'BOX_LABEL_NEW_ON'
 export const BOX_LABEL_BY_HAND = 'BOX_LABEL_BY_HAND'
@@ -36,7 +38,7 @@ export const PACK_POINTS_SAID = 'PACK_POINTS_SAID'
 /** A label, or a delivery note, comes out in seconds. After this it did not: for the window that waits, and for the server that is asked later. */
 export const LABEL_COMES_WITHIN_MS = 20_000
 
-const FIRST: readonly string[] = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT]
+const FIRST: readonly string[] = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT, COURIER_LABEL_MISSING]
 const place = (code: string): number => (FIRST.includes(code) ? FIRST.indexOf(code) : FIRST.length)
 /** The stops in the order a person reads them; those with no place of their own stay as they came. */
 export const inDoorOrder = <T extends { readonly code: string }>(stops: readonly T[]): T[] => [...stops].sort((a, b) => place(a.code) - place(b.code))
@@ -102,6 +104,12 @@ export function boxLabelsCheck(boxes: readonly DoorBox[]): CheckResult[] {
 /** The delivery note was sent to a printer that never called it printed: goods do not travel without it. */
 export const noteNotOutCheck = (number: string): CheckResult =>
   check(NOTE_NOT_OUT, { en: `Delivery note ${number} did not come out of the printer.`, it: `Il documento di trasporto ${number} non è uscito dalla stampante.` })
+
+/** Boxes that go by courier and have no label of the courier: once they left, none can be bought. Null: every one has its own. */
+export function courierLabelCheck(boxes: number): CheckResult | null {
+  if (boxes <= 0) return null
+  return check(COURIER_LABEL_MISSING, boxes === 1 ? { en: '1 box has no courier label.', it: '1 scatola non ha l’etichetta del corriere.' } : { en: `${boxes} boxes have no courier label.`, it: `${boxes} scatole non hanno l’etichetta del corriere.` })
+}
 
 /** The codes an answer about a label stands for; the codes of the questions themselves pass nothing. */
 const ANSWERS: Readonly<Record<string, readonly string[]>> = { [BOX_LABEL_BY_HAND]: [BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON], [BOX_LABEL_NEW_ON]: [BOX_LABEL_OLD_ON], [NOTE_WITH_GOODS]: [NOTE_NOT_OUT] }
