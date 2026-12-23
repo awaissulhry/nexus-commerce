@@ -1,4 +1,5 @@
--- A transfer between two plants (the whole of its two rules, 202611011003 before):
+-- A transfer between two plants (the whole of its two rules; 202611011003 before, and the line's rule also 202612250201: a customer's lot of a
+-- thing we keep without lots travels as a lot; that line of it stands here word for word):
 --   the paper first   the office makes the DDT, with its number, while the transfer is a DRAFT ("preparedAt"). From then on its lines and its
 --                     paper never change; it leaves (SHIPPED) with that paper, or it is cancelled and the number stays on it.
 --   a press back      SHIPPED goes back to DRAFT only when its paper was made before, and once every move of it is reversed; RECEIVED and
@@ -334,7 +335,7 @@ BEGIN
   IF TG_OP = 'INSERT' OR (NEW."itemId", NEW."lotId", NEW."hideId") IS DISTINCT FROM (OLD."itemId", OLD."lotId", OLD."hideId") THEN
     SELECT i."tracking"::text INTO tracking FROM "Item" i WHERE i."tenantId" = NEW."tenantId" AND i."id" = NEW."itemId";
     IF FOUND AND ((tracking IN ('LOT', 'HIDE') AND NEW."lotId" IS NULL) OR (tracking = 'HIDE' AND NEW."hideId" IS NULL)
-                  OR (tracking = 'NONE' AND NEW."lotId" IS NOT NULL)) THEN
+                  OR (tracking = 'NONE' AND NEW."lotId" IS NOT NULL AND "factory_lot_owner_of"(NEW."tenantId", NEW."lotId") IS NULL)) THEN
       RAISE EXCEPTION 'warehouse: line % sends an item tracked by %: its lot (LOT, HIDE) and its hide (HIDE: one line per hide) exactly then', NEW."id", tracking
         USING ERRCODE = 'check_violation';
     END IF;

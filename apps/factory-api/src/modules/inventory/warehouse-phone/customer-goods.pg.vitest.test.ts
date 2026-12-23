@@ -46,9 +46,27 @@ describe("a customer's own material", { timeout: 120_000 }, () => {
     const page = await read()
     expect(page.lines).toEqual([])
     expect(page.forOffice).toHaveLength(1)
+    // A thing kept piece by piece neither: the receipt would refuse it.
+    await w.admin(`UPDATE "Item" SET tracking = 'SERIAL' WHERE id = $1`, [thing!.id])
+    expect(await read()).toMatchObject({ lines: [], forOffice: [expect.any(String)] })
     // From here on it is what it was: kept without lots.
     await w.admin(`UPDATE "Item" SET tracking = 'NONE' WHERE id = $1`, [thing!.id])
     expect(await read()).toMatchObject({ forOffice: [], lines: [expect.objectContaining({ open: expect.any(String) })] })
+  })
+
+  it('their lot gets its label, also when we keep the thing without lots: its number is what is scanned when it is given', async () => {
+    await w.admin(
+      `INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") VALUES (gen_random_uuid(), $1, $2, $3, 'LBL-W', 'Made-up tag printer', 'LABEL_ZPL', 'FAKE', 'made-up-printer:9100', 203, 100, 100)`,
+      [A.tenant, A.companyA, A.siteA1],
+    )
+    try {
+      const page = await read()
+      const taken = await w.ok('printing', 'POST', at(), { version: page.order.version, lines: [{ id: page.lines[0].id, came: '1' }] }, 201, 'their-label')
+      expect(taken).toMatchObject({ labels: 1, toMark: [], undoSeconds: expect.any(Number) })
+      expect((await back(taken.receiptId, 'printing')).statusCode).toBe(200)
+    } finally {
+      await w.admin(`UPDATE "Printer" SET status = 'ARCHIVED' WHERE code = 'LBL-W'`)
+    }
   })
 
   it('a part of it comes: a lot of the customer’s own at the door, and the rest is still waited for; sent twice it came once', async () => {
