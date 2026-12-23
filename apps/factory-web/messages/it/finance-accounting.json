@@ -471,7 +471,7 @@
     "done_one": "{number} è pronta: {month}, {count} file.",
     "done_other": "{number} è pronta: {month}, {count} file.",
     "doneBody": "Scarica i file e consegnali al commercialista; poi blocca il mese.",
-    "doneSeen": "Già sulla pagina del commercialista. Avvisati: {names}. Puoi bloccare il mese.",
+    "doneSeen": "Già sulla pagina del commercialista: {names}. Li avvisiamo subito noi. Puoi bloccare il mese.",
     "filesLabel": "I file di {number}",
     "openFiles": "Apri i file in una nuova scheda",
     "nothing": "Nulla è cambiato a {month} da {number}",
