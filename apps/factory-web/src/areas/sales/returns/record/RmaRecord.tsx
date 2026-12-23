@@ -54,7 +54,7 @@ import {
   type Words,
 } from '../model'
 import { useWhichGarment } from './use-which-garment'
-import { gradesOf, gradesStillOpen, isNewer, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
+import { gradesOf, changedByOthers, gradesStillOpen, MERGED_RMA_TABS, RMA_TABS, tabOfAddress, type AddLinesModel, type CloseModel, type NewRepairModel, type RmaDialog, type RmaModel } from '../view-model'
 import { ReturnsMessages, useWords } from '../view/parts'
 import { finishReturn } from '../depth/api'
 import { finishOptionsOf } from '../depth/model'
@@ -155,11 +155,8 @@ function Container({ returnId }: { returnId: string }) {
     }
   }, [api, returnId])
 
-  /** Is there something newer than what this page read last? While a press of one's own runs, its answer reads the page again anyway. */
-  const changedByOthers = useCallback(async () => {
-    if (busyNow.current) return
-    const next = await getReturn(api, returnId).catch(() => null)
-    if (!busyNow.current && isNewer(next, latest.current)) setChangedAt(new Date().toISOString())
+  const newsBehindWindow = useCallback(async () => {
+    if (await changedByOthers({ busy: () => busyNow.current, page: () => latest.current, read: () => getReturn(api, returnId) })) setChangedAt(new Date().toISOString())
   }, [api, returnId])
 
   const loadCredit = useCallback(async () => {
@@ -205,7 +202,7 @@ function Container({ returnId }: { returnId: string }) {
       if (change.type.startsWith('repair.')) return void loadRepairs()
       // Behind an open window the page stays as it is, and says so when somebody ELSE changed it: never after one's own press, whose news
       // comes some moments later, often into the next window.
-      if (quiet.current) void changedByOthers()
+      if (quiet.current) void newsBehindWindow()
       else void load()
       // A credit without the goods said yes to elsewhere may leave the RMA's version as it was.
       depthReload.current()

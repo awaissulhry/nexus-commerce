@@ -320,7 +320,7 @@
     "submitNone": "Grade"
   },
   "held": {
-    "rejectInstead": "Say no with Reject: the customer reads why.",
+    "rejectInstead": "Say no with “Say no…”: the customer reads why.",
     "authoriseFirst": "Say yes or no to the return first.",
     "cancelRepaired": "Repaired: the garment goes back to the customer (send it back).",
     "cancelWorkOrderFirst": "Cancel repair work order {number} first (Production › Work orders).",
@@ -1164,6 +1164,11 @@
     "number": "Photo {at}",
     "reading": "The photo is being read…",
     "notShown": "This photo cannot be shown here. Open it in the list of returns.",
-    "failed": "The photos could not be read."
+    "failed": "The photos could not be read.",
+    "whose": {
+      "CUSTOMER": "The customer’s, {day}",
+      "FACTORY": "Ours, {day}"
+    },
+    "failedWhole": "The photos of the whole return could not be read. Load the page again before you answer."
   }
 }

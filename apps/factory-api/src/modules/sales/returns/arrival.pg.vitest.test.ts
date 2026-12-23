@@ -282,7 +282,7 @@ describe('"The goods are here"', () => {
     const id = await aReturn(P1, 14, {}, [{ quantity: 2 }])
     const [row] = (await dockOf(id)).lines as Json[]
     await ok('ana', 'POST', `/inventory/warehouse-phone/returns/${id}/here`, { ...said(await dockOf(id)), lines: [{ lineId: row!.id, quantity: 1 }] }, 201)
-    await ok('quality', 'POST', `/sales/returns/${id}/grades`, { version: (await dockOf(id)).version, lines: [{ lineId: row!.id, grade: 'LIKE_NEW', cause: null, conditionNote: null }] })
+    await ok('quality', 'POST', `/sales/returns/${id}/grades`, { version: (await dockOf(id)).version, lines: [{ lineId: row!.id, grade: 'LIKE_NEW', cause: 'NO_FAULT', conditionNote: null }] })
     expect((await returnsFor('ana', '#14'))[0]).toMatchObject({ pieces: 1 })
     expect((await today()).map((item) => item.record.id)).not.toContain(id)
     const key = idem()
@@ -349,7 +349,7 @@ describe('"The goods are here"', () => {
 })
 
 /** Quality looks at a row. */
-const grade = async (id: string, lineId: string) => ok('quality', 'POST', `/sales/returns/${id}/grades`, { version: (await dockOf(id)).version, lines: [{ lineId, grade: 'LIKE_NEW', cause: null, conditionNote: null }] })
+const grade = async (id: string, lineId: string) => ok('quality', 'POST', `/sales/returns/${id}/grades`, { version: (await dockOf(id)).version, lines: [{ lineId, grade: 'LIKE_NEW', cause: 'NO_FAULT', conditionNote: null }] })
 
 /** Somebody graded the goods meanwhile (grading itself is proven in returns.pg.vitest.test.ts). */
 async function plantGrade(returnId: string, grade: string | null) {
