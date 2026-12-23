@@ -36,6 +36,9 @@ export function cameWords(came: HurtCall['came'], t: Translate, time: (iso: stri
     .join(', ')
 }
 
+/** A call said to be a mistake while somebody stood there: they know what happened, so they are asked first. Only who has a name here (the site may keep none). */
+export const whoToAsk = (call: Pick<HurtCall, 'mistake' | 'came'>): string[] => (call.mistake ? [...new Set(call.came.flatMap((one) => (!one.withdrew && one.here !== null && one.name !== null ? [one.name] : [])))] : [])
+
 const placeWords = (call: HurtCall): string | null => call.station?.name ?? call.place
 
 /**
@@ -56,6 +59,7 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
           const late = call.dueAt <= model.now
           const place = placeWords(call)
           const waits = model.busy !== null ? t('held.saving') : null
+          const asks = whoToAsk(call)
           return (
             <li key={call.id}>
               <span className="fw-hurtcalls-what">
@@ -65,6 +69,7 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
                 {call.calledTwice ? <Tag tone="warning">{t('hurtCall.calledTwice')}</Tag> : null}
                 {call.calledOff ? <Tag tone="warning">{t(call.mistake ? 'hurtCall.calledOffHere' : 'hurtCall.calledOff')}</Tag> : null}
                 {call.takenBack ? <Tag tone="warning">{t('hurtCall.takenBack')}</Tag> : null}
+                {asks.length > 0 ? <b>{t('hurtCall.ask', { count: asks.length, people: asks.join(', ') })}</b> : null}
                 {call.came.length > 0 ? <span>{t('hurtCall.came', { people: cameWords(call.came, t, when.time) })}</span> : null}
                 <span>
                   {late ? <Tag tone="danger">{t('hurtCall.late')}</Tag> : null} {t(call.law ? 'hurtCall.dueLaw' : 'hurtCall.dueOwn', { at: when.at(call.dueAt), law: call.law ?? '' })}
