@@ -52,7 +52,7 @@ interface Case {
 }
 const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
   const model = { prefix: PREFIX, can: CAN, today: TODAY, list: { value: LIST, problem: null }, pick: null, ticked: new Set<string>(), day: TODAY, words: '', whole: null, lock: { asked: false, reason: '' }, busy: null, refused: null, sums: null, back: null, stepUp: STEP_UP_CLOSED, ...over }
-  return { ...model, sums: over.sums ?? sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
+  return { ...model, sums: sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
 }
 function ToPayDesign({ model: item }: { model: Case }) {
   const row = item.panel ? (item.model.list?.value?.rows ?? ROWS)[item.panel.row]! : null
@@ -79,7 +79,6 @@ export const designScreen = defineDesignScreen<Case>({
   cases: [
     { id: 'list', label: 'Finance · What waits', model: { model: {} } },
     { id: 'claim', label: 'Finance · Broken goods: the claim beside the full invoice', model: { model: { list: { value: { ...LIST, rows: CLAIMED }, problem: null } }, panel: { row: 0, detail: {} } } },
-    { id: 'claim-less', label: 'Finance · Picked: pay it less the claim', model: { model: { list: { value: { ...LIST, rows: CLAIMED }, problem: null }, ticked: new Set([ROWS[0]!.id]), lessClaims: { on: true, sums: [{ currency: 'EUR', amount: 6100 }], numbers: ['CLM-0009'] }, sums: [{ currency: 'EUR', amount: 34900 }] } } },
     { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
     { id: 'bank', label: 'Finance · The bank paid one of them already: is it this one?', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, matchId: uid('7171', 2), day: '2026-10-26', amount: 20000, fits: false } }, ...ROWS.slice(2)] }, problem: null } } } },
     { id: 'bank-lock', label: 'Finance · The same in a month that is closed: why it goes in all the same', model: { model: { bankLock: { id: ROWS[0]!.id, reason: '' }, list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, ...ROWS.slice(1)] }, problem: null } } } },

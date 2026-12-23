@@ -6,8 +6,8 @@ import { Banner } from '@nexus/ui/components'
 import { Button, Select } from '@nexus/ui/primitives'
 import Link from 'next/link'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { money } from '../../../_shared/model'
 import type { InvoiceClaims } from '../api'
+import { claimSum, claimWords, type ClaimSum } from '../words'
 
 export interface ClaimsNoteModel {
   readonly prefix: string
@@ -27,7 +27,7 @@ export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteMode
   const locale = useLocale()
   const { beside, mayBeFor, may } = model.claims
   const [picked, setPicked] = useState<string | null>(null)
-  const sum = (claim: { readonly net?: number | null | undefined; readonly gross?: number | null | undefined }) => (claim.gross === undefined || claim.gross === null ? null : money(claim.gross, model.currency, locale))
+  const sum = (claim: ClaimSum) => claimSum(claim, model.currency, locale, t)
   const link = (claim: { readonly id: string; readonly number: string }) => (
     <Link className="fw-fin-link" href={`${model.prefix}/purchasing/claims/${claim.id}`}>
       {t('claims.open', { number: claim.number })}
@@ -40,7 +40,7 @@ export function ClaimsNote({ model, onSettle }: { readonly model: ClaimsNoteMode
         <ul className="fw-fpy-list">
           {beside.map((claim) => (
             <li key={claim.id}>
-              {t(`claims.${claim.status}${sum(claim) === null ? 'Plain' : ''}`, { number: claim.number, amount: sum(claim) ?? '' })} {link(claim)}
+              {claimWords(claim, model.currency, locale, t)} {link(claim)}
             </li>
           ))}
         </ul>

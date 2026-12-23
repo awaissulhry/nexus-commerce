@@ -495,11 +495,13 @@
     "namedNone": "Ora non è per nessuna fattura."
   },
   "claims": {
+    "withVat": "{amount} con IVA",
+    "withoutVat": "{amount} senza IVA",
     "title": "Merce difettosa: questa fattura la chiede tutta",
-    "SENT": "Il reclamo {number} di {amount} (con IVA) è dal fornitore. Non ha ancora risposto.",
+    "SENT": "Il reclamo {number} di {amount} è dal fornitore. Non ha ancora risposto.",
     "SENTPlain": "Il reclamo {number} è dal fornitore. Non ha ancora risposto.",
-    "ACCEPTED": "Il fornitore ha detto sì al reclamo {number}: {amount} (con IVA). La sua nota di credito arriva.",
-    "ACCEPTEDPlain": "Il fornitore ha detto sì al reclamo {number}. La sua nota di credito arriva.",
+    "ACCEPTED": "Il fornitore ha detto sì al reclamo {number}: {amount}. La sua nota di credito si toglie quando arriva.",
+    "ACCEPTEDPlain": "Il fornitore ha detto sì al reclamo {number}. La sua nota di credito si toglie quando arriva.",
     "open": "Apri {number}",
     "isIt": "Questa nota di credito è per il reclamo {number}?",
     "fits": "L’importo torna: {amount}.",
@@ -511,7 +513,6 @@
     "which": "Quale reclamo",
     "done": "Il reclamo {number} è chiuso con questa nota di credito.",
     "doneMatched": "Questa nota di credito è del reclamo {number}, già chiuso prima.",
-    "doneSettled": "Il reclamo {number} è chiuso. Il suo importo era già trattenuto quando la fattura è stata pagata, quindi anche questa nota di credito è a posto.",
     "failed": "Non è riuscito. Guarda di nuovo: il reclamo o la nota di credito è cambiato nel frattempo."
   },
   "refusal": {

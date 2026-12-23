@@ -21,8 +21,8 @@ import { systemContext } from '../../../platform/outbox/system'
 import { askOtherAmount } from './paid-by-bank'
 
 /**
- * Broken goods and the full invoice: the claim of the same order stands beside it before a yes and before it is paid; paid less the claim, the
- * supplier's credit note is settled with that payment; a credit note is offered its claim, and who bought the goods hears that it is settled. Real
+ * Broken goods and the full invoice: the claim of the same order stands beside it before a yes and before it is paid; the supplier's
+ * credit note is offered its claim, one press closes it, and who bought the goods hears it. Real
  * people in a throwaway PostgreSQL 17 database, the seeded invoice and claim; every name and amount is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/payables/to-pay/claims`.
  */
@@ -95,7 +95,6 @@ const askedOf = (amount: number): Promise<string | undefined> =>
   h.database.withScope({ audience: 'office', tenantId, actorId: people.franco! }, async (client) => askOtherAmount({ tx: client as never }, accounting.supplierInvoiceId, { amount: -amount }).then(() => 'FITS', (error: { issues?: { path: string }[] }) => error.issues?.[0]?.path ?? String(error)))
 const TODAY = new Date().toISOString().slice(0, 10)
 const pay = async (over: Json = {}) => (await ok('franco', 'POST', '/payables/invoices/pay', { items: [{ id: accounting.supplierInvoiceId, version: await version(accounting.supplierInvoiceId), ...over }], paidOn: TODAY, bankOther: true })).results[0] as Json
-const back = async () => (await ok('franco', 'POST', '/payables/invoices/take-back', { items: [{ id: accounting.supplierInvoiceId, version: await version(accounting.supplierInvoiceId) }], reason: 'Made-up: not yet' })).results[0] as Json
 /** 18.90 of the seeded claim, with 22 % VAT. */
 const NET = 1_890
 const GROSS = 2_306
@@ -112,51 +111,44 @@ describe('a claim of broken goods beside the full invoice', () => {
     expect((await ok('sara', 'GET', url('/claims'))).beside).toEqual([{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED' }])
   })
 
-  it('paid less it: less left the bank, the claim is no longer open beside it; taken back, it is; a claim that is none of its own is refused', async () => {
+  it('goods of two VAT rates are said without VAT, never with an average; the rate is that of the claimed goods', async () => {
+    const lines = await admin<{ id: string; rate: string; mine: boolean }>(`SELECT l.id, l."vatRatePct"::text AS rate, l."purchaseOrderLineId" = (SELECT r."purchaseOrderLineId" FROM "GoodsReceiptLine" r JOIN "SupplierClaimLine" c ON c."receiptLineId" = r.id WHERE c."claimId" = $2) AS mine FROM "SupplierInvoiceLine" l WHERE l."invoiceId" = $1 AND l."purchaseOrderLineId" IS NOT NULL`, [accounting.supplierInvoiceId, sourcing.claimId])
+    const claimed = lines.find((line) => line.mine)!
+    expect(claimed.rate).toBe('22.00')
+    const rate = (value: string) => free('SupplierInvoiceLine', `UPDATE "SupplierInvoiceLine" SET "vatRatePct" = $2::numeric WHERE id = $1`, [claimed.id, value])
+    await rate('4')
+    expect((await row()).claims).toMatchObject([{ net: NET, gross: 1_966 }])
+    await rate('22')
+  })
+
+  it('paid whole, and the credit note comes after: it is offered its claim, one press closes the claim, and who bought the goods hears it', async () => {
     await free('SupplierInvoiceMatch', `UPDATE "SupplierInvoiceMatch" SET "acceptedAt" = now(), "acceptedById" = $2, "acceptNote" = 'Made-up: agreed' WHERE "invoiceId" = $1`, [accounting.supplierInvoiceId, people.lucia])
     await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET "matchStatus" = 'MATCHED' WHERE id = $1`, [accounting.supplierInvoiceId])
     await setInvoice(accounting.supplierInvoiceId, 'APPROVED')
-    expect(await pay({ lessClaims: [newId()] })).toMatchObject({ paid: false, refusals: [{ code: 'CLAIM_CHANGED' }] })
-    expect(await pay({ lessClaims: [sourcing.claimId] })).toMatchObject({ paid: true })
-    const paid = await paidRow()
-    expect(paid.wentOut).toBe(paid.amount - GROSS)
-    expect((await ok('franco', 'GET', url('/claims'))).beside).toEqual([])
-    // The bank's line of that sum is the whole payment; a line of the full sum is, too; a cent beside is another amount.
-    expect([await askedOf(paid.amount - GROSS), await askedOf(paid.amount), await askedOf(paid.amount - GROSS - 1)]).toEqual(['FITS', 'FITS', 'refusal/BANK_PAID_LESS'])
-    expect(await back()).toMatchObject({ takenBack: true })
-    expect((await row()).claims).toHaveLength(1)
-    // Paid whole: the credit note comes after, and nothing is kept back.
-    expect(await pay()).toMatchObject({ paid: true })
-    expect((await paidRow()).wentOut).toBe(paid.amount)
-    expect(await back()).toMatchObject({ takenBack: true })
-  })
-
-  it('the credit note is offered its claim, the sum that fits first; one press settles it with that payment, and who bought the goods hears it', async () => {
-    expect(await pay({ lessClaims: [sourcing.claimId] })).toMatchObject({ paid: true })
     const credit = newId()
+    const status = async () => (await admin<{ status: string }>('SELECT status FROM "SupplierInvoice" WHERE id = $1', [credit]))[0]!.status
     await free(
       'SupplierInvoice',
-      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-NC-7', 'kind', 'CREDIT_NOTE', 'status', 'APPROVED', 'approvedAt', now(), 'approvedById', $5::text, 'netTotal', $3::int, 'grossTotal', $4::int, 'vatTotal', $4::int - $3::int, 'withholdingAmount', NULL, 'paidOn', NULL, 'paymentRef', NULL, 'sdiIdentifier', 'T-NC-SDI-7'))).* FROM "SupplierInvoice" i WHERE i.id = $1`,
+      `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', 'T-NC-7', 'kind', 'CREDIT_NOTE', 'status', 'APPROVED', 'approvedAt', now(), 'approvedById', $5::text, 'netTotal', $3::int, 'grossTotal', $4::int, 'vatTotal', $4::int - $3::int, 'withholdingAmount', NULL, 'paidOn', NULL, 'paymentRef', NULL, 'sdiIdentifier', 'T-NC-SDI-7', 'creditOfId', $1::text))).* FROM "SupplierInvoice" i WHERE i.id = $1::uuid`,
       [accounting.supplierInvoiceId, credit, NET, GROSS, people.lucia],
     )
     const read = await ok('franco', 'GET', `/payables/invoices/${credit}/claims`)
-    expect(read).toMatchObject({ beside: [], may: true, mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', fits: true, net: NET }] })
+    expect(read).toEqual({ beside: [], may: true, mayBeFor: [{ id: sourcing.claimId, number: 'SEED-CLM-0001', status: 'ACCEPTED', net: NET, fits: true, sameThing: true }] })
+    // Who may not say it reads the claim and has no press; without the right to purchasing they read none.
+    expect(await ok('sara', 'GET', `/payables/invoices/${credit}/claims`)).toEqual({ beside: [], may: false, mayBeFor: [] })
     const settled = await ok('franco', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: sourcing.claimId })
-    expect(settled).toMatchObject({ claimClosed: true, claim: { status: 'CLOSED' }, invoice: { status: 'PAID' } })
-    const [stands] = await admin<{ of: string; day: string; ref: string }>(`SELECT "creditOfId" AS of, "paidOn"::text AS day, "paymentRef" AS ref FROM "SupplierInvoice" WHERE id = $1`, [credit])
-    const [bought] = await admin<{ day: string; ref: string }>(`SELECT "paidOn"::text AS day, "paymentRef" AS ref FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
-    expect(stands).toEqual({ of: accounting.supplierInvoiceId, ...bought })
-    // What left the bank is said once: the credit note is that sum, not another one less.
-    expect(await askedOf((await paidRow()).amount - GROSS)).toBe('FITS')
-    const paid = await paidRow()
-    expect(paid.wentOut).toBe(paid.amount - GROSS)
+    expect(settled).toMatchObject({ claimClosed: true, claim: { status: 'CLOSED' }, invoice: { status: 'APPROVED' } })
     await ring()
     const heard = await admin<{ who: string; key: string }>(`SELECT "userId" AS who, "messageKey" AS key FROM "Notification" WHERE "recordType" = 'SupplierClaim' AND "recordId" = $1`, [sourcing.claimId])
     expect(heard).toEqual([{ who: people.olga, key: 'notifications.payables.claimSettled' }])
     expect((await ok('franco', 'GET', `/payables/invoices/${credit}/claims`)).mayBeFor).toEqual([])
-    // The payment taken back: the credit note is open again beside its invoice, and comes off the next payment.
-    expect(await back()).toMatchObject({ takenBack: true })
-    expect((await row()).creditNotes).toMatchObject([{ number: 'T-NC-7', amount: GROSS, hasYes: true }])
+    // Its credit note is said beside the invoice now, not its claim, and it comes off the payment.
     expect((await row()).claims).toEqual([])
+    expect((await row()).creditNotes).toMatchObject([{ number: 'T-NC-7', amount: GROSS, hasYes: true }])
+    expect(await pay()).toMatchObject({ paid: true })
+    const paid = await paidRow()
+    expect([paid.wentOut, await status()]).toEqual([paid.amount - GROSS, 'PAID'])
+    // The bank's line beside a paid invoice: what left with its credit note fits, the whole fits, a cent beside is another amount.
+    expect([await askedOf(paid.amount - GROSS), await askedOf(paid.amount), await askedOf(paid.amount - GROSS - 1)]).toEqual(['FITS', 'FITS', 'refusal/BANK_PAID_LESS'])
   })
 })

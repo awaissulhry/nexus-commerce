@@ -22,7 +22,7 @@ import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
 import { bankSaysOf, type BankSays } from './bank-says'
-import { claimsBeside, keptBackOf } from './claims'
+import { claimsBeside } from './claims'
 
 /**
  * GET /payables/to-pay (payables.view; amounts with the cost grain only): every open invoice of a supplier the person reaches, where it
@@ -80,7 +80,6 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const creditNotes = await openCreditsOf(db, ids)
     const bank = await bankSaysOf(db, shown, creditNotes)
     const claims = await claimsBeside(db, shown)
-    const keptBack = await keptBackOf(db, paid)
     const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true } })
     const byBank = new Set(lines.map((line) => line.supplierInvoiceId))
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
@@ -88,7 +87,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
     const wentOut = (row: InvoiceRow): number => {
       const own = settled.filter((credit) => credit.creditOfId === row.id && credit.paidOn?.getTime() === row.paidOn?.getTime() && credit.paymentRef === row.paymentRef)
-      return byList.get(row.id) ?? Math.max(0, payableOf(row) - (keptBack.get(row.id) ?? 0) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
+      return byList.get(row.id) ?? Math.max(0, payableOf(row) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
     }
     // The first of two yeses: only of the large ones that wait for one.
     const firstYes = new Map<string, string>()

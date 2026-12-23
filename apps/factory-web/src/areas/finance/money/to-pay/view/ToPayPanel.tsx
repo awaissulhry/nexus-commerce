@@ -10,6 +10,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, money, unitPrice } from '../../../_shared/model'
 import type { InvoiceMatch, SupplierInvoice } from '../../../payables/api'
+import { claimWords } from '../../../payables/claims/words'
 import { invoiceHref, refusalPhrase, type PayablesCan } from '../../../payables/model'
 import type { ToPayRow } from '../api'
 
@@ -80,7 +81,7 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
             <ul className="fw-fin-list">
               {row.claims.map((claim) => (
                 <li key={claim.id}>
-                  {p(`claims.${claim.status}${claim.gross === undefined || claim.gross === null ? 'Plain' : ''}`, { number: claim.number, amount: claim.gross === undefined || claim.gross === null ? '' : money(claim.gross, row.currency, locale) })}{' '}
+                  {claimWords(claim, row.currency, locale, p)}{' '}
                   <Link className="fw-fin-link" href={`${prefix}/purchasing/claims/${claim.id}`}>
                     {p('claims.open', { number: claim.number })}
                   </Link>

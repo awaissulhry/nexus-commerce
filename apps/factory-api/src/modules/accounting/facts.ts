@@ -354,7 +354,7 @@ async function readIntrastat(db: Reader, issued: readonly IssuedInvoice[]): Prom
 
 /** The year-end inventories of the company for the year-end day and its stock valued at the end of that day. */
 /**
- * The lots on hold (not released, blocked or refused) with goods the supplier gave the money back for by this day: a credit note with a yes that
+ * The lots on hold on that day (not released, blocked or refused) with goods the supplier gave the money back for by this day: a credit note with a yes that
  * settles their claim. What went back to the supplier is no stock of ours, and a lot somebody released is good again: neither is here.
  */
 async function moneyBackLots(db: Reader, companyId: string, day: BusinessDate): Promise<MoneyBackLot[]> {
@@ -375,7 +375,14 @@ async function moneyBackLots(db: Reader, companyId: string, day: BusinessDate): 
     }
   }
   if (by.size === 0) return []
-  const onHold = await db.lot.findMany({ where: { id: { in: [...by.keys()] }, qualityStatus: { not: 'RELEASED' } }, select: { id: true }, orderBy: { id: 'asc' } })
+  // As it stood when the year ended: what somebody decided of a lot after that day says how it stood before.
+  const lots = await db.lot.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, qualityStatus: true }, orderBy: { id: 'asc' } })
+  const later = new Map<string, unknown>()
+  for (const row of await db.auditLog.findMany({ where: { recordType: 'Lot', recordId: { in: [...by.keys()] }, at: { gt: endOfDay(day) } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, before: true } })) {
+    const before = (row.before as { qualityStatus?: unknown } | null)?.qualityStatus
+    if (typeof before === 'string' && !later.has(row.recordId)) later.set(row.recordId, before)
+  }
+  const onHold = lots.filter((lot) => (later.get(lot.id) ?? lot.qualityStatus) !== 'RELEASED')
   return onHold.map((lot) => ({ lotId: lot.id, quantity: by.get(lot.id)!.quantity.toFixed(4), claims: [...by.get(lot.id)!.claims] }))
 }
 

@@ -2,10 +2,10 @@ import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
 
 /** The claims of broken goods an invoice or a credit note has to do with (payables API; sums only for who sees costs). */
-const claim = { id: z.string(), number: z.string(), status: z.string(), net: z.number().nullable().optional(), gross: z.number().nullable().optional() }
+const claim = { id: z.string(), number: z.string(), status: z.string(), net: z.number().nullable().optional() }
 export const invoiceClaimsSchema = z.object({
   /** An invoice: the open claims of its order. */
-  beside: z.array(z.object(claim)),
+  beside: z.array(z.object({ ...claim, gross: z.number().nullable().optional() })),
   /** A credit note: the claims it may be for, the one whose sum fits first. */
   mayBeFor: z.array(z.object({ ...claim, fits: z.boolean(), sameThing: z.boolean() })),
   /** This person says which claim it is for. */

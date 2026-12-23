@@ -166,11 +166,6 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
 }
 
 type CreditRow = Prisma.SupplierInvoiceGetPayload<{ select: typeof CREDIT_COLUMNS }>
-/** One credit note settled with a payment that was made less it already (its claim's sum was kept back: ./to-pay/claims.ts). */
-export async function settleCreditOf(tools: CommandTools, creditId: string, invoiceId: string, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<void> {
-  await settleCredit(tools, await tools.tx.supplierInvoice.findUniqueOrThrow({ where: { id: creditId }, select: CREDIT_COLUMNS }), invoiceId, paid)
-}
-
 async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: string, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<void> {
   await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'PAID', paidOn: new Date(`${paid.paidOn}T00:00:00.000Z`), paymentRef: paid.paymentRef, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: paid.paidOn, paymentRef: paid.paymentRef, takenOff: invoiceId } })

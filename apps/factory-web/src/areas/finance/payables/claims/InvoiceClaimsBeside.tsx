@@ -42,7 +42,7 @@ export function InvoiceClaimsBeside({ invoice, prefix, onSettled }: { readonly i
         setProblem(null)
         settleClaim(api, invoice.id, invoice.version, claimId, newIdempotencyKey())
           .then((answer) => {
-            toast(t(answer.invoice.status === 'PAID' ? 'claims.doneSettled' : answer.claimClosed ? 'claims.done' : 'claims.doneMatched', { number: answer.claim.number }), 'success')
+            toast(t(answer.claimClosed ? 'claims.done' : 'claims.doneMatched', { number: answer.claim.number }), 'success')
             onSettled()
           })
           .catch(() => setProblem('claims.failed'))

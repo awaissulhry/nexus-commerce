@@ -477,7 +477,10 @@ describe('the year-end stock pack (FIN-046, c.c. art. 2217)', () => {
     // Somebody released the lot: it is good stock again, whatever the supplier gave back.
     await hold('RELEASED')
     expect(await read()).toEqual(before)
-    await hold('BLOCKED')
+    // Released in January: on 31 December it was still on hold, and the year's file says that day.
+    const decision = newId()
+    await admin(`INSERT INTO "AuditLog" (id, "tenantId", at, "actorId", audience, action, "recordType", "recordId", "companyId", before, after, "requestId") VALUES ($1, $2, '2027-01-03T09:00:00Z', $3, 'OFFICE', 'quality.lotDecision', 'Lot', $4, $5, '{"qualityStatus":"BLOCKED"}', '{"qualityStatus":"RELEASED"}', 'made-up')`, [decision, ids.tenant, ids.finance, line!.lot, ids.companyA])
+    expect(await read()).toEqual(after)
     const month = await ok(call('finance', 'GET', `/accounting/periods/2026-12?companyId=${ids.companyA}&packages=YEAR_END_STOCK`))
     const explanations = month.checks.filter((check: Json) => !check.passed).map((check: Json) => ({ code: check.code, explanation: `Known at the close: ${check.words}` }))
     const [first] = await admin<{ id: string }>(`SELECT id FROM "AccountingExport" WHERE number = 'EXP-2027-0001'`)

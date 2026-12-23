@@ -64,10 +64,10 @@
   "claims": {
     "SENT": "Merce difettosa: il reclamo {number} di {amount} è dal fornitore.",
     "SENTPlain": "Merce difettosa: il reclamo {number} è dal fornitore.",
-    "ACCEPTED": "Merce difettosa: hanno detto sì al reclamo {number}, {amount}. La nota di credito arriva.",
-    "ACCEPTEDPlain": "Merce difettosa: hanno detto sì al reclamo {number}. La nota di credito arriva.",
-    "less_one": "Paga ora {amount} in meno, per il reclamo {numbers}. Senza spunta: paghi tutto, la nota di credito arriva.",
-    "less_other": "Paga ora {amount} in meno, per i reclami {numbers}. Senza spunta: paghi tutto, le note di credito arrivano."
+    "ACCEPTED": "Merce difettosa: hanno detto sì al reclamo {number}, {amount}. La loro nota di credito si toglie quando arriva.",
+    "ACCEPTEDPlain": "Merce difettosa: hanno detto sì al reclamo {number}. La loro nota di credito si toglie quando arriva.",
+    "withVat": "{amount} con IVA",
+    "withoutVat": "{amount} senza IVA"
   },
   "bar": {
     "bankOther": "Per una di queste la banca ha già un pagamento. Questo è un altro.",
@@ -263,8 +263,6 @@
       "BANK_LINE_CHANGED": "il movimento della banca è cambiato nel frattempo: guarda di nuovo",
       "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
       "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
-      "CLAIM_CHANGED": "Il reclamo è cambiato nel frattempo: guarda di nuovo.",
-      "CLAIMS_OVER": "I reclami valgono quanto la fattura, o di più: pagala intera, o aspetta la nota di credito.",
       "CREDITS_OVER": "le sue note di credito superano la fattura: pagala per intero, oppure fatti restituire i soldi dal fornitore",
       "CREDIT_NOTE_WAITS": "una nota di credito non ha ancora il sì, o non dice per quale fattura è: prima sistema questo, o paga la fattura intera",
       "FORBIDDEN": "non puoi dire pagata: chiedi al titolare",

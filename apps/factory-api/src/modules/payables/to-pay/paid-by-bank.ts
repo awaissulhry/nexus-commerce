@@ -16,7 +16,7 @@ import { paidInCommand } from '../approval'
 import { openCreditsOf, putCreditsBack, transferOf } from '../pay-with'
 import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
 import { bankSaysOf } from './bank-says'
-import { putClaimsBack, wentOutFor } from './claims'
+import { wentOutFor } from './claims'
 
 /**
  * A line of the bank accepted for a supplier's invoice IS its payment: the invoice is paid in the same command, on the day and with the words of
@@ -55,7 +55,7 @@ export const paidWithLine = (invoice: InvoiceRow, line: { readonly day: string; 
   return { paidOn: line.day < issued ? issued : line.day, paymentRef: line.reference?.trim() || ownReference(invoice.id) }
 }
 
-/** The line beside the invoice: one said paid already counts what was taken off it then (credit notes, a claim kept back). */
+/** The line beside the invoice: one said paid already counts what was taken off it then (its credit notes). */
 const besideOf = async (tools: Pick<CommandTools, 'tx'>, invoice: InvoiceRow, line: { readonly amount: number }) =>
   lineBeside(-line.amount, { transfer: invoice.status === 'PAID' ? await wentOutFor(tools.tx, invoice) : transferOf(invoice, (await openCreditsOf(tools.tx, [invoice.id])).get(invoice.id) ?? []), whole: payableOf(invoice) })
 
@@ -114,7 +114,6 @@ export async function unpayInCommand(tools: CommandTools, invoice: InvoiceRow, r
   const paidOn = dayOf(invoice.paidOn)!
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(paidOn)} is not taken back`, path, record: { type: RECORD, id: invoice.id } }], override)
   await putCreditsBack(tools, invoice, reason)
-  await putClaimsBack(tools, invoice, reason)
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null }, select: { id: true } })
   tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, reason, before: { status: 'PAID', paidOn, paymentRef: invoice.paymentRef }, after: { status: 'APPROVED' } })
   tools.emit({ type: 'supplier_invoice.payment_taken_back', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })

@@ -10,7 +10,7 @@ import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
 import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
-import { creditsAsk, actOf, asksOldList, bankWords, claimsToKeep, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
 /** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
 
@@ -106,18 +106,6 @@ describe('"We must pay"', () => {
     expect(creditsWaiting([{ creditNotes: [{ id: 'c', number: 'NC-1', hasYes: false }] }])).toBe(true)
     expect(nothingThisWeek({ rows: ROWS })).toBe(false)
     expect(nothingThisWeek({ rows: ROWS.slice(5) })).toBe(true)
-  })
-  it('a claim of broken goods is kept back only when the supplier said yes, there is a sum, and something is left to pay', () => {
-    const claim = (over: Partial<(typeof ROWS)[number]['claims'][number]> = {}) => ({ id: 'c', number: 'CLM-1', status: 'ACCEPTED' as const, net: 5_000, gross: 6_100, ...over })
-    const row = { amount: 41_000, transfer: 41_000, claims: [claim()] }
-    expect([goesOut(row), goesOut(row, false, true), goesOut(row, true, true)]).toEqual([41_000, 34_900, 34_900])
-    expect(claimsToKeep({ ...row, claims: [claim({ status: 'SENT' })] })).toEqual([])
-    expect(claimsToKeep({ ...row, claims: [claim({ gross: null })] })).toEqual([])
-    // As much as the invoice: nothing would be left to pay, so nothing is offered.
-    expect(claimsToKeep({ ...row, transfer: 6_100 })).toEqual([])
-    // Who sees no costs is asked nothing about a sum.
-    expect(claimsToKeep({ claims: [claim({ gross: undefined })], transfer: undefined })).toEqual([])
-    expect(goesOut({ ...row, claims: [] }, false, true)).toBe(41_000)
   })
   it('one act for each row; the one who typed it in never says yes', () => {
     const acts = (approve: boolean) => ROWS.map((row) => actOf(row, { approve }))

@@ -50,7 +50,7 @@ export interface PayItem {
 const result = { id: z.string(), status: z.string().nullable(), version: z.number().nullable(), refusals: z.array(z.object({ code: z.string(), message: z.string() })) }
 const paidAnswer = z.object({ results: z.array(z.object({ ...result, paid: z.boolean() })), paid: z.number(), refused: z.number() })
 export type PaidAnswer = z.infer<typeof paidAnswer>
-export const sayPaid = (api: ApiClient, body: { readonly items: readonly (PayItem & { /** Claims whose sum is kept back now. */ readonly lessClaims?: readonly string[] })[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
+export const sayPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
   api.post('/payables/invoices/pay', { body, schema: paidAnswer, idempotencyKey: key })
 
 /** "Yes, it is this one": the bank's line and the invoice it paid; the day and the words are the bank's. */
