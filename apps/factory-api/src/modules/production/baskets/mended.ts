@@ -1,4 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
+import { reworkReturnId } from '@nexus/factory-domain/production/baskets/moves'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
@@ -16,6 +17,8 @@ import { readEdits, readMoves } from './store'
  * that ends the rework puts their basket back at the quality step with the ordinary move "back, to be done again", so everything that knows that move
  * knows this one: what was ticked before counts no more, Quality looks and signs, and Packing takes the basket after it.
  *
+ * Nobody undoes this move (./moves.ts undoMoves): it is no choice of a place.
+ *
  * Nothing is moved on a route with no quality step that passes baskets, for a fault that was found before that step (its look is still to come), and
  * for a basket that somebody took to an earlier step meanwhile.
  */
@@ -30,9 +33,10 @@ export async function mendedToQuality(
   const operations = await readOperations(tx, workOrder.id)
   const route = basketRoute(operations, (await readEdits(tx, [bundleId])).get(bundleId) ?? [])
   const passStep = passStepOf(route)
-  // Found outside the routing: at a final check of the garment.
   const seqOf = (id: string | null) => route.find((operation) => operation.id === id)?.seq ?? Number.POSITIVE_INFINITY
-  if (!passStep || seqOf(work.foundAtOperationId) < passStep.seq) return false
+  // Found outside the route (at a final check of the garment, or at an extra operation, whose number says nothing): looked at once too often rather than never.
+  const found = route.find((operation) => operation.id === work.foundAtOperationId)
+  if (!passStep || (found && !found.unplanned && found.seq < passStep.seq)) return false
   const moves = (await readMoves(tx, [bundleId])).get(bundleId) ?? []
   const standing = await standingWithBasket(tx, [{ id: bundleId }], new Map([[workOrder.id, operations]]), standingScans(await readBundleScans(tx, bundleId)))
   const place = basketPlace(route, standing, bundleId, moves)
@@ -41,7 +45,7 @@ export async function mendedToQuality(
   const groupId = newId()
   const mover = await moverOf(tools, context, workOrder.siteId)
   await tx.basketMove.create({
-    data: { id, siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId, fromOperationId: place.operationId, toOperationId: passStep.id, kind: 'BACK', reason: 'REDO', groupId, ...mover, serverTime: now },
+    data: { id, siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId, fromOperationId: place.operationId, toOperationId: passStep.id, kind: 'BACK', reason: 'REDO', groupId, ...mover, clientEventId: reworkReturnId(work.reworkId), serverTime: now },
     select: { id: true },
   })
   await trackActs(tools, [{ act: 'SENT_BACK', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId, operationId: place.operationId, toOperationId: passStep.id, by: mover, source: { type: 'BasketMove', id } }], { groupId, prefetch: work.track })

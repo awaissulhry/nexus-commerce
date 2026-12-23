@@ -1345,6 +1345,9 @@ describe('garments that Quality sent to rework, and that came back good', () => 
     const [basket] = BASKETS.reworked as [Json]
     const carrier = await mended(await quality(basket, 0, 5), 5, 'leader')
     expect(carrier.id).toBe(basket.id)
+    // Nobody undoes the way back to Quality, not even the team leader: the garments would go on as if somebody had looked.
+    const [move] = await admin<{ groupId: string }>(`SELECT "groupId"::text FROM "BasketMove" WHERE "bundleId" = $1 AND kind = 'BACK' ORDER BY "serverTime" DESC LIMIT 1`, [basket.id])
+    expect(await ok('leader', 'POST', `/production/baskets/moves/${move!.groupId}/undo`, { clientEventId: press() }, 201)).toMatchObject({ undone: 0, stay: 1, stayWords: [expect.stringMatching(/is not checked yet: Quality checks it first/)] })
     await lookedAtAgain(carrier)
   })
 
