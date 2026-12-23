@@ -12,6 +12,7 @@ import { idempotencyKeyFrom, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type RequestContext, type SystemContext } from '../../../core/context'
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { completeUpload, MissingFileError, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
+import { removeContent } from '../../../platform/files/gone'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { attachmentDisposition, DOWNLOAD_URL_SECONDS, normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -27,6 +28,7 @@ import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { linkRuleChecks } from './checks'
 import { makeMeasureLinkInCommand } from './office'
 import { latestOf, linkTermsOf, measureNotice, noticeReadOf, NOTICE_READ_ACTION, pointsOf, PROFILE_COLUMNS, PROFILE_RECORD, revisionIdFor, viewOfName, zoned, type Reader } from './store'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * Send measurements by link (B-W2b-171; SAL-096, SAL-286; design links.measure, its screen SCR-195): a MEASUREMENTS link
@@ -315,7 +317,7 @@ async function deleteUnsentPhotos(files: FilesRuntime, app: FastifyInstance, sys
     const profile = await db.measurementProfile.findUnique({ where: { id: revisionId }, select: { photoFrontFileId: true, photoSideFileId: true, photoBackFileId: true } })
     if (!profile) return []
     const kept = [profile.photoFrontFileId, profile.photoSideFileId, profile.photoBackFileId].filter((id): id is string => id !== null)
-    return db.storedFile.findMany({ where: { recordType: PROFILE_RECORD, recordId: revisionId, category: 'BODY_PHOTO', status: { not: 'DELETED' }, legalHold: false, id: { notIn: kept } }, select: { id: true, status: true, storeAccountId: true, storageKey: true, thumbnailKey: true, retainUntil: true, legalHold: true } })
+    return db.storedFile.findMany({ where: { recordType: PROFILE_RECORD, recordId: revisionId, category: 'BODY_PHOTO', status: { not: 'DELETED' }, legalHold: false, id: { notIn: kept } }, select: { id: true, status: true } })
   })
   if (left.length === 0) return
   await commandOn(app, system, { name: 'measureLink.dropRetakes', input: { revisionId, files: left.map((file) => file.id) } }, async (tools) => {
@@ -325,11 +327,7 @@ async function deleteUnsentPhotos(files: FilesRuntime, app: FastifyInstance, sys
     }
     return null
   })
-  for (const file of left) {
-    for (const key of [file.storageKey, file.thumbnailKey].filter((value): value is string => value !== null)) {
-      await files.storage.remove(system, file.storeAccountId, { key, legalHold: false, retainUntil: file.retainUntil }, files.clock.now()).catch(() => undefined)
-    }
-  }
+  await removeContent(files, system, left.map((file) => file.id))
 }
 
 // ---- "Ask for a new link" -------------------------------------------------------------------------------------------------
@@ -349,7 +347,7 @@ const RENEW_COALESCE_MS = 10 * 60_000
  * the same photo rule and order, mailed to the same address (FAKE locally). The outcome code is only logged.
  */
 export async function renewMeasureLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

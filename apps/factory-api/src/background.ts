@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
+import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexus/factory-db/test-database'
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
-import { loadFactoryEnv } from './env'
+import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { certificateExpiryCron } from './modules/compliance/certificates/expiry'
 // B-W2a-21: the work-order cost ledger after each stock move, scan and rework of a work order.
 import { costingHandlers } from './modules/costing/actual/handlers'
@@ -14,19 +15,24 @@ import { invoiceFilesHandler } from './modules/invoicing/invoice-files'
 import { tellBuyerHandler } from './modules/purchasing/confirm/handler'
 // B-W2b-305: purchase_order.approved → the order sent with its yes, as the person who asked.
 import { approvedSendHandler } from './modules/purchasing/po-approvals/approved-send'
+import { orderGoesHandler } from './modules/purchasing/order-now/going'
+import { deliveryTellsHandler } from './modules/inventory/deliveries/tell'
 import { afterAcceptanceHandler } from './modules/sales/quotes/after-acceptance'
 import { orderHandlers } from './modules/sales/orders/handlers'
 import { structureHandlers } from './modules/production/structures/handlers'
 import { nightlyPlanCron } from './modules/planning/nightly'
 import { sdiArchiveHandler } from './modules/invoicing/sdi/archive'
 import { sdiCourtesyCopyHandler } from './modules/invoicing/sdi/copy'
+import { pressHandlers } from './modules/invoicing/presses/go'
 import { sdiPollCron, sdiPollHandler } from './modules/invoicing/sdi/poll'
 import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
 import { emailInHandlers } from './platform/email-in/handlers'
+import { chatWaitHandler } from './platform/threads/chat/waiting'
+import { chatWaitSweepCron } from './platform/threads/chat/waiting-sweep'
 import { emailSendHandler } from './platform/email-out/outbound'
 import { digestCron } from './platform/email-out/digest/digest'
-import { notificationsHandler } from './platform/notifications/fan-out'
+import { instantMailHandler, notificationsHandler } from './platform/notifications/fan-out'
 // B-W2b-385: the followed saved views, counted as their people every quarter of an hour (their last ids in Redis).
 import { redisIdMemory, viewFollowCron } from './platform/notifications/view-follow/evaluate'
 // B-W2b-388: reminders come back (every minute).
@@ -91,6 +97,8 @@ import { earningsHandlers } from './modules/people/earnings/jobs'
 // B-W2b-24: the W2b data catch-ups (two-factor since, lifted blocks, first-load steps from their W2a audit rows).
 import { fillTwoFactorSinceAll, twoFactorSinceCron } from './platform/auth/roles/two-factor-since'
 import { liftCatchUpCron, moveLiftsAll } from './platform/email-out/delivery/lift-catch-up'
+// The factory's own mailbox: what waits goes when the day has room, and a new company gets its sender.
+import { mailboxQueueCron } from './platform/email-out/mailbox/queue'
 import { firstLoadCatchUpCron, writeStepsAll } from './platform/imports/guided/catch-up'
 // B-W2b-22: the cost ledger's nightly catch-up (what waited for a value or a rate).
 import { costCatchUpCron } from './modules/costing/actual/catch-up'
@@ -111,6 +119,11 @@ import { routingCheckpointHandlers } from './modules/product/routing-depth/check
 // B-W2b-96: machine requests nobody acknowledged escalate by their routing rule.
 import { escalationCron } from './modules/plant/requests/escalation'
 import { callEscalationCron } from './modules/production/calls/escalation'
+// A call for help on the phones that sleep: the first ring (worker), and again until somebody comes (scheduler).
+import { callRingHandler } from './modules/production/calls/phone-ring/handler'
+import { ringAgainClock } from './modules/production/calls/phone-ring/again'
+import { forgetRingsCron } from './modules/production/calls/phone-ring/forget'
+import { watchPushKeys } from './platform/notifications/push/key-print'
 // B-W2b-108: CAPA actions reminded before their due day and escalated when overdue (tasks).
 import { capaRemindersCron } from './modules/quality/capa/reminders'
 // B-W2b-124: the reminders of statutory machine checks whose window opened.
@@ -127,10 +140,11 @@ import { linkDraftPurgeCron } from './platform/links/drafts'
 // B-W2b-160: a picture's stripped copy after its scan (file.available); uploads in parts given up after seven days.
 import { stripPicturesHandler } from './platform/files/thumbs/handler'
 import { largeUploadExpiryCron } from './platform/files/multipart/expiry'
+import { sweepDeletedCron } from './platform/files/gone'
 // B-W2b-162: partner people whose access ends within 7 days are told once (PLT-022).
 import { accessEndingCron } from './platform/auth/partners/access-ending'
 // B-W2b-167: partner notifications (fan-out + instant mails), the partner summaries, the partner task reminders.
-import { partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
+import { partnerInstantMailHandler, partnerNotificationsHandler } from './platform/portal/notifications/fan-out'
 // B-W2b-185: paying online (the PAY_INVOICE requests; after a payment ended: TD02, receipt, cancel at the provider).
 import { onlinePaymentHandlers } from './modules/payments/online/follow-up'
 // B-W2b-170: the tracking page's link mailed when the goods leave.
@@ -146,6 +160,8 @@ import { expiryRemindersCron } from './platform/files/expiry/remind'
 // B-W2b-184: approval requests to partners expire past their due time (and an answer's settle is caught up); office approvals by e-mail.
 import { approvalsSweepCron } from './platform/approvals-out/sweep'
 import { quietAskMailHandler } from './platform/approvals-out/quiet-mail'
+import { heldAnswerHandler } from './platform/approvals-out/hold-give'
+import { discardHeldHandler } from './modules/sales/portal-ordering/discard-held'
 import { officeApprovalsMailCron } from './modules/insights/sources/approvals-mail'
 // B-W2b-215: an approved SMV version takes effect on its day (hourly).
 import { smvTakeEffectCron } from './modules/product/minutes/take-effect'
@@ -164,6 +180,7 @@ import { lotLifecycleHandler } from './modules/inventory/lots-depth/lifecycle'
 import { creditHandlers } from './modules/sales/credit/handlers'
 // B-W2b-317 (PLN-200): a supplier's date that moves is checked against what it feeds at once (Supply too late).
 import { supplyLateHandler } from './modules/planning/exceptions/supply-late'
+import { afterConfirmHandler } from './modules/planning/after-confirm'
 // B-W2b-264: the claims' evidence check (daily 00:25 Europe/Rome; claim.evidence_expired once per claim and cause).
 import { claimEvidenceExpiryCron } from './modules/compliance/claims/expiry'
 // B-W2b-292: the warehouse task sources (a receipt, a released lot or hold, a hold that asks quarantine, a pick list; due counts).
@@ -186,9 +203,12 @@ import { inquiryFromAddressHandler } from './modules/sales/inquiries/from-mail'
 import { requestReceiptHandler } from './modules/sales/inquiries/receipt' // th-backend-g step 2: the receipt of a request made from a customer's mail
 // B-TH-013: the customer's answer takes a request waiting for it up again.
 import { resumeOnReplyHandler } from './modules/sales/inquiries/resume-on-reply'
-import { bounceTaskHandler } from './platform/email-out/delivery-status/tasks'
+import { bounceTaskHandler, notSentTaskHandler } from './platform/email-out/delivery-status/tasks'
+import { confirmationMailHandler } from './modules/sales/orders-depth/confirmation-mail'
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
 import { customerNoticeHandler } from './modules/shipping/notices/handler'
+import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
+import { paperCameHandler } from './modules/shipping/papers-needed/came'
 import { deliveryCheckCron, trackingProblemsHandler } from './modules/shipping/exceptions/check'
 import { packageHandlers, packageRemindersCron } from './modules/shipping/packages/handlers'
 import { carrierPodHandler } from './modules/shipping/pod/handler'
@@ -206,6 +226,7 @@ import { collectPackageHandlers } from './platform/privacy/requests/package'
 import { retentionSweepCron } from './platform/privacy/retention/sweep'
 // B-W2b-GF1 (G274): a person's data package deleted on its date (hourly).
 import { purgePackagesCron } from './platform/privacy/requests/purge'
+import { purgeBoxPhotosCron } from './modules/shipping/packing-phone/photo-term'
 // B-W2b-395: pickups and the day's close (the customer's collection delivered when it leaves; the day closed by the system).
 import { collectionDeliveredHandler } from './modules/shipping/collection/delivered'
 // B-W2b-GB02 (G148): an order's settlement announced after a shipment moved or the order was amended, split or closed short.
@@ -257,7 +278,7 @@ const MODES = ['worker', 'scheduler'] as const
 type Mode = (typeof MODES)[number]
 
 /** The handlers of published events, one list for the worker. Modules add theirs here (dispatch.ts defineHandler). */
-const HANDLERS: readonly EventHandler[] = [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
+const HANDLERS: readonly EventHandler[] = [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
 // B-W2a-20: the notification centre's fan-out (mentions, followed records, assignments, approvals).
 const W2A_20_HANDLERS: readonly EventHandler[] = [notificationsHandler()]
 // B-W2a-32: the search index follows the record events its indexers name (platform/search/indexing.ts).
@@ -266,6 +287,8 @@ const W2A_32_HANDLERS: readonly EventHandler[] = searchHandlers(SEARCH_INDEXERS)
 // B-W2a-33: one record's exception rules again right after an event that changes it.
 const W2A_33_HANDLERS: readonly EventHandler[] = [alertsRecheckHandler()]
 // B-W2a-55: a ladder timer fired (prepare the customer's due reminders); a customer's money changed (re-plan its timers).
+/** Money acts whose seconds on the server are over ("Invoice and send", "Send the reminder"). */
+const MONEY_PRESS_HANDLERS: readonly EventHandler[] = pressHandlers()
 const W2A_55_HANDLERS: readonly EventHandler[] = ladderHandlers()
 // B-W2a-61: return.credit_due → the return's credit note drafts.
 const W2A_61_HANDLERS: readonly EventHandler[] = creditNoteHandlers()
@@ -291,7 +314,7 @@ const W2B_125_HANDLERS: readonly EventHandler[] = incidentHandlers()
 const W2B_135_HANDLERS: readonly EventHandler[] = healthHandlers()
 const W2B_160_HANDLERS: readonly EventHandler[] = [stripPicturesHandler()]
 // B-W2b-167: an event that concerns a partner → its people's notifications (and the mails they get as it happens).
-const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
+const W2B_167_HANDLERS: readonly EventHandler[] = [partnerNotificationsHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET }), /* its mails, in their own queue */ partnerInstantMailHandler({ cookieSecret: () => env.FACTORY_COOKIE_SECRET })]
 // B-W2b-185: paying online.
 const W2B_185_HANDLERS: readonly EventHandler[] = onlinePaymentHandlers()
 // B-W2b-170: shipment.status_changed → SHIPPED mails the customer's orders contacts the branded tracking page.
@@ -299,7 +322,9 @@ const W2B_170_HANDLERS: readonly EventHandler[] = [trackingLinkHandler()]
 // B-W2b-200: a shared message on a record a partner is invited to → that person's mail when they asked for it.
 const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
-const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler()]
+// + approval_request.answer_held → the answer a customer could take back for some seconds becomes the answer.
+// + portal_order_request.discard_held → a draft its customer deleted, and did not bring back, is deleted.
+const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler()]
 // B-W2b-225: production.scan_recorded REPORT → the step's checkpoint opens its in-process check.
 const W2B_225_HANDLERS: readonly EventHandler[] = routingCheckpointHandlers()
 // B-W2b-251: an evidence pack asked for → its build job.
@@ -315,11 +340,11 @@ const W2B_313_HANDLERS: readonly EventHandler[] = [lotLifecycleHandler()]
 // B-W2b-292: a receipt posted or reversed, a lot or hold released, a hold asking quarantine, a pick list made or picked → the warehouse tasks they ask.
 const W2B_292_HANDLERS: readonly EventHandler[] = warehouseTaskHandlers()
 // B-W2b-305: purchase_order.approved → the purchase order sent with its yes (held in words when it cannot go).
-const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler()]
+const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler(), /* an order pressed with "Send the order" goes when its Undo is over */ orderGoesHandler(), /* what was wrong with a delivery is told when its Undo is over */ deliveryTellsHandler()]
 // B-W2b-304
 const W2B_304_HANDLERS: readonly EventHandler[] = creditHandlers()
 // B-W2b-317
-const W2B_317_HANDLERS: readonly EventHandler[] = [supplyLateHandler()]
+const W2B_317_HANDLERS: readonly EventHandler[] = [supplyLateHandler(), /* an order confirmed: what to buy is counted again */ afterConfirmHandler()]
 // B-W2b-294: an order that waited for a yes takes its quote's delivery schedule once it is CONFIRMED.
 const W2B_294_HANDLERS: readonly EventHandler[] = [orderScheduleHandler()]
 // B-W2b-340
@@ -333,11 +358,12 @@ const W2B_386_HANDLERS: readonly EventHandler[] = [systemHoldsHandler()]
 // B-W2b-F55: + money placed on a deposit request by any other command (payments.record, payments.allocate, deposit received without it, an online late success) → its deposit invoice (TD02), the same rule.
 const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bankDepositInvoiceHandler(), allocatedDepositInvoiceHandler()]
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
-const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
+const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), notSentTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
+const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler()]
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
 const W2B_407_HANDLERS: readonly EventHandler[] = [...ppvHandlers(), ...costOfSalesHandlers()]
 // B-W2b-428: an order, a shipment, a scan, a cost entry or a receipt → that company's facts of the day rebuilt (quiet 5 minutes).
@@ -408,6 +434,8 @@ try {
 } catch (error) {
   refuse((error as Error).message)
 }
+// The links the worker and the scheduler mail carry the server's proof, as the API's do (platform/auth/token-gate.ts).
+setTokenProofKey(env.FACTORY_COOKIE_SECRET)
 const prefix = env.FACTORY_QUEUE_PREFIX
 if (env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test') {
   const own = checkTestDatabaseUrl(env.FACTORY_DATABASE_URL, worktreeDatabaseNames(readWorktree(fileURLToPath(new URL('.', import.meta.url)))))
@@ -416,7 +444,7 @@ if (env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test') {
 
 let database: FactoryDatabase
 try {
-  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 8 }, clientCapacity: env.FACTORY_DATABASE_CLIENTS })
+  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: DATABASE_POOL.background }, clientCapacity: env.FACTORY_DATABASE_CLIENTS, insideTransaction: insideTransactionOn(env.FACTORY_ENV), report: ({ kind, message, stack }) => log.error({ kind, stack }, message) })
 } catch (error) {
   refuse(`the database refused the boot: ${(error as Error).message}`)
 }
@@ -429,6 +457,8 @@ try {
 const redis = queueConnection(env.FACTORY_REDIS_URL)
 redis.on('error', (error) => log.warn({ err: error }, 'redis is unreachable'))
 const kit = openQueues({ connection: redis, prefix })
+// A phone turns its alarm on at the API; the worker and the scheduler ring it: all three need the same push keys.
+watchPushKeys({ redis, prefix, role: mode, log })
 
 const stops: Array<() => Promise<void>> = []
 if (mode === 'worker') {
@@ -441,7 +471,7 @@ if (mode === 'worker') {
   await moveLiftsAll({ database, log }).catch((error) => log.error({ err: error }, 'the unblocked addresses could not be moved at start'))
   await writeStepsAll({ database, log }).catch((error) => log.error({ err: error }, 'the first-load steps could not be written at start'))
   const relay = startRelay({ database, publish: queuePublisher(kit), log })
-  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS], database, live: redis, log })
+  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS, ...CALL_RING_HANDLERS], database, live: redis, log })
   stops.push(() => relay.stop(), () => workers.close())
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
@@ -474,7 +504,7 @@ if (mode === 'worker') {
   // B-W2b-37: attendance days as time passes (missing clock-outs, planned days nobody clocked in).
   crons.push(attendanceDaysCron({ database, log }))
   // B-W2b-24: the W2b data catch-ups again each night (idle passes write nothing).
-  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), firstLoadCatchUpCron({ database, log }))
+  crons.push(twoFactorSinceCron({ database, log }), liftCatchUpCron({ database, log }), mailboxQueueCron({ database, log }), firstLoadCatchUpCron({ database, log }))
   crons.push(costCatchUpCron({ database, log }))
   // B-W2b-408: daily at 04:10, every active company's named integrity checks run and are kept; changed exported documents flagged.
   crons.push(integrityNightlyCron({ database, log }))
@@ -496,7 +526,8 @@ if (mode === 'worker') {
   crons.push(portalCodePurgeCron({ database, log }))
   // B-W2b-163: hourly, the drafts of link forms (measurements, claims, questionnaires) 7 days after their link expired.
   crons.push(linkDraftPurgeCron({ database, log }))
-  crons.push(largeUploadExpiryCron({ database, log }))
+  // Every night at 03:35: what deleted files left in the store (the file, its stripped copy, its small preview).
+  crons.push(largeUploadExpiryCron({ database, log }), sweepDeletedCron({ database, log }))
   // B-W2b-162: daily, the partner people whose end of access is within 7 days are told once per end (PLT-022).
   crons.push(accessEndingCron({ database, log }))
   // B-W2b-167: the partner summaries (every 15 minutes, from 08:00 on working days) and the reminders of partner requests (hourly).
@@ -504,6 +535,8 @@ if (mode === 'worker') {
   // B-W2b-177: document expiry reminders (daily 06:40 Europe/Rome).
   crons.push(expiryRemindersCron({ database, log }))
   // B-W2b-184: approval requests (expiry and settle catch-up, every 10 minutes); Home › Approvals by e-mail (every 5 minutes).
+  // Every minute: a chat message whose time is over and that no job is left for goes now.
+  crons.push(chatWaitSweepCron({ database, log }))
   crons.push(approvalsSweepCron({ database, log }), officeApprovalsMailCron({ database, log, cookieSecret: env.FACTORY_COOKIE_SECRET }))
   // B-W2b-171: hourly, the body photos' deletion day (90 days after the garment ships) and their deletion when it passes.
   crons.push(measurementPhotosCron({ database, log }))
@@ -541,6 +574,7 @@ if (mode === 'worker') {
   crons.push(retentionSweepCron({ database, log }))
   // B-W2b-GF1 (G274): hourly at minute 41, a person's data package whose delete date came is deleted.
   crons.push(purgePackagesCron({ database, log }))
+  crons.push(purgeBoxPhotosCron({ database, log }))
   // B-W2b-395: hourly at minute 50, the day sheets nobody closed are closed by the system once the site's day ended (the dock closes every day).
   crons.push(closeDaysCron({ database, log }))
   // B-W2b-435: every 15 minutes, the morning e-mails due (only while the person's AND the company's switches are on: both OFF by
@@ -555,8 +589,11 @@ if (mode === 'worker') {
   // B-PR-45: every 15 minutes, the open issues whose step came (raise + 1 working day → the customer's backup, else the production
   // managers; + 2 → the Owner and Admin; 08:00 company time), one system command per batch and step, each person checked on the order.
   crons.push(issueEscalationCron({ database, log }))
+  // Which phone showed which call for help is kept 90 days.
+  crons.push(forgetRingsCron({ database, log }))
   // B-W2b-415: every cron's tick writes its run per tenant; the Run-now poller runs a person's request once, for that tenant.
-  const scheduler = startCrons(recordedCrons(crons, { database, redis, prefix, log }), { redis, prefix, log })
+  // The alarm's clock ticks every few seconds and writes no run (./modules/production/calls/phone-ring/again.ts says why).
+  const scheduler = startCrons([...recordedCrons(crons, { database, redis, prefix, log }), ringAgainClock({ database, log })], { redis, prefix, log })
   stops.push(() => scheduler.stop())
 }
 log.info({ prefix, environment: env.FACTORY_ENV }, `factory-${mode} started`)

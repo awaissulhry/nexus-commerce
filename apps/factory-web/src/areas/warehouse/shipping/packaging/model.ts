@@ -1,7 +1,7 @@
 import { PACKAGING_KINDS, PACKAGING_NAME_MAX, PALLET_KINDS, packagingTypeProblems, type PackagingKind, type PalletKind } from '@nexus/factory-domain/shipping/packaging/rules'
 import { words, type Read, type Words } from '../../shipments/queue/shared/depth'
 import type { DispatchAbilities } from '../../shipments/pickup/dispatch'
-import type { PackagingDefault, PackagingType, PickItem, TypeBody } from './api'
+import type { PackagingDefault, PackagingType, PickItem, TypeBody, TypedBoxSize } from './api'
 
 /**
  * Packaging, pure (SCR-657; design warehouse.shipping sec sp-packaging "Carton and pallet types (LOG-008)": "name · inner size
@@ -45,6 +45,10 @@ export function typeFormOf(type: PackagingType | null, kind: PackagingKind = 'CA
     currency: type?.cost?.currency ?? currency,
   }
 }
+
+/** "Keep as a box type": the new type's form with the size the packers typed; the person reads it and creates it. */
+export const keepSizeForm = (size: Pick<TypedBoxSize, 'lengthCm' | 'widthCm' | 'heightCm'>, name: string): TypeForm => ({ ...typeFormOf(null), name, length: size.lengthCm, width: size.widthCm, height: size.heightCm })
+export const typedAsInner = (size: Pick<TypedBoxSize, 'lengthCm' | 'widthCm' | 'heightCm'>) => ({ innerLengthCm: size.lengthCm, innerWidthCm: size.widthCm, innerHeightCm: size.heightCm })
 
 /** Every problem of the form, by field, in this screen's words (the domain's own rules). */
 export function typeProblems(form: TypeForm, withCost: boolean): Partial<Record<TypeField, Words>> {
@@ -130,6 +134,8 @@ export type PackagingDialog =
 export interface PackagingModel {
   readonly types: Read<readonly PackagingType[]>
   readonly defaults: Read<readonly PackagingDefault[]>
+  /** Sizes packers typed for boxes that are no type yet: one press keeps a size as a type. */
+  readonly typed: readonly TypedBoxSize[]
   /**
    * B-W2b-GF6 (on B-W2b-F56): `settingsView` (shipping.settings.view, the right Carriers & shipping opens with) is what the
    * types and defaults are read with; without it the card says so and reads nothing.

@@ -49,7 +49,8 @@
       "colours": "Colours & artwork",
       "options": "Options & rules",
       "settingsGroup": "Settings",
-      "settings": "Product settings"
+      "settings": "Product settings",
+      "setUp": "Product set-up"
     },
     "sales": {
       "area": "Sales",
@@ -128,7 +129,7 @@
     "admin": {
       "area": "Admin",
       "main": "Main",
-      "overview": "All settings",
+      "overview": "Settings",
       "organisation": "Organisation",
       "companies": "Companies & sites",
       "devices": "Devices & printers",
@@ -145,7 +146,8 @@
       "connections": "Connections & API",
       "data": "Data",
       "import": "Import & export",
-      "privacy": "Privacy & notices"
+      "privacy": "Privacy & notices",
+      "rules": "Rules"
     },
     "production": {
       "area": "Production",
@@ -176,7 +178,8 @@
       "teamsNoTeam_one": "Teams, {count} order with no team yet",
       "teamsNoTeam_other": "Teams, {count} orders with no team yet",
       "orderStructuresNeverUsed_one": "Order structures, {count} rule never used",
-      "orderStructuresNeverUsed_other": "Order structures, {count} rules never used"
+      "orderStructuresNeverUsed_other": "Order structures, {count} rules never used",
+      "now": "Now"
     },
     "quality": {
       "area": "Quality",
@@ -281,7 +284,7 @@
     "shipping": {
       "area": "Shipping",
       "main": "Main",
-      "readyToShip": "Ready to ship",
+      "readyToShip": "Shipping",
       "ourWarehouses": "Our warehouses",
       "boxLabels": "Box labels",
       "readyToShipCount_one": "Ready to ship, {count} order",
@@ -291,10 +294,6 @@
     },
     "frame": {
       "topBar": "Top bar"
-    },
-    "act": {
-      "newBrand": "New brand…",
-      "newBrandWords": "new customer, add a customer, create a customer, register a brand, new shop, new club, customer login, create a login, give a login, invite a customer, invite people of a brand, portal access"
     }
   },
   "topbar": {
@@ -302,11 +301,11 @@
     "searchLabel": "Search: opens the command palette",
     "searchPlaceholder": "Find an order, a basket, a customer…",
     "theme": {
-      "light": "Light theme. Switch to dark",
-      "dark": "Dark theme. Switch to the system's",
-      "system": "System theme. Switch to light"
+      "light": "Light now. Press for dark",
+      "dark": "Dark now. Press for as the computer",
+      "system": "As the computer now. Press for light"
     },
-    "themeRow": "Theme",
+    "themeRow": "Light or dark",
     "userMenu": "{name}: profile and sign out",
     "profile": "My profile",
     "localMailbox": "Local mailbox",
@@ -330,7 +329,14 @@
     "money": {
       "hide": "Hide amounts",
       "tip": "For privacy: every amount on the screen shows as •••• on this device until you show it again. Exports and printed papers keep the amounts."
-    }
+    },
+    "language": "Language",
+    "languageNext": {
+      "it": "English now. Press for Italian",
+      "en": "Italian now. Press for English"
+    },
+    "languageSaid": "The app speaks English now.",
+    "notKept": "It was not kept. Try again."
   },
   "banner": {
     "testMode": {
@@ -375,13 +381,15 @@
   },
   "palette": {
     "title": "Search",
-    "placeholder": "Number, name, label code or page",
+    "placeholder": "Type a number, a name, or what you want to do",
     "results": "Results",
     "group": {
       "labels": "Label",
       "exact": "Exact number",
-      "records": "Records",
-      "pages": "Pages"
+      "records": "Found",
+      "pages": "Pages",
+      "do": "Do",
+      "settings": "Settings"
     },
     "empty": "Nothing found for “{query}”. Try a number, a name or scan a label.",
     "keys": {
@@ -592,22 +600,245 @@
       "legend": "Start page",
       "today": "Today",
       "todayHint": "Your day: what needs you now (the default).",
-      "view": "A saved view I pick",
-      "viewHint": "One of the saved views of a list you open.",
-      "page": "List",
-      "pickPage": "Choose a list",
+      "view": "A page I pick",
+      "viewHint": "A page of your menu, as it is or in one of its saved views. Quicker: open the page, then your name › Start with this page.",
+      "page": "Page",
+      "pickPage": "Choose a page",
       "savedView": "Saved view",
-      "pickView": "Choose a saved view",
-      "pickPageFirst": "Choose a list first",
-      "noViews": "This list has no saved view you can open yet: save one from its Columns menu.",
+      "pickPageFirst": "Choose a page first",
       "loadingViews": "Reading the saved views…",
       "viewsFailed": "The saved views could not be read. Try again later.",
-      "signIn": "Sign-in opens the company and site you used last. This choice is kept on this device.",
+      "signIn": "Sign-in opens the company and site you used last. This choice is kept with you: every computer begins there.",
       "save": "Save",
       "discard": "Discard",
       "saved": "Saved: it opens at your next sign-in.",
       "heldNoChange": "Nothing changed",
-      "heldPickView": "Choose a saved view first"
+      "heldPickPage": "Choose a page first",
+      "asItIs": "The page as it is",
+      "failed": "It was not kept. Try again."
     }
+  },
+  "mailNow": {
+    "from": "Goes from {from}.",
+    "fromMailbox": "Goes from {from}. Answers come to the same mailbox.",
+    "not": {
+      "NOT_CONNECTED": "No mail can go: it is not sent",
+      "PAUSED": "Mail is paused: it is not sent",
+      "STOPPED": "The mailbox does not work: it is not sent",
+      "NO_ANSWER": "The mail service does not answer: it is not sent"
+    },
+    "hand": {
+      "link": "Copy the link, or send it with WhatsApp.",
+      "paper": "Download the paper and give it by hand, or send it with WhatsApp.",
+      "message": "Tell them another way."
+    },
+    "connect": "Connect your mailbox",
+    "goOn": "Let mail go on",
+    "ask": "The Owner or an administrator can connect the mailbox.",
+    "look": "See Connections"
+  },
+  "start": {
+    "withThis": "Start with this page",
+    "withToday": "Start with Today again",
+    "now": "Now you start with {page}",
+    "said": "You start with {page} from the next time."
+  },
+  "words": {
+    "productSetUp": "sizes colours choices kinds measures logos taglie colori scelte tipi misure loghi"
+  },
+  "short": {
+    "another": "Another page? Type its name",
+    "tabs": "Pages of {row}",
+    "area": {
+      "home": "Today",
+      "sales": "Sales",
+      "products": "Products",
+      "production": "Production",
+      "design": "Design",
+      "finance": "Finance",
+      "people": "People",
+      "shipping": "Shipping",
+      "warehouse": "Stock",
+      "quality": "Quality",
+      "admin": "Admin"
+    },
+    "row": {
+      "today": {
+        "label": "Today",
+        "sub": "what needs you now"
+      },
+      "reports": {
+        "label": "Reports",
+        "sub": "how it went, in numbers"
+      },
+      "orders": {
+        "label": "Orders",
+        "sub": "all orders, and offers"
+      },
+      "incoming": {
+        "label": "Incoming",
+        "sub": "what customers sent"
+      },
+      "customers": {
+        "label": "Customers",
+        "sub": "brands, their people, logins"
+      },
+      "afterSales": {
+        "label": "After-sales",
+        "sub": "something is wrong with a suit"
+      },
+      "riderFiles": {
+        "label": "Rider files",
+        "sub": "measurements and fittings"
+      },
+      "products": {
+        "label": "Products",
+        "sub": "what we make"
+      },
+      "materials": {
+        "label": "Materials & trims",
+        "sub": "what we make it from"
+      },
+      "productSetup": {
+        "label": "Product set-up",
+        "sub": "sizes, colours, choices"
+      },
+      "samples": {
+        "label": "Samples & projects",
+        "sub": "made once, before the order"
+      },
+      "production": {
+        "label": "Production",
+        "sub": "late, why, who, what now"
+      },
+      "waysOfWorking": {
+        "label": "Ways of working",
+        "sub": "departments, routes, rules"
+      },
+      "workOrders": {
+        "label": "Work orders",
+        "sub": "material, cost, papers"
+      },
+      "machinesSafety": {
+        "label": "Machines & safety",
+        "sub": "broken, a check is due"
+      },
+      "chains": {
+        "label": "Production lines",
+        "sub": "who works where, the plan of a line"
+      },
+      "cuttingRoom": {
+        "label": "Cutting room",
+        "sub": "what is cut, and from which leather"
+      },
+      "designDesk": {
+        "label": "Design desk",
+        "sub": "pictures to draw and to approve"
+      },
+      "prices": {
+        "label": "Prices",
+        "sub": "do we both say the same"
+      },
+      "invoices": {
+        "label": "Invoices",
+        "sub": "make, send, who did not pay"
+      },
+      "money": {
+        "label": "Money",
+        "sub": "came in, bank, we must pay"
+      },
+      "costs": {
+        "label": "Costs & margins",
+        "sub": "did we earn on it"
+      },
+      "bookkeeper": {
+        "label": "Files for the bookkeeper",
+        "sub": "what they need each month"
+      },
+      "structure": {
+        "label": "Factory structure",
+        "sub": "who leads, who does what"
+      },
+      "people": {
+        "label": "People",
+        "sub": "everybody who works here"
+      },
+      "piecePay": {
+        "label": "Pay for each piece",
+        "sub": "rates, work done, pay days"
+      },
+      "clock": {
+        "label": "Clock, shifts and skills",
+        "sub": "who is here, who can do what"
+      },
+      "shipping": {
+        "label": "Shipping",
+        "sub": "to send, on the way, arrived"
+      },
+      "boxLabels": {
+        "label": "Box labels",
+        "sub": "what stands on a box"
+      },
+      "stock": {
+        "label": "Stock",
+        "sub": "what we have, what came"
+      },
+      "buying": {
+        "label": "Buying",
+        "sub": "to buy, ordered, suppliers"
+      },
+      "outsideWork": {
+        "label": "Other workshops",
+        "sub": "work given to other workshops"
+      },
+      "giveOut": {
+        "label": "Give-out lists",
+        "sub": "material to the floor and to another site"
+      },
+      "check": {
+        "label": "Quality check",
+        "sub": "waiting, not good, released"
+      },
+      "problems": {
+        "label": "Problems",
+        "sub": "to decide, on hold, again"
+      },
+      "certificates": {
+        "label": "Certificates & papers",
+        "sub": "missing, certificates, labels"
+      },
+      "fullQuality": {
+        "label": "Full quality",
+        "sub": "causes, plans, instructions"
+      },
+      "settings": {
+        "label": "Settings",
+        "sub": "companies, logins, rules"
+      },
+      "payOffice": {
+        "label": "Pay office",
+        "sub": "the file they need each month"
+      }
+    },
+    "tab": {
+      "byArea": "By area",
+      "offers": "Offers",
+      "notPaid": "Not paid"
+    }
+  },
+  "bell": {
+    "title": "New for you",
+    "allRead": "All read",
+    "busy": "One moment…",
+    "reading": "Reading what is new…",
+    "failed": "What is new could not be read.",
+    "retry": "Try again",
+    "none": "Nothing new. You have seen everything.",
+    "new": "new",
+    "all": "All messages",
+    "rings": "What rings…",
+    "allReadSaid_one": "{count} message is read.",
+    "allReadSaid_other": "{count} messages are read.",
+    "unreadAgain": "They are new again."
   }
 }

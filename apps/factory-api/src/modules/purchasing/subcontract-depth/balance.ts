@@ -164,6 +164,20 @@ const backOfOrder = (order: OrderRow, operations: BalanceFacts['operations']) =>
   someBack: operations.some((row) => row.piecesBackGood + row.piecesBackDefective + row.piecesScrapped > 0),
 })
 
+/** What of the kit nobody said used or lost, and did not come back either, for the question at the close: each line's rest in its unit. */
+export async function unbookedOf(db: Reader, order: OrderRow): Promise<{ readonly name: string; readonly quantity: string; readonly uom: string }[]> {
+  const facts = await balanceFacts(db, order)
+  const back = backOfOrder(order, facts.operations)
+  const open = facts.lines.flatMap((line) => {
+    const lineFacts = lineFactsOf(facts, line)
+    // What came back into our places is no question, booked as returned or not.
+    const rest = decimalOf(lineBalanceOf(lineFacts, back).open).minus(suggestionOf({ line: lineFacts, shareBack: new Dec(0) }).returned)
+    return rest.greaterThan(0) ? [{ itemId: line.itemId, quantity: rest.toDecimalPlaces(4).toString(), uom: line.uom }] : []
+  })
+  const names = named(open.length === 0 ? [] : await db.item.findMany({ where: { id: { in: unique(open.map((line) => line.itemId)) } }, select: { id: true, name: true } }))
+  return open.map((line) => ({ name: names.get(line.itemId)?.name ?? '', quantity: line.quantity, uom: line.uom }))
+}
+
 function heldToBook(context: OfficeContext, order: OrderRow, facts: BalanceFacts): string | null {
   if (!can(actorOf(context), PURCHASING_SUBCONTRACT_BALANCE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) return "Booking the material balance needs the right to book workshops' material balances."
   if (facts.lines.length === 0) return 'Nothing was sent yet: the balance starts with the kit.'

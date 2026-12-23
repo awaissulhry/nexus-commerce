@@ -75,9 +75,21 @@ export async function saveRouteSteps(caller: CommandCaller, styleId: string, rev
   const context = contextOf(caller)
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   assertMayWrite(context, PRODUCT_ROUTING_MANAGE, style.companyId)
-  if (body.steps.length > MAX_ROUTING_STEPS) throw new ValidationError('The route is too long.', [{ path: 'body/steps', message: `A route has at most ${MAX_ROUTING_STEPS} steps.` }])
 
   const { result } = await command(caller, { name: 'product.routing.saveSteps', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
+    await saveRouteStepsInCommand(tools, styleId, revisionId, body)
+    return routingViewInTx(tools.tx, styleId, revisionId, actorOf(context))
+  }).catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took a place in the routing at the same time: load it again.')
+    throw error
+  })
+  return result
+}
+
+/** The whole route written, inside the caller's command (its right is the caller's business: ../save-and-use). */
+export async function saveRouteStepsInCommand(tools: CommandTools, styleId: string, revisionId: string, body: SaveRouteStepsBody): Promise<void> {
+  if (body.steps.length > MAX_ROUTING_STEPS) throw new ValidationError('The route is too long.', [{ path: 'body/steps', message: `A route has at most ${MAX_ROUTING_STEPS} steps.` }])
+  {
     const { tx, now } = tools
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const current = await readSteps(tx, revisionId)
@@ -171,12 +183,7 @@ export async function saveRouteSteps(caller: CommandCaller, styleId: string, rev
     await insertSteps(tools, { styleId, revisionId }, planned)
     for (const step of planned) tools.audit({ recordType: 'RoutingOperation', recordId: step.id, companyId: draft.style.companyId, after: { revisionId, ...auditedStep(step) } })
     recordSave(tools, draft, body.steps.length, { kept: kept.length, added: planned.length, removed: removed.length, moved: moves.length, warnings: [...rules.warnings] }, [...kept.map((entry) => entry.step.id), ...planned.map((step) => step.id)])
-    return routingViewInTx(tx, styleId, revisionId, actorOf(context))
-  }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new DomainError('conflict', 'Another change took a place in the routing at the same time: load it again.')
-    throw error
-  })
-  return result
+  }
 }
 
 function recordSave(tools: CommandTools, draft: Awaited<ReturnType<typeof lockDraft>>, steps: number, change: Record<string, unknown>, stepIds: readonly string[]): void {

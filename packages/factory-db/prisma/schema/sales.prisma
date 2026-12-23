@@ -775,6 +775,8 @@ model SalesOrder {
   // owb-b1: its prints of the work papers (production.prisma), the teams that own its work (brand-production.prisma).
   prints              OrderPrint[]         @relation("OrderPrintOrder")
   orderTeams          OrderTeam[]          @relation("OrderTeamOrder")
+  // One piece made first, and the customer's answer to it (one-first.prisma).
+  firstPieces         FirstPiece[]         @relation("FirstPieceOrder")
   // owb-ssw (S3 schema wave "structures + units"): its structure by hand (structures.prisma), what its lines kept at the first
   // print, the places of the scan code on its lines' design pages (production.prisma). No column of its own (L9).
   structureOverrides  OrderStructureOverride[] @relation("OrderStructureOverrideOrder")
@@ -997,6 +999,7 @@ model SalesOrderLine {
   changeRequestLines OrderChangeRequestLine[] @relation("OrderChangeRequestLineOrderLine")
   // s2-lines-tabs: the new-line ask it was confirmed from (one at most: its unique key).
   lineAsks           OrderLineAsk[]           @relation("OrderLineAskLine")
+  firstPieces        FirstPiece[]             @relation("FirstPieceLine")
   // B-CP-005 sales-brand-prices.prisma (customer page plan, schema wave "customer page 1/1"): the customer's own price for
   // it (one row at most; it holds the line: Restrict, so a split or a removal carries or removes the row first).
   /// @not-money the relation to the customer's price row (the row carries the grain)

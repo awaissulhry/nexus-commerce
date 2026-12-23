@@ -8,7 +8,7 @@ import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-bra
 import { pdf } from './_harness/ui'
 import { words } from './_harness/words'
 import { homeHeading } from './_harness/portal-home'
-import { sheetRequestRow } from './_harness/portal-sheet'
+import { openOrdersSheet, sheetRequestRow } from './_harness/portal-sheet'
 
 /**
  * B-TH-284 — UI golden flow TH-7: CUSTOMERS SEND FILES (threads plan TH-7; P-CUS-NEW.files, T9, T6-F05/F07/F08; walls W25, W26 — the
@@ -290,7 +290,8 @@ export default defineStage({
         await seen(homeHeading(page), 60_000) // owb-po-f4b: the Home's heading is the band's greeting
         await scanned(flow, page, BRAND_ALPHA, extra, 'beta home')
         await beta.go('/orders')
-        // owb-po-f4b: the page opens on the Sheet; the request is one of its rows, found by its subject.
+        // The request is one of the sheet's rows, found by its subject.
+        await openOrdersSheet(page)
         await seen(sheetRequestRow(page, BETA_SUBJECT), 60_000)
         await scanned(flow, page, BRAND_ALPHA, extra, 'beta orders and requests')
         await beta.go(`/orders/requests/${own.id}`)

@@ -237,8 +237,11 @@ export interface DdtTransport {
   readonly reasonText?: string | null
   readonly transportBy: DdtTransportBy
   readonly carrier?: { readonly name: string; readonly address?: PostalAddress | null; readonly vatNumber?: string | null } | null
-  /** When the transport starts (data e ora di inizio trasporto): an instant, printed in the company's zone. */
-  readonly startAt: string
+  /**
+   * When the transport starts (data e ora di inizio trasporto): an instant, printed in the zone of the place it leaves. Null: the goods
+   * have not left yet, and the paper has a line where whoever takes them writes it.
+   */
+  readonly startAt: string | null
   /** External appearance of the goods (aspetto esteriore dei beni): boxes, pallets, rolls… */
   readonly appearance: string
   /** Number of packages (numero colli), at least 1. */
@@ -311,7 +314,8 @@ export interface ProformaFacts {
  */
 export interface CustomsFacts {
   /** The exporting company's EORI (Company.eori), printed on every customs paper. */
-  readonly exporterEori: string
+  /** Null: the goods leave from a country that knows no EORI. */
+  readonly exporterEori: string | null
   readonly reason: ExportReason
   /** OTHER: the reason in words. */
   readonly reasonText?: string | null

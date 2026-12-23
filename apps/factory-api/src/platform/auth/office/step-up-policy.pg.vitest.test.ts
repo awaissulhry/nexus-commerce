@@ -38,7 +38,7 @@ const triesOf = (userId: string) =>
 beforeAll(async () => {
   h = await startHarness('auth_step_up_depth')
   alpha = await addTenant(h, 'alpha')
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

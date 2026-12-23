@@ -25,6 +25,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { switchOnPerformance } from '../privacy/testing/performance-gate'
+import { readableText } from '../../../testing/readable'
 
 /**
  * Floor My day (B-W2b-68; MES-111, MES-112, MES-261; design floor.myday; c.c. art. 2101; GDPR art. 15; Statuto dei Lavoratori
@@ -254,7 +255,7 @@ describe('minutes and pace, only with the PERFORMANCE gate (Statuto dei Lavorato
     const { pace } = day.performance
     expect(pace).toMatchObject({ line: { code: 'L1' }, done: 60, target: 120, targetSoFar: 105, hourTarget: 30, percent: 57, pace: 'BEHIND' })
     // Five hundred pieces of a colleague on the same line reach nobody's pace but theirs.
-    expect(JSON.stringify(day)).not.toContain('500')
+    expect(readableText(day)).not.toContain('500')
     expect(JSON.stringify(day)).not.toContain(lead)
     expect(JSON.stringify(day)).not.toContain(employee.b)
     expect(Object.keys(pace).sort()).toEqual(['done', 'hourTarget', 'line', 'look', 'pace', 'percent', 'target', 'targetSoFar'])

@@ -388,7 +388,7 @@ export const orderRecordSchema = z.object({
     neverBilled: price,
     // owb-po5.1 (settle 3): the subject of the order when the read names it ("Your order 12 · <subject>"); absent: the number alone.
     subject: z.string().nullable().optional(),
-    // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
+    // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The factory waits for your approval
     // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
     design: z.enum(['WAITING_YOU', 'HELP', 'ASKED' /* the customer asked for help with the graphics: the office has it */]).nullable().optional().catch(undefined),
     // owr-s1-p1 (FINISH PORTAL H4; the server's owr-s2-2 field): the design approval that waits for this person — the design window
@@ -471,7 +471,7 @@ export const shipmentSchema = z.object({
   papers: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), sizeBytes: z.number(), versionNo: z.number() })),
   // owb-po6.3 (server po2.6, S3's atWarehouseOf as is): the shipment waits at the factory's warehouse for the customer's label; absent:
   // not on the warehouse way (or the server not there yet) — no label card. `version`: the shipment as read (the label sends it back).
-  atWarehouse: z.object({ place: z.string(), city: z.string().nullable(), since: z.string().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional().catch(undefined),
+  atWarehouse: z.object({ place: z.string(), city: z.string().nullable(), since: z.string().nullable(), sentOn: z.boolean(), labelSent: z.boolean(), /* pieces that left it on their own, and how many are still there */ parts: z.array(z.object({ pieces: z.number(), sentAt: z.string(), to: z.string(), carrierName: z.string().nullable(), trackingNumber: z.string().nullable() })).optional(), left: z.number().optional() }).nullable().optional().catch(undefined),
   version: z.number().optional(),
   // Box labels with a QR: what is in each box and which arrived; null: no boxes (absent: a server before it).
   boxes: boxesSchema.nullable().optional(),
@@ -582,6 +582,8 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 export const REQUEST_KINDS = ['CHANGE', 'CANCEL', 'DESIGN', 'RUSH', 'HOLD', 'RESUME', 'SPLIT_SHIPMENT', 'SAMPLE_ROUND'] as const
 
 export const changeRequestSchema = z.object({
+  /** It took the place of the change that waited (that one's asks are in it): taking it back takes back both. */
+  addsToId: z.string().nullable().optional(),
   id: z.string(),
   orderId: z.string(),
   // pp-w1 (13-backend C-1b): no office `orderNumber` (the web never read it); the order is the page's own.
@@ -783,7 +785,8 @@ export const approvalPageSchema = z.object({
     answer: z.object({ at: z.string(), typedName: z.string(), words: z.string().nullable() }).nullable(),
     version: z.number(),
   }),
-  content: z.object({ revisedOrder: revisedOrderSchema.nullable() }),
+  // The price of every line of the changed order and its fees, in the server's words; absent without the price right.
+  content: z.object({ priceFacts: z.array(z.object({ label: z.string(), value: z.string() })).optional(), revisedOrder: revisedOrderSchema.nullable() }),
   // gh-s1-words (glitch hunt 12-07, E10): the request's own files (the mockup the office sent) — what the yes is about.
   files: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })).default([]),
   may: z.object({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),

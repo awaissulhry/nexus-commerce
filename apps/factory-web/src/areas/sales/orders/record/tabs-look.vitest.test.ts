@@ -32,10 +32,10 @@ describe('owb-of-lm8: the marks and the answer tones', () => {
 })
 
 describe('owb-of-lm8: the layouts on the real page', () => {
-  it('Production: Problems & holds over Dates & plan | What we make it to over Materials (two columns); today\'s layout without the flow', () => {
+  it('Production: Problems & holds over Dates & plan, then Materials over What we make it to (two columns); today\'s layout without the flow', () => {
     const tab = read('./view/ProductionTab.tsx')
     const cols = tab.slice(tab.indexOf('<div className="fw-pt-pairs fw-pt-cols">'))
-    const at = ['<ProblemsSection', '<DatesSection', '<MakeToSection', '<MaterialsSection'].map((part) => cols.indexOf(part))
+    const at = ['<ProblemsSection', '<DatesSection', '<MaterialsSection', '<MakeToSection'].map((part) => cols.indexOf(part))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(tab).toContain('{model.flow ? (')

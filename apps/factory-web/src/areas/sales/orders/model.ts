@@ -429,6 +429,8 @@ export function rowsQuery(rows: RowView, q: string, cursor?: string | null, part
   if (rows === 'deposit') return { ...base, deposit: 'OPEN' }
   if (rows === 'reaccept') return { ...base, reaccept: true } // B-W2b-323
   if (rows === 'uninvoiced') return { ...base, shippedNotInvoiced: true } // B-TH-244
+  // "Waiting for a yes" is our yes: an order that waits for more of the customer's measures stands under "waits for the customer".
+  if (rows === 'PENDING_APPROVAL') return { ...base, status: rows, ours: true }
   if (isStatus(rows)) return { ...base, status: rows }
   return base
 }
@@ -533,7 +535,7 @@ export function offBoard(board: OrderBoard | null): { closed: number; cancelled:
 // ── F-SA-214 (sales page plan N8 / N7, picks P12, P13, P17; 12-lists-board §3.3–§3.5): the waiting lane's reasons, the live re-read ──
 /** A waiting order's reason as the card says it (`orders` words `waits.*`) and its door: where it is decided, or null (no door). */
 export interface WaitDoor {
-  readonly word: 'waits.yes' | 'waits.credit' | 'waits.review'
+  readonly word: 'waits.yes' | 'waits.credit' | 'waits.review' | 'waits.moreMeasures'
   readonly href: string | null
 }
 
@@ -554,6 +556,7 @@ export function waitDoorsOf(row: Pick<OrderRow, 'id' | 'partyId' | 'status' | 'w
     if (reason === 'REQUEST_PENDING') add({ word: 'waits.yes', href: `${prefix}/home/approvals?kind=SALES_ORDER` })
     else if (reason === 'NO_REQUEST') add({ word: 'waits.yes', href: order })
     else if (reason === 'CREDIT_HOLD') add({ word: 'waits.credit', href: order })
+    else if (reason === 'MORE_MEASURES') add({ word: 'waits.moreMeasures', href: can.measurements ? `${prefix}/sales/made-to-measure?segment=riders&party=${encodeURIComponent(row.partyId)}` : order })
     else if (reason === 'MEASUREMENTS') add({ word: 'waits.review', href: can.measurements ? `${prefix}/sales/made-to-measure?segment=riders&view=waiting&party=${encodeURIComponent(row.partyId)}` : null })
   }
   return out
@@ -732,7 +735,7 @@ export function askedOutsideTerms(order: Pick<Order, 'depositRequired' | 'chain'
 // ---- end F-OM-fx5w
 
 // F-OP-102: + PENDING_APPROVAL — the approver's Confirm the order (its task), anyone else's Ask for a yes / Take the request back.
-export type StepKind = 'makeWorkOrders' | 'changePromise' | 'close' | /* F-OP-121 */ 'createShipment' | 'confirmYes' | 'askYes' | /* owb-of5 */ BandActKind
+export type StepKind = 'makeWorkOrders' | 'changePromise' | 'close' | /* F-OP-121 */ 'createShipment' | 'confirmYes' | 'askYes' | /* waits for our yes, nobody else is asked */ 'confirmAgain' | /* owb-of5 */ BandActKind
 
 /**
  * owb-of5 (design plan § 5i; prototype office.js officeNext): the band's acts that open another session's window (S3's: the print,
@@ -773,6 +776,9 @@ export function nextStep(order: Order, can: OrderAbilities): NextStep {
       .map((task) => yesDoorOf(task))
       .find((door) => door.kind === 'decide')
     if (decide && decide.kind === 'decide') return { kind: 'confirmYes', held: decide.confirmHeld, taskId: decide.task.taskId }
+    // Nobody is asked: the office says yes itself, in the Confirm window (the server asks the credit's or the rule's yes when one is needed).
+    const asked = (order.openApprovals ?? []).some((task) => task.kind === 'SALES_ORDER' || task.kind === 'CREDIT_OVERRIDE') || (order.openApprovalsHidden ?? 0) > 0
+    if (!asked && can.manage) return { kind: 'confirmAgain', held: null }
     return { kind: 'askYes', held: can.manage ? null : phrase('held.noManage') }
   }
   // ---- end F-OP-102

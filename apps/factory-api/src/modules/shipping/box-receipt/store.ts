@@ -3,9 +3,10 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
-import { boxContents, boxStateOf, deliveredByBoxes, receiptsFor, receiveRefusal, undoRefusal, type BoxFacts, type BoxPiece, type ReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { boxContents, boxStateOf, deliveredByBoxes, ownLastPress, receiptsFor, receiveRefusal, undoRefusal, type BoxFacts, type BoxPiece, type ReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { cartonCodeParts } from '../packing/floor-view'
 import type { ShipmentHeader } from '../store'
 import { legsOf } from '../warehouse-leg/store'
@@ -19,7 +20,8 @@ import type { boxesView, officeBoxesView } from './contract'
 
 type Reader = FactoryClient | CommandTx
 
-export type BoxReader = { readonly door: 'office'; readonly mayReceive: (shipment: BoxShipment) => boolean } | { readonly door: 'portal'; readonly partyId: string; readonly mayReceive: (shipment: BoxShipment) => boolean }
+/** `personId`: who reads, so their own last press can be offered back for its minute; without it nobody's is. */
+export type BoxReader = { readonly personId?: string | undefined; readonly mayReceive: (shipment: BoxShipment) => boolean } & ({ readonly door: 'office' } | { readonly door: 'portal'; readonly partyId: string })
 
 export type BoxShipment = Pick<ShipmentHeader, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'status' | 'deliveredAt'>
 
@@ -90,7 +92,7 @@ export async function officeBoxesOf(db: Reader, shipment: BoxShipment, reader: E
 }
 
 /** The boxes of each shipment (sales/portal-orders reads several at once), by shipment. */
-export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], reader: BoxReader): Promise<Map<string, BoxesView>> {
+export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], reader: BoxReader, now: Date = serverClock.now()): Promise<Map<string, BoxesView>> {
   // The brand wall, once more: the rows the caller found are the party's own.
   const own = reader.door === 'portal' ? shipments.filter((shipment) => shipment.partyId === reader.partyId) : shipments
   const ids = own.map((shipment) => shipment.id)
@@ -135,7 +137,7 @@ export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], rea
           state: boxStateOf(facts),
           boxes,
           received: boxes.filter((box) => box.received !== null).length,
-          may: { receive: reader.mayReceive(shipment), held: receiveRefusal(facts), undoHeld: undoRefusal({ ...facts, byBoxes: deliveredByBoxes(said, shipment.deliveredAt) }) },
+          may: { receive: reader.mayReceive(shipment), held: receiveRefusal(facts), undoHeld: undoRefusal({ ...facts, byBoxes: deliveredByBoxes(said, shipment.deliveredAt), ownPress: reader.personId !== undefined && ownLastPress(said, shipment.deliveredAt, reader.personId, now) }) },
         },
       ] as const
     }),

@@ -41,6 +41,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [language, setLanguage] = useState<WorkerLanguage | null>(null)
   const [reveal, setReveal] = useState<RevealModel | null>(null)
+  const afterReveal = useRef<RevealModel | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const keys = useRef<{ badge: string | null; pin: string | null }>({ badge: null, pin: null })
 
@@ -85,6 +86,36 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
     }
   }
 
+  // A badge and a PIN are asked from two places: their own buttons, and the window of a lost badge.
+  const issue = (): Promise<boolean> => {
+    if (!worker) return Promise.resolve(false)
+    keys.current.badge ??= newIdempotencyKey()
+    return change(
+      'stepUp.sentence.badge',
+      async () => {
+        const answer = await issueBadge(api, worker.id, keys.current.badge!)
+        keys.current.badge = null
+        const told = answer.signs ? { kind: 'pin' as const, value: answer.pin, owner: worker.displayName } : null
+        setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: worker.displayName })
+        afterReveal.current = told
+      },
+      null,
+    )
+  }
+  const tellPin = (stopBadge: boolean): Promise<boolean> => {
+    if (!worker) return Promise.resolve(false)
+    keys.current.pin ??= newIdempotencyKey()
+    return change(
+      'stepUp.sentence.pin',
+      async () => {
+        const answer = await resetPin(api, worker.id, keys.current.pin!, stopBadge)
+        keys.current.pin = null
+        setReveal({ kind: 'pin', value: answer.pin, owner: worker.displayName })
+      },
+      null,
+    )
+  }
+
   // B-TH-269: the worker's thread (notes only, docked closed by the view) with threads.read and workers.view.
   const record = worker && personThreadMounted('Worker', held) ? { type: 'Worker', id: worker.id, companyId, siteId: worker.siteId } : null
   const thread = worker && record ? <OfficeRecordThread docked record={record} title={worker.displayName} recordLabel={worker.displayName} party={null} /> : null
@@ -123,36 +154,34 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
                 return saved
               }, 'worker.done.saved')
             : Promise.resolve(false),
-        onIssueBadge: () => {
-          if (!worker) return Promise.resolve(false)
-          keys.current.badge ??= newIdempotencyKey()
-          return change(
-            'stepUp.sentence.badge',
-            async () => {
-              const answer = await issueBadge(api, worker.id, keys.current.badge!)
-              keys.current.badge = null
-              setReveal({ kind: 'badge', value: answer.code, printed: answer.printed, owner: worker.displayName })
-            },
-            null,
-          )
+        onIssueBadge: issue,
+        onResetPin: () => tellPin(false),
+        onLost: async (then) => {
+          if (!worker?.badge) return false
+          // The PIN told in its place stops the badge in the same command; a new badge comes after the old one is written down as lost.
+          if (then === 'pin') return tellPin(true)
+          const badgeId = worker.badge.id
+          const stopped = await change('stepUp.sentence.badge', async () => void (await revokeBadge(api, badgeId, 'LOST')), then === 'none' ? 'worker.done.lost' : null)
+          return stopped && then === 'badge' ? issue() : stopped
         },
-        onMarkLost: (status) => (worker?.badge ? change('stepUp.sentence.badge', async () => void (await revokeBadge(api, worker.badge!.id, status)), 'worker.done.lost') : Promise.resolve(false)),
-        onResetPin: () => {
-          if (!worker) return Promise.resolve(false)
-          keys.current.pin ??= newIdempotencyKey()
-          return change(
-            'stepUp.sentence.pin',
-            async () => {
-              const answer = await resetPin(api, worker.id, keys.current.pin!)
-              keys.current.pin = null
-              setReveal({ kind: 'pin', value: answer.pin, owner: worker.displayName })
-            },
-            null,
-          )
+        onSaveRoles: async (roleIds) => {
+          if (!worker) return false
+          let answer: Awaited<ReturnType<typeof setWorkerRoles>> | null = null
+          const saved = await change('stepUp.sentence.workerRoles', async () => (answer = await setWorkerRoles(api, worker.id, roleIds)), 'worker.done.roles')
+          const { startsToSign, pin } = answer ?? { startsToSign: false, pin: null }
+          // They sign with the PIN from now on: the old one stopped, the new one is told here, once.
+          if (saved && startsToSign && pin) {
+            setNotice(null)
+            setReveal({ kind: 'pin', value: pin, owner: worker.displayName })
+          } else if (saved && startsToSign) setNotice({ key: 'worker.done.rolesNoPin', tone: 'warning' })
+          return saved
         },
-        onSaveRoles: (roleIds) => (worker ? change('stepUp.sentence.workerRoles', () => setWorkerRoles(api, worker.id, roleIds), 'worker.done.roles') : Promise.resolve(false)),
         onStatus: (action, reason) => (worker ? change('stepUp.sentence.default', () => setWorkerStatus(api, worker.id, action, { version: worker.version, ...(reason ? { reason } : {}) }), `worker.done.${action}`) : Promise.resolve(false)),
         onRevealClose: () => {
+          // A new badge is a new PIN: who signs with it hears theirs right after the badge.
+          const next = afterReveal.current
+          afterReveal.current = null
+          if (next) return setReveal(next)
           setReveal(null)
           setNotice({ key: 'worker.done.revealed', tone: 'success' })
         },

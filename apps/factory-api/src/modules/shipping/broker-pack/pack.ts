@@ -33,6 +33,7 @@ import { packingListFingerprint } from '../shipments/packing-list'
 import { readContents, type ShipmentHeader } from '../store'
 import { changed, declarationOf } from '../customs/declarations'
 import { countryOf } from '../customs/facts'
+import { wayOf } from '../warehouse-leg/way'
 import { customsShipment, seesValuesOf } from '../customs/papers'
 
 /**
@@ -74,8 +75,8 @@ const pdfFile = async (db: CommandTx, id: string | null | undefined): Promise<Fi
   id ? db.storedFile.findFirst({ where: { id, status: 'AVAILABLE', contentType: 'application/pdf' }, select: FILE }) : null
 
 /** The newest version of a kind of the shipment, its file when available. */
-async function newestFile(db: CommandTx, shipmentId: string, kinds: readonly string[]): Promise<FileRow | null> {
-  const row = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipmentId, kind: { in: [...kinds] as ('COMMERCIAL_INVOICE' | 'CN22' | 'CN23')[] } }, select: { fileId: true }, orderBy: [{ createdAt: 'desc' }, { version: 'desc' }] })
+async function newestFile(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'number'>, kinds: readonly string[]): Promise<FileRow | null> {
+  const row = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, number: shipment.number, kind: { in: [...kinds] as ('COMMERCIAL_INVOICE' | 'CN22' | 'CN23')[] } }, select: { fileId: true }, orderBy: [{ createdAt: 'desc' }, { version: 'desc' }] })
   return pdfFile(db, row?.fileId)
 }
 
@@ -93,7 +94,7 @@ export async function originCandidatesOf(db: CommandTx, shipment: ShipmentHeader
 /** Every part of the pack as the papers stand; the origin files asked must be candidates (else ORIGIN_FILE). */
 export async function readPack(db: CommandTx, shipment: ShipmentHeader, originFileIds: readonly string[]): Promise<PartRead[]> {
   const parts: PartRead[] = []
-  const invoice = await newestFile(db, shipment.id, ['COMMERCIAL_INVOICE'])
+  const invoice = await newestFile(db, shipment, ['COMMERCIAL_INVOICE'])
   parts.push(invoice ? { part: 'COMMERCIAL_INVOICE', state: 'READY', words: null, files: [invoice] } : { part: 'COMMERCIAL_INVOICE', state: 'MISSING', words: BROKER_PACK_REFUSAL_WORDS.NO_COMMERCIAL_INVOICE, files: [] })
 
   const newestList = await db.generatedDocument.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, kind: 'PACKING_LIST' }, select: { fileId: true, fingerprint: true }, orderBy: { version: 'desc' } })
@@ -101,7 +102,7 @@ export async function readPack(db: CommandTx, shipment: ShipmentHeader, originFi
   if (newestList && listFile && newestList.fingerprint === packingListFingerprint(await readContents(db, shipment.id))) parts.push({ part: 'PACKING_LIST', state: 'READY', words: null, files: [listFile] })
   else parts.push({ part: 'PACKING_LIST', state: 'MISSING', words: newestList ? 'The packing list no longer matches the parcels: print it again.' : 'Print the packing list first.', files: [] })
 
-  const postal = await newestFile(db, shipment.id, ['CN22', 'CN23'])
+  const postal = await newestFile(db, shipment, ['CN22', 'CN23'])
   parts.push(postal ? { part: 'POSTAL_FORM', state: 'READY', words: null, files: [postal] } : { part: 'POSTAL_FORM', state: 'NONE', words: 'No CN 22 or CN 23: only a postal parcel needs one.', files: [] })
 
   // The declarations of conformity of the PPE styles on the shipment (the revision each work order froze).
@@ -247,7 +248,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
     const user = await db.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { companyName: company?.tradeName ?? company?.legalName ?? '', brokerLanguage: broker?.language ?? null, user }
   })
-  const country = countryOf(shipment.shipTo) ?? ''
+  const country = countryOf((await request.withClient((db) => wayOf(db, shipment))).shipTo) ?? ''
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: brokerId, linkId }).value
   const { result, replayed } = await linkCommand(request, { name: 'shipping.brokerPackLink', idempotencyKey, input: { shipmentId, originFileIds: asked, send, to: to.map((recipient) => recipient.email) } }, async (tools) => {

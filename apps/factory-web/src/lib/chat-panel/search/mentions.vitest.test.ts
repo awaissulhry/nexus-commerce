@@ -269,7 +269,7 @@ describe('the send bodies and the hosts (source pins)', () => {
     const thread = source('../../../portal/shell/thread/PortalThread.tsx')
     expect(thread).toContain('const chatMentions = chatMentionsFor(useChatMentions(), { type, id })')
     expect(thread).toContain('const mentions = chatMentions ? chatMentionsIn(body, chatMentions).map((person) => person.id) : []')
-    expect(thread).toContain('{ askFactoryDesigner: asking, replyToMessageId: replyTo, mentions }')
+    expect(thread).toContain('{ askFactoryDesigner: asking, replyToMessageId: replyTo, mentions, attachments }')
     expect(source('../../../portal/shell/api.ts')).toContain('...(options.mentions && options.mentions.length > 0 ? { mentions: [...options.mentions] } : {})')
   })
   it('the composers use the chat’s @ only inside the panel; the office only for a message the customer reads', () => {

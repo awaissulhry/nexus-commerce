@@ -51,8 +51,13 @@ export async function portalCompany(client: Reader, code: string | undefined): P
   return rows.length === 1 ? companyView(rows[0]!) : null
 }
 
+/**
+ * The company an open session, a link in a mail or an invitation names, while it is in use. A company that was put away has no portal: its
+ * customers' sessions end at their next request, and its links open nothing, or they could send an order that nobody can open. Opened again,
+ * all is as before.
+ */
 export const companyById = async (client: Reader, id: string): Promise<PortalCompany | null> => {
-  const row = await client.company.findUnique({ where: { id }, select: COMPANY })
+  const row = await client.company.findFirst({ where: { id, status: 'ACTIVE' }, select: COMPANY })
   return row ? companyView(row) : null
 }
 

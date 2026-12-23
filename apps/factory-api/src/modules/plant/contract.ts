@@ -364,6 +364,13 @@ export const retireMachineContract = defineContract({
   response: { 200: output({ machine: machineOut, replayed: z.boolean() }) },
 })
 
+/** A retired machine back in use. `endedPlans`: its yearly checks that ended when it was retired; somebody plans them again. */
+export const backInUseContract = defineContract({
+  params: input({ machineId: id() }),
+  body: input({ version: version() }),
+  response: { 200: output({ machine: machineOut, endedPlans: z.number().int(), replayed: z.boolean() }) },
+})
+
 // ---- requests ------------------------------------------------------------------------------------------------------
 
 export const listRequestsContract = defineContract({

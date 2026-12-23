@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { OverrideWarning } from '../../lib/window-shell/override'
-import { changePin, signIn, type Credentials, type SignInRoute } from '../api'
+import { badgeChoosesPin, changePin, chooseFirstPin, signIn, type Credentials, type SignInRoute } from '../api'
+import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
-import { isBadgeCode, newPinProblem } from '../model'
+import { isBadgeCode, newPinProblem, ownPersonOf } from '../model'
 import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
+import { scanTurns, whenLeftAlone } from './first-pin'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -48,20 +50,24 @@ function SignInScreen() {
   const feedback = useConfirmFeedback()
   const { device, me, crewStep } = store
   const switching = Boolean(me && store.pendingSwitch)
+  const phone = device?.device.mode === 'PHONE'
   const adding = Boolean(me && crewStep?.kind === 'join')
   const member = crewStep?.kind === 'switch' ? crewStep : null
   const onCrew = adding || Boolean(me && member)
   const { frame, onFrame } = store.frame(switching ? 'signIn.switch.frameTitle' : onCrew ? 'signIn.crew.frameTitle' : 'signIn.title', { showHome: switching || onCrew, crew: !me })
   const changing = Boolean(me?.pinMustChange)
-  const [step, setStep] = useState<SignInStep>(() => (changing ? { kind: 'change', stage: 'current' } : switching ? { kind: 'pin', forName: null } : member ? { kind: 'pin', forName: member.name } : { kind: 'badge' }))
+  // A person's own phone is theirs alone: it greets them and asks only the PIN, no badge and no list of names.
+  const own = !me && !crewStep ? ownPersonOf(device) : null
+  const [step, setStep] = useState<SignInStep>(() => (changing ? { kind: 'change', stage: 'current' } : switching ? { kind: 'pin', forName: null } : member ? { kind: 'pin', forName: member.name } : own ? { kind: 'pin', forName: own.name } : { kind: 'badge' }))
   const [problem, setProblem] = useState<SignInProblem | null>(null)
   const [changeProblem, setChangeProblem] = useState<ChangeProblem>(null)
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
-  const held = useRef<{ badgeCode?: string; workerId?: string; name?: string; pin?: string; newPin?: string }>(member ? { workerId: member.workerId, name: member.name } : {})
+  const held = useRef<{ badgeCode?: string; workerId?: string; name?: string; pin?: string; newPin?: string }>(member ? { workerId: member.workerId, name: member.name } : own ? { workerId: own.id, name: own.name } : {})
   const [clockOpen, setClockOpen] = useState<boolean | null>(null)
   // owr-s5-ov-c3b-web (C23): the join a full crew stopped — its credentials in this ref only; the window's warnings (codes) in state.
   const heldJoin = useRef<Credentials | null>(null)
+  const turns = useRef(scanTurns())
   const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly busy: boolean } | null>(null)
 
   // owr-s5-ov-c3b-web (C23, main's Q2): the kept join leaves with its step (sign-out, the session's end, Back) and with the screen.
@@ -184,14 +190,42 @@ function SignInScreen() {
     if (device?.signIn.badgeOnly) void send({ badgeCode: code })
   }, step.kind === 'pin' && member !== null)
 
+  /** A badge whose person has no PIN yet chooses it here (the pad stands meanwhile: a badge with a PIN waits for nothing). LATE: somebody
+   *  scanned or went back since, so this answer is for nobody any more. */
+  const asksFirstPin = async (code: string): Promise<'FIRST' | 'NONE' | 'LATE'> => {
+    const turn = turns.current.begin()
+    const first = await badgeChoosesPin(store.api, code)
+    if (!turns.current.isNow(turn)) return 'LATE'
+    if (!first) return 'NONE'
+    held.current = { badgeCode: code }
+    setChangeProblem(null)
+    setStep({ kind: 'change', stage: 'new', first })
+    return 'FIRST'
+  }
+  const firstStep = step.kind === 'change' && step.first !== undefined
+  // The next badge takes the pad over: it never chooses a PIN for the person who scanned before.
+  useWedgeScans((code) => (isBadgeCode(code) && !busy && !switching ? void onAction({ type: 'badge', code }) : undefined), firstStep)
+  // Left alone, the pad goes back to the badge.
+  const leave = useRef<() => void>(() => undefined)
+  leave.current = () => (busy ? undefined : void onAction({ type: 'back' }))
+  useEffect(() => (firstStep ? whenLeftAlone(window, () => leave.current()) : undefined), [firstStep])
+  const nextBadge = switching ? store.pendingSwitch : null
+  useEffect(() => {
+    if (nextBadge) void asksFirstPin(nextBadge)
+    // One check for each badge scanned on a signed-in tablet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextBadge])
+
   const onAction = async (action: SignInAction) => {
     switch (action.type) {
       case 'badge':
         held.current = { badgeCode: action.code }
-        if (device?.signIn.badgeOnly) return send({ badgeCode: action.code })
         setProblem(null)
-        return setStep({ kind: 'pin', forName: null })
+        if (device?.signIn.badgeOnly) return (await asksFirstPin(action.code)) === 'NONE' ? send({ badgeCode: action.code }) : undefined
+        setStep({ kind: 'pin', forName: null })
+        return void asksFirstPin(action.code)
       case 'names':
+        turns.current.begin()
         setProblem(null)
         return setStep({ kind: 'names', letter: null })
       case 'letter':
@@ -210,6 +244,7 @@ function SignInScreen() {
         return send(badgeCode ? { badgeCode, pin: action.pin } : { workerId: workerId!, pin: action.pin })
       }
       case 'back':
+        turns.current.begin()
         held.current = {}
         setProblem(null)
         if (switching) return store.cancelSwitch()
@@ -251,14 +286,15 @@ function SignInScreen() {
         return setChangeProblem('same')
       }
       held.current.newPin = pin
-      return setStep({ kind: 'change', stage: 'repeat' })
+      return setStep({ kind: 'change', stage: 'repeat', first: step.first })
     }
     if (pin !== held.current.newPin) {
       feedback('warning')
       held.current.newPin = undefined
       setChangeProblem('mismatch')
-      return setStep({ kind: 'change', stage: 'new' })
+      return setStep({ kind: 'change', stage: 'new', first: step.first })
     }
+    if (step.first) return firstPin(pin)
     setBusy(true)
     const answer = await changePin(store.api, held.current.pin ?? '', pin)
     setBusy(false)
@@ -279,8 +315,32 @@ function SignInScreen() {
     store.setMe(answer.value)
   }
 
+  /** The first PIN is stored, then the badge and the PIN sign in as every day (the switch and the crew too). */
+  const firstPin = async (pin: string) => {
+    const badgeCode = held.current.badgeCode
+    if (!badgeCode) return setStep({ kind: 'badge' })
+    setBusy(true)
+    const answer = await chooseFirstPin(store.api, badgeCode, pin)
+    setBusy(false)
+    held.current.newPin = undefined
+    if (answer.ok) {
+      held.current.pin = pin
+      return send({ badgeCode, pin })
+    }
+    feedback('error')
+    if (answer.problem === 'pinRefused') {
+      setChangeProblem('refused')
+      return setStep({ kind: 'change', stage: 'new', first: step.kind === 'change' ? step.first : undefined })
+    }
+    // Somebody chose it a moment ago, or the badge stopped: the badge is scanned again.
+    held.current = {}
+    setProblem(problemOf(answer.problem))
+    if (switching) return store.cancelSwitch()
+    setStep({ kind: 'badge' })
+  }
+
   // owr-s5-ov-c3b-web (C23): while the window is open, Esc is its Cancel (the window's own), never Back.
-  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : null })
+  useFloorKeys({ escape: !anyway && !own && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : firstStep ? () => void onAction({ type: 'back' }) : null })
 
   return (
     <SignInView
@@ -289,10 +349,12 @@ function SignInScreen() {
         step,
         badgeOnly: Boolean(device?.signIn.badgeOnly),
         roster: (device?.roster ?? []).map((entry) => ({ id: entry.id, name: entry.displayName })),
+        phoneFirst: phone && device?.roster.length === 0,
         problem,
         changeProblem,
         busy,
         signedOut: store.signedOut,
+        own: own?.name ?? null,
         switchingFrom: switching ? (me?.worker.displayName ?? null) : null,
         forgotOpen: forgot,
         crewStep: me || member ? (crewStep?.kind ?? null) : null,
@@ -301,6 +363,7 @@ function SignInScreen() {
       }}
       onFrame={onFrame}
       onAction={(action) => void onAction(action)}
+      camera={phone ? zxingCamera : undefined}
     />
   )
 }

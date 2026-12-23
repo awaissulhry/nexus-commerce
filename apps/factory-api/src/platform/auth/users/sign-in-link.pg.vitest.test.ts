@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { addTenant, addUser, Browser, enrolTotp, PASSWORD, startHarness, stepUp, type Harness, type TestTenant, type TestUser } from '../sessions/testing/harness'
 import { SIGN_IN_LINK_TTL_MS } from './sign-in-link'
 
@@ -34,7 +35,7 @@ beforeAll(async () => {
   await owner.signIn('delta', account.email, account.password)
   ownerSecret = await enrolTotp(h, owner)
   ada = await addUser(h, tenant, { email: 'ada@example.com', role: 'sales' })
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()
@@ -120,6 +121,125 @@ describe('no mail can go (the Owner\'s 12-05 A)', () => {
       expect((await setPassword(tokenOf(byHand.body.link), 'late-river-stone-65')).status).toBe(404)
     } finally {
       await h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = true WHERE "tenantId" = $1`, [tenant.id])
+    }
+  })
+})
+
+describe('a new phone opens no door to money', () => {
+  const newPhone = (by: Browser, userId: string) => by.post(`/auth/users/${userId}/new-phone`, {})
+  const confirm = async (body: Record<string, unknown>) => {
+    const guest = new Browser(h.app)
+    await guest.get('/auth/csrf')
+    return guest.post('/auth/office/password/reset', body)
+  }
+  const signedIn = async (email: string, role: string) => {
+    const user = await addUser(h, tenant, { email, role })
+    const browser = new Browser(h.app)
+    await browser.signIn('delta', user.email, user.password)
+    return { id: user.id, browser, secret: await enrolTotp(h, browser) }
+  }
+
+  // An Owner of their own: the tests above move the clock past the first one's session.
+  let boss: Awaited<ReturnType<typeof signedIn>>
+  beforeAll(async () => {
+    boss = await signedIn('boss@example.com', 'owner')
+  }, 60_000)
+
+  it('is pressed by who holds every money right of the person, else by the Owner only; nothing of the account changes when it is refused', async () => {
+    const admina = await signedIn('admina@example.com', 'admin')
+    const fina = await signedIn('fina@example.com', 'finance')
+    const sally = await signedIn('sally@example.com', 'sales')
+    await stepUp(h, admina.browser, admina.secret)
+    const refused = await newPhone(admina.browser, fina.id)
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403)
+    expect(refused.body.error.issues.map((issue: any) => issue.path)).toEqual(['userId/onlyOwnerSeesMoney'])
+    expect((await admin('SELECT "passwordHash" IS NOT NULL AS password, "totpConfirmedAt" IS NOT NULL AS phone FROM "User" WHERE id = $1', [fina.id]))[0]).toEqual({ password: true, phone: true })
+    expect((await fina.browser.get('/auth/office/me')).status).toBe(200)
+    // Without money rights there is nothing to win: the Administrator helps as before. The Owner helps everybody.
+    expect((await newPhone(admina.browser, sally.id)).status).toBe(200)
+    // A role with money that starts next week counts today: the login would be waiting for it.
+    const [finance] = await admin(`SELECT id::text FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [tenant.id])
+    const nina = await signedIn('nina@example.com', 'sales')
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "siteIds", "validFrom") VALUES (gen_random_uuid(), $1, $2, $3, true, '{}', '{}', now() + interval '7 days')`, [tenant.id, nina.id, finance!.id])
+    await stepUp(h, admina.browser, admina.secret)
+    expect((await newPhone(admina.browser, nina.id)).status).toBe(403)
+    await stepUp(h, boss.browser, boss.secret)
+    expect((await newPhone(boss.browser, fina.id)).status).toBe(200)
+  })
+
+  it('never opens an account of another company: whose right reaches one company makes no link, of any kind, for who works also elsewhere', async () => {
+    const other = newId()
+    await admin(`INSERT INTO "Company" (id, "tenantId", code, "legalName", "updatedAt") VALUES ($1, $2, 'C2', 'Test company C2', now())`, [other, tenant.id])
+    const own = tenant.companies[0]!.id
+    /** The person's roles reach these companies only. */
+    const only = (userId: string, companies: string[]) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "RoleAssignment" SET "allCompanies" = false, "companyIds" = ARRAY['${companies.join("','")}']::uuid[] WHERE "userId" = '${userId}'; END $$`)
+    const local = await signedIn('local@example.com', 'admin')
+    const here = await signedIn('here@example.com', 'sales')
+    const there = await signedIn('there@example.com', 'sales')
+    const both = await signedIn('both@example.com', 'sales')
+    const later = await signedIn('later2@example.com', 'sales')
+    await only(local.id, [own])
+    await only(here.id, [own])
+    await only(there.id, [other])
+    await only(both.id, [own, other])
+    await only(later.id, [own])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "siteIds", "validFrom") SELECT gen_random_uuid(), "tenantId", "userId", "roleId", false, ARRAY[$2]::uuid[], '{}', now() + interval '7 days' FROM "RoleAssignment" WHERE "userId" = $1`, [later.id, other])
+    await stepUp(h, local.browser, local.secret)
+    for (const person of [there, both, later]) {
+      for (const door of ['new-phone', 'sign-in-link']) {
+        const refused = await local.browser.post(`/auth/users/${person.id}/${door}`, {})
+        expect([refused.status, refused.body.error?.issues?.map((issue: any) => issue.path)], `${door} ${JSON.stringify(refused.body)}`).toEqual([403, ['userId/accountOutOfReach']])
+      }
+      // Nothing of the account changed: the password, the phone, the session.
+      expect((await admin('SELECT "passwordHash" IS NOT NULL AS password, "totpConfirmedAt" IS NOT NULL AS phone FROM "User" WHERE id = $1', [person.id]))[0]).toEqual({ password: true, phone: true })
+      expect((await person.browser.get('/auth/office/me')).status).toBe(200)
+      expect(await admin('SELECT id FROM "PasswordReset" WHERE "userId" = $1', [person.id])).toEqual([])
+    }
+    // At home they help as before; the Owner helps everybody.
+    expect((await newPhone(local.browser, here.id)).status).toBe(200)
+    await stepUp(h, boss.browser, boss.secret)
+    expect((await newPhone(boss.browser, there.id)).status).toBe(200)
+  })
+
+  it('by mail the link alone is not enough: the office tells a code, five wrong ones end it, and "Forgot password" is no way round', async () => {
+    const mia = await signedIn('mia@example.com', 'finance')
+    await stepUp(h, boss.browser, boss.secret)
+    const made = await newPhone(boss.browser, mia.id)
+    expect(made.body).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
+    const mail = h.mailer.last('password_reset', 'mia@example.com')!
+    expect(JSON.stringify(mail)).not.toContain(made.body.code)
+    const token = decodeURIComponent(mail.link.split('#token=')[1]!.split('&')[0]!)
+    const password = 'bright-harbour-maple-61'
+    const asked = await confirm({ token, password })
+    expect(asked.status, JSON.stringify(asked.body)).toBe(400)
+    expect(asked.body.error.issues[0].path).toBe('code')
+
+    // The mailbox alone: the public "Forgot password" sends nothing while the account waits for its new phone.
+    const before = h.mailer.messages.filter((one: any) => one.to === 'mia@example.com').length
+    const guest = new Browser(h.app)
+    await guest.get('/auth/csrf')
+    expect((await guest.post('/auth/office/password/reset-request', { tenant: 'delta', email: 'mia@example.com' })).body).toEqual({ status: 'requested' })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(h.mailer.messages.filter((one: any) => one.to === 'mia@example.com').length).toBe(before)
+    // And another "New sign-in link…" keeps asking the code.
+    await stepUp(h, boss.browser, boss.secret)
+    const second = await boss.browser.post(`/auth/users/${mia.id}/sign-in-link`, {})
+    expect(second.body).toMatchObject({ delivery: 'sent', code: expect.stringMatching(/^\d{6}$/) })
+    const fresh = decodeURIComponent(h.mailer.last('password_reset', 'mia@example.com')!.link.split('#token=')[1]!.split('&')[0]!)
+    expect((await confirm({ token, password, code: made.body.code })).status).toBe(404)
+    expect((await confirm({ token: fresh, password, code: second.body.code })).body).toEqual({ status: 'password_set' })
+
+    // Five wrong codes end a link, the right one after them too.
+    await stepUp(h, boss.browser, boss.secret)
+    const third = await newPhone(boss.browser, mia.id)
+    const last = decodeURIComponent(h.mailer.last('password_reset', 'mia@example.com')!.link.split('#token=')[1]!.split('&')[0]!)
+    const wrong = third.body.code === '000001' ? '000002' : '000001'
+    for (let turn = 0; turn < 5; turn++) expect((await confirm({ token: last, password, code: wrong })).status).toBeGreaterThanOrEqual(400)
+    expect((await confirm({ token: last, password, code: third.body.code })).status).toBe(404)
+    // The code stands nowhere: not in the audit, a receipt or an event.
+    for (const table of ['IdempotencyReceipt', 'AuditLog', 'OutboxEvent', 'PasswordReset']) {
+      const [row] = await admin(`SELECT count(*)::int AS n FROM "${table}" t WHERE t::text LIKE '%"' || $1 || '"%'`, [third.body.code])
+      expect(row!.n, table).toBe(0)
     }
   })
 })

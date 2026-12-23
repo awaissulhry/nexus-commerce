@@ -216,6 +216,8 @@ export interface PlannedLine {
   readonly customerNote?: string | null | undefined
   /** s2-lines-tabs (D3): the customer's words of a size its product's scale does not have; the line is made in `sizes` (the API's step). */
   readonly sizeText?: string | null | undefined
+  /** The office picked "made to measure" for its size in words (other-products/planned-sizes): made as a made-to-measure row. */
+  readonly madeToMeasure?: boolean | undefined
 }
 
 export type AcceptPlan =

@@ -132,6 +132,12 @@ export function whoOf(author: Pick<Face, 'name' | 'hidden' | 'you'>, words: { re
 /** The section heads (chat.js:101): list scope "Chats · n" then "Messages · n"; chat scope "Found · n". */
 export const hitsHeadKey = (inChat: boolean): 'search.found' | 'search.messages' => (inChat ? 'search.found' : 'search.messages')
 
+/** The people whose name holds the words typed (two letters or more), at most three. */
+export function peopleNamed(people: readonly FromPick[], q: string): FromPick[] {
+  const words = q.trim().toLowerCase()
+  return words.length < MIN_WORDS ? [] : people.filter((person) => person.name.toLowerCase().includes(words)).slice(0, 3)
+}
+
 /** The "From" options: the people who wrote in scope (the answer's), and the person picked even when this answer did not name them. */
 export function fromOptions(answerFrom: readonly Face[], picked: FromPick | null, factoryWord: string): FromPick[] {
   const options = answerFrom.map((face) => ({ key: face.key, name: face.hidden || !face.name ? factoryWord : face.name }))

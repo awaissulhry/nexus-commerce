@@ -9,10 +9,14 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../../frame/phone-head'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchBasketHome, type BasketHome as HomeRead } from '../api'
+import { correctDoor } from '../counts/correct-door'
 import { basketPath, clearFlash, deptOf, homeOf, peekFlash, type DoneFlash } from '../model'
+import { wishStart } from '../start-next'
+import { fetchMine } from '../../tasks/scans/api'
 import { undoStore } from '../undo/store'
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
+import { useBoxesHere } from '../../tasks/pack/phone/use-boxes'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
 import { keepHome, keptHomeWith, offlineHomeOf } from './kept'
 import { homeReadsAgainOn } from './live'
@@ -36,6 +40,7 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
  * leader's signal (./live.ts), and everything after a break in the stream (pattern: floor/board/Board.tsx).
  * owr-s5-26 step 7 (look W-84; P keeps its list with no network): with no network it draws this person's last lists read on this visit
  * (./kept.ts, page memory only) under the frame's foot line; nothing read yet: "No network: the baskets show when it is back." as before.
+ * At packing (a person who may pack, standing there): the boxes to pack come first (tasks/pack/phone/use-boxes.ts), one tap opens one.
  * Fix round 21 Dec (FR-5, R3 #12): the lists show this person's own Start, Pause and Done that the read does not hold yet (./kept.ts
  * keptHomeWith); a row whose act is still kept on the phone carries the "Saved here" mark.
  */
@@ -61,6 +66,8 @@ export function BasketHome() {
   // owb-fl6: an Undo went through (the bar at the foot): the lists are read again.
   const undone = useUndoChanges()
   const lineId = lineOf(me, device)
+  // At packing the boxes to pack come first, the baskets under them.
+  const packing = useBoxesHere(head.picks)
 
   const read = useCallback(async () => {
     // owr-s5-26 step 7: no network — this person's last lists read on this visit (./kept.ts), else the offline state
@@ -89,6 +96,20 @@ export function BasketHome() {
 
   // owr-s5-2 step 1: Do this first set or cleared, or Will be late told, somewhere on the site: the lists are read again at once.
   useLiveChanges({ onChange: (change) => (homeReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)
+
+  // How many reports of today are this person's: read with the lists. A miss is no trouble here: the line is just not drawn.
+  const [doneToday, setDoneToday] = useState<number | null>(null)
+  const loadedAt = load.state === 'ready' ? load.at : null
+  useEffect(() => {
+    if (!person || !online || loadedAt === null) return
+    let live = true
+    void fetchMine(api).then((answer) => {
+      if (live) setDoneToday(answer.ok ? answer.value.targets.length : null)
+    })
+    return () => {
+      live = false
+    }
+  }, [api, person, online, loadedAt])
 
   // The device's chain, for the Chains part (P/floor.js linesCard): read here, drawn for the phone's department (below). owb-fl-lm7: a
   // phone with no line has the site's chain with a step in its department (looked for again after a department pick).
@@ -131,6 +152,15 @@ export function BasketHome() {
       case 'open':
         if (action.item) mark(action.item)
         return router.push(basketPath(action.code))
+      case 'openBox':
+        return router.push(`/floor/pack?box=${action.row.shipmentId}`)
+      case 'startNext':
+        wishStart(action.code)
+        return router.push(basketPath(action.code))
+      case 'doneToday':
+        return correctDoor.open({ scanId: null })
+      case 'allBoxes':
+        return router.push('/floor/pack')
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -158,6 +188,10 @@ export function BasketHome() {
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans,
         scanField: me.device.mode !== 'PHONE',
+        boxes: packing.boxes,
+        boxesReadAt: packing.readAt,
+        doneToday,
+        boxesWait: packing.waiting,
       }}
       onFrame={onFrame}
       onAction={onAction}

@@ -200,7 +200,8 @@
       "CONFIRM_KIT": "Kits to confirm",
       "REPORT_PROGRESS": "Progress to report",
       "ANSWER_QUESTIONNAIRE": "Questionnaires to fill in",
-      "RECONFIRM_ORDER": "Changed orders to re-confirm"
+      "RECONFIRM_ORDER": "Changed orders to re-confirm",
+      "ACCEPT_PRICE": "Prices to accept"
     }
   },
   "thread": {
@@ -253,6 +254,12 @@
     },
     "bridge": {
       "price": "People of the factory floor read this chat: prices go in your order chat. Your message was not sent; your text is still here."
+    },
+    "undo": {
+      "voice": "Your voice message was taken back.",
+      "files": "Your message was taken back. Its pictures and files are not on this device any more: add them again.",
+      "late": "Too late to take it back: it went. You can still delete it for everyone.",
+      "failed": "It could not be taken back. Try again."
     }
   },
   "record": {

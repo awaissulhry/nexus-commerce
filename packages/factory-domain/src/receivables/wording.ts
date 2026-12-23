@@ -1,7 +1,7 @@
 import type { MinorUnits } from '../core/money'
 import { formatDate, formatMoney } from '../documents/format'
 import type { DocumentLanguage } from '../documents/model'
-import type { LateInterestMode, ReminderAction } from './ladder'
+import type { LateInterestMode, OwnText, ReminderAction } from './ladder'
 import type { ReminderLine } from './reminders'
 
 /**
@@ -48,6 +48,8 @@ export interface WordingFacts {
   readonly interestMode: LateInterestMode
   readonly recoveryChargeAmount: MinorUnits | null
   readonly iban: string | null
+  /** The step's own words, when the company wrote them: the opening sentence in the reminder's language (else the app's). */
+  readonly ownText?: OwnText | null
 }
 
 export interface ReminderText {
@@ -56,6 +58,16 @@ export interface ReminderText {
   /** The template the text came from (a known key, or GENERIC). */
   readonly template: ReminderTemplate | 'GENERIC'
 }
+
+/** The app's own opening sentence of each text: what a company's own words for a step take the place of. */
+export const OPENINGS: Readonly<Record<ReminderTemplate, Readonly<Record<DocumentLanguage, string>>>> = Object.freeze({
+  BEFORE_DUE: { en: 'we would like to remind you that the following invoices fall due soon:', it: 'vi ricordiamo che le seguenti fatture sono in scadenza:' },
+  LATE_7: { en: 'according to our records the following invoices are overdue and not paid yet:', it: 'dai nostri registri risultano scadute e non ancora pagate le seguenti fatture:' },
+  LATE_30: { en: 'despite our earlier reminder, the following invoices are still not paid:', it: 'nonostante il nostro precedente sollecito, risultano ancora non pagate le seguenti fatture:' },
+})
+
+/** The text a step of the ladder is written from: its own key when known, else the generic one of its side of the due date. */
+export const templateOfStep = (template: string | null, offsetDays: number): ReminderTemplate => (isReminderTemplate(template) ? template : offsetDays > 0 ? 'LATE_7' : 'BEFORE_DUE')
 
 /** Which text a step gets: its own key when known, else the generic one of its side of the due date. */
 function chosen(template: string | null, facts: WordingFacts): ReminderTemplate {
@@ -90,17 +102,7 @@ export function reminderText(template: string | null, facts: WordingFacts): Remi
       ? `- Fattura ${line.number} del ${day(line.issueDate)}, scadenza ${day(line.dueDate)}: ${money(line.claimed)}${line.daysLate > 0 ? ` (scaduta da ${line.daysLate} ${line.daysLate === 1 ? 'giorno' : 'giorni'})` : ''}`
       : `- Invoice ${line.number} of ${day(line.issueDate)}, due ${day(line.dueDate)}: ${money(line.claimed)}${line.daysLate > 0 ? ` (${line.daysLate} ${line.daysLate === 1 ? 'day' : 'days'} late)` : ''}`
 
-  const opening = it
-    ? key === 'BEFORE_DUE'
-      ? 'vi ricordiamo che le seguenti fatture sono in scadenza:'
-      : key === 'LATE_7'
-        ? 'dai nostri registri risultano scadute e non ancora pagate le seguenti fatture:'
-        : 'nonostante il nostro precedente sollecito, risultano ancora non pagate le seguenti fatture:'
-    : key === 'BEFORE_DUE'
-      ? 'we would like to remind you that the following invoices fall due soon:'
-      : key === 'LATE_7'
-        ? 'according to our records the following invoices are overdue and not paid yet:'
-        : 'despite our earlier reminder, the following invoices are still not paid:'
+  const opening = facts.ownText?.[facts.language] ?? OPENINGS[key][facts.language]
 
   const extras: string[] = []
   if (overdue && facts.interestAmount !== null && facts.interestAmount > 0) {

@@ -6,13 +6,17 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { depositReceived, findCustomers, getInvoice, listPayments, openItems, recordPayment, type PaymentRow } from '../../_shared/api'
-import { downloadText, isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { abilitiesOf, allocationsOf, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem } from '../../_shared/model'
+import { getInvoice, listPayments, takePaymentBack, type PaymentRow } from '../../_shared/api'
+import { downloadText, useCoalesced, useLive } from '../../_shared/hooks'
+import { abilitiesOf, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem, type Phrase } from '../../_shared/model'
+import { softLocked, takeBackProblem } from '../../money/came-in/model'
+import { useCameIn } from '../../money/came-in/use-came-in'
+import { TakeBackWindow } from '../../money/came-in/view/TakeBackWindow'
+import { MoneyTop } from '../../money/top/MoneyTop'
 import { cancelRefund, listRefunds, openRefunds as readOpenRefunds, payRefund, recordRefund, voidRefund, type OpenRefunds, type Refund } from '../refunds/api'
 import { openRefundsUnder, refundAbilitiesOf, refundAskOf, refundRowsFrom, refundsCsv, refundsTouched, settlesWords, targetOfNote, type RefundMove, type RefundRow } from '../refunds/model'
 import { rowChoices, withoutField } from '../../../../list-frame/filters/model' // N33
-import { paymentsAddressOf, paymentsAddressWith, paymentsReads, type PaymentsAddress, type PaymentsListModel, type PickedCustomer, type RecordInput } from './list-model'
+import { paymentsAddressOf, paymentsAddressWith, paymentsReads, type PaymentsAddress, type PaymentsListModel } from './list-model'
 import { PaymentsListView } from './view/PaymentsListView'
 import { getParty } from '../../../parties/_shared/api' // F-CM-204: `?new=1&party=` names the customer
 // B-W2b-425: what is not placed, what came back unpaid by Ri.Ba., the Ri.Ba. batch.
@@ -25,24 +29,22 @@ import { useNotPlaced } from '../write-off/use-not-placed'
 /**
  * `/w/<company>/finance/payments` (SCR-082): reads the payments (50 a page with "Show more"; N33: the filter bar `?f=`, the
  * older `?rows=received|voided` read into it),
- * the tiles (money in this month and what is not placed yet, from the latest 200), keeps them live (a payment recorded,
- * placed or taken back: rows wait behind "N updates · Show"), and records a payment: the customer (search), then their
- * open items, then ONE write — `POST /payments` with its placements, or, when it pays one deposit request, "deposit
- * received" with its TD02 (a fresh authenticator code first). `?new=1&invoice=<id>` opens it with that invoice chosen.
+ * keeps them live (a payment recorded, placed or taken back: rows wait behind "N updates · Show"). Money that came in has its one window
+ * (money/came-in); a payment is taken back whole, with why. `?new=1` (`&invoice=`, `&party=`) opens the window with what it names.
  */
 export function PaymentsPage() {
   return (
-    <WithMessages namespaces={['finance', 'finance-daily', PAY_DEPTH, 'lists']}>
+    <WithMessages namespaces={['finance', 'finance-money', 'finance-daily', PAY_DEPTH, 'lists']}>
       <PaymentsContainer />
     </WithMessages>
   )
 }
 
-const TILE_LIMIT = 200
 const REFUND_PAGE = 50
 
 function PaymentsContainer() {
   const t = useT('finance')
+  const m = useT('finance-money')
   const d = useT('finance-daily')
   const p = useT(PAY_DEPTH)
   const locale = useLocale()
@@ -60,18 +62,12 @@ function PaymentsContainer() {
 
   const [list, setList] = useState<PaymentsListModel['list']>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
-  const [tiles, setTiles] = useState<PaymentsListModel['tiles']>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<PaymentsListModel['notice']>(null)
-  const [dialog, setDialog] = useState<PaymentsListModel['dialog']>(null)
-  const [customers, setCustomers] = useState<PaymentsListModel['customers']>({ q: '', items: null, problem: null })
-  const [items, setItems] = useState<PaymentsListModel['items']>({ value: null, problem: null })
-  const [recorded, setRecorded] = useState<PaymentsListModel['recorded']>(null)
   const [busy, setBusy] = useState(false)
-  const [dialogProblem, setDialogProblem] = useState<PaymentsListModel['dialogProblem']>(null)
+  const [back, setBack] = useState<{ row: PaymentRow; lock: boolean; problem: string | null } | null>(null)
   const readId = useRef(0)
-  const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
   // B-W2a-80: refunds — the tile, the rows view (`?rows=refunds&refunds=all`, N33: its bar `f2`), the dialogs.
   const refundCan = useMemo(() => refundAbilitiesOf(session.permissions), [session.permissions])
   const refundStart = params?.get('refund') ?? null
@@ -80,7 +76,7 @@ function PaymentsContainer() {
   const [refundList, setRefundList] = useState<{ items: Refund[] | null; more: boolean; problem: string | null; cursor: string | null }>({ items: null, more: false, problem: null, cursor: null })
   const [refundDialog, setRefundDialog] = useState<{ start: string | null } | null>(refundStart ? { start: refundStart } : null)
   const [refundMove, setRefundMove] = useState<{ refund: Refund; move: RefundMove } | null>(null)
-  const [refundProblem, setRefundProblem] = useState<PaymentsListModel['dialogProblem']>(null)
+  const [refundProblem, setRefundProblem] = useState<Phrase | null>(null)
 
   const readOpen = useCallback(async () => {
     if (!refundCan.view) return
@@ -117,22 +113,8 @@ function PaymentsContainer() {
 
   // gh-b-12: without payments.view the list says so at once and neither it nor the tiles is asked (both answered 403).
   const reads = paymentsReads(can)
-  const readTiles = useCallback(async () => {
-    if (reads === 'held') return setTiles(null)
-    try {
-      const page = await listPayments(api, { status: 'RECEIVED', limit: TILE_LIMIT })
-      const month = romeToday().slice(0, 7)
-      const inMonth = page.payments.filter((row) => row.receivedOn.startsWith(month))
-      const sum = (entries: PaymentRow[]) => (can.price ? entries.reduce((total, row) => total + (row.amount ?? 0), 0) : null)
-      setTiles({ monthCount: inMonth.length, monthAmount: sum(inMonth) })
-    } catch {
-      setTiles(null)
-    }
-  }, [api, can.price, reads])
-
   const load = useCallback(async () => {
     const id = ++readId.current
-    void readTiles()
     if (rows !== 'all') return
     if (reads === 'held') return setList({ items: null, more: false, problem: 'problem.read.forbidden' })
     setList((current) => ({ ...current, problem: null }))
@@ -147,7 +129,7 @@ function PaymentsContainer() {
       if (id !== readId.current) return
       setList({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, rows, f, readTiles, reads])
+  }, [api, rows, f, reads])
 
   useEffect(() => {
     setList({ items: null, more: false, problem: null })
@@ -168,7 +150,6 @@ function PaymentsContainer() {
     }
   }, [api, cursor, f])
 
-  const recount = useCoalesced(() => void readTiles(), 800)
   const rereadRefunds = useCoalesced(() => {
     void readOpen()
     void readRefunds()
@@ -178,110 +159,56 @@ function PaymentsContainer() {
       if (refundsTouched(change)) rereadRefunds()
       // B-W2b-425 (design page.live "finance.bank.matched → New payments"): a bank line accepted records a payment.
       if (change.type === 'bank_match.accepted') setUpdates((count) => count + 1)
-      if (!paymentsTouched(change)) return
-      if (change.type.startsWith('payment.')) setUpdates((count) => count + 1)
-      recount()
+      if (paymentsTouched(change) && change.type.startsWith('payment.')) setUpdates((count) => count + 1)
     },
     () => void load(),
   )
 
-  const searchCustomers = useCallback(
-    async (q: string) => {
-      setCustomers({ q, items: null, problem: null })
-      try {
-        setCustomers({ q, items: await findCustomers(api, q, companyId), problem: null })
-      } catch (error) {
-        setCustomers({ q, items: null, problem: readProblem(error) })
-      }
+  // `?new=1` (`&invoice=`, `&party=`): "Money came in" opens with what the address names; its close takes them out of the address.
+  const cameIn = useCameIn({
+    onBooked: () => void load(),
+    onClose: () => {
+      if (params?.get('new')) router.replace(pathname, { scroll: false })
     },
-    [api, companyId],
-  )
-
-  const readItems = useCallback(
-    async (customer: PickedCustomer) => {
-      setItems({ value: null, problem: null })
-      try {
-        setItems({ value: await openItems(api, customer.companyId, customer.id), problem: null })
-      } catch (error) {
-        setItems({ value: null, problem: readProblem(error) })
-      }
-    },
-    [api],
-  )
-
-  // `?new=1` (and `&invoice=<id>`): Record payment opens; from an invoice, its customer and company are chosen.
+  })
   const opened = useRef(false)
   useEffect(() => {
     if (opened.current || params?.get('new') !== '1' || !can.recordPayments) return
     opened.current = true
     const invoiceId = params.get('invoice')
-    // F-CM-204 (customer MONEY tab, 13-backend §4.3): `?new=1&party=<id>` (no invoice) — Record a payment opens with THAT customer chosen in
-    // the page's company (the customer's Money tab: "Record a payment ›"); a party the reader may not read: the dialog opens empty.
     const partyId = invoiceId ? null : params.get('party')
-    if (partyId && companyId) {
-      void (async () => {
-        try {
-          const party = await getParty(api, partyId)
-          const customer = { id: party.id, name: party.legalName, companyId }
-          setDialog({ kind: 'record', step: 1, customer, invoiceId: null })
-          void readItems(customer)
-        } catch {
-          setDialog({ kind: 'record', step: 1, customer: null, invoiceId: null })
-          void searchCustomers('')
-        }
-      })()
-      return
-    }
-    if (!invoiceId) {
-      setDialog({ kind: 'record', step: 1, customer: null, invoiceId: null })
-      void searchCustomers('')
-      return
-    }
     void (async () => {
       try {
-        const invoice = await getInvoice(api, invoiceId)
-        const customer = { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }
-        setDialog({ kind: 'record', step: 1, customer, invoiceId })
-        void readItems(customer)
-      } catch {
-        setDialog({ kind: 'record', step: 1, customer: null, invoiceId: null })
-        void searchCustomers('')
-      }
-    })()
-  }, [params, can.recordPayments, api, readItems, searchCustomers, companyId /* F-CM-204 */])
-
-  const record = useCallback(
-    async (input: RecordInput) => {
-      if (busy) return
-      setBusy(true)
-      setDialogProblem(null)
-      const key = newIdempotencyKey()
-      try {
-        const allocations = allocationsOf(items.value ?? [], input.plan)
-        const only = allocations.length === 1 ? allocations[0]! : null
-        const request = only?.depositRequestId ? (items.value ?? []).find((item) => item.id === only.depositRequestId) : null
-        // One deposit request it pays in full (or up to what the payment holds): "deposit received", with its TD02.
-        if (request && only && only.amount === Math.min(input.amount, request.openAmount ?? input.amount)) {
-          const body = { depositRequestId: request.id, amount: input.amount, receivedOn: input.receivedOn, externalRef: input.reference, internalNote: input.note || null, issueDepositInvoice: input.issueDepositInvoice }
-          if (input.issueDepositInvoice) await ensureFresh('stepUp.sentence.td02')
-          const answer = await guard('stepUp.sentence.td02', () => depositReceived(api, body, key))
-          setRecorded({ payment: answer.payment, depositInvoice: { required: answer.depositInvoice.required, number: answer.depositInvoice.invoice?.number ?? null, filesPending: answer.depositInvoice.filesPending }, depositOrder: request.orderNumber })
-        } else {
-          const payment = await recordPayment(api, { companyId: input.customer.companyId, partyId: input.customer.id, amount: input.amount, receivedOn: input.receivedOn, externalRef: input.reference, internalNote: input.note || null, allocations }, key)
-          setRecorded({ payment, depositInvoice: null })
+        if (invoiceId) {
+          const invoice = await getInvoice(api, invoiceId)
+          return cameIn.open({ customer: { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }, invoiceId })
         }
-        void load()
-      } catch (error) {
-        if (isStepUpCancelled(error)) return
-        const words = writeProblem(error)
-        setDialogProblem(words)
-        if (words.reload && dialog?.customer) void readItems(dialog.customer)
-      } finally {
-        setBusy(false)
+        if (partyId && companyId) {
+          const party = await getParty(api, partyId)
+          return cameIn.open({ customer: { id: party.id, name: party.legalName, companyId } })
+        }
+      } catch {
+        // What the address names cannot be read: the window opens without it.
       }
-    },
-    [api, busy, items.value, ensureFresh, guard, load, readItems, dialog],
-  )
+      cameIn.open()
+    })()
+  }, [params, can.recordPayments, api, companyId])
+
+  const takeBack = async (reason: string, lockReason: string) => {
+    if (!back || busy) return
+    setBusy(true)
+    try {
+      await takePaymentBack(api, back.row.id, { reason, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) })
+      setBack(null)
+      setNotice({ tone: 'success', words: { key: 'finance-money:back.done' } })
+      void load()
+    } catch (error) {
+      if (softLocked(error) && !lockReason) setBack({ ...back, lock: true, problem: null })
+      else setBack({ ...back, problem: m(takeBackProblem(error) ?? 'back.no.other') })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const exportRows = useCallback(
     (ids: string[]) => {
@@ -338,18 +265,10 @@ function PaymentsContainer() {
     rows,
     filter: f,
     list,
-    tiles,
     asOf,
     live,
     updates,
     notice,
-    dialog,
-    customers,
-    items,
-    recorded,
-    busy,
-    dialogProblem,
-    stepUp,
     refundCan,
     openRefunds: openUnder,
     refunds,
@@ -358,7 +277,7 @@ function PaymentsContainer() {
     notPlaced: { prefix, price: can.price, filter: f3, items: notPlaced.items, more: notPlaced.more, problem: notPlaced.problem, tile: notPlacedTile(notPlaced.answer) },
     ribaUnpaid: { prefix, price: can.price, filter: f4, customers: rowChoices(ribaUnpaid.value?.items, (row) => ({ value: row.customer.id, label: row.customer.name })), items: ribaUnder?.items ?? null, problem: ribaUnpaid.problem, tile: ribaUnpaidTile(ribaUnder) },
     ribaHeld,
-    workOrders: held.has('workorders.view'),
+    closeMonth: held.has('accounting.lock'),
   }
 
   const refundWrite = async (run: () => Promise<Refund>, words: (refund: Refund) => NonNullable<PaymentsListModel['notice']>) => {
@@ -372,8 +291,7 @@ function PaymentsContainer() {
       setNotice(words(refund))
       void readOpen()
       void readRefunds()
-      void readTiles()
-    } catch (error) {
+      } catch (error) {
       setRefundProblem(writeProblem(error))
       void readOpen()
     } finally {
@@ -391,6 +309,38 @@ function PaymentsContainer() {
   return (
     <PaymentsListView
       model={model}
+      top={<MoneyTop tab="in" />}
+      windows={
+        <>
+          {cameIn.element}
+          {back && (
+            <TakeBackWindow
+              key={back.row.id}
+              kind="customer"
+              title={m('back.title', { amount: money(back.row.amount, back.row.currency, locale), customer: back.row.partyName })}
+              what={[
+                back.row.placedOn.length === 0
+                  ? m('back.what.none')
+                  : m('back.what.open', {
+                      count: back.row.placedOn.length,
+                      list: back.row.placedOn
+                        .map((entry) => {
+                          const label = placedLabel(entry)
+                          return t(label.key, label.params)
+                        })
+                        .join(', '),
+                    }),
+                m('back.what.out'),
+              ]}
+              lock={back.lock}
+              busy={busy}
+              problem={back.problem}
+              onGo={(reason, lockReason) => void takeBack(reason, lockReason)}
+              onClose={() => setBack(null)}
+            />
+          )}
+        </>
+      }
       riba={ribaOpen && !ribaHeld ? <RibaBatch key={ribaOpen} prefix={prefix} start={ribaOpen} onClose={() => setRiba(null)} /> : null}
       actions={{
         onRiba: () => setRiba('new'),
@@ -426,26 +376,9 @@ function PaymentsContainer() {
         onShowUpdates: () => void load(),
         onOpen: (id) => router.push(`${prefix}/finance/payments/${id}`),
         onExport: exportRows,
-        onDialog: (next) => {
-          if (next && !dialog) {
-            setRecorded(null)
-            setItems({ value: null, problem: null })
-            if (!next.customer) void searchCustomers('')
-          }
-          if (!next) setRecorded(null)
-          setDialog(next)
-          setDialogProblem(null)
-        },
-        onSearchCustomers: (q) => void searchCustomers(q),
-        onPickCustomer: (customer) => {
-          setDialog((current) => (current ? { ...current, customer } : current))
-          void readItems(customer)
-        },
-        onRetryItems: () => dialog?.customer && void readItems(dialog.customer),
-        onRecord: (input) => void record(input),
+        onCameIn: () => cameIn.open(),
+        onTakeBack: (row) => setBack({ row, lock: false, problem: null }),
         onDismissNotice: () => setNotice(null),
-        onStepUpSubmit: (code) => void submitStepUp(code),
-        onStepUpCancel: cancelStepUp,
         // N33: "To make now" holds no refund by its state: the bar's state goes.
         onRefundRows: (next) => go({ refunds: next, ...(next === 'open' ? { f2: withoutField(f2, 'state') } : { f2 }) }),
         onRefundMore: () => {

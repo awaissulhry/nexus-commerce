@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
+import { z } from 'zod'
 import { batchGroupKey, GROUP_WINDOW_MS, groupKeyFor } from '@nexus/factory-domain/notifications/rules'
 import { portalRecordUrl } from '@nexus/factory-domain/portal/home/links'
 import { PARTNER_MESSAGE_TEMPLATES, partnerSentence, topicOfNotice } from '@nexus/factory-domain/portal/notifications/messages'
@@ -38,7 +39,8 @@ import { preferencesOf } from './settings'
  * when the draft names a batch). One `partner_notification.created` per
  * party tells its sessions to read their bell again.
  *
- * After the command: every row whose topic the person gets AS IT HAPPENS (a transactional topic always) is mailed at once,
+ * After it, in the mails' own queue (`partnerInstantMailHandler`, from that event: a bell never waits behind a mail): every row whose topic
+ * the person gets AS IT HAPPENS (a transactional topic always) is mailed at once,
  * one mail per notification (./mail.ts), unless a mail about the same record already went to the same address in the last 10
  * minutes (the record's own mail: a sent PO, an invoice's courtesy copy, the link's mail of an ask for approval); its delivery is
  * logged (EMAIL: SENT, SKIPPED or FAILED). Rows of a DAILY or WEEKLY topic wait for the summary (./digest.ts); OFF stays in the bell only.
@@ -72,6 +74,8 @@ export interface PartnerFanOutOptions {
   readonly unsubscribeKey: Buffer
   readonly runtime?: () => EmailRuntime
   readonly clock?: Clock
+  /** The bell only: its mails follow in their own queue. Default: both, here. */
+  readonly bellOnly?: boolean
 }
 
 /** One event's partner notifications and instant mails (the handler's work; tests call it). How many notifications were made. */
@@ -140,8 +144,54 @@ export async function partnerFanOut(caller: CommandCaller, event: Pick<EventEnve
     },
   )
   if (replayed) return 0
-  await mailInstant(caller, result, options)
+  if (options.bellOnly !== true) await mailInstant(caller, result, options)
   return result.length
+}
+
+export const PARTNER_INSTANT_MAIL_HANDLER = 'portalNotifications.instantMail'
+const noticesMade = z.looseObject({ partyId: z.uuid(), sourceEventId: z.uuid() })
+
+/** The instant mails of one party's notices of an event, made a moment ago: only of those no mail was tried for yet, and only to people who may still come in. */
+export async function mailPartnerNotices(caller: CommandCaller, source: { readonly partyId: string; readonly eventId: string }, options: PartnerFanOutOptions): Promise<number> {
+  const tenantId = caller.factoryContext && 'tenantId' in caller.factoryContext ? caller.factoryContext.tenantId : null
+  if (!tenantId) return 0
+  const now = (options.clock ?? { now: () => new Date() }).now()
+  const made = await caller.withClient(async (client) => {
+    const rows = await client.notification.findMany({
+      where: { eventId: source.eventId, partyId: source.partyId, deliveries: { none: { channel: 'EMAIL' } } },
+      orderBy: { id: 'asc' },
+      select: { id: true, userId: true, partyId: true, companyId: true, recordType: true, recordId: true, recordLabel: true, messageKey: true, params: true, anchor: true },
+    })
+    const readers = new Map<string, Awaited<ReturnType<typeof partyReaders>>>()
+    const found: Made[] = []
+    for (const row of rows) {
+      if (!row.partyId || !row.companyId) continue
+      const known = readers.get(row.companyId) ?? (await partyReaders(client, tenantId, row.partyId, row.companyId, now))
+      readers.set(row.companyId, known)
+      const reader = known.find((entry) => entry.personId === row.userId)
+      if (!reader) continue
+      const topic = topicOfNotice({ messageKey: row.messageKey, recordLabel: row.recordLabel, params: row.params as Record<string, unknown> }, kindTopic)
+      const frequency = topic === null ? 'OFF' : frequencyOf(topic, await preferencesOf(client, row.userId))
+      found.push({ id: row.id, userId: row.userId, email: reader.email, displayName: reader.displayName, locale: reader.locale, partyId: row.partyId, companyId: row.companyId, record: { type: row.recordType, id: row.recordId, label: row.recordLabel }, messageKey: row.messageKey, params: row.params as Prisma.InputJsonValue, anchor: row.anchor, frequency })
+    }
+    return found
+  })
+  await mailInstant(caller, made, options)
+  return made.length
+}
+
+/** The worker's handler of those mails (background.ts). */
+export function partnerInstantMailHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey' | 'bellOnly'> & { readonly cookieSecret: () => string }): EventHandler {
+  const { cookieSecret, ...rest } = options
+  return defineHandler({
+    name: PARTNER_INSTANT_MAIL_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
+    events: ['partner_notification.created'],
+    async handle(event, tools) {
+      const { partyId, sourceEventId } = noticesMade.parse(event.payload)
+      await mailPartnerNotices(tools.caller, { partyId, eventId: sourceEventId }, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
+    },
+  })
 }
 
 /** The instant mails of what the fan-out made (see the module comment). A failure is logged as FAILED, never thrown. */
@@ -228,14 +278,14 @@ async function messageWords(caller: CommandCaller, row: Made, facts: { readonly 
  * and one closed by then tells nobody; an act with an Undo (an order confirmed, a shipment that left …: factory-domain
  * portal/notifications/undo-wait) waits 12 seconds, and one taken back by then is never told; every other event is handled at once.
  */
-export function partnerNotificationsHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey'> & { readonly cookieSecret: () => string }): EventHandler {
+export function partnerNotificationsHandler(options: Omit<PartnerFanOutOptions, 'unsubscribeKey' | 'bellOnly'> & { readonly cookieSecret: () => string }): EventHandler {
   const { cookieSecret, ...rest } = options
   return defineHandler({
     name: PARTNER_FAN_OUT_HANDLER,
     events: partnerFanOutEvents(),
     delayMs: (event, now) => Math.max(stageNoticeWaitMs(event, now), quietAskWaitMs(event, now), undoNoticeWaitMs(event, now)), // B-MS-008; a quiet ask's notice; the Undo's seconds
     async handle(event, tools) {
-      await partnerFanOut(tools.caller, event, { ...rest, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
+      await partnerFanOut(tools.caller, event, { ...rest, bellOnly: true, unsubscribeKey: unsubscribeKeyFor(cookieSecret()) })
     },
   })
 }

@@ -59,7 +59,7 @@ describe('notice texts and fingerprints', () => {
 
 describe('the floor gate', () => {
   const today = '2026-11-01'
-  const basis = floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: true })
+  const basis = floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: true })
 
   it('stays shut without a stored DPIA, in words (GDPR art. 35)', () => {
     const status = floorPrivacyStatus({ dpia: null, workerNotice: { label: 'v1' }, today })
@@ -77,10 +77,10 @@ describe('the floor gate', () => {
     const status = floorPrivacyStatus({ dpia: { versionNo: 1, reviewDueOn: '2027-11-01' }, workerNotice: { label: 'v1' }, today })
     expect(status.ready).toBe(true)
     expect(floorReadiness(status, basis)).toMatchObject({ readyForFloor: true })
-    const noBasis = floorReadiness(status, floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: false }))
+    const noBasis = floorReadiness(status, floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: false }))
     expect(noBasis.readyForFloor).toBe(false)
     expect(noBasis.notes.at(-1)).toMatch(/no legal basis is on record/)
-    expect(floorReadiness(status, floorRulesStatus({ scanSubject: 'STATION', basisOnRecord: false })).readyForFloor).toBe(true)
+    expect(floorReadiness(status, floorRulesStatus({ inItaly: true, scanSubject: 'STATION', basisOnRecord: false })).readyForFloor).toBe(true)
   })
 
   it('says when the DPIA is due for review, without shutting the floor', () => {

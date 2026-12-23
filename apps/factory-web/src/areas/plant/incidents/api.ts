@@ -165,6 +165,7 @@ export const incidentSchema = z.object({
   ...where,
   immediateAction: z.string().nullable(),
   maintenanceRequest: z.object({ id: z.string(), status: z.string(), unsafe: z.boolean() }).nullable(),
+  fromCall: z.object({ id: z.string(), calledAt: z.string() }).nullable(),
   severity: z.enum(INCIDENT_SEVERITIES).nullable(),
   status: z.enum(INCIDENT_STATUSES),
   reportedVia: z.enum(REPORTED_VIA),
@@ -268,6 +269,8 @@ export interface ReportBody {
   readonly place?: string
   readonly immediateAction?: string
   readonly people?: readonly PersonBody[]
+  readonly helpCallId?: string
+  readonly callerHurt?: boolean
 }
 
 const reportOut = z.object({ incident: z.object({ id: z.string(), number: z.string(), kind: z.enum(INCIDENT_KINDS), status: z.literal('OPEN'), anonymous: z.boolean(), version: z.number().int() }), replayed: z.boolean() })
@@ -366,10 +369,10 @@ export const setFilingNeeded = async (api: ApiClient, incidentId: string, filing
 
 const presigned = z.object({ method: z.enum(['PUT', 'GET']), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() })
 const uploadOut = z.object({ file: z.object({ id: z.string() }).passthrough(), upload: presigned })
-const downloadOut = z.object({ download: presigned })
+export const downloadOut = z.object({ download: presigned })
 
 /** A presigned GET as an address the browser opens (a same-origin path goes through this app's /api). */
-const addressOf = (url: string): string => (url.startsWith('/') && !url.startsWith('//') ? `/api${url}` : url)
+export const addressOf = (url: string): string => (url.startsWith('/') && !url.startsWith('//') ? `/api${url}` : url)
 
 async function sendFile(api: ApiClient, path: string, file: Blob, name: string, idempotencyKey: string): Promise<string> {
   const bytes = await file.arrayBuffer()

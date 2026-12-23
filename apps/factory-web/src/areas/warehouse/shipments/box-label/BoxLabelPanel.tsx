@@ -29,6 +29,8 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
   const [done, setDone] = useState<Words | null>(null)
   const [boxes, setBoxes] = useState<BoxLabelModel['boxes']>(null)
   const [wasPrinted, setWasPrinted] = useState(false)
+  /** The boxes the last press asked for: what "Open as PDF" opens where there is no printer. */
+  const [asked, setAsked] = useState<readonly string[] | null>(null)
   const key = useRef<string | null>(null)
 
   const load = useCallback(() => {
@@ -48,7 +50,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
     if (touchesShipment(change, shipmentId)) load()
   }, load)
 
-  const shown = panelOf({ manage: can.manage, label, unread, printed: wasPrinted })
+  const shown = panelOf({ manage: can.manage, label, unread, printed: wasPrinted, boxes })
   if (shown === 'unread' && unread) {
     return (
       <WithMessages namespaces={[BOX_LABEL_NS, DEPTH_NS]}>
@@ -88,14 +90,11 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
     load()
     onChanged()
   }
-  const print = () => {
+  const print = (parcelIds: readonly string[] = label.due.map((box) => box.parcelId)) => {
     if (printHeld(model)) return
     start('print')
-    printLabels(
-      api,
-      shipmentId,
-      label.due.map((box) => box.parcelId),
-    )
+    setAsked(parcelIds)
+    printLabels(api, shipmentId, parcelIds)
       .then((count) => {
         setDone(words('sent', { count }))
         printed()
@@ -111,7 +110,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
         labelsPdf(
           api,
           shipmentId,
-          label.due.map((box) => box.parcelId),
+          asked ?? label.due.map((box) => box.parcelId),
         ),
       `${label.shipment.number}-box-labels.pdf`,
     )
@@ -131,7 +130,8 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
             setTyped((held) => ({ ...held, [rowId]: value }))
           },
           onSave: save,
-          onPrint: print,
+          onPrint: () => print(),
+          onPrintAgain: print,
           onPdf: pdf,
           onRead: load,
         }}

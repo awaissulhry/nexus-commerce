@@ -12,6 +12,7 @@ import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
   judgedAgain,
+  LABELS_OUTSIDE,
   openChecks,
   releasable,
   releaseStops,
@@ -20,14 +21,17 @@ import {
   secondPersonText,
   type SecondPersonReason,
 } from '@nexus/factory-domain/quality/release/rules'
+import { labelMayWait } from '@nexus/factory-domain/quality/release/basket'
+import { labelsOwed, saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
-import { labelHeldBy } from '../../production/serials/held'
-import { readCells, type LabelHeader } from '../../production/serials/store'
+import { noteOfRelease, recordLabelNote } from '../../production/serials/owed'
+import { labelStopOf } from '../../production/serials/stop'
+import { lockLabelCells, readCells, type LabelHeader } from '../../production/serials/store'
 import { lockBundleForScan } from '../../production/bundles/store'
 import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
 import { holdOnRelease } from '../holds/checks'
@@ -145,9 +149,10 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // and overs above the cell's pieces within the lot (quality.garments.overs.override).
   const mayUnpassed = mayOn(context, QUALITY_GARMENTS_RELEASE_OVERRIDE, header)
   const mayOverCell = mayOn(context, QUALITY_GARMENTS_OVERS_OVERRIDE, header)
-  // A label that is not there is passed with a reason; a certificate or a rule that holds the garment is not (serials/held).
+  // Why these garments have no label: a reason passes a printer that is away, never the certificate or a rule of the label (serials/stop).
   const lacksLabel = before.facts.tracking === 'BATCH' && openChecks(before.checks).some((check) => check.code === 'LABELS')
-  const held = lacksLabel ? await labelHeldBy(caller, header, body.workOrderSizeId) : null
+  const stop = lacksLabel ? await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: 'BATCH', printer: null, certificateSaid: !before.certificate.allowed }) : null
+  const held = stop !== null && !labelMayWait(stop.wait) ? stop.refusal : null
   const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { ...check, message: held.message, fix: held.fix } : check)) : before.checks
   const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' && held === null, unpassed: mayUnpassed, overCell: mayOverCell })
   const split = releaseStops(checks, may(before.facts.tracking))
@@ -249,6 +254,12 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     },
     select: { id: true, secondPersonReasons: true },
   })
+  // "The label is on the garment already": these garments are owed none. Every other reason leaves it owed (production/serials/owed).
+  if (saysItIsOnIt(body.override?.reason) && inside.warnings.some((warning) => warning.code === LABELS_OUTSIDE)) {
+    await lockLabelCells(tx, context.tenantId, header.siteId, [body.workOrderSizeId])
+    const bare = labelsOwed(gate.facts.cell.netReleased + body.quantity, gate.facts.labels.printed)
+    await recordLabelNote(tools, header, { id: noteOfRelease(id), kind: 'ELSEWHERE', cellId: body.workOrderSizeId, quantity: Math.min(body.quantity, bare), reason: body.override!.reason.trim() })
+  }
   for (const serialId of serialIds) {
     await tx.garmentSerial.update({ where: { id: serialId }, data: { status: 'RELEASED', releaseId: id, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   }

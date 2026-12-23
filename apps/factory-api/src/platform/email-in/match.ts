@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
 import { companyDomainOf, knownSender, replyTokensOf, type SortFacts, type Verdicts } from '@nexus/factory-domain/email-in/rules'
 import type { CommandTx } from '../../core/command'
 import { resolveRecord } from '../threads/records'
@@ -8,7 +9,7 @@ import { complaintOfMail } from './matchers/complaint'
  * What the sorting needs to know about one received mail (plan A1 §3.7 "Matching"; COL-020, COL-022, COL-023), read in
  * its tenant inside the sorting command (row-level security: a reply token or a Message-ID of another tenant finds
  * nothing). factory-domain's `sortMail` decides from these facts:
- *   - the thread: a recipient `r-<token>@<reply domain>` (the tenant's identities' reply domains), else In-Reply-To and
+ *   - the thread (and whether its company was put away: then it waits in Mail to sort, never where nobody looks): a recipient `r-<token>@<reply domain>` (the tenant's identities' reply domains), else In-Reply-To and
  *     References against the Message-IDs of the mail we SENT (OUTBOUND messages: `<outboundId@identity domain>`);
  *   - whether the thread knows the sender: an ACTIVE contact of its party, a recipient of its mail, or an address at a
  *     contact's company domain;
@@ -43,19 +44,23 @@ export type MailFacts = Prisma.InboundEmailGetPayload<{ select: typeof MAIL_FACT
 
 export const verdictsOf = (row: MailFacts): Verdicts => ({ spf: row.spfVerdict, dkim: row.dkimVerdict, dmarc: row.dmarcVerdict, spam: row.spamVerdict, virus: row.virusVerdict })
 
-const THREAD = { id: true, status: true, partyId: true } as const satisfies Prisma.ThreadSelect
+const THREAD = { id: true, status: true, partyId: true, company: { select: { status: true } } } as const satisfies Prisma.ThreadSelect
+/** The thread as the sorting reads it: `putAway` when its company is not in use any more. */
+const factsOfThread = ({ company, ...thread }: Prisma.ThreadGetPayload<{ select: typeof THREAD }>) => ({ ...thread, putAway: company?.status === 'ARCHIVED' })
 
 export interface Suggestion {
   readonly senderPartyId: string | null
   readonly senderContactId: string | null
 }
 
+const isPutAway = async (tx: CommandTx, companyId: string | null): Promise<boolean> => companyId !== null && (await tx.company.findUnique({ where: { id: companyId }, select: { status: true } }))?.status === 'ARCHIVED'
+
 /** The thread the mail names: by reply token first, then by the newest of our own mails it answers. */
 async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['thread']> {
-  const domains = (await tx.emailIdentity.findMany({ select: { replyDomain: true }, distinct: ['replyDomain'] })).map((identity) => identity.replyDomain)
+  const domains = (await tx.emailIdentity.findMany({ where: { replyDomain: { not: OWN_MAILBOX_REPLY_DOMAIN } }, select: { replyDomain: true }, distinct: ['replyDomain'] })).map((identity) => identity.replyDomain)
   for (const token of replyTokensOf([...row.envelopeTo, ...row.to, ...row.cc], domains)) {
     const thread = await tx.thread.findFirst({ where: { replyToken: token }, select: THREAD })
-    if (thread) return { ...thread, by: 'TOKEN' }
+    if (thread) return { ...factsOfThread(thread), by: 'TOKEN' }
   }
   const answered = [...new Set([...(row.inReplyTo ? [row.inReplyTo] : []), ...[...row.referenceIds].reverse()])]
   if (answered.length === 0) return null
@@ -64,7 +69,7 @@ async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['th
     const found = ours.find((message) => message.emailMessageId === messageId)
     if (!found) continue
     const thread = await tx.thread.findUnique({ where: { id: found.threadId }, select: THREAD })
-    if (thread) return { ...thread, by: 'HEADERS' }
+    if (thread) return { ...factsOfThread(thread), by: 'HEADERS' }
   }
   return null
 }
@@ -114,13 +119,15 @@ export async function sortFactsOf(tx: CommandTx, row: MailFacts & { readonly sub
       const partyId = parties[0]!
       suggestion = { senderPartyId: partyId, senderContactId: senderContacts.find((entry) => entry.partyId === partyId)!.id }
       const existing = await tx.thread.findFirst({ where: { recordType: PARTY_RECORD, recordId: partyId }, select: THREAD })
-      const resolvable = existing !== null || (await resolveRecord(tx, PARTY_RECORD, partyId)) !== null
-      senderParty = { partyId, thread: resolvable ? { id: existing?.id ?? null, status: existing?.status ?? 'OPEN' } : null }
+      const resolved = existing ? null : await resolveRecord(tx, PARTY_RECORD, partyId)
+      const resolvable = existing !== null || resolved !== null
+      const putAway = existing ? factsOfThread(existing).putAway : await isPutAway(tx, resolved?.companyId ?? null)
+      senderParty = { partyId, thread: resolvable ? { id: existing?.id ?? null, status: existing?.status ?? 'OPEN', putAway } : null }
       // B-W2b-17: an open complaint of this customer that the subject names takes the mail instead of the party's thread.
       const complaint = await complaintOfMail(tx, { subject: row.subject ?? null, partyId })
       if (complaint) {
         record = complaint.record
-        senderParty = { partyId, thread: { id: complaint.thread?.id ?? null, status: complaint.thread?.status ?? 'OPEN' } }
+        senderParty = { partyId, thread: { id: complaint.thread?.id ?? null, status: complaint.thread?.status ?? 'OPEN', putAway: await isPutAway(tx, (await resolveRecord(tx, complaint.record.type, complaint.record.id))?.companyId ?? null) } }
       }
     }
   }

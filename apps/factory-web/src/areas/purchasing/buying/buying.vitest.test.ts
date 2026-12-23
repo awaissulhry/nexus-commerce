@@ -1,0 +1,221 @@
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../../lib/api/errors'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import type { SupplyLate } from '../../planning/exceptions/supply-late/api'
+import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
+import { lateLinesOf } from './late'
+import { opensLongList } from './long-list'
+import { badPrice, bodyOf, buyingRights, canOrder, comesToday, groupsOf, hurryOf, leftOf, lineSum, linesFrom, matches, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
+import { OrderedView, type OrderedModel } from './view/OrderedView'
+import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
+import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
+
+// A window draws itself over the page only in a browser: here its name, its body and its button stand in the page, so their words are read.
+vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
+  WindowShell: ({ title, subtitle, act, more, children }: { title: string; subtitle?: string; act?: { words: string; held?: string | null } | null; more?: unknown; children: unknown }) => createElement('section', null, title, ' ', subtitle, children as never, more as never, act ? createElement('button', null, act.words, ' | ', act.held ?? 'goes') : null),
+}))
+
+/** Buying: what stands on the list and why, what one press orders, what the supplier reads, and what a person without a right sees. */
+const TODAY = '2026-12-22'
+const render = (node: ReactElement, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: {}, children: node } as never))
+const BUYER = ['purchasing.view', 'purchasing.manage', 'purchasing.send', 'purchasing.requests.ask', 'money.cost', 'planning.view', 'planning.decide', 'planning.run', 'planning.items.manage', 'parties.view', 'tasks.manage']
+const WAREHOUSE = ['purchasing.view', 'purchasing.requests.ask', 'inventory.receive', 'parties.view', 'tasks.manage']
+
+describe('the tabs', () => {
+  it('are the four pages at the addresses they always had; a person sees the ones they may open', () => {
+    expect(tabsFor(new Set(BUYER)).map((tab) => tab.path)).toEqual(['/purchasing/requests', '/purchasing/orders', '/purchasing/claims', '/purchasing/suppliers'])
+    expect(tabsFor(new Set(['purchasing.requests.ask'])).map((tab) => tab.id)).toEqual(['toBuy'])
+  })
+
+  it('an old link with a filter, a saved view or one record opens the long list that answers it', () => {
+    expect(opensLongList('toBuy', new URLSearchParams())).toBe(false)
+    expect(opensLongList('toBuy', new URLSearchParams('open=plan:r-1'))).toBe(true)
+    expect(opensLongList('ordered', new URLSearchParams('show=late'))).toBe(false)
+    expect(opensLongList('ordered', new URLSearchParams('waitingOver48h=true'))).toBe(true)
+    expect(opensLongList('ordered', null)).toBe(false)
+  })
+})
+
+describe('To buy', () => {
+  it('one group for each supplier and site: a hurry first, no supplier last; everything that can be ordered is ticked', () => {
+    const leather = buyRow({ id: 'plan:r-2', refId: 'r-2', supplier: { id: 'sup-tan', code: 'SEED-S2', name: 'Seed Tannery', status: 'ACTIVE' }, orderBy: { date: '2027-01-01', leadTimeDays: 14, passed: false, closedDaysSkipped: 0 } })
+    const rows = [askedRow(), leather, shelfRow(), buyRow()]
+    expect(groupsOf(rows, TODAY).map((group) => [group.supplier?.name ?? null, group.rows.length, group.days])).toEqual([['Seed Zips', 2, 5], ['Seed Tannery', 1, 14], [null, 1, 5]])
+    expect(usualTicks(rows)).toEqual(['plan:r-2', 'reorder:p-1', 'plan:r-1'])
+    expect(groupsOf([buyRow(), buyRow({ id: 'plan:r-9', siteId: 'site-2' })], TODAY)).toHaveLength(2)
+    expect(canOrder(buyRow({ hold: { code: 'SUPPLIER_BLOCKED', message: '' } }))).toBe(false)
+  })
+
+  it('says why, what is left and by when', () => {
+    expect(leftOf(buyRow())).toBe('40.0000')
+    expect([leftOf(shelfRow()), wantedAlwaysOf(shelfRow())]).toEqual(['18.0000', '20.0000'])
+    expect(leftOf(askedRow())).toBeNull()
+    expect(hurryOf(buyRow(), TODAY)).toBe('today')
+    expect(hurryOf(buyRow({ orderBy: { date: '2027-01-01', leadTimeDays: 14, passed: false, closedDaysSkipped: 0 } }), TODAY)).toBe('soon')
+    expect(hurryOf(shelfRow(), TODAY)).toBe('none')
+    expect(ordersSaid(['A', 'B', 'C', 'D'])).toEqual({ named: ['A', 'B'], more: 2 })
+    expect(matches(buyRow(), 'so-0112')).toBe(true)
+    expect(matches(askedRow(), 'petra')).toBe(true)
+    expect(matches(buyRow(), 'velvet')).toBe(false)
+  })
+})
+
+// ---- the window ----
+const FACTS = windowFacts()
+const LINES = linesFrom(FACTS, { 'REORDER:p-1': '80' }, true)
+const draftOf = (over: Partial<OrderDraft> = {}): OrderDraft => ({ companyId: 'co-a', siteId: 'site-1', supplierId: 'sup-zips', contactId: 'ct-1', lines: LINES, needDate: '2026-12-28', note: '', how: 'MAIL', ...over })
+
+describe('the order window', () => {
+  it('has the numbers of the list, with the ones typed there, and the prices in the person\'s way of writing', () => {
+    expect(LINES.map((line) => [line.quantity, line.price])).toEqual([['200', '1,20'], ['80', '0,95']])
+    expect(lineSum(LINES[0]!, 'EUR')).toBe(24_000)
+    expect(orderSum(LINES, 'EUR')).toBe(31_600)
+    expect(pricesFrom(LINES)).toBe('LAST')
+    expect(typedQuantity('12,5')).toBe('12.5')
+    expect(typedQuantity('0')).toBeNull()
+    expect(badPrice({ price: 'x' })).toBe(true)
+  })
+
+  it('cannot go with nothing on it, a wrong number or a day that is past', () => {
+    expect(orderHeld(draftOf(), TODAY, true)).toBeNull()
+    expect(orderHeld(draftOf({ lines: [] }), TODAY, true)?.key).toBe('window.held.empty')
+    expect(orderHeld(draftOf({ lines: [{ ...LINES[0]!, quantity: '' }] }), TODAY, true)?.key).toBe('window.held.quantity')
+    expect(orderHeld(draftOf({ lines: [{ ...LINES[0]!, price: 'abc' }] }), TODAY, true)?.key).toBe('window.held.price')
+    expect(orderHeld(draftOf({ needDate: '2026-12-21' }), TODAY, true)?.key).toBe('window.held.past')
+  })
+
+  it('sends each thing at the version read; a person without the cost right sends no price at all', () => {
+    const body = bodyOf(draftOf({ note: ' Black first. ' }), 'MAIL', true, 'as agreed')
+    expect(body).toMatchObject({ how: 'MAIL', note: 'Black first.', contactId: 'ct-1', lines: [{ request: { kind: 'PLAN', id: 'r-1', version: 1 }, quantity: '200', unitPrice: '1.20' }, { quantity: '80', unitPrice: '0.95' }] })
+    expect(body).not.toHaveProperty('override')
+    expect(JSON.stringify(bodyOf(draftOf(), 'MAIL', false, 'as agreed'))).not.toContain('unitPrice')
+  })
+
+  it('a thing without a price goes "as agreed", with that said as the reason; saved for later nothing is asked yet', () => {
+    const open: WindowLine[] = [{ ...LINES[0]!, price: '' }]
+    expect(withoutPrice(open, true)).toHaveLength(1)
+    expect(bodyOf(draftOf({ lines: open }), 'PHONE', true, 'Price as agreed.')).toMatchObject({ lines: [{ unitPrice: null }], override: { reason: 'Price as agreed.', codes: ['LINE_NOT_PRICED'] } })
+    expect(bodyOf(draftOf({ lines: open }), 'LATER', true, 'Price as agreed.')).not.toHaveProperty('override')
+    expect(withoutPrice([{ ...LINES[0]!, price: '', priceFrom: 'AGREED' }], false)).toHaveLength(0)
+  })
+
+  it('opens on the way that works: mail, else WhatsApp with a number, else the phone', () => {
+    expect(usualHow(FACTS)).toBe('MAIL')
+    expect(usualHow({ ...FACTS, mail: { ready: false, why: 'NO_MAILBOX' } })).toBe('WHATSAPP')
+    expect(usualHow({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null })).toBe('PHONE')
+  })
+
+  it('shows what the supplier reads, in its language, without a price or one of our orders', () => {
+    const base = { facts: FACTS, lines: LINES, needDate: '2026-12-28', note: 'Black first.', numberComes: 'PO-…' }
+    const mail = supplierReads({ ...base, how: 'MAIL' })!
+    expect(mail).toContain('Dear Seed Zoe,')
+    expect(mail).toContain('Black first.')
+    const chat = supplierReads({ ...base, how: 'WHATSAPP', facts: { ...FACTS, language: 'it' } })!
+    expect(chat).toContain('Gentile Seed Zoe,')
+    for (const text of [mail, chat]) expect(text).not.toMatch(/SEED-SO-|1[.,]20|0[.,]95/)
+    expect(supplierReads({ ...base, how: 'PHONE' })).toBeNull()
+  })
+
+  it('says a refusal in the page\'s own words', () => {
+    const refused = (kind: 'conflict' | 'forbidden', path?: string) => orderRefusal(new ApiError(kind, 409, kind, 'words of the server', null, path ? [{ path, message: '' }] : [])).key
+    expect(refused('conflict', 'refusal/NO_MAILBOX')).toBe('window.problem.noMailbox')
+    expect(refused('conflict')).toBe('window.problem.changed')
+    expect(refused('forbidden')).toBe('window.problem.forbidden')
+    expect(orderRefusal(new Error('x')).key).toBe('window.problem.lost')
+  })
+})
+
+// ---- Ordered ----
+describe('Ordered', () => {
+  const late = orderedRow({ id: 'po-28', number: 'SEED-PO-0028', state: 'COMES', status: 'CONFIRMED', comes: { day: '2026-12-20', from: 'THEY_SAID' }, daysLate: 2 })
+  const now = orderedRow({ id: 'po-31', number: 'SEED-PO-0031', state: 'COMES', status: 'CONFIRMED', comes: { day: TODAY, from: 'THEY_SAID' } })
+  it('one tag says what matters most; the chips show those rows', () => {
+    expect([orderedRow(), late, now, orderedRow({ state: 'NOT_SENT' }), orderedRow({ mailed: false })].map((row) => orderedTag(row, TODAY).key)).toEqual(['waitsThem', 'late', 'today', 'notSent', 'orderedOutside'])
+    expect(orderedShown([orderedRow(), late, now], 'late', TODAY).map((row) => row.id)).toEqual(['po-28'])
+    expect(orderedShown([orderedRow(), late, now], 'today', TODAY).map((row) => row.id)).toEqual(['po-31'])
+    expect(orderedShown([orderedRow(), late, now], 'waits', TODAY).map((row) => row.id)).toEqual(['po-34'])
+    expect(comesToday(orderedRow({ state: 'NOT_SENT', comes: { day: TODAY, from: 'WANTED' } }), TODAY)).toBe(false)
+  })
+})
+
+describe('comes too late', () => {
+  it('reads the late deliveries: the one that makes an order wait first, with the day that is missing', () => {
+    const row = (id: string, over: Record<string, unknown> = {}): SupplyLate =>
+      ({ id, siteId: 'site-1', status: 'NEW', version: 1, purchaseOrderLineId: 'l', record: null, foundBy: 'RUN', supplyDate: '2027-01-12', needDate: '2027-01-05', overdue: false, daysLate: 7, ordersAffected: 1, firstSeenAt: '', lastSeenAt: '', fixes: { chase: { purchaseOrder: { id: `po-${id}`, number: `PO-${id}`, status: 'CONFIRMED' }, supplier: { id: 's', code: 's', name: 'Seed Fabrics' }, line: { id: 'l', seq: 10, item: 'SEED-FAB', name: 'Stretch fabric, Black' }, supplyDate: '2027-01-12', needDate: '2027-01-05', daysLate: 7 }, move: [], buyElsewhere: [], repromise: [{ orderLine: { id: 'ol-1', seq: 10 }, order: { id: 'so-1', number: 'SEED-SO-0112', status: 'CONFIRMED' }, customer: { id: 'c', code: 'c', name: 'Seed Racing' }, current: null, finish: null, risk: null, waiting: null, may: true }] }, ...over }) as SupplyLate
+    const free = row('b')
+    const lines = lateLinesOf([{ site: { id: 'site-1', code: 'A1', name: 'A1' }, asOf: '', tile: 2, exceptions: [{ ...free, fixes: { ...free.fixes!, repromise: [] } }, row('a')] }], 'co-a')
+    expect(lines.map((line) => [line.id, line.thing, line.comes, line.waits.map((order) => order.number)])).toEqual([['a', 'Stretch fabric, Black', '2027-01-12', ['SEED-SO-0112']], ['b', 'Stretch fabric, Black', '2027-01-12', []]])
+    expect(JSON.stringify(lines)).not.toContain('Seed Racing')
+  })
+})
+
+// ---- what stands on the screen ----
+const nothing = () => undefined
+const toBuy = (permissions: readonly string[], over: Partial<ToBuyModel> = {}): ToBuyModel => ({
+  prefix: '/w/SCA',
+  permissions,
+  rights: buyingRights(permissions),
+  counts: { toBuy: 3, ordered: 1, bad: 0 },
+  rows: [buyRow(), shelfRow(), askedRow()],
+  words: [],
+  more: false,
+  failed: false,
+  today: TODAY,
+  q: '',
+  ticked: ['plan:r-1', 'reorder:p-1'],
+  typed: {},
+  countedAt: '2026-12-22T04:00:00.000Z',
+  runTime: '05:00',
+  late: { lines: [], all: false, maySend: true, mayPromise: false, mayAsk: true, onAskThem: nothing, onAskBuyer: nothing, onOurDay: nothing, onAskSales: nothing, onAll: nothing },
+  notice: null,
+  busy: false,
+  ...over,
+})
+describe('the page "To buy"', () => {
+  it('names the supplier, the missing number with its order, and the one press', () => {
+    const html = render(createElement(ToBuyView, { model: toBuy(BUYER), onAction: nothing }))
+    for (const text of ['Seed Zips', '80 pcs missing for order', 'SEED-SO-0112', '40 pcs left', 'you want 20 always', 'Order 2 things…', 'Seed Petra asked', 'Pick a supplier…', 'and after each Confirm']) expect(html).toContain(text)
+  })
+
+  it('a person who may not buy sees the list and asks; no tick, no order button, no dead button', () => {
+    const html = render(createElement(ToBuyView, { model: toBuy(WAREHOUSE), onAction: nothing }))
+    expect(html).toContain('Ask to buy…')
+    for (const text of ['Order 2 things…', 'Pick a supplier…', 'New order…', 'type="checkbox"']) expect(html).not.toContain(text)
+  })
+
+  it('an empty list says what the app does by itself, only when it does', () => {
+    expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [] }), onAction: nothing }))).toContain('The app looks every morning at 05:00')
+    const alone = render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [], runTime: null }), onAction: nothing }))
+    expect(alone).toContain('does not count by itself yet')
+    expect(alone).not.toContain('every morning')
+  })
+})
+
+describe('the page "Ordered"', () => {
+  const model = (permissions: readonly string[]): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', going: [], notice: null })
+  it('gives each person the button they may press: the buyer asks the supplier, the warehouse tells the buyer and takes the goods in', () => {
+    const buyer = render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))
+    for (const text of ['Ask them…', 'They said yes…', 'Send…', '2 days late', 'order SEED-SO-0112 waits']) expect(buyer).toContain(text)
+    expect(buyer).not.toContain('It came…')
+    const warehouse = render(createElement(OrderedView, { model: model(WAREHOUSE), onAction: nothing }))
+    for (const text of ['Tell the buyer…', 'It came…']) expect(warehouse).toContain(text)
+    for (const text of ['Ask them…', 'They said yes…', 'Send…', '297']) expect(warehouse).not.toContain(text)
+  })
+})
+
+describe('the window on the screen', () => {
+  const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, ...over })
+  const actions = { onDraft: nothing, onAdd: nothing, onFind: nothing, onPress: nothing, onClose: nothing, onRetry: nothing, onSite: nothing, onSearch: nothing, onSupplier: nothing }
+  it('a new order by hand starts with its supplier, or as a sample order', () => {
+    const html = render(createElement(OrderWindow, { model: model({ pick: { sites: [], siteId: 'site-1', q: '', found: [] } }), actions }))
+    expect(html).toContain('/w/SCA/purchasing/sourcing?new=1')
+    expect(html).toContain('A sample order…')
+  })
+  it('compiles for both languages with the thing to add', () => {
+    expect(orderThing().sold).toBe(true)
+    for (const locale of ['en', 'it'] as const) expect(() => render(createElement(OrderWindow, { model: model(), actions }), locale)).not.toThrow()
+    expect(() => render(createElement(OrderWindow, { model: model({ seesCost: false, maySend: false }), actions }))).not.toThrow()
+  })
+})

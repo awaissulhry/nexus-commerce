@@ -112,6 +112,7 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
 
   // Need to know, before anything of the design is read: the team leader, or the person given this basket by name.
   const line = await systemView(caller).withClient((db: Reader) => orderLineOf(db, card.bundle.workOrderSizeId))
+  const toMeasure = (await systemView(caller).withClient((db: Reader) => toMeasureOf(db, [card.bundle.workOrderSizeId]))).get(card.bundle.workOrderSizeId) ?? null
   if (line.restricted && !holds(actor, FLOOR_LEAD)) {
     const given = await caller.withClient(async (db: Reader) => {
       // S5 N25: given TODAY (dispatch/gives.ts), naming it or as the whole step it stands at: a give of another day opens nothing.
@@ -133,7 +134,8 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
       where: { styleId: header.styleId, view: { in: ['FRONT', 'BACK'] }, AND: [{ OR: [{ revisionId: null }, { revisionId: header.styleRevisionId }] }, { OR: [{ colourwayId: null }, { colourwayId: cell.colourwayId }] }] },
       select: { fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
     })
-    const measurements = header.styleRevisionId ? await sizeMeasurements(db, header.styleRevisionId, cell.size) : []
+    // Made to measure: the table of the size its pattern starts from is not this garment's, and would be cut from.
+    const measurements = header.styleRevisionId && toMeasure === null ? await sizeMeasurements(db, header.styleRevisionId, cell.size) : []
     return { header, cell, style, label, images, measurements }
   })
 
@@ -165,8 +167,6 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
   // The design to make it from: the picture every screen shows of this basket (./pictures.ts), whole.
   const cellId = card.bundle.workOrderSizeId
   const shownDesign = (await pictureViews(system, await system.withClient((db: Reader) => basketPicturesOf(db, [cellId], 'floor')), { whole: true })).get(cellId) ?? null
-  // Made to one person's measures: body data, never on a phone (no table of a size that is not true either). The phone says whether there is a page.
-  const toMeasure = (await system.withClient((db: Reader) => toMeasureOf(db, [cellId]))).get(cellId) ?? null
 
   const product = facts.style?.name ?? (card.workOrder.style.name || null)
   return {
@@ -178,7 +178,7 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
     front: pictureOf(frontId),
     back: pictureOf(backId),
     toMeasure,
-    measurements: toMeasure ? [] : facts.measurements,
+    measurements: facts.measurements,
     details: { product, material: basketMaterialOf(card.bundle.colourwayName), size: card.bundle.size || facts.cell.size || null, pieces: line.pieces },
   }
 }

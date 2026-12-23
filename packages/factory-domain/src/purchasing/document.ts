@@ -81,6 +81,7 @@ const WORDS = {
     crVi: 'prova Cr VI richiesta per ogni lotto (REACH All. XVII voce 47)',
     deliveries: (parts: string) => `consegne: ${parts}`,
     delivery: (quantity: string, uom: string, date: string) => `${quantity} ${uom} entro il ${date}`,
+    priceAgreed: 'prezzo come concordato',
   },
   en: {
     colour: (name: string, code: string | null) => (code ? `colour ${name} (supplier code ${code})` : `colour ${name}`),
@@ -92,11 +93,19 @@ const WORDS = {
     crVi: 'Cr VI test required for every lot (REACH Annex XVII entry 47)',
     deliveries: (parts: string) => `deliveries: ${parts}`,
     delivery: (quantity: string, uom: string, date: string) => `${quantity} ${uom} by ${date}`,
+    priceAgreed: 'price as agreed',
   },
 } as const
 
 const UOM_TEXT: Readonly<Record<string, string>> = Object.freeze({ FT2: 'ft²', M2: 'm²', DM2: 'dm²' })
 export const uomText = (uom: string): string => UOM_TEXT[uom] ?? uom
+
+/** The same for a letter or a chat a person reads: "3 pz", "3 pcs", never our code. */
+const UOM_READ: Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>> = Object.freeze({
+  en: { PCS: 'pcs', PAIR: 'pairs', SET: 'sets', M: 'm', CM: 'cm', MM: 'mm', KG: 'kg', G: 'g', L: 'l', HIDE: 'hides', SIDE: 'sides', ROLL: 'rolls', CONE: 'cones', BOX: 'boxes' },
+  it: { PCS: 'pz', PAIR: 'paia', SET: 'set', M: 'm', CM: 'cm', MM: 'mm', KG: 'kg', G: 'g', L: 'l', HIDE: 'pelli', SIDE: 'mezze pelli', ROLL: 'rotoli', CONE: 'coni', BOX: 'scatole' },
+})
+export const uomRead = (uom: string, language: DocumentLanguage): string => UOM_READ[language]?.[uom] ?? uomText(uom)
 
 /** What the supplier reads in a line's description: the material, colour, our words, the leather specs, Cr VI, the note. */
 export function lineText(line: SupplierLine, language: DocumentLanguage): string {
@@ -122,6 +131,8 @@ export function lineText(line: SupplierLine, language: DocumentLanguage): string
     parts.push(words.deliveries(line.deliveries.map((delivery) => `${words.delivery(formatQuantity(delivery.quantity, language), uomText(line.uom), formatDate(delivery.needDate, language))}${delivery.note ? ` (${delivery.note})` : ''}`).join('; ')))
   }
   if (line.note) parts.push(line.note)
+  // A line that goes without a price says so, so nobody reads its 0,00 as a gift.
+  if (/^0+(\.0*)?$/.test(line.unitPrice)) parts.push(words.priceAgreed)
   return parts.join(' · ')
 }
 
@@ -178,6 +189,12 @@ const MAIL = {
     cancelled: (number: string) => `our purchase order ${number} is cancelled: please do not deliver it. Its confirm link no longer works.`,
   },
 } as const
+
+/** How a mail or a message about an order begins: the greeting, and with a number the sentence that names the attached order. */
+export function purchaseOrderOpening(input: { readonly language: DocumentLanguage; readonly recipientName: string | null; readonly number?: string | undefined }): string {
+  const words = MAIL[input.language]
+  return input.number === undefined ? words.hello(input.recipientName) : `${words.hello(input.recipientName)}\n\n${words.intro(input.number)}`
+}
 
 export interface PurchaseOrderMail {
   readonly subject: string

@@ -1,4 +1,4 @@
-import type { Uom } from '@nexus/factory-db'
+import type { LocationKind, Uom } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -14,6 +14,7 @@ import { INVENTORY_ISSUE_OVERRIDE, INVENTORY_RESERVE_OVERRIDE, INVENTORY_SUBSTIT
 // owr-ov-ffloor (BLOCKS F29): the shade rule passed on the floor's sheet.
 import { INVENTORY_SHADE_OVERRIDE } from '@nexus/factory-domain/inventory/reservations/permissions'
 import { QUALITY_HOLDS_RELEASE } from '@nexus/factory-domain/quality/holds/permissions'
+import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -26,6 +27,7 @@ import { otherCustomersLotIds } from '../trace/wall' // FR-1g
 import { otherWorkFor } from '../reservations/store'
 import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 // B-W2b-100: one shade lot per order (SCM-206) and remnant stock (SCM-254).
 import { asksOneShadePerOrder, shadeRefusal } from '@nexus/factory-domain/inventory/reservations/shade'
 import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from '../reservations/shade'
@@ -39,6 +41,7 @@ import {
   lockHideCuts,
   lockWorkOrderIssues,
   readAtWorkOrder,
+  shortAtWork,
   readCuts,
   readHides,
   readItems,
@@ -293,10 +296,15 @@ export async function issueInCommand(
   // B-W2b-298: a substitute's line is what its substitution allows.
   const plannedFor = options.plannedAs !== undefined ? new Dec(options.plannedAs) : plannedLine ? dec(plannedLine._sum.baseQuantity ?? ZERO) : null
   const issuedNow = (await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: item.id, itemColourId })).reduce((sum, row) => sum.plus(new Dec(row.quantity)), ZERO)
-  const balances = (await readSiteStock(tx, workOrder.siteId, { itemIds: [item.id], itemColourId, lotId: lot?.id ?? null, hideId: hide?.id ?? null })).filter(
+  const lying = (await readSiteStock(tx, workOrder.siteId, { itemIds: [item.id], itemColourId, lotId: lot?.id ?? null, hideId: hide?.id ?? null })).filter(
     // A hide is issued whole, from wherever it lies; a quantity from the location asked, when one is.
     (balance) => hide !== null || !body.fromLocationId || balance.locationId === body.fromLocationId,
   )
+  // What lies without a lot at a hold place is on hold: it is no stock of any work order (the place asked by name: postMoves says so).
+  const onHold = lot === null && !body.fromLocationId ? (await heldByQualityHolds(tx, { lotIds: [], hideIds: [], placeIds: placesWithoutLot(lying) })).places : new Set<string>()
+  // Nor is what lies outside the house (at a workshop, a customer, in a van): no hand here takes it, so it is taken only from a place that is named.
+  const outside = hide !== null || body.fromLocationId || lying.length === 0 ? new Set<string>() : new Set((await tx.location.findMany({ where: { id: { in: lying.map((balance) => balance.locationId) }, kind: { in: [...AWAY_PLACES] as LocationKind[] } }, select: { id: true } })).map((place) => place.id))
+  const balances = lying.filter((balance) => !onHold.has(balance.locationId) && !outside.has(balance.locationId))
   const onHand = balances.reduce((sum, balance) => sum.plus(balance.onHand), ZERO)
   const colour = itemColourId ? await tx.itemColour.findUnique({ where: { id: itemColourId }, select: { code: true } }) : null
   const label = labelOf(item, colour ?? undefined)
@@ -626,7 +634,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
 
 // ---- undo and reversal ----------------------------------------------------------------------------------------------------
 
-const UNDO_NOTE = 'Undone by the poster before the next action (issued by mistake).'
+export const UNDO_NOTE = 'Undone by the poster before the next action (issued by mistake).'
 
 /** The move a reversal or undo names, visible to the caller with `permission` (else not found). */
 async function pickedMove(caller: CommandCaller, moveId: string, permission: typeof INVENTORY_ISSUE | typeof INVENTORY_REVERSE): Promise<{ context: StockContext; move: LedgerRow }> {
@@ -640,8 +648,8 @@ async function pickedMove(caller: CommandCaller, moveId: string, permission: typ
   return { context, move }
 }
 
-/** Reverses one issue or return (all the moves its command posted), inside the caller's command, after the checks. */
-async function reverseGroup(tools: CommandTools, original: LedgerRow, options: { readonly undo: boolean; readonly note: string; readonly key: string }) {
+/** Reverses one issue or return (all the moves its command posted), inside the caller's command, after the checks (also an act of the page Stock taken back, part by part: ../stock-now/acts). */
+export async function reverseGroup(tools: CommandTools, original: LedgerRow, options: { readonly undo: boolean; readonly note: string; readonly key: string; /** The one who did it takes it back at once. */ readonly own?: boolean }) {
   const context = contextOf(tools)
   const workOrder = await lockedWorkOrder(tools, original.workOrderId!)
   const { tx } = tools
@@ -659,7 +667,9 @@ async function reverseGroup(tools: CommandTools, original: LedgerRow, options: {
     hideFacts = { code: hide?.code ?? original.hideId, atWorkOrder: at.toFixed(4), cut, baseUom: item?.baseUom ?? '' }
   }
   const picked = moves.map((move) => ({ ...move, baseQuantity: move.baseQuantity.toString() }))
-  const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts })
+  const [short] = original.reason === 'ISSUE' ? shortAtWork(picked, await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: { in: [...new Set(moves.map((move) => move.itemId))] } })) : []
+  const shortOf = short ? (await readItems(tx, [short.itemId])).get(short.itemId) : undefined
+  const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts, short: short ? { label: shortOf?.code ?? short.itemId, baseUom: shortOf?.baseUom ?? '', ...short } : null })
   if (refusal) refused(refusal)
   if (options.undo) {
     const own = moves.every((move) => (context.audience === 'floor' ? move.deviceId === context.deviceId && move.createdById === context.actorId : context.audience === 'office' && move.deviceId === null && move.createdById === context.actorId))
@@ -693,7 +703,7 @@ async function reverseGroup(tools: CommandTools, original: LedgerRow, options: {
       moves.map((move) => move.id),
     )
   }
-  const posted = await postMoves(tools, drafts, { key: options.key, issuePath: () => 'body' })
+  const posted = await postMoves(tools, drafts, { key: options.key, issuePath: () => 'body', holdSaid: options.undo || options.own === true })
   // B-W2b-100: the hide's tagged pieces follow (after the mirror moves: a piece goes VOID only once its move is reversed).
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)

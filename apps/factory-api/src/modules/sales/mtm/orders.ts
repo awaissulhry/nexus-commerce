@@ -10,6 +10,8 @@ import { officeOf } from './store'
 import { orderShapeOf, planOrderApproval } from '../orders-depth/approval'
 import { creditHoldOf } from '../credit/check' // B-OO-003: it lives beside the credit check now
 import { waitsForMeasures } from './order-gate'
+import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { confirmedAgainInCommand, takenBackNoYesSince } from '../orders/confirmed-again'
 
 /**
  * The review's CONFIRM lets the orders go on that waited only for it (B-W2b-358; SAL-292; see ./order-gate.ts for how an order
@@ -52,17 +54,16 @@ export async function measuresLater(caller: CommandCaller, orderId: string, body
   if (!seen) throw new NotFoundError('Order not found.')
   if (!can(actorOf(context), SALES_MTM_REVIEW, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError('Letting an order go on before its measures are reviewed needs the right to review measures.')
   const { result } = await command(caller, { name: 'mtm.measuresLater', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     await tx.$queryRaw`SELECT 1 FROM "SalesOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, number: true, status: true, version: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
     if (order.version !== body.version) throw new StaleVersionError('SalesOrder', order.id, order.version, body.version)
     if (order.status !== 'PENDING_APPROVAL' || !(await waitsForMeasures(tx, order.id))) throw new ConflictError('This order does not wait for the review of its measures.')
+    if (await takenBackNoYesSince(tx, order.id)) throw new ConflictError(TAKEN_BACK_WORDS.en)
     const other = await otherWaitOf(tools, order)
     if (other) throw new ConflictError(OTHER_WAIT_WORDS[other])
     await passChecks(tools, [{ code: 'MEASURES_NOT_REVIEWED', words: 'Its made-to-measure measures are not reviewed yet: it goes on, the review follows.', overridable: true }], { reason: body.reason, codes: ['MEASURES_NOT_REVIEWED'] })
-    await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    tools.audit({ action: 'mtm.orderGoesOn', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', measuresLater: true }, reason: body.reason })
-    tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId } })
+    await confirmedAgainInCommand(tools, order, { action: 'mtm.orderGoesOn', after: { measuresLater: true }, reason: body.reason })
     return { id: order.id, number: order.number, status: 'CONFIRMED' }
   })
   return { order: result }
@@ -70,7 +71,7 @@ export async function measuresLater(caller: CommandCaller, orderId: string, body
 
 /** See the file's head. Returns the orders that went on. */
 export async function ordersAfterReview(tools: CommandTools, profileId: string): Promise<{ id: string; number: string }[]> {
-  const { tx, now } = tools
+  const { tx } = tools
   const waiting = await tx.salesOrder.findMany({ where: { status: 'PENDING_APPROVAL', lines: { some: { kind: 'MADE_TO_MEASURE', measurementProfileId: profileId } } }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const gone: { id: string; number: string }[] = []
   for (const { id } of waiting) {
@@ -79,10 +80,7 @@ export async function ordersAfterReview(tools: CommandTools, profileId: string):
     if (!order || order.status !== 'PENDING_APPROVAL') continue
     if (await waitsForMeasures(tx, order.id)) continue
     if ((await otherWaitOf(tools, order)) !== null) continue
-    await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    tools.audit({ action: 'mtm.orderGoesOn', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED' }, reason: 'The factory confirmed the measures of its made-to-measure units.' })
-    tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId /* B-SA-001: the order row's own */ } })
-    gone.push({ id: order.id, number: order.number })
+    if (await confirmedAgainInCommand(tools, order, { action: 'mtm.orderGoesOn', reason: 'The factory confirmed the measures of its made-to-measure units.' })) gone.push({ id: order.id, number: order.number })
   }
   return gone
 }

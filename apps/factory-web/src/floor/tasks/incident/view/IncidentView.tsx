@@ -318,7 +318,6 @@ function Screen({ model, onAction, onFrame }: IncidentViewProps) {
               </h2>
               {!step.station ? <p className="fw-floor-muted">{t('where.noStation')}</p> : null}
               <PickStep label={t('where.title')} tiles={tiles} value={draft.where ? whereId(draft.where) : null} locale={locale} onPick={(id, advance) => send({ type: 'where', id, advance })} />
-              <p className="fw-floor-muted">{t('where.planLater')}</p>
             </section>
             {elsewhere ? (
               <Field label={t('where.placeLabel')} hint={t('where.placeHint')} required htmlFor="fw-in-place">

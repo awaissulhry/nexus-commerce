@@ -15,13 +15,15 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { OfficeCard, OfficeEmpty, OfficeFlag, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { readSheet, type SheetRowRead } from '../../orders/list/office-sheet/api'
 import { ConfirmOrderWindow } from '../../orders/draft/ConfirmOrderWindow'
-import { incomingMoreItems, sentFactsOf } from './model'
+import { listIncoming } from '../api'
+import { incomingMoreItems, OTHER_KINDS, othersHref, othersOf, sentFactsOf, waitingOf, type OthersWaiting } from './model'
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-39b step 1: the customer's short name (the ONE rule)
 import { orderTitleWith } from '../../../../lib/order-cells/order-title' // owr-s2-39b step 1: the ONE "<number> · <subject>" rule
 
 const NS = 'orders-sheet'
 
-type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonly rows: readonly SheetRowRead[] } | { readonly status: 'failed' }
+/** `others`: what waits beside the sent orders; null: it could not be read, so the card says no number. */
+type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonly rows: readonly SheetRowRead[]; readonly others: OthersWaiting | null } | { readonly status: 'failed' }
 
 /**
  * owb-of-lm1 (LOOK MATCH: prototype office.js officeIncoming, exactly) — Sales › Incoming as the prototype draws it: ONE card
@@ -33,6 +35,9 @@ type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonl
  * owr-s2-39b step 2 (look round 7 M-2: "an extra 'All requests ›' in the card head · design none"; prototype office.js officeIncoming
  * draws no act in the card head; the Owner's D12 rule: an act the design has no place for lives in ONE More actions menu, never dropped):
  * "All requests" is the one line of the card head's ONE "More ▾" (`incomingMoreItems`), a real link to `?all=1`.
+ *
+ * The menu's number is this card's number: the requests and the changes that wait have a line each under the orders, with how many, and it opens
+ * exactly those. So nothing that waits is only a number in the menu.
  */
 export function SentOrders({ allHref }: { allHref: string }) {
   return (
@@ -47,15 +52,21 @@ function Sent({ allHref }: { allHref: string }) {
   const session = useOfficeSession()
   const prefix = companyPrefix(session.company?.code ?? '')
   const manages = session.permissions.includes('orders.manage')
+  const listsRequests = session.permissions.includes('sales.inquiries.view')
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [confirm, setConfirm] = useState<string | null>(null)
   const pictures = useMemo(() => pictureReader(api), [api])
   const load = useCallback(
     (signal?: AbortSignal) =>
-      readSheet(api, { life: 'incoming', q: '', partyId: null, cursor: null, limit: 100 }, signal)
-        .then((answer) => !signal?.aborted && setRead({ status: 'ready', rows: answer.rows.filter((row) => row.life === 'SENT') }))
+      Promise.all([
+        readSheet(api, { life: 'incoming', q: '', partyId: null, cursor: null, limit: 100 }, signal),
+        listsRequests
+          ? listIncoming(api, { tile: 'TO_ANSWER', kinds: OTHER_KINDS }, { limit: 1, signal }).then((answer) => othersOf(answer.kinds), () => null)
+          : {},
+      ])
+        .then(([answer, others]) => !signal?.aborted && setRead({ status: 'ready', rows: answer.rows.filter((row) => row.life === 'SENT'), others }))
         .catch(() => !signal?.aborted && setRead({ status: 'failed' })),
-    [api],
+    [api, listsRequests],
   )
   useEffect(() => {
     const control = new AbortController()
@@ -81,6 +92,7 @@ function Sent({ allHref }: { allHref: string }) {
               setConfirm(null)
               void load()
             }}
+            onUndone={() => void load()}
           />
         ) : null
       }
@@ -92,12 +104,15 @@ function Sent({ allHref }: { allHref: string }) {
 export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, onConfirm, window = null }: { read: Read; prefix: string; allHref: string; pictures: ReadPictures | null; mayConfirm: boolean; onConfirm?: (requestId: string) => void; window?: ReactNode }) {
   const t = useT(NS)
   const rows = read.status === 'ready' ? read.rows : []
+  const others = read.status === 'ready' ? read.others : {}
+  const waiting = OTHER_KINDS.filter((kind) => others?.[kind])
+  const pageHref = `${prefix}/sales/incoming`
   return (
     <OfficeCard
       icon={Mail}
       tone="blue"
       title={t('incoming.face.title')}
-      count={read.status === 'ready' ? rows.length : null}
+      count={read.status === 'ready' && others !== null ? waitingOf(rows.length, others) : null}
       sub={t('incoming.face.sub')}
       end={
         <Menu
@@ -116,7 +131,7 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
         <p className="fw-oc-sub">{t('incoming.face.reading')}</p>
       ) : read.status === 'failed' ? (
         <p className="fw-oc-sub">{t('incoming.face.failed')}</p>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && waiting.length === 0 && others !== null ? (
         <OfficeEmpty>{t('incoming.face.none')}</OfficeEmpty>
       ) : (
         <RowCards>
@@ -158,6 +173,10 @@ export function SentOrdersView({ read, prefix, allHref, pictures, mayConfirm, on
               />
             )
           })}
+          {waiting.map((kind) => (
+            <RowCard key={kind} tone="blue" href={othersHref(pageHref, kind)} plain title={t(`incoming.face.others.${kind}`, { count: others?.[kind] ?? 0 })} sub={t(`incoming.face.othersSub.${kind}`)} />
+          ))}
+          {others === null ? <RowCard key="others" tone="blue" href={allHref} plain title={t('incoming.face.othersFailed')} /> : null}
         </RowCards>
       )}
       {window}

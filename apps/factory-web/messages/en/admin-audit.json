@@ -57,7 +57,6 @@
     },
     "older": "Show older",
     "end": "That is the first entry: there is nothing older.",
-    "later": "How long the log is kept comes in a later step.",
     "count": "{shown} entries shown of {total} read",
     "why": "why: {reason}",
     "deviceTime": "(tablet {time})",
@@ -215,7 +214,37 @@
       "print_createPrinter": "added",
       "print_updatePrinter": "changed",
       "privacy_publishNotice": "published",
-      "production_reportScan": "reported work on"
+      "production_reportScan": "reported work on",
+      "production_recordLegalBasis": "recorded why the floor may name workers in",
+      "production_changeScanSubject": "changed who the floor names in",
+      "people_switchOnPurpose": "switched on",
+      "people_switchOffPurpose": "switched off",
+      "auth_passwordResetCode": "typed the code of a sign-in link",
+      "floor_firstPin": "let a badge choose the first PIN of",
+      "workers_choosePin": "stopped the PIN and let the badge choose a new one for",
+      "people_addPeople": "added",
+      "people_takeBackAdded": "took back what was added by mistake:",
+      "people_comeBack": "brought back",
+      "people_takeBackComeBack": "took back the coming back of",
+      "people_printBadges": "printed new badges for",
+      "people_giveFloorSignIn": "gave a floor sign-in to",
+      "plant_goToMachineCall": "goes to the call of",
+      "plant_goToRepair": "goes to repair",
+      "plant_notGoing": "does not go after all to",
+      "plant_repairWaits": "waits with the repair of",
+      "plant_partHere": "has the part for",
+      "plant_worksAgain": "said that it works again:",
+      "plant_openRepairAgain": "opened the repair again of",
+      "plant_machineBackInUse": "put back in use",
+      "compliance_askForPaper": "asked for a paper of",
+      "quality_problemRaised": "told a problem:",
+      "quality_problemAnswered": "answered",
+      "quality_problemOpenedAgain": "opened again",
+      "quality_toldPutAway": "read what the floor said:",
+      "quality_toldBroughtBack": "brought back what the floor said:",
+      "quality_decideHoldInNcr": "tied a hold to",
+      "users_newPhone": "gave a new phone to",
+      "users_signInLink": "made a sign-in link for"
     },
     "area": {
       "auth": "Sign-in and security",
@@ -289,7 +318,9 @@
       "FloorSession": "Floor sign-in",
       "NumberBlock": "Block of numbers",
       "PortalSignInCode": "Portal sign-in code",
-      "Session": "Session"
+      "Session": "Session",
+      "ProductionSettings": "Floor rules",
+      "PeopleLegalGate": "Use of people data"
     },
     "field": {
       "status": "status",
@@ -327,7 +358,32 @@
       "isDefault": "default",
       "reset": "starts again",
       "fiscal": "fiscal",
-      "adviserReadSample": "an adviser read our sample text"
+      "adviserReadSample": "an adviser read our sample text",
+      "scanSubject": "who the floor names",
+      "monitoringBasis": "why it may name workers",
+      "monitoringReference": "paper or day",
+      "monitoringRecordedAt": "recorded on",
+      "monitoringRecordedById": "recorded by",
+      "basis": "basis",
+      "basisReference": "paper or day"
+    },
+    "value": {
+      "letterOn": "the workers got the letter on {day}",
+      "scanSubject": {
+        "WORKER": "the worker",
+        "STATION": "the station only"
+      },
+      "basis": {
+        "UNION_AGREEMENT": "union agreement",
+        "INL_AUTHORISATION": "labour inspectorate’s authorisation",
+        "NOT_REQUIRED": "written legal opinion: neither needed",
+        "WORKERS_INFORMED": "the workers got the letter (site outside Italy)"
+      },
+      "purpose": {
+        "ATTENDANCE": "attendance",
+        "PERFORMANCE": "one person’s work figures",
+        "FLOOR_CHAT": "floor chat"
+      }
     },
     "keys": {
       "mode": "Switch between story and table"

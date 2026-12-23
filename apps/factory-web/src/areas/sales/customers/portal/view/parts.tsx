@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
@@ -28,38 +28,46 @@ export function heldWords(t: (key: string, params?: Record<string, string | numb
 /** One notice (a receipt or a refusal); a run over many people names each refused one with its problem. */
 export function NoticeLine({ notice, onDismiss }: { notice: PortalNotice | null | undefined; onDismiss?: () => void }) {
   const t = usePortalT()
+  const box = useRef<HTMLDivElement>(null)
+  // A link to give by hand is shown once, at the top; the press was further down: it comes into view.
+  const links = notice?.links
+  useEffect(() => {
+    if (links && links.length > 0) box.current?.scrollIntoView({ block: 'center' })
+  }, [links])
   if (!notice) return null
   const refused = notice.refused ?? []
   return (
-    <Banner
-      tone={notice.tone}
-      title={refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)}
-      action={
-        onDismiss ? (
-          <Button size="sm" variant="quiet" onClick={onDismiss}>
-            {t('common.dismiss')}
-          </Button>
-        ) : undefined
-      }
-    >
-      {refused.length > 0 && (
-        <ul className="fw-pa-list">
-          {refused.map((row, index) => (
-            <li key={`${row.name}-${index}`}>
-              {row.name} — {t(row.problem)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {notice.links && notice.links.length > 0 && (
-        // Glitch hunt C1: a one-time portal sign-in link to give by hand — the ONE CopyLink of Admin › Users (owr-b-95), with its words.
-        <WithMessages namespaces={['admin']}>
-          {notice.links.map((row, index) => (
-            <CopyLink key={`${row.name}-${index}`} link={row.link} label={t('notice.linkFor', { name: row.name })} />
-          ))}
-        </WithMessages>
-      )}
-    </Banner>
+    <div ref={box}>
+      <Banner
+        tone={notice.tone}
+        title={refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)}
+        action={
+          onDismiss ? (
+            <Button size="sm" variant="quiet" onClick={onDismiss}>
+              {t('common.dismiss')}
+            </Button>
+          ) : undefined
+        }
+      >
+        {refused.length > 0 && (
+          <ul className="fw-pa-list">
+            {refused.map((row, index) => (
+              <li key={`${row.name}-${index}`}>
+                {row.name} — {t(row.problem)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {notice.links && notice.links.length > 0 && (
+          // Glitch hunt C1: a one-time portal sign-in link to give by hand — the ONE CopyLink of Admin › Users (owr-b-95), with its words.
+          <WithMessages namespaces={['admin']}>
+            {notice.links.map((row, index) => (
+              <CopyLink key={`${row.name}-${index}`} link={row.link} label={t('notice.linkFor', { name: row.name })} />
+            ))}
+          </WithMessages>
+        )}
+      </Banner>
+    </div>
   )
 }
 

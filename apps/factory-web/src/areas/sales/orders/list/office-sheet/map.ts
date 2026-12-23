@@ -14,6 +14,7 @@ import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices' // owr-s5-f1011 (row 38): a choice holds 2 to 6 options
 import { isMaterialTopic, MATERIAL_TOPIC } from '@nexus/factory-domain/sales/portal-ordering/line-moves' // owr-s5-f1011 (row 38)
 import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-s5-f1011 (row 38)
+import { lateOfOrder } from '../../../../../lib/production/late'
 import { withAsk, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1): the Late tile's field of the bar
 
 /**
@@ -166,6 +167,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     wantedFor: row.wantedFor,
     promised: row.promised,
     daysLate: row.daysLate,
+    late: lateOfOrder(row),
     where: row.where,
     beingPacked: row.beingPacked,
     byHand: row.byHand, // N16: the step shown was set by hand (the Where chip draws the hand chip)
@@ -235,15 +237,16 @@ export function tilePressed(tile: (typeof TILES)[number], filter: SheetFilter, b
 
 /**
  * owb-of-wf2 (walk fix W1, W2; prototype office.js O_FILTERS + portal.js filterTabs): the design's 8 tabs — All · Drafts · Incoming ·
- * Confirmed · In production · Ready to ship · Shipped · Delivered — each with its count, also 0. All counts the withdrawn orders too
- * (they stay under All: the design's All keeps every order that is not a draft; the Sheet hides them behind the toolbar's chip).
+ * Confirmed · In production · Ready to ship · Shipped · Delivered — each with its count, also 0. A tab's number is what the list under it
+ * draws: All counts the withdrawn orders only while they are drawn (`withdrawn`: the List, or the Sheet with its chip pressed); the chip has
+ * their own number.
  * No count before the first read (never a made-up 0).
  */
-export function filtersOf(counts: SheetCounts | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
+export function filtersOf(counts: SheetCounts | null, t: Translate, withdrawn = false): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
   return SHEET_FILTERS.map((id) => {
     const words = t(`office.filter.${id}`)
     if (!counts) return { id, words }
-    const count = id === 'all' ? counts.all + counts.withdrawn : counts[id]
+    const count = id === 'all' && withdrawn ? counts.all + counts.withdrawn : counts[id]
     const tone = FILTER_TONE[id]
     return tone ? { id, words, count, tone } : { id, words, count }
   })

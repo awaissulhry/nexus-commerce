@@ -10,6 +10,11 @@ import type { MinorUnits } from '../../core/money'
  * ledger is append-only, a note says why). The …_bank_bridge_w2b_guards trigger holds every rule for every login.
  */
 
+/** The most a company may ever set, and so the most of one invoice (minor units; the database holds the same number). */
+export const WRITE_OFF_MOST: MinorUnits = 5000
+/** The tolerance that counts of one that is set: never above the most. */
+export const toleranceInForce = (set: MinorUnits | null): MinorUnits | null => (set === null ? null : Math.min(set, WRITE_OFF_MOST))
+
 export const WRITE_OFF_KINDS = ['UNDERPAYMENT', 'OVERPAYMENT'] as const
 export type WriteOffKind = (typeof WRITE_OFF_KINDS)[number]
 

@@ -63,6 +63,8 @@ export interface EventAnswer {
 const NOTHING_TRIED: ReadonlySet<string> = new Set()
 /** A call for help (nextSend sends it alone, before the rest). */
 export const isCall = (item: Pick<QueueItem, 'kind'>): boolean => item.kind === CALL_SEND_KIND
+/** The worker of a call that was pressed while nobody was signed in. */
+export const NOBODY = ''
 /** The call for a person hurt (it names its kind by the code): it goes in a request of its own, beside everything (queue.ts sendHurt). */
 export const isHurt = (item: Pick<QueueItem, 'kind' | 'payload'>): boolean => isCall(item) && item.payload.code === SAFETY_CODE
 

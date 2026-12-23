@@ -7,6 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import type { OfficeMe } from '../../../lib/api/office'
 import { readCookie, writeCookie } from '../../../lib/cookies'
 import { companyPrefix } from '../../../lib/session/session'
+import { forgetInAddress } from '../../../lib/links/forget-in-address'
 import { officeSignIn, officeSignOut, openFromMail, readOfficeMe } from './api'
 import { approvalsHome, mailKeyFromFragment, officeAddress, signInProblemOf, TENANT_COOKIE, type OfficeApprovalViewModel, type OfficeStage } from './model'
 import { OfficeApprovalView } from './view/OfficeApprovalView'
@@ -66,7 +67,7 @@ export function OfficeApproval({ signedIn }: { signedIn: boolean }) {
     if (started.current) return
     started.current = true
     key.current = mailKeyFromFragment(window.location.hash)
-    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    forgetInAddress('fragment')
     setModel((current) => ({ ...current, company: readCookie(TENANT_COOKIE) ?? '' }))
     if (signedIn) void check()
     else show(key.current ? { kind: 'sign-in' } : { kind: 'missing' })

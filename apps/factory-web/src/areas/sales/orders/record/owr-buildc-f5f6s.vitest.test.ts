@@ -111,7 +111,7 @@ describe('owr-buildc-f5f6s row 13: Linked records\' first row "Remake of <number
 
   it('the Draft / Sent page: the row first with the number bold; no number (the reader may not see that order) → no row', () => {
     const words = { seq: 13, words: { en: 'Your order 13', it: 'Il vostro ordine 13' } }
-    const props = (remakeOf: object | null) => ({ record: kindsRecord({ request: { status: 'SENT', number: 'SEED-RQ-0001', remakeOf } as never }), life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' })
+    const props = (remakeOf: object | null) => ({ record: kindsRecord({ request: { status: 'SENT', number: 'SEED-RQ-0001', remakeOf } as never }), life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' })
     const html = render(createElement(DraftOverview, props({ id: PAST.id, yourNumber: words, number: PAST.number })), 'en')
     expect(html).toContain(`href="/w/SCA/sales/orders/${PAST.id}"`)
     expect(html).toContain('Remake of <b>SEED-SO-0013</b>')
@@ -129,7 +129,7 @@ describe('owr-buildc-f5f6s row 13 → N32: a remake with nothing written has no 
     const words = { seq: 13, words: { en: 'Your order 13', it: 'Il vostro ordine 13' } }
     const record = kindsRecord({ custom: [], request: { status: 'SENT', number: 'SEED-RQ-0001', note: null, remakeOf: { id: PAST.id, yourNumber: words, number: PAST.number } } as never })
     const page = { message: { model: null, actions: {} }, mayReply: true } as never
-    const html = render(createElement(DraftOverview, { record, life: 'SENT', number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/x', page }), 'en')
+    const html = render(createElement(DraftOverview, { record, life: 'SENT', number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, linesHref: '/w/SCA/x', page }), 'en')
     expect(textOf(html)).not.toMatch(/The order as it was written|No text\. Only a subject\./)
     expect(html).toContain(`href="/w/SCA/sales/orders/${PAST.id}"`)
     expect(textOf(html)).toContain(`Remake of ${PAST.number}`)
@@ -163,8 +163,8 @@ describe('owr-buildc-f5f6s row 21: the empty mockup viewer (P ui.js:232-234)', (
     expect(waitingLinesOf({ lines: value.lines.map((line) => ({ ...line, hasMockup: line.id !== LINE_BLK })), life: 'CONFIRMED' }).find(noMockupOf)?.id).toBe(LINE_BLK)
     const where = read('areas/sales/orders/record/view/overview/WhereCard.tsx')
     expect(where).toContain('const onAttach = actions?.files?.onAttachMockup')
-    expect(where).toContain('const waitsMockup = onAttach ? (waitingLinesOf({ lines: order.lines, life: life.life }).find(noMockupOf) ?? null) : null')
-    expect(where).toContain(" attach={attach} />}")
+    expect(where).toContain('const waitsMockup = onAttach ? (waitingLinesOf({ lines: order.lines, life: life.life }).find(noMockupOf) ??')
+    expect(where).toContain(' attach={attach} />{send}</div>}') // the door that sends the design stands under it
     expect(read('areas/sales/orders/record/view/overview/MockupPages.tsx')).toContain('return <MockupViewer key={mockupsOf(props.lines)} orderId={props.orderId} number={props.number} read={props.read} source={props.source} attach={props.attach ?? null} />')
   })
 

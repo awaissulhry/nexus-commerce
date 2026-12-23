@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useLayoutEffect, useState, type DOMAttributes, type ReactNode, type Ref, type RefObject } from 'react'
+import { createContext, useLayoutEffect, useRef, useState, type DOMAttributes, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react'
 import { Mic, Send, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
@@ -10,17 +10,23 @@ import '../../parts/parts.css'
 import '../composer.css'
 
 /**
- * pt-w1 W1.2 (lane pt-, S3; ONE SHARED THREAD): the composer's ONE row as both doors draw it — at rest one row: the "+" slot · a chip
- * slot · the box · the Send arrow; ONE bar above it (the host's: a hold, the reply, a note); a chips row of its own above the box; the
- * counter near the limit (from COUNTER_FROM to MAX_BODY); the host's lines under it; what a screen reader hears. Closed and read-only
- * are ONE held line (`ComposerHeld`). The office's Composer fills it with its modes, audience chip, mentions, amount, floor, About and
- * recipients; the portal's partner face (pt-w2) with its own box. The box is a SLOT: the office's @ box is a combobox, the
- * partner's DS Textarea stays a textbox. Takes no mode, audience, mention, amount or floor: it draws what the host hands it.
+ * The writing box of every door, as ONE coloured shape: the reader's tab stands on it (the office: the customer by name · Office only ·
+ * Floor), so nobody writes without seeing who reads it. In it one row of four controls: "+" · the words · the camera · the voice (Send
+ * while something stands in it); above the row what belongs to the words (the reply, chips, the pictures and files that wait for Send).
+ * What must be answered first stands above the tabs; the counter near the limit and the host's lines under it. Closed and read-only are
+ * ONE held line (`ComposerHeld`). The box is a SLOT: the office's @ box is a combobox, the partner's DS Textarea stays a textbox. It
+ * takes no mode, audience, mention or amount: it draws what the host hands it.
  */
 export interface ComposerRowProps {
   /** The root's data attributes (the office's audience: the golden flows read it). */
   readonly data?: Readonly<Record<`data-${string}`, string>>
-  /** ONE bar above the box, or nothing. */
+  /** The reader's colour on the whole box (the tab and the box are one shape); absent: no reader to choose, the quiet grey. */
+  readonly tone?: BoxTone
+  /** Who reads it: the tabs standing on the box (ReaderTabs), or nothing where there is one reader. */
+  readonly tabs?: ReactNode
+  /** What must be answered before the words go (a hold, a question with its buttons): above the tabs. */
+  readonly ask?: ReactNode
+  /** ONE bar in the box, above the words: the reply, the correction, a note after a change of reader; or nothing. */
   readonly bar?: ReactNode
   /** The email's To · Cc · Subject, one line above the chips. */
   readonly fields?: ReactNode
@@ -28,10 +34,10 @@ export interface ComposerRowProps {
   readonly chips?: ReactNode
   /** The "+" at the row's start. owr-s1-5 (5.3): the paperclip (its menu keeps every row the "+" had). */
   readonly plus?: ReactNode
-  /** owr-s1-5 (5.3; prototype chat.js :141): the camera "Send a photo", before the paperclip; absent: none. */
+  /** The camera "Send a photo", after the words; absent: none (while words stand in the box it is one row of the "+"). */
   readonly camera?: ReactNode
-  /** owr-s1-5: the @ slot after the paperclip (web B's MentionPicker button, owr-s1-7); absent: none. */
-  readonly mention?: ReactNode
+  /** One more control after the words (the floor's hand: who shall help); absent: none. */
+  readonly end?: ReactNode
   /**
    * owr-s1-5 (5.2; v2.css :581): the mic stands where Send stands — the host hands it while the box is empty (no words, no files);
    * absent: Send.
@@ -39,8 +45,6 @@ export interface ComposerRowProps {
   readonly mic?: { readonly label: string; readonly onRecord: () => void } | null
   /** owr-s1-5 (5.2): while a voice note records, its bar takes the writing row's place. */
   readonly recording?: ReactNode
-  /** A chip in the row before the box (the office's audience chip at rest). */
-  readonly chip?: ReactNode
   readonly box: ComposerBox
   readonly send: { readonly label: string; readonly held: string | null; readonly onSend: () => void }
   /** How many characters the text has: the counter shows from COUNTER_FROM. */
@@ -50,6 +54,9 @@ export interface ComposerRowProps {
   /** What a screen reader hears (polite). */
   readonly announce: string
 }
+
+/** The colour of who reads it: the customer emerald, the office yellow, the floor orange; plain where there is one reader. */
+export type BoxTone = 'plain' | 'emerald' | 'yellow' | 'orange'
 
 /** The box and what sits in it: the text field (a slot), the helpers inside it, the tray of files, the drop hint while files are over it. */
 export interface ComposerBox {
@@ -63,52 +70,122 @@ export interface ComposerBox {
   readonly drop?: ReactNode
 }
 
-export function ComposerRow({ data, bar, fields, chips, plus, camera, mention, mic, recording, chip, box, send, length, lines, announce }: ComposerRowProps): ReactNode {
+export function ComposerRow({ data, tone = 'plain', tabs, ask, bar, fields, chips, plus, camera, end, mic, recording, box, send, length, lines, announce }: ComposerRowProps): ReactNode {
   const t = useT('record-thread-composer')
-  // owr-s1-11 (look r27): the composer's top place (ComposerTopContext), above the bar; empty, it takes no room (composer.css `:empty`).
+  // owr-s1-11 (look r27): the composer's top place (ComposerTopContext), above the box; empty, it takes no room (composer.css `:empty`).
   const [atSlot, setAtSlot] = useState<HTMLDivElement | null>(null)
   return (
     <ComposerTopContext.Provider value={atSlot}>
-    <div className="fw-rt-composer" {...data}>
-      <div ref={setAtSlot} className="fw-rt-cx-atslot" />
-      {bar}
-      {fields}
-      {chips}
-      {recording ? (
-        <div className="fw-rt-cx-row is-recording">{recording}</div>
-      ) : (
-      <div className="fw-rt-cx-row">
-        {camera}
-        {plus}
-        {mention}
-        {chip}
-        <div ref={box.ref} className={`fw-rt-cx-box${box.dragging ? ' is-dragging' : ''}`} {...box.drag}>
-          {box.input}
-          {box.helpers && <span className="fw-rt-cx-helpers">{box.helpers}</span>}
-          {box.tray}
-          {box.drop}
+      <div className="fw-rt-composer" {...data}>
+        <div ref={setAtSlot} className="fw-rt-cx-atslot" />
+        {ask}
+        <div className={`fw-rt-cx-reader is-${tone}${tabs ? ' has-tabs' : ''}`}>
+          {tabs}
+          <div className="fw-rt-cx-shape">
+            {bar}
+            {fields}
+            {chips}
+            {box.tray}
+            {recording ? (
+              <div className="fw-rt-cx-row is-recording">{recording}</div>
+            ) : (
+              <div className="fw-rt-cx-row">
+                {plus}
+                <div ref={box.ref} className={`fw-rt-cx-box${box.dragging ? ' is-dragging' : ''}`} {...box.drag}>
+                  {box.input}
+                  {box.helpers && <span className="fw-rt-cx-helpers">{box.helpers}</span>}
+                  {box.drop}
+                </div>
+                {camera}
+                {end}
+                {mic ? (
+                  <Button size="sm" variant="primary" className="fw-rt-cx-send fw-rt-cx-mic" onClick={mic.onRecord} aria-label={mic.label} title={mic.label}>
+                    <Mic size={18} aria-hidden />
+                    <span className="fw-rt-sr">{mic.label}</span>
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="primary" className="fw-rt-cx-send" onClick={send.onSend} heldReason={send.held} aria-label={send.label}>
+                    {/* owr-s1-17 (look F20, S5's ask; prototype chat.js:141 `ic('send')`): the tilted paper plane at every door. */}
+                    <Send size={16} aria-hidden />
+                    <span className="fw-rt-sr">{send.label}</span>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-        {mic ? (
-          <Button size="sm" variant="primary" className="fw-rt-cx-send fw-rt-cx-mic" onClick={mic.onRecord} aria-label={mic.label} title={mic.label}>
-            <Mic size={18} aria-hidden />
-            <span className="fw-rt-sr">{mic.label}</span>
-          </Button>
-        ) : (
-          <Button size="sm" variant="primary" className="fw-rt-cx-send" onClick={send.onSend} heldReason={send.held} aria-label={send.label}>
-            {/* owr-s1-17 (look F20, S5's ask; prototype chat.js:141 `ic('send')`): the tilted paper plane at every door. */}
-            <Send size={16} aria-hidden />
-            <span className="fw-rt-sr">{send.label}</span>
-          </Button>
-        )}
+        {length >= COUNTER_FROM && <p className={`fw-rt-cx-count${length > MAX_BODY ? ' is-over' : ''}`}>{t('counter', { count: MAX_BODY - length })}</p>}
+        {lines}
+        <p className="fw-rt-sr" aria-live="polite">
+          {announce}
+        </p>
       </div>
-      )}
-      {length >= COUNTER_FROM && <p className={`fw-rt-cx-count${length > MAX_BODY ? ' is-over' : ''}`}>{t('counter', { count: MAX_BODY - length })}</p>}
-      {lines}
-      <p className="fw-rt-sr" aria-live="polite">
-        {announce}
-      </p>
-    </div>
     </ComposerTopContext.Provider>
+  )
+}
+
+/** One reader of the box: its icon, its name (the customer's own), pressed while the words go to them; held: why it cannot be chosen now. */
+export interface ReaderTab {
+  readonly id: string
+  readonly tone: Exclude<BoxTone, 'plain'>
+  readonly icon: ReactNode
+  readonly label: string
+  readonly pressed: boolean
+  /** Why nobody of this reader can be reached now ("Starts with Print and start"): grey, still focusable, a press says why. */
+  readonly held?: string | null
+  /** More for a screen reader and the tooltip (what the floor reads). */
+  readonly about?: string | undefined
+  readonly onPick: () => void
+}
+
+/**
+ * Who reads what I write: the tabs that stand on the box. The pressed one and the box are one coloured shape. ← → walk them. One reader
+ * alone is its name, not a button. One that nobody can be reached by now is grey and says why (a press says it too).
+ */
+export function ReaderTabs({ label, tabs }: { label: string; tabs: readonly ReaderTab[] }): ReactNode {
+  const row = useRef<HTMLDivElement>(null)
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, at: number) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const forward = (event.key === 'ArrowRight') !== (getComputedStyle(event.currentTarget).direction === 'rtl')
+    const buttons = row.current?.querySelectorAll<HTMLButtonElement>('button')
+    buttons?.[(at + (forward ? 1 : tabs.length - 1)) % tabs.length]?.focus()
+  }
+  const alone = tabs.length === 1
+  return (
+    <div ref={row} className="fw-rt-cx-tabs" role="group" aria-label={label}>
+      {tabs.map((tab, at) => {
+        const more = tab.held ?? tab.about
+        const inside = (
+          <>
+            {tab.icon}
+            <span className="fw-rt-cx-tab-w">{tab.label}</span>
+            {/* The reason for a screen reader too (a title alone is hover-only). */}
+            {more ? <span className="nds-vh">{` ${more}`}</span> : null}
+          </>
+        )
+        return alone ? (
+          <span key={tab.id} className={`fw-rt-cx-tab is-${tab.tone} is-alone`} title={more}>
+            {inside}
+          </span>
+        ) : (
+          <button key={tab.id} type="button" className={`fw-rt-cx-tab is-${tab.tone}`} aria-pressed={tab.pressed} aria-disabled={tab.held ? true : undefined} title={more} onClick={tab.onPick} onKeyDown={(event) => onKeyDown(event, at)}>
+            {inside}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** What must be answered before the words go: its icon, its words, its buttons. `danger`: it never goes so; `warning`: a question. */
+export function AskBar({ tone, icon, children, acts, id }: { tone: 'danger' | 'warning'; icon: ReactNode; children: ReactNode; acts?: ReactNode; id?: string | undefined }): ReactNode {
+  return (
+    <div className={`fw-rt-cx-ask is-${tone}`} role={tone === 'danger' ? 'alert' : 'group'} id={id}>
+      {icon}
+      <div className="fw-rt-cx-ask-w">{children}</div>
+      {acts ? <div className="fw-rt-cx-ask-acts">{acts}</div> : null}
+    </div>
   )
 }
 

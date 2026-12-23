@@ -98,7 +98,7 @@ async function leadOnLineTablet(): Promise<typeof lead> {
   const worker = await office.post('/auth/floor/workers', { siteId: A.siteA1, displayName: 'Made-up Team Leader', locale: 'it', roleIds: [role] })
   if (worker.status !== 200) throw new Error(`worker: ${worker.status} ${JSON.stringify(worker.body)}`)
   const badge = await office.post(`/auth/floor/workers/${worker.body.id}/badges`)
-  await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [worker.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
+  await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [worker.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
   const made = await office.post('/auth/floor/devices', { siteId: A.siteA1, name: `Line 1 lead tablet ${run}`, mode: 'LINE', lineId: A.line1 })
   if (made.status !== 200) throw new Error(`enrol: ${made.status} ${JSON.stringify(made.body)}`)
   const tablet = new Browser(h.app)

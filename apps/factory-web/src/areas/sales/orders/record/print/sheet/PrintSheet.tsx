@@ -18,7 +18,7 @@ type Drawn = { readonly src: string; readonly widthMm?: number; readonly heightM
  * puts the sheet full screen over the page (a portal on <body>), and calls `window.print()` once when everything is drawn (Print prints
  * again). Escape or Close leaves it. Never a customer name, never a price: the answer carries neither.
  */
-export function PrintSheet({ api, orderId, printId, onClose }: { api: ApiClient; orderId: string; printId: string; onClose: () => void }): ReactElement | null {
+export function PrintSheet({ api, orderId, printId, firstPieceId = null, onClose }: { api: ApiClient; orderId: string; printId: string | null; /** The one piece that is made first: its own papers. */ firstPieceId?: string | null; onClose: () => void }): ReactElement | null {
   const [answer, setAnswer] = useState<PrintSheetAnswer | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [pictures, setPictures] = useState<ReadonlyMap<string, Drawn>>(new Map())
@@ -37,13 +37,13 @@ export function PrintSheet({ api, orderId, printId, onClose }: { api: ApiClient;
 
   useEffect(() => {
     let live = true
-    printSheet(api, orderId, printId)
+    printSheet(api, orderId, printId, undefined, firstPieceId)
       .then((value) => live && setAnswer(value))
       .catch((error: unknown) => live && setProblem(readProblem(error)))
     return () => {
       live = false
     }
-  }, [api, orderId, printId])
+  }, [api, orderId, printId, firstPieceId])
 
   // The QR codes, once each (dynamic: the qrcode library only loads with a print).
   useEffect(() => {

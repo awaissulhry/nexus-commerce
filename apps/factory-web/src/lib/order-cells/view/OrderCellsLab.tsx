@@ -122,7 +122,7 @@ function Lab({ model }: { model: OrderCellsLabModel }) {
       <Pair
         office={
           <div style={{ display: 'grid', gap: 'var(--nds-space-12)', maxWidth: 240 }}>
-            <PromiseCell cell={{ face: 'office', day: '04/12/2026', door: DOOR, lateDays: 3 }} t={sheet} />
+            <PromiseCell cell={{ face: 'office', day: '04/12/2026', door: DOOR, late: { why: 'DAY_OVER', days: 3 } }} t={sheet} />
             <PromiseCell cell={{ face: 'office', day: null, door: DOOR }} t={sheet} />
             <ShippedCell cell={{ shipped: 40, units: 114, record: 'Your order 12', door: DOOR }} t={sheet} />
           </div>

@@ -71,6 +71,15 @@ export async function deliveredMoveInCommand(tools: CommandTools, order: { reado
   return { deliveredAt, steps }
 }
 
+/** The delivery taken back: the "on delivery" steps lose the day the delivery gave them, and get a new one when it arrives. */
+export async function undeliveredInCommand(tools: CommandTools, order: { readonly id: string; readonly companyId: string }): Promise<void> {
+  const { tx, now } = tools
+  const steps = await tx.salesOrderMilestone.findMany({ where: { orderId: order.id, kind: 'ON_DELIVERY', status: 'OPEN', dueDate: { not: null } }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
+  if (steps.length === 0) return
+  await tx.salesOrderMilestone.updateMany({ where: { id: { in: steps.map((step) => step.id) }, status: 'OPEN' }, data: { dueDate: null, updatedAt: now, version: { increment: 1 } } })
+  tools.audit({ action: 'orders.deliveryTerms', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { deliveredAt: null, steps: steps.map(({ seq }) => ({ seq, dueDate: null })) } })
+}
+
 const iso = (date: Date | null): string | null => (date === null ? null : toUtcIso(date))
 
 /** GET /sales/orders/:orderId/deliveries (orders.view). */

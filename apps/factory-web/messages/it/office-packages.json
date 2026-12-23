@@ -6,7 +6,10 @@
     "failed": "Non è stato possibile leggere i pacchi.",
     "loading": "Lettura dei pacchi",
     "retry": "Riprova",
-    "one": "Il pacco del tuo messaggio"
+    "one": "Il pacco del tuo messaggio",
+    "off": "I tuoi clienti non possono ancora chiedere un pacco.",
+    "offAsk": "I tuoi clienti non possono ancora chiedere un pacco. Può attivarlo chi gestisce “Corrieri e spedizioni”.",
+    "switchOn": "Attiva"
   },
   "card": {
     "name": "Pacco {seq}",
@@ -105,7 +108,9 @@
     "BENCH": "{name} lo propone al banco di imballaggio.",
     "BENCH_hidden": "Lo propone il banco di imballaggio.",
     "noRight": "Chiedi a Vendite, al responsabile di produzione o al magazzino di rispondere.",
-    "packRight": "Chiedi al magazzino di prepararlo."
+    "packRight": "Chiedi al magazzino di prepararlo.",
+    "PART_one": "{count} scatola su {all} è imballata.",
+    "PART_other": "{count} scatole su {all} sono imballate."
   },
   "bench": {
     "title": "Il banco di imballaggio propone altro",
@@ -281,7 +286,7 @@
     "pick": "Scegli il tipo",
     "of": "Il tipo di {name}",
     "none": "Ogni prodotto ha un tipo.",
-    "noKinds": "Non ci sono ancora tipi. Prima creali in Prodotti › Impostazioni.",
+    "noKinds": "Non ci sono ancora tipi. Prima creali in Prodotti › Impostazione prodotti.",
     "open": "Apri i tipi",
     "saved": "{name}: {kind}.",
     "more": "Altri {count} arrivano quando questi sono fatti.",

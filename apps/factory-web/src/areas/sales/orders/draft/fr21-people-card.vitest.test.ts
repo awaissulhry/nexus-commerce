@@ -19,7 +19,7 @@ import { DraftOverview } from './view/DraftOverview'
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const html = (locale: 'en' | 'it', node: ReactElement): string => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'orders']) }, node))
 const record = kindsRecord({ request: { status: 'SENT', number: 'SEED-RQ-0001', requestedDate: '2027-01-01', customerRef: 'PO-ESEMPIO-1' } })
-const base = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }
+const base = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha' }, prefix: '/w/SCA', picture: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }
 
 describe('FR-12 (R2 #1) — the request page\'s People card is the confirmed order\'s: the same hook, the same narrow-card rule', () => {
   it('DraftOverview gives the People card `fw-so-people` and loads people.css', () => {

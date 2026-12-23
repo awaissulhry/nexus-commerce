@@ -8,7 +8,7 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import type { FloorMe } from '../api'
 import { BasketDock, dockDraws, type BasketDockModel } from '../basket/dock/BasketDock'
 import { basketHome, FRAME, PACKING, QUALITY, STITCHING } from '../basket/fixtures'
-import { onBasketDevice, phoneJobsOf, SAFETY_JOBS, tabletMeJobsOf } from '../basket/home/jobs'
+import { onBasketDevice, phoneJobsOf, tabletMeJobsOf } from '../basket/home/jobs'
 import { BasketHomeView, type BasketHomeViewModel } from '../basket/home/view/BasketHomeView'
 import { BASKET_HOME, deptOf, homeOf } from '../basket/model'
 import { TILE_RULES } from '../model'
@@ -156,13 +156,16 @@ describe('the station\'s Operation screen, ONE tap from the basket page (the doc
     expect(html.indexOf('Operation')).toBeLessThan(html.indexOf('Start'))
   })
 
-  it('worked on: Operation · Pause · Done in ONE row (three); without Pause, Operation · Done (two)', () => {
-    const three = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: true, held: false, back: null }, operation: true }, onAction: () => undefined }))
+  it('worked on: Operation · Pause · Not all good · Done in ONE row (four); without Pause, three; at Quality nothing is counted beside Passed', () => {
+    const four = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: true, held: false, back: null }, operation: true }, onAction: () => undefined }))
+    expect(four).toContain('fw-bk-dock-row is-four')
+    expect(['Operation', 'Pause', 'Not all good', 'Done'].map((word) => four.indexOf(word))).toEqual([...['Operation', 'Pause', 'Not all good', 'Done'].map((word) => four.indexOf(word))].sort((a, b) => a - b))
+    const three = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: false, held: false, back: null }, operation: true }, onAction: () => undefined }))
     expect(three).toContain('fw-bk-dock-row is-three')
-    expect(three.indexOf('Operation')).toBeLessThan(three.indexOf('Pause'))
-    const two = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'done', pause: false, held: false, back: null }, operation: true }, onAction: () => undefined }))
-    expect(two).toContain('fw-bk-dock-row is-two')
-    expect(two).toContain('fw-bk-dock-op')
+    expect(three).toContain('fw-bk-dock-op')
+    const quality = draw(createElement(BasketDock, { model: { ...base, dock: { kind: 'working', main: 'passed', pause: false, held: false, back: null }, operation: true }, onAction: () => undefined }))
+    expect(quality).toContain('fw-bk-dock-row is-two')
+    expect(quality).not.toContain('Not all good')
   })
 
   it('a phone (no Operation tile) draws the dock as before; a hold, another department or a changed design draw no Operation', () => {
@@ -190,37 +193,32 @@ describe('the station\'s Operation screen, ONE tap from the basket page (the doc
   }
 })
 
-describe('safety on a tablet (B-W2b-137: Call for help and Report an incident must never fall off)', () => {
+describe('safety on a tablet (B-W2b-137: Call for help and Report an incident must never fall off: they are in the head of every page)', () => {
   const MODES = [['SEWING', SCAN], ['CUTTING', [...SCAN, 'production.cut', 'production.bundles']], ['PACKING', [...SCAN, 'production.serials', 'shipping.pack']], ['INSPECTION', [...SCAN, 'quality.inspections.view', 'quality.incoming.record']]] as const
 
-  it('a tablet\'s Me puts Call for help and Report an incident FIRST, at every production station, notice or not', () => {
-    expect([...SAFETY_JOBS]).toEqual(['help', 'incident'])
+  it('a tablet\'s Me has no tile for them any more: the red Help of every page holds both ("Someone is hurt" first), notice or not', () => {
     for (const [kind, permissions] of MODES) {
       for (const blocks of [false, true]) {
         const person = { ...me('STATION', STATION(kind), permissions), notice: { due: false, blocksScans: blocks } } as Parameters<typeof tabletMeJobsOf>[0]
         const jobs = tabletMeJobsOf(person)
-        expect(jobs.slice(0, 2), `${kind} ${blocks}`).toEqual(['help', 'incident'])
-        expect(jobs).not.toContain('myday')
+        for (const key of ['help', 'incident', 'machine', 'myday'] as const) expect(jobs, `${kind} ${blocks} ${key}`).not.toContain(key)
         expect(jobs).toContain('clock')
       }
     }
+    // A technician keeps the machine page: it is their list of jobs.
+    expect(tabletMeJobsOf(me('STATION', STATION('SEWING'), [...SCAN, 'plant.report', 'plant.jobs.work']))).toContain('machine')
   })
 
-  it('a tablet\'s Me draws its tiles right under the card — the safety pair in the first row of the first screen; a phone keeps its order', () => {
-    const model = (jobsFirst: boolean, jobs: MeModel['jobs']): MeModel => ({ name: 'Ada Demo', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record: [], locale: 'en', jobs, jobsFirst })
+  it('a tablet\'s Me draws its tiles right under the card; a phone keeps its order', () => {
+    const model = (jobsFirst: boolean, jobs: MeModel['jobs']): MeModel => ({ name: 'Ada Demo', role: 'WORKER', profile: null, state: 'ready', departments: [], department: null, languageName: 'English', settings: { large: false, sound: true }, record: [], jobs, jobsFirst })
     const html = (m: MeModel) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-help2']) }, createElement(MeView, { model: m, onAction: () => undefined })))
     const tablet = html(model(true, tabletMeJobsOf(me('STATION', STATION('SEWING')))))
-    const at = (text: string) => tablet.indexOf(text)
-    expect(at('Call for help')).toBeGreaterThan(at('Ada Demo'))
-    expect(at('Call for help')).toBeLessThan(at('Report an incident'))
-    expect(at('Report an incident')).toBeLessThan(at('My day'))
-    expect(at('Report an incident')).toBeLessThan(at('Operation'))
-    const phone = html(model(false, ['help', 'incident']))
-    expect(phone.indexOf('Change person')).toBeLessThan(phone.indexOf('Call for help'))
-    expect(phone.indexOf('My day')).toBeLessThan(phone.indexOf('Call for help'))
+    expect(tablet.indexOf('Operation')).toBeGreaterThan(tablet.indexOf('Ada Demo'))
+    expect(tablet.indexOf('Operation')).toBeLessThan(tablet.indexOf('My day'))
+    expect(tablet).not.toContain('Call for help')
   })
 
-  it('nothing on the basket home hides them: Me is a tab of every basket page (tab row and bar, worker and leader) — two taps from anywhere; a task page keeps the frame\'s Help button', () => {
+  it('Me is a tab of every basket page (tab row and bar, worker and leader); a task page keeps the frame\'s own Help button', () => {
     for (const leader of [false, true]) {
       for (const path of ['/floor', '/floor/basket/B-0405', '/floor/board', '/floor/scan', '/floor/chains']) {
         const nav = phoneNavOf({ leader, onChain: false, path, from: null })

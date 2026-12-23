@@ -33,14 +33,13 @@ describe('owb-of5 step 4: the promised day', () => {
     expect(promiseStartOf('2026-11-01', '2026-11-28')).toBe('')
     expect(promiseStartOf(null, '2026-11-28')).toBe('')
   })
-  it('the field says what it holds: the day the customer asked for, or nothing yet; a day the person typed says itself, never "the usual day"', () => {
-    expect(promiseHintOf('2026-12-22', '2026-12-22')).toBe('cf.promiseAsked')
-    expect(promiseHintOf('', '2026-11-01')).toBe('cf.promisePick')
-    expect(promiseHintOf('', null)).toBe('cf.promisePick')
-    expect(promiseHintOf('2026-12-24', '2026-12-22')).toBeNull()
-    expect(promiseHintOf('2026-12-24', null)).toBeNull()
-    for (const locale of LOCALES) for (const key of ['cf.promiseAsked', 'cf.promisePick']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
-    expect(String(CATALOGUE.en[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('usual day')
+  it('the field says what it holds: our usual day, the day the customer asked for, or nothing yet; another typed day says nothing', () => {
+    const usual = { day: '2027-01-11', days: 20, orders: 5, of: 'CUSTOMER' as const }
+    expect(promiseHintOf('2027-01-11', '2026-12-22', usual)).toBe('cf.usual')
+    expect(promiseHintOf('2026-12-22', '2026-12-22', usual)).toBe('cf.promiseAsked')
+    expect(promiseHintOf('', '2026-11-01', null)).toBe('cf.promisePick')
+    expect(promiseHintOf('2026-12-24', '2026-12-22', usual)).toBeNull()
+    for (const locale of LOCALES) for (const key of ['cf.promiseAsked', 'cf.promisePick', 'cf.usual', 'cf.usualCustomer']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
   it('the send carries the promised day and waits while it is refused (the hook), and the window shows the field', () => {
     const hook = read('./use-confirm-order.ts')
@@ -48,7 +47,8 @@ describe('owb-of5 step 4: the promised day', () => {
     expect(hook).toContain('promiseDate: now.noDate ? null : now.promise.trim()')
     expect(hook).toContain('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return')
     // Pin moved (PR-3, B8): the field says the problem once the person touched it (promiseSaidOf).
-    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("<Field label={f('cf.promised')} error={promiseSaid ? f(promiseSaid) : undefined}")
+    expect(read('./view/ConfirmQuestions.tsx')).toContain("<Field label={f('cf.promised')} error={problem ?? undefined}")
+    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain('problem={promiseSaid ? f(promiseSaid) : null}')
   })
 })
 
@@ -67,7 +67,7 @@ describe('PR-3 (B8): the window opens without a red date; a press or a typed day
   })
   it('the hook: opening touches nothing; a press and a typed day touch the field; the send still waits while the day is refused', () => {
     const hook = read('./use-confirm-order.ts')
-    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, anyway: null })")
+    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] })")
     const press = hook.indexOf('if (!now.touched) setState((then) => (then ? { ...then, touched: true } : then))')
     expect(press).toBeGreaterThan(0)
     expect(press).toBeLessThan(hook.indexOf('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return'))
@@ -76,7 +76,7 @@ describe('PR-3 (B8): the window opens without a red date; a press or a typed day
   it('the view: the field, its aria-invalid and the act’s held words all read the said problem', () => {
     const view = read('./view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('const promiseSaid = promiseSaidOf(confirm, model.today)')
-    expect(view).toContain('aria-invalid={promiseSaid ? true : undefined}')
+    expect(read('./view/ConfirmQuestions.tsx')).toContain('aria-invalid={problem ? true : undefined}')
     expect(view).toContain('(promiseSaid ? f(promiseSaid) : null) ??')
     expect(view).not.toMatch(/\bpromise \? f\(promise\)/)
   })
@@ -100,7 +100,7 @@ describe('Session 2 PR 4 (D3): a line without a product is asked in the window',
   })
   it('without that right it waits for a product that is there', () => {
     const { asks, entries, facts } = opened(false)
-    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'] })
+    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'], count: 1 })
     const picked = { ...entries, lines: { ...entries.lines, [line.id]: { ...entries.lines[line.id]!, styleId: 's-1' } } }
     expect(confirmHeldOf(asks, picked, facts)).toBeNull()
     expect(confirmBodyOf(asks, picked, facts, false).body).toEqual({ as: 'ORDER', map: [{ lineId: line.id, into: [{ styleId: 's-1' }] }] })
@@ -138,6 +138,10 @@ describe('owb-of5 step 4: the open details are yellow lines (only what is not a 
         },
       },
     })
+    // How it is sized is no question of a row that names its sizes; without any it is.
+    const rows = productRowsOf(record.request)
+    const sizing = (sizes: readonly { size: string; quantity: number }[]) => openDetailsOf({ ...record.request.stillOpen!, items: [{ kind: 'SIZING', lineId: line.id, seq: 2, topic: null, state: 'NOT_DECIDED', confirmNeeds: false }] }, rows.map((row) => (row.id === line.id ? { ...row, pieces: sizes.length > 0 ? { mode: 'SIZES' as const, total: 1, sizes } : { mode: 'NONE' as const } } : row)), t)
+    expect([sizing([]).length, sizing([{ size: 'made to measure', quantity: 1 }]).length]).toEqual([1, 0])
     const open = openDetailsOf(record.request.stillOpen, productRowsOf(record.request), t)
     expect(open.map((entry) => entry.id)).toEqual([`row-${line.id}`, 'date'])
     expect(open[0]!.what).toBe('Leather')
@@ -209,6 +213,7 @@ describe('Session 2 PR 4: what the order made says beside it', () => {
     expect(anywayReasonOf([{ code: 'SIZE_ON_LINE_ONLY' }, { code: 'MTM_AS_ORDER' }], f)).toBe('')
     expect(anywayReasonOf([], f)).toBe('')
     expect(CATALOGUE.it[ORDER_FLOW_NS]?.['cf.mtmReason']).toBe('Su misura, confermato come ordine.')
-    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain('reason={anywayReasonOf(anyway?.warnings ?? [], f)}')
+    // The Confirm window has no second window any more: a stop is answered where it stands.
+    expect(read('./view/ConfirmOrderWindowView.tsx')).not.toContain('DoItAnywayWindow')
   })
 })

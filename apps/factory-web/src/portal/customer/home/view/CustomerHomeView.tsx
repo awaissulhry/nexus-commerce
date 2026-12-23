@@ -1,10 +1,14 @@
 'use client'
 
-import { useMemo, type MouseEvent, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertCircle, Check, CheckCheck, ChevronRight, Clock, Factory, Hourglass, MessageSquare, Plus, ShoppingBag, Truck, UserPlus, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Banknote, Check, CheckCheck, ChevronRight, Clock, Eye, Factory, Layers, MessageSquare, Plus, Ruler, ShoppingBag, Tag, Truck, UserPlus, type LucideIcon } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
+import { nounOf, type Ask } from '../../answers/model'
+import type { Answers } from '../../answers/use-answers'
+import { AnswerStrip } from '../../answers/view/AnswerStrip'
+import { useAnswerWords } from '../../answers/words'
 import { departmentByNo, departmentToneClass, fixedDepartments, unknownDepartment } from '../../../../lib/department/model'
 import { useDepartmentWords } from '../../../../lib/department/words'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip' // owb-po-lm7: the ONE chip (it brings its own styles)
@@ -19,13 +23,10 @@ import '../../../../lib/department/department.css'
 import '../customer-home.css'
 
 /**
- * The customer's Home (owb-po-lm1 — the look of the prototype's `portalHome()`, design portal.customer.home): ONE column of three
- * blocks — four tiles (In work · Shipped · Waiting for you · Delivered: a coloured icon tile, the number, the word, a coloured left
- * edge; each opens Orders on its chip), the card "Your orders in work" with New order at the right of its head (one card per order:
- * its picture, "Your order 14", the subject, the status chip and Late), and the card "Waiting for you" with its count (one yellow-edged
- * row per thing the customer can do: a line's leather or sizes, the shipping label, and every request of the frame's task list — an
- * approval opens the Approve pop-up, a request with no answer of its own is marked done in place with Undo). Draws one view model
- * and fetches nothing; the order pictures come through the page's batch read (none in a design case: the placeholder).
+ * The customer's Home: ONE column. First the card "Waiting for you" with its number: the things that need a yes as pictures under one line and
+ * one button, then a row for each other thing, its button at the end; nothing waits: one line. Then three tiles (In work · Shipped · Delivered,
+ * each opens Orders on its tab), then six orders in work with the way to all of them and to the drafts. Draws one view model and fetches
+ * nothing; the order pictures come through the page's batch read (none in a design case: the placeholder).
  */
 
 type Async = 'loading' | 'error' | 'ready'
@@ -37,15 +38,17 @@ export interface CustomerHomeViewModel {
    * this person. Null or absent: an ordinary day.
    */
   start?: { readonly newOrderHref: string | null; readonly peopleHref: string | null } | null
-  /** The four tiles; null: the person does not see orders. */
+  /** The three tiles; null: the person does not see orders. */
   tiles: { readonly state: Async; readonly items: readonly HomeTile[] } | null
-  /** Your orders in work; null: the person does not see orders. `newOrderHref` null: no New order (no right, a preview). */
-  work: { readonly state: Async; readonly items: readonly WorkCard[]; readonly newOrderHref: string | null } | null
+  /** The orders in work (six at most) and how many there are; how many drafts; where Orders is (null: no such page for this person). */
+  /** A phone's first line: the newest order, so the page never opens with duties only; null: none. */
+  newest?: WorkCard | null
+  work: { readonly state: Async; readonly items: readonly WorkCard[]; readonly all: number; readonly drafts: number; readonly ordersHref: string | null } | null
   /**
-   * Waiting for you: the rows (what the orders need, then the task list) and how many wait. `error`: a read failed (rows kept).
-   * owr-s2-3 (P5; prototype portal.js:40): no "All waiting" door in the card's head (the Waiting for you page stays in the menu).
+   * Waiting for you: what needs a yes (`looks`), the other rows, how many wait in all, and how many orders are in work (the one line when
+   * nothing waits). `error`: a read failed (what was read stays).
    */
-  waiting: { readonly state: Async; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number }
+  waiting: { readonly state: Async; readonly looks: readonly Ask[]; readonly items: readonly WaitingRow<TaskRowState>[]; readonly count: number; readonly inWork: number | null }
   /** The page's batch picture read; none: the placeholder. */
   pictures?: ReadPictures | null
   /** A read takes longer than a second: "Still loading…". */
@@ -58,24 +61,25 @@ export interface CustomerHomeActions {
   /** Opens the conversation with the factory. */
   onChat?: () => void
   onRetryWaiting?: () => void
-  /** An approval row (Approve / Review): the Approve pop-up at its request. */
-  onApprove?: (requestId: string) => void
+  /** A question of the factory: its window. */
+  onAsk?: (ask: Ask) => void
   /** A request with no answer of its own: marked done here (Undo while the API offers it). */
   onDone?: (task: TaskRowState) => void
   onUndo?: (task: TaskRowState) => void
   approve?: ApproveActions
 }
 
-const TILE_ICON: Readonly<Record<TileId, LucideIcon>> = { work: Factory, shipped: Truck, waiting: Hourglass, delivered: CheckCheck }
+const TILE_ICON: Readonly<Record<TileId, LucideIcon>> = { work: Factory, shipped: Truck, delivered: CheckCheck }
 
-/** `packages`: what waits for the customer's word on its packages (portal/customer/packages); absent or empty: nothing is drawn. */
-export function CustomerHomeView({ model, actions, packages }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions; packages?: ReactNode }) {
+/** `packages`: what waits for the customer's word on its packages (rows of the card); `answers`: the window and the pictures of a yes. */
+export function CustomerHomeView({ model, actions, packages, answers }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions; packages?: ReactNode; answers?: Answers }) {
   return (
     <div className="fw-pch">
-      {model.start ? <Start model={model.start} onChat={actions?.onChat} /> : model.tiles ? <Tiles model={model.tiles} /> : null}
-      {packages}
+      {model.newest && !model.start ? <Newest card={model.newest} pictures={model.pictures ?? null} /> : null}
+      {model.start ? <Start model={model.start} onChat={actions?.onChat} /> : <Waiting model={model.waiting} packages={packages} answers={answers} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />}
+      {model.start || !model.tiles ? null : <Tiles model={model.tiles} />}
       {model.work ? <Work model={model.work} first={!!model.start} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
-      {model.start ? null : <Waiting model={model.waiting} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />}
+      {answers?.window}
       {model.approve ? <ApproveDialog model={model.approve} actions={actions?.approve} /> : null}
     </div>
   )
@@ -199,6 +203,23 @@ function Picture({ picture, number, size, pictures }: { picture: PictureRef; num
   return <RecordPicture source={picture.source} recordId={picture.id} number={number} size={size} read={pictures} />
 }
 
+// ── a phone's first line ─────────────────────────────────────────────────────────────────────────────────────────────────
+function Newest({ card, pictures }: { card: WorkCard; pictures: ReadPictures | null }) {
+  const { t } = useHomeWords()
+  const name = card.number ?? t('work.yourOrder')
+  return (
+    <Link className="fw-pch-newest" href={card.href} aria-label={t('work.newest', { name })}>
+      <Picture picture={card.picture} number={name} size="phone" pictures={pictures} />
+      <span className="fw-pch-newest-words">
+        <b>{name}</b>
+        <span className="fw-pch-sub">{card.subject ?? t('work.noSubject')}</span>
+      </span>
+      <CardChip card={card} />
+      <ChevronRight size={16} aria-hidden />
+    </Link>
+  )
+}
+
 // ── Your orders in work ────────────────────────────────────────────────────────────────────────────────────────────────
 function Work({ model, first, pictures, slow, onRetry }: { model: NonNullable<CustomerHomeViewModel['work']>; first: boolean; pictures: ReadPictures | null; slow: boolean; onRetry?: () => void }) {
   const { t } = useHomeWords()
@@ -208,14 +229,15 @@ function Work({ model, first, pictures, slow, onRetry }: { model: NonNullable<Cu
         <h2 id="fw-pch-work" className="fw-pch-title">
           {t(first ? 'work.titleFirst' : 'work.title')}
         </h2>
-        {model.newOrderHref && !first ? (
+        {model.ordersHref && !first && model.state === 'ready' ? (
           <span className="fw-pch-end">
-            <Button variant="primary" size="lg" asChild>
-              <Link href={model.newOrderHref}>
-                <Plus size={16} aria-hidden />
-                {t('work.newOrder')}
+            {model.drafts > 0 ? <Link href={`${model.ordersHref}?chip=DRAFT`}>{t('work.drafts', { count: model.drafts })}</Link> : null}
+            {model.all > 0 ? (
+              <Link href={`${model.ordersHref}?chip=OPEN`}>
+                {t('work.all', { count: model.all })}
+                <ChevronRight size={14} aria-hidden />
               </Link>
-            </Button>
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -295,9 +317,9 @@ function DeptSegments({ steps }: { steps: readonly DepartmentStep[] }) {
 }
 
 // ── Waiting for you ────────────────────────────────────────────────────────────────────────────────────────────────────
-function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewModel['waiting']; pictures: ReadPictures | null; slow: boolean; actions?: CustomerHomeActions }) {
+function Waiting({ model, packages, answers, pictures, slow, actions }: { model: CustomerHomeViewModel['waiting']; packages?: ReactNode; answers?: Answers | undefined; pictures: ReadPictures | null; slow: boolean; actions?: CustomerHomeActions | undefined }) {
   const { t } = useHomeWords()
-  // N14 (owner round 2026-12-17, Session 3): the pill counts the rows that wait; the details that may come later stand under their own line.
+  // What may come later stands under its own line, and the number does not count it.
   const waits = model.items.filter((row) => row.kind !== 'detail')
   const later = model.items.filter((row) => row.kind === 'detail')
   const list = (rows: readonly WaitingRow<TaskRowState>[], label: string) => (
@@ -307,24 +329,32 @@ function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewMo
       ))}
     </ul>
   )
+  const nothing = model.state === 'ready' && model.count === 0 && model.looks.length === 0 && model.items.length === 0
   return (
-    <Card padded className="fw-pch-card" role="region" aria-labelledby="fw-pch-waiting">
-      <div className="fw-pch-cardhead">
-        <h2 id="fw-pch-waiting" className="fw-pch-title">
+    <Card padded className={nothing ? 'fw-pch-card' : 'fw-pch-card fw-pch-tone-yellow is-waiting'} role="region" aria-labelledby="fw-pch-waiting">
+      <div className="fw-pch-cardhead" data-nothing={nothing || undefined}>
+        <h2 id="fw-pch-waiting" className={nothing ? 'nds-vh' : 'fw-pch-title'}>
           {t('waiting.title')}
         </h2>
-        {model.state === 'loading' ? null : (
+        {model.state === 'loading' || nothing || model.count === 0 ? null : (
           <Pill tone="warning">
             <span aria-hidden>{model.count}</span>
             <span className="nds-vh">{t('waiting.count', { count: model.count })}</span>
           </Pill>
         )}
       </div>
-      {model.state === 'loading' ? (
+      {nothing ? (
+        <p className="fw-pch-nothing">
+          <Check size={16} aria-hidden />
+          {[t('waiting.empty'), model.inWork ? t('waiting.inWork', { count: model.inWork }) : null].filter(Boolean).join(' ')}
+        </p>
+      ) : model.state === 'loading' ? (
         <Reading rows={2} height={72} slow={slow} />
       ) : (
         <>
-          {waits.length > 0 ? list(waits, t('waiting.title')) : model.state === 'ready' ? <Empty icon={Check}>{t('waiting.empty')}</Empty> : null}
+          {model.looks.length > 0 && answers ? <Looks asks={model.looks} answers={answers} /> : null}
+          {waits.length > 0 ? list(waits, t('waiting.title')) : null}
+          {packages}
           {later.length > 0 ? (
             <>
               <h3 className="fw-pch-later">{t('waiting.laterTitle')}</h3>
@@ -334,83 +364,111 @@ function Waiting({ model, pictures, slow, actions }: { model: CustomerHomeViewMo
           {model.state === 'error' ? <Failed text={t('waiting.failed')} onRetry={actions?.onRetryWaiting} /> : null}
         </>
       )}
+      {nothing ? packages : null}
     </Card>
   )
 }
 
-/** A plain press opens the Approve pop-up; ⌘-, Ctrl-, Shift- or a middle click keeps the link (the request's page in a new tab). */
-const plainPress = (event: MouseEvent<HTMLAnchorElement>): boolean => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
-
-function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>; pictures: ReadPictures | null; actions?: CustomerHomeActions }) {
-  const { t, day, locale } = useHomeWords()
-  if (row.kind === 'order') {
-    // N14: the order's other things that wait — its window opens on them.
-    return (
-      <li className="fw-pch-wrow">
-        <Link className="fw-pch-wrow-main" href={row.href}>
-          <Picture picture={row.picture} number={row.number ?? t('work.yourOrder')} size="phone" pictures={pictures} />
-          <span className="fw-pch-wrow-text">
-            <span className="fw-pch-wrow-title">{t(row.more ? 'waiting.more' : 'waiting.count', { count: row.count })}</span>
-            <span className="fw-pch-wrow-sub">{[row.number ?? t('work.yourOrder'), row.subject].filter(Boolean).join(' · ')}</span>
-          </span>
-        </Link>
-      </li>
-    )
-  }
-  if (row.kind !== 'task') {
-    const name = row.number ?? t('work.yourOrder')
-    const what = row.kind === 'detail' ? t(row.open === 'leather' ? 'waiting.leather' : 'waiting.sizes', { what: row.what ? `${row.what} ${row.seq}` : t('waiting.line', { n: row.seq }) }) : t('waiting.label')
-    const why = row.kind === 'detail' ? t('waiting.later') : t('waiting.labelWhere')
-    return (
-      <li className="fw-pch-wrow">
-        <Link className="fw-pch-wrow-main" href={row.href}>
-          <Picture picture={row.picture} number={name} size="phone" pictures={pictures} />
-          <span className="fw-pch-wrow-text">
-            <span className="fw-pch-wrow-title">{what}</span>
-            <span className="fw-pch-wrow-sub">{`${name} · ${why}`}</span>
-          </span>
-        </Link>
-      </li>
-    )
-  }
-  const task = row.task
-  const due = task.due && task.due.state !== 'none' ? (task.due.state === 'overdue' ? t('waiting.overdue', { date: task.due.text ?? day(task.due.at) }) : task.due.state === 'today' ? t('waiting.today') : t('waiting.due', { date: task.due.text ?? day(task.due.at) })) : null
-  const named = taskWordsOf(task, locale) // owr-s2-36 step 6: the server's own words (yours, detail), else the task's own words
-  // owb-po-lm1d: a task of an order says the order first, as the prototype's rows ("Your order 14 · …"); owr-s2-36: the server's name of
-  // the customer's own number when the read gives one ("Your order 11", "Il vostro ordine 11").
-  const order = named.name ?? (named.order ? (named.order.no !== null ? t('waiting.order', { n: named.order.no }) : t('work.yourOrder')) : null)
-  const sub = [order, named.record, due].filter(Boolean).join(' · ')
-  const approval = row.approval && !task.done ? row.approval : null
+/** The things that need a yes: one line, one button for all of them, their pictures. */
+function Looks({ asks, answers }: { readonly asks: readonly Ask[]; readonly answers: Answers }) {
+  const { t } = useAnswerWords()
   return (
-    <li className={task.done ? 'fw-pch-wrow is-done' : 'fw-pch-wrow'}>
-      <Link
-        className="fw-pch-wrow-main"
-        href={task.href}
-        aria-haspopup={approval ? 'dialog' : undefined}
-        onClick={
-          approval
-            ? (event) => {
-                if (!plainPress(event) || !actions?.onApprove) return
-                event.preventDefault()
-                actions.onApprove(approval)
-              }
-            : undefined
-        }
-      >
-        {/* owb-po-lm1d: a picture at the row's left as the prototype's rows (`orderPic(w.o, 48)`): the order's when the task names one,
-            else the shared part's empty picture (the garment mark; `picture={null}` reads nothing) — never an icon tile. */}
-        {row.picture ? (
-          <Picture picture={row.picture} number={named.name ?? (named.order?.no != null ? t('waiting.order', { n: named.order.no }) : named.title)} size="phone" pictures={pictures} />
-        ) : (
-          <RecordPicture source="customerRequest" recordId={task.id} number={named.title} picture={null} size="phone" read={null} />
-        )}
+    <section className="fw-pch-looks">
+      <div className="fw-pch-looks-head">
+        <p>
+          <strong>{t(`strip.${nounOf(asks.map((ask) => ask.kind))}`, { count: asks.length })}</strong> {t('strip.waits')}
+        </p>
+        <Button variant="primary" size="lg" aria-haspopup="dialog" onClick={() => answers.open(asks)}>
+          <Eye size={16} aria-hidden />
+          {asks.length === 1 ? t('strip.look') : t('strip.lookAll', { count: asks.length })}
+        </Button>
+      </div>
+      <AnswerStrip asks={asks} files={answers.files} onOpen={(id) => answers.open(asks, id)} />
+    </section>
+  )
+}
+
+/** One row: the order's picture, what waits, whose it is, and the button that does it at the end (the whole row opens the same place). */
+function Row({ href, picture, number, title, sub, act, pictures, done }: { readonly href: string; readonly picture: PictureRef | null; readonly number: string; readonly title: string; readonly sub: string | null; readonly act: ReactNode; readonly pictures: ReadPictures | null; readonly done?: boolean }) {
+  return (
+    <li className={done ? 'fw-pch-wrow is-done' : 'fw-pch-wrow'}>
+      <Link className="fw-pch-wrow-main" href={href}>
+        {picture ? <Picture picture={picture} number={number} size="phone" pictures={pictures} /> : <RecordPicture source="customerRequest" recordId={number} number={title} picture={null} size="phone" read={null} />}
         <span className="fw-pch-wrow-text">
-          <span className="fw-pch-wrow-title">{named.title}</span>
+          <span className="fw-pch-wrow-title">{title}</span>
           {sub ? <span className="fw-pch-wrow-sub">{sub}</span> : null}
         </span>
       </Link>
-      {task.done ? (
-        <span className="fw-pch-wrow-acts">
+      {act ? <span className="fw-pch-wrow-acts">{act}</span> : null}
+    </li>
+  )
+}
+
+/** The button that leads there; `short` is its word on a phone, beside the row's own words. */
+const GoButton = ({ href, icon: Icon, short, children }: { readonly href: string; readonly icon?: LucideIcon; readonly short?: string; readonly children: ReactNode }) => (
+  <Button asChild>
+    <Link href={href}>
+      {Icon ? <Icon size={14} aria-hidden /> : null}
+      {short ? (
+        <>
+          <span className="fw-pch-long">{children}</span>
+          <span className="fw-pch-short">{short}</span>
+        </>
+      ) : (
+        children
+      )}
+    </Link>
+  </Button>
+)
+
+function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>; pictures: ReadPictures | null; actions?: CustomerHomeActions | undefined }) {
+  const { t, day, locale } = useHomeWords()
+  const answer = useAnswerWords()
+  const your = t('work.yourOrder')
+  const named = (parts: readonly (string | null)[]): string => parts.filter(Boolean).join(' · ')
+  switch (row.kind) {
+    case 'order':
+      // The order's other things that wait: its window opens on them.
+      return <Row href={row.href} picture={row.picture} number={row.number ?? your} title={t(row.more ? 'waiting.more' : 'waiting.count', { count: row.count })} sub={named([row.number ?? your, row.subject])} pictures={pictures} act={<GoButton href={row.href}>{t('act.open')}</GoButton>} />
+    case 'detail': {
+      const key = `waiting.${row.open}`
+      const title = row.what ? t(key, { what: row.what }) : t(`${key}Many`, { count: row.lines })
+      return <Row href={row.href} picture={row.picture} number={row.number ?? your} title={title} sub={named([row.number ?? your, t('waiting.later')])} pictures={pictures} act={<GoButton href={row.href} icon={row.open === 'leather' ? Layers : Ruler} short={t(`act.${row.open}Short`)}>{t(`act.${row.open}`)}</GoButton>} />
+    }
+    case 'label':
+      return <Row href={row.href} picture={row.picture} number={row.number ?? your} title={t('waiting.label')} sub={named([row.number ?? your, t('waiting.labelWhere')])} pictures={pictures} act={<GoButton href={row.href} icon={Truck} short={t('act.labelShort')}>{t('act.label')}</GoButton>} />
+    case 'prices':
+      return <Row href={row.href} picture={null} number={`prices-${row.year}`} title={t('waiting.prices', { count: row.count, year: row.year })} sub={t('waiting.pricesWhat')} pictures={pictures} act={<GoButton href={row.href} icon={Tag} short={t('act.pricesShort')}>{t('act.prices')}</GoButton>} />
+    case 'deposit':
+      return <Row href={row.href} picture={row.picture} number={row.number ?? your} title={t('waiting.deposit')} sub={named([row.number ?? your, row.late ? t('waiting.overdue', { date: day(row.dueDate) }) : t('waiting.due', { date: day(row.dueDate) })])} pictures={pictures} act={<GoButton href={row.href} icon={Banknote} short={t('act.payShort')}>{t('act.pay')}</GoButton>} />
+    case 'question': {
+      const { ask } = row
+      return (
+        <li className="fw-pch-wrow">
+          <button type="button" className="fw-pch-wrow-main" aria-haspopup="dialog" onClick={() => actions?.onAsk?.(ask)}>
+            {row.picture ? <Picture picture={row.picture} number={answer.aboutOf(ask)} size="phone" pictures={pictures} /> : <RecordPicture source="customerRequest" recordId={ask.id} number={answer.nameOf(ask)} picture={null} size="phone" read={null} />}
+            <span className="fw-pch-wrow-text">
+              <span className="fw-pch-wrow-title">{answer.t(`row.${ask.kind}`)}</span>
+              <span className="fw-pch-wrow-sub">{named([answer.aboutOf(ask), ask.name])}</span>
+            </span>
+          </button>
+          <span className="fw-pch-wrow-acts">
+            <Button aria-haspopup="dialog" onClick={() => actions?.onAsk?.(ask)}>
+              <Eye size={14} aria-hidden />
+              {answer.t('row.look')}
+            </Button>
+          </span>
+        </li>
+      )
+    }
+    case 'task': {
+      const { task } = row
+      const due = task.due && task.due.state !== 'none' ? (task.due.state === 'overdue' ? t('waiting.overdue', { date: task.due.text ?? day(task.due.at) }) : task.due.state === 'today' ? t('waiting.today') : t('waiting.due', { date: task.due.text ?? day(task.due.at) })) : null
+      const said = taskWordsOf(task, locale)
+      // A task of an order says the order first, by the customer's own number.
+      const order = said.name ?? (said.order ? (said.order.no !== null ? t('waiting.order', { n: said.order.no }) : your) : null)
+      const act = task.done ? (
+        <>
           <span className="fw-pch-wrow-done" role="status">
             <Check size={14} aria-hidden /> {t('waiting.done')}
           </span>
@@ -419,14 +477,15 @@ function WaitingItem({ row, pictures, actions }: { row: WaitingRow<TaskRowState>
               {t('waiting.undo')}
             </Button>
           ) : null}
-        </span>
+        </>
       ) : task.act === 'inline' ? (
-        <span className="fw-pch-wrow-acts">
-          <Button size="sm" heldReason={task.held ?? (task.busy ? t('held.busy') : null)} onClick={() => actions?.onDone?.(task)}>
-            {task.verb}
-          </Button>
-        </span>
-      ) : null}
-    </li>
-  )
+        <Button heldReason={task.held ?? (task.busy ? t('held.busy') : null)} onClick={() => actions?.onDone?.(task)}>
+          {task.verb}
+        </Button>
+      ) : (
+        <GoButton href={task.href}>{task.verb}</GoButton>
+      )
+      return <Row href={task.href} picture={row.picture} number={order ?? task.id} title={said.title} sub={named([order, said.record, due]) || null} pictures={pictures} done={!!task.done} act={act} />
+    }
+  }
 }

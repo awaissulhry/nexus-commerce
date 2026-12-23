@@ -12,6 +12,7 @@ import { HorizonTab } from './params/HorizonTab'
 import { ItemsTab } from './params/ItemsTab'
 import { ReorderTab } from './params/ReorderTab'
 import { PlanningSettingsView, type PlanningSettingsModel } from './view/PlanningSettingsView'
+import { companyPrefix } from '../../../lib/session/session'
 
 /**
  * `/w/<company>/planning/settings?site=&tab=calendars|items|reorder|horizon|efficiency` (SCR-124, SCR-127): reads the
@@ -33,7 +34,7 @@ function Container() {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const prefix = pathname.replace(/\/planning\/settings\/?$/, '')
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => settingsCan(session.permissions), [session.permissions])
   const tab = tabOf(params?.get('tab'))
   const companyId = session.company?.id ?? null

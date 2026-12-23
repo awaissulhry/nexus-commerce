@@ -101,7 +101,6 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'activity', label: 'Activity: changes and a view of protected data', model: record('hr', undefined, 'activity') },
     { id: 'activity-held', label: 'Activity without audit.read (production manager)', model: record('production', undefined, 'activity') },
     { id: 'loan', label: 'Loan to another line from the band', model: record('hr', undefined, 'job', { dialog: { kind: 'loan', person: personOf(PEOPLE.paolo), toLineId: null, toTeamId: null, startsAt: '2026-11-02T09:45:00.000Z', endsAt: '2026-11-02T17:00:00.000Z', reason: '', check: null, busy: false, problem: null, field: null } }) },
-    { id: 'badge', label: 'Print badge: the badge face', model: record('hr', undefined, 'profile', { dialog: { kind: 'badges', people: [personOf(PEOPLE.paolo)] } }) },
     { id: 'supervisor', label: 'Floor supervisor: reads; edits held, loans allowed', model: record('supervisor') },
     { id: 'loading', label: 'Loading', model: record('hr', undefined, 'profile', { loaded: { status: 'loading' }, sight: { status: 'loading' } }) },
     { id: 'error', label: "The record couldn't be read", model: record('hr', undefined, 'profile', { loaded: { status: 'error', problem: 'problem.unavailable' } }) },

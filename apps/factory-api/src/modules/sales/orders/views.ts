@@ -1,3 +1,6 @@
+import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
+import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { STANDING_PRINT } from '../../production/print-start/store'
 import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
 import type { MinorUnits } from '@nexus/factory-domain/core/money'
 import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
@@ -13,6 +16,7 @@ import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
 import { serverClock } from '../../../core/time'
 import { depositViewOf, DEPOSIT_COLUMNS } from '../deposits/deposits'
 import { readCancelFacts } from './impact'
+import { floorSaysOf, orderLateOf } from './late'
 import { dayOf, dayOrNull, moveFactsOf, readOrderFacts, type OrderFacts, type OrderRow, type Reader } from './store'
 // B-OP-023 (order page plan N5): each shipment's carrier, tracking, DDT and whether its number may be typed in place.
 import { readShipmentDetails, type ShipmentDetails, type ShipmentLink } from './store'
@@ -56,6 +60,7 @@ import { fromByLineOf, promiseMoveKindOf } from '@nexus/factory-domain/sales/ord
 // B-OM-002 (order money tab M1-B3): the order's still to pay by the ONE rule the list and the settlement read.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { neverBilledPartsOf, orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
@@ -123,13 +128,12 @@ function marginPctOf(net: MinorUnits, cost: MinorUnits | null): string | null {
 }
 
 /**
- * Each request's payments placed on it (allocations less their reversals) and its latest DEPOSIT_INFO page. B-OM-022 (order money
+ * What was paid on each request (payments/paid-on-deposit: the one count) and its latest DEPOSIT_INFO page. B-OM-022 (order money
  * tab): + the page's own id (office only: the web's "Stop the page", POST /links/:linkId/revoke).
  */
 type DepositLinkFacts = { id: string; sentAt: string; to: string | null; expiresAt: string; state: ReturnType<typeof linkState> }
 async function depositFacts(db: Reader, requestIds: readonly string[], now: Date) {
   if (requestIds.length === 0) return { paid: new Map<string, number>(), links: new Map<string, DepositLinkFacts>() }
-  const placed = await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: [...requestIds] } }, _sum: { amount: true } })
   const links = await db.oneOffLink.findMany({
     where: { purpose: 'DEPOSIT_INFO', recordType: 'DepositRequest', recordId: { in: [...requestIds] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -140,7 +144,7 @@ async function depositFacts(db: Reader, requestIds: readonly string[], now: Date
     if (latest.has(link.recordId)) continue
     latest.set(link.recordId, { id: link.id /* B-OM-022 */, sentAt: toUtcIso(link.createdAt), to: link.email, expiresAt: toUtcIso(link.expiresAt), state: linkState(link, now) })
   }
-  return { paid: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), links: latest }
+  return { paid: await paidOnDeposits(db, requestIds), links: latest }
 }
 
 // ── B-SA-034 (Sales page plan P17; 13-backend B13b) ───────────────────────────────────────────────────────────────────────────
@@ -667,7 +671,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const states = await readLineStates(db, order.id, facts.lines) // s2-lines-tabs: the Status column
   const filesOn = await lineFilesCountOf(db, order, facts.lines.map((line) => line.id), viewer) // s2-lines-tabs
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
-  const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true } }) : []).map((row) => [row.id, row]))
+  const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true, status: true, brandPartyId: true } }) : []).map((row) => [row.id, row]))
   const colourwayIds = [...new Set([...facts.lines.map((line) => line.colourwayId), ...askedColourwaysOf(states)])]
   const colourways = new Map((colourwayIds.length > 0 ? await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const revisionIds = [...new Set(facts.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
@@ -679,7 +683,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const portalRequest = await db.portalOrderRequest.findFirst({ where: { salesOrderId: order.id, partyId: order.partyId }, select: { id: true, number: true, sentAt: true, sentById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalSender = portalRequest?.sentById ? await db.user.findUnique({ where: { id: portalRequest.sentById }, select: { displayName: true, partyId: true } }) : null
   // owr-s2-reprint (M-118; the lead 12-02): the order's FIRST print — the ONE "it was printed" fact (contract.ts chain.printedAt).
-  const firstPrint = await db.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const firstPrint = await db.orderPrint.findFirst({ where: { salesOrderId: order.id, ...STANDING_PRINT }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const portalOrder = portalRequest ? { id: portalRequest.id, number: portalRequest.number, sentAt: instantOrNull(portalRequest.sentAt), sentBy: portalSender && portalSender.partyId === order.partyId ? portalSender.displayName : null } : null
   // ── end B-OC-016 ──
   const deposits = await db.depositRequest.findMany({
@@ -741,6 +745,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     promiseDate,
     originalPromiseDate: dayOrNull(order.originalPromiseDate),
     daysLate: daysLate(order.status, promiseDate, today),
+    late: orderLateOf({ id: order.id, status: order.status, promiseDate }, today, await floorSaysOf(db, [order.id])),
     priority: order.priority,
     noWithdrawal: order.noWithdrawal,
     depositRequired: order.depositRequired,
@@ -823,6 +828,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         artworkCount: (artwork.get(line.id) ?? []).length,
         // B-SA-035b: the artwork files themselves (the chip opens them in the thread's viewer), and a made-to-measure line's rider.
         artwork: artwork.get(line.id) ?? [],
+        mustBeDrawn: !line.feeKind && mustBeDrawn(line.styleId ? (styles.get(line.styleId) ?? null) : null),
         hasMockup: mockups.has(line.id), // owr-s2-f3b: any AVAILABLE artwork of the line or its quote line (office only; never a portal read)
         rider: line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId ? (riders.get(line.measurementProfileId) ?? null) : null,
         material: materials.get(line.id) ?? null, // owr-s2-2: the line's MATERIAL option (its leather); null: not decided yet
@@ -907,18 +913,18 @@ async function remakeOfOrder(db: Reader, order: OrderRow, office: OfficeContext 
 }
 
 /** The audit rows that move a waiting order on (PENDING_APPROVAL → CONFIRMED): the yes, the credit override, the measures (every such write). */
-const GO_ON_ACTIONS = ['orders.approvalYes', 'credit.orderGoesOn', 'mtm.orderGoesOn'] as const
+const GO_ON_ACTIONS = ['orders.approvalYes', 'credit.orderGoesOn', 'mtm.orderGoesOn', CONFIRM_AGAIN_ACTION] as const
 
 /**
  * owr-buildc-f5f6s (walk W15 "Promised d since dd/mm", P rec.js:455 = the Confirmed log time; the lead's A): when the order was confirmed.
  * The order stores no confirm time. An order made PENDING_APPROVAL goes on later, and every such move writes ONE audit row of GO_ON_ACTIONS
- * with before.status PENDING_APPROVAL and after.status CONFIRMED → its time (the first). Else an order made CONFIRMED: the SalesOrder row
+ * with before.status PENDING_APPROVAL and after.status CONFIRMED → its time (the NEWEST yes: one taken back and given again counts from the last). Else an order made CONFIRMED: the SalesOrder row
  * is made AT the Confirm (an office draft is a PortalOrderRequest, never this row) → its createdAt. Null while it waits for a yes, and
  * for a cancelled order with no such row (it may have been cancelled while it waited: no date rather than a wrong one).
  */
 async function confirmedAtOf(db: Reader, order: OrderRow): Promise<string | null> {
   if (order.status === 'PENDING_APPROVAL') return null
-  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: { in: [...GO_ON_ACTIONS] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { at: true, before: true, after: true } })
+  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: { in: [...GO_ON_ACTIONS] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, before: true, after: true } })
   const statusOf = (value: unknown): unknown => (value !== null && typeof value === 'object' ? (value as { status?: unknown }).status : undefined)
   const goOn = rows.find((row) => statusOf(row.before) === 'PENDING_APPROVAL' && statusOf(row.after) === 'CONFIRMED')
   if (goOn) return toUtcIso(goOn.at)

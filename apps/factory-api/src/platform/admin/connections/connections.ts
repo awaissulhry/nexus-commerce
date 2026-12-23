@@ -9,6 +9,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { PROVIDER_SLUGS } from '../../inbound/receive'
 import { isOwnServer } from '../../local/own-server'
+import { mailboxPaused } from '../../email-out/mailbox/connect'
 import type { AccountView, CallView, InboundView } from './contract'
 
 /**
@@ -240,6 +241,12 @@ async function mayManage(caller: CommandCaller, client: Client, row: AccountRow)
   if (!can(who, INTEGRATIONS_MANAGE, {}) || companies.some((company) => !can(who, INTEGRATIONS_MANAGE, { companyId: company.id }))) throw new ForbiddenError()
 }
 
+/** Is it the factory's own mailbox? (An account nobody may see is not: the pause itself says "not found".) */
+export async function isOwnMailbox(caller: CommandCaller, accountId: string): Promise<boolean> {
+  if (!isUuid(accountId)) return false
+  return caller.withClient(async (client) => (await client.integrationAccount.findUnique({ where: { id: accountId }, select: { provider: true } }))?.provider === 'MAILBOX')
+}
+
 /**
  * integration.pauseAccount / integration.resumeAccount: the kill switch (ACTIVE ↔ PAUSED). A disabled account is
  * neither; pausing a paused one (or resuming an active one) is refused, so a stale screen never flips it back.
@@ -268,10 +275,13 @@ export async function setAccountPaused(
       input: { accountId, ...input },
       record: { type: 'IntegrationAccount', id: before.id, expectedVersion: input.version },
     },
-    async ({ tx, audit }) => {
+    async (tools) => {
+      const { tx, audit } = tools
       const current = await tx.integrationAccount.findUnique({ where: { id: before.id }, select: { status: true } })
       if (current?.status !== from) throw new ConflictError('The connection changed meanwhile.')
       const row = await tx.integrationAccount.update({ where: { id: before.id }, data: { status: to }, select: ACCOUNT })
+      // The factory's own mailbox: its companies' senders follow, and what waited goes on.
+      if (row.provider === 'MAILBOX') await mailboxPaused(tools, row.id, paused)
       audit({
         recordType: 'IntegrationAccount',
         recordId: row.id,

@@ -12,6 +12,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { crViHeld, crViLoosens, isLowerLimit, valueOf } from '../model'
 import type { Cr6Actions, Cr6State, RulesMarketsModel } from '../view-model'
 import { NoTabAccess, SectionFailed, SectionLoading, WriteProblem, useWords } from './parts'
+import { PageOnly } from '../../../../lib/one-card/OneCard'
 
 const REACH_HREF = 'https://eur-lex.europa.eu/eli/reg/2006/1907/oj'
 
@@ -110,6 +111,7 @@ export function Cr6Tab({ model, state, actions }: { model: RulesMarketsModel; st
       >
         {body()}
       </Card>
+      <PageOnly>
       <div className="fw-rm-side">
         <Card header={t('cr6.limitTitle')} headingLevel={2} className="fw-rm-card">
           <div className="fw-rm-stack">
@@ -121,6 +123,7 @@ export function Cr6Tab({ model, state, actions }: { model: RulesMarketsModel; st
         </Card>
         <MaterialsCard model={model} state={state} />
       </div>
+      </PageOnly>
       {state?.loosen && <LoosenCr6 state={state} actions={actions} from={settings?.crViEvidenceRule ?? null} to={state.draft} />}
     </div>
   )

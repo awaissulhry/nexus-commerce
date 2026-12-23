@@ -17,7 +17,7 @@
     },
     "new": {
       "menu": "New",
-      "notBuilt": "Its page is not built yet.",
+      "notBuilt": "There is no page for it.",
       "quote": "New quote",
       "purchaseOrder": "New purchase order",
       "workOrder": "New work order",
@@ -115,7 +115,13 @@
       "SHIPMENT_AT_RISK": "Shipments at risk of missing their promise",
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
-      "DESIGNER_WAITS": "Words and designs of designers to look at and send"
+      "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "PAPER_MISSING": "Papers that checked pieces wait for",
+      "MACHINE_BROKEN": "Machines that wait for somebody",
+      "HURT_REPORT": "Calls for a hurt person without a report",
+      "LEFT_SIGN_IN_OPEN": "People who left and can still sign in",
+      "FLOOR_ASK": "Questions of the floor to answer",
+      "MAIL_STOPPED": "No mail leaves the factory"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -134,7 +140,12 @@
       "openRecord": "Open {record} (⌘-click: a new tab)",
       "ageToday": "Waiting since today",
       "age_one": "Waiting {count} day",
-      "age_other": "Waiting {count} days"
+      "age_other": "Waiting {count} days",
+      "mail": {
+        "SIGN_IN": "Connect again…",
+        "LIMIT": "Look at it",
+        "NO_ANSWER": "Look at it"
+      }
     },
     "flow": {
       "title": "Where the work is",
@@ -200,7 +211,7 @@
       "title": "My lists",
       "seeAll": "See all {count}",
       "seeAllMore": "See all",
-      "moreNoList": "More in the list (its page is not built yet)",
+      "moreNoList": "There are more. They have no list of their own.",
       "allShown": "{count} in all",
       "quotesToApprove": {
         "title": "Which quotes wait for an approval?",
@@ -284,7 +295,7 @@
       "openRecord": "Open {record}",
       "openReview": "Open its review",
       "ownReview": "It is decided in its own review.",
-      "ownPage": "Its review comes with its area's screens: open the record.",
+      "ownPage": "Open the record to look at it.",
       "approve": "Approve",
       "approved": "Approved. The quote can be sent.",
       "rejected": "Rejected. The quote is a draft again; the requester sees why.",
@@ -486,7 +497,7 @@
       "DELIVERY_ADDRESS.blocks": "No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.",
       "CHANGE_ORDER.SUBMITTED": "Change order {number} for {style} waits for your approval: {title}.",
       "CHANGE_ORDER.blocks": "Its new revision is not released until every required approver says yes.",
-      "SMV_CHANGE.PROPOSED": "Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.",
+      "SMV_CHANGE.PROPOSED": "Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.",
       "SMV_CHANGE.blocks": "Routings, piece rates and costs keep the current minutes until a second person approves it.",
       "PLAN_VERSION.SUBMITTED": "Inspection plan {code} version {number} waits for your approval.",
       "PLAN_VERSION.blocks": "Inspections keep using the approved version until a second person approves this one.",
@@ -572,7 +583,7 @@
           "SHIPPING": "shipping"
         },
         "heldReason": {
-          "DMARC_FAIL": "its sender's address failed the DMARC check",
+          "DMARC_FAIL": "we could not prove who sent it",
           "SPAM": "it looks like spam",
           "UNKNOWN_SENDER": "its sender is not a contact of the record",
           "THREAD_CLOSED": "the thread it answers is closed"
@@ -676,7 +687,42 @@
       "DESIGNER_WAITS.ASK": "{name} asks to write to {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer."
+      "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "PAPER_MISSING.DECLARATION": "The EU declaration of {style} is missing.",
+      "PAPER_MISSING.USER_INFORMATION": "The paper for the user of {style} is missing.",
+      "PAPER_MISSING.BOTH": "The EU declaration and the paper for the user of {style} are missing.",
+      "PAPER_MISSING.CERTIFICATE": "No certificate covers {style}.",
+      "PAPER_MISSING.blocks": "Checked and waiting for it: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "You add the declarations and the papers for the user.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "You keep the certificates.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.REPORTED": "{machine} is broken: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
+      "MACHINE_BROKEN.blocks": "The work at this machine waits.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines.",
+      "HURT_REPORT.WAITS": "{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.",
+      "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
+      "LEFT_SIGN_IN_OPEN.OPEN": "The last day of {name} was {day}. Their office sign-in still works.",
+      "LEFT_SIGN_IN_OPEN.blocks": "They can still read what the office reads: close the sign-in.",
+      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "You look after the sign-ins.",
+      "FLOOR_ASK.ASK_LOGO": "The floor asks: the logo is missing · {number} · {about}",
+      "FLOOR_ASK.ASK_PATCH": "The floor asks: the patch is missing · {number} · {about}",
+      "FLOOR_ASK.ASK_TO_PATCH": "The floor asks: it goes to the patch team · {number} · {about}",
+      "FLOOR_ASK.ASK_UNCLEAR": "The floor asks: the design is not clear · {number} · {about}",
+      "FLOOR_ASK.ASK_OTHER": "The floor asks something · {number} · {about}",
+      "FLOOR_ASK.SAID": "The floor asks: \"{said}\" · {number} · {about}",
+      "FLOOR_ASK.blocks": "The worker waits for the answer.",
+      "why.FLOOR_ASK.orders_manage": "No designer is on this order: answer it, or give it to one.",
+      "why.FLOOR_ASK.production_calls_answer": "You are the designer on this order.",
+      "MAIL_STOPPED.SIGN_IN": "No mail leaves from {address} any more: the mail service does not let the app in.",
+      "MAIL_STOPPED.SIGN_IN.blocks": "Links for new people do not go, answers to customers wait. Connect the mailbox again.",
+      "MAIL_STOPPED.NO_ANSWER": "No mail leaves from {address} now: the mail service does not answer.",
+      "MAIL_STOPPED.NO_ANSWER.blocks": "Mails wait. The app tries again every few minutes and sends them by itself.",
+      "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
+      "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
+      "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory."
     },
     "actions": {
       "menu": "Actions on {record}",
@@ -809,7 +855,7 @@
       "doneReminder": "Done: the reminder on {record}. It leaves Today."
     },
     "ruleAlert": {
-      "handled": "An exception rule raised this alert: acknowledge, assign or resolve it in the alert itself (its own page comes with the alerts screens).",
+      "handled": "A rule made this alert. Say that you saw it, give it to somebody, or close it here.",
       "reading": "Reading where its record is…"
     },
     "coming": {
@@ -904,7 +950,7 @@
     "heldReason": {
       "DMARC_FAIL": {
         "short": "Sender not confirmed",
-        "body": "The sender's domain did not pass its DMARC check: the mail may not come from who it says. Release it only if you know it is genuine."
+        "body": "We could not prove who sent this mail: it may not come from who it says. Release it only if you know it is genuine."
       },
       "SPAM": {
         "short": "Looks like spam",
@@ -1080,6 +1126,10 @@
       "forbidden": "You may not sort mail of this company.",
       "notFound": "This mail is no longer here.",
       "unavailable": "The factory server did not answer. Check the connection and try again."
+    },
+    "putAway": {
+      "short": "Company put away",
+      "body": "It answers one of our threads, but this company is put away: nobody looks there. Assign it to a record of another company, open the company again, or throw the mail away."
     }
   },
   "myProjects": {

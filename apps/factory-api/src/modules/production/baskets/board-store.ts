@@ -1,9 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { FLOOR_PROBLEM_CODES, minutesOpen, type LateReason, type LateState } from '@nexus/factory-domain/production/baskets/signals'
 import { basketPlace, effectiveMoves, lastMove, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, type RouteEditFact, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
-import { departmentOfStep, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
+import { departmentOfStep, stepStates, type DepartmentLook, type StepState } from '@nexus/factory-domain/production/baskets/steps'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { lateOf, promisedDayOf, type Late } from '@nexus/factory-domain/production/late'
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
@@ -13,7 +13,7 @@ import { standingChecksOf } from '../../quality/final/basket-check'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
 import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
-import { toMeasureOf } from './to-measure'
+import { toMeasureOf, type ToMeasure } from './to-measure'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -87,6 +87,8 @@ export interface BasketFact {
   readonly ready: boolean
   /** The departments of every scanned step of its route (the board's columns in use). */
   readonly routeDepartmentIds: string[]
+  /** Its own route in order, each step with its department and where the basket stands in it (a step left out for it too). */
+  readonly route: readonly { readonly operationId: string; readonly departmentId: string | null; readonly state: StepState; readonly added: boolean }[]
   readonly state: 'WAITING' | 'WORKING' | 'PAUSED'
   /** The worker of the open stretch at its step (null: nobody, or nobody named). The route decides who may read it. */
   readonly workerId: string | null
@@ -98,6 +100,8 @@ export interface BasketFact {
   readonly late: { readonly id: string; readonly days: number; readonly reason: LateReason; readonly state: LateState } | null
   /** Late by the factory's one rule (factory-domain production/late): its promised day is over, or the floor says it will be. */
   readonly lateBy: Late | null
+  /** The day that rule asks: its order's promise, else its work order's due day; null: none. */
+  readonly promised: BusinessDate | null
   readonly problem: { readonly callId: string; readonly typeCode: string; readonly minutes: number; readonly escalated: boolean } | null
   readonly team: BasketTeamLook | null
   /**
@@ -109,7 +113,7 @@ export interface BasketFact {
   /** The size of its garments (its cell's). */
   readonly size: string
   /** Made to one person's measures: its `size` is only the size the pattern starts from. */
-  readonly toMeasure: boolean
+  readonly toMeasure: ToMeasure | null
   /** owb-fl-lm8: what the basket is (the product's name and the part it carries) and its pieces when not one garment. */
   readonly label: string | null
   readonly pieces: number | null
@@ -318,6 +322,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     const basketMoves = (moves.get(bundle.id) ?? []) as BoardMove[]
     const place = basketPlace(route, standing, bundle.id, basketMoves)
     const steps = stepStates(route, place)
+    const promised = promisedDayOf([dayOf(bundle.workOrderSize.salesOrderLine?.order.promiseDate)], dayOf(bundle.workOrder.dueDate))
     const scanned = steps.filter((step) => step.state !== 'SKIPPED')
     // owr-s5-f3 (row 19): a basket of finished work stands at Ready to ship, every step done, nobody on it (FINISHED_WORK above).
     const done = (FINISHED_WORK as readonly string[]).includes(bundle.workOrder.status)
@@ -369,18 +374,20 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       department,
       ready: operationId === null,
       routeDepartmentIds: [...new Set(scannedOperations(route).flatMap((operation) => (departmentOf.get(operation.id) ? [departmentOf.get(operation.id)!.id] : [])))],
+      route: steps.map((step) => ({ operationId: step.operationId, departmentId: departmentOf.get(step.operationId)?.id ?? null, state: done && step.state !== 'SKIPPED' ? 'DONE' : step.state, added: step.added })),
       state: open?.open === 'RUNNING' ? 'WORKING' : open?.open === 'PAUSED' ? 'PAUSED' : 'WAITING',
       workerId: open?.workerId ?? null,
       progress: { done: done ? scanned.length : scanned.filter((step) => step.state === 'DONE').length, total: scanned.length },
       finishedAt: last ? (standing.get(standingKey(bundle.id, last.id))?.serverTime ?? null) : null,
       first: flagged.has(bundle.id),
       late: late ? { id: late.id, days: late.days, reason: late.reason as LateReason, state: late.state as LateState } : null,
-      lateBy: lateOf({ finished: operationId === null, promised: promisedDayOf([dayOf(bundle.workOrderSize.salesOrderLine?.order.promiseDate)], dayOf(bundle.workOrder.dueDate)), today, floorDays: late?.days ?? null }),
+      lateBy: lateOf({ finished: operationId === null, promised, today, floorDays: late?.days ?? null }),
+      promised,
       problem: problem ? { callId: problem.id, typeCode: problem.type.code, minutes: minutesOpen(problem.sentAt, now), escalated: problem.escalatedAt !== null } : null,
       team: team ? teamLookOf(team) : null,
       teams,
       size: bundle.workOrderSize.size,
-      toMeasure: toMeasure.has(bundle.workOrderSizeId),
+      toMeasure: toMeasure.get(bundle.workOrderSizeId) ?? null,
       label: words.get(bundle.id)?.label ?? null,
       pieces: words.get(bundle.id)?.pieces ?? null,
       newDesign: changed.has(bundle.workOrderId),

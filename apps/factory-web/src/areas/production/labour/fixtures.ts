@@ -1,5 +1,6 @@
 import { createElement, type ReactNode } from 'react'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { letterReference } from '@nexus/factory-domain/production/settings/monitoring'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { permissionCheck } from '../../../lib/session/session'
 import { DEMO_COMPANIES, DEMO_SITES, DEMO_TAG, DEMO_USER } from '../../../shell/design-data'
@@ -98,6 +99,7 @@ const GATE_ON = { open: true, leadsSeeFigures: false }
 const GATE_OFF = { open: false, leadsSeeFigures: false }
 export const LEGAL = {
   basis: [legalRowOf(SITE, { scanSubject: 'WORKER', legalBasis: LEGAL_BASIS }, GATE_ON)],
+  letter: [legalRowOf(SITE, { scanSubject: 'WORKER', legalBasis: { ...LEGAL_BASIS, kind: 'WORKERS_INFORMED', reference: letterReference('2026-03-02') } }, GATE_ON)],
   leads: [legalRowOf(SITE, { scanSubject: 'WORKER', legalBasis: LEGAL_BASIS }, { open: true, leadsSeeFigures: true })],
   on: [legalRowOf(SITE, null, GATE_ON)],
   off: [legalRowOf(SITE, { scanSubject: 'WORKER', legalBasis: null }, GATE_OFF)],
@@ -335,6 +337,7 @@ export const designScreen = defineDesignScreen<LabourCase>({
     { id: 'gate-off', label: 'Legal basis: the site’s gate is off (the default): sheets off, records never say who', model: base('production', { legal: LEGAL.off }) },
     { id: 'station-site', label: 'Legal basis: the site records stations: “Per-person sheets are off on this site”', model: base('production', { legal: LEGAL.station, rows: { items: [DAY_READY, CORRECTION], more: false, limitReached: false, problem: null }, counts: { ...COUNTS, disputes: 0, offStandard: 0 } }) },
     { id: 'leads', label: 'Legal basis: the site lets team leads see one person’s day', model: base('production', { legal: LEGAL.leads }) },
+    { id: 'basis-letter', label: 'Legal basis: a site outside Italy, the day the workers got the letter', model: base('production', { legal: LEGAL.letter }) },
     { id: 'basis-unread', label: 'Legal basis: in force, its wording not readable by this role', model: base('hr', { legal: LEGAL.on }) },
     { id: 'basis-failed', label: 'Legal basis: the read failed: said as such, never as on or off', model: base('production', { legal: LEGAL.unknown }) },
     { id: 'basis-reading', label: 'Legal basis: being read', model: base('production', { legal: null }) },

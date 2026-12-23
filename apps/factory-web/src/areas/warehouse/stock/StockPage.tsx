@@ -14,6 +14,7 @@ import { pickerReasons, type PickerReason } from '../../_shared/reasons/api'
 import { ledgerCounts, listLots, stockAsOf, stockOverview, type LotCounts, type ReservedKey } from '../../_shared/stock/api'
 import { csvOf, readProblem, stockCan, TIME_ZONE } from '../../_shared/stock/model'
 import { StockMessages } from '../../_shared/stock/parts'
+import { stayLong } from '../../_shared/stay-long'
 import { useAdjust } from './adjust/useAdjust'
 import { listHolds, type HoldRow } from './daily/api'
 import { asOfInstant, DAILY_NAMESPACE } from './daily/model'
@@ -94,7 +95,7 @@ function StockContainer() {
   const go = useCallback(
     (next: Partial<StockAddress>) => {
       const qs = stockQueryString({ ...address, ...next })
-      router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
+      router.replace(stayLong(`${pathname}${qs ? `?${qs}` : ''}`), { scroll: false })
     },
     [address, pathname, router],
   )

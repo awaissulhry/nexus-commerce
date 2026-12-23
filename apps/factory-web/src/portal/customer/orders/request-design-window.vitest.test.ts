@@ -12,7 +12,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 
 /**
  * owr-s1-r5-4 (no-stops row 5; plan-S1 § "Row 5" r5-4; P/rec.js:90 the notice, :510 the row, sheet.js:280-284 the window): the Draft / Sent
- * order's page shows the design that waits for the customer — the confirmed order's notice "The designer waits for your approval of the
+ * order's page shows the design that waits for the customer — the confirmed order's notice "The factory waits for your approval of the
  * design." with "Look at the design", the Asks row first on you, both opening the confirmed order's ONE design window; answered, its receipt
  * (the confirmed order's words) and the page reads again. Made-up data only.
  */
@@ -49,10 +49,10 @@ describe('owr-s1-r5-4: the design that waits for you on a Draft / Sent order', (
 
   it('the Overview: the confirmed order’s notice with "Look at the design" (only with the window’s act); the row’s door too', () => {
     const text = textOf(render(createElement(RequestOverview, { frame, look: look(true), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, page: null, actions: { onDesign: () => undefined } })))
-    expect(text).toContain('The designer waits for your approval of the design.')
+    expect(text).toContain('The factory waits for your approval of the design.')
     expect(text.match(/Look at the design/g)?.length).toBe(2) // the notice and the Asks row
     const without = textOf(render(createElement(RequestOverview, { frame, look: look(true), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, page: null })))
-    expect(without).not.toContain('The designer waits for your approval of the design.')
+    expect(without).not.toContain('The factory waits for your approval of the design.')
     expect(without).not.toContain('Look at the design')
     expect(textOf(render(createElement(RequestOverview, { frame, look: look(false), href: `${PREFIX}/orders/requests/r1`, prefix: PREFIX, page: null, actions: { onDesign: () => undefined } })))).not.toContain('Look at the design')
   })

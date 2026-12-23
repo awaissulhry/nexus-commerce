@@ -774,8 +774,8 @@ describe('F-CW-102: the row\'s chips', () => {
   it('the same fact never twice in a row: the lateness tag beside the promise only while Where it is is not on screen; no Customer column on a customer\'s own page', () => {
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
     // pg-w1: Promised is the shared cell (lib/order-cells), office face: the host leaves the Late tag out while Where it is is shown.
-    expect(view).toContain('lateDays: whereShown ? null : data.daysLate')
-    expect(readFileSync(new URL('../../../../lib/order-cells/view/PromiseCell.tsx', import.meta.url), 'utf8')).toContain("{cell.lateDays !== null && cell.lateDays !== undefined && cell.lateDays > 0 && <Tag tone=\"danger\">{words.orders('list.daysLate', { count: cell.lateDays })}</Tag>}")
+    expect(view).toContain('late: whereShown ? null : lateOfOrder(data)')
+    expect(readFileSync(new URL('../../../../lib/order-cells/view/PromiseCell.tsx', import.meta.url), 'utf8')).toContain("{cell.late ? <Tag tone=\"danger\">{words.orders(lateKeyOf('list', cell.late), { count: cell.late.days })}</Tag> : null}")
     expect(view).toContain("setShowsWhere(ids.includes('whereItIs'))")
     expect(view).toContain("setShowsPriority(ids.includes('priority'))")
     expect(view).toContain("...(model.locked?.party ? [] : [{ colId: 'customer', headerName: t('col.customer'), field: 'partyName', minWidth: 112, flex: 1.2, cellRenderer: CustomerCell }]),")

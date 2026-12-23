@@ -63,6 +63,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office([grant(fromTemplate('sales'))]),
   designer: office([grant(fromTemplate('designer'))]),
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release', 'orders.view'])]),
+  // Starts the work and answers no customer.
+  printer: office([grant(['home.view', 'orders.view', 'production.print.start'])]),
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
 }
 
@@ -189,6 +191,20 @@ describe('2.2 the preview: what it would do', () => {
     expect(JSON.stringify(preview)).not.toMatch(/legalName|price|amount/i)
   })
 
+  it('names the teams the order was given to, the one in charge first; none given: an empty list; one taken off is not named', async () => {
+    const teamsNow = async () => (await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)).teams
+    expect(await teamsNow()).toEqual([])
+    const [order] = await admin<{ tenantId: string; companyId: string; partyId: string }>(`SELECT "tenantId", "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [ids.on])
+    for (const [index, name] of ['Made-up team A', 'Made-up team B', 'Made-up team C'].entries()) {
+      const teamId = newId()
+      await force(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name, "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, now())`, [teamId, order!.tenantId, order!.companyId, A.siteA1, `MU-${index}`, name])
+      await force(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "endedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [newId(), order!.tenantId, order!.companyId, order!.partyId, A.siteA1, ids.on, teamId, index === 1, index === 2 ? new Date() : null])
+    }
+    expect(await teamsNow()).toEqual([{ name: 'Made-up team B', inCharge: true }, { name: 'Made-up team A', inCharge: false }])
+    await force(`DELETE FROM "OrderTeam" WHERE "salesOrderId" = $1`, [ids.on])
+    await force(`DELETE FROM "Team" WHERE code LIKE 'MU-%'`)
+  })
+
   it('owb-ss-lm2a: the sample card says the customer CODE (never the name) and the due day; the design waits while its newest approval is OPEN', async () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
     const [order] = await admin<{ companyId: string; partyId: string; due: string | null }>(`SELECT "companyId", "partyId", to_char(coalesce("promiseDate", "requestedDate"), 'YYYY-MM-DD') AS due FROM "SalesOrder" WHERE id = $1`, [ids.off])
@@ -243,6 +259,24 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
     expect(await workOrdersOf(ids.honest)).toEqual([])
   })
 
+  it('what of the material is missing, by name: needed, there, the lines it is for; no money, no supplier; nothing is written', async () => {
+    const before = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog"`)
+    const read = await ok('sales', 'GET', `/production/orders/${ids.honest}/print-start/materials`)
+    expect(read).toMatchObject({ orderId: ids.honest, planned: true })
+    expect(read.missing.length).toBeGreaterThan(0)
+    const seqs = (await admin<{ seq: number }>(`SELECT seq FROM "SalesOrderLine" WHERE "orderId" = $1`, [ids.honest])).map((row) => row.seq)
+    for (const row of read.missing as Json[]) {
+      expect(row.name, JSON.stringify(row)).toBeTruthy()
+      expect(Number(row.missing)).toBeGreaterThan(0)
+      expect(Number(row.needed)).toBeCloseTo(Number(row.there) + Number(row.missing), 3)
+      expect(row.lines.length, JSON.stringify(row)).toBeGreaterThan(0)
+      expect(seqs).toEqual(expect.arrayContaining(row.lines))
+    }
+    expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
+    expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)
+  })
+
   it('an order the press prints: the preview says READY, not refused, and nothing but a warning', async () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
     expect(preview).toMatchObject({ state: 'READY', refused: false })
@@ -280,9 +314,9 @@ describe('a product with no garment label: said before the press, and made in on
 
     const made = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: style.id, companyId: A.companyA }, 201)
     expect(made).toMatchObject({ made: true, label: { code: `LBL-${style.code}` } })
-    // From the product's own facts: the maker, both languages, the fibres of its lining, the phrase for its leather.
+    // From the product's own facts: the maker, the language of who gets it and no other, the fibres of its lining, the phrase for its leather.
     const [label] = await admin<Json>('SELECT status::text, "styleId"::text AS style, languages, "makerName", "makerAddress", composition, "animalOriginPhrase" AS animal FROM "LabelTemplate" WHERE id = $1', [made.label.id])
-    expect(label).toMatchObject({ status: 'ACTIVE', style: style.id, languages: ['it', 'en'], animal: true })
+    expect(label).toMatchObject({ status: 'ACTIVE', style: style.id, languages: ['it'], animal: true })
     expect([label!.makerName, label!.makerAddress].every((words) => words !== '')).toBe(true)
     expect((label!.composition as Json[]).map((part) => part.part)).toContain('lining')
     expect(await labelProblems()).toEqual([])
@@ -392,8 +426,13 @@ describe('2.2 print and start (sales, without workorders.manage)', () => {
   })
 
   it('switch off: the work orders released, no basket', async () => {
-    const printed = await ok('sales', 'POST', start(ids.off), { version: await versionOf(ids.off), materialReason: 'Test: leather on its way' })
+    // "Start anyway": a tick, no words; the history says that it was ticked.
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
+    expect(preview.needsMaterialReason).toBe(true)
+    const printed = await ok('sales', 'POST', start(ids.off), { version: await versionOf(ids.off), override: { reason: '', codes: ['MATERIAL', ...preview.overrideCodes], ticked: ['MATERIAL', ...preview.overrideCodes] } })
     expect(printed.baskets).toBe(0)
+    const [history] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [ids.off])
+    expect(history!.after.overridden).toMatchObject({ reason: '', ticked: expect.arrayContaining(['MATERIAL']) })
     expect((await workOrdersOf(ids.off)).every((row) => row.status === 'RELEASED')).toBe(true)
     expect(await basketsOf(ids.off)).toEqual([])
   })
@@ -881,7 +920,6 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
  */
 describe('vid PR-17 — each refusal of the print\'s work orders in its own words; a size out of the range warns, per line', () => {
   type Problem = { code: string; class: string; workOrderNumber: string | null; words: string; params?: Record<string, string | number> }
-  const REASON = 'Test: the customer asked this size; the pattern is graded by hand (made up)'
   const JKT02 = 'SEED-JKT-02'
 
   it('a size out of the style\'s range: a SIZE_RANGE warning per line and size, with the range (never WORK_ORDERS); the press asks why, then makes and releases it', async () => {
@@ -918,8 +956,8 @@ describe('vid PR-17 — each refusal of the print\'s work orders in its own word
       expect(asked.issues.map((issue: Json) => issue.path)).toContain('problem/SIZE_RANGE')
       expect(await workOrdersOf(order)).toEqual([])
 
-      // With the reason: printed — the cells of the dropped size made and released, the release keeps what it went past.
-      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+      // With its tick: printed — the cells of the dropped size made and released, the release keeps what it went past.
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: '', codes: preview.overrideCodes, ticked: preview.overrideCodes } })
       const made = await workOrdersOf(order)
       expect(made.length).toBeGreaterThan(0)
       expect(made.every((row) => row.status === 'RELEASED')).toBe(true)
@@ -1005,7 +1043,8 @@ describe('vid PR-17 — each refusal of the print\'s work orders in its own word
  * FR-2 (fix round 2026-12-21, R2 #16): the two rare causes of a work order the print cannot make were WORK_ORDERS, the create's
  * English inside the Italian words. Each has its own code now, picked by the create's issue path (never its English):
  *   - the lines' making site is not an active plant (archived since the order was taken): MAKING_SITE_INACTIVE;
- *   - the lines are ordered to a revision that is OBSOLETE now: REVISION_OBSOLETE, with the revision's number.
+ *   - the lines are ordered to a revision that is OBSOLETE now and never was in use: REVISION_OBSOLETE, with the revision's number. One that WAS
+ *     in use is whole: the order keeps it with a tick (OLD_VERSION).
  * The preview and the press say the same; no work order is made. Every name and number is made up.
  * WRITTEN, NOT RUN (Owner rule: tests at the end).
  */
@@ -1038,7 +1077,7 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
     const [line] = await admin<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
     // Revision 99 of the style, obsolete (a copy of one of its revisions, made up); every line of the style is ordered to it.
     const old = newId()
-    await force(`INSERT INTO "StyleRevision" SELECT * FROM jsonb_populate_record(NULL::"StyleRevision", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'revision', 99, 'status', 'OBSOLETE') FROM "StyleRevision" r WHERE "styleId" = $2 ORDER BY revision DESC LIMIT 1))`, [old, line!.styleId])
+    await force(`INSERT INTO "StyleRevision" SELECT * FROM jsonb_populate_record(NULL::"StyleRevision", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'revision', 99, 'status', 'OBSOLETE', 'releasedAt', NULL, 'releasedById', NULL) FROM "StyleRevision" r WHERE "styleId" = $2 ORDER BY revision DESC LIMIT 1))`, [old, line!.styleId])
     await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $3 WHERE "orderId" = $1 AND "styleId" = $2`, [order, line!.styleId, old])
     const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
     const problems = preview.problems as Problem[]
@@ -1056,6 +1095,12 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
     expect(pressed.issues.map((issue: Json) => issue.path)).toContain('problem/REVISION_OBSOLETE')
     expect(pressed.issues.map((issue: Json) => issue.path)).not.toContain('problem/WORK_ORDERS')
     expect(await workOrdersOf(order)).toEqual([])
+    // The same revision, but it was in use once: a warning in both languages, no stop.
+    await force(`UPDATE "StyleRevision" SET "releasedAt" = now() WHERE id = $1`, [old])
+    const kept = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    expect(kept.overrideCodes).toContain('OLD_VERSION')
+    const warning = (kept.problems as (Problem & { said?: { en: string; it: string } })[]).find((problem) => problem.code === 'OLD_VERSION')!
+    expect(warning).toMatchObject({ class: 'WARN', said: { en: expect.stringContaining('This order is made to version 99.'), it: expect.stringContaining('versione 99') } })
   })
 })
 // ── end FR-2 ──
@@ -1093,5 +1138,62 @@ describe('an order without a team goes to the only team of its site at the press
       await force(`UPDATE "Team" SET "takesOrders" = true WHERE id = ANY($1::uuid[])`, [before.map((row) => row.id)])
       await force(`UPDATE "Team" SET "takesOrders" = false WHERE id = $1`, [TEAM])
     }
+  })
+})
+
+describe('a wish of the customer that nobody settled: printed now, the old sizes are cut (customerAsksProblems)', () => {
+  const copy = async (number: string): Promise<string> => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    return orderId(number)
+  }
+  const asks = async (order: string, kind: string, sizes = 0): Promise<string> => {
+    const id = newId()
+    const [row] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [order])
+    await force(`INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status) VALUES ($1, $2, $3, $4, $5, $6::text::"OrderChangeRequestKind", 'OPEN')`, [id, A.tenant, row!.companyId, row!.partyId, order, kind])
+    const cells = await admin<{ lineId: string; size: string; quantity: number }>(`SELECT s."lineId", s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 ORDER BY l.seq, s.size LIMIT $2`, [order, sizes])
+    expect(cells).toHaveLength(sizes)
+    for (const cell of cells) await force(`INSERT INTO "OrderChangeRequestLine" (id, "tenantId", "partyId", "requestId", "orderLineId", size, "quantityBefore", quantity) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [newId(), A.tenant, row!.partyId, id, cell.lineId, cell.size, cell.quantity, cell.quantity + 1])
+    return id
+  }
+  const ANYWAY = 'Made-up: the customer said on the phone that the sizes stay'
+
+  it('the window says it first; the press without words is refused and nothing is made; with words it goes on, and the history says past what', async () => {
+    const order = await copy('SO-PRINT-ASKS')
+    const request = await asks(order, 'CHANGE', 2)
+    const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    const problem = (preview.problems as Json[]).find((row) => row.code === 'CUSTOMER_ASKS')
+    expect(problem).toMatchObject({ class: 'WARN', said: { en: 'The customer asks to change 2 sizes. Answer it first.', it: 'Il cliente chiede di cambiare 2 taglie. Prima rispondi.' }, params: { orderId: order, requestId: request } })
+    expect(preview).toMatchObject({ refused: false, overrideCodes: ['CUSTOMER_ASKS'] })
+
+    const version = await versionOf(order)
+    const material = { materialReason: 'Test: leather on its way' }
+    const no = await refused('sales', 'POST', start(order), { version, ...material }, 409)
+    expect(no.issues.map((issue: Json) => issue.path)).toContain('problem/CUSTOMER_ASKS')
+    // A tick is not enough for it.
+    await refused('sales', 'POST', start(order), { version, ...material, override: { reason: '', codes: ['CUSTOMER_ASKS'], ticked: ['CUSTOMER_ASKS'] } }, 400)
+    expect(await workOrdersOf(order)).toEqual([])
+    expect(await basketsOf(order)).toEqual([])
+
+    await ok('sales', 'POST', start(order), { version, ...material, override: { reason: ANYWAY, codes: ['CUSTOMER_ASKS'] } })
+    expect((await workOrdersOf(order)).length).toBeGreaterThan(0)
+    const [kept] = await admin<{ after: Json }>(`SELECT "after" FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.printAndStart'`, [order])
+    expect(kept!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['CUSTOMER_ASKS']), reason: ANYWAY })
+    expect(kept!.after.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'CUSTOMER_ASKS' })]))
+  })
+
+  it('a cancel stops it too; an urgent wish, and one that is answered, do not', async () => {
+    const order = await copy('SO-PRINT-ASKS-2')
+    const codes = async () => ((await ok('sales', 'GET', `/production/orders/${order}/print-start`)).problems as Json[]).map((row) => row.code)
+    await asks(order, 'RUSH')
+    expect(await codes()).not.toContain('CUSTOMER_ASKS')
+    const cancel = await asks(order, 'CANCEL')
+    expect(await codes()).toContain('CUSTOMER_ASKS')
+    // Today of whoever prints says the same, and who answers it; nothing of who asked.
+    const today = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CUSTOMER_ASKS' && row.orders[0].id === order)
+    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true }])
+    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false }])
+    await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
+    expect(await codes()).not.toContain('CUSTOMER_ASKS')
+    expect(await today('sales')).toEqual([])
   })
 })

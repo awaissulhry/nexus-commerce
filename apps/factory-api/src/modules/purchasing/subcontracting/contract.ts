@@ -352,7 +352,7 @@ export const removeKitLineContract = defineContract({ params: kitParams, queryst
 export const issueOrderContract = defineContract({ params: orderParams, body: input({ version: version(), override: overrideField().optional() }), response: { 200: one } })
 export const reopenOrderContract = defineContract({ params: orderParams, body: input({ version: version() }), response: { 200: one } })
 export const cancelOrderContract = defineContract({ params: orderParams, body: input({ version: version(), reason: z.string().trim().min(1).max(500) }), response: { 200: one } })
-export const closeOrderContract = defineContract({ params: orderParams, body: input({ version: version(), note: note() }), response: { 200: one } })
+export const closeOrderContract = defineContract({ params: orderParams, body: input({ version: version(), note: note(), override: overrideField().optional() }), response: { 200: one } })
 
 // ---- kit out and goods back ---------------------------------------------------------------------------------------------
 

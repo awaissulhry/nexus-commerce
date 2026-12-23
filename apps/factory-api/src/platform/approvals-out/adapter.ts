@@ -45,6 +45,8 @@ export interface ApprovalRecord {
   readonly held: string | null
   /** The record whose thread keeps the answer (its own, or the order of a line, the NCR of a concession); null: the request's own. */
   readonly thread: { readonly type: string; readonly id: string } | null
+  /** The order it is about, when its answer is not kept in that order's chat (a price: people without prices read the chat). */
+  readonly order?: { readonly type: string; readonly id: string }
 }
 
 /** What the engine knows when it reads a record: the party the office named (a signature: which outside signer), and now. */

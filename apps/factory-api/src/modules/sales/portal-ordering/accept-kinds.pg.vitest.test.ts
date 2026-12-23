@@ -513,8 +513,8 @@ describe('owr-s2-ov2a: the Confirm passes the Send checks and a made-to-measure 
     const asked = await thrown(confirmRequest(office(), id, body))
     expect(asked).toEqual({ code: 'conflict', message: CONFIRM_WORDS.SIZES_NOT_TOTAL([1]), paths: ['override/SIZES_NOT_TOTAL', 'override/MTM_AS_ORDER'] })
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
-    // A reason shorter than 3 characters passes nothing (the kit's own rule).
-    expect((await thrown(confirmRequest(office(), id, { ...body, override: { reason: 'ok', codes: ['SIZES_NOT_TOTAL', 'MTM_AS_ORDER'] } }))).paths).toEqual(['override/SIZES_NOT_TOTAL', 'override/MTM_AS_ORDER'])
+    // Each stop has its own yes: one that is not named still stops, whatever is written.
+    expect((await thrown(confirmRequest(office(), id, { ...body, override: { reason: 'Made-up: only the sizes', codes: ['SIZES_NOT_TOTAL'] } }))).paths).toEqual(['override/MTM_AS_ORDER'])
     const reason = 'Made-up: the riders race next week, sizes as typed'
     const confirmed = await confirmRequest(office(), id, { ...body, override: { reason, codes: ['SIZES_NOT_TOTAL', 'MTM_AS_ORDER'] } })
     expect(confirmed.request.status).toBe('ACCEPTED')

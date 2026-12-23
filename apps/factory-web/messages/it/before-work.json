@@ -1,0 +1,101 @@
+{
+  "title": "Prima che il lavoro inizi",
+  "ready": "{done} su {all} sono pronti",
+  "note": {
+    "now": "Puoi confermare ora.",
+    "after": "Il resto va avanti dopo la conferma: lo ha la persona giusta.",
+    "noLine": "Aggiungi prima un prodotto. Poi puoi confermare.",
+    "asks_one": "La conferma chiede prima questo, per {count} riga: {what}.",
+    "asks_other": "La conferma chiede prima questo, per {count} righe: {what}.",
+    "what": {
+      "PRODUCT": "il prodotto",
+      "COLOUR": "il colore",
+      "PIECES": "quanti pezzi"
+    }
+  },
+  "hold": {
+    "title": "{customer} è bloccato",
+    "sub": "Guarda il blocco prima di confermare.",
+    "act": "Apri il blocco"
+  },
+  "design": {
+    "NOT_NEEDED": "Design: come il prodotto",
+    "NOT_NEEDED_sub": "Non c’è niente da disegnare.",
+    "NOBODY": "Design: non ce l’ha ancora nessuno",
+    "NOBODY_sub": "Dallo al designer, o manda un’immagine che hai.",
+    "DESIGNER": "Design: ce l’ha {name}",
+    "DESIGNER_you": "Design: ce l’hai tu",
+    "DESIGNER_nobody": "Design: dal designer",
+    "DESIGNER_sub": "Da {when}",
+    "OFFICE": "Design: pronto, guardalo tu",
+    "OFFICE_sub": "{name} · versione {version} · {when}",
+    "CUSTOMER": "Design: lo guarda {customer}",
+    "CUSTOMER_sub": "Versione {version} · inviato {when}",
+    "CHANGE": "Design: {customer} vuole una modifica",
+    "CHANGE_sub": "Risposta {when}",
+    "CHANGE_words": "“{words}”",
+    "YES": "Design: {customer} ha detto sì",
+    "YES_sub": "Versione {version} · {when}",
+    "give": "Dallo a {name}",
+    "givePick": "Dallo a un designer…",
+    "look": "Guarda e manda…",
+    "pass": "Passalo a {name}",
+    "answer": "Rispondi",
+    "send": "Manda il design"
+  },
+  "price": {
+    "MISSING_mine": "Prezzo: lo indichi tu",
+    "MISSING": "Prezzo: lo indica {who}",
+    "MISSING_sub": "Per questo ordine non c’è ancora un prezzo concordato.",
+    "nobody": "nessuno",
+    "SET": "Prezzo: indicato",
+    "SET_sub": "Il cliente non è stato interpellato.",
+    "AGREED": "Prezzo: concordato",
+    "AGREED_sub": "Come nei prezzi dell’anno.",
+    "WAITS": "Prezzo: {customer} deve rispondere",
+    "WAITS_sub": "Da {when}",
+    "YES": "Prezzo: {customer} ha detto sì",
+    "YES_sub": "{when}",
+    "TOO_HIGH_mine": "Prezzo: troppo alto per {customer}",
+    "TOO_HIGH": "Prezzo: troppo alto per {customer}. Lo rivede {who}",
+    "TOO_HIGH_sub": "Risposta {when}",
+    "set": "Indica il prezzo…",
+    "again": "Indica un nuovo prezzo…",
+    "change": "Cambia…",
+    "remind": "Ricorda",
+    "lines": "Vedi le righe"
+  },
+  "pieces": {
+    "ready_one": "Pezzi e taglie: {count} pezzo",
+    "ready_other": "Pezzi e taglie: {count} pezzi",
+    "none": "Pezzi e taglie: ancora nessuna riga",
+    "open_one": "Pezzi e taglie: {count} riga è aperta",
+    "open_other": "Pezzi e taglie: {count} righe sono aperte",
+    "size": "{size} × {count}",
+    "more_one": "e ancora {count} taglia",
+    "more_other": "e ancora {count} taglie",
+    "sheet": "È arrivato {file}. Compila le righe da lì.",
+    "change": "Cambia…",
+    "fill": "Compila le righe…"
+  },
+  "day": {
+    "is": "Giorno: {day}",
+    "none": "Giorno: scegline uno quando confermi",
+    "none_sub": "Ci sono troppo pochi ordini per conoscere il nostro giorno abituale.",
+    "usual": "Il nostro giorno abituale. Il cliente non ha dato un giorno. Puoi cambiarlo quando confermi.",
+    "usualWas": "Il nostro giorno abituale. Il cliente voleva il {wanted}: è passato. Puoi cambiarlo quando confermi.",
+    "wanted": "Il nostro giorno abituale. Il cliente vuole il {wanted}. Puoi cambiarlo quando confermi.",
+    "wantedOnly": "Il cliente vuole questo giorno. Puoi cambiarlo quando confermi."
+  },
+  "said": {
+    "given": "Ora il design ce l’ha {name}.",
+    "reminded": "{who} riceve ora un avviso.",
+    "remindedAlready": "{who} ha già ricevuto un avviso {when}. Aspetta un po’.",
+    "passed": "Ora {name} legge la modifica.",
+    "passedBack": "{name} non la legge più.",
+    "failed": "Non è andato. Premi ancora.",
+    "noDesigner": "L’azienda non ha ancora un designer. Aggiungine uno in Impostazioni, Persone e ruoli.",
+    "wait": "Un momento…"
+  },
+  "failed": "Qui non si è potuto leggere tutto. Ricarica la pagina."
+}

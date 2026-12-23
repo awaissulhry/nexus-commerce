@@ -159,12 +159,14 @@ describe('owr-b-6a — every admin record: the design band and its rule', () => 
 })
 
 describe('owr-b-6a — each admin record: its parts and where the old band parts went', () => {
-  it('company: the legal name the title, the code the plain words (no code box in the title); New site the main; no ⋯ lines (owr-b-21)', () => {
+  it('company: the legal name the title, the code the plain words (no code box in the title); New site the main; Put it away the one ⋯ line', () => {
     const { band, html, lines } = draw(companiesScreen, 'record-thread')
     expect(typeof band.title).toBe('string')
     expect(bandOf(html).slice(0, bandOf(html).indexOf('class="fw-rcf-dref"'))).not.toContain('fw-adm-code')
     expect(mainOf(bandOf(html))).toMatch(/\S/)
-    expect(lines).toEqual([])
+    expect(lines).toEqual(['putAway'])
+    expect(draw(companiesScreen, 'record-read-only').lines).toEqual([])
+    expect(draw(companiesScreen, 'record-away').lines).toEqual([])
   })
 
   // owr-b-22b (B2/B3): the company's chips = ONE status + the invoicing flag "n things missing" — only while invoicing waits on something

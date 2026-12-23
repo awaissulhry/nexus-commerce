@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overrideField } from './contracts'
-import { mergeOverridden, onlyOverridable, OVERRIDE_TICK_CODES, OverrideNeededError, overriddenNoteOf, overrideInputIssues, overrideIssues, overrideNeededOf, overrideOutcome, planStopIssues, TICKED_WORDS, tickPasses, type CheckResult } from './overrides'
+import { CONFIRM_TICK_CODES, PRINT_TICK_CODES, mergeOverridden, onlyOverridable, OVERRIDE_TICK_CODES, OverrideNeededError, overriddenNoteOf, overrideInputIssues, overrideIssues, overrideNeededOf, overrideOutcome, planStopIssues, TICKED_WORDS, tickPasses, type CheckResult } from './overrides'
 
 /** owr-b-61 — the override kit's rules (pure). */
 const WARN: CheckResult = { code: 'ORDER_NO_PRICE', words: 'No price for this colour (made-up).', overridable: true }
@@ -38,8 +38,15 @@ describe('a tick for each stop', () => {
   const WEIGHT: CheckResult = { code: 'PACK_WITHOUT_WEIGHTS', words: 'Parcel 1 not weighed (made-up).', overridable: true }
   const HELD: CheckResult = { code: 'ACCOUNT_ON_HOLD', words: 'The customer is on hold (made-up).', overridable: true }
 
-  it('the one list: a missing number, a short material, a missing weight, a change the customer has not answered — nothing about money, a second person, a law or a right', () => {
-    expect(OVERRIDE_TICK_CODES).toEqual(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS'])
+  it('the one list: a missing number, a short material, a missing weight, a change the customer has not answered, an empty part of a product — nothing about money, a second person, a law or a right', () => {
+    expect(OVERRIDE_TICK_CODES).toEqual(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION'])
+    // What a new product may leave empty: a tick passes each of it.
+    expect(['NO_LINES', 'NO_STEPS', 'MINUTES_NOT_POSITIVE', 'QUANTITY_NOT_POSITIVE', 'SIZE_QUANTITY_MISSING', 'SIZE_QUANTITIES_ALL_ZERO', 'COLOUR_MISSING', 'OLD_VERSION'].every(tickPasses)).toBe(true)
+    // Kept back from the release, a protective product's leather and class, a change nobody approved: in words.
+    for (const code of ['RELEASE_SCOPE', 'NO_LEATHER', 'NO_CE_CLASS', 'CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE']) expect(tickPasses(code), code).toBe(false)
+    expect(CONFIRM_TICK_CODES).toEqual(expect.arrayContaining(['SIZES_TO_FOLLOW', 'ADDRESS_LATER', 'MTM_AS_ORDER']))
+    // What a law asks of a product is never on it.
+    expect(['NO_LEATHER', 'NO_CE_CLASS'].filter(tickPasses)).toEqual([])
     for (const code of ['ACCOUNT_ON_HOLD', 'PRICE_TO_FOLLOW', 'CREDIT_LIMIT', 'SHIP_UNRELEASED', 'CRITICAL_FAILED', 'QUALITY_HOLD', 'RELEASE_WITHOUT_PASSED_INSPECTION']) expect(tickPasses(code), code).toBe(false)
   })
   it('a listed code passes with no words; one not on the list does not; a hard stop never, listed or not', () => {

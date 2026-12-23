@@ -145,7 +145,7 @@ type Change = 'lines' | 'parcels' | 'serials' | 'status'
 type PackingView = Awaited<ReturnType<typeof packingView>>
 
 /** One packing command on the shipment, answered with the packing view after it. */
-async function packCommand<Extra extends object = Record<never, never>>(
+export async function packCommand<Extra extends object = Record<never, never>>(
   caller: CommandCaller,
   shipmentId: string,
   spec: { name: `shipping.${string}`; idempotencyKey: string | undefined; input: object; version: number | undefined; change: Change },
@@ -177,7 +177,7 @@ function measuresData(measures: ParcelMeasures) {
   return data
 }
 
-function checkMeasures(measures: ParcelMeasures): void {
+export function checkMeasures(measures: ParcelMeasures): void {
   const problems = parcelMeasureProblems(measures)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The measures are not valid.', problems)
 }
@@ -201,7 +201,7 @@ const measuresOf = (parcel: { grossWeightKg: Prisma.Decimal | null; lengthCm: Pr
  * W2a B-W2a-26 hook (modules/quality/holds/checks.ts): packing goods on hold — garments into a parcel, a serial packed,
  * the shipment PACKED — is refused with the hold's reason (409) before the database's …_awaits_quality_hold triggers.
  */
-async function refuseIfHeld(tools: CommandTools, shipmentId: string, what: { readonly parcelIds?: readonly (string | null)[]; readonly workOrderIds?: readonly string[]; readonly serialIds?: readonly string[] }): Promise<void> {
+export async function refuseIfHeld(tools: CommandTools, shipmentId: string, what: { readonly parcelIds?: readonly (string | null)[]; readonly workOrderIds?: readonly string[]; readonly serialIds?: readonly string[] }): Promise<void> {
   const held = await holdOnPacking(tools.tx, tools.context, { shipmentId, ...what })
   if (held) throw new ConflictError(held)
 }
@@ -214,52 +214,64 @@ export async function addParcel(caller: CommandCaller, shipmentId: string, body:
   const parcelId = newId()
   const { version, ...measures } = body
   return packCommand(caller, shipmentId, { name: 'shipping.addParcel', idempotencyKey, input: body, version, change: 'parcels' }, async (tools, shipment) => {
-    await lockedStatus(tools, shipment.id, ['DRAFT'], 'parcels are added')
-    const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { seq: true } })
-    if (parcels.length >= MAX_PARCELS) throw new ConflictError(`A shipment has at most ${MAX_PARCELS} parcels.`)
-    const seq = nextParcelSeq(parcels)
-    const data = measuresData(measures)
-    await tools.tx.parcel.create({
-      data: { id: parcelId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, seq, ...data, createdById: creatorOf(tools) },
-      select: { id: true },
-    })
-    await draftLabelsDue(tools.tx, { shipmentId: shipment.id }) // "of N" is another
-    tools.audit({ action: 'shipping.addParcel', recordType: 'Parcel', recordId: parcelId, companyId: shipment.companyId, siteId: shipment.siteId, after: { shipmentId: shipment.id, seq, ...data } })
+    await addParcelInCommand(tools, shipment, parcelId, measures)
     return { parcelId }
   })
+}
+
+/** Inside a command on the DRAFT shipment: a new parcel at the next place (also ../finish). */
+export async function addParcelInCommand(tools: CommandTools, shipment: ShipmentHeader, parcelId: string, measures: ParcelMeasures): Promise<number> {
+  await lockedStatus(tools, shipment.id, ['DRAFT'], 'parcels are added')
+  const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { seq: true } })
+  if (parcels.length >= MAX_PARCELS) throw new ConflictError(`A shipment has at most ${MAX_PARCELS} parcels.`)
+  const seq = nextParcelSeq(parcels)
+  const data = measuresData(measures)
+  await tools.tx.parcel.create({
+    data: { id: parcelId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id, seq, ...data, createdById: creatorOf(tools) },
+    select: { id: true },
+  })
+  await draftLabelsDue(tools.tx, { shipmentId: shipment.id }) // "of N" is another
+  tools.audit({ action: 'shipping.addParcel', recordType: 'Parcel', recordId: parcelId, companyId: shipment.companyId, siteId: shipment.siteId, after: { shipmentId: shipment.id, seq, ...data } })
+  return seq
 }
 
 /** shipping.pack: weighs and measures a parcel (a measure left out stays, null clears it) until the goods leave. */
 export async function changeParcel(caller: CommandCaller, shipmentId: string, parcelId: string, body: ParcelMeasures & { version?: number | undefined }, idempotencyKey?: string) {
   checkMeasures(body)
   const { version, ...measures } = body
-  return packCommand(caller, shipmentId, { name: 'shipping.changeParcel', idempotencyKey, input: { parcelId, ...body }, version, change: 'parcels' }, async (tools, shipment) => {
-    const parcel = await parcelOf(tools.tx, shipment.id, parcelId)
-    const problems = parcelChangeProblems(shipment.status as ShipmentStatus, measures, { seq: parcel.seq, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null })
-    if (problems.length > 0) throw new ConflictError(problems.join(' '))
-    const data = measuresData(measures)
-    // The box's printed label says its weight and size: another value makes it due again, the same one does not.
-    const same = MEASURES.every((key) => data[key] === undefined || (data[key] === null ? parcel[key] === null : parcel[key]?.equals(data[key]) === true))
-    await tools.tx.parcel.update({ where: { id: parcel.id }, data: { ...data, ...(same ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: 'shipping.changeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: measuresOf(parcel), after: { ...measuresOf(parcel), ...data } })
-  })
+  return packCommand(caller, shipmentId, { name: 'shipping.changeParcel', idempotencyKey, input: { parcelId, ...body }, version, change: 'parcels' }, (tools, shipment) => changeParcelInCommand(tools, shipment, parcelId, measures))
+}
+
+/** Inside a command on the shipment: a parcel's weight and sizes (also ../finish). */
+export async function changeParcelInCommand(tools: CommandTools, shipment: ShipmentHeader, parcelId: string, measures: ParcelMeasures): Promise<void> {
+  const parcel = await parcelOf(tools.tx, shipment.id, parcelId)
+  const problems = parcelChangeProblems(shipment.status as ShipmentStatus, measures, { seq: parcel.seq, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null })
+  if (problems.length > 0) throw new ConflictError(problems.join(' '))
+  const data = measuresData(measures)
+  // The box's printed label says its weight and size: another value makes it due again, the same one does not.
+  const same = MEASURES.every((key) => data[key] === undefined || (data[key] === null ? parcel[key] === null : parcel[key]?.equals(data[key]) === true))
+  await tools.tx.parcel.update({ where: { id: parcel.id }, data: { ...data, ...(same ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
+  tools.audit({ action: 'shipping.changeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: measuresOf(parcel), after: { ...measuresOf(parcel), ...data } })
 }
 
 /** shipping.pack: removes an empty, unlabelled parcel while a DRAFT; the others close up (1, 2, 3 …). */
 export async function removeParcel(caller: CommandCaller, shipmentId: string, parcelId: string, query: { version?: number | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.removeParcel', idempotencyKey, input: { parcelId, ...query }, version: query.version, change: 'parcels' }, async (tools, shipment) => {
-    await lockedStatus(tools, shipment.id, ['DRAFT'], 'parcels are removed')
-    const parcel = await parcelOf(tools.tx, shipment.id, parcelId)
-    if (await tools.tx.shipmentLine.count({ where: { parcelId: parcel.id } })) throw new ConflictError(`Parcel ${parcel.seq} holds garments: move them first.`)
-    if (parcel.trackingNumber !== null || parcel.labelledAt !== null) throw new ConflictError(`Parcel ${parcel.seq} has a carrier label: void it first.`)
-    await tools.tx.parcel.delete({ where: { id: parcel.id }, select: { id: true } })
-    const rest = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true } })
-    for (const moved of renumberedParcels(rest)) {
-      await tools.tx.parcel.update({ where: { id: moved.id }, data: { seq: moved.seq, version: { increment: 1 } }, select: { id: true } })
-    }
-    await draftLabelsDue(tools.tx, { shipmentId: shipment.id })
-    tools.audit({ action: 'shipping.removeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentId: shipment.id, seq: parcel.seq, ...measuresOf(parcel) } })
-  })
+  return packCommand(caller, shipmentId, { name: 'shipping.removeParcel', idempotencyKey, input: { parcelId, ...query }, version: query.version, change: 'parcels' }, (tools, shipment) => removeParcelInCommand(tools, shipment, parcelId))
+}
+
+/** Inside a command on the DRAFT shipment: an empty, unlabelled parcel goes and the others close up (also ../finish). */
+export async function removeParcelInCommand(tools: CommandTools, shipment: ShipmentHeader, parcelId: string): Promise<void> {
+  await lockedStatus(tools, shipment.id, ['DRAFT'], 'parcels are removed')
+  const parcel = await parcelOf(tools.tx, shipment.id, parcelId)
+  if (await tools.tx.shipmentLine.count({ where: { parcelId: parcel.id } })) throw new ConflictError(`Parcel ${parcel.seq} holds garments: move them first.`)
+  if (parcel.trackingNumber !== null || parcel.labelledAt !== null) throw new ConflictError(`Parcel ${parcel.seq} has a carrier label: void it first.`)
+  await tools.tx.parcel.delete({ where: { id: parcel.id }, select: { id: true } })
+  const rest = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true } })
+  for (const moved of renumberedParcels(rest)) {
+    await tools.tx.parcel.update({ where: { id: moved.id }, data: { seq: moved.seq, version: { increment: 1 } }, select: { id: true } })
+  }
+  await draftLabelsDue(tools.tx, { shipmentId: shipment.id })
+  tools.audit({ action: 'shipping.removeParcel', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentId: shipment.id, seq: parcel.seq, ...measuresOf(parcel) } })
 }
 
 // ---- garments into parcels ------------------------------------------------------------------------------------------
@@ -272,83 +284,88 @@ export async function removeParcel(caller: CommandCaller, shipmentId: string, pa
  */
 export async function placeLine(callers: PackCallers, shipmentId: string, lineId: string, body: { version?: number | undefined; parcelId: string | null; quantity?: number | undefined }, idempotencyKey?: string) {
   const floorReason = await floorUnreleasedReason(callers, shipmentId)
-  return packCommand(callers.caller, shipmentId, { name: 'shipping.placeLine', idempotencyKey, input: { lineId, ...body }, version: body.version, change: 'lines' }, async (tools, shipment) => {
-    await lockedStatus(tools, shipment.id, ['DRAFT'], 'garments move between parcels')
-    const { lines, parcels } = await readContents(tools.tx, shipment.id)
-    const line = lines.find((entry) => entry.id === lineId)
-    if (!line) throw new NotFoundError('Shipment line not found.')
-    if (body.parcelId !== null && !parcels.some((parcel) => parcel.id === body.parcelId)) throw new NotFoundError('Parcel not found.')
-    // A labelled parcel keeps its contents until its label is voided (B-W1-48).
-    const labelled = [line.parcelId, body.parcelId].flatMap((id) => labelledParcelProblems(parcels.map(packParcelOf).find((parcel) => parcel.id === id)))
-    if (labelled.length > 0) throw new ConflictError(labelled.join(' '))
-    const placed = placementOf(packLineOf(line), body.parcelId, body.quantity ?? line.quantity, lines.map(packLineOf))
-    if (!placed.ok) throw new ConflictError(placed.problem)
-    if (body.parcelId !== null) await refuseIfHeld(tools, shipment.id, { parcelIds: [body.parcelId], workOrderIds: [line.workOrderId] })
-    const placement = placed.placement
-    await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
-    const audit = (recordId: string, before: unknown, after: unknown) =>
-      tools.audit({ action: 'shipping.placeLine', recordType: 'ShipmentLine', recordId, companyId: shipment.companyId, siteId: shipment.siteId, before, after })
-    switch (placement.kind) {
-      case 'none':
-        audit(line.id, { parcelId: line.parcelId, quantity: line.quantity }, { parcelId: line.parcelId, quantity: line.quantity })
-        break
-      case 'move':
-        await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { parcelId: placement.parcelId, version: { increment: 1 } }, select: { id: true } })
-        audit(line.id, { parcelId: line.parcelId }, { parcelId: placement.parcelId })
-        break
-      case 'split': {
-        // owr-ov-d (BLOCKS D22): garments beyond their releases split with the shipment's own passed reason.
-        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
-        // The source shrinks first: the trigger counts the cell's other lines with the new one.
-        await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: placement.keeps, version: { increment: 1 } }, select: { id: true } })
-        const splitId = newId()
-        await tools.tx.shipmentLine.create({
-          data: {
-            id: splitId,
-            siteId: shipment.siteId,
-            partyId: shipment.partyId,
-            shipmentId: shipment.id,
-            parcelId: placement.parcelId,
-            workOrderId: line.workOrderId,
-            workOrderSizeId: line.workOrderSizeId,
-            salesOrderLineId: line.salesOrderLineId,
-            size: line.size,
-            quantity: placement.quantity,
-            createdById: creatorOf(tools),
-          },
-          select: { id: true },
-        })
-        audit(line.id, { quantity: line.quantity }, { quantity: placement.keeps })
-        audit(splitId, null, { splitFrom: line.id, parcelId: placement.parcelId, quantity: placement.quantity })
-        break
-      }
-      case 'merge': {
-        const into = lines.find((entry) => entry.id === placement.intoLineId)!
-        // owr-ov-d (BLOCKS D22): the target grows: garments beyond their releases join with the shipment's own passed reason.
-        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
-        // Serials leave the source first, the source shrinks or goes, then the target grows and takes the serials.
-        if (placement.movesSerials) {
-          for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
-        }
-        if (placement.removesSource) {
-          // Its scans go first: they were made in the box the garments leave (ShipmentLine_contents_kept).
-          await tools.tx.parcelLine.deleteMany({ where: { shipmentLineId: line.id } })
-          await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
-        } else await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: line.quantity - placement.quantity, version: { increment: 1 } }, select: { id: true } })
-        await tools.tx.shipmentLine.update({ where: { id: into.id }, data: { quantity: into.quantity + placement.quantity, version: { increment: 1 } }, select: { id: true } })
-        if (placement.movesSerials) {
-          for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: into.id, version: { increment: 1 } }, select: { id: true } })
-        }
-        audit(line.id, { parcelId: line.parcelId, quantity: line.quantity }, placement.removesSource ? { mergedInto: into.id } : { quantity: line.quantity - placement.quantity })
-        audit(into.id, { quantity: into.quantity }, { quantity: into.quantity + placement.quantity, ...(placement.movesSerials ? { serials: line.serials.map((serial) => serial.serial) } : {}) })
-        break
-      }
+  return packCommand(callers.caller, shipmentId, { name: 'shipping.placeLine', idempotencyKey, input: { lineId, ...body }, version: body.version, change: 'lines' }, (tools, shipment) =>
+    placeInCommand(tools, shipment, { lineId, parcelId: body.parcelId, quantity: body.quantity }, floorReason),
+  )
+}
+
+/** Inside a command on the DRAFT shipment: garments of a line into a parcel, or out of every one (also ../finish). `floorReason`: ../cells floorUnreleasedReason. */
+export async function placeInCommand(tools: CommandTools, shipment: ShipmentHeader, { lineId, parcelId, quantity }: { readonly lineId: string; readonly parcelId: string | null; readonly quantity?: number | undefined }, floorReason: string | null): Promise<void> {
+  await lockedStatus(tools, shipment.id, ['DRAFT'], 'garments move between parcels')
+  const { lines, parcels } = await readContents(tools.tx, shipment.id)
+  const line = lines.find((entry) => entry.id === lineId)
+  if (!line) throw new NotFoundError('Shipment line not found.')
+  if (parcelId !== null && !parcels.some((parcel) => parcel.id === parcelId)) throw new NotFoundError('Parcel not found.')
+  // A labelled parcel keeps its contents until its label is voided (B-W1-48).
+  const labelled = [line.parcelId, parcelId].flatMap((id) => labelledParcelProblems(parcels.map(packParcelOf).find((parcel) => parcel.id === id)))
+  if (labelled.length > 0) throw new ConflictError(labelled.join(' '))
+  const placed = placementOf(packLineOf(line), parcelId, quantity ?? line.quantity, lines.map(packLineOf))
+  if (!placed.ok) throw new ConflictError(placed.problem)
+  if (parcelId !== null) await refuseIfHeld(tools, shipment.id, { parcelIds: [parcelId], workOrderIds: [line.workOrderId] })
+  const placement = placed.placement
+  await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
+  const audit = (recordId: string, before: unknown, after: unknown) =>
+    tools.audit({ action: 'shipping.placeLine', recordType: 'ShipmentLine', recordId, companyId: shipment.companyId, siteId: shipment.siteId, before, after })
+  switch (placement.kind) {
+    case 'none':
+      audit(line.id, { parcelId: line.parcelId, quantity: line.quantity }, { parcelId: line.parcelId, quantity: line.quantity })
+      break
+    case 'move':
+      await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { parcelId: placement.parcelId, version: { increment: 1 } }, select: { id: true } })
+      audit(line.id, { parcelId: line.parcelId }, { parcelId: placement.parcelId })
+      break
+    case 'split': {
+      // owr-ov-d (BLOCKS D22): garments beyond their releases split with the shipment's own passed reason.
+      await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
+      // The source shrinks first: the trigger counts the cell's other lines with the new one.
+      await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: placement.keeps, version: { increment: 1 } }, select: { id: true } })
+      const splitId = newId()
+      await tools.tx.shipmentLine.create({
+        data: {
+          id: splitId,
+          siteId: shipment.siteId,
+          partyId: shipment.partyId,
+          shipmentId: shipment.id,
+          parcelId: placement.parcelId,
+          workOrderId: line.workOrderId,
+          workOrderSizeId: line.workOrderSizeId,
+          salesOrderLineId: line.salesOrderLineId,
+          size: line.size,
+          quantity: placement.quantity,
+          createdById: creatorOf(tools),
+        },
+        select: { id: true },
+      })
+      audit(line.id, { quantity: line.quantity }, { quantity: placement.keeps })
+      audit(splitId, null, { splitFrom: line.id, parcelId: placement.parcelId, quantity: placement.quantity })
+      break
     }
-    if (placement.kind !== 'none') {
-      const boxes = await settleBoxes(tools, shipment.id, [line.parcelId, body.parcelId])
-      if (boxes.labelsDue.length + boxes.reopened.length > 0) tools.audit({ action: 'shipping.placeLine', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { boxesLabelDue: boxes.labelsDue, boxesReopened: boxes.reopened } })
+    case 'merge': {
+      const into = lines.find((entry) => entry.id === placement.intoLineId)!
+      // owr-ov-d (BLOCKS D22): the target grows: garments beyond their releases join with the shipment's own passed reason.
+      await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
+      // Serials leave the source first, the source shrinks or goes, then the target grows and takes the serials.
+      if (placement.movesSerials) {
+        for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })
+      }
+      if (placement.removesSource) {
+        // Its scans go first: they were made in the box the garments leave (ShipmentLine_contents_kept).
+        await tools.tx.parcelLine.deleteMany({ where: { shipmentLineId: line.id } })
+        await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
+      } else await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: line.quantity - placement.quantity, version: { increment: 1 } }, select: { id: true } })
+      await tools.tx.shipmentLine.update({ where: { id: into.id }, data: { quantity: into.quantity + placement.quantity, version: { increment: 1 } }, select: { id: true } })
+      if (placement.movesSerials) {
+        for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: into.id, version: { increment: 1 } }, select: { id: true } })
+      }
+      audit(line.id, { parcelId: line.parcelId, quantity: line.quantity }, placement.removesSource ? { mergedInto: into.id } : { quantity: line.quantity - placement.quantity })
+      audit(into.id, { quantity: into.quantity }, { quantity: into.quantity + placement.quantity, ...(placement.movesSerials ? { serials: line.serials.map((serial) => serial.serial) } : {}) })
+      break
     }
-  })
+  }
+  if (placement.kind !== 'none') {
+    const boxes = await settleBoxes(tools, shipment.id, [line.parcelId, parcelId])
+    if (boxes.labelsDue.length + boxes.reopened.length > 0) tools.audit({ action: 'shipping.placeLine', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { boxesLabelDue: boxes.labelsDue, boxesReopened: boxes.reopened } })
+  }
 }
 
 // ---- serials (Q31 (b), QHS-073) -------------------------------------------------------------------------------------
@@ -359,33 +376,36 @@ export async function placeLine(callers: PackCallers, shipmentId: string, lineId
  * (in the named parcel when one is named).
  */
 export async function packSerial(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; serial: string; parcelId?: string | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.packSerial', idempotencyKey, input: body, version: body.version, change: 'serials' }, async (tools, shipment) => {
-    await lockedStatus(tools, shipment.id, ['DRAFT'], 'serials are packed')
-    const serial = await tools.tx.garmentSerial.findFirst({
-      where: { serial: body.serial },
-      select: { id: true, serial: true, status: true, shipmentLineId: true, workOrderSizeId: true, workOrderSize: { select: { salesOrderLineId: true, workOrder: { select: { number: true } } } } },
-    })
-    if (!serial) throw new NotFoundError(`Serial ${body.serial} not found.`)
-    // B-W2b-284: a sample made for no order line (an internal or uncharged round's) never ships on an order's shipment.
-    if (serial.workOrderSize.salesOrderLineId === null) {
-      throw new ConflictError(`Serial ${serial.serial} is a sample of work order ${serial.workOrderSize.workOrder.number}, made for no order line: samples do not ship on an order's shipment.`)
-    }
-    if (serial.status !== 'RELEASED') throw new ConflictError(`Serial ${serial.serial} is ${serial.status}: only garments quality released are packed (QHS-073).`)
-    const { lines, parcels } = await readContents(tools.tx, shipment.id)
-    if (serial.shipmentLineId !== null) {
-      throw new ConflictError(lines.some((line) => line.id === serial.shipmentLineId) ? `Serial ${serial.serial} is in this shipment already.` : `Serial ${serial.serial} is packed in another shipment.`)
-    }
-    if (body.parcelId !== undefined && !parcels.some((parcel) => parcel.id === body.parcelId)) throw new NotFoundError('Parcel not found.')
-    const room = lines.filter((line) => line.workOrderSizeId === serial.workOrderSizeId && line.serials.length < line.quantity && (body.parcelId === undefined || line.parcelId === body.parcelId))
-    const target = room.find((line) => line.parcelId !== null) ?? room[0]
-    if (!target) {
-      const seq = parcels.find((parcel) => parcel.id === body.parcelId)?.seq
-      throw new ConflictError(`This shipment has no garment of serial ${serial.serial}'s cell left without a serial${seq ? ` in parcel ${seq}` : ''}.`)
-    }
-    await refuseIfHeld(tools, shipment.id, { parcelIds: [target.parcelId], workOrderIds: [target.workOrderId], serialIds: [serial.id] })
-    await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: target.id, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: 'shipping.packSerial', recordType: 'GarmentSerial', recordId: serial.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentLineId: null }, after: { shipmentLineId: target.id, shipmentId: shipment.id } })
+  return packCommand(caller, shipmentId, { name: 'shipping.packSerial', idempotencyKey, input: body, version: body.version, change: 'serials' }, (tools, shipment) => packSerialInCommand(tools, shipment, body))
+}
+
+/** Inside a command on the DRAFT shipment: a released serial onto a line of its cell (also ../finish). */
+export async function packSerialInCommand(tools: CommandTools, shipment: ShipmentHeader, body: { readonly serial: string; readonly parcelId?: string | undefined }): Promise<void> {
+  await lockedStatus(tools, shipment.id, ['DRAFT'], 'serials are packed')
+  const serial = await tools.tx.garmentSerial.findFirst({
+    where: { serial: body.serial },
+    select: { id: true, serial: true, status: true, shipmentLineId: true, workOrderSizeId: true, workOrderSize: { select: { salesOrderLineId: true, workOrder: { select: { number: true } } } } },
   })
+  if (!serial) throw new NotFoundError(`Serial ${body.serial} not found.`)
+  // B-W2b-284: a sample made for no order line (an internal or uncharged round's) never ships on an order's shipment.
+  if (serial.workOrderSize.salesOrderLineId === null) {
+    throw new ConflictError(`Serial ${serial.serial} is a sample of work order ${serial.workOrderSize.workOrder.number}, made for no order line: samples do not ship on an order's shipment.`)
+  }
+  if (serial.status !== 'RELEASED') throw new ConflictError(`Serial ${serial.serial} is ${serial.status}: only garments quality released are packed (QHS-073).`)
+  const { lines, parcels } = await readContents(tools.tx, shipment.id)
+  if (serial.shipmentLineId !== null) {
+    throw new ConflictError(lines.some((line) => line.id === serial.shipmentLineId) ? `Serial ${serial.serial} is in this shipment already.` : `Serial ${serial.serial} is packed in another shipment.`)
+  }
+  if (body.parcelId !== undefined && !parcels.some((parcel) => parcel.id === body.parcelId)) throw new NotFoundError('Parcel not found.')
+  const room = lines.filter((line) => line.workOrderSizeId === serial.workOrderSizeId && line.serials.length < line.quantity && (body.parcelId === undefined || line.parcelId === body.parcelId))
+  const target = room.find((line) => line.parcelId !== null) ?? room[0]
+  if (!target) {
+    const seq = parcels.find((parcel) => parcel.id === body.parcelId)?.seq
+    throw new ConflictError(`This shipment has no garment of serial ${serial.serial}'s cell left without a serial${seq ? ` in parcel ${seq}` : ''}.`)
+  }
+  await refuseIfHeld(tools, shipment.id, { parcelIds: [target.parcelId], workOrderIds: [target.workOrderId], serialIds: [serial.id] })
+  await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: target.id, version: { increment: 1 } }, select: { id: true } })
+  tools.audit({ action: 'shipping.packSerial', recordType: 'GarmentSerial', recordId: serial.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { shipmentLineId: null }, after: { shipmentLineId: target.id, shipmentId: shipment.id } })
 }
 
 /** shipping.pack: takes a serial out of the shipment again, while a DRAFT. */
@@ -401,7 +421,8 @@ export async function unpackSerial(caller: CommandCaller, shipmentId: string, se
 
 // ---- DRAFT ⇄ PACKED -------------------------------------------------------------------------------------------------
 
-async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
+/** Inside a command on the shipment: DRAFT → PACKED or back (also ../finish: the one press and its way back; ../packing-phone: a box opened again). */
+export async function moveInCommand(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT' | 'PACKED', to: 'DRAFT' | 'PACKED', override?: OverrideInput) {
   await lockedStatus(tools, shipment.id, [from], to === 'PACKED' ? 'it is packed' : 'it is unpacked')
   let warnings: CheckResult[] = []
   // Box labels (2026-12-22): the office's own boxes take their number here; unpacked, they are open again.
@@ -428,12 +449,12 @@ async function move(tools: CommandTools, shipment: ShipmentHeader, from: 'DRAFT'
 
 /** shipping.pack: DRAFT → PACKED once every garment is in a weighed parcel (and every serial-tracked garment has its serial). */
 export async function packShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined; override?: OverrideInput | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.packShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => move(tools, shipment, 'DRAFT', 'PACKED', body.override))
+  return packCommand(caller, shipmentId, { name: 'shipping.packShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => moveInCommand(tools, shipment, 'DRAFT', 'PACKED', body.override))
 }
 
 /** shipping.pack: PACKED → DRAFT, to change the packing, while no carrier label and no live DDT name it. */
 export async function unpackShipment(caller: CommandCaller, shipmentId: string, body: { version?: number | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.unpackShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => move(tools, shipment, 'PACKED', 'DRAFT'))
+  return packCommand(caller, shipmentId, { name: 'shipping.unpackShipment', idempotencyKey, input: body, version: body.version, change: 'status' }, (tools, shipment) => moveInCommand(tools, shipment, 'PACKED', 'DRAFT'))
 }
 
 // ---- the office's documents on the station's printer (SCR-098 "Documents") ------------------------------------------

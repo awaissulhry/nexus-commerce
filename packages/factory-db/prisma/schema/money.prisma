@@ -174,6 +174,8 @@ model Invoice {
   salesOrder     SalesOrder?     @relation(fields: [tenantId, companyId, buyerPartyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   depositRequest DepositRequest? @relation(fields: [tenantId, companyId, buyerPartyId, depositRequestId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   creditOf       Invoice?        @relation("InvoiceCredit", fields: [tenantId, companyId, buyerPartyId, creditOfId], references: [tenantId, companyId, buyerPartyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // The customer's "I paid" that names it (portal-sales.prisma).
+  paymentNotices PaymentNotice[] @relation("PaymentNoticeInvoice")
   credits        Invoice[]       @relation("InvoiceCredit")
   xmlFile        StoredFile?     @relation("InvoiceXml", fields: [tenantId, xmlFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   pdfFile        StoredFile?     @relation("InvoicePdf", fields: [tenantId, pdfFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -513,7 +515,9 @@ model Payment {
   currency      String        @default("EUR")
   /// The date the money arrived (the bank's value date).
   receivedOn    DateTime      @db.Date
-  /// The bank's reference of the transfer (CRO / TRN): unique in the company, so a payment is never counted twice.
+  /// The bank's reference of the transfer (CRO / TRN): unique in the company, so a payment is never counted twice. Money that came
+  /// without one (cash, by hand, a transfer whose words were left empty) gets a reference of our own (factory-domain payments
+  /// ownReference), which a screen shows as "no words of a bank".
   externalRef   String
   /// RECEIVED → VOIDED (typed by mistake; its allocations reversed first). VOIDED is final.
   status        PaymentStatus @default(RECEIVED)
@@ -549,12 +553,16 @@ model Payment {
 /// How a payment was made. W1: bank transfers only (Q12). B-W2b-F7: card and SEPA debit, named as PaymentIntentMethod's
 /// values (portal-sales.prisma), so one word means one thing.
 enum PaymentMethod {
-  /// Typed by the office from the bank statement (the only method recorded by hand).
+  /// Typed by the office from the bank statement.
   BANK_TRANSFER
   /// A card payment of a succeeded PaymentIntent (B-W2b-185); never recorded by hand.
   CARD
   /// A SEPA Direct Debit of a succeeded PaymentIntent (B-W2b-185); never recorded by hand.
   SEPA_DEBIT
+  /// Cash, typed by the office: no bank knows it.
+  CASH
+  /// Money that came another way and no bank line shows (a cheque handed over, a payment app …), typed by the office.
+  BY_HAND
 }
 
 enum PaymentStatus {

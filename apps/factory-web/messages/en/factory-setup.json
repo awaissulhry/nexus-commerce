@@ -16,13 +16,15 @@
     "blocked": "needs another point first",
     "unknown": "not checked",
     "failed": "could not be checked",
-    "checking": "checking"
+    "checking": "checking",
+    "off": "off"
   },
   "act": {
     "setUp": "Set up…",
     "connect": "Connect…",
     "add": "Add…",
-    "open": "Open…"
+    "open": "Open…",
+    "switchOn": "Switch on"
   },
   "point": {
     "company": "Company, and what its papers need",
@@ -49,7 +51,10 @@
     "printer": "A printer for labels",
     "people": "Your people",
     "languages": "Languages of the floor",
-    "team": "A team"
+    "team": "A team",
+    "phones": "Phones that ring when somebody needs help",
+    "packages": "Customers can ask you to send a package",
+    "emergency": "Emergency number"
   },
   "detail": {
     "checking": "Checking…",
@@ -135,6 +140,7 @@
     "mail": {
       "none": "So that mails come from you",
       "waiting": "{domain}: the records at your mail provider are not found yet",
+      "mailbox": "{address}: no mail leaves from it now",
       "done": "{domain}"
     },
     "baskets": {
@@ -167,7 +173,7 @@
       "done_other": "{count} connected"
     },
     "printer": {
-      "none": "Until then labels print as a PDF",
+      "none": "Without a printer each piece asks for a reason",
       "done_one": "1 printer",
       "done_other": "{count} printers"
     },
@@ -227,6 +233,23 @@
       "notMine": "{name} has none: no box can be closed. Who keeps the warehouse makes them",
       "done_one": "1 box",
       "done_other": "{count} boxes"
+    },
+    "phones": {
+      "off": "Alarms on sleeping phones are not switched on yet: the server has no keys for them. Until then a call shows only on an open page.",
+      "none": "Nobody who is called for help has a phone of their own here yet.",
+      "some": "{broken} of {count} phones cannot ring: {names}",
+      "done": "{count} phones can ring, also when they sleep."
+    },
+    "packages": {
+      "off": "Off: no customer sees “Packages” in the portal",
+      "offAt": "{name}: off, its customers do not see “Packages” in the portal",
+      "done": "On: {names}"
+    },
+    "emergency": {
+      "open": "{name}: the floor calls {number} when someone is badly hurt. Is this number right?",
+      "notMine": "{name}: the floor calls {number} when someone is badly hurt. The person who keeps the devices says if it is right",
+      "done": "The floor calls {number}",
+      "doneMany": "The floor calls {numbers}"
     }
   },
   "field": {
@@ -337,5 +360,21 @@
     "fixed": "The route of a product is made of these. A grey tick stays: the floor works with it.",
     "notMine": "The production manager changes these.",
     "wrong": "{name} is known as “{work}”. Say what happens there, so that a route can use it for that."
+  },
+  "packages": {
+    "on": "The customers of {name} can ask for a package now.",
+    "off": "The customers of {name} can not ask for a package.",
+    "undo": "Undo"
+  },
+  "emergency": {
+    "right": "Yes, it is right",
+    "change": "Change…",
+    "title": "Emergency number: {name}",
+    "label": "Who does the floor call?",
+    "hint": "It is on the red page of every phone and tablet of this site, also with no network. The number of the country is {start}.",
+    "bad": "Type a number that a phone can call: only digits, at least 2",
+    "save": "Save",
+    "saved": "{name}: the floor calls {number} when someone is badly hurt.",
+    "ask": "Is this number right? It is on the red page of every phone and tablet of this site, also with no network."
   }
 }

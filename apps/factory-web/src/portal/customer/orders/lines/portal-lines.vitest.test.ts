@@ -165,7 +165,7 @@ describe('"Ask the factory": the change of the order’s lines, then the new lin
     const api = {
       post: async (path: string, options: { body: Record<string, unknown>; idempotencyKey?: string }) => {
         calls.push({ method: 'POST', path, body: options.body, key: options.idempotencyKey })
-        return answers.change?.() ?? {}
+        return answers.change?.() ?? { request: { id: 'cr-1', version: 1 } }
       },
       request: async (method: string, path: string, options: { body: Record<string, unknown>; idempotencyKey?: string }) => {
         calls.push({ method, path, body: options.body, key: options.idempotencyKey })
@@ -185,6 +185,8 @@ describe('"Ask the factory": the change of the order’s lines, then the new lin
     expect(calls[0]!.key).toBe(keyFor(calls[0]!.body))
     expect(JSON.stringify(calls)).not.toMatch(/price/i)
     expect(sent).toMatchObject({ changed: true, gone: ['r-1', 'r-2'], left: [], problem: null, stale: false })
+    // What Undo takes back: the change as the factory has it.
+    expect(sent.request).toMatchObject({ id: 'cr-1', version: 1 })
   })
   it('a change that is refused stops everything: the new lines do not go, and it says why', async () => {
     const { api, calls } = apiOf({ change: () => Promise.reject(new ApiError('conflict', 409, 'CONFLICT', 'changed', null, [])) })
@@ -259,7 +261,7 @@ describe('the tab itself', () => {
     const text = draw(orderRecord())
     expect(text).toContain('Each new line and each change is an ask (amber): the factory confirms it before anything changes.')
     expect(text).toMatch(/\d+ confirmed · \d+ pieces/)
-    expect(text).not.toContain('Review and ask…')
+    expect(text).not.toContain('Ask the factory')
     expect(draw(orderRecord(), {}, 'it')).toContain('Ogni riga nuova e ogni modifica è una richiesta (ambra)')
   })
   it('"Ask for a price" is for a person with the price right who may ask, while the order is open', () => {
@@ -271,10 +273,17 @@ describe('the tab itself', () => {
     expect(on(open, { stopped: 'Offline.' })).toBe(false)
     expect(on({ ...open, order: { ...open.order, status: 'SHIPPED' } })).toBe(false)
   })
-  it('what is typed waits in the bar', () => {
+  it('what is typed waits in the bar: the one change in words, put back or asked with one press', () => {
     const text = draw(orderRecord(), { typed: typedPieces(orderRecord()) })
-    expect(text).toContain('1 change not asked yet')
+    expect(text).toMatch(/1 change: .+ → .+/)
+    expect(text).toContain('Put it back')
+    expect(text).toContain('Ask the factory')
+  })
+  it('a change that joins the one that waits is looked at first: taking it back takes back both', () => {
+    const rules = { ...rulesOf(), addsTo: { requestId: 'waits-1', words: { it: 'Si aggiunge.', en: 'It joins the change that waits.' } } }
+    const text = draw(orderRecord(), { typed: typedPieces(orderRecord()), rules: { state: 'ready', read: rules } })
     expect(text).toContain('Review and ask…')
+    expect(text).not.toContain('Ask the factory')
   })
   it('a reader (the customer’s designer) reads who may change it; no money anywhere', () => {
     const text = draw({ ...withoutPrices(orderRecord()), seesPrices: false }, { may: { ask: false, own: false } })

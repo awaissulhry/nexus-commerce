@@ -1,5 +1,6 @@
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
-import { isApiError } from '../api/errors'
+import { isStalePrice } from '@nexus/factory-domain/pricing/write-words'
+import { isApiError, issuePath } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 import type { SheetDepartmentStep } from '../orders-sheet/model'
 import { ADD_TERM } from '../order-draft/add-door' // owr-s4-35: S2's add=1 door of the request pages
@@ -384,15 +385,16 @@ export const sheetFaceOf = (hasRead: boolean, loading: boolean, failed: boolean)
 /** Every change the sheet asks its door for. */
 export type PricesAct =
   | { readonly kind: 'own'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string | null }
-  | { readonly kind: 'ours'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string }
+  | { readonly kind: 'ours'; readonly order: PriceOrder; readonly line: PriceLine; readonly price: string; /** Why a price of 0 is free. */ readonly freeReason?: string }
   | { readonly kind: 'back'; readonly order: PriceOrder; readonly line: PriceLine }
   | { readonly kind: 'take'; readonly lines: ReadonlyArray<{ readonly order: PriceOrder; readonly line: PriceLine }>; readonly scope: 'one' | 'bulk' }
   /** owr-s4-23: delete a DRAFT (the bin, after its window asked): the door's existing delete of a draft, at the draft's own version. */
   | { readonly kind: 'deleteDraft'; readonly order: PriceOrder }
 
-export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+/** `held`: the server has its own reason (`words`), said as it is. */
+export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'held' | 'gone' | 'offline' | 'failed'
 
-export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
+export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy; readonly words?: string }
 
 /** A typed price's refusal (the typed text stays). */
 export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
@@ -402,15 +404,24 @@ export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {
   return null
 }
 
+/** Somebody else changed the order or the line since it was read; every other 409 has its own reason. */
+export const changedSince = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && (isStalePrice(error.message) || error.issues.some((issue) => issuePath(issue) === 'version'))
+
 /** An error of the door's call, as the reason the person reads (never a 500 page). */
 export function refusalWhyOf(error: unknown): RefusalWhy {
   if (!isApiError(error)) return 'failed'
   if (error.kind === 'forbidden' || error.kind === 'signed_out') return 'forbidden'
-  if (error.kind === 'conflict') return 'stale'
+  if (error.kind === 'conflict') return changedSince(error) ? 'stale' : 'held'
   if (error.kind === 'not_found') return 'gone'
   if (error.kind === 'invalid') return 'price'
   if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
   return 'failed'
+}
+
+/** An error as the sheet's answer: the server's own reason goes with it. */
+export function refusedAnswerOf(error: unknown): PricesAnswer {
+  const why = refusalWhyOf(error)
+  return { ok: false, why, ...(why === 'held' && isApiError(error) ? { words: error.message } : {}) }
 }
 
 export type ToastTone = 'success' | 'info' | 'warning' | 'danger'
@@ -419,6 +430,8 @@ export interface Toast {
   readonly key: string
   readonly params?: Readonly<Record<string, string | number>>
   readonly tone: ToastTone
+  /** The server's own reason, instead of the key's words. */
+  readonly words?: string
 }
 
 /** A refusal in words: the typed ones are warnings, a 403 says the door's words ("Prices are not part of your access."). */
@@ -431,7 +444,7 @@ export function refusalToastOf(why: RefusalWhy, door: PricesDoor): Toast {
 export function toastOf(act: PricesAct, answer: PricesAnswer, door: PricesDoor): Toast | null {
   // owr-s4-23 (prototype app.js:217 binDraft: "The draft is deleted. It was never sent."): a held delete says why (`draftRefusalOf`)
   if (act.kind === 'deleteDraft') return answer.ok ? { key: 'toast.draftDeleted', tone: 'success' } : draftRefusalOf(answer.why, door)
-  if (!answer.ok) return refusalToastOf(answer.why, door)
+  if (!answer.ok) return { ...refusalToastOf(answer.why, door), ...(answer.words ? { words: answer.words } : {}) }
   if (act.kind === 'back') return { key: 'toast.back', tone: 'success' }
   if (act.kind === 'take') {
     if (act.scope === 'one') return { key: 'toast.takeOne', tone: 'success' }
@@ -453,6 +466,7 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'refused.forbidden.office',
   'refused.forbidden.portal',
   'refused.stale',
+  'refused.held',
   'refused.gone',
   'refused.offline',
   'refused.failed',

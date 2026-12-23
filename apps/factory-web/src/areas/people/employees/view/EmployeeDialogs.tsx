@@ -1,10 +1,7 @@
 'use client'
 
 import { useId, type ReactNode } from 'react'
-import Link from 'next/link'
-import { ExternalLink, Printer } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { LabelPreview } from '@nexus/ui/components/LabelPreview/index'
 import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, DateTimeField, Modal, ReviewChangesModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
@@ -12,13 +9,11 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { EMPLOYEE_KINDS, type Ref, type SiteLine, type Team } from '../../_shared/api'
 import type { PeopleCan } from '../../_shared/model'
 import { languageText, say, useWords, type Translate } from '../../_shared/parts'
-import { badgeLayout, badgeSheetHref, type BadgeWords } from '../badges/badge'
-import { BadgeQr } from '../badges/view/BadgeQr'
-import type { DialogActions, EmployeesDialog, NewDraft, Person } from '../view-model'
+import type { DialogActions, EmployeesDialog, NewDraft } from '../view-model'
 
 /**
  * Every pop-up of People › Employees and of an employee's record (design people.employees pop:new-employee, pop:loan,
- * pop:leaver, pop:badges, pop:team-change, and the Teams view's Add team; a leaver step skipped or a leaving cancelled
+ * pop:leaver, pop:team-change, and the Teams view's Add team; a leaver step skipped or a leaving cancelled
  * with its reason; floor workers linked to new records). Each one held with its reason while it may not run; Esc closes
  * and the focus returns to the opener (DS Modal). It fetches nothing: the container sends and answers.
  */
@@ -46,8 +41,6 @@ export function EmployeeDialogs({ model, actions }: { model: DialogsModel; actio
       return <LoanDialog model={model} dialog={dialog} actions={actions} />
     case 'leaver':
       return <LeaverDialog model={model} dialog={dialog} actions={actions} />
-    case 'badges':
-      return <BadgesDialog model={model} people={dialog.people} actions={actions} />
     case 'teamChange':
       return <TeamChangeDialog model={model} dialog={dialog} actions={actions} />
     case 'addTeam':
@@ -345,63 +338,6 @@ function LeaverDialog({ model, dialog, actions }: { model: DialogsModel; dialog:
           </section>
         )}
       </Form>
-    </Modal>
-  )
-}
-
-// ---- Print badges --------------------------------------------------------------------------------------------------------------
-
-export function badgeWords(t: Translate, companyName: string): BadgeWords {
-  return { name: t('badge.name'), company: companyName, code: t('badge.code'), site: t('badge.site'), team: t('badge.team'), none: t('badge.none') }
-}
-
-function BadgesDialog({ model, people, actions }: { model: DialogsModel; people: Person[]; actions?: DialogActions }) {
-  const t = useWords()
-  const words = badgeWords(t, model.companyName)
-  const href = badgeSheetHref(model.prefix, people.map((person) => person.id))
-  const shown = people.slice(0, 12)
-  return (
-    <Modal
-      open
-      onClose={() => actions?.onClose?.()}
-      title={t('badges.title', { count: people.length })}
-      size="lg"
-     
-      footer={
-        <>
-          <span className="fw-pp-grow" />
-          <Button size="sm" onClick={() => actions?.onClose?.()}>
-            {t('common.close')}
-          </Button>
-          <Button size="sm" variant="primary" asChild>
-            <Link href={href} target="_blank">
-              <Printer size={13} aria-hidden /> {t('badges.print', { count: people.length })} <ExternalLink size={12} aria-hidden />
-            </Link>
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-pp-dialog">
-        <p className="fw-pp-hint">{t('badges.intro')}</p>
-        <Banner tone="info" title={t('badges.printerHeld')}>
-          {t('badges.signInCode')}
-        </Banner>
-        <div className="fw-pp-badges">
-          {shown.map((person) => {
-            const url = `${model.origin}${model.prefix}/people/employees/${encodeURIComponent(person.id)}`
-            return (
-              <LabelPreview
-                key={person.id}
-                layout={badgeLayout({ id: person.id, displayName: person.displayName, name: person.name, employeeCode: person.employeeCode, siteCode: person.siteCode, team: person.team?.code ?? null }, words, url)}
-                scale={3}
-                renderQr={(value) => <BadgeQr value={value} label={t('badge.qr', { name: person.displayName })} />}
-                codeLabel={() => t('badge.qr', { name: person.displayName })}
-              />
-            )
-          })}
-        </div>
-        {people.length > shown.length && <p className="fw-pp-hint">{t('badges.more', { count: people.length - shown.length })}</p>}
-      </div>
     </Modal>
   )
 }

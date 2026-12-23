@@ -342,6 +342,7 @@ export function healthChipOf(row: Pick<OrderRow, 'production'>): 'LATE' | 'AT_RI
 export type StopChip =
   | { readonly kind: 'credit' }
   | { readonly kind: 'review' }
+  | { readonly kind: 'moreMeasures' }
   | { readonly kind: 'reaccept' }
   | { readonly kind: 'held' }
   | { readonly kind: 'request'; readonly count: number; readonly requestId: string | null }
@@ -358,6 +359,7 @@ export function stopChipOf(row: Pick<OrderRow, 'status' | 'waits' | 'reaccept' |
   if (isAfterProduction(officeStripStateOf(row.status))) return asked
   if (row.waits?.includes('CREDIT_HOLD')) return { kind: 'credit' }
   if (row.waits?.includes('MEASUREMENTS')) return { kind: 'review' }
+  if (row.waits?.includes('MORE_MEASURES')) return { kind: 'moreMeasures' }
   if (row.reaccept) return { kind: 'reaccept' }
   if (row.production?.held) return { kind: 'held' }
   if (asked) return asked

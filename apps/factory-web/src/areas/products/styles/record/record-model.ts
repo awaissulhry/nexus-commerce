@@ -50,6 +50,8 @@ import type { BomDepthActions, BomDepthModel } from '../bom/depth/model'
 // B-W2b-240: Sizes & measurements › Measurement spec.
 import type { SpecActions, SpecModel } from './spec/spec-model'
 // B-W2b-245: Versions & changes (the tab, Compare revisions) and the Release modal on the release gate.
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
+import type { NewThing } from '../../materials/quick/model'
 import type { VersionsActions, VersionsModel } from '../versions/model'
 // owr-s4-8 (G4): Versions & changes › Changes asked (read, ask, mark as done; sales too).
 import type { AsksActions, AsksModel } from '../versions/asks-model'
@@ -100,6 +102,8 @@ export interface SearchState<T> {
 }
 
 export interface StyleRecordViewModel {
+  /** The shipments that left with a paper that was taken back here, in words. */
+  readonly wentOut?: string | null
   /** `/w/<company>`. */
   prefix: string
   tab: StyleTab
@@ -133,6 +137,8 @@ export interface StyleRecordViewModel {
   /** The materials of the BOM's colour-dependent lines (their colours fill the colour grid's choices). */
   materials: Record<string, MaterialView | null>
   materialSearch: SearchState<MaterialRow>
+  /** What the library's leathers are, for the picks of a new one; null: not asked, or not answered. */
+  leatherFacts?: LeatherFacts | null
   bomView: BomViewMode
   /** The Cost tab's cell (a colourway and a size). */
   costCell: { colourwayId: string; size: string } | null
@@ -250,6 +256,10 @@ export interface StyleRecordActions {
   onBomView?: (view: BomViewMode) => void
   onMaterialQuery?: (query: string) => void
   onLoadMaterial?: (itemId: string) => void
+  /** The material a search did not find, made in the window that searched it: its id, or why not (a key). */
+  /** Leather is being made: what the library's leathers are is asked, once. */
+  onLeatherFacts?: () => void
+  onNewMaterial?: (thing: NewThing) => Promise<{ readonly id: string } | { readonly problem: string }>
   onAddLine?: (input: BomLineInput & { itemId: string }) => Promise<boolean>
   onEditLine?: (lineId: string, input: BomLineInput) => Promise<boolean>
   onRemoveLine?: (lineId: string) => Promise<boolean>
@@ -264,8 +274,13 @@ export interface StyleRecordActions {
   // cost
   onCostCell?: (cell: { colourwayId: string; size: string }) => void
   // compliance
-  onUpload?: (input: { kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'; language: string; number: string | null; file: File }) => Promise<boolean>
+  onUpload?: (input: { kind: 'DECLARATION_OF_CONFORMITY' | 'USER_INFORMATION'; language: string; number: string | null; file: File; /** The PDF holds the declaration and the paper for the user. */ both?: boolean }) => Promise<boolean>
   onDownload?: (documentId: string, fileId: string) => void
+  /** A wrong signed paper taken back: it opens nothing any more; the file is kept. */
+  onTakeBackPaper?: (documentId: string, fileId: string) => void
+  onPutBackPaper?: (documentId: string, fileId: string) => void
+  /** The window that adds the missing papers. */
+  onAddPapers?: () => void
   onAssignLabel?: (templateId: string | null) => Promise<boolean>
   /** W2a: the task for Compliance (resolves true when it was made). */
   onTellCompliance?: (draft: TaskDraft) => Promise<boolean>

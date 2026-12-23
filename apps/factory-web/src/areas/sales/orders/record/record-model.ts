@@ -1,3 +1,5 @@
+import type { BeforePrint } from './before-print/model'
+import type { Ended } from './take-back/use-end-undo'
 import type { ReactNode } from 'react' // B-W2b-340
 import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
 import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
@@ -202,6 +204,8 @@ export interface RecordActsBase {
   readonly load: () => Promise<void>
   /** Read the order's parts again (work orders, money, versions, schedule). */
   readonly loadParts: (order: Order) => void
+  /** The order was cancelled or closed: the page says it with Undo. */
+  readonly onEnded?: (ended: Ended) => void
 }
 // ---- end F-OP-134
 
@@ -311,6 +315,8 @@ export interface OrderRecordModel {
   madeFrom?: { readonly id: string; readonly number: string } | null
   /** B-TH-228: the source read still runs (the band says neither "Made from" nor "Typed by the office" yet). */
   madeFromReading?: boolean
+  /** What the first print still waits for (before-print/use-before-print), read once for the page; null or absent: nothing to say. */
+  beforePrint?: BeforePrint | null
   /** Someone changed the order while a dialog holds typed work: "Changed at 10:42 · Reload". */
   /** F-SA-239: the parts that changed under typed work (their last change names who: the order read's `lastChange`). */
   changed: { at: string; parts?: readonly string[]; by?: string | null } | null
@@ -374,6 +380,8 @@ export interface OrderRecordModel {
   lineCost?: (line: Order['lines'][number]) => ReactNode
   /** B-W2b-368 (XF1:02): "Waits for the factory review" (./review-banner), drawn by the container; absent: nothing to say. */
   reviewBanner?: ReactNode
+  /** The labels its released garments still need (record-panels/labels-owed): nothing to say draws nothing; absent: a design case. */
+  labelsOwed?: ReactNode
   /** B-TH-256: what points at the order (./links) — its complaints and returns, planning's open re-promises, the gates' refusals; absent: not read. */
   links?: LinksModel | null
   /** owr-s2-7 step 1: "Deliver directly to …" — the brand's delivery name + address on this order (S3's copy); null or absent: no row. */

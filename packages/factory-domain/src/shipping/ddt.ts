@@ -1,5 +1,7 @@
 import type { Issue } from '../core/errors'
 import { fitsDecimal } from '../core/money'
+import { inItaly } from '../documents/legal'
+import { hasPostalCodes } from '../parties/postal-codes'
 import { businessDate, isBusinessDate, parseInstant, toUtcIso, type BusinessDate } from '../core/time'
 import { legalProblems } from '../documents/legal'
 import {
@@ -210,11 +212,13 @@ export interface DdtFacts {
    * the first alone. The recipient stays the first order's buyer.
    */
   readonly orders?: readonly DdtOrder[] | undefined
-  /** The site's default appearance of the goods (ShippingSettings.defaultGoodsAppearance). */
+  /** What the goods look like from outside when nobody says it: the site's usual words, else plain ones (usualAppearance). */
   readonly defaultAppearance: string | null
   readonly parcels: readonly { readonly seq: number; readonly grossWeightKg: string | null }[]
   readonly goods: readonly DdtGoods[]
   readonly language: DocumentLanguage
+  /** The zone of the place the goods leave: the paper says its day and its hour. */
+  readonly timeZone?: string | undefined
   /**
    * B-W2b-386 (LQ1:02): the customer's requirements on the shipping checklist, as remarks (shipping/queue/ddt-remarks): the
    * DDT's remarks when the office does not type its own (null: none applies).
@@ -225,6 +229,9 @@ export interface DdtFacts {
   /** owb- (S3 ss1): the reason of the shipment's newest live DDT (null or absent: none live). */
   readonly liveDdtReason?: DdtReason | null
 }
+
+/** What the goods look like from outside when a site has no usual words of its own: the paper is never stopped for them. */
+export const usualAppearance = (settings: { readonly defaultGoodsAppearance: string | null } | null | undefined, language: DocumentLanguage): string => settings?.defaultGoodsAppearance?.trim() || (language === 'it' ? 'scatole di cartone' : 'cardboard boxes')
 
 /** What the office says when it issues (or previews) a DDT; everything else comes from the shipment. */
 export interface DdtRequest {
@@ -336,7 +343,7 @@ const trimmed = (value: string | null | undefined): string | null => (filled(val
 
 const string = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
 
-/** A postal address from a JSON snapshot, or null when a required part is missing. */
+/** A postal address from a JSON snapshot, or null when a required part is missing (the postal code only where the country has one). */
 export function postalAddressOf(value: unknown): PostalAddress | null {
   if (value === null || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
@@ -344,8 +351,8 @@ export function postalAddressOf(value: unknown): PostalAddress | null {
   const postalCode = string(record.postalCode)
   const city = string(record.city)
   const country = string(record.country)
-  if (!line1 || !postalCode || !city || !country) return null
-  return { line1, line2: string(record.line2), postalCode, city, province: string(record.province), country }
+  if (!line1 || !city || !country || (!postalCode && hasPostalCodes(country))) return null
+  return { line1, line2: string(record.line2), postalCode: postalCode ?? '', city, province: string(record.province), country }
 }
 
 const sameAddress = (a: PostalAddress, b: PostalAddress): boolean => {
@@ -399,6 +406,9 @@ export function ddtLines(goods: readonly DdtGoods[], language: DocumentLanguage,
     }))
 }
 
+/** The Italian law a refusal rests on, said only of an Italian company: another country's delivery note rests on its own. */
+const byLaw = (facts: Pick<DdtFacts, 'company'>, words: string): string => (inItaly(facts.company) ? words : '')
+
 /** The start of the transport: the default and the rule of each moment (see the file's comment). */
 function startOf(facts: DdtFacts, request: DdtRequest, now: Date, problems: Issue[]): Date {
   const at = 'body/startAt'
@@ -423,13 +433,13 @@ function startOf(facts: DdtFacts, request: DdtRequest, now: Date, problems: Issu
     if (Math.abs(start.getTime() - now.getTime()) > grace) problems.push({ path: at, message: `The goods leave now: leave the start out, or give a time within ${DDT_START_GRACE_MINUTES} minutes of now.` })
     return start
   }
-  if (start.getTime() < now.getTime() - grace) problems.push({ path: at, message: 'The transport starts once the DDT is issued (DPR 472/1996: the DDT travels with the goods), not before.' })
+  if (start.getTime() < now.getTime() - grace) problems.push({ path: at, message: `The transport starts once the DDT is issued${byLaw(facts, ' (DPR 472/1996: the DDT travels with the goods)')}, not before.` })
   if (start.getTime() > now.getTime() + DDT_START_MAX_DAYS * 86_400_000) problems.push({ path: at, message: `Give a start at most ${DDT_START_MAX_DAYS} days ahead: a DDT is issued for goods about to leave.` })
   return start
 }
 
-function carrierProblems(carrier: DdtCarrier, problems: Issue[]): void {
-  if (!filled(carrier.name)) problems.push({ path: 'body/carrier/name', message: 'Name the carrier (DPR 472/1996: the identity of whoever carries the goods).' })
+function carrierProblems(facts: DdtFacts, carrier: DdtCarrier, problems: Issue[]): void {
+  if (!filled(carrier.name)) problems.push({ path: 'body/carrier/name', message: `Name the carrier${byLaw(facts, ' (DPR 472/1996: the identity of whoever carries the goods)')}.` })
   if (carrier.address !== null && carrier.address !== undefined && postalAddressOf(carrier.address) === null) {
     problems.push({ path: 'body/carrier/address', message: "The carrier's address needs its street, postal code, city and country." })
   }
@@ -463,9 +473,9 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
   let carrier: DdtCarrier | null = null
   if (transportBy === 'CARRIER') {
     const given = request.carrier ?? (filled(facts.shipment.carrierName) ? { name: facts.shipment.carrierName } : null)
-    if (given === null) problems.push({ path: 'body/carrier', message: 'Name the carrier (DPR 472/1996: the identity of whoever carries the goods).' })
+    if (given === null) problems.push({ path: 'body/carrier', message: `Name the carrier${byLaw(facts, ' (DPR 472/1996: the identity of whoever carries the goods)')}.` })
     else {
-      carrierProblems(given, problems)
+      carrierProblems(facts, given, problems)
       carrier = { name: given.name.trim(), address: given.address ? postalAddressOf(given.address) : null, vatNumber: trimmed(given.vatNumber) }
     }
   } else if (request.carrier !== undefined && request.carrier !== null) {
@@ -474,7 +484,7 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
 
   const startAt = startOf(facts, request, now, problems)
   const appearance = trimmed(request.appearance) ?? trimmed(facts.defaultAppearance)
-  if (appearance === null) problems.push({ path: 'body/appearance', message: "Describe the goods' external appearance, e.g. 'scatole di cartone' (aspetto esteriore dei beni, DPR 472/1996)." })
+  if (appearance === null) problems.push({ path: 'body/appearance', message: inItaly(facts.company) ? "Describe the goods' external appearance, e.g. 'scatole di cartone' (aspetto esteriore dei beni, DPR 472/1996)." : "Say what the goods look like from outside, e.g. 'cardboard boxes'." })
 
   const parcels = [...facts.parcels].sort((a, b) => a.seq - b.seq)
   if (parcels.length === 0) problems.push({ path: 'shipment/parcels', message: 'The shipment has no parcels: the DDT states the number of packages.' })
@@ -499,8 +509,8 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
   const recipient: DdtPartySnapshot = transfer
     ? { name: facts.company.legalName, address: postalAddressOf(facts.shipment.shipTo) ?? facts.company.address, vatNumber: facts.company.vatNumber, fiscalCode: facts.company.fiscalCode }
     : { name: string(buyer.legalName) ?? '', address: postalAddressOf(buyer.address), vatNumber: string(buyer.vatNumber), fiscalCode: string(buyer.fiscalCode) }
-  if (recipient.name === '') problems.push({ path: 'shipment/recipient', message: "The order's buyer has no name: the DDT names the recipient (DPR 472/1996)." })
-  if (recipient.address === null) problems.push({ path: 'shipment/recipient/address', message: "The order's buyer has no complete address (street, postal code, city, country): the DDT prints it (DPR 472/1996)." })
+  if (recipient.name === '') problems.push({ path: 'shipment/recipient', message: `The order's buyer has no name: the DDT names the recipient${byLaw(facts, ' (DPR 472/1996)')}.` })
+  if (recipient.address === null) problems.push({ path: 'shipment/recipient/address', message: `The order's buyer has no complete address (street, postal code, city, country): the DDT prints it${byLaw(facts, ' (DPR 472/1996)')}.` })
   const shipTo = postalAddressOf(deliverTo)
   if (shipTo === null) problems.push({ path: 'shipment/shipTo', message: 'The delivery address is not complete (street, postal code, city, country).' })
   const destinationName = string((deliverTo as Record<string, unknown> | null)?.name)
@@ -523,7 +533,7 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
 
   return {
     draft: {
-      documentDate: businessDate(now),
+      documentDate: businessDate(now, facts.timeZone),
       reason,
       reasonText,
       transportBy,
@@ -556,9 +566,10 @@ export interface IssuedDdt extends Omit<DdtDraft, 'documentDate'> {
 
 /**
  * The DDT as a document (factory-domain documents, type DDT) for the PDF: everything from the frozen row, so a copy
- * printed again says what was issued. The company's letterhead comes from its Company row (the API).
+ * printed again says what was issued. The company's letterhead comes from its Company row (the API). `at`: the zone of the place it leaves,
+ * and when the transport starts, or null while nobody knows (default: as the row says).
  */
-export function ddtDocument(ddt: IssuedDdt, language: DocumentLanguage, currency: string): Omit<DocumentInput, 'company' | 'sample'> {
+export function ddtDocument(ddt: IssuedDdt, language: DocumentLanguage, currency: string, at: { readonly timeZone?: string | undefined; readonly startAt?: string | null } = {}): Omit<DocumentInput, 'company' | 'sample'> {
   const recipient: DocumentParty = { name: ddt.recipient.name, address: ddt.recipient.address, vatNumber: ddt.recipient.vatNumber ?? null, fiscalCode: ddt.recipient.fiscalCode ?? null }
   const lines: DocumentLine[] = ddt.lines.map((line) => ({ code: line.code, description: line.description, quantity: line.quantity, uom: line.uom }))
   return {
@@ -570,12 +581,13 @@ export function ddtDocument(ddt: IssuedDdt, language: DocumentLanguage, currency
     party: recipient,
     references: ddt.documentRefs,
     lines,
+    ...(at.timeZone ? { timeZone: at.timeZone } : {}),
     transport: {
       reason: ddt.reason,
       reasonText: ddt.reasonText,
       transportBy: ddt.transportBy,
       carrier: ddt.carrier,
-      startAt: ddt.startAt,
+      startAt: at.startAt === undefined ? ddt.startAt : at.startAt,
       appearance: ddt.appearance,
       packages: ddt.packages,
       grossWeightKg: ddt.grossWeightKg,

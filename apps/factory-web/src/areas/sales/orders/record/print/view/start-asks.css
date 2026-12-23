@@ -1,0 +1,31 @@
+/* What is open before the start: who solves a point stands under its words. */
+.fw-start-who {
+  display: block;
+  color: var(--nds-text-2);
+}
+.fw-start-who a {
+  color: inherit;
+  text-decoration: underline;
+}
+/* The pages and the card, folded: the press needs nobody to look at them. */
+.fw-pwin-look > summary {
+  cursor: pointer;
+  font-weight: var(--nds-font-weight-medium);
+  padding: var(--nds-space-8) 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.fw-pwin-look > summary::before {
+  content: '';
+  width: 0;
+  height: 0;
+  margin-inline-end: var(--nds-space-8);
+  border-block: 5px solid transparent;
+  border-inline-start: 6px solid currentcolor;
+}
+.fw-pwin-look[open] > summary::before {
+  transform: rotate(90deg);
+}
+/* The rest of a long list of materials, one press away. */
+.fw-start-more > summary { cursor: pointer; padding-block: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }

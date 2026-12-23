@@ -1,0 +1,337 @@
+/*
+ * Buying LAYOUT: the tabs with their buttons, the lists by supplier, and the windows. The controls are the design system's; semantic tokens
+ * only. On a narrow screen a row stands as a small card: each cell says its own name.
+ */
+.fw-bn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.fw-bn-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6) var(--nds-space-14);
+  padding: 0 var(--nds-space-14);
+}
+
+.fw-bn-top > :first-child {
+  min-width: 0;
+}
+
+.fw-bn-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-bn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-14);
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-bn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-bn-pad {
+  padding: var(--nds-space-14);
+}
+
+.fw-bn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.fw-bn-hint,
+.fw-bn-warn {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.fw-bn-warn {
+  color: var(--nds-warning-text);
+}
+
+.fw-bn-note {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-14);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-bn-label {
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* ── the lists ── */
+.fw-bn-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-bn-table th,
+.fw-bn-table td {
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.fw-bn-table thead th,
+.fw-bn-group > * {
+  background: var(--nds-surface-sunken);
+}
+
+.fw-bn-table thead th {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-bn-table .fw-bn-num,
+.fw-bn-table .fw-bn-end {
+  text-align: end;
+}
+
+.fw-bn-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-bn-table .fw-bn-tick {
+  width: 1px;
+  padding-inline-end: 0;
+}
+
+.fw-bn-end {
+  white-space: nowrap;
+}
+
+.fw-bn-end > * {
+  vertical-align: middle;
+}
+
+.fw-bn-end > * + * {
+  margin-inline-start: var(--nds-space-8);
+}
+
+.fw-bn-name {
+  color: var(--nds-text-strong);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.fw-bn-name:hover {
+  text-decoration: underline;
+}
+
+.fw-bn-link {
+  color: var(--nds-text-link);
+  text-decoration: none;
+}
+
+.fw-bn-link:hover {
+  text-decoration: underline;
+}
+
+.fw-bn-name:focus-visible,
+.fw-bn-link:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-xs);
+}
+
+.fw-bn-amount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-6);
+}
+
+.fw-bn-amount input {
+  width: 72px;
+  text-align: end;
+}
+
+/* ── the windows ── */
+.fw-bn-box {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  overflow: hidden;
+}
+
+.fw-bn-box thead tr > * {
+  border-top: 0;
+}
+
+.fw-bn-after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-bn-total {
+  margin-inline-start: auto;
+  color: var(--nds-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-bn-two,
+.fw-bn-three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--nds-space-12);
+}
+
+.fw-bn-three {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--nds-space-8);
+}
+
+.fw-bn-ways {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.fw-bn-reads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  margin: 0;
+}
+
+.fw-bn-reads figcaption {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-bn-reads pre {
+  max-height: 180px;
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.fw-bn-foot {
+  max-width: 220px;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.fw-bn-picks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+/* ── a phone: each row is a small card, each number says its name ── */
+@media (max-width: 719px) {
+  .fw-bn-table thead {
+    display: none;
+  }
+
+  .fw-bn-table,
+  .fw-bn-table tbody,
+  .fw-bn-table tr {
+    display: block;
+  }
+
+  .fw-bn-table tr {
+    position: relative;
+    padding: var(--nds-space-10) var(--nds-space-14);
+    border-top: 1px solid var(--nds-border-subtle);
+  }
+
+  .fw-bn-table td,
+  .fw-bn-table th {
+    display: block;
+    padding: var(--nds-space-2) 0;
+    border-top: 0;
+    text-align: start;
+  }
+
+  .fw-bn-table .fw-bn-tick {
+    float: inline-start;
+    width: auto;
+    padding-inline-end: var(--nds-space-10);
+  }
+
+  .fw-bn-table .fw-bn-tick:empty {
+    display: none;
+  }
+
+  .fw-bn-table td[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--nds-space-10);
+  }
+
+  .fw-bn-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--nds-text-2);
+    font-size: var(--nds-font-size-xs);
+  }
+
+  .fw-bn-table td[data-label] .fw-bn-hint,
+  .fw-bn-table td[data-label] .fw-bn-warn {
+    flex-basis: 100%;
+  }
+
+  .fw-bn-table .fw-bn-amount .fw-bn-hint {
+    flex-basis: auto;
+  }
+
+  .fw-bn-group {
+    background: var(--nds-surface-sunken);
+  }
+
+  .fw-bn-table .fw-bn-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nds-space-8);
+    white-space: normal;
+  }
+
+  .fw-bn-end > * + * {
+    margin-inline-start: 0;
+  }
+}

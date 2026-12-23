@@ -106,9 +106,9 @@
     "loading": "Reading the carrier accounts…",
     "empty": {
       "title": "Connect a carrier account to buy labels",
-      "body": "The company has no Sendcloud account yet. Nexus support connects one (then Admin › Connections & API lists it). Until then the labels are TEST labels: to ship by courier now, book the carrier yourself and type its tracking number (How it travels)."
+      "body": "The company has no courier account (Sendcloud). The labels are TEST labels. To ship by courier, book the carrier yourself and type its tracking number (How it travels)."
     },
-    "where": "Admin › Connections & API lists the account, pauses it and resumes it; Nexus support connects it and replaces its keys.",
+    "where": "Admin › Connections & API lists the account. There you pause it and start it again.",
     "manage": "Open in Admin › Connections & API",
     "askAdmin": "Ask an administrator."
   },
@@ -131,7 +131,7 @@
   },
   "sender": {
     "title": "Ship-from address",
-    "intro": "Printed on every carrier label and DDT as the sender."
+    "intro": "Printed on every carrier label and delivery note as the sender."
   },
   "returns": {
     "title": "Return address",
@@ -158,16 +158,16 @@
     "intro": "What a new shipment from this site starts with; each shipment can change them.",
     "transportBy": "Who carries the goods",
     "transportHint": {
-      "SENDER": "Our own van: the DDT says the sender carries them; no label is bought.",
-      "RECIPIENT": "The customer collects: the DDT says the recipient carries them; no label is bought.",
+      "SENDER": "Our own van: the delivery note says the sender carries them; no label is bought.",
+      "RECIPIENT": "The customer collects: the delivery note says the recipient carries them; no label is bought.",
       "CARRIER": "A carrier: labels are bought through the carrier account."
     },
     "carrier": "Default carrier",
     "carrierHint": "Sendcloud's carrier code, as brt, gls or poste_italiane.",
     "service": "Default service",
     "serviceHint": "Sendcloud's shipping option code for that carrier.",
-    "appearance": "Goods' appearance on the DDT",
-    "appearanceHint": "The DDT's external appearance of the goods.",
+    "appearance": "Goods' appearance on the delivery note",
+    "appearanceHint": "The delivery note's external appearance of the goods.",
     "appearancePlaceholder": "Cardboard boxes",
     "cutOff": "Daily cut-off",
     "cutOffHint": "HH:MM, Italian time. After it, parcels leave the next working day.",
@@ -180,7 +180,7 @@
   },
   "printers": {
     "title": "Packing station printers",
-    "intro": "Where the packing station prints: carrier labels on a label printer, the DDT and the packing list on an A4 printer.",
+    "intro": "Where the packing station prints: carrier labels on a label printer, the delivery note and the packing list on an A4 printer.",
     "labelPrinterId": "Label printer",
     "documentPrinterId": "Document printer",
     "hint": {
@@ -193,7 +193,7 @@
     },
     "none": {
       "labelPrinterId": "None: labels print as PDFs from the browser",
-      "documentPrinterId": "None: the office prints the DDT and packing list"
+      "documentPrinterId": "None: the office prints the delivery note and packing list"
     },
     "option": "{code} · {name}",
     "paused": "paused",
@@ -214,7 +214,7 @@
     "serviceNeedsCarrier": "A default service belongs to a default carrier: name the carrier too.",
     "cutOff": "A time of day as HH:MM, as 17:00.",
     "labelPrinter": "Carrier labels print on a label printer (ZPL) of this site.",
-    "documentPrinter": "The DDT and the packing list print on an A4 printer of this site.",
+    "documentPrinter": "The delivery note and the packing list print on an A4 printer of this site.",
     "account": "Not a Sendcloud account of this site's company.",
     "invalid": "This value is not taken."
   }

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { customerNoticeHandler } from '../../../../modules/shipping/notices/handler'
+import { takenBackNoticeHandler } from '../../../../modules/shipping/notices/taken-back'
 import { shipDocumentsHandler } from '../../../../modules/shipping/documents/handler'
 import { trackingLinkHandler } from '../../../../modules/shipping/tracking-link/handler'
 import { paymentNoticeHandler } from '../../../../modules/receivables/notices/customer'
 import { partnerNotificationsHandler } from '../fan-out'
 import { RECORD_RULES } from './records'
+import { REQUEST_NEWS_RULES } from './requests'
 import type { PartnerRuleContext } from './types'
 
 /**
@@ -96,6 +98,33 @@ describe('an order confirmed, then its yes taken back', () => {
   })
 })
 
+describe('a cancel, or a no, taken back', () => {
+  it('a cancel the customer was told of: "it goes on", once; one nobody told them of says nothing', async () => {
+    expect(await moved('CANCELLED', 'CONFIRMED', { status: 'CONFIRMED', told: ['portal.order.confirmed', 'portal.order.cancel_accepted'] })).toEqual(['portal.order.goes_on'])
+    expect(await moved('CANCELLED', 'IN_PRODUCTION', { status: 'IN_PRODUCTION', told: ['portal.order.goes_on'] })).toEqual([])
+    expect(await moved('CANCELLED', 'CONFIRMED', { status: 'CONFIRMED', told: ['portal.order.confirmed'] })).toEqual([])
+    // Cancelled once more meanwhile.
+    expect(await moved('CANCELLED', 'CONFIRMED', { status: 'CANCELLED', told: ['portal.order.cancel_accepted'] })).toEqual([])
+  })
+  it('a no: silent when it was taken back in time; told of it, the customer hears that we look again', async () => {
+    const news = async (type: string, world: { status: string; decidedAt?: Date | null; told?: string | null }): Promise<string[]> => {
+      const tx = {
+        portalOrderRequest: { findUnique: async () => ({ id: ID.order, customerRef: null, companyId: ID.company, partyId: ID.party, status: world.status, decidedAt: world.decidedAt ?? null, customerSeq: 7 }) },
+        notification: { findFirst: async () => (world.told ? { messageKey: world.told } : null) },
+      }
+      const context = { tx, event: { type, occurredAt: at } } as unknown as PartnerRuleContext
+      const payload = { requestId: ID.order, number: 'SEED-RQ-1', partyId: ID.party }
+      return (await Promise.all(REQUEST_NEWS_RULES.filter((rule) => rule.events.includes(type)).map((rule) => rule.drafts(context, payload)))).flat().map((draft) => draft.messageKey)
+    }
+    expect(await news('portal_order_request.refused', { status: 'REFUSED', decidedAt: new Date(at) })).toEqual(['portal.order_request.refused'])
+    expect(await news('portal_order_request.refused', { status: 'SENT' })).toEqual([])
+    expect(await news('portal_order_request.refused', { status: 'REFUSED', decidedAt: new Date(later(6_000)) })).toEqual([])
+    expect(await news('portal_order_request.open_again', { status: 'SENT', told: 'portal.order_request.refused' })).toEqual(['portal.order_request.open_again'])
+    expect(await news('portal_order_request.open_again', { status: 'SENT' })).toEqual([])
+    expect(await news('portal_order_request.open_again', { status: 'ACCEPTED', told: 'portal.order_request.refused' })).toEqual([])
+  })
+})
+
 describe('a shipment that left, then packed again', () => {
   it('told while it is out; taken back: silent; shipped once more: told by the second leaving only', async () => {
     expect(await left({ status: 'SHIPPED', shipment: { status: 'SHIPPED', shippedAt: new Date(at) } })).toEqual(['portal.shipment.shipped'])
@@ -106,13 +135,25 @@ describe('a shipment that left, then packed again', () => {
   })
 })
 
+describe('a shipment taken back later', () => {
+  const taken = (world: World) => told('shipment.status_changed', later(3_600_000), { shipmentId: ID.shipment, number: 'SEED-SH-1', from: 'SHIPPED', to: 'PACKED', partyId: ID.party }, world)
+  const packed = { status: 'PACKED', shippedAt: null }
+  it('who was told that it left hears that it did not, once; who was told nothing hears nothing', async () => {
+    expect(await taken({ status: 'READY', shipment: packed, told: ['portal.shipment.shipped'] })).toEqual(['portal.shipment.not_left'])
+    expect(await taken({ status: 'READY', shipment: packed, told: ['portal.shipment.shipped', 'portal.shipment.not_left'] })).toEqual([])
+    expect(await taken({ status: 'READY', shipment: packed })).toEqual([])
+    // Left again meanwhile: the second leaving tells it.
+    expect(await taken({ status: 'SHIPPED', shipment: { status: 'SHIPPED', shippedAt: new Date(later(3_700_000)) }, told: ['portal.shipment.shipped'] })).toEqual([])
+  })
+})
+
 describe('every handler that tells somebody outside waits the Undo\'s seconds', () => {
   const event = (type: string) => ({ type, occurredAt: at, payload: {} }) as never
   it('the portal\'s notices, the shipping notice, the tracking link, the shipping papers, the payment received', () => {
     const portal = partnerNotificationsHandler({ cookieSecret: () => 'unused: no event is handled here' })
     for (const type of ['sales_order.created', 'sales_order.status_changed', 'shipment.status_changed', 'portal_order_request.refused']) expect(portal.delayMs!(event(type), new Date(at)), type).toBe(12_000)
     expect(portal.delayMs!(event('thread.message_posted'), new Date(at))).toBe(0)
-    for (const handler of [customerNoticeHandler(), trackingLinkHandler(), shipDocumentsHandler()]) expect(handler.delayMs!(event('shipment.status_changed'), new Date(later(2_000))), handler.name).toBe(10_000)
+    for (const handler of [customerNoticeHandler(), takenBackNoticeHandler(), trackingLinkHandler(), shipDocumentsHandler()]) expect(handler.delayMs!(event('shipment.status_changed'), new Date(later(2_000))), handler.name).toBe(10_000)
     // The DDT replaced later is no leaving: its papers go at once.
     expect(shipDocumentsHandler().delayMs!(event('ddt.issued'), new Date(at))).toBe(0)
     expect(paymentNoticeHandler().delayMs!(event('payment.recorded'), new Date(at))).toBe(12_000)

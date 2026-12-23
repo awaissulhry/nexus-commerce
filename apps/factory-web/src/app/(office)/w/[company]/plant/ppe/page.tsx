@@ -1,6 +1,7 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PpePage } from '../../../../../../areas/plant/ppe/PpePage'
+import { MachineTabsOver } from '../../../../../../areas/plant/_tabs/MachineTabs'
 
 export const generateMetadata = officeTitle('shell:nav.plant.ppe')
 
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.plant.ppe')
 export default function PpeRoute() {
   return (
     <Suspense>
+      <MachineTabsOver on="papers" />
       <PpePage />
     </Suspense>
   )

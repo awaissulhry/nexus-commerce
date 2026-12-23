@@ -1,5 +1,6 @@
 'use client'
 
+import type { Late } from '@nexus/factory-domain/production/late'
 import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef, type ReactNode } from 'react'
 import Link from 'next/link'
@@ -114,6 +115,9 @@ export interface NextFacts {
   readonly label?: boolean | null
   /** gh-s1-walk2-order (E19): the order was printed once (print/model.ts printedOnceOf — its FIRST print exists). */
   readonly printed?: boolean
+  /** What stops the first print (before-print): how many points; and whether they are still read. */
+  readonly printStops?: number
+  readonly printReading?: boolean
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
@@ -121,6 +125,8 @@ export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts =
   // moves it (the API's sales.ordersFollowWorkOrders on workorder.released) — the box said "Print and start the work" beside "Printed ✓".
   if (life === 'CONFIRMED' && next.printed) return 'next.printed'
   if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
+  if (life === 'CONFIRMED' && (next.printStops ?? 0) > 0) return 'next.printStops'
+  if (life === 'CONFIRMED' && next.printReading) return 'next.printReading'
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
   if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
   return `next.${life}`
@@ -143,7 +149,7 @@ export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }
         </span>
         <span className="fw-flow-next-said">
           <span className="fw-flow-next-h">{f('next.title')}</span>
-          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next))}</span>
+          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next), { count: next?.printStops ?? 0 })}</span>
         </span>
       </span>
       {facts && facts.length > 0 ? (
@@ -487,13 +493,13 @@ export function NoCustomFieldCard() {
   return <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
 }
 
-/** owr-buildc-f5 (W15; P ui.js:49 lateFlag): the red "Late" flag after the promised day while the order is late (the order read's daysLate). */
-export function LateFlag({ daysLate }: { readonly daysLate: number | null | undefined }) {
+/** owr-buildc-f5 (W15; P ui.js:49 lateFlag): the red "Late" flag after the promised day while the order is late (the day is over, or the floor says so). */
+export function LateFlag({ late }: { readonly late: Late | null }) {
   const f = useFlowWords()
-  if ((daysLate ?? 0) <= 0) return null
+  if (!late) return null
   return (
     <Tag tone="danger">
-      <Clock size={12} aria-hidden /> {f('lm.dates.lateFlag')}
+      <Clock size={12} aria-hidden /> {late.why === 'DAY_OVER' ? f('lm.dates.lateFlag') : f('lm.dates.floorSays', { count: late.days })}
     </Tag>
   )
 }
@@ -618,6 +624,8 @@ export function AgreedPricesLinkRow({ prefix }: { prefix: string }): ReactNode {
 export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null; /* gh-s1-ask-links */ readonly linkOnce?: string | null; /** The designer's wall: the press gives it to the office (`withOffice`: it has it). */ readonly toOffice?: boolean; readonly withOffice?: boolean }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
+  // Nothing to send yet: said in words where a button would stand, never a grey button whose reason hides.
+  if (design.held) return bare ? <span className="fw-so-hint">{f(design.held)}</span> : null
   if (bare)
     return (
       <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>

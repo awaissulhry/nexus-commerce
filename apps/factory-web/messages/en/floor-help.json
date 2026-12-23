@@ -2,13 +2,13 @@
   "hurt": "A person is hurt: call for help",
   "title": "Call for help",
   "loading": "Reading this station's calls…",
-  "asOf": "From this tablet, as of {time}: the network is down.",
-  "offline": "No network: the call waits on this tablet. Call out loud or use the line lamp.",
+  "asOf": "As of {time}: the network is down.",
+  "offline": "No network: the call waits here. Call out loud or use the line lamp.",
   "tiles": {
     "title": "Who do you need?",
     "none": "This site has no help calls set up yet. Call out loud, and tell the office.",
     "oneTap": "One tap calls",
-    "waiting": "Saved on this tablet",
+    "waiting": "Saved here, not sent yet",
     "placeAfter": "One tap calls at once. We ask where you are after the call.",
     "stillOpen": "Calls still open",
     "sentAt": "{type}, sent {time}"
@@ -52,7 +52,7 @@
     "refused": "The office refused this call",
     "refusedFix": "Open Waiting to send to see why.",
     "recorded": "The office has your call.",
-    "offline": "Your call did not go out yet: no network. It waits on this tablet and goes when the network is back. Call out loud now, or use the line lamp."
+    "offline": "Your call did not go out yet: no network. It waits here and goes when the network is back. Call out loud now, or use the line lamp."
   },
   "details": {
     "title": "Add details (optional)",
@@ -92,15 +92,18 @@
   },
   "action": {
     "back": "Back",
-    "tiles": "Who do you need?",
+    "tiles": "What is wrong?",
     "home": "Home",
     "cancel": "Cancel call",
     "solved": "It's solved",
-    "details": "Add details",
+    "details": "Write more",
     "addWords": "Add words",
     "machine": "Say what is wrong with the machine",
     "incident": "Report an incident",
-    "again": "Try again"
+    "again": "Try again",
+    "mistake": "By mistake",
+    "photo": "Add a photo",
+    "voice": "Say it"
   },
   "held": {
     "photo": "Photos on a call are not ready yet: say it in words.",
@@ -155,7 +158,50 @@
     "inWords": "Your call is sent. Use “Add details” to say where you are."
   },
   "noNetwork": {
-    "title": "No network: nobody can be called from here now",
-    "body": "Call out loud, or use the line lamp. Then try again."
+    "title": "No network now",
+    "noAnswer": "The office does not answer now",
+    "body": "Press the red button: the call goes out by itself when the network is back. Call out loud too."
+  },
+  "six": {
+    "title": "What is wrong?",
+    "hurt": "Someone is hurt",
+    "hurtLine": "One press calls for help at once",
+    "danger": "Tell about a danger or an accident",
+    "machine": "Machine is broken",
+    "material": "Material is missing",
+    "piece": "A piece is bad",
+    "design": "Design not clear",
+    "leader": "I need my leader",
+    "other": "Other: say it",
+    "more": "More",
+    "size": "Size {size}"
+  },
+  "machines": {
+    "title": "Which machine?",
+    "at": "At {station}",
+    "scan": "Scan the tag",
+    "other": "Not in the list: call for help",
+    "state": {
+      "runs": "Runs",
+      "down": "It stands",
+      "known": "Maintenance knows it"
+    },
+    "told": "{machine} is reported",
+    "toldBody": "Maintenance has the report. The machine shows as stopped.",
+    "savedBody": "No network: the report waits here and goes when the network is back.",
+    "sending": "Sending the report…",
+    "refused": "The office refused the report",
+    "works": "It works again",
+    "follow": "Add what is wrong, or see how it goes",
+    "worksDone": "{machine} works again",
+    "worksFailed": "That was not sent. Try again."
+  },
+  "media": {
+    "photo": "A photo for your call",
+    "voice": "Say what is wrong",
+    "held": "Needs the network",
+    "done": "It is with your call.",
+    "failed": "It was not sent. Your call is out. Try again.",
+    "sending": "Sending…"
   }
 }

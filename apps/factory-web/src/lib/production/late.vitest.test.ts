@@ -15,10 +15,10 @@ describe('the word "late"', () => {
   const said = (lateBy: { why: 'DAY_OVER' | 'FLOOR_SAYS'; days: number } | null, locale: Locale = 'en') => textOf(render(createElement(BasketCard, { card: card({ lateBy }), ready: false, onOpen: () => undefined }), locale))
 
   it('a basket card says the days over, or what the floor says; one that is on time says neither', () => {
-    expect(said({ why: 'DAY_OVER', days: 4 })).toContain('4 days over')
-    expect(said({ why: 'FLOOR_SAYS', days: 2 })).toContain('The floor says 2 days')
-    expect(said({ why: 'DAY_OVER', days: 1 }, 'it')).toContain('1 giorno oltre')
-    expect(said(null)).not.toMatch(/days? over|The floor says/)
+    expect(said({ why: 'DAY_OVER', days: 4 })).toContain('4 days late')
+    expect(said({ why: 'FLOOR_SAYS', days: 2 })).toContain('will be late: 2 days')
+    expect(said({ why: 'DAY_OVER', days: 1 }, 'it')).toContain('1 giorno di ritardo')
+    expect(said(null)).not.toMatch(/days? late|will be late/)
     expect([isLate(card({ lateBy: null })), isLate(card({ lateBy: { why: 'DAY_OVER', days: 1 } }))]).toEqual([false, true])
   })
 

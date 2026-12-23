@@ -1,0 +1,84 @@
+// What the office wrote for a customer, or the customer for the factory, and has not gone yet: it waits ten seconds here, on the server, so its
+// writer can take it back before anybody of the other side reads it — also when their page is closed in the meantime. Then it goes as the
+// writer's own message, with every wall asked again; the office's files are shown to the customer with it. The rule: factory-domain threads/chat/waiting.ts; who reads and writes the row:
+// ownership/chat-wait.json; the checks: the …_chat_wait_guards triggers, for every login. The customer reads none of it.
+
+/// WAITS: its ten seconds. GOING: taken up, on its way (one who goes on with it takes it up again when nobody finished). SENT: it is the message
+/// `messageId`. UNDONE: its writer took it back. FAILED: it could not go (`problem`), and waits for its writer.
+enum ChatWaitState {
+  WAITS
+  GOING
+  SENT
+  UNDONE
+  FAILED
+}
+
+/// One message between the office and the customer of a chat, written by one person of either side, before it goes. Once it is over (SENT, UNDONE) it
+/// holds no words any more: a message is kept once.
+model ChatWait {
+  id                String        @id @db.Uuid
+  tenantId          String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId         String?       @db.Uuid
+  /// The chat's customer: whom it is for, or (fromPortal) whose person wrote it. Never changes.
+  partyId           String        @db.Uuid
+  recordType        String
+  recordId          String        @db.Uuid
+  /// Who wrote it, an office person or (fromPortal) one of the customer's people: it goes in their name, with their rights as they are when it
+  /// goes. Never changes.
+  authorId          String        @db.Uuid
+  /// Written on the portal, for the factory; else in the office, for the customer. Never changes.
+  fromPortal        Boolean       @default(false)
+  /// fromPortal: the company whose portal they wrote it in.
+  portalCompanyId   String?       @db.Uuid
+  bodyText          String        @default("")
+  /// The chat's own files that go with it; the office's until it goes.
+  attachmentFileIds String[]      @default([]) @db.Uuid
+  /// What else it says: what it answers or corrects, whom it names, what it is about, what its writer confirmed (plain JSON, no money).
+  extra             Json          @default("{}")
+  state             ChatWaitState @default(WAITS)
+  /// When it goes.
+  goesAt            DateTime      @db.Timestamptz(3)
+  /// SENT: the message it became.
+  messageId         String?       @db.Uuid
+  /// FAILED: the code of why it could not go (its words are the screen's).
+  problem           String?
+  version           Int           @default(1)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  party   Party    @relation("ChatWaitParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  message Message? @relation("ChatWaitMessage", fields: [tenantId, messageId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // What of one writer still waits in one chat, and what came due.
+  @@index([tenantId, authorId, recordType, recordId])
+  @@index([tenantId, state, goesAt])
+  @@index([tenantId, partyId])
+  @@index([tenantId, messageId])
+}
+
+enum MessageOkWord {
+  OK
+  /// I read it, I do it later.
+  LATER
+}
+
+/// "OK" (or "Later"): one person says under a message that they read it and it is all right. Never a yes to a design or a price (those have their own
+/// answers). Taken back by the same press. Who said it is one of three kinds of people, as a message's writer is.
+model MessageOk {
+  id        String            @id @db.Uuid
+  tenantId  String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  threadId  String            @db.Uuid
+  messageId String            @db.Uuid
+  /// The customer, when it is one of the customer's people who said it; null: the office or the floor.
+  partyId   String?           @db.Uuid
+  byKind    MessageAuthorKind
+  byId      String            @db.Uuid
+  word      MessageOkWord     @default(OK)
+  at        DateTime          @default(now()) @db.Timestamptz(3)
+
+  message Message @relation("MessageOkMessage", fields: [tenantId, threadId, messageId], references: [tenantId, threadId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One OK of a person under a message.
+  @@unique([tenantId, messageId, byId])
+  @@index([tenantId, threadId, messageId])
+}

@@ -13,6 +13,7 @@ import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { LIVE_WORK, orderDepartmentsIn } from '../portal-orders/departments'
 import { mayOn, officeContextOf } from './access'
+import { floorLateWhere, floorSaysOf } from './late'
 import { ordersUserIsOn } from './on-the-order'
 import { depositOpenWhere } from './orders' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
 import { officeSeenReader, rowNewsFor } from './seen'
@@ -67,6 +68,7 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
   const states = (choiceOf(asks, 'status') as readonly SheetLife[] | undefined) ?? null
   const [waits, unread, departments, people] = [choiceOf(asks, 'waits'), choiceOf(asks, 'unread'), choiceOf(asks, 'department'), choiceOf(asks, 'person')]
   const problems = asks.has('problem') ? await problemWhere(client, actor) : {}
+  const floor = f?.includes('late') ? await floorSaysOf(client) : new Map<string, number>()
 
   let orders: OrderWhere = {
     AND: [
@@ -76,8 +78,8 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
         status: null,
         waits: null,
         unread: null,
-        // Late, as the row says it: the promise has passed and the order is not shipped yet.
-        promised: (ask) => dayWhere<OrderWhere>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+        // Late, as the row says it (./late): the day is over or the floor says so, and the order has not left.
+        promised: (ask) => dayWhere<OrderWhere>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } }, late: floorLateWhere(floor) }),
         department: null,
         product: ({ values }) => ({ lines: { some: { takenOut: false, styleId: { in: [...values] } } } }),
         person: null,

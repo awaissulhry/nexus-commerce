@@ -286,3 +286,21 @@
 a.fw-flow-link:hover, a.fw-flow-link:focus-visible { border-color: var(--nds-border); }
 .fw-flow-link-grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .fw-flow-link-grow > small { display: block; color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+
+/* The Overview's two columns: where it is and the message | what waits, dates, facts. One column while the tab has no room for two (its own
+   width, not the window's: the chat open beside it or not). */
+.fw-flow-two { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--nds-space-16); min-width: 0; }
+.fw-flow-col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+@container fw-so-ov (min-width: 960px) {
+  .fw-flow-two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+/* A card's rows read the card (the kit's rule for a card that stands alone), never the two columns around it: a card half as wide drew two
+   lists side by side, each value one letter wide. */
+.fw-flow-col > :not(.fw-flow-one),
+.fw-flow-one > * { container: fw-so-ov-card / inline-size; }
+/* The lines under "Where it is now" are the same card. */
+.fw-flow-one { min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.fw-flow-one > * { border: 0; box-shadow: none; background: transparent; }
+.fw-flow-one > * + * { border-top: 1px solid var(--nds-border-subtle); border-radius: 0; }
+/* The design and the door that sends it to the customer: one column of the hero. */
+.fw-flow-mock { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }

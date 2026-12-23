@@ -38,7 +38,7 @@ export interface DraftGridHost {
   readonly addresses: readonly ShipToOption[]
   /** The office's door: the customer's name ("Race suit · Seed Racing"); the portal: null. */
   readonly customer: string | null
-  /** A row's files: add (a custom-size row's files are measurement sheets), take out, what goes up now; absent: the column only counts. */
+  /** A row's files: add (`sheets`: a custom-size row's measurements; its designs are files like any other row's), take out, what goes up now; absent: the column only counts. */
   readonly files?: DraftGridFiles
   /**
    * A product's colours, where `styles` does not hold them yet (the office reads them one product at a time): a pasted or filled colour
@@ -482,11 +482,11 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
           uploads={[...grid.files.uploads, ...(grid.files.each?.going ?? [])].filter((upload) => upload.lineId === filesLine.lineId)}
           door={{
             ...grid.files.each?.door,
-            ...(!mayWrite || model.writeHeld ? {} : { onFiles: (list: File[]) => grid.files?.onAdd(filesLine.lineId, filesLine.sizing === 'MADE_TO_MEASURE', list) }),
+            ...(!mayWrite || model.writeHeld || (filesLine.sizing === 'MADE_TO_MEASURE' && sheetsOnly !== null) ? {} : { onFiles: (list: File[]) => grid.files?.onAdd(filesLine.lineId, false, list) }),
           }}
+          {...(filesLine.sizing === 'MADE_TO_MEASURE' && mayWrite && !model.writeHeld ? { onMeasures: (list: File[]) => grid.files?.onAdd(filesLine.lineId, true, list) } : {})}
           addHeld={model.writeHeld ?? fileHeldOf(filesLine) ?? grid.files.addHeld}
           filesInOrder={request ? [...(request.files?.logos ?? []), ...(request.files?.references ?? []), ...(request.files?.sheets ?? [])].length : 0}
-          {...(filesLine.sizing === 'MADE_TO_MEASURE' ? { note: fc('window.sheets') } : {})}
           onClose={() => setFilesFor(null)}
         />
       ) : null}

@@ -45,6 +45,12 @@ export type PackagingDefault = z.infer<typeof defaultSchema>
 export const listTypes = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<PackagingType[]> =>
   api.get('/shipping/packaging/types', { query: { companyId }, schema: z.object({ types: z.array(typeSchema) }), signal }).then((answer) => answer.types)
 
+/** A size typed at the packing table for boxes that are no type of the company: how many boxes had it. */
+const typedSizeSchema = z.object({ lengthCm: z.string(), widthCm: z.string(), heightCm: z.string(), boxes: z.number(), lastAt: z.string() })
+export type TypedBoxSize = z.infer<typeof typedSizeSchema>
+export const listTypedSizes = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<TypedBoxSize[]> =>
+  api.get('/shipping/packaging/typed-sizes', { query: { companyId }, schema: z.object({ sizes: z.array(typedSizeSchema) }), signal }).then((answer) => answer.sizes)
+
 export interface TypeBody {
   name?: string
   innerLengthCm?: string | null

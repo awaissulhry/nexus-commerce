@@ -118,6 +118,7 @@ model Company {
   // W2b links-depth.prisma (wave 19/22): its records shared with outside parties, the approvals it asked of them.
   recordShares        RecordShare[]
   approvalRequests    ApprovalRequest[]
+  approvalAnswerHolds ApprovalAnswerHold[]
   // W2b portal-frame.prisma (wave 20/22): the requests it made of partners (their tasks).
   partnerTasks        PartnerTask[]
   // W2b portal-followups.prisma (schema wave 23): the documents and profile changes suppliers sent through its portal.
@@ -263,6 +264,8 @@ model Company {
   // W2b-6 bank.prisma (schema wave 50/57): its own bank accounts, customers' own figures, payment proposals, account
   // mapping, the accountant's bridge settings and integrity check runs.
   bankAccounts             BankAccount[]
+  // money-presses.prisma: the presses about its money that wait on the server.
+  moneyPresses             MoneyPress[] @relation("MoneyPressCompany")
   customerStatementFigures CustomerStatementFigures[]
   paymentProposals         PaymentProposal[]
   accountMappings          AccountMapping[]
@@ -392,6 +395,8 @@ model Company {
   // owb-pd2w product.prisma (S4 schema wave "routes"): the routes of its styles and its ready-made routes.
   styleRoutes          StyleRoute[]        @relation("StyleRouteCompany")
   routeTemplates       RouteTemplate[]     @relation("RouteTemplateCompany")
+  // company-parts.prisma: which parts of the app the company shows.
+  parts CompanyPart[]
 
   @@unique([tenantId, code])
   // The target of the tenant-safe references from the company's rows.
@@ -597,6 +602,9 @@ model Site {
   // and, as our warehouse, the legs that go through it.
   warehouseLegs         ShipmentWarehouseLeg[] @relation("ShipmentWarehouseLegSite")
   warehouseLegsThrough  ShipmentWarehouseLeg[] @relation("ShipmentWarehouseLegWarehouse")
+  // shipping-warehouse-parts.prisma
+  warehouseParts        ShipmentWarehousePart[] @relation("ShipmentWarehousePartSite")
+  warehousePartsFrom    ShipmentWarehousePart[] @relation("ShipmentWarehousePartWarehouse")
   // owb-fl0 baskets.prisma (order workflow build, schema wave "floor baskets 2"): the "Do this first" marks of its baskets,
   // the suggestions told at it.
   basketFlags           BasketFlag[]           @relation("BasketFlagSite")

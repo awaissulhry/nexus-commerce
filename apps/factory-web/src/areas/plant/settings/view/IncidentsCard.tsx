@@ -66,7 +66,7 @@ export function IncidentsCard({ depth, actions }: { depth: DepthModel; actions?:
                         hint: t('incidents.anonymousHint'),
                       },
                       { label: t('incidents.photos'), value: t('incidents.photosValue', { count: value.floor.photos, minutes: value.floor.photoMinutes }) },
-                      { label: t('incidents.emergency'), value: value.floor.emergencyNumber },
+                      { label: t('incidents.emergency'), value: value.floor.emergencyNumbers.map((row) => (value.floor.emergencyNumbers.length > 1 ? `${row.number} (${row.site})` : row.number)).join(' · ') || '–', hint: t('incidents.emergencyHint') },
                     ]}
                   />
                   <div className="fw-pls-lawline">

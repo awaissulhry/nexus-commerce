@@ -16,6 +16,9 @@ import type { Issue } from '../../core/errors'
 
 /** Order statuses a work order is made for: confirmed, and already in production. */
 export const ORDER_STATUSES_FOR_WORK_ORDERS = ['CONFIRMED', 'IN_PRODUCTION'] as const
+/** And of an order whose first pieces left before the rest was started: until its papers are printed (print-start/prints). */
+export const mayMakeWorkOrders = (order: { readonly status: string; readonly printed?: boolean | undefined }): boolean =>
+  (ORDER_STATUSES_FOR_WORK_ORDERS as readonly string[]).includes(order.status) || (order.status === 'PARTLY_SHIPPED' && order.printed === false)
 
 /** Most cells one request names, and one work order holds. */
 export const MAX_CELLS = 400
@@ -31,6 +34,8 @@ export interface OrderLineFacts {
   readonly orderId: string
   readonly orderNumber: string
   readonly orderStatus: string
+  /** The order's papers were printed: its work is started. Left out: not read (a part-shipped order then makes no work order). */
+  readonly orderPrinted?: boolean | undefined
   readonly companyId: string
   readonly partyId: string
   readonly kind: 'SIZE_GRID' | 'MADE_TO_MEASURE'
@@ -72,6 +77,8 @@ export interface CellTarget {
    * passes only with a reason. Left out: such a size is refused here, as before (every other way of making work orders).
    */
   readonly anySize?: boolean
+  /** The print of the whole order makes it: it asked first whether the order was printed before, and its own row stands there by now. */
+  readonly byPrint?: boolean
 }
 
 // ── B-PR-02 (production plan: one customer per work order) ────────────────────────────────────────────────────────────
@@ -126,7 +133,7 @@ const lineLabel = (line: Pick<OrderLineFacts, 'orderNumber' | 'seq'>): string =>
 export function lineProblems(line: OrderLineFacts, target: CellTarget, path: string): Issue[] {
   const problems: Issue[] = []
   const label = lineLabel(line)
-  if (!(ORDER_STATUSES_FOR_WORK_ORDERS as readonly string[]).includes(line.orderStatus)) {
+  if (!mayMakeWorkOrders({ status: line.orderStatus, printed: target.byPrint ? false : line.orderPrinted })) {
     problems.push({ path, message: `${label}: the order is ${line.orderStatus}; work orders are made for CONFIRMED or IN_PRODUCTION orders.` })
   }
   if (line.companyId !== target.companyId) problems.push({ path, message: `${label} is an order of another company than the work order's site.` })

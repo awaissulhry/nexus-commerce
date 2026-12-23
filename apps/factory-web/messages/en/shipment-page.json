@@ -1,0 +1,57 @@
+{
+  "steps": {
+    "label": "Where it is",
+    "made": "Ready",
+    "packed": "Packed",
+    "left": "Left",
+    "arrived": "Arrived",
+    "now": "comes next",
+    "stops_one": "{count} paper is missing",
+    "stops_other": "{count} papers are missing",
+    "expected": "comes on {day}"
+  },
+  "boxes": {
+    "title": "What is in the boxes",
+    "none": "Nothing is on it yet.",
+    "box": "Box {box}",
+    "loose": "Not in a box yet",
+    "weight": "{kg} kg",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces"
+  },
+  "to": {
+    "title": "Goes to",
+    "change": "Change…",
+    "noAddress": "No address yet",
+    "noCarrier": "Courier not chosen",
+    "SENDER": "Our own driver",
+    "RECIPIENT": "They collect it",
+    "noNumber": "no number yet",
+    "track": "Track"
+  },
+  "papers": {
+    "title": "Papers",
+    "print": "Print all",
+    "busy": "One moment…",
+    "all": "All papers",
+    "allText": "packing list, link for the customer"
+  },
+  "events": {
+    "title": "What happened",
+    "made": "Put together",
+    "packed": "Packed",
+    "note": "Delivery note {number}",
+    "left": "It left",
+    "arrived": "Arrived",
+    "cancelled": "Cancelled",
+    "back": "Taken back: it is here again"
+  },
+  "parts": {
+    "lines": "Lines and boxes",
+    "documents": "All papers",
+    "carrier": "Courier and tracking",
+    "export": "Customs",
+    "invoice": "Freight and invoice",
+    "back": "The shipment"
+  }
+}

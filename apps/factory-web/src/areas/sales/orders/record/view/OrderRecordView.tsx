@@ -1,5 +1,7 @@
 'use client'
 
+import { printIsNext } from '../before-print/model'
+import { sentByCustomer } from '../overview/linked'
 import { useEffect, useRef, useState, type ReactNode } from 'react' // F-OP-102: useRef · owb-of5: useState (the band's act window)
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
@@ -72,6 +74,9 @@ import { FilesTab } from './FilesTab' // F-SA-237
 import { RequestDoorNoticeBanner, RequestDoorWindow } from '../../../../home/approvals/requests/view/RequestReview'
 import { RequestBandNotices } from './RequestsSection'
 import { WaitActsContext, type WaitActs } from './RequestsSection' // owr-s2-f3: the windows a waiting row opens, mounted once here
+import { ConfirmWaitingWindow } from '../../draft/ConfirmWaitingWindow'
+import { bandMenuOf, factsMenuOf } from '../band/menu'
+import { TakeBackWindow } from '../take-back/TakeBackWindow'
 import { PrintAgainWindow } from '../print/PrintAgainWindow' // owr-s2-f3 (row 16): "Print again…" from a lost page's row
 import { FloorDoneWindow } from './production/FloorAsks' // owr-s2-f3 (row 5): "Done — tell the worker…" from a floor ask's row
 import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait count in the Files tab's tone
@@ -146,19 +151,19 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 // view, research A6). F-OS-104 (18-lead-settles L5): the Shipments tab's card "Delivered (from carrier)" went — each shipment row draws its delivery.
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
-export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+export function OrderRecordView({ model, actions, thread, customFields, mailState }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode; mailState?: ReactNode }) {
   // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) stand over every state of the page, so what was said
   // stays while the order is read again: the shell's one place for them, or its own where a design case draws the page with no shell.
   return (
     <OwnToasts>
       <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
+        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} mailState={mailState} />
       </WithMessages>
     </OwnToasts>
   )
 }
 
-function OrderRecord({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
+function OrderRecord({ model, actions, thread, customFields, mailState }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode; mailState?: ReactNode }) {
   const t = useT('orders')
   const withSalesWords = useFlowWords() // owr-s2-4 step 5 (O16)
   const listHref = `${model.prefix}/sales/orders`
@@ -217,10 +222,10 @@ function OrderRecord({ model, actions, thread, customFields }: { model: OrderRec
       </RecordFrame>
     )
   }
-  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} customFields={customFields} />
+  return <ReadyRecord order={loaded.value} model={model} actions={actions} thread={thread} customFields={customFields} mailState={mailState} />
 }
 
-function ReadyRecord({ order, model, actions, thread, customFields }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode }) {
+function ReadyRecord({ order, model, actions, thread, customFields, mailState }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; customFields?: ReactNode; mailState?: ReactNode }) {
   const t = useT('orders')
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
@@ -228,6 +233,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const m = useMessageWords() // N15 (Session 3)
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
   const [stepOpen, setStepOpen] = useState(false) // N16 (Session 3): Move to a step…
+  const [backOpen, setBackOpen] = useState(false) // ⋯ › Take back…
+  const [confirmOpen, setConfirmOpen] = useState(false) // the Confirm window of an order that waits for our yes
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
   // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
@@ -256,6 +263,16 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const os = useT('order-shipments')
   const noticeSay = (words: NoticeWords): string => (words.ns === 'order-shipments' ? os(words.key, words.params) : t(words.key, words.params))
   const createDoor = createShipmentDoor(order, model.can, model.prefix, !!actions?.onCreateShipment) // F-OP-121
+  // `?confirm=1` (the sheet's Confirm chip): the window opens once, and the address drops it, so a reload or Back never opens it again.
+  const confirmAsked = new URLSearchParams(search).get('confirm') !== null
+  const confirmHere = step.kind === 'confirmAgain'
+  useEffect(() => {
+    if (!confirmAsked) return
+    if (confirmHere) setConfirmOpen(true)
+    const address = new URL(window.location.href)
+    address.searchParams.delete('confirm')
+    window.history.replaceState(null, '', address)
+  }, [confirmAsked, confirmHere])
   const stepHeld = step.held ? t(step.held.key, step.held.params?.date ? { ...step.held.params, date: formatDate(dayInstant(String(step.held.params.date)), { locale }) } : step.held.params) : model.busy ? t('held.busy') : null
   // ---- F-OP-102 (10-order-page §2.1): the primary by state, in place — Make work orders… opens its dialog here (F-OP-112); while the
   // order waits for a yes, the approver confirms it here (F-OP-101), anyone else asks for it or takes their request back (the depth's
@@ -284,11 +301,12 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
     if (isBandAct(step.kind)) return setActOpen(step.kind)
     if (step.kind === 'makeWorkOrders') return actions?.makeWorkOrders?.onOpen?.()
     if (step.kind === 'confirmYes' && step.taskId) return actions?.yes?.onConfirm?.(step.taskId)
+    if (step.kind === 'confirmAgain') return setConfirmOpen(true)
     if (step.kind === 'askYes') return actions?.depth?.onDialog?.(yesRequest ? { kind: 'withdraw' } : { kind: 'ask', note: '' })
     if (step.kind === 'createShipment') return actions?.onCreateShipment?.() // F-OP-121: in place
     if (step.kind === 'close' || step.kind === 'changePromise') actions?.onDialog?.({ kind: step.kind === 'close' ? 'close' : 'promise' })
   }
-  const primaryLabel = step.kind === 'confirmYes' ? t('approval.confirm') : step.kind === 'askYes' ? d(yesRequest ? 'wait.withdraw' : 'wait.ask') : isBandAct(step.kind) ? f(`act.${step.kind}`) : step.kind ? t(`step.${step.kind}`) : ''
+  const primaryLabel = step.kind === 'confirmYes' ? t('approval.confirm') : step.kind === 'confirmAgain' ? f('tb.confirmAgain') : step.kind === 'askYes' ? d(yesRequest ? 'wait.withdraw' : 'wait.ask') : isBandAct(step.kind) ? f(`act.${step.kind}`) : step.kind ? t(`step.${step.kind}`) : ''
   // ---- owb-of5 step 1: the band's life (L9: the base's orderLifeOf through the band's rule), its tags, Back's place ----
   const life = lifeOfOrder(order, model.flow?.legs ?? null)
   // owr-buildc-f5f6s (OFFICE-ORDERS row 13; prototype rec.js:81): + Remake — the order read names the order it remakes (only when seen).
@@ -410,7 +428,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       </Button>
     ) : step.kind ? (
       // owr-buildc-f5 (row 12; P office.js:71): "The carrier says: delivered" is the design's plain button, every other act its primary.
-      <Button size="sm" variant={step.kind === 'deliver' ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+      <Button size="sm" variant={step.kind === 'deliver' || (step.kind === 'printStart' && !printIsNext(model.beforePrint)) ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
         {/* owr-s2-16 (prototype office.js:63-70 officeNext): the design's icon on each band act — printer, truck, warehouse. */}
         {isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}
         {primaryLabel}
@@ -514,7 +532,19 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   }
   const cancelItem: MenuItemDef[] = !isFinal(order) && model.can.manage ? [{ id: 'cancel', label: t('action.cancel'), tone: 'danger' as const, disabled: !!cancelWait, description: held(cancelWait), onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) }] : []
   const shownMenu = bandMenuFor(readOnly, groups, cancelItem) // F-OP-311 (oo-walk #10)
-  const more: MenuItemDef[] = groupedMenu(shownMenu.groups, shownMenu.danger, (group) => t(`menu.group.${group}`))
+  // The real page: the order's own acts in ONE ⋯ of the band, the same on every tab (menu.ts); what is about a line, a shipment or the production
+  // stands there; what is about the order's facts opens from Order facts. An older face (a design case) keeps the whole list.
+  const all: MenuItemDef[] = Object.values(shownMenu.groups).flatMap((items) => items ?? [])
+  const own: MenuItemDef[] = readOnly
+    ? []
+    : [
+        ...(people?.mayNote && order.status === 'IN_PRODUCTION'
+          ? [{ id: 'stop', label: f('tb.stop'), disabled: !!askWait, description: askWait ? notes(askWait.key, askWait.params) : undefined, onSelect: () => actions?.people?.onAsk?.({ title: f('tb.stopTitle', { number: order.number }), body: f('tb.stopBody', { number: order.number }), needsAnswer: true, send: f('tb.stopSend') }) }]
+          : []),
+        ...(!isFinal(order) && (model.can.manage || model.can.printStart) ? [{ id: 'takeBack', label: f('tb.menu'), description: f('tb.menuHint'), onSelect: () => setBackOpen(true) }] : []),
+      ]
+  const more: MenuItemDef[] = model.flow ? bandMenuOf([...all, ...own], shownMenu.danger) : groupedMenu(shownMenu.groups, shownMenu.danger, (group) => t(`menu.group.${group}`))
+  const factsMenu: MenuItemDef[] = model.flow ? factsMenuOf(all) : []
 
   // ---- end F-SA-230
 
@@ -617,7 +647,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
                   {t('record.madeFrom', { number: model.madeFrom.number })}
                 </Link>
               )}
-              {!order.chain.quote && !model.madeFrom && !model.madeFromReading && <Tag tone="neutral">{t('record.typed')}</Tag>}
+              {!order.chain.quote && !model.madeFrom && !model.madeFromReading && !sentByCustomer(order) && <Tag tone="neutral">{t('record.typed')}</Tag>}
               {order.chain.quote &&
                 (model.can.viewQuotes ? (
                   <Link className="fw-so-link fw-so-hint" href={`${model.prefix}/sales/quotes/${order.chain.quote.id}`}>
@@ -636,25 +666,24 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
           // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
           primary: model.flow ? (
-            <>
+            <span className="fw-flow-banddoors">
               <FloorChatDoor order={{ id: order.id, number: order.number, subject, party: order.party ? { id: order.partyId, name: customerNameOf(order.party) } : null }} />
               {primary}
-            </>
+            </span>
           ) : (
             primary
           ),
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·
-          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button LAST; its ⋯ items and the
-          // shell's Live move to the Overview (BandDoors: Order facts' More ▾, Where it is now's Live; owr-s2-25: no Print, no Keyboard line).
-          // owr-b-3 (F1, D12, W12): `doorsOnPage` — those doors live on the Overview, so the design band draws no ⋯, no Print, no Live;
-          // `chatInBand` — the design draws Chat in the order's band.
+          // "number · subject" · the customer in plain words · the chips · Chat · People · the ONE main button, then the page's ONE ⋯. The
+          // shell's Live stands in Where it is now, the acts on the facts alone under "Change…" in Order facts (BandDoors); no Print, no Keyboard
+          // line. `chatInBand` — the design draws Chat in the order's band.
           // owr-s2-30 (BASE's final look B-4; prototype rec.js:80 `ref: custOf(o).name`): the customer's SHORT name (its trade name), else its legal name.
-          ...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
+          ...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {}),
         }}
       >
-        <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
+        <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more: factsMenu, moreLabel: f('tb.factsMenu'), label: f('tb.change') } : null}>
         <WaitActsContext.Provider value={waitActs /* owr-s2-f3 */}>
         {/* F-OP-102: the band's ⋯ reaches the frame's doors through this (the band's items are built outside the frame). */}
         <FrameBridge into={frameRef} />
@@ -694,6 +723,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
             </Banner>
           )}
+          {/* The mail with the confirmation waits, or did not go: where the confirmation is said, and on Overview. */}
+          {model.tab === 'overview' || model.tab === 'changes' ? mailState : null}
           {/* B-TH-256: the result of an Accept / Decline of a re-promise. */}
           <LinksSaid model={model.links} actions={actions?.links} />
           {model.depth && <DepthNotice model={model.depth} actions={actions?.depth} />}
@@ -812,6 +843,16 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           }}
         />
       )}
+      {backOpen ? <TakeBackWindow orderId={order.id} number={order.number} onClose={() => setBackOpen(false)} onDone={() => actions?.onReload?.()} /> : null}
+      {confirmOpen ? (
+        <ConfirmWaitingWindow
+          orderId={order.id}
+          subtitle={[orderTitleWith(order.number, subject), order.party ? customerNameOf(order.party) : null].filter(Boolean).join(' · ')}
+          requested={order.requestedDate ?? null}
+          onClose={() => setConfirmOpen(false)}
+          onConfirmed={() => actions?.onReload?.()}
+        />
+      ) : null}
       <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
       {/* N14 (owner round 2026-12-17, Session 3): "Things that wait" — the ONE window, mounted once for the page. */}
       {model.page ? (

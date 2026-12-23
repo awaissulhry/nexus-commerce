@@ -1,3 +1,4 @@
+import type { MessageOks } from './card/view/OkPills'
 import type { CardFileStatus, CardLink, CardMessage, Delivery } from './card/model'
 import { senderKeyOf } from './card/model' // tw- W1.1: runs and one colour per sender
 import type { ActorAudience, FeedEvent } from './feed/model'
@@ -14,6 +15,9 @@ import type { ActorAudience, FeedEvent } from './feed/model'
 
 /** A thread message as GET /threads/<type>/<id> answers it. */
 export interface ThreadApiMessage {
+  /** Somebody of the customer opened the chat since (the company, never who). */
+  seen?: boolean | undefined
+  oks?: MessageOks | undefined
   id: string
   direction: 'INTERNAL_NOTE' | 'OUTBOUND' | 'INBOUND'
   channel: 'APP' | 'EMAIL' | 'PORTAL'
@@ -140,6 +144,8 @@ export function cardOf(message: ThreadApiMessage, sources: CardSources): CardMes
     ...linksOf(message, sources),
     ...(message.about ? { about: { kind: message.about.kind, id: message.about.id } } : {}), // F-SA-265
     ...senderOf(message), // tw- W1.1
+    ...(message.seen ? { seen: true } : {}),
+    ...(message.oks ? { oks: message.oks } : {}),
   }
 }
 

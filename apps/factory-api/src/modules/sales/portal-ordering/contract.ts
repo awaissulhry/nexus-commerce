@@ -52,6 +52,10 @@ const numbered = output({ id: id(), number: z.string() })
 /** B-TH-304 (pick A, plan §0.5): the customer's own number of an order ("Your order 12"); the portal draws it, never `number`. */
 const yourNumber = output({ seq: z.number().int(), words }).nullable()
 const requestParams = input({ requestId: id() })
+/** A delivery address the customer added that waits, as a window shows it: its words in full, and the version they are of. */
+export const addressShown = output({ id: id(), version: z.number().int(), words: z.string() })
+/** The addresses a press showed: its yes is the yes to these, as they were read. */
+export const addressesRead = z.array(input({ id: id(), version })).max(ORDERING_LIMITS.lines + 1)
 const sizeAsk = input({ size: z.string().trim().min(1).max(ORDERING_LIMITS.size), quantity: z.number().int().min(1).max(ORDERING_LIMITS.quantity) })
 const sizes = z.array(sizeAsk).min(1).max(ORDERING_LIMITS.sizesPerLine)
 // B-CP-075: + the part of the checklist it holds and the person of a roster it is on ("send problems per part").
@@ -576,6 +580,11 @@ const bulkBody = input({ items: z.array(input({ id: id(), version })).min(1).max
 const bulkAnswer = output({ results: z.array(output({ id: id(), ok: z.boolean(), words: words.nullable() })) })
 export const bulkDeleteContract = defineContract({ body: bulkBody, response: { 200: bulkAnswer } })
 export const bulkSendContract = defineContract({ body: bulkBody, response: { 200: bulkAnswer } })
+// A draft deleted in the portal, with some seconds to bring it back (./discard-held.ts).
+export const holdDiscardContract = defineContract({ body: bulkBody, response: { 200: bulkAnswer } })
+export const bringBackContract = defineContract({ body: input({ ids: z.array(id()).min(1).max(BULK_MAX) }), response: { 200: bulkAnswer } })
+// "Change it and send again" (./again.ts): the new draft, and how many files stay with the first order.
+export const againContract = defineContract({ params: requestParams, response: { 201: record.extend({ filesLeft: z.number().int().min(0) }) } })
 // owb- po1.2 (order workflow, "Take it back"): a SENT request back to its DRAFT, its number kept (409 in words when answered or started).
 export const takeBackContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
 
@@ -939,6 +948,8 @@ const officeRecord = output({
     shipTo: output({ id: id(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.enum(ADDRESS_APPROVALS).nullable() }).nullable(),
     /** N22 (session 6): true — the customer keeps its addresses from this reader (the factory's designer); absent: they see them. */
     shipToHidden: z.boolean().optional(),
+    /** The delivery addresses the customer added that a yes to it is the yes to: Accept shows each, and names it with its version. */
+    newAddresses: z.array(addressShown).optional(),
     sentAt: at.nullable(),
     sentBy: z.string().nullable(),
     decidedAt: at.nullable(),
@@ -1069,7 +1080,7 @@ export const acceptContract = defineContract({
                  */
                 colourwayId: id().optional(),
                 newColour: newColourInput.optional(),
-                /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line; words that name none ("as the sample"): 409 `override/SIZE_NOT_NAMED` first. */
+                /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line; words that name none ("as the sample"): 409 `check/SIZE_NOT_NAMED`, answered with `sizePicks`. */
                 sizes: sizes.optional(),
                 unitPrice: money.price(z.string().regex(/^\d{1,12}(\.\d{1,6})?$/)),
                 description: z.string().trim().max(MAX_TEXT.description).nullish(),
@@ -1092,6 +1103,14 @@ export const acceptContract = defineContract({
      * Send checks, a made-to-measure row as an order: MTM_AS_ORDER) and the order's own (S4's A20 / A21), which it hands on.
      */
     override: overrideField().optional(),
+    /** What the office picked for each size in words that names none ("M" on sizes 44 to 56): the Confirm never guesses one (409 `check/SIZE_NOT_NAMED`). */
+    sizePicks: z.array(input({ lineId: id(), words: z.string().trim().min(1).max(200), pick: z.union([input({ size: z.string().trim().min(1).max(40) }), z.enum(['LATER', 'MADE_TO_MEASURE'])]) })).max(ORDERING_LIMITS.lines).optional(),
+    /** The window said "the price comes later": no reason is asked for it. */
+    priceLater: notMoney(z.boolean()).optional(),
+    /** The customer's own order number, typed in the window when their terms ask for one and the order has none: the order takes it. */
+    customerRef: z.string().trim().min(1).max(MAX_TEXT.customerRef).optional(),
+    /** The new delivery addresses the window showed, each at the version it showed. One that waits and is not named, or changed since: 409 `address/<id>/<version>` with its words. */
+    addressesRead: addressesRead.optional(),
   }),
   response: {
     200: officeRecord.extend({
@@ -1100,6 +1119,9 @@ export const acceptContract = defineContract({
         salesOrderId: id().nullable(),
         quoteId: id().nullable(),
         number: z.string(),
+        /** An order that waits for somebody (a second person, the credit, the measures) is made, and not confirmed yet. */
+        confirmed: z.boolean(),
+        waitsFor: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']).nullable(),
         dropped: z.array(output({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
         /** s2-lines-tabs: what the order made says beside it ("54 long" is made as 54, a day cleared, a price not carried), in both languages. */
         warnings: z.array(words),
@@ -1111,6 +1133,8 @@ export const acceptContract = defineContract({
           notCarried: z.array(output({ sourceFileId: id(), name: z.string(), reason: z.string() })),
         }),
         /** B-CP-076: the customer's prices the order took from its request (rows of OrderBrandPrice; 0 for a quote). Price grain. */
+        /** The customer reads this news in the portal (a few seconds later: the Undo's time); false: nobody of it does, tell them yourself. */
+        told: z.boolean(),
         brandPrices: money.price(z.number().int()),
       }),
     }),

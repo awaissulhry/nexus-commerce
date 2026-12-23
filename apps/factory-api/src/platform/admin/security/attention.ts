@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
 import { actorOf, requireContext } from '../../../core/context'
 import { liveAssignment } from '../../auth/roles/access'
 import type { OfficeAuth } from '../../auth/sessions/office-auth'
@@ -15,7 +16,7 @@ import { drillsOf } from './drills'
  *   integrationFailing  integrations.view  an active connection whose last call failed after its last success
  *   mailDomain          email.send         a sending domain whose verification or DKIM records are not confirmed
  *   tabletUnseen        devices.view       an enrolled tablet not seen for 3 days or more
- *   drill               security.view      no restore drill yet, the last one failed, or one is due within 14 days
+ *   drill               security.view      no restore drill yet (to do, nothing failed), the last one failed, or one is due within 14 days
  *   jobsFailed          security.view      background events that failed for good (the outbox's DEAD)
  *   twoFactorMissing    roles.view         people whose role asks for two-factor and who have not set it up
  */
@@ -55,18 +56,18 @@ export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
     if (may('integrationFailing')) {
       const accounts = await client.integrationAccount.findMany({
         where: { AND: [scopeWhere(actor, 'integrations.view', { company: { field: 'companyId', nullable: true } }), { status: 'ACTIVE', lastErrorAt: { not: null } }] },
-        select: { id: true, label: true, lastOkAt: true, lastErrorAt: true },
+        select: { id: true, provider: true, label: true, lastOkAt: true, lastErrorAt: true },
         orderBy: { lastErrorAt: 'desc' },
         take: 20,
       })
       for (const account of accounts) {
         if (account.lastOkAt && account.lastOkAt.getTime() >= account.lastErrorAt!.getTime()) continue
-        items.push(item('integrationFailing', `/admin/connections/${account.id}`, { subject: account.label, since: toUtcIso(account.lastErrorAt!), severity: 'critical' }))
+        items.push(item('integrationFailing', account.provider === 'MAILBOX' ? '/admin/connections' : `/admin/connections/${account.id}`, { subject: account.label, since: toUtcIso(account.lastErrorAt!), severity: 'critical' }))
       }
     }
     if (may('mailDomain')) {
       const identities = await client.emailIdentity.findMany({
-        where: { AND: [scopeWhere(actor, 'email.send', { company: 'companyId' }), { status: 'ACTIVE', OR: [{ verificationStatus: { not: 'SUCCESS' } }, { dkimStatus: { not: 'SUCCESS' } }] }] },
+        where: { AND: [scopeWhere(actor, 'email.send', { company: 'companyId' }), { status: 'ACTIVE', replyDomain: { not: OWN_MAILBOX_REPLY_DOMAIN }, OR: [{ verificationStatus: { not: 'SUCCESS' } }, { dkimStatus: { not: 'SUCCESS' } }] }] }, // a stopped mailbox is no domain: integrationFailing says it
         select: { domain: true, verificationStatus: true, dkimStatus: true, lastCheckedAt: true },
         take: 20,
       })
@@ -96,7 +97,7 @@ export async function attentionList(auth: OfficeAuth, request: FastifyRequest) {
     if (may('drill')) {
       const { status } = await drillsOf(client, now, 20)
       if (status.state !== 'ok') {
-        items.push(item('drill', '/admin/security#backups', { state: status.state, since: status.lastOn, days: status.daysLeft, severity: status.state === 'due_soon' ? 'warning' : 'critical' }))
+        items.push(item('drill', '/admin/security#backups', { state: status.state, since: status.lastOn, days: status.daysLeft, severity: status.state === 'failed' || status.state === 'overdue' ? 'critical' : 'warning' }))
       }
     }
     if (may('jobsFailed')) {

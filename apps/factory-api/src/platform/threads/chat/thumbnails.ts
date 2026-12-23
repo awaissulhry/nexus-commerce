@@ -1,5 +1,6 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
+import { readsQuestion } from '../../approvals-out/answer'
 import { systemCallerOf } from '../../files/files'
 import { walledForOutside } from '../../files/content-wall'
 import { hasSmallPreview } from '../../files/thumbs/small'
@@ -37,6 +38,11 @@ async function readableRecords(reader: ChatReader, files: readonly Asked[]): Pro
     const at = key.indexOf(':')
     const type = key.slice(0, at)
     const id = key.slice(at + 1)
+    // A picture of a question the factory asked (a card of the chat, ./cards.ts): for who reads that question's own page.
+    if (type === 'ApprovalRequest' && reader.door === 'portal') {
+      if (await readsQuestion(reader.request, id)) out.add(key)
+      continue
+    }
     if (!isChatRecordType(type)) continue
     try {
       await openChat(reader, { type, id })

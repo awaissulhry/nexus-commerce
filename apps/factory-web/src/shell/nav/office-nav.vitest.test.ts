@@ -89,7 +89,7 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
       ['home', ['home-today', 'home-approvals', 'home-tasks', 'home-notifications']],
       // owb-: Baskets board, Teams, Order structures and Chains read workorders.view too, built in the lane; owb-fl-lm9 (LM look row 28):
       // they come first, in the prototype's order, and the other pages follow in today's order.
-      ['production', ['production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
+      ['production', ['production-now', 'production-baskets', 'production-teams', 'production-order-structures', 'production-chains', 'production-overview', 'production-floor', 'production-work-orders']],
     ])
   })
 
@@ -236,7 +236,7 @@ describe('owb-: the order workflow\'s nine rows, declared before their pages, sh
       expect(it(key), `it ${key}`).not.toBe(key.slice(key.indexOf(':') + 1))
     }
     // owb-fl-lm9 (LM look row 28): the prototype's four open Production's Main group, in its order.
-    expect(translateNav(OFFICE_NAV, en).areas.find((area) => area.id === 'production')?.sections?.[0]?.items.slice(0, 4).map((item) => item.label)).toEqual(['Baskets board', 'Teams', 'Order structures', 'Chains'])
+    expect(translateNav(OFFICE_NAV, en).areas.find((area) => area.id === 'production')?.sections?.[0]?.items.slice(0, 5).map((item) => item.label)).toEqual(['Now', 'Baskets board', 'Teams', 'Order structures', 'Chains'])
   })
 })
 // ── end owb- ──
@@ -420,7 +420,7 @@ describe('owr-: the office menu as the design — Today · Sales · Products · 
     expect(shipping).toMatchObject({ label: 'Shipping', href: '/warehouse/ready-to-ship' })
     expect(shipping.sections!.map((section) => [section.id, !!section.hideLabel])).toEqual([['shipping-main', true]])
     expect(shipping.sections![0]!.items.map((item) => [item.label, item.href])).toEqual([
-      ['Ready to ship', '/warehouse/ready-to-ship'],
+      ['Shipping', '/warehouse/ready-to-ship'],
       ['Our warehouses', '/warehouse/our-warehouses'],
       ['Box labels', '/warehouse/box-labels'],
     ])
@@ -448,8 +448,8 @@ describe('owr-: the office menu as the design — Today · Sales · Products · 
     expect([it('shell:nav.home.area'), it('shell:nav.shipping.area'), it('shell:phoneBar.shipping')]).toEqual(['Oggi', 'Spedizioni', 'Spedizioni'])
   })
 
-  it('Production keeps the design\'s four first (owb-fl-lm9), so the design\'s order holds inside the areas it shares', () => {
-    expect(owner.areas.find((area) => area.id === 'production')!.sections![0]!.items.slice(0, 4).map((item) => item.label)).toEqual(['Baskets board', 'Teams', 'Order structures', 'Chains'])
+  it('Production opens with Now, then keeps the design\'s four first (owb-fl-lm9), so the design\'s order holds inside the areas it shares', () => {
+    expect(owner.areas.find((area) => area.id === 'production')!.sections![0]!.items.slice(0, 5).map((item) => item.label)).toEqual(['Now', 'Baskets board', 'Teams', 'Order structures', 'Chains'])
   })
 
   it('People opens with the design\'s two — Factory structure, People by customer (O15) — then the rest in today\'s order', () => {

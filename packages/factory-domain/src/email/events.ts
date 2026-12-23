@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineEvent } from '../events/define'
+import { MAILBOX_PROBLEMS } from './mailbox'
 import { OUTBOUND_STATUSES, SUPPRESSION_REASONS } from './rules'
 
 /**
@@ -14,6 +15,8 @@ import { OUTBOUND_STATUSES, SUPPRESSION_REASONS } from './rules'
  *                             panel refreshes its mail states for the office screens that may read the thread.
  *   email.address_suppressed  an address went on the suppression list (a permanent bounce, a complaint): the parties
  *                             module (W1) flags the contact that has it.
+ *   email.mailbox_changed     the factory's own mailbox was connected, paused, switched on again or disconnected, or its mail
+ *                             service no longer lets us in: the Connections page refreshes. Never the address, never the key.
  */
 export const events = [
   defineEvent({
@@ -50,5 +53,20 @@ export const events = [
       reason: z.enum(SUPPRESSION_REASONS),
       outboundId: z.uuid().nullable(),
     }),
+  }),
+  defineEvent({
+    type: 'email.mailbox_changed',
+    context: 'email',
+    description: 'The factory\'s own mailbox was connected, paused, switched on again, disconnected, or stopped working.',
+    payload: z.strictObject({
+      accountId: z.uuid(),
+      change: z.enum(['CONNECTED', 'PAUSED', 'RESUMED', 'DISCONNECTED', 'STOPPED', 'NO_ANSWER', 'LIMIT', 'CODES', 'LINKS', 'REFUSES', 'LIMIT_SET']),
+      problem: z.enum(MAILBOX_PROBLEMS).nullable(),
+      /** The person who did it (connected, paused, disconnected): the others who keep the connections are told who. */
+      byId: z.uuid().optional(),
+      /** LIMIT_SET: the mails in 24 hours the person set. */
+      dailyLimit: z.number().int().optional(),
+    }),
+    live: { permission: 'integrations.view', fields: ['accountId', 'change'] },
   }),
 ] as const

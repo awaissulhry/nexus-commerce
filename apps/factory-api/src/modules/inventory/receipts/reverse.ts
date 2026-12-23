@@ -7,16 +7,17 @@ import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { expectedBaseOf, orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context' // FR-1c
 import { differenceTolerance, lockOrderForReceipt, receiptTolerancesOf, setOrderReceiptProgress } from '../../purchasing/receiving'
-import { mayAt, officeContextOf, postedBy } from '../ledger/access'
+import { mayAt, officeContextOf, postedBy, stockContextOf } from '../ledger/access'
 import { lockStock, postMoves, type PostedMove } from '../ledger/post-moves'
 import { blockersOf, reachesSupplier, receiptDetail } from './read'
 // B-W2b-182: a reversed receipt's ship notice waits for the goods again.
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
-import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from './store'
+import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
 import { recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
+import { untoldGoesToo } from './untold'
 
 /**
  * Reverse a posted goods receipt (B-W1-32; SCM-121; design rc-reverse): the office, with inventory.reverse and the
@@ -51,83 +52,99 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
     caller,
     { name: 'inventory.reverseReceipt', idempotencyKey, input: { receiptId, ...body }, record: { type: 'GoodsReceipt', id: found.id, expectedVersion: body.version } },
     async (tools) => {
-      const { tx, now } = tools
-      const by = postedBy(context)
-      const receipt = (await tx.goodsReceipt.findUnique({ where: { id: found.id }, select: RECEIPT_COLUMNS }))!
-      if (receipt.status !== 'POSTED') throw new InvalidStateError(STATE_WORDS[receipt.status])
-      const order = receipt.purchaseOrderId ? await lockOrderForReceipt(tools, receipt.purchaseOrderId) : null
-
-      // Untouched? Under the stock locks of what it brought, every other move of its lots and hides.
-      const moves = await readReceiptMoves(tx, receipt.id)
-      await lockStock(tx, context.tenantId, moves.map((move) => ({ siteId: move.siteId, itemId: move.itemId, itemColourId: move.itemColourId, lotId: move.lotId, hideId: move.hideId, locationId: move.toLocationId! })))
-      // FR-1c: the refusal names another customer's work order without its number.
-      const blockers = await blockersOf(tx, moves, actorOf(context))
-      if (blockers.message) throw new DomainError('conflict', blockers.message, blockers.blockers.map((blocker) => ({ path: blocker.path, message: blocker.message })))
-
-      const note = `Receipt ${receipt.number} reversed: ${reason}`
-      const posted = await postMoves(
-        tools,
-        moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
-        { key, issuePath: (index) => `moves/${index}`, periodLockOverride: body.periodLockOverride },
-      )
-      await tx.goodsReceipt.update({ where: { id: receipt.id }, data: { status: 'REVERSED', reversedAt: now, reversedById: by.createdById, reversalReason: reason }, select: { id: true } })
-      await reopenNoticeAfterReversal(tools, receipt.id)
-
-      // Its lots are rejected: nothing of them is in stock, and they are never used.
-      const lines = await tx.goodsReceiptLine.findMany({ where: { receiptId: receipt.id }, select: { id: true } })
-      const lots = await tx.lot.findMany({ where: { receiptLineId: { in: lines.map((line) => line.id) } }, select: { id: true, code: true, qualityStatus: true }, orderBy: { code: 'asc' } })
-      for (const lot of lots) {
-        if (lot.qualityStatus === 'REJECTED') continue
-        // RELEASED → BLOCKED → REJECTED: the lot's state machine has no shorter way (the …_supply_guards trigger).
-        if (lot.qualityStatus === 'RELEASED') await tx.lot.update({ where: { id: lot.id }, data: { qualityStatus: 'BLOCKED', qualityDecidedAt: now, qualityDecidedById: by.createdById, version: { increment: 1 } }, select: { id: true } })
-        await tx.lot.update({ where: { id: lot.id }, data: { qualityStatus: 'REJECTED', qualityNote: note, qualityDecidedAt: now, qualityDecidedById: by.createdById, version: { increment: 1 } }, select: { id: true } })
-        tools.audit({ action: 'inventory.lotRejected', recordType: 'Lot', recordId: lot.id, companyId: receipt.companyId, siteId: receipt.siteId, reason: note, before: { qualityStatus: lot.qualityStatus }, after: { qualityStatus: 'REJECTED' } })
-      }
-
-      let orderStatus = null
-      if (order) {
-        const after = await readOrderLines(tx, order.id)
-        const tolerances = await receiptTolerancesOf(tx, order, after.lines)
-        orderStatus = orderStatusAfter(
-          { status: order.status, confirmed: order.confirmed },
-          after.lines.map((line) => ({
-            expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
-            received: after.received.get(line.id) ?? ZERO,
-            // B-W2b-296 (SCM-061): received within the line's tolerance under (its own, else the delivery tolerance).
-            ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
-            // B-W2a-52: a cancelled or closed-short line takes no more goods: it counts as complete.
-            ended: line.cancelledAt !== null || line.closedShortAt !== null,
-          })),
-        )
-        await setOrderReceiptProgress(tools, order, orderStatus, { id: receipt.id, number: receipt.number, reversed: true })
-      }
-      tools.audit({
-        action: 'inventory.reverseReceipt',
-        recordType: 'GoodsReceipt',
-        recordId: receipt.id,
-        companyId: receipt.companyId,
-        siteId: receipt.siteId,
-        reason,
-        before: { status: 'POSTED' },
-        after: { status: 'REVERSED', reversedAt: toUtcIso(now), moveIds: posted.map((move) => move.id), rejectedLotIds: lots.map((lot) => lot.id), purchaseOrderStatus: orderStatus },
-      })
-      tools.emit({
-        type: 'inventory.receipt_reversed',
-        subject: receipt.id,
-        companyId: receipt.companyId,
-        siteId: receipt.siteId,
-        payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: receipt.purchaseOrderId, purchaseOrderStatus: orderStatus, lotIds: lots.map((lot) => lot.id), moveIds: posted.map((move) => move.id), postedBy: by.audience },
-      })
-      // owr-s5-gh-server-p2 (glitch hunt S5-21): a customer's own goods reversed — its orders' customer materials are counted again in the
-      // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
-      const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
-      if (kind === 'CUSTOMER_SUPPLIED') {
-        const counted = await recountInCommand(tools, receipt.supplierId)
-        for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId } })
-      }
-      const updated = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: RECEIPT_COLUMNS }))!
-      return { receipt: await receiptDetail(tx, tools.context, updated), moves: posted }
+      const { moves, receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key, periodLockOverride: body.periodLockOverride })
+      await untoldGoesToo(tools, receipt)
+      return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves }
     },
   )
   return result
+}
+
+/**
+ * The reversal inside the caller's command, which holds the receipt's row (its version bump) and asked the right to reverse: used by the
+ * record's "Reverse" and by "Take back" of a delivery (modules/inventory/deliveries), which also takes back what the press made beside it.
+ */
+export async function reverseReceiptInCommand(
+  tools: CommandTools,
+  receiptId: string,
+  input: { readonly reason: string; readonly key: string; readonly periodLockOverride?: PeriodLockOverride | undefined },
+): Promise<{ receipt: ReceiptRow; moves: PostedMove[] }> {
+  const context = stockContextOf({ factoryContext: tools.context, withClient: () => Promise.reject(new Error('inside a command')) })
+  const { reason, key } = input
+  const { tx, now } = tools
+  const by = postedBy(context)
+  const receipt = (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS }))!
+  if (receipt.status !== 'POSTED') throw new InvalidStateError(STATE_WORDS[receipt.status])
+  const order = receipt.purchaseOrderId ? await lockOrderForReceipt(tools, receipt.purchaseOrderId) : null
+
+  // Untouched? Under the stock locks of what it brought, every other move of its lots and hides.
+  const moves = await readReceiptMoves(tx, receipt.id)
+  await lockStock(tx, context.tenantId, moves.map((move) => ({ siteId: move.siteId, itemId: move.itemId, itemColourId: move.itemColourId, lotId: move.lotId, hideId: move.hideId, locationId: move.toLocationId! })))
+  // FR-1c: the refusal names another customer's work order without its number.
+  const blockers = await blockersOf(tx, moves, actorOf(context))
+  if (blockers.message) throw new DomainError('conflict', blockers.message, blockers.blockers.map((blocker) => ({ path: blocker.path, message: blocker.message })))
+
+  const note = `Receipt ${receipt.number} reversed: ${reason}`
+  const posted = await postMoves(
+    tools,
+    moves.map((move) => ({ ...reversalOf({ ...move, quantity: move.quantity.toString(), baseQuantity: move.baseQuantity.toString() }, note), uom: move.uom })),
+    { key, issuePath: (index) => `moves/${index}`, periodLockOverride: input.periodLockOverride },
+  )
+  await tx.goodsReceipt.update({ where: { id: receipt.id }, data: { status: 'REVERSED', reversedAt: now, reversedById: by.createdById, reversalReason: reason }, select: { id: true } })
+  await reopenNoticeAfterReversal(tools, receipt.id)
+
+  // Its lots are rejected: nothing of them is in stock, and they are never used.
+  const lines = await tx.goodsReceiptLine.findMany({ where: { receiptId: receipt.id }, select: { id: true } })
+  const lots = await tx.lot.findMany({ where: { receiptLineId: { in: lines.map((line) => line.id) } }, select: { id: true, code: true, qualityStatus: true }, orderBy: { code: 'asc' } })
+  for (const lot of lots) {
+    if (lot.qualityStatus === 'REJECTED') continue
+    // RELEASED → BLOCKED → REJECTED: the lot's state machine has no shorter way (the …_supply_guards trigger).
+    if (lot.qualityStatus === 'RELEASED') await tx.lot.update({ where: { id: lot.id }, data: { qualityStatus: 'BLOCKED', qualityDecidedAt: now, qualityDecidedById: by.createdById, version: { increment: 1 } }, select: { id: true } })
+    await tx.lot.update({ where: { id: lot.id }, data: { qualityStatus: 'REJECTED', qualityNote: note, qualityDecidedAt: now, qualityDecidedById: by.createdById, version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'inventory.lotRejected', recordType: 'Lot', recordId: lot.id, companyId: receipt.companyId, siteId: receipt.siteId, reason: note, before: { qualityStatus: lot.qualityStatus }, after: { qualityStatus: 'REJECTED' } })
+  }
+
+  let orderStatus = null
+  if (order) {
+    const after = await readOrderLines(tx, order.id)
+    const tolerances = await receiptTolerancesOf(tx, order, after.lines)
+    orderStatus = orderStatusAfter(
+      { status: order.status, confirmed: order.confirmed },
+      after.lines.map((line) => ({
+        expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+        received: after.received.get(line.id) ?? ZERO,
+        // B-W2b-296 (SCM-061): received within the line's tolerance under (its own, else the delivery tolerance).
+        ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
+        // B-W2a-52: a cancelled or closed-short line takes no more goods: it counts as complete.
+        ended: line.cancelledAt !== null || line.closedShortAt !== null,
+      })),
+    )
+    await setOrderReceiptProgress(tools, order, orderStatus, { id: receipt.id, number: receipt.number, reversed: true })
+  }
+  tools.audit({
+    action: 'inventory.reverseReceipt',
+    recordType: 'GoodsReceipt',
+    recordId: receipt.id,
+    companyId: receipt.companyId,
+    siteId: receipt.siteId,
+    reason,
+    before: { status: 'POSTED' },
+    after: { status: 'REVERSED', reversedAt: toUtcIso(now), moveIds: posted.map((move) => move.id), rejectedLotIds: lots.map((lot) => lot.id), purchaseOrderStatus: orderStatus },
+  })
+  tools.emit({
+    type: 'inventory.receipt_reversed',
+    subject: receipt.id,
+    companyId: receipt.companyId,
+    siteId: receipt.siteId,
+    payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: receipt.purchaseOrderId, purchaseOrderStatus: orderStatus, lotIds: lots.map((lot) => lot.id), moveIds: posted.map((move) => move.id), postedBy: by.audience },
+  })
+  // owr-s5-gh-server-p2 (glitch hunt S5-21): a customer's own goods reversed — its orders' customer materials are counted again in the
+  // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
+  const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
+  if (kind === 'CUSTOMER_SUPPLIED') {
+    const counted = await recountInCommand(tools, receipt.supplierId)
+    for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId } })
+  }
+  const updated = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: RECEIPT_COLUMNS }))!
+  return { receipt: updated, moves: posted }
 }

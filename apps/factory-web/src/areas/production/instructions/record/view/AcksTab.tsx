@@ -1,6 +1,6 @@
 'use client'
 
-import { BellRing, PenLine } from 'lucide-react'
+import { PenLine } from 'lucide-react'
 import { Banner, Card, EmptyState, ProgressBar, SummaryTable } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { Button, Spinner, Tag } from '@nexus/ui/primitives'
@@ -77,9 +77,6 @@ export function AcksTab({ model, record, actions }: { model: RecordModel; record
     <div className="fw-wi-stack">
       {note}
       <div className="fw-wi-actions">
-        <Button size="sm" heldReason={t('acks.remindHeld')}>
-          <BellRing size={13} aria-hidden /> {t('acks.remind')}
-        </Button>
         {people && (
           <Button size="sm" heldReason={paperWhy ? say(paperWhy) : null} onClick={() => actions?.onPaperOpen?.()}>
             <PenLine size={13} aria-hidden /> {t('acks.paper')}

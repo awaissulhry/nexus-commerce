@@ -39,6 +39,8 @@ export interface LabelPictureProps {
 }
 
 const SCALES = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
+/** While there is room an address stands larger, in the printer's steps, as long as none of its lines breaks for it. */
+const ADDRESS_STEPS = [1.4, 1.25, 1.1]
 
 export function LabelPicture({ form, picture, pictures, signIn, chosen, label, partLabel, logoLabel, codeLabel, onChoose, onFits }: LabelPictureProps) {
   const t = useLabelWords(form.language)
@@ -57,11 +59,23 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
       box.style.setProperty('--fw-bxl-k', '1')
       box.style.setProperty('--fw-bxl-t', '1')
       if (tile && hero && tile.offsetWidth > hero.clientWidth) box.style.setProperty('--fw-bxl-t', String(hero.clientWidth / tile.offsetWidth))
+      const whole = () => box.scrollHeight <= box.clientHeight + 1
+      const lines = [...box.querySelectorAll<HTMLElement>('.fw-bxl-address [data-line] > span')]
+      const rows = () => lines.reduce((sum, line) => sum + line.getClientRects().length, 0)
+      box.style.setProperty('--fw-bxl-a', '1')
       let fits = false
       for (const scale of SCALES) {
         box.style.setProperty('--fw-bxl-k', String(scale))
-        fits = box.scrollHeight <= box.clientHeight + 1
+        fits = whole()
         if (fits) break
+      }
+      if (fits && lines.length > 0 && box.style.getPropertyValue('--fw-bxl-k') === '1') {
+        const plain = rows()
+        const step = ADDRESS_STEPS.find((each) => {
+          box.style.setProperty('--fw-bxl-a', String(each))
+          return whole() && rows() === plain
+        })
+        if (step === undefined) box.style.setProperty('--fw-bxl-a', '1')
       }
       onFits?.(fits)
     }
@@ -89,7 +103,7 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
       case 'hero':
         return (
           <div key={at} className="fw-bxl-hero">
-            {block.box && Part({ id: block.box.id, text: named(block.box), children: <Tile word={block.box.label} number={marks.box.number} after={`${t('label.of')} ${marks.box.count}`} /> })}
+            {block.box && Part({ id: block.box.id, text: named(block.box), children: <Tile word={block.box.label} number={marks.box.number} after={marks.box.count === null ? '' : `${t('label.of')} ${marks.box.count}`} /> })}
             {block.pieces && Part({ id: block.pieces.id, text: named(block.pieces), children: <Pieces count={marks.pieces} word={block.pieces.named ? block.pieces.label : t('label.pieces', { count: marks.pieces })} /> })}
           </div>
         )
@@ -102,9 +116,24 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
               className: 'fw-bxl-big',
               children: (
                 <>
-                  {(block.deliverTo || block.part.label) && <i>{block.deliverTo ? t('label.deliverTo') : block.part.label}</i>}
+                  {block.part.label && <i>{block.part.label}</i>}
                   <b>{block.part.text}</b>
-                  {block.rest && <span>{block.rest}</span>}
+                </>
+              ),
+            })}
+          </div>
+        )
+      case 'address':
+        return (
+          <div key={at}>
+            {Part({
+              id: block.part.id,
+              text: named(block.part),
+              className: `fw-bxl-address${block.big ? ' fw-bxl-big' : ''}`,
+              children: (
+                <>
+                  {(block.deliverTo || block.part.label) && <i>{block.deliverTo ? t('label.deliverTo') : block.part.label}</i>}
+                  {block.lines.map((line, index) => (block.big && index === 0 ? <b key={line}>{line}</b> : <span key={`${index} ${line}`} data-line><span>{line}</span></span>))}
                 </>
               ),
             })}
@@ -183,7 +212,7 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
         <div ref={body} className="fw-bxl-body" style={{ '--fw-bxl-k': 1 } as CSSProperties}>
           {alone ? (
             <div className="fw-bxl-hero">
-              <Tile word={t('label.box')} number={marks.box.number} after={`${t('label.of')} ${marks.box.count}`} />
+              <Tile word={t('label.box')} number={marks.box.number} after={marks.box.count === null ? '' : `${t('label.of')} ${marks.box.count}`} />
               <Pieces count={marks.pieces} word={t('label.pieces', { count: marks.pieces })} />
             </div>
           ) : (

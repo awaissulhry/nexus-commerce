@@ -8,6 +8,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { START_KINDS } from '@nexus/factory-domain/numbering/start'
 import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
 import { STARTER_CLASSES, STARTER_SYMPTOMS } from '@nexus/factory-domain/plant/starter'
+import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { USUAL_CARTONS } from '@nexus/factory-domain/shipping/usual-cartons'
 import { routeProblems } from '@nexus/factory-domain/product/routing/rules'
 import { buildApp } from '../../../core/app'
@@ -35,7 +36,7 @@ const FLOOR: Permission[] = ['production.settings.view', 'production.settings.ma
 const MACHINES: Permission[] = ['plant.view', 'plant.machines.manage']
 const PLACES: Permission[] = ['inventory.locations.view', 'inventory.locations.manage']
 const MORNING: Permission[] = ['planning.view', 'planning.settings.manage']
-const BOXES: Permission[] = ['shipping.settings.view', 'shipping.packaging.manage']
+const BOXES: Permission[] = ['shipping.settings.view', 'shipping.settings.manage', 'shipping.packaging.manage']
 const PRICES: Permission[] = ['pricelists.view', 'pricelists.manage']
 const TEAMS: Permission[] = ['people.structure.view', 'people.structure.manage']
 const CALLS: Permission[] = ['production.calls.view', 'production.calls.manage']
@@ -49,6 +50,7 @@ const SESSIONS: Record<string, SessionContext> = {
   oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
   reader: office(['workorders.view']),
   storekeeper: office(PLACES),
+  devices: office(['devices.view', 'devices.manage', 'sites.view']),
   // Keeps the places, but not over every customer: the warehouse holds everybody's goods.
   oneCustomer: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: PLACES, companies: 'all', sites: 'all', parties: [newId()] }] },
   stranger: office(['parties.view']),
@@ -57,7 +59,7 @@ const SESSIONS: Record<string, SessionContext> = {
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
-const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+const call = (session: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
 async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
@@ -116,6 +118,13 @@ describe('GET /admin/setup', () => {
     const plant = { siteId: oldSite, companyId: company, name: 'Seed old plant' }
     expect(all.products).toEqual({ may: true, count: 0 })
     expect(all.cartons.companies).toEqual([{ companyId: company, name: 'Seed Setup Ltd', boxes: 0, missing: [expect.objectContaining({ lengthCm: 45, widthCm: 35, heightCm: 12, maxWeightKg: 5 }), expect.any(Object), expect.any(Object)], may: true }])
+    // Packages are off in a new company: a choice, switched with one press of its own (the route of Carriers & shipping), never by "Fill in".
+    const packages = { companyId: company, name: 'Seed Setup Ltd', may: true }
+    expect(all.packages).toEqual({ companies: [{ ...packages, on: false }] })
+    for (const on of [true, false]) {
+      expect((await call('owner', 'PUT', '/shipping/package-rules', { companyId: company, portalOn: on })).statusCode).toBe(200)
+      expect((await setup('owner')).packages).toEqual({ companies: [{ ...packages, on }] })
+    }
     expect(all.prices).toEqual({ may: true, ready: false, draft: false })
     expect(all.customers).toEqual({ may: true, count: 0 })
     expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, may: true }] })
@@ -125,9 +134,12 @@ describe('GET /admin/setup', () => {
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
     expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
+    // The number to call when someone is badly hurt: the one of the country, and nobody said yet that it is right.
+    expect(all.emergency).toBeNull()
+    expect(await setup('devices')).toMatchObject({ numbers: null, emergency: { sites: [{ siteId: oldSite, name: 'Seed old plant', number: '112', start: '112', confirmed: false, may: true }] } })
     // The lists of the whole factory are filled by a role over every company.
     expect(await setup('oneCompany')).toMatchObject({ sizes: { may: false, missing: [] }, departments: { may: false }, machines: { may: false } })
   })
@@ -237,6 +249,10 @@ describe('POST /admin/setup/fill', () => {
     // The page sees the same: nothing is missing.
     const after = await setup('owner')
     expect(after.numbers.companies[0].missing).toEqual([])
+    // Each size says which body it is usually for, so that a label can print; the list says that somebody still has to look at it.
+    const sizes = await admin<{ code: string; m: unknown; usual: boolean }>('SELECT s.code, s."bodyMeasures" AS m, l."usualMeasures" AS usual FROM "Size" s JOIN "SizeScale" l ON l.id = s."scaleId" ORDER BY l.code, s.seq')
+    expect(sizes).toHaveLength(14)
+    for (const size of sizes) expect(size).toEqual({ code: size.code, m: usualMeasuresOf(size.code), usual: true })
     expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [], missingStations: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 }, cartons: { companies: [{ boxes: 3, missing: [] }] } })
   })
 

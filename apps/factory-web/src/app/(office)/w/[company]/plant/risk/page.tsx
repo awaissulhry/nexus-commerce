@@ -1,6 +1,7 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { RiskPage } from '../../../../../../areas/plant/risk/RiskPage'
+import { MachineTabsOver } from '../../../../../../areas/plant/_tabs/MachineTabs'
 
 export const generateMetadata = officeTitle('shell:nav.plant.risk')
 
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.plant.risk')
 export default function RiskRoute() {
   return (
     <Suspense>
+      <MachineTabsOver on="papers" />
       <RiskPage />
     </Suspense>
   )

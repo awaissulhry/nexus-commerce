@@ -29,7 +29,7 @@ export function PanelCase({ model }: { model: PanelCaseModel }): ReactElement {
     [model.view, model.door],
   )
   return (
-    <div className="fw-cp-case" style={{ display: 'flex', blockSize: '720px' }}>
+    <div className="fw-cp-case" style={{ position: 'relative', display: 'flex', blockSize: '720px' }}>
       <div style={{ flex: '1 1 auto' }} />
       <ChatPanel
         door={model.door}
@@ -38,6 +38,7 @@ export function PanelCase({ model }: { model: PanelCaseModel }): ReactElement {
         nav={nav}
         width={model.width}
         layout={model.layout}
+        big={model.door === 'office' ? { on: model.layout === 'big', set: () => undefined } : null}
         list={model.list}
         tab={model.tab}
         unreadMessages={model.unreadMessages}

@@ -2,7 +2,7 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { serverClock, type Clock } from '../../core/time'
 import { defineCron, type CronJob } from '../../core/cron'
-import type { Log, QueueKit } from '../../core/queue'
+import { HANDLER_QUEUES, type Log, type QueueKit } from '../../core/queue'
 import { activeTenants, asSystem } from './system'
 
 /**
@@ -38,13 +38,13 @@ export async function outboxHealth(database: FactoryDatabase, kit: QueueKit, clo
     dead += counts.dead
     if (counts.oldest && (!oldest || counts.oldest < oldest)) oldest = counts.oldest
   }
-  const [deadLetters, events, handlers] = await Promise.all([
+  const [deadLetters, events, ...handlers] = await Promise.all([
     kit.queue('dead-letter').getJobCountByTypes('waiting', 'delayed', 'paused', 'prioritized'),
     kit.queue('events').getJobCountByTypes('failed'),
-    kit.queue('event-handlers').getJobCountByTypes('failed'),
+    ...HANDLER_QUEUES.map((queue) => kit.queue(queue).getJobCountByTypes('failed')),
   ])
   const oldestPendingMs = oldest ? Math.max(0, clock.now().getTime() - oldest.getTime()) : null
-  return { pending, dead, oldestPendingMs, deadLetters, failedJobs: events + handlers }
+  return { pending, dead, oldestPendingMs, deadLetters, failedJobs: handlers.reduce((sum, count) => sum + count, events) }
 }
 
 /** The scheduler's cron. */

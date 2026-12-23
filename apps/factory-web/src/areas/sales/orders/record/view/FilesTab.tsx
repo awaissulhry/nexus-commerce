@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { SendDesignDoor } from './overview/FlowParts'
 import { sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks (owr-s2-27: the answer line's tone is the design's own, files-answer.ts)
 import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
 import { Download, FileArchive, FileText, Image as ImageIcon, ShieldAlert } from 'lucide-react'
@@ -71,6 +72,9 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   // picture (the flow's save: orders.manage), with its upload port (step 3).
   const [pictureOpen, setPictureOpen] = useState(false)
   const picture = model.flow?.picture.save ? model.flow.picture : null
+  // The designs are here: they go to the customer from here too, all in one question; an approved one, or one of an order that ended, is not asked again.
+  const design = model.flow?.design
+  const send = design && design.may && !design.held && design.state !== 'APPROVED' && order.status !== 'CANCELLED' && order.status !== 'CLOSED' ? <SendDesignDoor key="send-design" design={design} onSend={actions?.flow?.onSendDesign} bare /> : null
   // owr-s2-f3 (row 34; P files.js:25-31): the lines that still wait for a file — rows of Waiting for files, counted in the answer line.
   const lineLabels = useLineLabels(order.lines) // owr-s2-waits2 (look L-8; P files.js:30): each waiting line named "Race suit 3"
   const waits = askWaitLinesOf(order, model.flow?.legs, lineLabels)
@@ -82,7 +86,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
         <OrderAfterPrintNotice order={order} model={model} actions={actions} />
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} waits={waits} />}
-          <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} flow={!!model.flow}>
+          <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} send={send} flow={!!model.flow}>
             {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
             {/* s3-files: the tile the notice names says "Changed after the print"; the viewer's Download all is the head's ONE zip. */}
             <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null, changedAfterPrint: order.customerFileChangedAfterPrint?.fileId ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage, ...(actions?.flow?.onZip ? { onDownloadAll: actions.flow.onZip } : {}) }} />
@@ -163,7 +167,7 @@ function FilesHead({ read, marked, waits }: { read: OrderFilesRead; /** owb-of-l
  * F-OF-101 (10-design §5): the Files section (#files) — its answer in the reader's own numbers, its ⋯ and its ⓘ; the body below. The
  * menu's acts are the body's own (choose, download): one path per job.
  */
-function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flow = false, children }: { files: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; /* owb-of6 step 4 */ zip?: OrderFlowModel['zip'] | null; onZip?: (() => void) | undefined; /* owr-s2-13 (M-59) */ onPicture?: (() => void) | undefined; /** owr-s2-27: the real page (the flow's reads) draws the design's head */ flow?: boolean; children: ReactNode }) {
+function FilesSection({ files, party, actions, zip = null, onZip, onPicture, send = null, flow = false, children }: { files: OrderFilesModel; party: { readonly name: string } | null; actions?: FilesViewActions | undefined; /* owb-of6 step 4 */ zip?: OrderFlowModel['zip'] | null; onZip?: (() => void) | undefined; /* owr-s2-13 (M-59) */ /** "Send the design…", for who may send one that is there. */ send?: ReactNode; onPicture?: (() => void) | undefined; /** owr-s2-27: the real page (the flow's reads) draws the design's head */ flow?: boolean; children: ReactNode }) {
   const t = useT(FILES_VIEW_NS)
   const f = useFlowWords() // owb-of6
   const o = useT('orders')
@@ -199,6 +203,8 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
           </Button>,
         ]
       : []),
+    // The designs are here: they go to the customer from here too.
+    ...(send ? [send] : []),
     ...(zipping
       ? [
           <Button key="zip" size="sm" variant={plain} heldReason={zip?.busy ? f('zip.busy') : null} onClick={() => onZip?.()}>

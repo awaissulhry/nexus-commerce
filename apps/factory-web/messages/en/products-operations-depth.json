@@ -60,7 +60,6 @@
     "noBasic": "Not recorded (the SMV was typed)",
     "formula": "{basic} min + {allowances} % = {smv} min",
     "notYetMoved": "The library still shows {minutes} min until the hourly check moves it to the version in force.",
-    "suggestedLater": "A suggested SMV from recorded times comes later.",
     "typed": {
       "governed": "The SMV is not typed here any more: an approved version governs it. Propose a change instead.",
       "allowances": "The SMV is built from basic time and allowances: propose a change to set new numbers.",
@@ -213,7 +212,7 @@
     "pieceRatesWhy_other": "{count} piece rates are paid on this SMV.",
     "pieceRatesNoRight": "your role does not read piece rates",
     "changes": "Changes & versions",
-    "changesNotBuilt": "comes with its page; the waiting changes are under the tile on Operations",
+    "changesNotBuilt": "the waiting changes are under the tile on Operations",
     "changesWhy": "SMV changes are listed there with the product changes.",
     "changesNoRight": "your role does not read the changes",
     "notBuilt": "not open yet"

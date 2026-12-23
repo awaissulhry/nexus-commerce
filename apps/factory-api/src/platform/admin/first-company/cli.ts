@@ -2,7 +2,8 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'
 import { openFactoryDatabase } from '@nexus/factory-db'
-import { loadFactoryEnv } from '../../../env'
+import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
+import { insideTransactionOn, loadFactoryEnv } from '../../../env'
 import { FirstCompanyError, makeFirstCompany, newOwnerLink, ownerResetTwoFactor, ownerSignInLink } from './first-company'
 
 /**
@@ -82,6 +83,8 @@ const env = (() => {
     return refuse((error as Error).message)
   }
 })()
+// The link it writes carries the server's proof, as the API's own (platform/auth/token-gate.ts).
+setTokenProofKey(env.FACTORY_COOKIE_SECRET)
 
 // The file first, empty and only this user's: a path that exists already, or a folder that cannot take it, stops here
 // before anything is written to the database.
@@ -93,7 +96,7 @@ if (mode !== 'owner-reset-two-factor') {
   }
 }
 
-const database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 2 } })
+const database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 2 }, insideTransaction: insideTransactionOn(env.FACTORY_ENV) })
 try {
   if (mode === 'owner-sign-in-link') {
     const made = await ownerSignInLink(database, { slug: values.slug ?? '', email: values.email ?? '', webOrigin: env.FACTORY_WEB_ORIGIN })

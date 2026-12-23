@@ -1,7 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { ImageOff, Map as MapIcon, X } from 'lucide-react'
+import { ImageOff, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { EditModeBar, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -43,12 +43,7 @@ export function DefectsTab({
       <PartState value={model.view} label={t('hd.tab.defects')} onRetry={actions?.onRetry}>
         {(view) => <DefectsCard view={view} model={model} actions={actions} />}
       </PartState>
-      <div className="fw-wl-split">
-        <PhotosCard model={model} photos={photos} actions={photoActions} timeZone={timeZone} />
-        <Card header={t('hd.defectsTab.map.title')}>
-          <EmptyState icon={<MapIcon size={24} aria-hidden />} title={t('hd.defectsTab.map.later')} description={t('hd.defectsTab.map.body')} />
-        </Card>
-      </div>
+      <PhotosCard model={model} photos={photos} actions={photoActions} timeZone={timeZone} />
     </div>
   )
 }

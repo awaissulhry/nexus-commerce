@@ -100,7 +100,7 @@ function paintCn22(pdf: Pdf, document: PostalFormDocument, parcel: PostalParcel,
   y = pdf.y + 2
   pdf.font(REGULAR).fontSize(6.5).text(printableText(`${words.parcel(parcel.seq, document.parcels.length)} · ${words.shipment} ${document.number} · ${formatDate(document.date, document.language)}`), x, y, { width })
   y = pdf.y + 3
-  pdf.font(REGULAR).fontSize(6.5).text(printableText(`${words.eori}: ${document.sender.eori}`), x, y, { width })
+  if (document.sender.eori !== null) pdf.font(REGULAR).fontSize(6.5).text(printableText(`${words.eori}: ${document.sender.eori}`), x, y, { width })
   y = pdf.y + 3
   rule(pdf, x, y, width)
   y = categories(pdf, document, words, x, y + 3, width, 6, 2)
@@ -157,7 +157,7 @@ function paintCn23(pdf: Pdf, document: PostalFormDocument, parcel: PostalParcel,
   pdf.font(REGULAR).fontSize(9).text(printableText(`${words.parcel(parcel.seq, document.parcels.length)} · ${words.shipment} ${document.number} · ${formatDate(document.date, document.language)}`), x, y, { width })
   y = pdf.y + 8
   const half = (width - 8) / 2
-  const left = partyBox(pdf, words.sender, [document.sender.name, ...document.sender.lines, `${words.eori}: ${document.sender.eori}`], x, y, half)
+  const left = partyBox(pdf, words.sender, [document.sender.name, ...document.sender.lines, ...(document.sender.eori === null ? [] : [`${words.eori}: ${document.sender.eori}`])], x, y, half)
   const right = partyBox(pdf, words.addressee, [document.addressee.name, ...document.addressee.lines], x + half + 8, y, half)
   y = Math.max(left, right) + 8
   y = categories(pdf, document, words, x, y, width, 8, 3)

@@ -98,10 +98,11 @@ describe('owb-of-lm2: Where it is now (prototype ui.js lifeLine, rec.js nextBox,
 })
 
 describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', () => {
-  it('Where it is now, Progress by line only in production, then the cards flow: Asks & changes · People · Next dates · Linked · Order facts · Custom fields', () => {
+  it('Where it is now, Progress by line only in production, the message | what waits · the dates · the facts with their links', () => {
     const tab = read('../OverviewTab.tsx')
-    const flow = tab.slice(tab.indexOf('<OverviewFlow>'), tab.indexOf('</OverviewFlow>'))
-    const order = ['<RequestsCard', '<PeopleCard', '<DatesCard', '<LinkedCard', '<FactsCard', '{customFields}'].map((part) => flow.indexOf(part))
+    // Five cards: where it is (its lines under it), the customer's message | what waits, the dates, the facts with the links under them.
+    const flow = tab.slice(tab.indexOf('function FlowOverview('))
+    const order = ['<BeforePrintPart', '<WhereCard', '<FlowProgressCard', '<MessageSection', '<RequestsCard', '<DatesCard', '<FactsCard', '<LinkedCard'].map((part) => flow.indexOf(part))
     expect(order.every((at) => at >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // owr-ord-fin1 (pin moved; prototype rec.js:103): in production the design's own "Progress by line" (lines, basket, worker).
@@ -110,11 +111,10 @@ describe('owb-of-lm2: the Overview in the design\'s order, the band, the tabs', 
   it('the band: "number · subject", the customer in plain words, the design\'s tags only; People as letter faces; no zero on a tab', () => {
     const view = read('../OrderRecordView.tsx')
     // owb-of-lm20 (pin moved): the customer is the design band's `ref` (plain words after the title), no longer inside the title.
-    // owr-b-3 (pin moved): the order page keeps its band's doors on the Overview (`doorsOnPage`: no ⋯, Print or Live in the band) and
-    // its Chat in the band (`chatInBand`, W12: the design draws Chat on the order band only).
+    // The band has the order's one menu on every tab, and its Chat (`chatInBand`, W12: the design draws Chat on the order band only).
     // owr-s2-30 (pin moved; BASE's final look B-4, prototype rec.js:80 `custOf(o).name`): the customer's short name, else its legal name.
     // owr-s2-37a (pin moved): the same short name through the ONE rule customerNameOf (lib/order-cells).
-    expect(view).toContain('...(model.flow ? { design: true, doorsOnPage: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {})')
+    expect(view).toContain('...(model.flow ? { design: true, chatInBand: true, ref: order.party ? customerNameOf(order.party) : undefined /* owr-s2-37a: the ONE rule */ } : {})')
     // owr-s2-41 step 3 (pin moved, lead 04's decision (a)): the band's own People faces are the order chat's members once read (S1's ONE
     // people read, as BandPeopleFaces and the Overview card), the order read's names only before it.
     expect(view).toContain('faces={model.flow ? bandPeople.map((person) => person.name) : undefined')

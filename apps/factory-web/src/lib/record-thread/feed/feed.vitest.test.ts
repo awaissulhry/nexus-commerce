@@ -7,7 +7,7 @@ import { demoThread } from '../demo-data'
 import { dayOf, dayWord } from '../parts/time'
 import { everyCase, leftKeys, renderView, textOf } from '../parts/testing'
 import { designScreen } from './fixtures'
-import { arrivedAtEnd, feedRows, isFieldChange, verbKey, walkTarget, whoWords, type FeedEvent, type FeedRow } from './model'
+import { arrivedAtEnd, feedRows, isFieldChange, verbKey, walkTarget, whoWords, type FeedEvent, type FeedRow, staysAtEnd } from './model'
 import { FeedCase } from './view/FeedCase'
 // B-TH-255
 import { HELD_REASONS } from '@nexus/factory-domain/email-in/rules'
@@ -18,7 +18,7 @@ import { createTranslator, messagesFor } from '../../i18n/messages' // F-OP-214
 import { cardOf, eventOf } from '../model' // F-OP-214; tw- W1.1: cardOf's sender key
 // tw- W1.1: one order, runs, R5, the tones
 import { byTime } from './model'
-import { audienceKind, runPlace, sameRun } from './runs'
+import { readerOf, runPlace, sameRun } from './runs'
 import { senderKeyOf } from '../card/model'
 import { SENDER_TONES, senderTone } from '../parts/tones'
 
@@ -97,8 +97,12 @@ describe('tw- W1.1 — sides and runs: one sender, one audience, one day, nothin
   it('the audience changes the run (a note, then an email of the same person); another person starts a run', () => {
     const email: CardMessage = { ...note('b2', 'bea', 55), kind: 'ours', channel: 'EMAIL' }
     expect(places(feedRows({ messages: [note('b1', 'bea', 31), email, note('a1', 'alex', 56)], events: [] }))).toEqual(['b1:FLNO', 'b2:FLNO', 'a1:FLNO'])
-    expect(audienceKind({ kind: 'floor' })).toBe('note')
-    expect(audienceKind({ kind: 'theirs' })).toBe('shared')
+    expect(readerOf(note('n', 'bea', 1))).toBe('office')
+    expect(readerOf(note('n', 'bea', 1, { forFloor: true }))).toBe('floor')
+    expect(readerOf(msg('t', at(1)))).toBe('customer')
+    // Who reads it is said in words when the reader changes, not on every bubble.
+    const labels = (rows: readonly FeedRow[]) => rows.flatMap((row) => (row.kind === 'message' ? [`${row.message.id}:${row.run.showReader ? 'said' : '-'}`] : []))
+    expect(labels(feedRows({ messages: [note('n1', 'bea', 1), note('n2', 'alex', 2), { ...msg('t1', at(3)), senderKey: 'x' }, note('n3', 'bea', 4), note('f1', 'bea', 5, { forFloor: true })], events: [] }))).toEqual(['n1:said', 'n2:-', 't1:said', 'n3:said', 'f1:said'])
   })
 
   it('a day pill, a step or the unread band between two of the same person: two runs', () => {
@@ -108,9 +112,9 @@ describe('tw- W1.1 — sides and runs: one sender, one audience, one day, nothin
     expect(places(feedRows({ messages: [note('c1', 'carlo', 40), note('c2', 'carlo', 42)], events: [], firstNewId: 'c2', newCount: 1 }))).toEqual(['c1:FLNO', 'c2:FLNO'])
   })
 
-  it('a bubble that starts with a quote or files stays in its run (no tail) but names its sender again (W-018)', () => {
+  it('a bubble that starts with a quote or files stays in its run: the name stands once', () => {
     const quoting = note('c2', 'carlo', 41, { replyTo: { id: 'x', author: 'Lia Modello', excerpt: 'Hello', at: at(1) } })
-    expect(places(feedRows({ messages: [note('c1', 'carlo', 40), quoting], events: [] }))).toEqual(['c1:F-NO', 'c2:-LNO'])
+    expect(places(feedRows({ messages: [note('c1', 'carlo', 40), quoting], events: [] }))).toEqual(['c1:F-NO', 'c2:-L-O'])
   })
 
   it('mine: on the right, never a name; my own messages run together too', () => {
@@ -160,7 +164,7 @@ describe('tw- W1.1 — sides and runs: one sender, one audience, one day, nothin
   // the thread print (only the deleted paper feed set it) — mine stays mine, one person's notes stay one run, no part takes `paper`.
   it('owr-b-27: no paper mode — the runs are the screen’s own; the feed, its rows and the message take no `paper`', () => {
     const mine = note('m1', 'me', 1, { mine: true })
-    expect(runPlace(null, mine, null)).toEqual({ side: 'mine', first: true, last: true, showName: false })
+    expect(runPlace(null, mine, null)).toEqual({ side: 'mine', first: true, last: true, showName: false, showReader: true })
     expect(places(feedRows({ messages: [note('c1', 'carlo', 40), note('c2', 'carlo', 41)], events: [] }))).toEqual(['c1:F-NO', 'c2:-L-O'])
     for (const file of ['./runs.ts', './model.ts', './view/Feed.tsx', '../card/view/MessageCard.tsx', '../card/view/MessageRow.tsx']) {
       // Code, not the comments that say the mode went.
@@ -736,7 +740,22 @@ describe('the list stays at the newest message when its room changes (owr-s1-11)
     expect(block).toContain('if (opened.current && atBottom.current) feed.scrollTop = feed.scrollHeight')
     expect(block).toContain('observer.observe(feed)')
     expect(block).toContain('for (const child of Array.from(feed.children)) observer.observe(child)')
-    expect(block).toContain('return () => observer.disconnect()')
+    expect(block).toMatch(/return \(\) => \{\s+observer\.disconnect\(\)\s+added\?\.disconnect\(\)/)
+    expect(block).toContain('added?.observe(feed, { childList: true })') // a card that comes after the messages is watched too
     expect(block).toContain('}, [model.state, rows])')
+  })
+})
+
+describe('who stays at the end of the list', () => {
+  const at = (over: Partial<Parameters<typeof staysAtEnd>[0]>) => staysAtEnd({ was: true, fromEnd: 0, top: 500, before: 500, ...over })
+  it('a list that grew under a reader who did not move is followed; a reader who moves up is left alone', () => {
+    expect(at({ fromEnd: 109 })).toBe(true) // photos came between two scrolls
+    expect(at({ fromEnd: 109, top: 640 })).toBe(true) // still on the way down
+    expect(at({ fromEnd: 200, top: 300 })).toBe(false)
+    expect(at({ fromEnd: 20, top: 480 })).toBe(true) // a hair up is still the end
+  })
+  it('a reader higher up comes back to the end only by being there', () => {
+    expect(at({ was: false, fromEnd: 400, top: 700 })).toBe(false)
+    expect(at({ was: false, fromEnd: 10, top: 900 })).toBe(true)
   })
 })

@@ -103,9 +103,18 @@ export async function addLine(caller: CommandCaller, styleId: string, revisionId
   const context = contextOf(caller)
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   assertMayEditDraft(context, style.companyId, revision.status, PRODUCT_BOM_MANAGE) // owb-pd1 1.4: or the designer on a DRAFT
-  const { version, isMain, ...change } = body
 
   const { result } = await command(caller, { name: 'product.bom.addLine', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
+    await addLineInCommand(tools, styleId, revisionId, body)
+    return bomViewInTx(tools.tx, styleId, revisionId)
+  }).catch(seqTaken)
+  return result
+}
+
+/** The new line, inside the caller's command (../save-and-use asks its right itself): its id. */
+export async function addLineInCommand(tools: CommandTools, styleId: string, revisionId: string, body: AddLineBody): Promise<string> {
+  const { version, isMain, ...change } = body
+  {
     const draft = await lockDraft(tools, styleId, revisionId, version)
     const lines = await readLines(tools.tx, revisionId)
     if (lines.length >= MAX_BOM_LINES) throw new ValidationError('The BOM is full.', [{ path: 'body', message: `A BOM has at most ${MAX_BOM_LINES} lines.` }])
@@ -118,9 +127,8 @@ export async function addLine(caller: CommandCaller, styleId: string, revisionId
     const after = auditedLine(line)
     tools.audit({ recordType: 'BomLine', recordId: id, companyId: draft.style.companyId, after: { revisionId, ...after } })
     recordChange(tools, draft, [id], { added: id, seq: line.seq, itemId: line.itemId })
-    return bomViewInTx(tools.tx, styleId, revisionId)
-  }).catch(seqTaken)
-  return result
+    return id
+  }
 }
 
 const seqTaken = (error: unknown): never => {
@@ -148,11 +156,21 @@ async function changeLine(
   wantsMain?: boolean,
 ): Promise<BomView> {
   const context = contextOf(caller)
-  const { styleId, revisionId, lineId } = target
+  const { styleId, revisionId } = target
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   assertMayEditDraft(context, style.companyId, revision.status, PRODUCT_BOM_MANAGE) // owb-pd1 1.4: or the designer on a DRAFT
 
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
+    await changeLineInCommand(tools, target, version, change, wantsMain)
+    return bomViewInTx(tools.tx, styleId, revisionId)
+  }).catch(seqTaken)
+  return result
+}
+
+/** The change itself, inside the caller's command (../save-and-use asks its right itself). */
+export async function changeLineInCommand(tools: CommandTools, target: { styleId: string; revisionId: string; lineId: string }, version: number, change: LineChange, wantsMain?: boolean): Promise<void> {
+  const { styleId, revisionId, lineId } = target
+  {
     const draft = await lockDraft(tools, styleId, revisionId, version)
     const lines = await readLines(tools.tx, revisionId)
     const current = lineOf(lines, lineId)
@@ -164,9 +182,7 @@ async function changeLine(
     if ((wantsMain === true && current.isMain !== true) || (current.isMain === true && line.itemId !== current.itemId)) await followMainLine(tools, styleId, revisionId)
     tools.audit({ recordType: 'BomLine', recordId: lineId, companyId: draft.style.companyId, before: { ...auditedLine(current), isMain: current.isMain === true }, after: { ...auditedLine(line), isMain: wantsMain ?? current.isMain === true } })
     recordChange(tools, draft, [lineId], { changed: lineId })
-    return bomViewInTx(tools.tx, styleId, revisionId)
-  }).catch(seqTaken)
-  return result
+  }
 }
 
 /** product.bom.updateLine: the fields sent (material, placement, unit, quantity, wastage, dependence, colour, supplier …). */
@@ -192,6 +208,15 @@ export async function removeLine(caller: CommandCaller, styleId: string, revisio
   assertMayEditDraft(context, style.companyId, revision.status, PRODUCT_BOM_MANAGE) // owb-pd1 1.4: or the designer on a DRAFT
 
   const { result } = await command(caller, { name: 'product.bom.removeLine', idempotencyKey, input: { styleId, revisionId, lineId, version } }, async (tools) => {
+    await removeLineInCommand(tools, styleId, revisionId, lineId, version)
+    return bomViewInTx(tools.tx, styleId, revisionId)
+  })
+  return result
+}
+
+/** The line taken out, inside the caller's command (../save-and-use asks its right itself). */
+export async function removeLineInCommand(tools: CommandTools, styleId: string, revisionId: string, lineId: string, version: number): Promise<void> {
+  {
     const draft = await lockDraft(tools, styleId, revisionId, version)
     const current = lineOf(await readLines(tools.tx, revisionId), lineId)
     const refusal = removeRefusalOf(current) // owb-pd3: the main material stays
@@ -199,9 +224,7 @@ export async function removeLine(caller: CommandCaller, styleId: string, revisio
     await deleteLine(tools, current)
     tools.audit({ recordType: 'BomLine', recordId: lineId, companyId: draft.style.companyId, before: { revisionId, ...auditedLine(current) }, after: { removed: true } })
     recordChange(tools, draft, [lineId], { removed: lineId, seq: current.seq, itemId: current.itemId })
-    return bomViewInTx(tools.tx, styleId, revisionId)
-  })
-  return result
+  }
 }
 
 /** product.bom.updateRevision: a draft's change note and planned hide yield (PRD-082). */

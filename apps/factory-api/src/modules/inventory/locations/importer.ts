@@ -12,7 +12,9 @@ import { checkWorkshops, workshopCodesOf, workshopForWrite } from '../../../plat
 import { checkCustomers, customerForWrite } from '../../../platform/imports/importers/locations-customer'
 import { LOCATION_KIND_PROFILES } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import type { ImportAdapter, ImportScope } from '../../../platform/imports/registry'
-import { locationChanged } from './locations'
+import { reachesEveryCustomer } from '../../../platform/imports/who'
+import { EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
+import { keepsItsHold, locationChanged } from './locations'
 
 /**
  * The locations import's adapter (factory-domain inventory/locations/importer.ts; platform/imports): finds a row's
@@ -50,6 +52,9 @@ export const locationsImportAdapter: ImportAdapter = Object.freeze({
   importer: locationsImporter,
   permission: INVENTORY_LOCATIONS_MANAGE,
   viewPermission: INVENTORY_LOCATIONS_VIEW,
+  // The places are of every customer, some of one of them: the import asks what the page asks (locations.ts).
+  authorize: (actor, job) =>
+    ([INVENTORY_LOCATIONS_VIEW, INVENTORY_LOCATIONS_MANAGE] as const).every((right) => reachesEveryCustomer(actor, right, job.companyId)) ? [] : [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }],
   // B-W2b-289: the workshops of Subcontractor rows and the customers of Customer rows (each row's issues together).
   check: async (client, rows, scope) => {
     const workshops = await checkWorkshops(client, rows, scope)
@@ -119,7 +124,8 @@ export const locationsImportAdapter: ImportAdapter = Object.freeze({
       locationChanged(tools.emit, made, 'CREATED')
       return { recordId: id }
     }
-    const current = await tx.location.findUniqueOrThrow({ where: { id: row.recordId! }, select: { id: true, companyId: true, siteId: true, code: true, status: true } })
+    const current = await tx.location.findUniqueOrThrow({ where: { id: row.recordId! }, select: { id: true, companyId: true, siteId: true, code: true, status: true, kind: true } })
+    if (values.kind !== undefined) await keepsItsHold(tx, current, String(values.kind))
     const parentCode = text(values.parent)
     await tx.location.update({
       where: { id: current.id },

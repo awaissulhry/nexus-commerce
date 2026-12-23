@@ -524,7 +524,8 @@ describe('a call for help goes out at once from an own phone where no department
 
     // The sender reads their call, on its tile too; a second tap shows it.
     const after = await ok('phone', 'GET', '/production/calls/station')
-    expect(after.open.map((row: Json) => row.id)).toEqual([sent.call.id])
+    // What they called for from the department they had picked before stays theirs.
+    expect(after.open.map((row: Json) => row.id)).toEqual([...before.open.map((row: Json) => row.id), sent.call.id])
     expect(after.tiles.find((tile: Json) => tile.type.id === typeId).open.id).toBe(sent.call.id)
     expect(await ok('phone', 'POST', '/production/calls/station', { typeId, clientEventId: clientId() })).toMatchObject({ existing: true, call: { id: sent.call.id } })
 

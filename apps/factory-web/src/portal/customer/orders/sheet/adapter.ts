@@ -113,8 +113,8 @@ export const PORTAL_SHEET_COLUMNS: readonly SheetColumnId[] = Object.freeze(['wh
 /** owr-s2-3 (P12): where Customise keeps the columns a person picked (this browser only). */
 export const PORTAL_COLUMNS_KEY = 'fw.portal-sheet.columns'
 
-/** The filter tabs and the server's chip each one reads (today's chips): All · In work · Shipped · Delivered. */
-export const PORTAL_SHEET_FILTERS = ['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'] as const
+/** The tabs of the Orders page, in their order: what is being made first; the customer's drafts have their own. */
+export const PORTAL_SHEET_FILTERS = ['OPEN', 'SHIPPED', 'DELIVERED', 'DRAFT', 'ALL'] as const
 export type PortalSheetFilter = (typeof PORTAL_SHEET_FILTERS)[number]
 export const isPortalSheetFilter = (value: string | null | undefined): value is PortalSheetFilter => (PORTAL_SHEET_FILTERS as readonly string[]).includes(value ?? '')
 
@@ -122,7 +122,7 @@ export const isPortalSheetFilter = (value: string | null | undefined): value is 
  * The Export file's chip (B-TH-246: "the group shown"): the tab the person sees, as the server's chip of the same name. Under All every
  * order and Sent order, delivered and cancelled too, as the tab shows them (the requests written to us and the drafts are never in the file).
  */
-export const fileChipOf = (tab: PortalSheetFilter): OrderChip => tab
+export const fileChipOf = (tab: PortalSheetFilter): OrderChip => (tab === 'DRAFT' ? 'ALL' : tab)
 
 const WAIT_ICON: Readonly<Record<SheetWaitKind, string>> = { NEW_MESSAGES: 'message-circle', DESIGN_APPROVAL: 'image', SEND_LABEL: 'truck', ASKED: 'hourglass', OPEN_DETAILS: 'hourglass' /* owb-po-lm2: the prototype's "n open" */, LATE: 'clock' }
 
@@ -264,21 +264,22 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
 
 /**
  * owb-po-lm2d — ONE count rule for the tabs and the rows (drafts + sent requests + orders): the Sheet reads every row once (chip ALL) and a
- * tab holds the rows of its life words — In work: Draft…Ready to ship · Shipped: Shipped, At our warehouse · Delivered (prototype `P_FILTERS`).
+ * tab holds the rows of its life words — In work: Sent…Ready to ship · Shipped: Shipped, At our warehouse · Delivered · Drafts.
  */
 export function tabHolds(filter: PortalSheetFilter, life: OrderLife): boolean {
-  if (filter === 'OPEN') return life === 'DRAFT' || life === 'SENT' || life === 'CONFIRMED' || life === 'IN_PRODUCTION' || life === 'READY_TO_SHIP'
+  if (filter === 'OPEN') return life === 'SENT' || life === 'CONFIRMED' || life === 'IN_PRODUCTION' || life === 'READY_TO_SHIP'
   if (filter === 'SHIPPED') return life === 'SHIPPED' || life === 'AT_OUR_WAREHOUSE'
   if (filter === 'DELIVERED') return life === 'DELIVERED'
+  if (filter === 'DRAFT') return life === 'DRAFT'
   return true
 }
 
 /** owb-po-lm7: the read's department states in the part's words. */
 const DEPARTMENT_STATE: Readonly<Record<'DONE' | 'NOW' | 'TO_COME', SheetDepartmentStep['state']>> = { DONE: 'done', NOW: 'now', TO_COME: 'later' }
 
-/** Every row of the read as the part's orders (withdrawn ones only when their chip is on). */
+/** Every row of the read as the part's orders: withdrawn ones only when their chip is on; one the factory refused is always there. */
 export const sheetOrdersOf = (items: readonly OrderRow[], ctx: SheetOrdersContext, showWithdrawn: boolean): OrdersSheetOrder[] =>
-  items.filter((order) => showWithdrawn || order.life !== 'WITHDRAWN').map((order) => sheetOrderOf(order, ctx))
+  items.filter((order) => showWithdrawn || order.life !== 'WITHDRAWN' || order.lifeNote?.kind === 'REFUSED').map((order) => sheetOrderOf(order, ctx))
 
 // ---- owb-po-f4b (F3 browser stop th1b/th7: a door lost by po7b): a request written like an e-mail (GET /portal/inquiries) is a row of
 // the Sheet as it is of the List — a P row with no lines: "Your request 7" (never the office's INQ- number), its subject, the date wanted,

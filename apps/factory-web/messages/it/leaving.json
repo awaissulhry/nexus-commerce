@@ -1,0 +1,98 @@
+{
+  "act": {
+    "left": "È partita",
+    "back": "Riprendi"
+  },
+  "done": {
+    "left_one": "{numbers} è partita. Il cliente lo sa tra 10 secondi.",
+    "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
+    "undone_one": "{numbers} è di nuovo qui. Aspetta di partire.",
+    "undone_other": "{numbers} sono di nuovo qui. Aspettano di partire.",
+    "onTheWay": "{number} è di nuovo in viaggio."
+  },
+  "undo": {
+    "reason": "Annullato subito dopo aver premuto"
+  },
+  "stays": "{number} resta qui. {why}",
+  "problem": {
+    "lost": "Non è arrivata risposta. Guarda la riga prima di premere di nuovo.",
+    "moved": "Nel frattempo qualcuno l'ha cambiata. Premi di nuovo.",
+    "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
+    "said": "Ora non può partire.",
+    "credit": "Il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
+    "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto."
+  },
+  "back": {
+    "title": "Riprendere {number}?",
+    "sub": "È segnata come partita",
+    "what": "I pezzi sono di nuovo qui e la spedizione aspetta l'autista. Il documento di trasporto resta valido.",
+    "whatLater": "È partita il {day}. I pezzi sono di nuovo qui e aspetta l’autista. Il documento di trasporto resta valido.",
+    "told": "Al cliente è stato detto che è partita. Ora sente che non è partita.",
+    "notTold": "Nessuno fuori lo sapeva, e nessuno lo viene a sapere.",
+    "why": "Perché",
+    "whyHint": "Resta nella storia della spedizione e dell'ordine.",
+    "whyFirst": "Prima di' perché.",
+    "reading": "Un momento…",
+    "unread": "Non è stato possibile leggerlo. Chiudi e riprova.",
+    "notOffered": "Da qui non si può riprendere.",
+    "ready": {
+      "driver": "L'autista non l'ha presa",
+      "wrong": "È stata segnata la scatola sbagliata",
+      "more": "Deve entrare ancora un pezzo",
+      "customer": "Non l’hanno ritirata"
+    },
+    "titleArrived": "{number} non è arrivata?",
+    "subArrived": "È segnata come arrivata",
+    "whatArrived": "È di nuovo in viaggio, e la prova di consegna viene tolta.",
+    "whatFetched": "Il cliente non l'ha ritirata: i pezzi sono di nuovo qui e lo aspettano.",
+    "stop": {
+      "NOT_SHIPPED": "Non è più segnata come partita. Chiudi e guarda la riga.",
+      "ELSEWHERE": "È stata fatta altrove e qui è solo registrata: non si riprende.",
+      "INVOICED": "La sua fattura è fatta. Prima elimina la bozza, o fai la nota di credito.",
+      "TRAVELS_WITH_INVOICE": "Viaggia con la sua fattura, e la fattura resta. Prima elimina la bozza; se è emessa resta, e la merce torna come reso.",
+      "SCANNED": "Ce l'ha già il corriere. Chiedi al corriere di riportarla.",
+      "SIGNED_SHEET": "È sul foglio del giorno firmato dall'autista.",
+      "ARRIVED": "È arrivata al nostro magazzino.",
+      "EXITED": "La dogana ha confermato che ha lasciato il paese."
+    },
+    "filed": "La dogana ha la sua dichiarazione di esportazione {number}",
+    "filedText": "Di' all'agente o al corriere di annullarla. L'app non lo può fare."
+  },
+  "note": {
+    "title_one": "Il documento dice un altro giorno",
+    "title_other": "{count} documenti dicono un altro giorno",
+    "says": "{number}: il suo documento di trasporto è del {day}",
+    "why": "Un documento nuovo dice oggi. Quello vecchio viene annullato, il suo numero resta usato.",
+    "whyOnly": "Chi può annullare un documento ne può fare uno nuovo per oggi. Il tuo ruolo no.",
+    "fresh_one": "Documento nuovo, e parte",
+    "fresh_other": "{count} documenti nuovi, e partono",
+    "keep_one": "Partita con il documento vecchio",
+    "keep_other": "Partite con i documenti vecchi",
+    "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via."
+  },
+  "papers": {
+    "title": "{number} non può ancora partire",
+    "text": "Manca un documento di legge."
+  },
+  "unpaid": {
+    "title": "Un pagamento è ancora aperto",
+    "sub_one": "Era dovuto prima della partenza",
+    "sub_other": "Era dovuto prima della partenza di queste {count}",
+    "of": "{customer}: {numbers}",
+    "what": "La storia ricorda che sono partite lo stesso, con il tuo nome.",
+    "go_one": "È partita lo stesso",
+    "go_other": "Tutte e {count} sono partite lo stesso"
+  },
+  "took": {
+    "title": "Chi l’ha ritirata?",
+    "name": "Nome",
+    "nameFirst": "Scrivi chi l’ha ritirata.",
+    "plate": "Targa del veicolo",
+    "plateHint": "Puoi lasciarla vuota",
+    "plateWrong": "Scrivi la targa solo con lettere e numeri.",
+    "later": "Il documento di trasporto firmato: aggiungilo alla spedizione quando ce l’hai.",
+    "reason": "Consegnata al cliente; il documento firmato arriva dopo",
+    "go_one": "L’hanno ritirata",
+    "go_other": "Le hanno ritirate tutte e {count}"
+  }
+}

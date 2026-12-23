@@ -258,6 +258,10 @@
       "fix": "Scansiona un'ubicazione in uso di questo stabilimento (non di un terzista)."
     }
   },
+  "unitOne": {
+    "PAIR": "paio",
+    "SET": "set"
+  },
   "unit": {
     "PCS": "pz",
     "PAIR": "paia",
@@ -400,7 +404,7 @@
     "scanIt": "Scansiona {code}",
     "toTake": "da prelevare",
     "padHere": "In questa tappa: {quantity}",
-    "offline": "Nessuna rete: un prelievo dalla lista per ubicazione resta su questo tablet e parte quando torna la rete. Il resto aspetta la rete.",
+    "offline": "Nessuna rete: un prelievo dalla lista per ubicazione resta su questo dispositivo e parte quando torna la rete. Il resto aspetta la rete.",
     "offlineScan": "Nessuna rete: scansiona quello che prelevi a una tappa della lista per ubicazione",
     "last": {
       "taken": "Prelevato da {place}: {code}, {quantity}",

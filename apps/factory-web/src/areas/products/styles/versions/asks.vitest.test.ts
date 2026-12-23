@@ -77,7 +77,7 @@ describe('step 3 — the asks as rows', () => {
     expect(tabs.match(/class="fw-pd-tabmark"/g)?.length).toBe(1)
     expect(tabs).not.toContain('nds-tab-count')
     expect(tabs).toContain('title="A change is asked"')
-    expect(textOf(tabs)).toContain('Versions & changes 4')
+    expect(textOf(tabs)).toContain('Versions 4')
     expect(strip(renderView(StyleDesign, owner(), 'it'))).toContain('title="È chiesta una modifica"')
     const none = strip(renderView(StyleDesign, recordModel('owner', { tab: 'versions', versions: demoVersions(), asks: demoAsks({ part: { status: 'ready', value: { rows: [], complete: true } } }) }), 'en'))
     expect(none).not.toContain('fw-pd-tabmark')

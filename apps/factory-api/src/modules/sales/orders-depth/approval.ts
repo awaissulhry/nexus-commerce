@@ -1,26 +1,29 @@
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
-import { chooseRules } from '@nexus/factory-domain/approvals/rules'
+import { chooseRules, parseCondition } from '@nexus/factory-domain/approvals/rules'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { askApproval, withdrawPending } from '../../../platform/approvals/engine'
 import type { TaskRef } from '../../../platform/approvals/kinds/kind'
 import { passChecks } from '../../../platform/overrides/overrides'
 // B-OO-003: the standing credit hold lives beside the credit check (the cancel reads it too).
 import { creditHoldOf } from '../credit/check'
 import { officeContextOf } from '../orders/access'
+import { confirmedAgainInCommand, takenBackNoYesSince } from '../orders/confirmed-again'
 import { cancelOrderInCommand } from '../orders/moves'
 import { officeOrder } from '../orders/moves'
 import { readOrder, type Reader } from '../orders/store'
 // B-W2b-358 (SAL-292): a made-to-measure unit's measures are confirmed before the order goes on.
-import { waitsForMeasures } from '../mtm/order-gate'
+import { measuresWait, measuresWaitOf, waitsForMeasures } from '../mtm/order-gate'
 
 /**
  * Orders waiting for a yes (B-W2b-303; SAL-205 "pending approval status"; plan "An order that breaks a SALES_ORDER rule waits
@@ -57,22 +60,53 @@ export interface OrderApprovalPlan {
   /** Someone other than the asker may decide (a request can be asked now). */
   readonly askable: boolean
   readonly requesterId: string | null
+  /** Who decides it by the rule; null: nobody but the asker. */
+  readonly approver: { readonly roleId: string | null; readonly userId: string | null } | null
 }
 
 /** The SALES_ORDER rules on the order as it will be made (see the file's head). `requesterId`: who asks (default: the person acting). */
 export async function planOrderApproval(tools: CommandTools, input: { readonly companyId: string; readonly shape: OrderShape; readonly requesterId?: string | null }): Promise<OrderApprovalPlan> {
-  const requesterId = input.requesterId !== undefined ? input.requesterId : officeActor(tools)
-  const rules = await tools.tx.approvalRule.findMany({ where: { kind: 'SALES_ORDER', active: true, OR: [{ companyId: null }, { companyId: input.companyId }] }, select: RULE_COLUMNS })
-  if (rules.length === 0) return { waits: false, askable: false, requesterId }
-  const askers = [...new Set([requesterId, officeActor(tools)].filter((id): id is string => id !== null))]
-  const choice = chooseRules(rules, { companyId: input.companyId, facts: salesOrderFacts(input.shape), askers }, SALES_ORDER_FIELDS, tools.now)
-  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId }
+  return orderRuleOf(tools.tx, { ...input, requesterId: input.requesterId !== undefined ? input.requesterId : officeActor(tools), actorId: officeActor(tools) }, tools.now)
+}
+
+/** The same, read only: the look at a Confirm says before the press that the order will wait, and for whom. */
+export async function orderRuleOf(db: Reader, input: { readonly companyId: string; readonly shape: OrderShape; readonly requesterId: string | null; readonly actorId: string | null }, now: Date): Promise<OrderApprovalPlan> {
+  const { requesterId } = input
+  const rules = await db.approvalRule.findMany({ where: { kind: 'SALES_ORDER', active: true, OR: [{ companyId: null }, { companyId: input.companyId }] }, select: RULE_COLUMNS })
+  if (rules.length === 0) return { waits: false, askable: false, requesterId, approver: null }
+  const askers = [...new Set([requesterId, input.actorId].filter((id): id is string => id !== null))]
+  const choice = chooseRules(rules, { companyId: input.companyId, facts: salesOrderFacts(input.shape), askers }, SALES_ORDER_FIELDS, now)
+  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null }
+}
+
+/**
+ * THE SECOND PERSON'S YES TO A PRICE THAT CAME LATER: the order went on meanwhile, so what it still lacks is asked where the work starts and where
+ * the goods leave — its words, never a stop. WAITS: asked, no answer yet (also one that was taken back while its rule still holds). NO: refused.
+ * Null: nobody was asked, or the yes is there.
+ */
+export async function priceYesOpen(db: Reader, orderId: string): Promise<'WAITS' | 'NO' | null> {
+  const task = await db.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true } })
+  if (!task || task.status === 'APPROVED') return null
+  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  if (!order || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED') return null
+  if (task.status === 'REJECTED') return 'NO'
+  if (task.status === 'PENDING') return 'WAITS'
+  const rule = await orderRuleOf(db, { companyId: order.companyId, shape: await orderShapeOf(db, order), requesterId: null, actorId: null }, serverClock.now())
+  return rule.waits ? 'WAITS' : null
+}
+
+/** A rule on the money of an order that has no price yet: who is asked once the price is there. Null: no such rule. */
+export async function yesWhenPriced(db: Reader, companyId: string, now: Date): Promise<{ readonly roleId: string | null; readonly userId: string | null } | null> {
+  const money = new Set(SALES_ORDER_FIELDS.filter((field) => field.grain === 'price').map((field) => field.id))
+  const rules = await db.approvalRule.findMany({ where: { kind: 'SALES_ORDER', active: true, effectiveFrom: { lte: now }, OR: [{ companyId: null }, { companyId }] }, select: RULE_COLUMNS, orderBy: [{ sequence: 'asc' }, { createdAt: 'asc' }] })
+  const rule = rules.find((row) => parseCondition(row.condition)?.rows.some((entry) => money.has(entry.field)))
+  return rule ? { roleId: rule.approverRoleId, userId: rule.approverUserId } : null
 }
 
 /** The request after the order row (see the file's head): the task's id, or null when nobody could ask. */
-export async function askOrderApproval(tools: CommandTools, orderId: string, plan: OrderApprovalPlan | null): Promise<string | null> {
+export async function askOrderApproval(tools: CommandTools, orderId: string, plan: OrderApprovalPlan | null, options: { readonly goesOn?: boolean } = {}): Promise<string | null> {
   if (!plan?.waits || !plan.askable || plan.requesterId === null) return null
-  const outcome = await askApproval(tools, { kind: 'SALES_ORDER', recordId: orderId, requester: { userId: plan.requesterId }, changes: SALES_ORDER_CHANGES })
+  const outcome = await askApproval(tools, { kind: 'SALES_ORDER', recordId: orderId, requester: { userId: plan.requesterId }, changes: SALES_ORDER_CHANGES, ...(options.goesOn ? { evenIfHeld: true } : {}) })
   return outcome.asked ? outcome.taskId : null
 }
 
@@ -94,10 +128,15 @@ const lockRow = (tx: CommandTx, orderId: string) => tx.$queryRaw`SELECT 1 FROM "
 
 /** SALES_ORDER's yes (platform/approvals/kinds/sales-order.ts onApproved), in the approver's command. */
 export async function approvedInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
-  const { tx, now } = tools
+  const { tx } = tools
   await lockRow(tx, task.recordId)
   const order = await tx.salesOrder.findUnique({ where: { id: task.recordId }, select: { id: true, number: true, status: true, companyId: true, /* B-SA-001 */ partyId: true } })
-  if (!order || order.status !== 'PENDING_APPROVAL') throw new InvalidStateError('The order this yes is about does not wait any more: nothing to let go on.')
+  if (!order) throw new InvalidStateError('The order this yes is about does not wait any more: nothing to let go on.')
+  // Asked once its price was there: the order went on meanwhile, the yes stands in its history.
+  if (order.status !== 'PENDING_APPROVAL') {
+    tools.audit({ action: 'orders.priceApprovalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById } })
+    return
+  }
   const hold = await creditHoldOf(tx, order.id)
   if (hold) {
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'CREDIT', creditCheckId: hold.checkId } })
@@ -108,17 +147,19 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
     tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, status: 'PENDING_APPROVAL', stillWaitsFor: 'MEASUREMENTS' } })
     return
   }
-  await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  tools.audit({ action: 'orders.approvalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', taskId: task.id, decidedById: task.decidedById } })
-  // B-W2b-294: the schedule of an order that waited follows this event (worker handler sales.orderSchedule).
-  tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId /* B-SA-001 */ } })
+  await confirmedAgainInCommand(tools, order, { action: 'orders.approvalYes', after: { taskId: task.id, decidedById: task.decidedById } })
 }
 
 /** SALES_ORDER's no (onRejected), in the approver's command: the waiting order is cancelled with the reason. */
 export async function rejectedInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
   const row = await tools.tx.approvalTask.findUnique({ where: { id: task.id }, select: { rejectReason: true } })
   const order = await readOrder(tools.tx, task.recordId)
-  if (!order || order.status !== 'PENDING_APPROVAL') return
+  if (!order) return
+  // Asked once its price was there: the work went on meanwhile and stays; the no and its words stand in the history (who asked is told).
+  if (order.status !== 'PENDING_APPROVAL') {
+    tools.audit({ action: 'orders.priceApprovalNo', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById }, ...(row?.rejectReason?.trim() ? { reason: row.rejectReason.trim() } : {}) })
+    return
+  }
   const reason = `Turned down (sales order request): ${row?.rejectReason?.trim() || 'no reason given'}`.slice(0, 500)
   // B-OO-003: the cancel of a waiting order withdraws the credit override asked on it (first, before the order's locks, as here).
   await cancelOrderInCommand(tools, tenantOf(tools), order, { reason })
@@ -138,7 +179,7 @@ async function waitOf(db: Reader, orderId: string) {
   const pending = tasks.find((task) => task.status === 'PENDING') ?? null
   const hold = await creditHoldOf(db, orderId)
   // B-W2b-368 (XF1:02): a made-to-measure unit's measures not yet confirmed by the factory review (B-W2b-358's waitsForMeasures).
-  const measures = await waitsForMeasures(db, orderId)
+  const measures = await measuresWaitOf(db, orderId)
   const reasons: WaitReason[] = reasonsOf(pending !== null, hold !== null, measures) // B-SA-012: one order of the reasons
   return { tasks, pending, hold, reasons }
 }
@@ -146,7 +187,7 @@ async function waitOf(db: Reader, orderId: string) {
 // ---- B-SA-012 (sales page plan N8, picks P12, P13; 12-lists-board §3.3): why each waiting order of a page waits ----------------
 
 /** The reasons in their one order (waitOf's): a request for a yes standing, the credit HOLD, the factory review. */
-const reasonsOf = (pending: boolean, hold: boolean, measures: boolean): WaitReason[] => [...(pending ? (['REQUEST_PENDING'] as const) : []), ...(hold ? (['CREDIT_HOLD'] as const) : []), ...(measures ? (['MEASUREMENTS'] as const) : [])]
+const reasonsOf = (pending: boolean, hold: boolean, measures: 'MEASUREMENTS' | 'MORE_MEASURES' | null): WaitReason[] => [...(pending ? (['REQUEST_PENDING'] as const) : []), ...(hold ? (['CREDIT_HOLD'] as const) : []), ...(measures ? [measures] : [])]
 
 /**
  * Why each PENDING_APPROVAL order of a list page waits — the facts waitOf reads for one order (GET /sales/orders/:id/approval),
@@ -175,15 +216,28 @@ export async function waitsOfOrders(db: Reader, orderIds: readonly string[]): Pr
   }
   // waitsForMeasures: a unit made to measures the factory has not confirmed (or a profile this read cannot find).
   const profileIds = [...new Set(units.map((unit) => unit.measurementProfileId!))]
-  const confirmed = new Set(profileIds.length > 0 ? (await db.measurementProfile.findMany({ where: { id: { in: profileIds }, reviewStatus: 'CONFIRMED' }, select: { id: true } })).map((row) => row.id) : [])
-  const measuring = new Set(units.filter((unit) => !confirmed.has(unit.measurementProfileId!)).map((unit) => unit.orderId))
+  const reviews = new Map(profileIds.length > 0 ? (await db.measurementProfile.findMany({ where: { id: { in: profileIds } }, select: { id: true, reviewStatus: true } })).map((row) => [row.id, row.reviewStatus as string]) : [])
+  const measuresOf = (orderId: string) => measuresWait(units.filter((unit) => unit.orderId === orderId).map((unit) => reviews.get(unit.measurementProfileId!) ?? null))
   for (const orderId of ids) {
-    const reasons = reasonsOf(asked.has(orderId), held.has(orderId), measuring.has(orderId))
+    const reasons = reasonsOf(asked.has(orderId), held.has(orderId), measuresOf(orderId))
     out.set(orderId, reasons.length > 0 ? reasons : ['NO_REQUEST'])
   }
   return out
 }
 // ---- end B-SA-012
+
+/** What a waiting order waits for, as an answer to the person who confirmed it says it; null: it waits for nothing of these. */
+export async function whatItWaitsFor(db: Reader, orderId: string): Promise<'CREDIT' | 'YES' | 'MEASUREMENTS' | null> {
+  const [first] = (await waitsOfOrders(db, [orderId])).get(orderId) ?? []
+  return first === undefined ? null : first === 'CREDIT_HOLD' ? 'CREDIT' : first === 'MEASUREMENTS' || first === 'MORE_MEASURES' ? 'MEASUREMENTS' : 'YES'
+}
+
+/** Of these waiting orders, the ones that wait for the customer alone: we asked for more measures, and no yes and no credit is open. */
+export async function waitingForMeasuresOnly(db: Reader, where: Prisma.SalesOrderWhereInput): Promise<string[]> {
+  const orders = await db.salesOrder.findMany({ where: { AND: [where, { status: 'PENDING_APPROVAL', lines: { some: { kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null }, takenOut: false } } }] }, select: { id: true } })
+  const waits = await waitsOfOrders(db, orders.map((order) => order.id))
+  return orders.flatMap((order) => (waits.get(order.id)?.every((reason) => reason === 'MORE_MEASURES') ? [order.id] : []))
+}
 
 async function namesOf(db: Reader, userIds: readonly (string | null)[], roleIds: readonly (string | null)[]) {
   const users = [...new Set(userIds.filter((id): id is string => id !== null))]
@@ -200,7 +254,8 @@ export async function approvalState(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   return caller.withClient(async (db) => {
     const { tasks, pending, hold, reasons } = await waitOf(db, order.id)
-    const waiting = order.status === 'PENDING_APPROVAL'
+    // Its confirm was taken back and nothing else is open: it waits for "Confirm the order…", not for a second person's yes; none is asked.
+    const waiting = order.status === 'PENDING_APPROVAL' && !(reasons.length === 0 && (await takenBackNoYesSince(db, order.id)))
     const all = waiting && reasons.length === 0 ? (['NO_REQUEST'] as WaitReason[]) : reasons
     const names = await namesOf(db, tasks.flatMap((task) => [task.requestedById, task.approverUserId, task.decidedById]), tasks.map((task) => task.approverRoleId))
     return {
@@ -246,6 +301,8 @@ export async function askAgain(caller: CommandCaller, orderId: string, body: { r
     await lockRow(tools.tx, order.id)
     const fresh = await tools.tx.salesOrder.findUnique({ where: { id: order.id }, select: { status: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
     if (!fresh || fresh.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for a yes.`)
+    // Taken back: the Confirm asks everything again (the customer blocked or on hold, their number, the credit), and asks the second person itself.
+    if (await takenBackNoYesSince(tools.tx, order.id)) throw new InvalidStateError(TAKEN_BACK_WORDS.en)
     const { pending } = await waitOf(tools.tx, order.id)
     if (pending) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', message: 'Asked already.' }])
     const plan = await planOrderApproval(tools, { companyId: fresh.companyId, shape: await orderShapeOf(tools.tx, { id: order.id, ...fresh }), requesterId: context.actorId })
@@ -304,7 +361,7 @@ const requesterNameOf = async (tx: CommandTx, userId: string | null): Promise<st
  * review still holds it: then it keeps waiting for that, and says so.
  */
 async function goOnWithoutRule(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }): Promise<{ taskId: null; confirmed: boolean; waitsFor: 'CREDIT' | 'MEASUREMENTS' | null }> {
-  const { tx, now } = tools
+  const { tx } = tools
   const at = { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId } as const
   const hold = await creditHoldOf(tx, order.id)
   if (hold) {
@@ -315,9 +372,7 @@ async function goOnWithoutRule(tools: CommandTools, order: { readonly id: string
     tools.audit({ action: 'orders.approvalYes', ...at, after: { status: 'PENDING_APPROVAL', noRule: true, stillWaitsFor: 'MEASUREMENTS' } })
     return { taskId: null, confirmed: false, waitsFor: 'MEASUREMENTS' }
   }
-  await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-  tools.audit({ action: 'orders.approvalYes', ...at, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', noRule: true } })
-  tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId } })
+  await confirmedAgainInCommand(tools, order, { action: 'orders.approvalYes', after: { noRule: true } })
   return { taskId: null, confirmed: true, waitsFor: null }
 }
 

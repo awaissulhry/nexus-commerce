@@ -70,7 +70,7 @@ export function StripRow({ strip, doors, order, model, actions, now }: { strip: 
         // F-OO-106 (walk #2): asked of someone this reader cannot name — "waits for a yes that is asked", never "nobody asked".
         return strip.who ? t('where.strip.credit.waits', { who: strip.who }) : strip.asked ? t('where.strip.credit.asked') : t('where.strip.credit.nobody')
       case 'review':
-        return strip.count ? t('where.strip.review', { count: strip.count }) : t('where.strip.reviewUnits')
+        return strip.more ? t('waits.moreMeasures') : strip.count ? t('where.strip.review', { count: strip.count }) : t('where.strip.reviewUnits')
       case 'quality':
       case 'production':
         return reasons ? t(`where.strip.${strip.kind}`, { reasons }) : t(`where.strip.${strip.kind}Plain`)

@@ -262,6 +262,23 @@ section > .fw-ck-head {
   font-size: 1.25rem;
   text-overflow: ellipsis;
 }
+/* Made to measure: the words in the place of the number, with the ruler (never colour alone) */
+.fw-ck-size[data-measure='true'] {
+  align-items: center;
+  font-size: var(--nds-density-font-label);
+  line-height: 1.2;
+}
+.fw-ck-size[data-measure='true'] > svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.fw-ck-size[data-measure='true'][data-stacked='true'] {
+  gap: var(--nds-space-4);
+  max-width: 5.5rem;
+  font-size: var(--nds-font-size-sm);
+  text-align: center;
+}
 .fw-ck-sizeline {
   display: flex;
   flex-wrap: wrap;

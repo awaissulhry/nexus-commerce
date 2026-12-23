@@ -11,7 +11,7 @@
     "held": {
       "right": "I tuoi ruoli non mostrano le misure: per aprire il controllo serve il permesso di vedere le misure (dati del corpo)."
     },
-    "off": "Il su misura è fermo per {garment}: le sue regole sono spente finché il titolare non le riavvia (Prodotti › Taglie e misure › Modelli di misure).",
+    "off": "Il su misura è fermo per {garment}: le sue regole sono spente finché il titolare non le riavvia (Prodotti › Impostazione prodotti › Taglie › Modelli di misure).",
     "after": "Il controllo lo fa il responsabile di produzione (il permesso di controllare le misure); nessuno conferma misure prese da sé.",
     "reading": "Lettura dei capi su misura…",
     "failed": "Impossibile leggere i capi su misura",
@@ -60,7 +60,7 @@
     "openOrder": "Apri l’ordine",
     "held": {
       "right": "Servono i permessi di decidere i resi, gestire gli ordini e vedere le misure.",
-      "off": "Il su misura è fermo per il modello di misure del capo: il titolare lo riavvia (Prodotti › Taglie e misure › Modelli di misure).",
+      "off": "Il su misura è fermo per il modello di misure del capo: il titolare lo riavvia (Prodotti › Impostazione prodotti › Taglie › Modelli di misure).",
       "decide": "Prima salva la decisione della riga {seq} come Rifacimento.",
       "status": "La merce deve essere arrivata (ricevuta o ispezionata) prima dell’ordine di rifacimento.",
       "offline": "Sei offline: crealo quando torna la rete.",

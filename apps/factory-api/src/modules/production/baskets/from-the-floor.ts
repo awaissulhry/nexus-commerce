@@ -269,7 +269,7 @@ async function orderFloor(db: FactoryClient, actor: Actor, orderId: string): Pro
   const workOrders = await db.workOrder.findMany({ where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { sizes: { some: { salesOrderLine: { is: { orderId } } } } }] }, select: { id: true, siteId: true } })
   const workOrderIds = workOrders.map((workOrder) => workOrder.id)
   if (workOrderIds.length === 0) return { workOrders, workOrderIds, calls: [], ticks: [], notes: [] }
-  const calls = await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, bundleId: true } })
+  const calls = await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds }, perPerson: false /* a photo of a person who is hurt is no picture of the order */ }, select: { id: true, workOrderId: true, bundleId: true } })
   const ticks = (
     await db.operationChecklistResult.findMany({ where: { workOrderId: { in: workOrderIds }, fileId: { not: null } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { fileId: true, stepCode: true, workOrderOperationId: true, bundleId: true } })
   ).flatMap((tick) => (tick.fileId ? [{ fileId: tick.fileId, stepCode: tick.stepCode, workOrderOperationId: tick.workOrderOperationId, bundleId: tick.bundleId }] : []))
@@ -407,25 +407,26 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
   }
 }
 
-/** POST /production/baskets/late/:id/answer: the office answers a late warning once. */
-export async function answerLate(caller: CommandCaller, lateId: string, body: { readonly state: 'KEPT' | 'CHANGED'; readonly version?: number | undefined }, idempotencyKey?: string) {
+/** POST /production/baskets/late/:id/answer: the office answers a late warning (orders.manage), answers it again, or takes its answer back. */
+export async function answerLate(caller: CommandCaller, lateId: string, body: { readonly state: LateState; readonly version?: number | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(lateId)
     ? await caller.withClient((db) => db.floorLateWarning.findUnique({ where: { id: lateId }, select: { id: true, state: true, version: true, workOrder: { select: { id: true, companyId: true, siteId: true, partyId: true } } } }))
     : null
   // The brand wall: a warning on a work order of a customer the reader does not reach is not found.
   if (!known || !reachesWorkOrder(actorOf(context), ORDERS_MANAGE, known.workOrder)) throw new NotFoundError('Late warning not found.')
-  const answered = { code: 'ANSWERED', message: 'This warning was answered already.', fix: 'Read the order again: it shows the answer.' }
-  if (known.state !== 'OPEN') refuse(answered)
+  // A second answer is allowed (the date holds after all; the promise moved after all), and an answer may be taken back: only the same one again is not.
+  const answered = { code: 'ANSWERED', message: 'This warning has this answer already.', fix: 'Read the order again: it shows the answer.' }
   const { result, replayed } = await command(caller, { name: 'production.answerLate', idempotencyKey, input: { lateId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "FloorLateWarning" WHERE "id" = ${lateId}::uuid FOR UPDATE`
     const row = await tx.floorLateWarning.findUnique({ where: { id: lateId }, select: { state: true, version: true } })
-    if (!row || row.state !== 'OPEN') refuse(answered)
+    if (!row || row.state === body.state) refuse(answered)
     if (body.version !== undefined && body.version !== row!.version) refuse({ code: 'STALE', message: `This warning changed since you read it (version ${row!.version}).`, fix: 'Read it again.' })
-    await tx.floorLateWarning.update({ where: { id: lateId }, data: { state: body.state, answeredAt: now, answeredById: context.actorId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-    tools.audit({ action: 'production.answerLate', recordType: 'WorkOrder', recordId: known.workOrder.id, companyId: known.workOrder.companyId, siteId: known.workOrder.siteId, before: { lateId, state: 'OPEN' }, after: { lateId, state: body.state, answeredAt: toUtcIso(now) } })
-    return { late: { id: lateId, state: body.state as LateState, answeredAt: toUtcIso(now) } }
+    await tx.floorLateWarning.update({ where: { id: lateId }, data: { state: body.state, ...(body.state === 'OPEN' ? { answeredAt: null, answeredById: null } : { answeredAt: now, answeredById: context.actorId }), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    const answeredAt = body.state === 'OPEN' ? null : toUtcIso(now)
+    tools.audit({ action: 'production.answerLate', recordType: 'WorkOrder', recordId: known.workOrder.id, companyId: known.workOrder.companyId, siteId: known.workOrder.siteId, before: { lateId, state: row!.state }, after: { lateId, state: body.state, answeredAt } })
+    return { late: { id: lateId, state: body.state, answeredAt } }
   })
   return { ...result, replayed }
 }

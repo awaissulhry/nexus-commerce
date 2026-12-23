@@ -43,6 +43,8 @@ import { readCredit, type Reader } from './reading'
  *                                     the rollback by withCreditHolds (with its request), as compliance gates write
  *                                     their refusals; a HOLD already waiting for a yes stops it without a new row; an
  *                                     override of the last HOLD lets it through
+ *   creditWaitInCommand               the same for a step that waits alone while the rest of its command stands: the HOLD
+ *                                     and its request are written in that command
  */
 
 export interface CreditPlan {
@@ -308,6 +310,39 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
   if (pending.length === 0 && waiting.length === 0) return
   const words = [...pending.map((hold) => heldWords(input.label, hold.plan.findings, hold.plan.approver && actor ? 'ASKED' : 'TO_ASK')), ...waiting]
   throw new CreditHeldError([...new Set(words)].join(' '), pending)
+}
+
+/**
+ * The same question for a step that WAITS instead of stopping the whole command (goods packed now that would leave with the same press):
+ * a HOLD is written with its request in this command, and the caller leaves that step out. null: nothing holds it; the step's own gate
+ * writes the check then.
+ */
+export async function creditWaitInCommand(tools: CommandTools, input: GateInput): Promise<{ readonly asked: boolean; readonly words: string } | null> {
+  const actor = actorOf(tools)
+  const held: { readonly asked: boolean; readonly words: string }[] = []
+  for (const partyId of [...new Set(input.partyIds)].sort()) {
+    const plan = await planCredit(tools.tx, { step: input.step, partyId, companyId: input.companyId, now: tools.now, askers: actor ? [actor] : [] })
+    if (!plan || plan.result !== 'HOLD') continue
+    const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
+    if (last?.overridesCheckId) continue
+    let asked = last?.held === true && last.pendingTaskId !== null
+    if (!asked) {
+      const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
+      asked = (await askOverride(tools, checkId, actor, plan)).asked
+    }
+    held.push({ asked, words: heldWords(input.label, plan.findings, asked ? 'ASKED' : 'TO_ASK') })
+  }
+  return held.length === 0 ? null : { asked: held.every((entry) => entry.asked), words: held.map((entry) => entry.words).join(' ') }
+}
+
+/** Inside a command that ends the record (a shipment cancelled): the yes that was asked for it is asked no more. Answers how many were withdrawn. */
+export async function withdrawCreditAsk(tools: CommandTools, input: Pick<GateInput, 'step' | 'recordType' | 'recordId' | 'partyIds'>, words: string): Promise<number> {
+  let count = 0
+  for (const partyId of [...new Set(input.partyIds)].sort()) {
+    const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
+    if (last?.held && last.pendingTaskId) count += await withdrawPending(tools, { kind: 'CREDIT_OVERRIDE', recordId: last.id, byId: actorOf(tools), words })
+  }
+  return count
 }
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/

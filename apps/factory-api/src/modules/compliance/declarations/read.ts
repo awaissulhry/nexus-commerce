@@ -17,6 +17,8 @@ import { readComposition, readPhraseBook, readRevision } from './facts'
 import { renderDeclaration } from './pdf'
 // B-W2b-288 (FU2:01): a generated DoC reads GATE-PPE-TEXTS from the PPE consultant's yes per template.
 import { ppeGateFor } from '../ppe-texts/store'
+import { openPaperKey, openPapersOf, type OpenPaper } from '../../product/compliance/papers'
+import { documentsInForce } from '../../product/compliance/read'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-10
 
 /**
@@ -250,7 +252,8 @@ export async function detailOf(db: Reader, context: OfficeContext, row: Document
 
   const names = await sourceNames(db, content.points)
   const style = await db.style.findUnique({ where: { id: row.styleId }, select: { id: true } })
-  const live = await db.complianceDocument.count({ where: { styleId: row.styleId, kind: 'DECLARATION_OF_CONFORMITY', origin: 'SIGNED', status: { in: ['ISSUED', 'SUPERSEDED'] } } })
+  const issued = await db.complianceDocument.findMany({ where: { styleId: row.styleId, kind: 'DECLARATION_OF_CONFORMITY', origin: 'SIGNED', status: { in: ['ISSUED', 'SUPERSEDED'] } }, select: { id: true } })
+  const live = (await documentsInForce(db, issued.map((entry) => entry.id))).size
   const generated = row.origin === 'GENERATED'
   const draft = row.status === 'DRAFT'
   const checked = row.translationStatus === 'CHECKED'
@@ -290,6 +293,8 @@ export const detailAfter = (caller: CommandCaller, documentId: string) => getDec
 // ---- language coverage -----------------------------------------------------------------------------------------------------
 
 /** GET /compliance/declarations/coverage: the language matrix of the PPE styles' current revisions and the tiles. */
+const openOf = (paper: OpenPaper | undefined) => ({ none: paper?.none ?? true, languages: [...(paper?.languages ?? [])] })
+
 export async function declarationsCoverage(caller: CommandCaller, query: { readonly styleId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
@@ -307,9 +312,12 @@ export async function declarationsCoverage(caller: CommandCaller, query: { reado
     }
     const coverageStyles: CoverageStyle[] = styles.map((style) => ({ ...style, revision: currentOf(style.id) }))
     const documents = await db.complianceDocument.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { id: true, styleId: true, kind: true, language: true, revision: true, status: true, origin: true, translationStatus: true, updatedAt: true } })
-    const coverageDocuments: CoverageDocument[] = documents.map((entry) => ({ ...entry, kind: entry.kind as CoverageKind, hasFile: entry.status !== 'DRAFT' }))
+    const inForce = await documentsInForce(db, documents.filter((entry) => entry.status !== 'DRAFT').map((entry) => entry.id))
+    const coverageDocuments: CoverageDocument[] = documents.map((entry) => ({ ...entry, kind: entry.kind as CoverageKind, hasFile: inForce.has(entry.id) }))
     const markets = (await activeMarkets(db)).filter((market) => mayRead(context, market.companyId))
     const { languages, rows } = coverageMatrix(coverageStyles, coverageDocuments, markets)
+    // What the final check still waits for, whatever the markets ask: a product sold in no country yet has no language to miss, and no paper.
+    const open = await openPapersOf(db, styles.map((style) => style.id))
     const counts = coverageCounts(rows, coverageDocuments)
     const now = new Date()
     const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
@@ -317,7 +325,7 @@ export async function declarationsCoverage(caller: CommandCaller, query: { reado
     const { unrecorded } = await unrecordedCount(db, context)
     return {
       languages,
-      rows: rows.map((row) => ({ style: { id: row.style.id, code: row.style.code, name: row.style.name, revision: row.style.revision }, kind: row.kind, cells: row.cells.map((cell) => ({ ...cell, markets: [...cell.markets] })) })),
+      rows: rows.map((row) => ({ style: { id: row.style.id, code: row.style.code, name: row.style.name, revision: row.style.revision }, kind: row.kind, cells: row.cells.map((cell) => ({ ...cell, markets: [...cell.markets] })), open: openOf(open.get(openPaperKey(row.style.id, row.kind))) })),
       tiles: { ...counts, supersededIn30Days: superseded, batchesShippedWithoutVersion: unrecorded },
       asOf: toUtcIso(now),
       gate: GATE,

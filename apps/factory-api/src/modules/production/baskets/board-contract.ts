@@ -6,7 +6,7 @@ import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/bask
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
-import { forYouCallView } from './contract'
+import { forYouCallView, toMeasureView } from './contract'
 import { basketPictureView } from './pictures-contract'
 import { lateView } from '../late-view'
 
@@ -51,7 +51,8 @@ export const basketRow = output({
   label: z.string().nullable(),
   /** The size of its garments. */
   size: z.string(),
-  toMeasure: z.boolean(),
+  /** Made to one person's measures: `size` is only where the pattern starts. The same shape as on the basket's page and its design. */
+  toMeasure: toMeasureView.nullable(),
   /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
   pieces: z.number().int().nullable(),
   /**
@@ -90,6 +91,10 @@ export const basketCard = basketRow.extend({
   late: output({ days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES) }).nullable(),
   /** Late by the one rule every page asks (`flags.late` = this is not null): the promised day is over, or the floor says it will be. */
   lateBy: lateView.nullable(),
+  /** The promised day that rule asks (the order's, else its work order's); null: none. */
+  due: businessDate().nullable(),
+  /** The office: it waits and nobody has it, at a site where a basket is given to a person; the floor's board says no (it knows its own gives). */
+  nobody: z.boolean(),
   /**
    * owb-fl-lm11 (look rows 26, 28; P/ui.js basketCard `.bs` "customer · leather"): what the basket is made of — its cell's colourway's
    * name, as the order page says a line's Material; null: it names nothing (the card says "Leather not decided"). Never a price.
@@ -302,8 +307,9 @@ export const sharePhotoContract = defineContract({
   response: { 201: sharePhotoAnswer, 200: sharePhotoAnswer },
 })
 
+/** The answer to "will be late": KEPT the date holds, CHANGED the promise moved, also as a second answer; OPEN takes the answer back. */
 export const lateAnswerContract = defineContract({
   params: input({ id: id() }),
-  body: input({ state: z.enum(['KEPT', 'CHANGED']), version: z.number().int().min(1).optional() }),
-  response: { 200: output({ late: output({ id: id(), state: z.enum(LATE_STATES), answeredAt: instant() }), replayed: z.boolean() }) },
+  body: input({ state: z.enum(LATE_STATES), version: z.number().int().min(1).optional() }),
+  response: { 200: output({ late: output({ id: id(), state: z.enum(LATE_STATES), answeredAt: instant().nullable() }), replayed: z.boolean() }) },
 })

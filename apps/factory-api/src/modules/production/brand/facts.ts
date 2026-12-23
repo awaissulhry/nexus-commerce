@@ -300,7 +300,7 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   // ── B-PT-016 (order production tab C2): waiting on the customer's own material (its CustomerMaterial rows, owned by the order's
   // customer: inventory/receipts' plan and recount keep them) ──
   if (customerMaterialWaits(order.status, live.map((row) => row.status))) {
-    const missing = await db.customerMaterial.findMany({ where: { orderId: order.id, partyId: order.partyId }, select: { expectedQuantity: true, receivedQuantity: true, createdAt: true } })
+    const missing = await db.customerMaterial.findMany({ where: { orderId: order.id, partyId: order.partyId, saidAllAt: null }, select: { expectedQuantity: true, receivedQuantity: true, createdAt: true } })
     const since = earliestMissingOf(missing.map((row) => ({ expected: row.expectedQuantity.toString(), received: row.receivedQuantity.toString(), createdAt: row.createdAt })))
     if (since) blockers.push({ kind: 'CUSTOMER_MATERIAL', since, ref: null })
   }

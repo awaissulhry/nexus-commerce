@@ -17,9 +17,15 @@
     "BASKET": "Con il cesto {name}",
     "UNKNOWN": "Posto non ancora detto"
   },
+  "onceMore": "Premi ancora una volta",
+  "moved": "Adesso è in un altro posto. Non è più qui: {name}.",
+  "from": "Dal dispositivo “{name}”",
   "act": {
     "coming": "Arrivo",
     "here": "Sono qui",
+    "withThem": "Sì, sono con la persona",
+    "cannot": "Non posso venire",
+    "ok": "OK",
     "solved": "Risolto",
     "helped": "Sì, aiutata",
     "notYet": "No, non ancora",
@@ -27,8 +33,11 @@
     "answered": "Risposto"
   },
   "youCome": "Chi chiama legge: stai arrivando.",
+  "youHere": "Chi chiama legge: sei qui.",
+  "again": "Ha chiamato di nuovo. Sei lì? Premi ancora “Sono qui”.",
   "youTook": "Chi chiede legge: lo hai preso tu.",
   "notKnownYet": "Chi chiama non sa ancora che stai arrivando.",
+  "askHere": "Sei accanto alla persona ferita adesso?",
   "askHelped": "La persona è stata aiutata?",
   "helpedMeans": "Dopo “Sì” non viene più nessuno.",
   "nobodyCame": "Non è ancora arrivato nessuno.",
@@ -39,6 +48,19 @@
   "tab_one": "{count} chiamata per te",
   "tab_other": "{count} chiamate per te",
   "numberToo": "È grave? Chiama anche il {number}.",
+  "callAgain": "Chiama di nuovo: suona ancora una volta",
+  "alone": {
+    "called": "L’aiuto è stato chiamato.",
+    "nobody": "Nessuno l’ha ancora",
+    "place": "Leggono: vicino a {name}.",
+    "change": "Non è lì? Cambia",
+    "mistake": "Per sbaglio: ferma questa chiamata",
+    "askMistake": "È stato premuto per sbaglio? Dopo “Sì” non viene nessuno per questa chiamata.",
+    "noMistake": "No, serve aiuto",
+    "yesMistake": "Sì, per sbaglio",
+    "another": "C’è un altro ferito: chiama anche per lui",
+    "rests": "Un momento: l’ultima chiamata è appena partita."
+  },
   "notSent": {
     "title": "NON ANCORA INVIATO",
     "do": "Chiama il {number}. Grida aiuto.",
@@ -50,7 +72,15 @@
     "FLOOR": "Qualcuno del reparto ha chiuso questa chiamata.",
     "OFFICE": "L’ufficio ha chiuso questa chiamata.",
     "HERE": "Qualcuno ha chiuso questa chiamata qui.",
-    "again": "Serve ancora aiuto? Premi di nuovo."
+    "again": "Serve ancora aiuto? Premi di nuovo.",
+    "look": "Se sei vicino, vai a vedere."
+  },
+  "comer": {
+    "coming_one": "{name} sta arrivando, da {count} min. Non è ancora lì.",
+    "coming_other": "{name} sta arrivando, da {count} min. Non è ancora lì.",
+    "here": "{name} è lì.",
+    "office": "L’ufficio",
+    "somebody": "Qualcuno"
   },
   "heard": {
     "sent": "Inviata. Nessuno l’ha ancora vista.",
@@ -61,6 +91,22 @@
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
     "seen": "Qualcuno l’ha vista.",
     "seenBy": "Vista da {names}.",
-    "office": "Inviata all’ufficio. Non ancora vista."
+    "office": "Inviata all’ufficio. Non ancora vista.",
+    "to": "Inviata a {names}.",
+    "toMore": "Inviata a {names} e ad altri {count}.",
+    "rang_one": "{count} telefono mostra la tua chiamata.",
+    "rang_other": "{count} telefoni mostrano la tua chiamata.",
+    "rung_one": "Inviata a {count} telefono in tasca. Non ha ancora risposto.",
+    "rung_other": "Inviata a {count} telefoni in tasca. Nessuno ha ancora risposto.",
+    "rungToo_one": "{count} telefono in tasca non ha ancora risposto.",
+    "rungToo_other": "{count} telefoni in tasca non hanno ancora risposto.",
+    "inOffice_one": "{count} dispositivo in ufficio la mostra.",
+    "inOffice_other": "{count} dispositivi in ufficio la mostrano.",
+    "noneYet": "Nessuno ha ancora detto che viene.",
+    "noFloorPhone": "Nessun telefono del reparto è stato raggiunto.",
+    "noPhone": "Nessun telefono è stato raggiunto.",
+    "comes": "{name} sta arrivando.",
+    "comesSomeone": "Qualcuno sta arrivando.",
+    "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}."
   }
 }

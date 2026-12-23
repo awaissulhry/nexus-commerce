@@ -33,10 +33,13 @@ import { readCollection, recordCollection, signedDdtLink, uploadSignedDdt, type 
 import { collectionOf } from '../collection/model'
 import { openPresigned } from '../files'
 import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
+import { LEAVING_NS } from '../../leaving/model'
+import { useLeftNotice } from '../../leaving/use-leaving'
+import { PackWindow } from '../../pack-window/PackWindow'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
 /** The catalogues the window speaks: its own, and the Warehouse's (states, refusal words). */
-export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments'] as const
+export const SHIPMENT_WINDOW_NS = ['shipment-window', 'shipments', LEAVING_NS] as const
 
 export interface ShipmentWindowProps {
   readonly open: boolean
@@ -105,6 +108,10 @@ interface Reads {
   readonly collectionFailed: string | null
 }
 
+/** Packed, and its delivery note is still to make (how it travels was read, and says so). */
+const noPaperOf = (reads: Reads | null): boolean => reads?.transport?.shipment.status === 'PACKED' && reads.transport.shipment.ddtRequired && reads.transport.ddt === null
+const needsPacking = (reads: Reads): boolean => reads.shipment.status === 'DRAFT' || noPaperOf(reads)
+
 /** The act a "Do it anyway…" sends again: its own words and its resend with the reason. */
 type Again = { readonly words: string; readonly run: (override: OverrideInput) => void }
 
@@ -124,6 +131,10 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ShipmentWindowModel['problem']>(null)
   const [warnings, setWarnings] = useState<OrderWarningKind[] | null>(null)
+  // "Pack…" takes this window's place: pieces into their boxes, weights, who brings it, the paper and the label in one press.
+  const packs = rights.send && session.permissions.includes('shipping.pack')
+  const [packing, setPacking] = useState(false)
+  const saidLeft = useLeftNotice(() => onChanged?.())
   // owr-b-68 (BLOCKS D26, D27): "Do it anyway…" carries the act that was refused (Pack is Pack again, never Ship)
   const [leaving, setLeaving] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
   // The row's "Ship it": once, when the shipment is read — nothing is drawn while it waits and runs; refused or warned, the window shows.
@@ -258,8 +269,10 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
       const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue && shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : []
       await shipShipment(api, shipment.id, version, { ...(overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
-    }, t('done.shipped', { number: reads?.shipment.number ?? '' }))
+    })
     if (ok) {
+      const gone = readsRef.current?.shipment
+      if (gone) saidLeft([{ id: gone.id, number: gone.number, version: gone.version }])
       setWarnings(null)
       setLeaving(null)
       onClose()
@@ -311,6 +324,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   useEffect(() => {
     if (drawn !== 'wait' || !reads || fired.current) return
     fired.current = true
+    if (!deliverAtOnce && packs && needsPacking(reads)) {
+      setPacking(true)
+      setDrawn('shown')
+      return
+    }
     setDrawn('running')
     if (deliverAtOnce)
       void deliver().then((outcome) => {
@@ -323,6 +341,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   }, [drawn, reads]) // once, when read
 
   if (drawn === 'running' || (drawn === 'wait' && !failed)) return null
+  if (packing && reads) return <PackWindow target={{ kind: 'shipment', shipmentId, name: reads.shipment.number }} onClose={onClose} {...(onChanged ? { onDone: onChanged } : {})} />
 
   const shipment = reads?.shipment ?? null
   const phase = shipment ? phaseOf(shipment.status) : 'done'
@@ -385,7 +404,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     collection: collectionOf(reads?.collection ?? null, { manage: rights.send, upload: session.permissions.includes('files.upload') }),
     collectionFailed: reads?.collectionFailed ?? null,
     may,
-    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed) }),
+    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,
@@ -460,7 +479,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         onAct: () => {
           const act = model.foot.act
           if (!act) return
-          if (act.kind === 'ship') void ship(true)
+          if (act.kind === 'pack' || act.kind === 'paper') setPacking(true)
+          else if (act.kind === 'ship') void ship(true)
           else if (act.kind === 'arrived' && leg)
             void run(() => markArrived(api, leg.shipmentId, leg.version), t('done.arrived')).then((ok) => {
               if (ok) onClose()

@@ -1,0 +1,14 @@
+/* The Confirm window's questions (view/ConfirmQuestions.tsx). Layout and DS tokens only. */
+.fw-cf-asks { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.fw-cf-number { width: 9rem; }
+/* A note asks nothing: a plain card with its sign, never a coloured ground. */
+.nds-banner.fw-cf-note { border: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
+/* The window's head: the garment, the name, one quiet line. */
+.fw-cf-head { display: flex; align-items: center; gap: var(--nds-space-12); min-width: 0; }
+.fw-cf-head-said { display: flex; flex-direction: column; min-width: 0; }
+.fw-cf-head-said > small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); overflow-wrap: anywhere; }
+.fw-cf-back { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+@media (max-width: 719px) {
+  .fw-cf-asks .fw-stop-choices > .nds-btn { min-height: 44px; }
+  .fw-cf-number { width: 100%; }
+}

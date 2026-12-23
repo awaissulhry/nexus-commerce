@@ -1,14 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { getBankDetails, getFinanceSettings, saveBankDetails, type BankDetails, type FinanceSettings } from '../_shared/api'
 import { isStepUpCancelled, useStepUp } from '../_shared/hooks'
-import { abilitiesOf, readProblem, writeProblem } from '../_shared/model'
+import { abilitiesOf, readProblem, withParams, writeProblem } from '../_shared/model'
 import type { Loaded, Part } from '../invoices/record/record-model'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { chooseMethod, readMethod, type DecidedMethod, type MethodState } from './costing/api'
@@ -17,6 +17,10 @@ import { settingsReads, type BankInput, type FinanceSettingsModel } from './sett
 import { createTerms, listTerms, moveTerms, updateTerms, type PaymentTerms } from './terms/api'
 import { fieldsOf, patchOf, rulesChanged, termsAbilitiesOf, termsStatusOf, termsTouched, termsWriteProblem, type TermsDraft, type TermsRows } from './terms/model'
 import type { TermsSectionModel } from './terms/view/TermsSection'
+import { Differences } from './differences/Differences'
+import { Reminders } from './reminders/Reminders'
+import { getMoneyTopics, type MoneyTopics } from './topics/api'
+import { topicsTouched } from './topics/model'
 // B-W2b-425: Approvals & notifications.
 import { MoneyApprovals } from './approvals/MoneyApprovals'
 import { FinanceSettingsView } from './view/FinanceSettingsView'
@@ -29,6 +33,7 @@ import { EInvoicing } from './sdi-test/EInvoicing'
 import { TaxSetUp } from './tax/TaxSetUp'
 // B-W2b-430: the cost-per-minute calculator and the overhead rules.
 import { CostPerMinute } from './costing/calculator/CostPerMinute'
+import { companyPrefix } from '../../../lib/session/session'
 
 /**
  * `/w/<company>/finance/settings` (SCR-083): reads what invoicing reads per company (GET /invoicing/settings:
@@ -37,7 +42,7 @@ import { CostPerMinute } from './costing/calculator/CostPerMinute'
  */
 export function FinanceSettingsPage() {
   return (
-    <WithMessages namespaces={['finance', 'finance-daily', 'finance-costing', 'lists']}>
+    <WithMessages namespaces={['finance', 'finance-daily', 'finance-costing', 'finance-setup', 'lists']}>
       <SettingsContainer />
     </WithMessages>
   )
@@ -47,7 +52,9 @@ function SettingsContainer() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const pathname = usePathname()
-  const prefix = pathname.replace(/\/finance\/settings\/?$/, '')
+  const router = useRouter()
+  const params = useSearchParams()
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   const [settings, setSettings] = useState<Loaded<FinanceSettings>>({ status: 'loading' })
   const [companyId, setCompanyId] = useState<string | null>(session.company?.id ?? null)
@@ -68,6 +75,22 @@ function SettingsContainer() {
   const [method, setMethod] = useState<{ value: MethodState | null; problem: string | null; forbidden?: boolean }>({ value: null, problem: null })
   const [choosing, setChoosing] = useState<DecidedMethod | null>(null)
   const [methodProblem, setMethodProblem] = useState<FinanceSettingsModel['bankProblem']>(null)
+
+  const [topics, setTopics] = useState<MoneyTopics | null>(null)
+  const [topicsProblem, setTopicsProblem] = useState<string | null>(null)
+  const readTopics = useCallback(async () => {
+    if (!companyId || !can.viewInvoices) return
+    try {
+      setTopics(await getMoneyTopics(api, companyId))
+      setTopicsProblem(null)
+    } catch (error) {
+      setTopicsProblem(readProblem(error))
+    }
+  }, [api, can.viewInvoices, companyId])
+  useEffect(() => {
+    setTopics(null)
+    void readTopics()
+  }, [readTopics])
 
   const readTermsList = useCallback(async () => {
     if (!termsCan.view) return
@@ -99,10 +122,11 @@ function SettingsContainer() {
   const reread = useCoalesced(() => {
     void readTermsList()
     void readCosting()
+    void readTopics()
   }, 800)
   useLive(
     (change) => {
-      if (termsTouched(change) || costingTouched(change)) reread()
+      if (termsTouched(change) || costingTouched(change) || topicsTouched(change)) reread()
     },
     () => reread(),
   )
@@ -152,6 +176,7 @@ function SettingsContainer() {
           saveBankDetails(api, companyId, { version: current.version, accountHolder: blank(input.accountHolder), iban: blank(input.iban.replace(/\s+/g, '').toUpperCase()), bic: blank(input.bic.toUpperCase()), bankName: blank(input.bankName) }, key),
         )
         setBank({ value: saved, problem: null })
+        void readTopics()
         setEditingBank(false)
         setNotice({ tone: 'success', words: { key: 'notice.bankSaved' } })
       } catch (error) {
@@ -163,7 +188,7 @@ function SettingsContainer() {
         setBusy(false)
       }
     },
-    [api, bank, busy, companyId, ensureFresh, guard, readBank],
+    [api, bank, busy, companyId, ensureFresh, guard, readBank, readTopics],
   )
 
   const saveTerms = async (dialog: NonNullable<TermsSectionModel['dialog']>, draft: TermsDraft) => {
@@ -237,6 +262,9 @@ function SettingsContainer() {
     notice,
     bankProblem,
     stepUp,
+    topics,
+    topicsProblem,
+    topic: params.get('topic'),
     terms: termsCan.view ? { can: termsCan, rows: termsRows, terms: terms.value, problem: terms.problem, dialog: termsDialog, busy, dialogProblem: termsProblem, notice: termsNotice } : null,
     costing: { can: costingCan, method, choosing, busy, problem: methodProblem },
   }
@@ -247,14 +275,18 @@ function SettingsContainer() {
       // B-W2b-389: Currencies & rates of the company shown.
       currencies={companyId ? <CurrenciesContainer companyId={companyId} /> : null}
       // B-W2b-417: the in-depth cards of the company shown.
-      depth={companyId ? { banner: <TestModeBanner companyId={companyId} />, tax: <TaxSetUp companyId={companyId} />, eInvoicing: <EInvoicing companyId={companyId} />, depositRules: <DepositRules companyId={companyId} />, calculator: <CostPerMinute companyId={companyId} /> /* B-W2b-430 */, approvals: <MoneyApprovals companyId={companyId} /> /* B-W2b-425 */ } : undefined}
+      depth={companyId ? { banner: <TestModeBanner companyId={companyId} />, tax: <TaxSetUp companyId={companyId} />, eInvoicing: <EInvoicing companyId={companyId} />, depositRules: <DepositRules companyId={companyId} />, calculator: <CostPerMinute companyId={companyId} /> /* B-W2b-430 */, approvals: <MoneyApprovals companyId={companyId} /> /* B-W2b-425 */, reminders: <Reminders companyId={companyId} currency={topics?.currency ?? 'EUR'} prefix={prefix} onChanged={() => void readTopics()} />, differences: <Differences companyId={companyId} currency={topics?.currency ?? 'EUR'} onChanged={() => void readTopics()} /> } : undefined}
       actions={{
-        onRetry: () => void load(),
+        onRetry: () => {
+          void load()
+          void readTopics()
+        },
         onRetryBank: () => void readBank(),
         onCompany: (id) => {
           setCompanyId(id)
           setEditingBank(false)
         },
+        onTopic: (topic) => router.replace(`${pathname}${withParams(params.toString(), { topic })}`, { scroll: false }),
         onEditBank: (editing) => {
           setEditingBank(editing)
           setBankProblem(null)

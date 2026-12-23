@@ -14,6 +14,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { draftFromDdtsInCommand, draftPlanOf } from '../from-shipment/draft'
 import { deferredDue } from '../from-shipment/deferred'
 import { readDdts } from '../from-shipment/store'
+import { NOTES_TO_BILL } from '../../shipping/warehouse-parts/store'
 import { filesAfterIssue, issueChecks, issueInCommand } from '../issue'
 import { sendToSdi } from '../sdi/send'
 import type { SdiRuntime } from '../sdi/runtime'
@@ -228,7 +229,7 @@ const monthRange = (month: string): { gte: Date; lt: Date } => {
  * the run holds no invoice of the customer after both.
  */
 async function draftForCustomer(caller: CommandCaller, run: { readonly id: string; readonly companyId: string; readonly month: string }, partyId: string): Promise<string | null> {
-  const where = { companyId: run.companyId, partyId, documentDate: monthRange(run.month), cancellations: { none: {} }, shipment: { status: { in: ['SHIPPED' as const, 'DELIVERED' as const] } } }
+  const where = { companyId: run.companyId, partyId, documentDate: monthRange(run.month), cancellations: { none: {} }, ...NOTES_TO_BILL }
   const ddts = await caller.withClient((client) => readDdts(client, where, 500))
   if (ddts.length === 0) return `No DDT of ${run.month} of this customer waits for an invoice (shipped, not cancelled).`
   const scope = { companyId: run.companyId, partyId }

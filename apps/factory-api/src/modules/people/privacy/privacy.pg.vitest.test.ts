@@ -490,6 +490,28 @@ describe('a decision dated later than now (an import, a clock ahead)', () => {
   })
 })
 
+describe('a site outside Italy', () => {
+  it('switches a purpose on with the day the workers got the letter, never with an answer of the Italian article; the database holds it too', async () => {
+    const site = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind, address) SELECT $1, "tenantId", "companyId", 'ABROAD', 'Seed plant abroad', 'PLANT', '{"line1":"1 Seed Road","postalCode":"51310","city":"Seedpur","country":"PK"}' FROM "Site" WHERE id = $2`, [site, A.siteA1])
+    const url = `/people/privacy/sites/${site}`
+    const letter = { kind: 'WORKERS_INFORMED', reference: 'The workers got the letter on 2026-10-20' }
+    expect((await keeper.browser.get(url)).body).toMatchObject({ inItaly: false, siteBasis: null })
+    expect((await keeper.browser.get(`/people/privacy/sites/${A.siteA1}`)).body.inItaly).toBe(true)
+    await stepUp(h, keeper.browser, keeper.secret)
+    const refused = await keeper.browser.post(`${url}/purposes/ATTENDANCE/switch-on`, { basis: { kind: 'NOT_REQUIRED', reference: 'Counsel opinion' }, reason: 'Clock-in starts here.' })
+    expect(refused.body.error.issues).toEqual([{ path: 'body/basis/kind', message: expect.stringContaining('stands outside Italy') }])
+    const on = await keeper.browser.post(`${url}/purposes/ATTENDANCE/switch-on`, { basis: letter, reason: 'Clock-in starts here.' })
+    expect(on.status, JSON.stringify(on.body)).toBe(200)
+    const [row] = await inForce(site, 'ATTENDANCE')
+    expect(row).toMatchObject({ basis: 'WORKERS_INFORMED' })
+    const copy = (to: string, purpose: string, basis: string) =>
+      admin(`INSERT INTO "PeopleLegalGate" (id, "tenantId", "companyId", "siteId", purpose, basis, "basisReference", "noticeId", "dpiaId", "switchedOnAt", "switchedOnById", "updatedAt") SELECT $1, "tenantId", "companyId", $3, $4::"PeoplePurpose", $5::"MonitoringBasis", 'Made up', "noticeId", "dpiaId", now(), "switchedOnById", now() FROM "PeopleLegalGate" WHERE id = $2`, [newId(), row!.id, to, purpose, basis])
+    await expect(copy(site, 'FLOOR_CHAT', 'NOT_REQUIRED')).rejects.toThrow(/stands outside Italy/)
+    await expect(copy(A.siteA1, 'FLOOR_CHAT', 'WORKERS_INFORMED')).rejects.toThrow(/stands in Italy/)
+  })
+})
+
 describe('the walls', () => {
   it('the partner and the floor reach no office route; another tenant finds nothing; the production manager reads, never writes', async () => {
     expect((await as('partner', 'GET', '/people/privacy')).status).toBe(403)

@@ -1,0 +1,51 @@
+/*
+ * Problems LAYOUT: the tabs with the page's acts, the list at the left and the open problem at the right, the answers as cards, one line for
+ * one hold or one word from the floor. The controls are the design system's; semantic tokens only.
+ */
+.fw-problem { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-problem-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.fw-problem-acts, .fw-problem-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.fw-problem-hint { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.fw-problem-label { margin: 0; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fw-problem-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-problem-wait, .fw-problem-form, .fw-problem-said { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.fw-problem-wait { padding: var(--nds-space-14); }
+.fw-problem-said p, .fw-problem-words, p.fw-problem-hint { margin: 0; overflow-wrap: anywhere; }
+
+.fw-problem-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: start; }
+.fw-problem-list { min-width: 0; }
+.fw-problem-chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
+.fw-problem-rows, .fw-problem-lines { margin: 0; padding: 0; list-style: none; }
+.fw-problem-rows li + li, .fw-problem-lines li + li { border-top: 1px solid var(--nds-border-subtle); }
+.fw-problem-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-12); width: 100%; padding: var(--nds-space-10) var(--nds-space-14); border: 0; border-inline-start: 3px solid transparent; background: none; color: var(--nds-text); font: inherit; font-size: var(--nds-font-size-sm); text-align: start; cursor: pointer; }
+.fw-problem-row:hover { background: var(--nds-surface-sunken); }
+.fw-problem-row[aria-current='true'] { border-inline-start-color: var(--nds-primary); background: var(--nds-primary-soft); }
+.fw-problem-row:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
+.fw-problem-side { align-items: flex-end; text-align: end; }
+.fw-problem-half { margin: 0; padding: var(--nds-space-8) var(--nds-space-14); border-block: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+
+.fw-problem-pane { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; min-height: 220px; padding: var(--nds-space-14); border-inline-start: 1px solid var(--nds-border-subtle); }
+.fw-problem-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-12); }
+.fw-problem-head h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.fw-problem-words { font-size: var(--nds-font-size-sm); }
+.fw-problem-photos { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
+.fw-problem-photos img { width: 84px; height: 84px; border-radius: var(--nds-radius-md); object-fit: cover; }
+.fw-problem-photos a:focus-visible, .fw-problem-foot a:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-problem-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10); }
+/* A held card stands in its tooltip's wrapper: it fills its place as the others do. */
+.fw-problem-cards > *, .fw-problem-cards .nds-selcard { width: 100%; height: 100%; }
+.fw-problem-said { padding: var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm); }
+.fw-problem-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-14); padding-top: var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.fw-problem-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--nds-space-12); align-items: start; }
+
+.fw-problem-line { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14); font-size: var(--nds-font-size-sm); }
+.fw-problem-line > svg { color: var(--nds-text-2); }
+.fw-problem-line .fw-problem-acts { justify-content: flex-end; }
+
+/* Narrow: the list, under it the problem that stands open. */
+@media (max-width: 900px) {
+  .fw-problem-two { grid-template-columns: minmax(0, 1fr); }
+  .fw-problem-pane { min-height: 0; border-inline-start: 0; border-top: 1px solid var(--nds-border-subtle); }
+  .fw-problem-line { grid-template-columns: 20px minmax(0, 1fr); }
+  .fw-problem-line .fw-problem-acts { grid-column: 2; justify-content: flex-start; }
+}

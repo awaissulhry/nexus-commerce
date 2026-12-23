@@ -592,7 +592,7 @@ button.fw-bk-stepbar:focus-visible {
 /* ── the four tiles in one row (Problem · Ask · Photo · Notes) ──────────────────────────────────────────────────────────── */
 .fw-bk-tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: var(--nds-space-8);
 }
 .fw-bk-tiles > * {
@@ -778,7 +778,8 @@ button.fw-bk-stepbar:focus-visible {
   flex: none;
   max-width: 100%;
 }
-.fw-bk-dock-main .fw-bk-nx {
+.fw-bk-dock-main .fw-bk-nx,
+.fw-bk-big .fw-bk-nx {
   max-width: 100%;
 }
 .fw-bk-dock-row:is(.is-three, .is-four) .fw-bk-nx {

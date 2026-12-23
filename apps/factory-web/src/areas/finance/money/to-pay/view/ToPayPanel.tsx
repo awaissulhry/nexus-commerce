@@ -1,0 +1,179 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Check, FileText } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
+import { Button, Input, Pill, Spinner } from '@nexus/ui/primitives'
+import { formatDate } from '../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { dayInstant, money, unitPrice } from '../../../_shared/model'
+import type { InvoiceMatch, SupplierInvoice } from '../../../payables/api'
+import { invoiceHref, refusalPhrase, type PayablesCan } from '../../../payables/model'
+import type { ToPayRow } from '../api'
+
+export interface ToPayPanelActions {
+  onClose?: () => void
+  onRetry?: () => void
+  onYes?: () => void
+  onTake?: (matchId: string, note: string) => void
+  onNo?: (reason: string) => void
+}
+
+/** Why a yes waits, in this page's own words; another reason has the invoice's own. */
+const WAITS = ['DIFFERENCES', 'NOT_MATCHED', 'OWN_ACCEPTANCE', 'OWN_INVOICE', 'OWN_MAPPING', 'SECOND_APPROVER', 'WAITING_GOODS']
+const asOrdered = (match: InvoiceMatch): boolean => match.withinTolerance
+const number = (value: string | null): string => (value === null ? '—' : String(Number(value)))
+
+/** One supplier invoice beside its order: what was ordered, what came, what they ask; take a difference, say no, or say yes. Fetches nothing. */
+export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, actions }: { readonly prefix: string; readonly can: PayablesCan; readonly row: ToPayRow | null; readonly detail: { readonly value: SupplierInvoice | null; readonly problem: string | null }; readonly problem: readonly { readonly key: string; readonly params?: Record<string, string | number> }[] | null; readonly busy: string | null; readonly me: string | null; readonly actions?: ToPayPanelActions }) {
+  const t = useT('finance-money')
+  const f = useT('finance')
+  const p = useT('finance-payables')
+  const locale = useLocale()
+  const [saysNo, setSaysNo] = useState(false)
+  const [reason, setReason] = useState('')
+  const invoice = detail.value
+  const open = invoice?.status === 'RECEIVED'
+  const first = invoice?.approval.problems[0] ?? null
+  const wait = busy ? t('pay.busy') : first ? (WAITS.includes(first.code) ? t(`look.wait.${first.code}`) : p(refusalPhrase(first.code).key)) : null
+  return (
+    <section className="fw-mtp-side" aria-label={t('look.title')}>
+      <header className="fw-mtp-side-head">
+        <Button size="sm" variant="quiet" onClick={actions?.onClose}>
+          <ArrowLeft size={14} aria-hidden /> {t('look.back')}
+        </Button>
+        <span className="fw-mtp-who">
+          <h2>{invoice?.supplier.name ?? row?.supplier.name ?? '—'}</h2>
+          <span className="fw-fin-hint">
+            {[t('row.number', { number: invoice?.number ?? row?.number ?? '—' }), invoice?.dueDate ? t('look.until', { day: formatDate(dayInstant(invoice.dueDate), { locale }) }) : null].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+        {row?.amount !== undefined && <b className="fw-mtp-amount">{money(row.amount, row.currency, locale)}</b>}
+      </header>
+      <div className="fw-mtp-side-body">
+        {problem && (
+          <Banner tone="danger" title={t('look.problem')}>
+            <ul className="fw-fin-list">
+              {problem.map((entry) => (
+                <li key={entry.key}>{p(entry.key, entry.params)}</li>
+              ))}
+            </ul>
+          </Banner>
+        )}
+        {detail.problem && <Banner tone="danger" title={f(detail.problem)} action={<Button size="sm" onClick={actions?.onRetry}>{f('common.retry')}</Button>} />}
+        {!invoice && !detail.problem && (
+          <p className="fw-fin-hint" role="status">
+            <Spinner size={14} /> {t('pay.reading')}
+          </p>
+        )}
+        {invoice?.dispute && <Banner tone="warning" title={t('look.youSaidNo')}>{invoice.dispute.reason}</Banner>}
+        {invoice && (
+          <ul className="fw-mtp-lines">
+            {invoice.lines.map((line) => {
+              const matches = invoice.matches.filter((match) => match.invoiceLineId === line.id)
+              return (
+                <li key={line.id}>
+                  <div className="fw-mtp-line">
+                    <span className="fw-mtp-who">
+                      <b>{line.description}</b>
+                      <span className="fw-fin-hint">{[line.quantity ? `${number(line.quantity)} ${line.uom ?? ''}`.trim() : null, line.purchaseOrderLine?.orderNumber ?? line.subcontractOrder?.number ?? t('row.noOrder')].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    {line.netAmount !== undefined && <b className="fw-mtp-amount">{money(line.netAmount, invoice.currency, locale)}</b>}
+                  </div>
+                  {matches.map((match) => (
+                    <Beside key={match.id} match={match} currency={invoice.currency} mayTake={can.accept && open} busy={busy} onTake={(note) => actions?.onTake?.(match.id, note)} />
+                  ))}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {invoice && (
+          <p>
+            <Link className="fw-fin-link" href={invoiceHref(prefix, invoice.id)}>
+              <FileText size={14} aria-hidden /> {t(invoice.files.pdf || invoice.files.xml ? 'look.openPaper' : 'look.open')}
+            </Link>
+          </p>
+        )}
+        {invoice && open && saysNo && (
+          <div className="fw-mtp-no">
+            <Field label={t('look.why')}>
+              <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} autoComplete="off" />
+            </Field>
+            <p className="fw-fin-hint">{t('look.noNote')}</p>
+            <span className="fw-mtp-go">
+              <Button size="sm" onClick={() => setSaysNo(false)}>
+                {f('common.cancel')}
+              </Button>
+              <Button size="sm" variant="danger" heldReason={busy ? t('pay.busy') : reason.trim().length < 3 ? t('look.whyNeed') : null} onClick={() => actions?.onNo?.(reason.trim())}>
+                {t('look.noGo')}
+              </Button>
+            </span>
+          </div>
+        )}
+      </div>
+      {invoice && open && (
+        <footer className="fw-mtp-side-foot">
+          {can.manage && !saysNo && (
+            <Button heldReason={busy ? t('pay.busy') : null} onClick={() => setSaysNo(true)}>
+              {t('look.no')}
+            </Button>
+          )}
+          {can.approve ? (
+            <Button variant="primary" heldReason={wait} aria-busy={busy === 'yes' || undefined} onClick={actions?.onYes}>
+              <Check size={14} aria-hidden /> {t('look.yes')}
+            </Button>
+          ) : (
+            <span className="fw-fin-hint">{t(invoice.registeredBy?.id === me ? 'look.askMine' : 'look.ask')}</span>
+          )}
+          {can.approve && wait && !busy && <span className="fw-fin-hint fw-mtp-wait">{wait}</span>}
+        </footer>
+      )}
+    </section>
+  )
+}
+
+/** One line next to its order: the same, or what differs and by how much, with "Take it". */
+function Beside({ match, currency, mayTake, busy, onTake }: { readonly match: InvoiceMatch; readonly currency: string; readonly mayTake: boolean; readonly busy: string | null; readonly onTake: (note: string) => void }) {
+  const t = useT('finance-money')
+  const locale = useLocale()
+  const [note, setNote] = useState('')
+  const difference = match.differenceAmount
+  const same = asOrdered(match)
+  return (
+    <div className="fw-mtp-beside">
+      <dl>
+        <div>
+          <dt>{t('look.ordered')}</dt>
+          <dd>{[match.orderedQuantity === null ? null : `${number(match.orderedQuantity)} ${match.unit}`, match.orderedUnitPrice === undefined ? null : t('look.at', { price: unitPrice(match.orderedUnitPrice, currency, locale) })].filter(Boolean).join(' ') || '—'}</dd>
+        </div>
+        <div>
+          <dt>{t('look.came')}</dt>
+          <dd>{`${number(match.receivedQuantity)} ${match.unit}`}</dd>
+        </div>
+        <div>
+          <dt>{t('look.asked')}</dt>
+          <dd>{[`${number(match.invoicedQuantity)} ${match.unit}`, match.invoicedUnitPrice === undefined ? null : t('look.at', { price: unitPrice(match.invoicedUnitPrice, currency, locale) })].filter(Boolean).join(' ')}</dd>
+        </div>
+      </dl>
+      {same ? (
+        <Pill tone="success">{t('look.same')}</Pill>
+      ) : match.accepted ? (
+        <Pill tone="success">{t('look.takenBy', { name: match.accepted.by.name ?? '—' })}</Pill>
+      ) : (
+        <>
+          <Pill tone="warning">{match.verdict === 'WAITING' ? t('state.GOODS') : difference === undefined ? t('state.DIFFERENT') : t(difference >= 0 ? 'state.MORE' : 'state.LESS', { amount: money(Math.abs(difference), currency, locale) })}</Pill>
+          {mayTake && (
+            <span className="fw-mtp-take">
+              <Input size="sm" value={note} onChange={(event) => setNote(event.target.value)} aria-label={t('look.takeWhy')} placeholder={t('look.takeWhy')} maxLength={300} autoComplete="off" />
+              <Button size="sm" heldReason={busy ? t('pay.busy') : note.trim().length < 3 ? t('look.whyNeed') : null} onClick={() => onTake(note.trim())}>
+                {t('look.take')}
+              </Button>
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

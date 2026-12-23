@@ -1,4 +1,5 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { sentElsewhere, taxOfficeOf } from '../tax-office'
 import { orderSettlement, type OrderSettlement, type SettlementFacts } from '@nexus/factory-domain/invoicing/from-shipment/settlement'
 import { invoicePaymentStateOf } from '@nexus/factory-domain/invoicing/from-shipment/settlement' // B-OM-023
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -125,7 +126,11 @@ export async function settlementOf(db: Reader, orderId: string): Promise<OrderSe
   const sum = <T>(rows: readonly T[], value: (row: T) => number) => rows.reduce((total, row) => total + value(row), 0)
   const refundedOn = (invoiceId: string) => sum(refunds.filter((refund) => credits.some((credit) => credit.id === refund.creditNoteId && credit.creditOfId === invoiceId)), (refund) => refund.amount)
 
+  const way = await taxOfficeOf(db, order.companyId)
+  const issued = [...invoices, ...deposits, ...credits].filter((document) => document.status === 'ISSUED').map((document) => document.id)
   const facts: SettlementFacts = {
+    taxOffice: way !== null,
+    sentElsewhere: way === null ? new Set() : await sentElsewhere(db, issued),
     order: { id: order.id, number: order.number, status: order.status, currency: order.currency },
     lines: lines.map((line) => ({
       salesOrderLineId: line.id,
@@ -330,7 +335,7 @@ async function shareOfOrder(db: Reader, orderId: string, invoiceIds: readonly st
     const freight = freightOf(invoiceId)
     const goods = billing ? shareOf(billing.grossTotal - freight, billing.part, billing.whole) : 0
     // B-OM-001: + its share of the small differences written off on it.
-    const settled = billing ? shareOf(billing.creditedGross, billing.part, billing.whole) + shareOf(billing.placed - billing.refunded, billing.part, billing.whole) + shareOf(billing.writtenOff ?? 0, billing.part, billing.whole) : 0
+    const settled = billing ? shareOf(billing.creditedGross, billing.part, billing.whole) + billing.movedHere + shareOf(billing.placed - billing.refunded, billing.part, billing.whole) + shareOf(billing.writtenOff ?? 0, billing.part, billing.whole) : 0
     // Of the invoice's own buyer only (never another customer's order, not even counted); named only when the reader reaches it.
     const buyers = othersOf(invoiceId).flatMap((id) => (others.has(id) && others.get(id)!.partyId === head?.buyerPartyId ? [others.get(id)!] : []))
     const named = buyers.filter((row) => can(actor, ORDERS_VIEW, { companyId: row.companyId, partyId: row.partyId })).sort((a, b) => a.number.localeCompare(b.number))

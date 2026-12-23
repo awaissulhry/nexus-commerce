@@ -12,6 +12,10 @@
   },
   "print": "Print the labels",
   "printAgain": "Print again",
+  "printAllAgain": "Print all {count} again",
+  "onlyOne": "Only one of them:",
+  "box": "Box {box}",
+  "printOneAgain": "Print the label of box {box} again",
   "save": "Save",
   "saved": "Saved.",
   "sent_one": "{count} label sent to the printer.",
@@ -34,6 +38,6 @@
     "open_other": "Boxes {boxes} are still open at the packing bench: their labels print once the boxes are closed.",
     "empty_one": "Box {boxes} has nothing in it yet: its label prints once garments are in it.",
     "empty_other": "Boxes {boxes} have nothing in them yet: their labels print once garments are in them.",
-    "current": "Every box’s label is printed and up to date: nothing to print."
+    "current": "Every box’s label is printed and up to date."
   }
 }

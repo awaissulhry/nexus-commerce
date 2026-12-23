@@ -11,7 +11,8 @@ import { NONE, type Reader, type PersonFacts } from './type' // B-CP-075
  *   personalValues   CONTACT of a person party (a rider): the custom values marked personal (fields.personal.view, B-W2b-421)
  *                    DELETED; in the package with their field
  *   workRecords      WORKER: attendance, clock events, absences, overtime, skills, the departments they can work in (owr-s3-fin4),
- *                    training, scans, the leaver case (listed: employment records the law keeps with the employee); the notice
+ *                    training, scans, the leaver case, calls for help, accidents (without the health in them) and what they told the
+ *                    office (listed: employment records the law keeps with the employee); the notice
  *                    acknowledgements KEPT (NOTICE_PROOF)
  *   accountRecords   USER: sessions, roles held, the staff notice acknowledgements KEPT (NOTICE_PROOF)
  *   rosterRecords    B-CP-075: CONTACT of a customer: the people its portal draft orders name by the same name (a rider, a team member:
@@ -93,6 +94,9 @@ export const personalValues: PersonSource = {
   },
 }
 
+/** The package's words where the health of a person stands: who reads it gives it. */
+const HEALTH_ELSEWHERE = 'Kept with the accident papers: the safety office gives it to the person.'
+
 export const workRecords: PersonSource = {
   key: 'workRecords',
   kinds: ['WORKER'],
@@ -101,7 +105,8 @@ export const workRecords: PersonSource = {
     const workerIds = [...person.workerIds]
     const take = ROWS + 1
     const byEmployee = employeeId ? { employeeId } : { employeeId: '00000000-0000-0000-0000-000000000000' }
-    const [days, clock, absences, overtime, skills, departments, training, scans, leavers, acks] = await Promise.all([
+    const own = { OR: [byEmployee, { workerId: { in: workerIds } }] }
+    const [days, clock, absences, overtime, skills, departments, training, scans, leavers, pastStays, acks, calls, accidents, told] = await Promise.all([
       db.attendanceDay.findMany({ where: byEmployee, select: { id: true, date: true, status: true, firstInAt: true, lastOutAt: true, presentMinutes: true, breakMinutes: true, ordinaryMinutes: true, overtimeMinutes: true, nightMinutes: true, holidayMinutes: true, absenceMinutes: true }, orderBy: { date: 'asc' }, take }),
       db.clockEvent.findMany({ where: { OR: [byEmployee, { workerId: { in: workerIds } }] }, select: { id: true, kind: true, source: true, occurredAt: true, offSite: true, reason: true }, orderBy: { occurredAt: 'asc' }, take }),
       db.absenceEntry.findMany({ where: byEmployee, select: { id: true, date: true, minutes: true, code: { select: { code: true } } }, orderBy: { date: 'asc' }, take }),
@@ -112,8 +117,17 @@ export const workRecords: PersonSource = {
       db.trainingRecord.findMany({ where: byEmployee, select: { id: true, completedOn: true, hours: true, validUntil: true, course: { select: { code: true } } }, orderBy: { completedOn: 'asc' }, take }),
       db.operationScan.findMany({ where: { workerId: { in: workerIds } }, select: { id: true, kind: true, serverTime: true, goodQuantity: true, scrapQuantity: true, reworkQuantity: true, workOrderId: true }, orderBy: { serverTime: 'asc' }, take }),
       db.leaverCase.findMany({ where: byEmployee, select: { id: true, lastWorkingDay: true, status: true, startedAt: true, closedAt: true }, orderBy: { startedAt: 'asc' }, take }),
+      // The times of work that ended before the person came back on the same record.
+      db.employeePastStay.findMany({ where: byEmployee, select: { id: true, startDate: true, endDate: true, returnedOn: true, takenBackAt: true }, orderBy: { startDate: 'asc' }, take }),
       db.workerNoticeAck.findMany({ where: { workerId: { in: workerIds } }, select: { id: true, noticeVersion: true, locale: true, serverTime: true }, orderBy: { serverTime: 'asc' }, take }),
+      db.helpCall.findMany({ where: own, select: { id: true, sentAt: true, status: true, solvedAt: true, cancelledAt: true, place: true, note: true, resolutionNote: true, perPerson: true, type: { select: { code: true } }, station: { select: { code: true, name: true } } }, orderBy: { sentAt: 'asc' }, take }),
+      db.incidentPerson.findMany({ where: byEmployee, select: { id: true, involvement: true, incident: { select: { number: true, kind: true, occurredAt: true, status: true } } }, orderBy: { createdAt: 'asc' }, take }),
+      db.floorSuggestion.findMany({ where: own, select: { id: true, kind: true, words: true, voiceFileId: true, createdAt: true }, orderBy: { createdAt: 'asc' }, take }),
     ])
+    // The health in a call for a hurt person and in an accident is read by the safety people only (safety/incidents): whoever makes the package
+    // need not be one of them, so the package says that it is there and who gives it.
+    const voices = await db.storedFile.findMany({ where: { id: { in: told.flatMap((row) => row.voiceFileId ?? []) } }, select: { recordType: true, recordId: true } })
+    const called = calls.map(({ perPerson, note, resolutionNote, ...call }) => ({ ...call, ...(perPerson ? { health: note || resolutionNote ? HEALTH_ELSEWHERE : null } : { note, resolutionNote }) }))
     return {
       sections: [
         section('attendance', 'Attendance days', days),
@@ -125,9 +139,17 @@ export const workRecords: PersonSource = {
         section('training', 'Training records', training),
         section('scans', 'Work recorded by scan', scans),
         section('leaving', 'Leaving', leavers),
+        section('earlierWork', 'Earlier times of work here', pastStays),
+        section('helpCalls', 'Calls for help', called),
+        section('accidents', 'Accidents and near misses the person was in', accidents.map((row) => ({ ...row, health: HEALTH_ELSEWHERE }))),
+        section('toldTheOffice', 'What the person told the office from the floor, with their name', told.map(({ voiceFileId, ...row }) => ({ ...row, voiceNote: voiceFileId !== null }))),
         section('noticeAcknowledgements', 'Privacy notices acknowledged', acks),
       ],
-      fileRecords: training.map((row) => ({ recordType: 'TrainingRecord', recordId: row.id })),
+      fileRecords: [
+        ...training.map((row) => ({ recordType: 'TrainingRecord', recordId: row.id })),
+        ...calls.filter((row) => !row.perPerson).map((row) => ({ recordType: 'HelpCall', recordId: row.id })),
+        ...voices.map((row) => ({ recordType: row.recordType, recordId: row.recordId })),
+      ],
     }
   },
   async plan(db, person) {

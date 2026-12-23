@@ -1,0 +1,61 @@
+{
+  "title": "Documenti",
+  "customs": {
+    "way": "Da {from} a {to}: attraversa un confine doganale",
+    "by": {
+      "AGENT": "Il nostro spedizioniere fa i documenti doganali. Serve dargli il documento di trasporto, la lista dei colli e la fattura commerciale.",
+      "US": "I documenti doganali li facciamo noi qui."
+    },
+    "ownRules": "Questo posto ha regole doganali sue: chiedi all’agente doganale prima che parta.",
+    "noCountry": "L’indirizzo non ha un paese",
+    "noCountryText": "Completalo: così l’app sa se passa una frontiera doganale."
+  },
+  "paper": {
+    "NOTE": "Documento di trasporto",
+    "DECLARATION": "Dichiarazione UE",
+    "DECLARATION_of": "Dichiarazione UE di {product}",
+    "LEAFLET": "Nota informativa per l’utente",
+    "LEAFLET_of": "Nota informativa per l’utente di {product}",
+    "CUSTOMS_INVOICE": "Fattura commerciale per la dogana",
+    "POSTAL_FORM": "Modulo doganale postale",
+    "EXPORT_ENTRY": "Dichiarazione di esportazione"
+  },
+  "state": {
+    "THERE": "c’è",
+    "law": "Senza non può partire. È la legge.",
+    "byPacking": "La fa la preparazione",
+    "afterPacking": "Quando è imballata",
+    "AGENT": "La fa il nostro spedizioniere",
+    "passable": "Lo chiede l’UE. Questa va in {country}: può partire senza, e dici perché."
+  },
+  "by": {
+    "PACKING": "Ancora da fare",
+    "QUALITY": "La fa la Qualità",
+    "CUSTOMS": "La fa chi si occupa della dogana",
+    "AGENT": "La fa il nostro spedizioniere"
+  },
+  "act": {
+    "make": "Falla…",
+    "ask": "Chiedila…",
+    "askQuality": "Chiedi alla Qualità…",
+    "asked": "chiesta",
+    "busy": "Un momento…"
+  },
+  "asked": {
+    "now": "Chiesto a {name}. Lo vede tra le sue attività.",
+    "nobody": "Qui nessuno può ancora farla. La richiesta resta in attesa; dai il permesso a qualcuno nelle Impostazioni.",
+    "failed": "La richiesta non è partita. Riprova.",
+    "at": "chiesta a {name}, {when}",
+    "waits": "chiesta, {when}, nessuno l’ha ancora presa"
+  },
+  "site": {
+    "unsaid": "{site} non dice il suo paese",
+    "taken": "L’app prende quello dell’azienda: {country}. La dogana chiede da dove parte davvero la scatola.",
+    "say": "Dillo…",
+    "other": "{site} dice {from}, l’azienda sta in {other}",
+    "otherTaken": "L’app prende {from}. Se la scatola parte da un altro posto, cambia prima l’indirizzo della sede."
+  },
+  "border": {
+    "unread": "Non è stato possibile leggere i documenti doganali. Guarda la spedizione prima di mandarla avanti."
+  }
+}

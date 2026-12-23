@@ -8,9 +8,10 @@ import { noticesOf } from '../../shell/model'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { TasksViewModel } from '../../shell/view/TasksView'
+import type { Ask } from '../answers/model'
 import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
 import { homeBandOf } from './band'
-import { homeWaitsOf, NS, orderCountsOf, taskWaitsOf, tilesOf, workCardsOf } from './model'
+import { homeWaitsOf, NS, orderCountsOf, taskWaitsOf, tilesOf, newestOf, workOf } from './model'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import type { CustomerHomeViewModel } from './view/CustomerHomeView'
 import { HomeCase, type HomeCaseBuilder } from './view/HomeCase'
@@ -18,8 +19,8 @@ import { HomeCase, type HomeCaseBuilder } from './view/HomeCase'
 /**
  * SCR-183 — the customer's Home (owb-po-lm1: the look of the prototype's `portalHome()`; design portal.customer.home), every state
  * with MADE-UP data only (no real customer, person or number): an invented brand (Brand Alpha S.r.l., its buyer Anna Esempio) and an
- * invented maker (Pelletteria Esempio). The four tiles, three orders in work and two rows that wait; nothing at all; the task list in
- * Waiting for you; a draft and a sent order (no number before Confirm); a role without New order, one without orders; loading, a
+ * invented maker (Pelletteria Esempio). What waits first (five things that need a yes with their pictures, prices, a deposit), three tiles and
+ * the orders in work; the window with one yes for all; nothing at all; the task list in Waiting for you; a draft and a sent order (no number before Confirm); a role without New order, one without orders; loading, a
  * failed read; the Approve pop-up (a sample with its photos, a revised order with and without prices, a photo open, the checks,
  * held, sending, the end, loading, failed, gone); an office preview and offline.
  */
@@ -271,6 +272,13 @@ function approveDialog(locale: Locale, over: Partial<ApproveDialogModel> = {}): 
   return { requestId: SAMPLE_ID, state: 'ready', page: samplePage(locale), position: { index: 2, count: 2 }, decision: null, comment: '', answer: 'idle', problem: null, field: null, held: null, file: null, now: NOW, ...over }
 }
 
+// ── what needs a yes ───────────────────────────────────────────────────────────────────────────────────────────────────
+const drawn = (body: string, arm: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" fill="#eef1f5"/><path d="M78 40h84l30 24-16 74-18-6v78H82v-78l-18 6-16-74z" fill="${body}"/><path d="M48 64l30-24v60l-14 38zM192 64l-30-24v60l14 38z" fill="${arm}"/></svg>`)}`
+const askOf = (n: number, name: string, orderNo: number, over: Partial<Ask> = {}): Ask => ({ id: id(600 + n), version: 1, kind: 'ARTWORK', name, about: `#${orderNo}`, question: '', files: [{ id: id(650 + n), originalName: `seed-${n}.png`, contentType: 'image/png' }], order: { kind: 'order', id: id(200 + orderNo) }, withChanges: true, ...over })
+const LOOKS: readonly Ask[] = [askOf(1, 'Race suit 1', 14), askOf(2, 'Race suit 2', 14), askOf(3, 'Race suit 3', 14), askOf(4, 'Club jacket', 10), askOf(5, 'Team gloves', 10)]
+const LOOK_PICTURES: Readonly<Record<string, string>> = { [id(651)]: drawn('#23272e', '#c62828'), [id(652)]: drawn('#23272e', '#f2b705'), [id(653)]: drawn('#f7f7f7', '#1c4fd6'), [id(654)]: drawn('#e7ebf2', '#2b4aa0'), [id(655)]: drawn('#2b2b2b', '#444c58') }
+const QUESTION: Ask = askOf(6, 'Knee slider', 10, { kind: 'REPROMISE', files: [], question: 'Seed: 12 January in place of 8 January.' })
+
 // ── the cases ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 interface CaseInput {
   can?: (permission: string) => boolean
@@ -284,6 +292,12 @@ interface CaseInput {
   /** An office preview: no New order. */
   preview?: boolean
   approve?: ApproveDialogModel | null
+  /** What needs a yes; new prices; a deposit; and what the open window shows. */
+  asks?: readonly Ask[]
+  prices?: { count: number; year: number } | null
+  deposit?: boolean
+  open?: readonly Ask[]
+  change?: string
 }
 
 /** The view model as the live page builds it (CustomerHome), from made-up reads. */
@@ -293,15 +307,25 @@ function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
   const read = input.orders === undefined ? ORDERS_WITH_DELIVERED : input.orders
   const state = input.ordersState ?? 'ready'
   const tasks = input.tasks ?? tasksOf(locale, [])
-  const { rows, count } = homeWaitsOf({ orders: seesOrders ? read : null, tasks: tasks.state === 'loading' ? [] : taskWaitsOf(tasks.groups, can('portal.approvals.view')), prefix: PREFIX, locale })
+  const { looks, rows, count } = homeWaitsOf({
+    orders: seesOrders ? read : null,
+    tasks: tasks.state === 'loading' ? [] : taskWaitsOf(tasks.groups, can('portal.approvals.view')),
+    ...(input.asks ? { asks: input.asks } : {}),
+    prices: input.prices ?? null,
+    deposits: input.deposit ? [{ depositRequestId: id(701), orderId: id(213), dueDate: dayAt(6), daysLate: 0 }] : [],
+    prefix: PREFIX,
+    locale,
+  })
+  const work = workOf(read, PREFIX, locale)
   const waitingState = tasks.state === 'loading' || (seesOrders && state === 'loading') ? 'loading' : tasks.state === 'error' || (seesOrders && state === 'error') ? 'error' : 'ready'
   const mayOrder = can('portal.orderRequests.manage') || can('portal.orderDrafts.edit')
   return {
     prefix: PREFIX,
     start: input.firstDay ? { newOrderHref: mayOrder ? `${PREFIX}/orders/new` : null, peopleHref: `${PREFIX}/people` } : null,
-    tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), waiting: waitingState === 'ready' ? count : null, ordersHref: `${PREFIX}/orders` }) } : null,
-    work: seesOrders ? { state, items: workCardsOf(read, PREFIX, locale), newOrderHref: mayOrder && !input.preview ? `${PREFIX}/orders/new` : null } : null,
-    waiting: { state: waitingState, items: rows, count },
+    tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), ordersHref: `${PREFIX}/orders` }) } : null,
+    newest: seesOrders ? newestOf(read, PREFIX, locale) : null,
+    work: seesOrders ? { state, items: work.cards, all: work.all, drafts: work.drafts, ordersHref: `${PREFIX}/orders` } : null,
+    waiting: { state: waitingState, looks, items: rows, count, inWork: seesOrders ? orderCountsOf(read).work : null },
     pictures: null,
     slow: false,
     approve: input.approve ?? null,
@@ -314,8 +338,9 @@ function homeCase(build: (locale: Locale) => CaseInput = () => ({})): HomeCaseBu
     const input = build(locale)
     const can = input.can ?? BUYER
     return {
-      shell: shell(locale, { band: homeBandOf({ t, name: 'Anna', hour: 9, ordersKey: can('portal.salesOrders.view') }), preview: input.preview ?? false, ...input.shell }, can),
+      shell: shell(locale, { band: homeBandOf({ t, name: 'Anna', hour: 9, ordersKey: can('portal.salesOrders.view'), newOrder: (can('portal.orderRequests.manage') || can('portal.orderDrafts.edit')) && !input.preview && !input.firstDay ? { href: `${PREFIX}/orders/new`, icon: null } : null }), preview: input.preview ?? false, ...input.shell }, can),
       home: homeModel(locale, input),
+      answers: { pictures: LOOK_PICTURES, open: input.open ?? null, ...(input.change ? { change: input.change } : {}) },
     }
   }
 }
@@ -327,13 +352,17 @@ export const designScreen = defineDesignScreen<HomeCaseBuilder>({
   cases: [
     {
       id: 'lm-home',
-      label: 'Tiles, three orders in work, what waits and what can wait',
+      label: 'What waits first, three tiles, the orders in work',
       model: homeCase(),
-      note: 'owb-po-lm1, the prototype’s portalHome(): “Good morning, Anna”; In work 3 · Shipped 1 · Waiting for you 1 · Delivered 1 (each opens Orders on its chip); Your orders in work with New order — Your order 14 Confirmed, 13 In production and Late, 10 In production; Waiting for you — “Send the shipping label”; under “Can wait” (N14: not counted) “Race suit 3: tell us the leather”.',
+      note: '“Good morning, Anna” with New order; Waiting for you 1 — “Send the shipping label”, and under “Can wait” (not counted) “Race suit: which leather?”; In work 3 · Shipped 1 · Delivered 1, each opens Orders on its tab; the orders in work, the late one first.',
     },
-    { id: 'lm-order-waits', label: 'Orders with more that waits (a payment, a file to check)', model: homeCase(() => ({ orders: ORDER_WAITS })), note: 'N14: the label keeps its row; order 10 “2 things wait for you” and order 8 “1 more thing waits for you” open the order with its window; the pill and the tile say 4, as the orders’ buttons and the lists’ chips.' },
-    { id: 'first-day', label: 'The first day: what to do first', model: homeCase(() => ({ orders: NO_ORDERS, firstDay: true })), note: 'No order ever and nothing waits: three doors in place of four tiles that say 0; each only where it opens for the person.' },
-    { id: 'lm-empty', label: 'Nothing yet: no order in work, nothing waits', model: homeCase(() => ({ orders: NO_ORDERS })), note: 'The tiles say 0; “No order in work.” (bag) and “Nothing waits for you.” (check); New order stays.' },
+    { id: 'asks', label: 'Five things need a yes, new prices, a deposit, a question', model: homeCase(() => ({ asks: [...LOOKS, QUESTION], prices: { count: 3, year: 2027 }, deposit: true })), note: 'The pictures together with one button; each other thing one row with its button.' },
+    { id: 'asks-window', label: 'The window: one yes for all, the tick taken off one', model: homeCase(() => ({ asks: LOOKS, open: LOOKS, change: LOOKS[3]!.id })), note: 'All ticked; without its tick one stays open, or asks for a change in the customer’s words. Signed with the signed-in name.' },
+    { id: 'asks-one', label: 'The window with one design, big', model: homeCase(() => ({ asks: [LOOKS[0]!], open: [LOOKS[0]!] })) },
+    { id: 'drafts', label: 'Drafts are one link', model: homeCase(() => ({ orders: BEFORE_CONFIRM })), note: 'No card for a draft; the link opens the drafts.' },
+    { id: 'lm-order-waits', label: 'Orders with more that waits (a payment, a file to check)', model: homeCase(() => ({ orders: ORDER_WAITS })), note: 'The label keeps its row; order 10 “2 things wait for you” and order 8 “1 more thing waits for you” open the order with its window; the number says 4, as the orders’ buttons and the lists’ chips.' },
+    { id: 'first-day', label: 'The first day: what to do first', model: homeCase(() => ({ orders: NO_ORDERS, firstDay: true })), note: 'No order ever and nothing waits: three doors in place of tiles that say 0; each only where it opens for the person.' },
+    { id: 'lm-empty', label: 'Nothing yet: no order in work, nothing waits', model: homeCase(() => ({ orders: NO_ORDERS })), note: 'One line “Nothing waits for you.”; the tiles say 0; “No order in work.”; New order stays.' },
     {
       id: 'lm-tasks',
       label: 'Waiting for you with the task list',

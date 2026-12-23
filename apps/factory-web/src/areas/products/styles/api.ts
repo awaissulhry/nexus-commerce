@@ -29,6 +29,7 @@ import {
 import type { CopyablePart } from '@nexus/factory-domain/product/styles/copy'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
+import { takenBack, type WentOut } from '../../../record-panels/add-paper/api'
 
 /**
  * Every call the Styles list and the Style studio make (SCR-040 … SCR-045), each answer checked against the API's own
@@ -65,6 +66,8 @@ export interface StyleQuery {
   draftRevision?: boolean
   /** owr-s4-14b (look SP-2): only drafts — true: would release now ("Ready for release"); false: with things before release ("Drafts"). */
   ready?: boolean
+  /** "New from orders": only the drafts that an order or the portal made and nobody filled yet. */
+  fromOrders?: boolean
   /** owr-s4-f1 (finish row 1): only the products of this product type of the factory's own. */
   productTypeProfileId?: string
   ppeCategory?: string
@@ -93,6 +96,7 @@ export function listStyles(api: ApiClient, query: StyleQuery): Promise<StylePage
       status: query.status ?? 'OPEN',
       draftRevision: query.draftRevision === undefined ? undefined : String(query.draftRevision),
       ready: query.ready === undefined ? undefined : String(query.ready),
+      fromOrders: query.fromOrders === undefined ? undefined : String(query.fromOrders),
       productTypeProfileId: query.productTypeProfileId || undefined,
       ppeCategory: query.ppeCategory || undefined,
       brandPartyId: query.brandPartyId || undefined,
@@ -533,6 +537,8 @@ export interface DocumentUpload {
   contentType: string
   sizeBytes: number
   sha256: string
+  /** Somebody said that this PDF is the declaration and the paper for the user in one. */
+  holdsBoth?: boolean
 }
 
 /** Announce a signed DoC or a leaflet (the answer carries the presigned upload). */
@@ -546,6 +552,13 @@ export function announceDocument(api: ApiClient, styleId: string, input: Documen
 export function confirmDocument(api: ApiClient, styleId: string, documentId: string, fileId: string): Promise<unknown> {
   return api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/complete`, { ...key() })
 }
+
+/**
+ * A wrong signed file is no paper any more (it is kept); `back`: it is one again. The one confirmed before it is in force meanwhile, or none.
+ * Answers the shipments that left with a copy of it already.
+ */
+export const takeBackDocument = async (api: ApiClient, styleId: string, documentId: string, fileId: string, back = false, idempotencyKey?: string): Promise<WentOut | null> =>
+  (await api.post(`${stylePath(styleId)}/compliance/documents/${enc(documentId)}/files/${enc(fileId)}/${back ? 'put-back' : 'take-back'}`, { schema: takenBack, ...(idempotencyKey ? { idempotencyKey } : key()) })).wentOut
 
 const oneDownload = z.object({ download: presignedSchema })
 

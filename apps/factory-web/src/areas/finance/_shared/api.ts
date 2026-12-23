@@ -36,7 +36,7 @@ export const CREDIT_REASONS = ['RETURN', 'PRICE_REDUCTION', 'DEFECT', 'BILLING_E
 export type CreditReason = (typeof CREDIT_REASONS)[number]
 export const PAYMENT_STATUSES = ['RECEIVED', 'VOIDED'] as const
 /** B-W2b-F7: a card or SEPA debit payment comes from a payment intent; the office types bank transfers only. */
-export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT'] as const
+export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT', 'CASH', 'BY_HAND'] as const
 export const ALLOCATION_TARGETS = ['DEPOSIT_REQUEST', 'INVOICE'] as const
 export type AllocationTarget = (typeof ALLOCATION_TARGETS)[number]
 export const DEADLINE_STATES = ['OPEN', 'DUE_SOON', 'LATE'] as const
@@ -417,8 +417,8 @@ export type QueueShipment = z.infer<typeof queueShipmentSchema>
 const fromShipmentSchema = z.object({ invoice: invoiceSchema })
 
 /** The immediate invoice (TD01 draft) of what is left of a shipment that leaves without a DDT (invoices.manage). */
-export function invoiceFromShipment(api: ApiClient, shipmentId: string, idempotencyKey: string): Promise<z.infer<typeof fromShipmentSchema>> {
-  return api.post('/invoicing/invoices/from-shipment', { body: { shipmentId }, schema: fromShipmentSchema, idempotencyKey })
+export function invoiceFromShipment(api: ApiClient, shipmentId: string, idempotencyKey: string, /** Of a shipment that carries several orders: the one it bills. */ salesOrderId?: string): Promise<z.infer<typeof fromShipmentSchema>> {
+  return api.post('/invoicing/invoices/from-shipment', { body: { shipmentId, ...(salesOrderId ? { salesOrderId } : {}) }, schema: fromShipmentSchema, idempotencyKey })
 }
 // ---- end B-W2b-GB02
 
@@ -583,7 +583,7 @@ export interface AllocationAsk {
 /** Records a bank transfer received (its reference unique in the company) and places it, in one write (payments.record). */
 export async function recordPayment(
   api: ApiClient,
-  body: { companyId: string; partyId: string; amount: number; receivedOn: string; externalRef: string; internalNote?: string | null; allocations: AllocationAsk[] },
+  body: { companyId: string; partyId: string; amount: number; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; periodLockOverride?: { reason: string } },
   idempotencyKey: string,
 ): Promise<Payment> {
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment
@@ -612,6 +612,12 @@ export async function allocatePayment(api: ApiClient, id: string, version: numbe
 /** Takes an allocation back (a reversal row, the reason in the note). */
 export async function reverseAllocation(api: ApiClient, id: string, allocationId: string, note: string): Promise<Payment> {
   return (await api.post(`${paymentPath(id)}/allocations/${encodeURIComponent(allocationId)}/reverse`, { body: { note }, schema: paymentOne, idempotencyKey: key() })).payment
+}
+
+/** Takes a whole payment back in one press: off everything it paid, then out of the books, with why (payments.void). */
+export async function takePaymentBack(api: ApiClient, id: string, body: { version?: number; reason: string; periodLockOverride?: { reason: string } }, idempotencyKey: string = key()): Promise<{ payment: Payment; invoices: { id: string; number: string | null }[]; bankLine: boolean }> {
+  const answer = await api.post(`${paymentPath(id)}/take-back`, { body, schema: z.object({ payment: paymentSchema, takenBack: z.object({ invoices: z.array(z.object({ id: z.string(), number: z.string().nullable() })), bankLine: z.boolean() }) }), idempotencyKey })
+  return { payment: answer.payment, invoices: answer.takenBack.invoices, bankLine: answer.takenBack.bankLine }
 }
 
 /** Voids a payment typed by mistake, once nothing is placed (payments.void). */

@@ -4,23 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-// owr-ov-d1 (BLOCKS D54): the override kit's window — a blocked customer's invoice or credit note issued with the reason.
-import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
-import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { readFromStore, storeUrl } from '../../../../record-panels/store'
 import {
   correctInvoice,
-  createCreditNote,
   deleteDraft,
   getChecks,
   getInvoice,
   getRelated,
   getSdi,
-  issueInvoice,
   makeFiles,
   removeDeduction,
   replaceLines,
@@ -45,6 +39,7 @@ import { BalanceBeforeShipping } from '../balance/BalanceBeforeShipping'
 import { DepositCarry } from '../carry/DepositCarry'
 import { DebitNote } from '../debit-note/DebitNote'
 import { VatTimeLimit } from '../debit-note/VatTimeLimit'
+import { useInvoiceFront } from './front/use-front'
 import { StampDutyCheck } from '../stamp-duty/StampDutyCheck'
 import { DEPTH } from '../test-mode/depth'
 import { TestModeBanner } from '../test-mode/TestModeBanner'
@@ -68,7 +63,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
  */
 export function InvoiceRecord({ invoiceId }: { invoiceId: string }) {
   return (
-    <WithMessages namespaces={['finance', 'finance-daily', DEPTH, 'lists', 'records']}>
+    <WithMessages namespaces={['finance', 'finance-daily', 'finance-desk', DEPTH, 'lists', 'records']}>
       <RecordContainer invoiceId={invoiceId} />
     </WithMessages>
   )
@@ -82,7 +77,8 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const tab = tabOf(params?.get('tab'))
+  // Its parts stand closed under the front; an address that names one opens it.
+  const tab = params?.get('tab') ? tabOf(params.get('tab')) : null
   const prefix = pathname.replace(/\/finance\/invoices\/[^/]+\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
 
@@ -98,14 +94,12 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   const dialogRef = useRef<RecordDialog | null>(null)
   dialogRef.current = dialog
   const [busy, setBusy] = useState(false)
-  const [issueAsk, setIssueAsk] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly send: boolean } | null>(null)
   const [notice, setNotice] = useState<InvoiceRecordModel['notice']>(null)
   const [dialogProblem, setDialogProblem] = useState<InvoiceRecordModel['dialogProblem']>(null)
   const [resendProblems, setResendProblems] = useState<InvoiceRecordModel['resendProblems']>(null)
   const [changed, setChanged] = useState<{ at: string } | null>(null)
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
   const w = useT(DEPTH)
-  const t = useT('finance') // owr-ov-d1 (BLOCKS D54): the act's own words in the "Do it anyway…" window
   const [debitOpen, setDebitOpen] = useState(false)
 
   const loadParts = useCallback(
@@ -224,39 +218,75 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     return answer
   }
 
+  const download = async (fileId: string) => {
+    try {
+      const { download: file } = await downloadLink(api, fileId)
+      const anchor = document.createElement('a')
+      anchor.href = storeUrl(file.url)
+      anchor.rel = 'noopener'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+    } catch (error) {
+      setNotice({ tone: 'danger', words: { key: readProblem(error) } })
+    }
+  }
+
   const model: InvoiceRecordModel = { prefix, can, today: romeToday(), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
   const value = invoice.status === 'ready' ? invoice.value : null
+  const took = (next: Invoice) => {
+    setValue(next)
+    loadParts(next)
+  }
+  const debits = !!value && (value.docType === 'TD01' || value.docType === 'TD24') && value.status !== 'DRAFT'
+  const front = useInvoiceFront({
+    api,
+    invoice: value,
+    checks: checks?.value ?? null,
+    related: related.value,
+    sdi: sdi?.value ?? null,
+    can,
+    prefix,
+    today: romeToday(),
+    stepUp: { guard, ensureFresh },
+    onChanged: took,
+    onRead: () => void load(),
+    onDialog: (kind) => {
+      setDialog({ kind })
+      setDialogProblem(null)
+      setResendProblems(null)
+    },
+    onDialogProblem: setDialogProblem,
+    onDebit: debits && can.manageInvoices && value?.status !== 'REJECTED' ? () => setDebitOpen(true) : null,
+    onDownload: (fileId) => void download(fileId),
+    onOpen: (href) => router.push(href),
+    onCredited: () => setDialog(null),
+    slots: {
+      precheck:
+        value?.status === 'DRAFT' ? (
+          <>
+            <StampDutyCheck invoice={value} onChanged={took} />
+            {/* B-W2b-GB02 (G152): the declaration of intent the draft rests on (name one, or let it go). */}
+            <DeclarationPick invoice={value} onChanged={took} />
+          </>
+        ) : null,
+      // A self-invoice is no paper to a customer.
+      look: value?.status === 'DRAFT' && !isSelfInvoiceDocType(value.docType) ? <InvoicePaperCard invoiceId={value.id} version={value.version} prefix={prefix} onVersion={(version) => void (current.current && setValue({ ...current.current, version }))} /> : null,
+    },
+  })
   // B-W2b-417: the in-depth parts, each its own container.
   const debitWait = !can.manageInvoices ? w('held.noManage') : value?.status === 'REJECTED' ? w('debit.refusal.REJECTED') : null
   const depth: InvoiceDepthSlots | undefined = value
     ? {
         banner: <TestModeBanner companyId={value.companyId} />,
-        precheck:
-          value.status === 'DRAFT' ? (
-            <>
-              <StampDutyCheck
-                invoice={value}
-                onChanged={(next) => {
-                  setValue(next)
-                  loadParts(next)
-                }}
-              />
-              {/* B-W2b-GB02 (G152): the declaration of intent the draft rests on (name one, or let it go). */}
-              <DeclarationPick
-                invoice={value}
-                onChanged={(next) => {
-                  setValue(next)
-                  loadParts(next)
-                }}
-              />
-            </>
-          ) : null,
         balance: <BalanceBeforeShipping invoice={value} related={related.value} prefix={prefix} />,
         carry: <DepositCarry invoice={value} />,
         creditWarning: (reason) => <VatTimeLimit invoiceId={value.id} reason={reason} />,
         more: (value.docType === 'TD01' || value.docType === 'TD24') && value.status !== 'DRAFT' ? [{ id: 'debit', label: <DepthWord k="debit.menu" />, disabled: !!debitWait, description: debitWait ?? undefined, onSelect: () => setDebitOpen(true) }] : [],
-        // A self-invoice is no paper to a customer.
-        paper: value.status === 'DRAFT' && !isSelfInvoiceDocType(value.docType) ? <InvoicePaperCard invoiceId={value.id} version={value.version} prefix={prefix} onVersion={(version) => void (current.current && setValue({ ...current.current, version }))} /> : null,
+        front: front.node,
+        send: { run: front.press, busy: front.pressing, undo: front.undo },
+        taxOffice: front.taxOffice,
+        money: front.money,
         dialogs: debitOpen ? <DebitNote kind="debit" fixed={{ id: value.id, number: value.number, partyName: value.party.legalName }} onClose={() => setDebitOpen(false)} /> : null,
       }
     : undefined
@@ -266,41 +296,6 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   const readsThreads = session.permissions.includes('threads.read')
   const record = value && readsThreads ? { type: 'Invoice', id: value.id, companyId: value.companyId, siteId: null } : null
   const title = value ? `${value.number ?? value.docType} · ${value.party.legalName}` : ''
-
-  /**
-   * Check and issue (then send to SDI, when asked). owr-ov-d1 (BLOCKS D54): a blocked customer answers warnings that may be
-   * passed — "Do it anyway…" opens, and its press issues again with the reason (the override kit).
-   */
-  const issue = (send: boolean, override?: OverrideInput) => {
-    // One key per write, kept for its repeat after the code: the API answers the second from its receipt.
-    const issueKey = newIdempotencyKey()
-    const sendKey = newIdempotencyKey()
-    void write(async () => {
-      await ensureFresh('stepUp.sentence.issue')
-      let issued: Awaited<ReturnType<typeof issueInvoice>>
-      try {
-        issued = await guard('stepUp.sentence.issue', () => issueInvoice(api, invoiceId, version(), issueKey, override))
-      } catch (error) {
-        const warnings = overrideWarningsOf(error)
-        if (!warnings) throw error
-        setIssueAsk({ warnings, send })
-        return null
-      }
-      setIssueAsk(null)
-      const number = issued.invoice.number ?? '—'
-      if (!send) {
-        setNotice({ tone: issued.filesPending ? 'warning' : 'success', words: { key: issued.filesPending ? 'notice.issuedFilesPending' : 'notice.issued', params: { number } } })
-        return issued.invoice
-      }
-      try {
-        await sendNow(sendKey)
-        setNotice({ tone: 'success', words: { key: 'notice.issuedSent', params: { number } } })
-      } catch (error) {
-        setNotice({ tone: 'warning', words: { key: isStepUpCancelled(error) ? 'notice.issuedNotSent' : 'notice.issuedSendFailed', params: { number } } })
-      }
-      return null
-    }, null)
-  }
 
   return (
     <>
@@ -318,7 +313,6 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
           setDialogProblem(null)
           setResendProblems(null)
         },
-        onIssue: ({ send }) => issue(send),
         onSend: () => {
           const key = newIdempotencyKey()
           void write(
@@ -357,19 +351,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
             true,
           )
         },
-        onCreditNote: (input) => {
-          const key = newIdempotencyKey()
-          void write(
-            async () => {
-              const answer = await createCreditNote(api, invoiceId, input, key)
-              setDialog(null)
-              router.push(`${prefix}/finance/invoices/${answer.invoice.id}?tab=lines`)
-              return null
-            },
-            null,
-            true,
-          )
-        },
+        onCreditNote: (input, send) => void front.creditNote(input, send),
         onSaveLines: (drafts) => {
           const stored = current.current
           if (!stored) return
@@ -414,21 +396,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
           }, { tone: 'success', words: { key: 'notice.carried' } })
         },
         onMakeFiles: () => void write(() => makeFiles(api, invoiceId), { tone: 'success', words: { key: 'notice.filesMade' } }),
-        onDownload: (fileId) => {
-          void (async () => {
-            try {
-              const { download } = await downloadLink(api, fileId)
-              const anchor = document.createElement('a')
-              anchor.href = storeUrl(download.url)
-              anchor.rel = 'noopener'
-              document.body.appendChild(anchor)
-              anchor.click()
-              anchor.remove()
-            } catch (error) {
-              setNotice({ tone: 'danger', words: { key: readProblem(error) } })
-            }
-          })()
-        },
+        onDownload: (fileId) => void download(fileId),
         onViewPdf: () => {
           const fileId = current.current?.pdfFileId
           if (!fileId) return
@@ -445,12 +413,6 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         onStepUpSubmit: (code) => void submitStepUp(code),
         onStepUpCancel: cancelStepUp,
       }}
-    />
-    <DoItAnywayWindow
-      open={issueAsk !== null}
-      onClose={() => setIssueAsk(null)}
-      warnings={issueAsk?.warnings ?? []}
-      act={{ words: t(issueAsk?.send ? 'issue.go' : 'issue.goOnly'), run: (override) => issueAsk && issue(issueAsk.send, override), busy }}
     />
     </>
   )

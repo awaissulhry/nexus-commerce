@@ -45,6 +45,7 @@
       "QUESTION": "Open Production",
       "FILE_CHECK": "Open the files",
       "LABEL": "Open the shipments",
+      "PRICE": "See the price",
       "DEPOSIT": "Open Money",
       "REST": "Open Money",
       "CHANGE_REQUEST": "Answer…",
@@ -53,8 +54,11 @@
       "CUSTOMER_FILE": "Send the file",
       "PAYMENT_NOTICE": "Open Money",
       "PROBLEM": "Open the problem",
+      "PRICE_MISSING": "Set the price…",
+      "PRICE_TOO_HIGH": "Set the price…",
       "REVISION_REFUSED": "Open the changes",
-      "REPROMISE_REFUSED": "Open the dates"
+      "REPROMISE_REFUSED": "Open the dates",
+      "FLOOR_ASK": "Answer…"
     },
     "portal": {
       "DESIGN": "Look at the design",
@@ -67,6 +71,7 @@
       "QUESTION": "Answer…",
       "FILE_CHECK": "Check the file",
       "LABEL": "Send the label…",
+      "PRICE": "Answer…",
       "DEPOSIT": "Pay…",
       "REST": "Pay…",
       "CHANGE_REQUEST": "See your change",
@@ -75,8 +80,11 @@
       "CUSTOMER_FILE": "Open the files",
       "PAYMENT_NOTICE": "Open Money",
       "PROBLEM": "See the problem",
+      "PRICE_MISSING": "See the lines",
+      "PRICE_TOO_HIGH": "See the lines",
       "REVISION_REFUSED": "See the changes",
-      "REPROMISE_REFUSED": "See the changes"
+      "REPROMISE_REFUSED": "See the changes",
+      "FLOOR_ASK": "Open"
     },
     "other": "Open"
   }

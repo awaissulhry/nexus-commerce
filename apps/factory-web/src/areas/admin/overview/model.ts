@@ -1,17 +1,21 @@
+import { usualPlaceName } from '@nexus/factory-domain/inventory/locations/usual'
 import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { rightRef } from '../../../lib/i18n/rights'
+import { TECHNICIAN_MAIL } from '../connections/home/model'
 import { adminHref } from '../shared/model'
 import type { Address } from '../shared/api'
-import type { Attention } from '../security/api'
-import type { Read as SecurityRead } from '../security/model'
+import type { CardModel } from '../settings/cards'
+import type { Findable, GroupId } from '../../../shell/palette/find-list'
 import { writeHref } from '../privacy/model'
 import type { NoticeKind } from '../privacy/api'
+import { askedSite, type EmergencySite } from '../shared/emergency/emergency'
 import type { FillAnswer, SetupAnswer } from './api'
+import type { PhonesLine } from '../../production/calls/phones/model'
 import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
 
 /**
- * Admin › All settings, "Get the factory ready": two short lists, "To take the first order" and
+ * Admin › Settings, "Get the factory ready": two short lists, "To take the first order" and
  * "To start the floor". Each point's state is a fact read from the API, not a tick box; this file turns the reads into the points
  * (pure: the tests hold every state). What each point reads:
  *
@@ -27,12 +31,15 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  *   price        GET /admin/setup            a price is in force (a list's, or an agreed one)
  *   portalRules  GET /privacy/overview       the rules of the portal are in force (without them nobody can be invited to it)
  *   customer     GET /admin/setup            a customer or a brand is there
+ *   packages     GET /admin/setup            the customers can ask for a package in the portal; off is a choice (`off`): it never holds the list back
  *   mail         GET /email/identities       a sending domain is verified (`ready`)
  *   baskets      GET /admin/setup            every active plant makes the baskets at the print
  *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
  *   morningRun   GET /admin/setup            the plan runs every day at every active plant (it works out what to buy)
  *   helpCalls    GET /admin/setup            a person who is hurt can call at every active site with a floor, and it has every usual help button
+ *   phones       GET /production/calls/phones   the own phones of everybody who is called for help can ring, also when they sleep
  *   cartons      GET /admin/setup            every active company has a carton or a box in use (a packer closes no box without one)
+ *   emergency    GET /admin/setup            the office said of every active site that the number to call when someone is badly hurt is right
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
  *   workData     GET /privacy/overview       a signed DPIA is stored (the same)
  *   floorNames   GET /admin/setup            the legal basis is on record at every site whose floor writes names (else the floor waits there)
@@ -69,12 +76,13 @@ export interface OverviewFacts {
     }>
   >
   setup: Read<SetupAnswer>
-  identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>
+  identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string; /** The factory's own mailbox, and its address. */ ownMailbox?: boolean; fromAddress?: string }>>
   devices: Read<ReadonlyArray<{ status: string }>>
   printers: Read<ReadonlyArray<{ status: string }>>
   privacy: Read<ReadonlyArray<{ company: { id: string; name: string }; duties: ReadonlyArray<{ key: string; done: boolean }> }>>
   accounts: Read<ReadonlyArray<{ provider: string; companyId: string | null; mode: string; status: string }>>
   workers: Read<ReadonlyArray<{ status: string }>>
+  phones: Read<{ readonly switchedOn: boolean; readonly line: PhonesLine }>
 }
 export type ReadName = keyof OverviewFacts
 
@@ -88,9 +96,10 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   privacy: 'privacy.view',
   accounts: 'integrations.view',
   workers: 'workers.view',
+  phones: 'production.calls.manage',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'phones', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -107,12 +116,15 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   price: 'setup',
   portalRules: 'privacy',
   customer: 'setup',
+  packages: 'setup',
   mail: 'identities',
   baskets: 'setup',
   places: 'setup',
   morningRun: 'setup',
   helpCalls: 'setup',
+  phones: 'phones',
   cartons: 'setup',
+  emergency: 'setup',
   letter: 'privacy',
   workData: 'privacy',
   floorNames: 'setup',
@@ -123,8 +135,15 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   team: 'setup',
 }
 
-export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking'
-export type PointAction = 'setUp' | 'connect' | 'add' | 'open'
+/** `off`: a switch that may stay off; it is no point to do and is not counted. */
+export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
+export type PointAction = 'connect' | 'add' | 'open' | 'setUp'
+
+/** The company whose customers may ask for a package. */
+export interface PackagesOf {
+  readonly companyId: string
+  readonly name: string
+}
 
 export interface Point {
   readonly id: PointId
@@ -133,8 +152,12 @@ export interface Point {
   readonly detail: { readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly problem?: string; /** Language codes, drawn as `{languages}` by their names. */ readonly languages?: readonly string[]; /** What is missing, each word (`field.<key>`) a link to its own field. */ readonly fields?: readonly { readonly key: PaperField; readonly href?: string }[] }
   /** The button of an open point that a page does. */
   readonly action?: { readonly label: PointAction; readonly href: string }
+  /** One press here does it: customers of this company can ask for a package from now on. */
+  readonly switchOn?: PackagesOf
   /** The page where it lives: the point's name is the link. */
   readonly href?: string
+  /** The point is a question, answered here: is this the number of the site? Answered: it may still be changed. */
+  readonly emergency?: EmergencySite
 }
 
 export interface ReadyLists {
@@ -145,24 +168,40 @@ export interface ReadyLists {
 export interface OverviewViewModel {
   /** `/w/<company>`. */
   prefix: string
+  /** When the facts were read. */
+  now: string
   lists: ReadyLists
-  /** Every point done: the two lists fold away until "Show the points". */
-  showAll: boolean
+  /** The points are this person's to read (who may not see the companies gets only the cards). */
+  points: boolean
+  /** The points open or folded by a press elsewhere on the page; absent: open while something is missing. */
+  showPoints?: boolean | undefined
   /** What "Fill in" would make now; null: nothing, or not read yet (the band is not drawn). */
   plan: FillPlan | null
   /** "Which departments do you have?": null while it is not read or not the person's to see (the card is not drawn). */
   departments: { readonly rows: readonly DepartmentTick[]; readonly may: boolean; readonly busy: boolean } | null
+  /** The cards this person may change something on, each with its true state. */
+  cards: readonly CardModel[]
+  /** Every other setting the person may open, by group. */
+  others: ReadonlyArray<{ readonly id: GroupId; readonly entries: readonly Findable[] }>
+  /** How many rules are not the usual ones (null: not theirs, or not read yet). */
+  rules?: { readonly count: number; readonly bySetting: Readonly<Record<string, number>> } | null
+  /** What "Find a setting…" looks through. */
+  find: readonly Findable[]
+  /** Words that stand in "Find a setting…" at once (the design index). */
+  findStart?: string | undefined
+  /** "New brand…" is this person's to do. */
+  newBrand: boolean
   /** What the last press did, or why it was refused. */
   notice?: SetupNotice | null
-  /** B-W2a-36: Needs attention (GET /admin/security/attention); absent: the section is not drawn. */
-  attention?: SecurityRead<Attention>
-  /** The door to the customers' logins (New brand…, See the logins): what this reader may do; absent: not drawn. */
-  logins?: { readonly mayMake: boolean; readonly maySee: boolean }
+  /** What went wrong since: how many things, the first one in words, and the page with all of them. Absent: nothing, or not read. */
+  attention?: { readonly count: number; readonly critical: boolean; readonly first: string; readonly href: string } | null
 }
 
-/** `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
+/** `emergency`: a site's number to call was said to be right. `packages`: the switch for packages was pressed (it is taken back right there); `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */
 export type SetupNotice =
+  | ({ readonly kind: 'packages'; readonly on: boolean } & PackagesOf)
   | { readonly kind: 'made'; readonly answer: FillAnswer }
+  | { readonly kind: 'emergency'; readonly name: string; readonly number: string }
   | { readonly kind: 'said'; readonly tone: 'success' | 'danger'; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
   | { readonly kind: 'problem'; readonly key: string }
 
@@ -207,7 +246,7 @@ const nameOf = (company: { readonly tradeName: string | null; readonly legalName
 const namesOf = (names: readonly string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', '))
 
 /** The two lists from what was read, in the design's order. `picked`: how many departments "Fill in" would make; `built`: the office pages that exist. */
-export function readyLists(facts: OverviewFacts, picked: number, prefix: string, built: ReadonlySet<string>): ReadyLists {
+export function readyLists(facts: OverviewFacts, picked: number, prefix: string, built: ReadonlySet<string>, locale: 'en' | 'it' = 'en'): ReadyLists {
   const link = (path: string, page = path.split('?')[0]!.split('#')[0]!) => (built.has(page) ? `${prefix}${path}` : undefined)
   const admin = (path: string, page = path.split('?')[0]!.split('#')[0]!) => (built.has(`/admin${page}`) ? adminHref(prefix, path) : undefined)
   const act = (label: PointAction, href: string | undefined) => (href ? { action: { label, href } } : {})
@@ -219,7 +258,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
 
   const company = (): Point => {
     if (companies.state !== 'ok') return point('company', pending(companies))
-    if (active.length === 0) return point('company', { ...said('open', 'detail.company.none'), ...act('add', admin('/companies?new=company')) }, admin('/companies'))
+    if (active.length === 0) return point('company', { ...said('open', 'detail.company.none'), ...act('add', admin('?new=company')) }, admin('/companies'))
     const bare = active.map((entry) => ({ entry, fields: fieldsForPapers(entry) })).find(({ fields }) => fields.length > 0)
     if (bare) {
       const fields = bare.fields.map(({ key, field }) => {
@@ -237,8 +276,8 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const sitesOf = (entry: (typeof active)[number]) => entry.sites.filter((each) => each.status === 'ACTIVE')
     const without = active.find((entry) => sitesOf(entry).length === 0)
     const sites = active.flatMap(sitesOf)
-    if (without) return point('site', { ...said('open', 'detail.site.none', { name: nameOf(without) }), ...act('add', admin(`/companies/${without.id}?tab=sites`, '/companies/[companyId]')) }, admin('/companies'))
-    if (!sites.some((each) => each.kind === 'PLANT')) return point('site', { ...said('open', 'detail.site.noPlant'), ...act('add', admin(`/companies/${active[0]!.id}?tab=sites`, '/companies/[companyId]')) }, admin('/companies'))
+    if (without) return point('site', { ...said('open', 'detail.site.none', { name: nameOf(without) }), ...act('add', admin(`/companies?new=site&company=${without.id}`, '/companies')) }, admin('/companies'))
+    if (!sites.some((each) => each.kind === 'PLANT')) return point('site', { ...said('open', 'detail.site.noPlant'), ...act('add', admin(`/companies?new=site&company=${active[0]!.id}`, '/companies')) }, admin('/companies'))
     return point('site', said('done', 'detail.site.done', { names: namesOf(sites.map((each) => each.name)) }), admin('/companies'))
   }
 
@@ -256,7 +295,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const none = inItaly.find((entry) => sdiOf(entry.id).length === 0)
     const paused = inItaly.find((entry) => sdiOf(entry.id).every((account) => account.status === 'PAUSED'))
     const test = inItaly.find((entry) => !sdiOf(entry.id).some((account) => account.status === 'ACTIVE' && account.mode === 'LIVE'))
-    if (none) return point('einvoice', { ...said('open', 'detail.einvoice.none', { name: nameOf(none) }), ...act('setUp', door) }, door)
+    if (none) return point('einvoice', { ...said('open', 'detail.einvoice.none', { name: nameOf(none) }), ...act('open', door) }, door)
     if (paused) return point('einvoice', { ...said('open', 'detail.einvoice.paused', { name: nameOf(paused) }), ...act('open', door) }, door)
     if (test) return point('einvoice', { ...said('waiting', 'detail.einvoice.test', { name: nameOf(test) }), ...act('open', door) }, door)
     return point('einvoice', said('done', 'detail.einvoice.done', { names: namesOf(inItaly.map(nameOf)) }), door)
@@ -333,16 +372,31 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('customer', { ...said('open', 'detail.customer.none'), ...act('add', link('/sales/customers?new=1')) }, door)
   }
 
+  /** Nothing for a person who may not see the switch, and nothing before there is a company: it is no point to do. */
+  const packages = (): Point[] => {
+    const part = setup.state === 'ok' ? setup.value.packages : null
+    if (!part || part.companies.length === 0) return []
+    const door = link('/warehouse/shipping')
+    const off = part.companies.filter((entry) => !entry.on)
+    if (off.length === 0) return [point('packages', said('done', 'detail.packages.done', { names: namesOf(part.companies.map((entry) => entry.name)) }), door)]
+    const mine = off.find((entry) => entry.may)
+    const words = said('off', part.companies.length > 1 ? 'detail.packages.offAt' : 'detail.packages.off', { name: (mine ?? off[0]!).name })
+    return [{ ...point('packages', words, door), ...(mine ? { switchOn: { companyId: mine.companyId, name: mine.name } } : {}) }]
+  }
+
   const mail = (): Point => {
     const { identities } = facts
     if (identities.state !== 'ok') return point('mail', pending(identities))
     const live = identities.value.filter((identity) => identity.status !== 'DISABLED')
     const ready = live.find((identity) => identity.ready)
-    // The mail domain lives on Connections & API (no separate mail page).
+    // Connections, in plain words: the mailbox is connected there. Only a web address whose records are missing is the technician's.
     const door = admin('/connections#mail')
-    if (ready) return point('mail', said('done', 'detail.mail.done', { domain: ready.domain }), door)
-    if (live.length > 0) return point('mail', { ...said('waiting', 'detail.mail.waiting', { domain: live[0]!.domain }), ...act('open', door) }, door)
-    return point('mail', { ...said('open', 'detail.mail.none'), ...act('setUp', door) }, door)
+    if (ready) return point('mail', said('done', 'detail.mail.done', { domain: (ready.ownMailbox && ready.fromAddress) || ready.domain }), door)
+    const box = live.find((identity) => identity.ownMailbox)
+    if (box) return point('mail', { ...said('waiting', 'detail.mail.mailbox', { address: box.fromAddress ?? box.domain }), ...act('open', door) }, door)
+    const records = admin(TECHNICIAN_MAIL.slice('/admin'.length))
+    if (live.length > 0) return point('mail', { ...said('waiting', 'detail.mail.waiting', { domain: live[0]!.domain }), ...act('open', records) }, records)
+    return point('mail', { ...said('open', 'detail.mail.none'), ...act('open', door) }, door)
   }
 
   const baskets = (): Point => {
@@ -364,7 +418,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (part.sites.length === 0) return point('places', said('blocked', 'detail.blocked.site'), door)
     const bare = part.sites.find((entry) => entry.missing.length > 0)
     if (!bare) return point('places', said('done', 'detail.places.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
-    return point('places', said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => place.name).join(', ') }), door)
+    return point('places', said('open', bare.may ? 'detail.places.open' : 'detail.places.notMine', { name: bare.name, places: bare.missing.map((place) => usualPlaceName(place.name, locale)).join(', ') }), door)
   }
 
   const morningRun = (): Point => {
@@ -394,6 +448,32 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const names = namesOf(sites.map((entry) => entry.name))
     const words: Readonly<Record<string, string | number>> = what === 'some' ? { names, count: sites.reduce((sum, entry) => sum + entry.missing.length, 0) } : { names }
     return point('helpCalls', said('open', `detail.helpCalls.${what}.${sites.some((entry) => entry.may) ? 'fill' : 'notMine'}`, words), door)
+  }
+
+  const phones = (): Point => {
+    if (facts.phones.state !== 'ok') return point('phones', pending(facts.phones))
+    const { switchedOn, line } = facts.phones.value
+    const door = `${prefix}/production/calls`
+    if (!switchedOn) return point('phones', said('waiting', 'detail.phones.off'), door)
+    if (line.count === 0) return point('phones', { ...said('open', 'detail.phones.none'), ...act('connect', admin('/devices?enrol=1')) }, door)
+    if (line.broken > 0) return point('phones', { ...said('open', 'detail.phones.some', { broken: line.broken, count: line.count, names: line.more > 0 ? `${line.names.join(', ')} +${line.more}` : line.names.join(', ') }), ...act('open', door) }, door)
+    return point('phones', said('done', 'detail.phones.done', { count: line.count }), door)
+  }
+
+  const emergency = (): Point => {
+    if (setup.state !== 'ok') return point('emergency', pending(setup))
+    const part = setup.value.emergency
+    if (!part) return point('emergency', notYours('devices.view'))
+    if (part.sites.length === 0) return point('emergency', said('blocked', 'detail.blocked.site'))
+    const asked = askedSite(part.sites)
+    if (asked) {
+      const params = { name: asked.name, number: asked.number }
+      return asked.may ? { ...point('emergency', said('open', 'detail.emergency.open', params)), emergency: asked } : point('emergency', said('open', 'detail.emergency.notMine', params))
+    }
+    const numbers = [...new Set(part.sites.map((entry) => entry.number))]
+    const done = point('emergency', numbers.length === 1 ? said('done', 'detail.emergency.done', { number: numbers[0]! }) : said('done', 'detail.emergency.doneMany', { numbers: namesOf(part.sites.map((entry) => `${entry.name} ${entry.number}`)) }))
+    // One site: its number is changed here; several: on each site's own page.
+    return part.sites.length === 1 && part.sites[0]!.may ? { ...done, emergency: part.sites[0]! } : { ...done, ...(admin('/companies') ? { href: admin('/companies')! } : {}) }
   }
 
   const cartons = (): Point => {
@@ -489,13 +569,13 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   }
 
   return {
-    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), mail()],
-    floor: [baskets(), places(), morningRun(), helpCalls(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
+    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()],
+    floor: [baskets(), places(), morningRun(), helpCalls(), phones(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
   }
 }
 
 /** "2 of 12 done". */
 export const doneCount = (lists: ReadyLists): { readonly done: number; readonly total: number } => {
-  const all = [...lists.order, ...lists.floor]
+  const all = [...lists.order, ...lists.floor].filter((point) => point.state !== 'off')
   return { done: all.filter((point) => point.state === 'done').length, total: all.length }
 }

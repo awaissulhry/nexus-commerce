@@ -1,0 +1,264 @@
+{
+  "act": {
+    "LOOK": "Look…",
+    "SAY_YES": "Say yes…"
+  },
+  "add": {
+    "fetch": "Bring in the new ones",
+    "label": "Add an invoice…",
+    "pdf": "Type one from its PDF…",
+    "pdfNote": "For a supplier outside Italy"
+  },
+  "back": {
+    "done": "Taken back.",
+    "go": "Take it back",
+    "menu": "Take it back…",
+    "need": "Say why.",
+    "no": {
+      "BANK_LINE": "A line of the bank names this money: take that line back first, in Bank.",
+      "CARRIED": "This money lies on the invoice of the order now: take it off that invoice first.",
+      "DEPOSIT_INVOICE_DRAFT": "An invoice of this deposit is drafted: delete the draft first.",
+      "DEPOSIT_INVOICE_ISSUED": "The invoice of this deposit has its number: give the money back with a credit note.",
+      "HARD_LOCKED": "The month it came in is closed for good.",
+      "REFUNDED": "Part of this money was given back, or is to be: cancel that first.",
+      "other": "It could not be taken back. Look at it again.",
+      "right": "You may not take money out of the books: ask the owner."
+    },
+    "title": "Take back {amount} of {customer}",
+    "titleSupplier": "{supplier}, invoice {number}: not paid",
+    "undone": "Undone right after it was written.",
+    "what": {
+      "bank": "The line of the bank is to match again.",
+      "none": "It lies on no paper: only the money goes.",
+      "open_one": "{list} is open again.",
+      "open_other": "{list} are open again.",
+      "out": "The money goes out of the books. The line stays, crossed out."
+    },
+    "whatSupplier": "It is to pay again. The yes stays.",
+    "why": "Why",
+    "whyHint": "Like: the wrong customer, written twice",
+    "whyHintSupplier": "Like: the bank sent it back"
+  },
+  "bar": {
+    "clear": "Pick nothing",
+    "copy": "Copy the bank data",
+    "count_one": "{count} picked",
+    "count_other": "{count} picked",
+    "day": "The day it left the bank",
+    "go_one": "I paid it",
+    "go_other": "I paid these {count}",
+    "how": "Pay them in your bank. Then say it here.",
+    "label": "The picked invoices",
+    "words": "Words of the bank (may stay empty)",
+    "whole": "Pay them whole. The credit note stays open."
+  },
+  "copy": {
+    "account": "Account",
+    "amount": "Amount",
+    "done": "Copied. Paste it in your bank.",
+    "doneCovered": "Copied, with the account numbers covered: you may not see them whole.",
+    "doneMissing_one": "Copied. {count} supplier has no checked account.",
+    "doneMissing_other": "Copied. {count} suppliers have no checked account.",
+    "failed": "It could not be copied.",
+    "to": "To",
+    "unknown": "no checked account",
+    "words": "Words"
+  },
+  "in": {
+    "amount": "Amount",
+    "byApp": "Let the app place it",
+    "change": "Change…",
+    "customer": "Customer",
+    "day": "Day",
+    "deposit": "The invoice of the deposit goes by itself in 10 minutes. Until then you can take the money back.",
+    "done": {
+      "deposit": "The invoice of the deposit goes in 10 minutes.",
+      "none": "{amount} of {customer} is booked. It has no place yet.",
+      "on_one": "{amount} of {customer} is booked on {count} paper.",
+      "on_other": "{amount} of {customer} is booked on {count} papers."
+    },
+    "due": "Due {day}.",
+    "find": "Name or number",
+    "found": "Customers",
+    "go": "Book it",
+    "late": "Late since {day}.",
+    "later": "You can take it back later, from the menu of its line.",
+    "laterNo": "Only a person who may take money out of the books can take it back.",
+    "lock": {
+      "hint": "The bookkeeper sees it.",
+      "label": "The month is closed. Why does it go in anyway?",
+      "need": "Say why it goes into a closed month."
+    },
+    "need": {
+      "amount": "Write the amount.",
+      "customer": "Pick the customer.",
+      "day": "Pick the day. It cannot lie ahead.",
+      "places": "Look at the places: they are more than the money.",
+      "reading": "The open papers are read.",
+      "words": "The words of the bank are too short."
+    },
+    "nobody": "No customer with this name.",
+    "nothingOpen": "This customer has nothing to pay. The money waits for a place.",
+    "open": "Money came in…",
+    "other": "Another",
+    "paidAfter": "It is paid after this.",
+    "places": "The app places it here, oldest first",
+    "placesOwn": "You place it",
+    "rest": "{amount} has no place yet.",
+    "same": {
+      "body": "A payment of this customer, this day and this amount is booked already.",
+      "go": "Yes, other money",
+      "title": "Is this other money?"
+    },
+    "searching": "Looking…",
+    "stays": "{amount} stay open.",
+    "title": "Money came in",
+    "way": "How",
+    "words": "Words of the bank (may stay empty)"
+  },
+  "list": {
+    "all": "All",
+    "bankFile": "Bring in the bank file…",
+    "notPlaced": "No place yet",
+    "refunds": "To give back",
+    "riba": "Came back unpaid",
+    "show": "Show"
+  },
+  "look": {
+    "ask": "A person who may say yes looks at it.",
+    "askMine": "You typed it in: somebody else says yes.",
+    "asked": "They ask",
+    "at": "at {price}",
+    "back": "Back to the list",
+    "came": "It came",
+    "no": "Say no…",
+    "noGo": "Say no",
+    "noNote": "It waits then. Ask the supplier for a credit note.",
+    "open": "Open the invoice",
+    "openPaper": "Open the invoice with its paper",
+    "ordered": "We ordered",
+    "problem": "It did not go",
+    "saidNo": "You said no to invoice {number}.",
+    "same": "The same",
+    "take": "Take it",
+    "takeWhy": "Why it is fine",
+    "taken": "Taken. Somebody else says yes now.",
+    "takenBy": "Taken by {name}",
+    "title": "The invoice beside its order",
+    "until": "pay until {day}",
+    "wait": {
+      "DIFFERENCES": "Take the difference first, or say no.",
+      "NOT_MATCHED": "Say first which order it is for: open the invoice.",
+      "OWN_ACCEPTANCE": "You took a difference of it: somebody else says yes.",
+      "OWN_INVOICE": "You typed it in: somebody else says yes.",
+      "OWN_MAPPING": "You said which order it is for: somebody else says yes.",
+      "SECOND_APPROVER": "You said yes already: one more person is needed.",
+      "WAITING_GOODS": "The goods are not all here yet."
+    },
+    "why": "Why not",
+    "whyNeed": "Say why, in a few words.",
+    "yes": "Say yes",
+    "youSaidNo": "You said no"
+  },
+  "more": {
+    "all": "All supplier invoices",
+    "label": "More",
+    "month": "Close the month…",
+    "week": "Payment list of the week…"
+  },
+  "paid": {
+    "hide": "Hide",
+    "show_one": "Show {count}",
+    "show_other": "Show {count}"
+  },
+  "part": {
+    "LATER": "Later",
+    "LOOK": "Look at it first",
+    "PAID": "Paid lately",
+    "WEEK": "This week"
+  },
+  "pay": {
+    "backDone": "Invoice {number} is to pay again.",
+    "busy": "One moment…",
+    "credits_one": "{count} credit note of a supplier waits",
+    "credits_other": "{count} credit notes of suppliers wait",
+    "done_one": "{count} invoice is paid. {amount}",
+    "done_other": "{count} invoices are paid. {amount}",
+    "empty": "Nothing to pay this week.",
+    "emptyNext": "The next one is on {day}.",
+    "emptyNone": "No invoice of a supplier is open.",
+    "no": {
+      "BANK_LINE": "the bank says it is paid: take the bank line back first",
+      "CONFLICT": "it changed meanwhile: look again",
+      "CREDIT_NOTE_WAITS": "a credit note for it has no yes yet: say yes to it first, or pay the invoice whole",
+      "FORBIDDEN": "you may not say paid: ask the owner",
+      "HARD_LOCKED": "the month is closed for good",
+      "IN_PAYMENT_LIST": "it stands in the payment list of the week, which has its yes: say it paid there",
+      "NOT_APPROVED": "it has no yes yet",
+      "NOT_FOUND": "it is not there any more",
+      "NOT_PAID": "it was not paid",
+      "OTHER": "it did not go: look at it",
+      "SOFT_LOCKED": "the month is closed: say why"
+    },
+    "noRight": "You may not see the invoices of suppliers. Ask the owner.",
+    "partBack_one": "{count} could not be taken back. Look at it.",
+    "partBack_other": "{count} could not be taken back. Look at them.",
+    "reading": "One moment…",
+    "refused_one": "{count} is not said paid",
+    "refused_other": "{count} are not said paid",
+    "undone": "They are to pay again."
+  },
+  "row": {
+    "credit": "{whole} less credit note {number} ({amount})",
+    "creditPlain": "credit note {number} comes off",
+    "creditWaits": "credit note {number} has no yes yet",
+    "creditWaitsOf": "credit note {number} ({amount}) has no yes yet",
+    "inApprovedList": "in the payment list of the week: open it",
+    "inList": "in the draft list of the week (paid here, it leaves the list)",
+    "late": "late",
+    "menu": "More about invoice {number}",
+    "mine": "You typed it in",
+    "noDay": "no day",
+    "noOrder": "no order",
+    "number": "No. {number}",
+    "open": "Open the invoice"
+  },
+  "state": {
+    "DIFFERENT": "Not as ordered",
+    "GOODS": "Goods not here yet",
+    "LESS": "{amount} less than the order",
+    "MORE": "{amount} more than the order",
+    "NO_ORDER_YET": "Which order?",
+    "PAID": "Paid",
+    "RIGHT": "It is right",
+    "RIGHT_BY": "{name} said yes",
+    "SAID_NO": "We said no",
+    "SAY_YES": "Waits for a yes",
+    "SECOND_YES": "Waits for a second yes",
+    "SECOND_YES_AFTER": "{name} said yes, one more needed"
+  },
+  "stepUp": {
+    "sentence": {
+      "account": "The account number of a supplier is shown whole after your code. Who looked is written down."
+    }
+  },
+  "tab": {
+    "bank": "Bank",
+    "in": "Came in",
+    "label": "The lists of Money",
+    "pay": "We must pay"
+  },
+  "tick": {
+    "all": "Pick all: {part}",
+    "one": "Pick {supplier}, invoice {number}"
+  },
+  "way": {
+    "BANK_TRANSFER": "Bank",
+    "BY_HAND": "Another way",
+    "CASH": "Cash"
+  },
+  "yes": {
+    "done": "You said yes to invoice {number}.",
+    "first": "Your yes to invoice {number} is written. It is large: one more person says yes."
+  }
+}

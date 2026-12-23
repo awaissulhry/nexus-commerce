@@ -10,16 +10,18 @@
       "open": "Collega un servizio",
       "title": "Collega un servizio",
       "subtitle": "Cosa fa ogni servizio per la fabbrica e quali sono collegati.",
-      "heldTitle": "Collegare un servizio da questa pagina arriverà più avanti",
-      "heldBody": "Oggi è il supporto Nexus a collegare un servizio per te: salva le chiavi sigillate sul server, prima in modalità di prova. Una volta collegato, il servizio compare nell’elenco, dove puoi seguirlo, sospenderlo e riattivarlo.",
+      "heldTitle": "I servizi si collegano sul server, non in questa pagina",
+      "heldBody": "Chi gestisce il server salva lì le chiavi, prima in modalità di prova. Poi il servizio compare nell’elenco: puoi seguirlo, sospenderlo e riattivarlo.",
       "listLabel": "Servizi che la fabbrica può usare",
       "connected_one": "1 collegato",
-      "connected_other": "{count} collegati",
-      "later": "Più avanti",
-      "held": "Non ancora disponibile: chiedi al supporto Nexus di collegare questo servizio.",
-      "go": "Continua"
+      "connected_other": "{count} collegati"
     },
     "provider": {
+      "MAILBOX": {
+        "name": "Posta (la tua casella)",
+        "for": "Inviti, link e documenti partono dal tuo indirizzo; le risposte arrivano nella stessa casella.",
+        "how": "Una per tutte le società: si collega dalla pagina Collegamenti."
+      },
       "SES": {
         "name": "Invio e-mail (Amazon SES)",
         "for": "Preventivi, ordini d’acquisto e notifiche partono dal tuo dominio; le risposte tornano al loro record.",
@@ -52,7 +54,7 @@
       },
       "ERROR_TRACKING": {
         "name": "Segnalazione errori (UE)",
-        "for": "Avvisa l'assistenza Nexus degli errori imprevisti, dopo aver tolto dati personali e importi.",
+        "for": "Raccoglie gli errori imprevisti dell’app, dopo aver tolto dati personali e importi.",
         "how": "Uno per tutte le aziende. Non è ancora attivo: aspetta il sì del titolare con il suo costo e l'accordo con il responsabile del trattamento."
       },
       "PAYMENT_FAKE": {
@@ -69,12 +71,12 @@
         "name": "Tassi di cambio (BCE)",
         "for": "Legge i tassi di riferimento giornalieri dell'euro della Banca centrale europea, così i documenti in un'altra valuta tengono il tasso del giorno.",
         "how": "Uno per tutte le società. Un file pubblico gratuito: nulla da acquistare."
+      },
+      "WEB_PUSH": {
+        "name": "Allarmi sui telefoni (Google, Apple)",
+        "for": "Fa squillare i telefoni di chi deve venire quando qualcuno chiede aiuto, anche mentre il telefono dorme.",
+        "how": "Uno per tutte le società. Nulla da acquistare: Apple, Google e Mozilla consegnano il messaggio chiuso a chiave, senza poterlo leggere. Chi gestisce il server imposta le chiavi una volta."
       }
-    },
-    "laterService": {
-      "payroll": "Esportazione paghe",
-      "edi": "EDI con i clienti",
-      "ai": "Fornitore di IA"
     },
     "mode": {
       "LIVE": "Reale",
@@ -171,14 +173,12 @@
       "calls": "Chiamate 24 h",
       "region": "Regione"
     },
-    "later": "Le chiavi API per altri sistemi non sono ancora disponibili.",
     "residency": {
       "title": "Dove stanno i tuoi dati",
       "intro": "Solo ciò che dicono le impostazioni di ogni collegamento: Nexus non indovina mai una regione.",
       "none": "Nessun servizio è ancora collegato.",
       "account": "Collegamento",
-      "unknown": "Non indicata",
-      "later": "L’elenco dei sub-responsabili e delle loro regioni, in PDF, arriverà più avanti."
+      "unknown": "Non indicata"
     },
     "reasonShort": "Scrivi almeno 3 caratteri, oppure lascialo vuoto.",
     "done": {
@@ -189,7 +189,7 @@
       "action": "Prova il collegamento",
       "title": "Prova il collegamento",
       "body": "Una chiamata innocua al servizio, con la risposta a parole.",
-      "held": "Non ancora disponibile: l’adattatore del servizio non ha ancora una chiamata di prova innocua (ping)."
+      "held": "Questo servizio non ha una chiamata di prova."
     },
     "pausedBanner": "Sospeso: nessuna chiamata raggiunge questo servizio finché qualcuno non lo riattiva.",
     "disabledBanner": "Non più usato: conservato per la sua cronologia.",
@@ -216,14 +216,13 @@
     "readOnly": "Puoi vedere questo collegamento; per sospenderlo serve il permesso di gestire i servizi esterni.",
     "settings": {
       "title": "Impostazioni",
-      "intro": "Ciò che non è segreto, come è stato impostato. Modificarlo da qui arriverà più avanti.",
+      "intro": "Ciò che non è segreto, come è stato impostato sul server. Qui puoi solo leggerlo.",
       "label": "Nome",
       "code": "Codice",
       "created": "Collegato il",
       "changed": "Ultima modifica",
       "none": "Nessun’altra impostazione.",
-      "inboundPath": "Dove questo servizio invia i suoi messaggi (per la sua configurazione):",
-      "later": "Modificare le impostazioni e la modalità (passare al reale) arriverà più avanti; il passaggio al reale chiederà di digitare il codice della società."
+      "inboundPath": "Dove questo servizio invia i suoi messaggi (per la sua configurazione):"
     },
     "setting": {
       "region": "Regione",
@@ -243,7 +242,7 @@
       "savedNoDate": "Salvata · sigillata, mai mostrata",
       "notSaved": "Non salvata: le modalità simulata e di prova non ne hanno bisogno",
       "replace": "Sostituisci",
-      "replaceHeld": "Non ancora disponibile: sostituire una chiave da questa pagina arriverà più avanti (oggi la sostituisce il supporto Nexus)."
+      "replaceHeld": "Una chiave si cambia sul server, non in questa pagina."
     },
     "reason": {
       "account_paused": "Rifiutata: il servizio era sospeso.",

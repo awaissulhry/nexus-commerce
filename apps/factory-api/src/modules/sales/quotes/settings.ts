@@ -6,7 +6,7 @@ import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { QUOTES_VIEW, SALES_SETTINGS_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { QUOTE_RULE_DEFAULTS, quoteRuleProblems, type QuoteRules } from '@nexus/factory-domain/sales/quotes/rules'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import { rulesInForce, SALES_SETTINGS_COLUMNS, settingsRowsFor, type SalesSettingsRow } from './rules'
@@ -118,14 +118,14 @@ export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSe
     { name: 'sales.saveSettings', idempotencyKey, input: body, ...(existing ? { record: { type: 'SalesSettings', id, expectedVersion: body.version } } : {}) },
     async (tools) => {
       const { tx, now } = tools
-      const row = existing ? await tx.salesSettings.findUniqueOrThrow({ where: { id }, select: SALES_SETTINGS_COLUMNS }) : null
+      // A company's first own row takes along all it followed until now (the reminders, the fee and the limits of a cancel): giving it its own
+      // quote rules changes nothing else by itself.
+      if (!existing && companyId !== null) await ownSettingsInCommand(tools, companyId)
+      const row = existing || companyId !== null ? await tx.salesSettings.findUniqueOrThrow({ where: { id }, select: SALES_SETTINGS_COLUMNS }) : null
       const before = row === null ? null : settingsView(row)
-      const changed = before === null ? [...FIELDS] : FIELDS.filter((field) => String(before[field]) !== String(wanted[field]))
-      // B-W2b-F38: a company's first row keeps the reminder switches it followed (the tenant's, else off): giving it its own
-      // settings never switches a reminder on or off by itself.
-      const carried = row === null && companyId !== null ? await reminderSwitchesFor(tx, null) : null
+      const changed = before === null || !existing ? [...FIELDS] : FIELDS.filter((field) => String(before[field]) !== String(wanted[field]))
       if (row === null) {
-        await tx.salesSettings.create({ data: { id, companyId, ...wanted, ...(carried ? { quoteRemindersEnabled: carried.quoteRemindersEnabled, fittingRemindersEnabled: carried.fittingRemindersEnabled } : {}), createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
+        await tx.salesSettings.create({ data: { id, companyId, ...wanted, createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
       } else if (changed.length > 0) {
         await tx.salesSettings.update({ where: { id }, data: { ...wanted, updatedAt: now }, select: { id: true } })
       }
@@ -144,6 +144,57 @@ export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSe
     throw error
   })
   return result
+}
+
+/**
+ * A company's own sales settings made inside another command, with everything it followed until now as it is: the quote rules and the
+ * reminders in force, the fee and the limits of a cancel, and whether a forfeit deposit may be asked. The caller has asked the right to change them, and writes its own fields on the row.
+ *
+ * From here on a change of the settings for every company does not reach this one any more. So the copied values are written into the history,
+ * with who made the company its own row, and the card says it before the save.
+ */
+export async function ownSettingsInCommand(tools: CommandTools, companyId: string): Promise<void> {
+  const { tx, now, context } = tools
+  const rows = await settingsRowsFor(tx, companyId)
+  const rules = rulesInForce(rows, companyId)
+  const reminders = await reminderSwitchesFor(tx, null)
+  const tenant = await tx.salesSettings.findFirst({ where: { companyId: null }, select: { cancelFeePct: true, cancelCutoffStatus: true, cancelCutoffDays: true, changeCutoffStatus: true, caparraPenitenzialeEnabled: true } })
+  const copied = {
+    marginFloorPct: String(rules.marginFloorPct),
+    discountLimitPct: String(rules.discountLimitPct),
+    defaultValidityDays: rules.defaultValidityDays,
+    defaultDepositPct: rules.defaultDepositPct === null ? null : String(rules.defaultDepositPct),
+    quoteRemindersEnabled: reminders.quoteRemindersEnabled,
+    fittingRemindersEnabled: reminders.fittingRemindersEnabled,
+    cancelFeePct: tenant?.cancelFeePct ?? null,
+    cancelCutoffStatus: tenant?.cancelCutoffStatus ?? null,
+    cancelCutoffDays: tenant?.cancelCutoffDays ?? null,
+    changeCutoffStatus: tenant?.changeCutoffStatus ?? null,
+    caparraPenitenzialeEnabled: tenant?.caparraPenitenzialeEnabled ?? false,
+  }
+  await tx.salesSettings
+    .create({
+      data: {
+        id: companyId,
+        companyId,
+        ...copied,
+        createdAt: now,
+        updatedAt: now,
+        createdById: context.audience === 'office' ? context.actorId : null,
+      },
+      select: { id: true },
+    })
+    .catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.')
+      throw error
+    })
+  tools.audit({
+    action: 'sales.ownSettingsMade',
+    recordType: 'SalesSettings',
+    recordId: companyId,
+    companyId,
+    after: { companyId, ...copied, marginFloorPct: markMoney('margin', copied.marginFloorPct), cancelFeePct: copied.cancelFeePct === null ? null : String(copied.cancelFeePct), copiedFrom: 'EVERY_COMPANY' },
+  })
 }
 
 // ---- B-W2b-F38: the reminder switches ----------------------------------------------------------------------------------

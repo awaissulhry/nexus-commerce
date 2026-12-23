@@ -1036,6 +1036,8 @@ export async function amendInCommand(
       netAmount: markMoney('price', plan.diff.netAfter),
       grossAmount: markMoney('price', plan.diff.grossAfter),
       reacceptanceNeeded,
+      // Its own change, or its own price: the customer's yes was there before (order-price/facts reads it).
+      ...(options.customerSaidYes === true ? { customerSaidYes: true } : {}),
       // B-OL-016: a priced change of nothing (no part, no fee) is "no charge".
       ...(extras.noCharge ? { noCharge: true } : {}),
       scheduleRemade: schedule.inserted.length > 0 || schedule.cancelled.length > 0,

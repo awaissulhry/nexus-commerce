@@ -1,7 +1,7 @@
-import { Clock, FlaskConical, Layers, ListChecks, Palette, Ruler, Shirt } from 'lucide-react'
+import { Clock, FlaskConical, Layers, Shirt } from 'lucide-react'
 // B-W2b-244: Changes & versions' row icon.
 import { GitPullRequestArrow } from 'lucide-react'
-// B-W2b-239: Settings › Product settings.
+// Libraries › Product set-up.
 import { SlidersHorizontal } from 'lucide-react'
 // B-TH-248 (threads plan TH-5): Development › Projects' row icon.
 import { FolderKanban } from 'lucide-react'
@@ -55,19 +55,10 @@ export const officeArea: OfficeAreaNav = {
         items: [
           // SCR-049: the operation library with standard minutes and machines (reading it is product.routing.view).
           { id: 'products-operations', label: 'shell:nav.products.operations', href: '/products/operations', icon: Clock, permission: 'product.routing.view' },
-          // SCR-049: size scales with each size's body measures (the size scale routes read with product.styles.view).
-          { id: 'products-sizes', label: 'shell:nav.products.sizes', href: '/products/sizes', icon: Ruler, permission: 'product.styles.view' },
-          // B-W2b-247 SCR-118: the colour library and the private-label brands' branding sets (read with product.styles.view).
-          { id: 'products-colours', label: 'shell:nav.products.colours', href: '/products/colours', icon: Palette, permission: 'product.styles.view' },
-          // B-W2b-242 SCR-114: option groups, their rules and price and BOM effects, the styles that offer them (product.styles.view).
-          { id: 'products-options', label: 'shell:nav.products.options', href: '/products/options', icon: ListChecks, permission: 'product.styles.view' },
+          // Product set-up: sizes, colours and logos, the customer's choices and the kinds of product on one page; the pages of the rare lists
+          // (measuring points, brands' logos, rules, what may change later) open from its cards, under this row (product.styles.view).
+          { id: 'products-set-up', label: 'shell:nav.products.setUp', href: '/products/set-up', match: ['/products/sizes', '/products/colours', '/products/options', '/products/settings'], icon: SlidersHorizontal, permission: 'product.styles.view' },
         ],
-      },
-      // B-W2b-239: Settings › Product settings (SCR-251; design 01: the area's last group). GET /product/settings reads with product.styles.view.
-      {
-        id: 'products-settings',
-        label: 'shell:nav.products.settingsGroup',
-        items: [{ id: 'products-settings-page', label: 'shell:nav.products.settings', href: '/products/settings', icon: SlidersHorizontal, permission: 'product.styles.view' }],
       },
     ],
   },

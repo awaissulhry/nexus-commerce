@@ -15,7 +15,7 @@ import { FLOOR_NAMESPACES } from '../routes'
 type Press = () => unknown
 const { buttons, world } = vi.hoisted(() => ({
   buttons: new Map<string, Press>(),
-  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[] },
+  world: { station: null as unknown, site: '112', items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[] },
 }))
 const wordsOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(wordsOf).join('') : isValidElement<{ children?: ReactNode }>(node) ? wordsOf(node.props.children) : '')
 
@@ -36,7 +36,7 @@ vi.mock('../../FloorApp', async () => {
   const frame = signedInFrame('tile.incident')
   const store = {
     api: { get: async (...input: unknown[]) => (world.asked.push(['GET', ...input]), String(input[0]).startsWith('/production/calls/station') ? (world.station ?? { station: null, tiles: [], open: [] }) : {}), request: async (...input: unknown[]) => (world.asked.push(input), {}) },
-    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, permissions: ['floor.work'] },
+    me: { worker: { id: 'w-1', displayName: 'Seed Caller' }, device: { mode: 'PHONE', station: null }, site: { get emergencyNumber() { return world.site } }, permissions: ['floor.work'] },
     device: null,
     online: true,
     locale: 'en',
@@ -77,7 +77,7 @@ const kept = (state: 'waiting' | 'recorded') => ({ clientEventId: 'e-1', seq: 1,
 const stationWith = (...open: HelpStation['open'][number][]): HelpStation => ({ station: null, tiles: [], open })
 
 beforeEach(() => {
-  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [], shown: [] })
+  Object.assign(world, { station: null, site: '112', items: [], enqueued: [], asked: [], pushed: [], shown: [] })
 })
 
 describe('the red button and the place, pressed on the page', () => {
@@ -92,8 +92,10 @@ describe('the red button and the place, pressed on the page', () => {
 
   it('kept on the phone and not at the office: every page says NOT SENT YET, the number of the site, and to call out loud; never that help is called', () => {
     world.items = [kept('waiting')]
-    for (const [emergency, number] of [[undefined, '112'], ['1122', '1122']] as const) {
-      world.station = { ...stationWith(), ...(emergency ? { emergency } : {}) }
+    // The number read in this visit, before the one the sign-in said; a phone that has read nothing yet says the sign-in's on every page.
+    for (const [read, signIn, number] of [[undefined, '112', '112'], ['1122', '112', '1122'], [undefined, '1122', '1122']] as const) {
+      world.site = signIn
+      world.station = { ...stationWith(), ...(read ? { emergency: read } : {}) }
       for (const page of [FloorIncident, FloorHelp]) {
         const html = draw(page)
         expect(html).toContain('NOT SENT YET')
@@ -141,6 +143,36 @@ describe('the red button and the place, pressed on the page', () => {
     const model = { frame: signedInFrame('tile.help'), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station: { ...stationWith(), closedHurt: { id: 'call-1', by: 'LEADER' as const } }, asOf: null, queued: [] }
     expect(draw(() => createElement(HelpView, { model }))).toMatch(/A team leader closed this call\.[^]*Still hurt\? Press again\./)
     expect(buttons.has('A person is hurt: call for help')).toBe(true)
+  })
+
+  it('an old call that nobody closed is no help of today: no "help is called", the red button is there, and its press goes out', async () => {
+    const long = { ...outCall('Stitching'), status: 'ON_THE_WAY' as const, caller: { kind: 'WORKER' as const, name: 'Seed Caller' }, comers: [{ by: { kind: 'WORKER' as const, name: 'Seed Line' }, at: '2026-01-05T08:00:00.000Z', here: null }] }
+    // Said by the office, or counted here from the last sign of life while there is no network.
+    for (const old of [{ old: true }, { old: false, aliveAt: new Date(Date.now() - 31 * 60_000).toISOString() }]) {
+      world.station = stationWith({ ...long, ...old } as never)
+      const html = draw()
+      expect(html).not.toMatch(/Help is called|on the way/)
+      world.enqueued = []
+      await press('Call for help: Safety')
+      expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    }
+  })
+
+  it('who comes is said as it is, since when and not there yet; and the person may call everybody again', async () => {
+    const at = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString()
+    world.station = stationWith({ ...outCall('Stitching'), status: 'ON_THE_WAY', aliveAt: at, comers: [{ by: { kind: 'WORKER', name: 'Seed Line' }, at, here: null }, { by: { kind: 'USER', name: null }, at, here: at }] } as never)
+    const html = draw()
+    expect(html).toContain('Seed Line is coming, since 3 min. Not there yet.')
+    expect(html).toContain('The office is there.')
+    await press('Call again: it rings once more')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+  })
+
+  it('pressed by mistake: one press takes the same call back', async () => {
+    world.station = stationWith(outCall('Stitching'))
+    draw()
+    await press('By mistake')
+    expect(world.enqueued).toEqual([{ kind: 'andon.call.answer', payload: { callId: 'call-1', step: 'CANCELLED' } }])
   })
 
   it('the place is told: it is not asked again', () => {

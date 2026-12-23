@@ -9,6 +9,7 @@ import { ourWarehouses } from '../../sales/orders/record/shipments/legs/api'
 import { LEG_NS, LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWindow'
 import { shipRightsOf, type LegAct } from '../../sales/orders/record/shipments/legs/model'
 import { pictureReader } from '../../../lib/record-picture/api'
+import { SendPieces } from '../send-pieces/SendPieces'
 import { actsOf, sectionsOf } from './model'
 import { OurWarehousesView, type OurWarehousesViewModel } from './view/OurWarehousesView'
 
@@ -32,6 +33,7 @@ function Container(): ReactElement {
   const prefix = session.company ? companyPrefix(session.company.code) : ''
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
   const [sections, setSections] = useState<OurWarehousesViewModel['sections']>({ state: 'reading' })
+  const [sending, setSending] = useState<string | null>(null)
   const [open, setOpen] = useState<{ readonly shipmentId: string; readonly act: LegAct } | null>(null)
 
   const load = useCallback(() => {
@@ -51,6 +53,7 @@ function Container(): ReactElement {
         actions={{
           onSendOn: (shipmentId) => setOpen({ shipmentId, act: 'SEND_ON' }),
           onArrived: (shipmentId) => setOpen({ shipmentId, act: 'ARRIVED' }),
+          onPieces: setSending,
           onRetry: () => {
             setSections({ state: 'reading' })
             load()
@@ -58,6 +61,7 @@ function Container(): ReactElement {
         }}
       />
       {open ? <LegActWindow open act={open.act} shipmentId={open.shipmentId} onClose={() => setOpen(null)} onDone={load} /> : null}
+      {sending ? <SendPieces shipmentId={sending} onClose={() => setSending(null)} onDone={load} /> : null}
     </>
   )
 }

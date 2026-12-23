@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { standingKey, type ScanFact, type ScanOperation } from '../scans/rules'
-import { basketPlace, redoMoveOf, reopenedByRedo, standingForStart, type MoveFact } from './place'
+import { basketPlace, redoMoveOf, reopenedByRedo, sentBackOf, standingForStart, type MoveFact } from './place'
 
 /**
  * owr-s5-13 (look row W-93, design walk 93; the Owner's yes of 2026-11-30: "After Work again, the step may start again … Moved by
@@ -102,5 +102,23 @@ describe('standingForStart — what the START is judged on', () => {
     const mixed = standingOf(report('cut', 1), report('cut', 1, 'bundle-2'))
     const left = standingForStart(OPS, mixed, B, [move('m1', 'BACK', 'qc', 'cut', 5, 'REDO')])
     expect([...left.keys()]).toEqual([standingKey('bundle-2', 'cut')])
+  })
+})
+
+describe('sentBackOf — the basket came back to be worked again', () => {
+  const said = (row: MoveFact, note: string | null = null) => ({ ...row, note })
+  const back = said(move('m1', 'BACK', 'qc', 'sew', 5, 'REDO'), 'Loose thread')
+
+  it('with what Quality wrote; the leader\'s "Work again" has no words', () => {
+    expect(sentBackOf([back], false)).toEqual({ note: 'Loose thread' })
+    expect(sentBackOf([said(move('m1', 'BACK', 'qc', 'sew', 5, 'REDO'), '  ')], false)).toEqual({ note: null })
+  })
+
+  it('it ends when the basket goes on, is checked again, or the move is undone; "Moved by mistake" is none', () => {
+    expect(sentBackOf([back], true)).toBeNull()
+    expect(sentBackOf([back, said(move('m2', 'FORWARD', 'sew', 'qc', 6))], false)).toBeNull()
+    expect(sentBackOf([back, said(move('m2', 'UNDO', 'sew', 'qc', 6, null, 'm1'))], false)).toBeNull()
+    expect(sentBackOf([said(move('m1', 'BACK', 'qc', 'sew', 5, 'MISTAKE'))], false)).toBeNull()
+    expect(sentBackOf([], false)).toBeNull()
   })
 })

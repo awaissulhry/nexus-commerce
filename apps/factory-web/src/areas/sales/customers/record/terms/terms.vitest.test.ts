@@ -768,7 +768,7 @@ describe('the page mounts the tab (W1.4)', () => {
     // F-CT-508 / F-CT-518 (ct-w2 W2.1, W2.2): the tab draws Requirements and Tax identity itself — no old section in the record view.
     expect(view).toContain("{tab === 'terms' && termsTab}")
     expect(view).not.toMatch(/id="party-(requirements|identity)"/)
-    expect(view).toContain("{tab === 'people' ? peopleNotice : tab === 'terms' ? termsNotice : null}")
+    expect(view).toContain("first={tab === 'people' ? peopleNotice : null}>{tab === 'terms' ? termsNotice : null}")
     expect(view).toContain("|| tab === 'people' || tab === 'terms' ? 'third' : undefined}")
     expect(view).not.toMatch(/customers\.anchor\.(label|commercial|hold)|href="#party-commercial"|depth\?\.tax/) // the anchor line and the old Tax part went
   })

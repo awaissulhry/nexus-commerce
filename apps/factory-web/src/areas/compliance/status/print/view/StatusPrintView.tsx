@@ -105,7 +105,7 @@ function Print({ model }: { model: StatusPrintModel }) {
           </PrintSection>
           <PrintSection title={t('print.actionsTitle', { count: actions!.count })}>
             {actions!.lines.length === 0 ? (
-              <p>{t('actions.empty')}</p>
+              <p>{t('actions.emptyBody')}</p>
             ) : (
               <SummaryTable
                 // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table

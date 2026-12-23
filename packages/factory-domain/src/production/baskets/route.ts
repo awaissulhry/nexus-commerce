@@ -13,6 +13,7 @@ import type { ScanOperation } from '../scans/rules'
  *   ADD         an extra operation of the work order (settle 6: today's extra operation, made at the END and not scanned)
  *               becomes a scanned step of this basket right BEFORE its last scanned step (`scanRequired: true`,
  *               `unplanned: false`, `added: true`, a `seq` between the step before the last and the last)
+ *               — or keeps the place it was made at, when that is before the last step (the way of its own order: own-way.ts)
  *   NORMAL      drops every earlier edit: the work order's route again
  *
  * The answer is in route order (by `seq`), as the scan rules read it.
@@ -56,19 +57,24 @@ export function standingEdits(edits: readonly RouteEditFact[]): { readonly skipp
 /** The basket's own route (see the file's head). */
 export function basketRoute<Op extends RouteOperation>(operations: readonly Op[], edits: readonly RouteEditFact[]): (Op & RouteMarks)[] {
   if (edits.length === 0) return operations as (Op & RouteMarks)[]
-  const { skipped, added } = standingEdits(edits)
+  const { skipped, added: all } = standingEdits(edits)
   const scanned = scannedSteps(operations)
   const last = scanned.at(-1) ?? null
-  const before = scanned.at(-2) ?? null
+  const seqOf = new Map(operations.map((operation) => [operation.id, operation.seq]))
+  // A step made with a place before the last one (the order's own way, own-way.ts) keeps it; one added at the end goes just before the last.
+  const placed = new Set(last ? all.filter((id) => (seqOf.get(id) ?? Infinity) < last.seq) : [])
+  const added = all.filter((id) => !placed.has(id))
+  const before = [...scanned.slice(0, -1).map((step) => step.seq), ...[...placed].map((id) => seqOf.get(id)!)].sort((a, b) => a - b).at(-1) ?? null
   // An added step stands just before the last scanned step: between the step before it and it (fractions keep the order).
   const addedSeq = (index: number): number => {
     if (!last) return Number.MAX_SAFE_INTEGER - added.length + index
-    const low = before ? before.seq : last.seq - 1
+    const low = before ?? last.seq - 1
     return low + ((last.seq - low) * (index + 1)) / (added.length + 1)
   }
   const route = operations.map((operation): Op & RouteMarks => {
     const at = added.indexOf(operation.id)
     let step: Op & RouteMarks = { ...operation }
+    if (placed.has(operation.id)) step = { ...step, scanRequired: true, unplanned: false, added: true }
     if (at >= 0 && operation.id !== last?.id) step = { ...step, scanRequired: true, unplanned: false, added: true, seq: addedSeq(at) }
     // A SKIP of an added step (after its ADD) skips it again; the last scanned step stays.
     if (skipped.has(operation.id) && step.scanRequired && operation.id !== last?.id) step = { ...step, scanRequired: false, skipped: true }

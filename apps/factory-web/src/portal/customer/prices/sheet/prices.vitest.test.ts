@@ -169,7 +169,6 @@ describe('owr-s4-23 — the draft’s bin at the portal: S2’s right and S2’s
     expect(portalActsOf(['portal.orderDrafts.edit'], true).deleteDraft).toBe(false)
     expect(portalActsOf(['portal.orderRequests.manage', 'portal.salesOrders.ask'], false).deleteDraft).toBe(false)
     expect(ordersPage).toContain("const mayDraft = frame.me.permissions.includes('portal.orderDrafts.edit') && !frame.me.preview")
-    expect(ordersPage).toContain('actions={{ onDelete: (ids) => void deleteDrafts(ids) }}')
   })
 
   it('Delete the draft: DELETE /portal/order-requests/:id at the draft’s own version (S2’s call), one draft', async () => {
@@ -185,12 +184,10 @@ describe('owr-s4-23 — the draft’s bin at the portal: S2’s right and S2’s
     expect(calls).toEqual([])
   })
 
-  it('S2’s call imported, never copied: the same function S2’s Orders page deletes with; no DELETE written here', () => {
+  it('the call is imported, never copied; no DELETE written here', () => {
     expect(source).toContain("import { changeLine, discardDraft } from '../../neworder/api'")
     expect(source).toContain('await discardDraft(api, act.order.id, act.order.version)')
     expect(source).not.toContain("'DELETE'")
-    expect(ordersPage).toMatch(/import \{[^}]*\bdiscardDraft\b[^}]*\} from '\.\.\/neworder\/api'/)
-    expect(ordersPage).toContain('await discardDraft(api, items[0]!.id, items[0]!.version, newIdempotencyKey())')
   })
 
   it('after the delete the sheet reads again (the row goes, the counts follow); a held delete reads nothing new', () => {

@@ -156,7 +156,9 @@ export interface Blockers {
 export async function blockersOf(db: Reader, moves: readonly ReceiptMoveRow[], actor: Actor | null = null): Promise<Blockers> {
   const tracked = moves.filter((move) => move.lotId !== null)
   const locationIds = ids(moves.map((move) => move.toLocationId))
-  const receiptLocation = locationIds.length > 0 ? ((await db.location.findUnique({ where: { id: locationIds[0]! }, select: { code: true } }))?.code ?? '') : ''
+  // A delivery put in stock in one press lies where each material belongs: every place it went to is named.
+  const receiptPlaces = locationIds.length > 0 ? new Map((await db.location.findMany({ where: { id: { in: locationIds } }, select: { id: true, code: true } })).map((row) => [row.id, row.code])) : new Map<string, string>()
+  const receiptLocation = locationIds.flatMap((id) => receiptPlaces.get(id) ?? []).join(' / ')
   if (tracked.length === 0) return { receiptLocation, blockers: [], message: null }
   const own = moves.map((move) => move.id)
   const others = await db.stockMove.findMany({

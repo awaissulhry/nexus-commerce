@@ -5,15 +5,15 @@ import { buildApp } from '../../../core/app'
 import { LIMIT_WORDS } from '../../../core/rate-limit'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
 import { CSRF_HEADER, SESSION_COOKIE } from './cookies'
-import { AUTH_RATE_LIMITS, createOfficeAuth } from './office-auth'
+import { AUTH_RATE_LIMITS, createOfficeAuth, SIGN_IN_PEOPLE_OF_A_NETWORK } from './office-auth'
 import { addTenant, addUser, Browser, START, startHarness, WEB_ORIGIN, type Answer, type Harness, type TestTenant, type TestUser } from './testing/harness'
 
 /**
  * B-W2b-GF6 (the Owner's decision of 11-15 on B-W2b-F57) on the local stack, through the real app, the real office sign-in
  * and the web's proxy in front, the counters in Redis as on Railway: two people signed in behind ONE address (an office
- * behind a NAT) each get their own budget; the address stops at its ceiling; a caller without a session keeps the address's
- * budget, and a forged session cookie opens no budget of its own nor spends a real person's; the sign-in's own limit is
- * unchanged. Small numbers (5 a person, 18 an address); made-up people and documentation-range addresses.
+ * behind a NAT) each get their own budget and their own ceiling; the address stops at its own; a caller without a session keeps the address's
+ * budget, and a forged session cookie opens no budget of its own nor spends a real person's; the sign-in's own limits
+ * count one e-mail from one network, and the network. Small numbers (5 a person, 18 an address); made-up people and documentation-range addresses.
  */
 
 const WEB = '10.0.0.5'
@@ -107,22 +107,27 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await statuses(b, '/auth/office/me', BUDGET)).toEqual(Array<number>(BUDGET).fill(200))
     expect(await count(`person:office:${planner.id}`)).toBe(BUDGET + 1)
     expect(await count(`person:office:${warehouse.id}`)).toBe(BUDGET)
-    // The sign-in pages' CSRF reads had no session: the address's budget. Nothing is ever counted on the web's address.
-    expect(await count(`anonymous:${NAT}`)).toBe(2)
+    // The sign-in pages' CSRF reads are urgent (every write asks for it first): in nobody's budget. Nothing is ever counted on the web's address.
+    expect(await count(`anonymous:address:${NAT}`)).toBe(0)
+    expect(await count(`urgent:address:${NAT}`)).toBe(2)
     expect(await h.redis.keys(`${ns}*${WEB}*`)).toEqual([])
   })
 
-  it('stops the address at its ceiling, whoever is signed in behind it', async () => {
+  it("counts who brings the server's proof for themselves, and everybody else at the address together, up to its ceiling", async () => {
     const c = await signedIn(manager, NAT)
-    // 2 sign-ins of 2 requests, 6 + 5 reads, and this third sign-in: 17 of 18.
-    expect(await count(`address:${NAT}`)).toBe(17)
+    // Three sign-ins; the reads of the two before counted for their own cookies.
+    expect(await count(`address:${NAT}`)).toBe(3)
     expect((await c.get('/auth/office/me')).status).toBe(200)
-    const ceiling = await c.get('/auth/office/me')
-    expect(ceiling.status).toBe(429)
-    expect(ceiling.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.ceiling })
-    expect(ceiling.response.headers['x-ratelimit-limit']).toBe(String(CEILING))
-    // The ceiling refused before the session was read: the manager's own budget kept its one read.
-    expect(await count(`person:office:${manager.id}`)).toBe(1)
+    const stranger = new Behind(app, NAT)
+    const answers: Answer[] = []
+    for (let index = 0; index < CEILING - 3 + 1; index++) answers.push(await stranger.get('/health'))
+    // 5 without a session; then the budget refuses, and past 18 the ceiling, before any session is read.
+    expect(answers.map(({ status }) => status)).toEqual([...Array<number>(BUDGET).fill(200), ...Array<number>(CEILING - 3 + 1 - BUDGET).fill(429)])
+    expect(answers.slice(-2).map(({ body }) => body.error.message)).toEqual([LIMIT_WORDS.house, LIMIT_WORDS.house])
+    expect(answers.at(-1)!.response.headers['x-ratelimit-limit']).toBe(String(CEILING))
+    // Whoever is signed in there goes on.
+    expect((await c.get('/auth/office/me')).status).toBe(200)
+    expect(await count(`person:office:${manager.id}`)).toBe(2)
   })
 
   it('keeps the address budget for a caller without a session, and a forged cookie opens no budget nor spends a person', async () => {
@@ -130,7 +135,7 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await statuses(stranger, '/health', BUDGET)).toEqual(Array<number>(BUDGET).fill(200))
     const refused = await stranger.get('/health')
     expect(refused.status).toBe(429)
-    expect(refused.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.anonymous })
+    expect(refused.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.house })
     // A made-up session cookie is a request without a session: the same spent budget, not a new one.
     const forged = await stranger.get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${tenant.id}.${planner.id}.not-a-real-token` } })
     expect(forged.status).toBe(429)
@@ -141,19 +146,44 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
       expect((await forger.get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${tenant.id}.${warehouse.id}.forged-${index}` } })).status).toBe(401)
     }
     expect(await count(`person:office:${warehouse.id}`)).toBe(before)
-    expect(await count(`anonymous:${FORGER}`)).toBe(3)
+    expect(await count(`anonymous:address:${FORGER}`)).toBe(3)
   })
 
-  it("keeps the sign-in's own limit: 10 a minute per address, apart from the budget", async () => {
-    expect(AUTH_RATE_LIMITS.signIn.max).toBe(10)
+  it('a session that has ended counts for its network; a live one there counts for itself', async () => {
+    const [HOME, HOUSE] = ['198.51.100.70', '198.51.100.71']
+    const ended: string[] = []
+    for (let n = 0; n < 3; n++) {
+      const browser = await signedIn(planner, `${HOME.slice(0, -1)}${5 + n}`)
+      ended.push(browser.cookies.get(SESSION_COOKIE)!)
+      expect((await browser.post('/auth/office/sign-out')).status).toBe(200)
+    }
+    const live = await signedIn(await addUser(h, tenant, { email: 'gf6.live@example.com', role: 'warehouse' }), HOME)
+    const ask = async (cookie: string) => (await new Behind(app, HOUSE).get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${cookie}` } })).status
+    // The first look finds each of them ended; from then on they are the network's, and its five without a session are soon used up.
+    expect([await ask(ended[0]!), await ask(ended[1]!), await ask(ended[2]!)]).toEqual([401, 401, 401])
+    expect(await count(`address:${HOUSE}`)).toBe(0)
+    expect([await ask(ended[0]!), await ask(ended[1]!), await ask(ended[2]!), await ask(ended[0]!)]).toEqual([401, 401, 429, 429])
+    expect(await count(`address:${HOUSE}`)).toBe(4)
+    expect(await count(`house:${HOUSE}`)).toBe(7)
+    expect(await ask(live.cookies.get(SESSION_COOKIE)!)).toBe(200)
+    expect(await count(`address:${HOUSE}`)).toBe(4)
+  })
+
+  it("keeps the sign-in's own limit, apart from the budget: 10 a minute for one e-mail from one network, 120 for the network", async () => {
+    expect([AUTH_RATE_LIMITS.signIn.max, AUTH_RATE_LIMITS.signIn.max * SIGN_IN_PEOPLE_OF_A_NETWORK]).toEqual([10, 120])
     const guesser = new Behind(app, GUESSER)
     await guesser.get('/auth/csrf')
+    const attempt = async (email: string) => (await guesser.post('/auth/office/sign-in', { tenant: tenant.slug, email, password: 'not-the-password-at-all' })).status
     const tries: number[] = []
-    for (let index = 0; index < 11; index++) tries.push((await guesser.post('/auth/office/sign-in', { tenant: tenant.slug, email: `nobody.${index}@example.com`, password: 'not-the-password-at-all' })).status)
+    for (let index = 0; index < 11; index++) tries.push(await attempt('nobody@example.com'))
     expect(tries).toEqual([...Array<number>(10).fill(401), 429])
-    // Counted by the route's own limit on the address; the budget holds only the CSRF read; the ceiling all 12.
-    expect(await count(`POST/auth/office/sign-in-${GUESSER}`)).toBe(11)
-    expect(await count(`anonymous:${GUESSER}`)).toBe(1)
+    expect(await attempt('somebody.else@example.com')).toBe(401)
+    // Counted by the route's own limits, and all 12 at the ceiling; nothing of it in the budget.
+    expect(await count(`POST/auth/office/sign-in-${GUESSER}`)).toBe(12)
+    expect(await count(`anonymous:address:${GUESSER}`)).toBe(0)
     expect(await count(`address:${GUESSER}`)).toBe(12)
+    const ofOne = (await h.redis.keys(`${ns}*`)).filter((key) => key.includes('sign-in-of-one:'))
+    expect(ofOne.length).toBeGreaterThanOrEqual(2)
+    expect(ofOne.join()).not.toMatch(/@|nobody|somebody|example/)
   })
 })

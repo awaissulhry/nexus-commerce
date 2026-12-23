@@ -1116,10 +1116,53 @@ span.fw-pband-pic {
     display: none;
   }
 
+  /* The left part gives way, never the person's own button: a wide logo grows smaller, then the customer's name is cut with "…". */
+  .fw-ptop-left {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .fw-ptop-brand {
+    flex: 0 1 auto;
+    min-width: var(--nds-space-32);
+  }
+
+  .fw-ptop-logo {
+    max-width: min(100%, 112px);
+  }
+
+  .fw-ptop-party {
+    flex: 0 1 auto;
+  }
+
+  .fw-ptop-utility {
+    flex: none;
+  }
+
   /* owr-s1-17 (look r1; prototype base.css:84/:88 `.plogo` gap 10 · `.party` 16 px semibold in the second text colour): the customer as on
      a PC, 10 px after the logo tile (the left part's gap; the line between them is hidden). */
   .fw-ptop-party {
     max-width: 16ch;
+  }
+
+  /* The chat, the bell and the person's own menu keep their room at 360 px, whatever the logo's width: the logo gets smaller and the
+     customer's name takes a second line before it is cut (a wide logo pushed the person's menu out of the screen). */
+  .fw-ptop-left {
+    min-width: 0;
+  }
+
+  .fw-ptop-logo {
+    max-width: min(84px, 20vw);
+  }
+
+  .fw-ptop-left > .fw-ptop-party {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--nds-font-size-sm);
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .fw-ptop-search {
@@ -1211,7 +1254,9 @@ span.fw-pband-pic {
   }
 
   /* A primary that moves to the action bar above the bottom bar (`phone` absent or `bar`): the band's buttons step aside. */
-  .fw-pband-buttons.is-barred {
+  .fw-pband-buttons.is-barred,
+  .fw-pband-buttons.is-phone-away,
+  .fw-pband .nds-detailhdr-row:has(.fw-pband-buttons.is-phone-away:only-child) > .nds-detailhdr-right {
     display: none;
   }
 
@@ -1261,6 +1306,55 @@ span.fw-pband-pic {
     top: 0;
     right: 0;
     margin-left: 0;
+  }
+
+  /* A record with many acts (an order): the one button that is needed now fills the line, then the chat as its icon and ⋯. What waits for
+     the customer goes before the page's own button; every act that is not drawn here stands in ⋯. */
+  .fw-pband-away {
+    display: none;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions:not(.is-more-only) {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--nds-space-8);
+    padding-right: 0;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions > .fw-ow-head,
+  .fw-pband.is-one-phone .fw-pband-buttons {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .fw-pband.is-one-phone .fw-ow-head > .fw-ow-btn,
+  .fw-pband.is-one-phone .fw-pband-buttons > .nds-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions > .fw-pband-thread {
+    order: 1;
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding-inline: 0;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-actions > .fw-pmore {
+    position: static;
+    order: 2;
+    flex: none;
+  }
+
+  .fw-pband.is-one-phone .fw-pband-thread-words,
+  .fw-pband.is-one-phone .fw-pband-people,
+  .fw-pband.is-one-phone .fw-cpp-pbtn,
+  .fw-pband.is-one-phone .fw-pband-actions:has(> .fw-ow-head > .fw-ow-btn) > .fw-pband-buttons,
+  .fw-pband.is-one-phone .fw-ow-head:not(:has(> .fw-ow-btn)),
+  .fw-pband.is-one-phone .fw-ow-other {
+    display: none;
   }
 
   /* pp-fx7 (re-walk R2-02): no cut word — on a phone the title wraps to a second line instead of the DS ellipsis ("Quality claim

@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import Link from 'next/link'
 import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { BandDoorsRow } from '../../band/view/BandDoors' // owb-of-lm20
 import { FileText, Lock } from 'lucide-react' // owb-of-lm2; owr-s2-16: the restricted mark
@@ -16,6 +17,7 @@ import { dayInstant, readOnlyOnPage, type Phrase } from '../../../model'
 import { isFinal } from '../../../model' // owb-of5: a closed or cancelled order is not restricted any more
 import { CardInfo, RestrictDoor } from './FlowParts' // owr-s2-16: the card's ⓘ; Restrict on the floor / Open it to the department in the head
 import { NAMESPACE as DEPTH } from '../../../depth/model'
+import { sentByCustomer } from '../../overview/linked'
 import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToFactOf } from '../../overview/facts'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
 import { orderMaterialsOf } from '../../lines-table' // owr-s2-16b: the lines' materials (the read's owr-s2-2 field)
@@ -41,15 +43,24 @@ const QUOTE_TERMS = 'sales-quotes-depth'
  * F-CO-K2: the list, each fact and its door are the shared overview kit's `FactCols`, `Fact`, `Door` (moved out of this file as
  * they were); this card hands them the order's facts, words and commands.
  */
-export function FactsCard({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+interface FactsCardProps {
+  readonly order: Order
+  readonly model: OrderRecordModel
+  readonly actions?: OrderRecordActions
+  /** The real page: the linked records' rows and the custom fields stand in this card, under its fold. */
+  readonly links?: ReactNode
+  readonly customFields?: ReactNode
+}
+
+export function FactsCard(props: FactsCardProps) {
   return (
     <WithMessages namespaces={[QUOTE_TERMS]}>
-      <Facts order={order} model={model} actions={actions} />
+      <Facts {...props} />
     </WithMessages>
   )
 }
 
-function Facts({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+function Facts({ order, model, actions, links, customFields }: FactsCardProps) {
   const t = useT('orders')
   const d = useT(DEPTH)
   const q = useT(QUOTE_TERMS)
@@ -163,7 +174,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
     const materials = orderMaterialsOf(order) // owr-s2-16b
     return (
       <OverviewCard
-        title={t('overview.facts.title')}
+        title={links ? f('tb.facts.title') : t('overview.facts.title')}
         icon={<FileText aria-hidden />}
         tone="slate"
         aside={
@@ -174,17 +185,60 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
           </>
         }
       >
-        {/* owr-s2-37a step 3 (look round 6 S2-12 / M-3: three columns at 1440 · the design two; prototype rec.js:118 kv(), v2.css:883 — the
-            half card of the design's 1440 and 390 fits two): the six facts two by two at every width. */}
+        {/* The four facts everybody looks for; the rest, the links and the custom fields under the fold. */}
         <dl className="fw-flow-kv fw-flow-kv2">
           <div>
-            <dt>{f('owr.facts.order')}</dt>
-            <dd>{order.number}</dd>
+            <dt>{f('owr.facts.customer')}</dt>
+            <dd>
+              {order.party ? (
+                <Link className="fw-so-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(order.partyId)}`}>
+                  {customerNameOf(order.party)}
+                </Link>
+              ) : (
+                '—'
+              )}
+            </dd>
           </div>
           <div>
-            <dt>{f('owr.facts.customer')}</dt>
-            <dd>{order.party ? <>{customerNameOf(order.party)} <span className="fw-flow-code">{order.party.code}</span></> : '—'}</dd>
+            <dt>{f('tb.facts.theirNumber')}</dt>
+            <dd>{order.customerRef ?? '—'}</dd>
           </div>
+          <div>
+            <dt>{f('tb.facts.goesTo')}</dt>
+            <dd>
+              {isHiddenAddress(order.shipTo) ? (
+                <span className="fw-flow-hidden">
+                  <Lock size={14} aria-hidden /> {t('facts.hiddenByBrand')}
+                </span>
+              ) : typeof shipFact === 'string' ? (
+                shipFact
+              ) : (
+                t(shipFact.key, shipFact.params)
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{f('tb.facts.madeFrom')}</dt>
+            <dd>
+              {order.chain.quote && model.can.viewQuotes ? (
+                <Link className="fw-so-link" href={`${model.prefix}/sales/quotes/${encodeURIComponent(order.chain.quote.id)}`}>
+                  {f('tb.facts.quote', { number: order.chain.quote.number })}
+                </Link>
+              ) : order.chain.quote ? (
+                f('tb.facts.quote', { number: order.chain.quote.number })
+              ) : model.madeFrom ? (
+                <Link className="fw-so-link" href={`${model.prefix}/sales/incoming/${encodeURIComponent(model.madeFrom.id)}`}>
+                  {model.madeFrom.number}
+                </Link>
+              ) : (
+                f(sentByCustomer(order) ? 'tb.facts.portal' : 'tb.facts.office', { name: order.chain.portalOrder?.sentBy ?? '' })
+              )}
+            </dd>
+          </div>
+        </dl>
+        {restrict.problem ? <Banner tone="danger" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : f(restrict.problem)} /> : null}
+        <Disclosure className="fw-flow-morefacts" summary={f('tb.facts.more')}>
+        <dl className="fw-flow-kv fw-flow-kv2">
           <div>
             <dt>{f('lm.facts.pieces')}</dt>
             <dd>{String(orderPiecesOf(order))}</dd>
@@ -211,9 +265,9 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
             </dd>
           </div>
         </dl>
-        {restrict.problem ? <Banner tone="danger" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : f(restrict.problem) /* gh-s1-words-2 (A13) */} /> : null}
-        <Disclosure className="fw-flow-morefacts" summary={f('owr.facts.more')}>
           {today}
+          {links}
+          {customFields}
         </Disclosure>
       </OverviewCard>
     )

@@ -158,7 +158,11 @@
       "tip": "Impostata a mano — l'ordine dice chi e perché",
       "oldTip": "Impostata a mano da {days} o più giorni — controllala sull'ordine, che dice chi e perché",
       "phone": "{stage} (a mano)"
-    }
+    },
+    "dayOver_one": "{count} giorno di ritardo",
+    "floorSays_one": "Il reparto dice {count} giorno di ritardo",
+    "dayOver_other": "{count} giorni di ritardo",
+    "floorSays_other": "Il reparto dice {count} giorni di ritardo"
   },
   "col": {
     "number": "Numero",
@@ -219,6 +223,7 @@
     "yes": "Aspetta un sì",
     "credit": "Aspetta il fido",
     "review": "Aspetta il controllo della fabbrica",
+    "moreMeasures": "Attende il cliente: altre misure",
     "row": {
       "customerHold": "Il cliente è in sospeso: guarda il blocco prima di confermare",
       "noProduct": "Una riga non ha ancora un prodotto: leggi il testo e sceglilo",
@@ -251,7 +256,9 @@
       "shipDraft": "La spedizione {number} è una bozza: imballala",
       "shipPacked": "La spedizione {number} è imballata: inviala",
       "shipHeld": "La spedizione {number} è in pausa: {why}",
-      "shipHeldBare": "La spedizione {number} è in pausa"
+      "shipHeldBare": "La spedizione {number} è in pausa",
+      "printStops_one": "La stampa aspetta: {count} cosa la ferma",
+      "printStops_other": "La stampa aspetta: {count} cose la fermano"
     },
     "door": {
       "hold": "Apri il blocco",
@@ -307,9 +314,6 @@
     "portal": "Vedi nel portale del cliente"
   },
   "record": {
-    "printStarted": "Le pagine e le schede sono stampate. I cesti partono da {departments}.",
-    "printStartedPlain": "Le pagine e le schede sono stampate.",
-    "printStartedAtCutting": "Le pagine sono stampate. Le schede cesto si stampano al taglio in questo sito.",
     "back": "Ordini",
     "backToList": "Torna agli ordini",
     "title": "Ordine",
@@ -422,7 +426,8 @@
   "chain": {
     "quoteValue": "{number} v{revision}",
     "noQuote": "Inserito dall'ufficio",
-    "fromRequest": "Creato dalla richiesta {number} (senza preventivo)"
+    "fromRequest": "Creato dalla richiesta {number} (senza preventivo)",
+    "fromPortal": "Inviato dal cliente nel portale: nessun preventivo prima"
   },
   "gate": {
     "state": {
@@ -746,6 +751,7 @@
     "DRAFT": "Bozza",
     "RELEASED": "Rilasciato",
     "IN_PROGRESS": "In lavorazione",
+    "ON_HOLD": "In sospeso",
     "COMPLETED": "Completato",
     "CLOSED": "Chiuso",
     "CANCELLED": "Annullato"
@@ -1038,7 +1044,7 @@
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
       "softLocked": "Questo giorno è in un mese chiuso in modo leggero nella contabilità: non è stato scritto nulla. Apri di nuovo la finestra e scrivi perché va dentro lo stesso.",
-      "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
+      "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "issue": {
         "numbering": "La fattura non si può ancora emettere: questa società non ha una numerazione per lei (la imposta un amministratore in Sistema › Documenti e numerazioni). Non è stato registrato nulla.",
@@ -3386,7 +3392,9 @@
       "method": {
         "BANK_TRANSFER": "Bonifico",
         "CARD": "Carta",
-        "SEPA_DEBIT": "Addebito SEPA"
+        "SEPA_DEBIT": "Addebito SEPA",
+        "CASH": "Contanti",
+        "BY_HAND": "Arrivato in altro modo"
       },
       "earlier": {
         "step": "sostituita o tolta",
@@ -3886,7 +3894,7 @@
         "freightCounted": "Il trasporto delle spedizioni è contato (solo nella valuta dell'ordine).",
         "freightNone": "Sulle spedizioni dell'ordine non c'è ancora un costo di trasporto: prima di una spedizione, imposta una stima a mano.",
         "hand": "Un costo impostato a mano si aggiunge al costo calcolato; Rimetti lo toglie. Un margine non si scrive mai.",
-        "bankCharges": "Le spese bancarie abbuonate sui pagamenti non sono ancora nel margine (un lavoro successivo)."
+        "bankCharges": "Le spese bancarie abbuonate sui pagamenti non sono nel margine."
       },
       "setCost": {
         "door": "Imposta un costo a mano…",
@@ -3894,7 +3902,7 @@
         "go": "Imposta il costo",
         "sub": "Margine attuale {pct}",
         "kind": "Voce",
-        "kindHint": "Una riga aggiunta al costo calcolato; sostituire una voce calcolata arriva dopo.",
+        "kindHint": "Una riga aggiunta al costo calcolato. Una voce calcolata non si può sostituire.",
         "amount": "Importo ({currency})",
         "problem": "Scrivi un importo sopra 0, per esempio 320,00.",
         "happens": {

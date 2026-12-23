@@ -1,0 +1,120 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
+import { HELD_KINDS } from '@nexus/factory-domain/approvals-out/hold'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import type { ApprovalRead } from '../home/api'
+import { waitingApprovalSchema } from '../waiting/api'
+import { AskFacts } from './AskFacts'
+import { answersOf, asksOf, countsOf, heldTogether, isLook, isTyped, nounOf, NS, orderNoOf, saidOf, secondsLeft, sendKeyOf, ticked, waitsForFacts, worded, writing, type Ask } from './model'
+import { AnswerStrip } from './view/AnswerStrip'
+
+/** The window that answers what the factory asks: what is asked, what a press sends, and the words before and after it. */
+
+const ask = (n: number, over: Partial<Ask> = {}): Ask => ({ id: `ask-${n}`, version: n, kind: 'ARTWORK', name: `Seed suit ${n}`, about: `#1${n} · line 2`, question: '', files: [], order: null, withChanges: true, ...over })
+const three = [ask(1), ask(2), ask(3)]
+
+describe('what is asked', () => {
+  const row = (over: object) => waitingApprovalSchema.parse({ id: 'a', kind: 'ARTWORK', words: { it: '#14', en: '#14' }, question: 'Seed?', dueAt: '2026-12-28T10:00:00.000Z', status: 'OPEN', waitingFor: null, version: 3, name: 'Seed suit', files: [], may: { answer: true, withChanges: true }, held: null, order: null, ...over })
+  it('only what this person may answer now: not a colleague’s, not one that waits with an answer, not an older answer without the fields', () => {
+    expect(asksOf([row({})], 'en')).toMatchObject([{ id: 'a', version: 3, name: 'Seed suit', about: '#14' }])
+    for (const over of [{ may: { answer: false, withChanges: false } }, { held: { holdId: 'h', decision: 'APPROVED' } }, { status: 'WITHDRAWN' }, { may: undefined }, { version: undefined }]) expect(asksOf([row(over)], 'en'), JSON.stringify(over)).toEqual([])
+  })
+  it('every kind has its place: together with pictures, one question, or the law’s own window with the typed name (never by one press)', () => {
+    for (const kind of APPROVAL_KINDS) expect(isTyped(kind), kind).toBe(!HELD_KINDS.includes(kind))
+    expect(APPROVAL_KINDS.filter(isLook)).toEqual(['SAMPLE', 'COLOUR', 'LEATHER', 'ARTWORK', 'PROOF', 'FABRIC', 'TRIM'])
+    expect([nounOf(['ARTWORK', 'PROOF']), nounOf(['SAMPLE']), nounOf(['LEATHER', 'TRIM']), nounOf(['ARTWORK', 'SAMPLE'])]).toEqual(['design', 'sample', 'material', 'thing'])
+  })
+  it('the customer’s own order number out of the words, never another number', () => {
+    expect([orderNoOf('#14'), orderNoOf('#14 · line 2'), orderNoOf('SKU 14'), orderNoOf('—')]).toEqual([14, 14, null, null])
+  })
+})
+
+describe('a yes counts only for what is on the screen', () => {
+  const design = ask(1)
+  const sample = ask(2, { kind: 'SAMPLE' })
+  const changed = ask(3, { kind: 'REVISED_ORDER', name: null, files: [] })
+  const price = ask(4, { kind: 'ORDER_PRICE', name: null, files: [] })
+  const ids = (asks: readonly Ask[]) => heldTogether(asks).map((one) => one.id)
+  it('one design and one changed order: the window holds the design only; the changed order opens alone', () => {
+    expect(ids([changed, design])).toEqual(['ask-1'])
+    expect(answersOf(heldTogether([changed, design]), {}).map((answer) => answer.requestId), 'one press never answers what is not shown').toEqual(['ask-1'])
+    expect(ids([changed])).toEqual(['ask-3'])
+  })
+  it('the same with a question about the price; the looks stay together', () => {
+    expect(ids([design, price, sample])).toEqual(['ask-1', 'ask-2'])
+    expect(ids([price])).toEqual(['ask-4'])
+    expect(ids(three)).toEqual(['ask-1', 'ask-2', 'ask-3'])
+    expect(ids([])).toEqual([])
+  })
+  it('questions only: the first one alone, never two in one window, whatever they ask', () => {
+    expect(ids([changed, price])).toEqual(['ask-3'])
+    for (const kind of APPROVAL_KINDS.filter((one) => !isLook(one))) expect(ids([design, ask(9, { kind })]), kind).toEqual(['ask-1'])
+  })
+  it('a question takes no answer while its facts are read, and none when they could not be read; a look has its pictures', () => {
+    expect(waitsForFacts([changed], 'reading')).toBe('window.reading')
+    expect(waitsForFacts([price], 'failed')).toBe('window.readFailed')
+    expect(waitsForFacts([price], 'read')).toBeNull()
+    for (const state of ['reading', 'failed', 'read'] as const) expect(waitsForFacts([design], state), state).toBeNull()
+    expect(waitsForFacts(three, 'reading')).toBeNull()
+  })
+})
+
+describe('what a press sends', () => {
+  it('all ticked: a yes for each; the tick off leaves one open; with words it asks for the change', () => {
+    expect(answersOf(three, {}).map((answer) => answer.decision)).toEqual(['APPROVED', 'APPROVED', 'APPROVED'])
+    const off = ticked({}, 'ask-2')
+    expect(answersOf(three, off).map((answer) => answer.requestId)).toEqual(['ask-1', 'ask-3'])
+    const words = worded(writing(off, 'ask-2'), 'ask-2', '  The number is too small. ')
+    expect(answersOf(three, words)[1]).toEqual({ requestId: 'ask-2', version: 2, decision: 'REFUSED', answer: 'The number is too small.' })
+    expect(countsOf(answersOf(three, words))).toEqual({ yes: 2, change: 1 })
+    // Ticked again: a yes, its words are not sent.
+    expect(answersOf(three, ticked(words, 'ask-2'))[1]).toMatchObject({ decision: 'APPROVED', answer: null })
+  })
+  it('the button and the message say exactly that', () => {
+    const none = [ask(1)]
+    expect(sendKeyOf(none, answersOf(none, {}))).toEqual({ key: 'window.yesOne', params: {} })
+    expect(sendKeyOf(none, answersOf(none, ticked({}, 'ask-1')))).toBeNull()
+    expect(sendKeyOf(three, answersOf(three, {}))).toEqual({ key: 'window.yesThese', params: { count: 3 } })
+    const mixed = answersOf(three, worded({}, 'ask-1', 'x'))
+    expect(sendKeyOf(three, mixed)).toEqual({ key: 'window.both', params: { yes: 2, change: 1 } })
+    expect(saidOf(three, mixed)).toEqual({ key: 'said.both', params: { yes: 2, change: 1 } })
+    expect(saidOf(none, answersOf(none, {}))).toEqual({ key: 'said.yesTo', params: { name: 'Seed suit 1' } })
+  })
+  it('the Undo stands as long as the server says, at most ten seconds', () => {
+    const now = Date.parse('2026-12-22T10:00:00.000Z')
+    expect([secondsLeft('2026-12-22T10:00:09.700Z', now), secondsLeft('2026-12-22T10:00:40.000Z', now), secondsLeft('2026-12-22T09:59:00.000Z', now), secondsLeft(null, now)]).toEqual([10, 10, 1, 1])
+  })
+})
+
+describe('the words', () => {
+  it('English and Italian have the same keys, and the strip names each thing with its order', () => {
+    const keys = (value: unknown, path = ''): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => keys(inner, path ? `${path}.${key}` : key)) : [path])
+    const all = { en: messagesFor('en', [NS]), it: messagesFor('it', [NS]) }
+    expect(keys(all.it).sort()).toEqual(keys(all.en).sort())
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: all.en }, createElement(AnswerStrip, { asks: three, files: { of: () => null, want: () => undefined }, onOpen: () => undefined })))
+    expect(html).toContain('aria-label="Look at Seed suit 1, Your order 11"')
+  })
+  it('a changed order says in words what changed and what it costs, on a page that has not the Home’s words', () => {
+    const line = { change: 'CHANGED', lineId: 'l-1', seq: 1, style: { code: 'SEED-JKT-02', name: 'Seed jacket' }, colour: { code: 'BLK', name: 'Black' }, piecesBefore: 9, piecesAfter: 8, sizes: [{ size: '52', before: 4, after: 3 }] }
+    const revisedOrder = { orderNumber: '#13', revision: 2, currency: 'EUR', header: [], lines: [line], prices: [{ lineId: 'l-1', unitPrice: { before: '100.0000', after: '100.0000' }, netBefore: 90_000, netAfter: 80_000 }], netAmountBefore: 90_000, netAmountAfter: 80_000, grossAmountBefore: 109_800, grossAmountAfter: 97_600 }
+    const page = { request: { id: 'a-1', kind: 'REVISED_ORDER', label: '#13', question: 'Seed?', from: { companyName: 'Seed Factory' }, dueAt: null, status: 'OPEN', answer: null, version: 1 }, content: { facts: [], revisedOrder }, files: [], may: { answer: true, withChanges: false }, locale: 'en' } as unknown as ApprovalRead
+    for (const locale of ['en', 'it'] as const) {
+      // An order's page: the window's own words and nothing of the Home.
+      const html = renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS]) }, createElement(AskFacts, { page })))
+      const text = html.replace(/<[^>]*>/g, '\n')
+      expect(text, `${locale}: no key in the place of words`).not.toMatch(/\bapprove\.[A-Za-z]/)
+      expect(text).toContain('Seed jacket')
+      for (const amount of ['€\u00a0900', '€\u00a0800', '€\u00a0976']) expect(text.replace(/ /g, '\u00a0').replace(/(\d+)\u00a0€/g, '€\u00a0$1'), `${locale}: the amounts before and after`).toContain(amount)
+    }
+  })
+  it('a question about prices says the price of every line, on that page too', () => {
+    const priceFacts = [{ label: 'Seed jacket · Black', value: '2 x € 150,00' }, { label: 'Seed vest · Red', value: '1 x € 90,00' }]
+    const page = { request: { id: 'a-2', kind: 'ORDER_PRICE', label: '#13', question: 'Seed?', from: { companyName: 'Seed Factory' }, dueAt: null, status: 'OPEN', answer: null, version: 1 }, content: { facts: [{ label: 'Order', value: '#13' }], priceFacts, revisedOrder: null }, files: [], may: { answer: true, withChanges: false }, locale: 'en' } as unknown as ApprovalRead
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [NS]) }, createElement(AskFacts, { page })))
+    for (const { label, value } of priceFacts) expect(html).toContain(label), expect(html).toContain(value)
+    expect(html.replace(/<[^>]*>/g, '\n')).not.toMatch(/\bapprove\.[A-Za-z]/)
+  })
+})

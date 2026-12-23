@@ -1,48 +1,71 @@
 /*
- * The composer (B-TH-205, T5; tw- W2.3 THE THREAD REBUILD, 10-design §10): one row at rest — "+" · the audience chip (the audience's
- * colour and its word: warning-soft with the lock for an Office note, info-soft for the customer) · the round box · the Send arrow.
- * DS tokens only.
+ * The writing box: the reader's tab and the box are ONE coloured shape (emerald: the customer · yellow: the office · orange: the floor; the
+ * quiet grey where there is one reader). In the shape a white field with "+" · the words · the camera · the voice / Send, 40 px each. DS tokens
+ * only; the tones are the DS grid tones, so light and dark follow them.
  */
 .fw-rt-composer {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px 12px;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-10) var(--nds-space-10);
   border-top: 1px solid var(--nds-border-subtle);
   background: var(--nds-surface);
   position: relative;
   min-width: 0;
 }
 
-/* tw- W2.3 (10-design §10, S9; P6): ONE row at rest — "+" · the audience chip · the box · the Send arrow; the chips row and ONE bar
-   above it only when there is something to say. */
-.fw-rt-cx-row {
+.fw-rt-cx-reader {
+  --fw-cx-bg: var(--nds-surface-sunken);
+  --fw-cx-rule: var(--nds-border);
+  --fw-cx-fg: var(--nds-text);
   display: flex;
-  align-items: flex-end;
-  gap: var(--nds-space-6);
+  flex-direction: column;
   min-width: 0;
 }
 
-.fw-rt-cx-row > .fw-rt-clip,
-.fw-rt-cx-row > .fw-rt-clip-menu,
-.fw-rt-cx-row > .fw-rt-cx-aud,
-.fw-rt-cx-row > .fw-rt-cx-chipbtn,
-.fw-rt-cx-send {
-  flex: none;
+.fw-rt-cx-reader.is-emerald,
+.fw-rt-cx-tab.is-emerald {
+  --fw-cx-bg: var(--nds-grid-tone-emerald-bg);
+  --fw-cx-rule: var(--nds-grid-tone-emerald-rule);
+  --fw-cx-fg: var(--nds-grid-tone-emerald-fg);
 }
 
-.fw-rt-cx-chipbtn {
+.fw-rt-cx-reader.is-yellow,
+.fw-rt-cx-tab.is-yellow {
+  --fw-cx-bg: var(--nds-grid-tone-yellow-bg);
+  --fw-cx-rule: var(--nds-grid-tone-yellow-rule);
+  --fw-cx-fg: var(--nds-grid-tone-yellow-fg);
+}
+
+.fw-rt-cx-reader.is-orange,
+.fw-rt-cx-tab.is-orange {
+  --fw-cx-bg: var(--nds-grid-tone-orange-bg);
+  --fw-cx-rule: var(--nds-grid-tone-orange-rule);
+  --fw-cx-fg: var(--nds-grid-tone-orange-fg);
+}
+
+/* The tabs stand on the shape: the pressed one has no line under it (it lies over the shape's top line by 1 px). */
+.fw-rt-cx-tabs {
+  display: flex;
+  align-items: flex-end;
+  padding-inline: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-rt-cx-tab {
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
-  gap: var(--nds-space-4);
-  max-width: 180px;
+  gap: var(--nds-space-6);
+  min-width: 0;
   height: 32px;
-  padding: 0 var(--nds-space-8);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-pill);
-  background: var(--nds-surface);
-  color: var(--nds-text-strong);
+  padding: 0 var(--nds-space-12);
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: none;
+  color: var(--nds-text-2);
   font: inherit;
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
@@ -50,39 +73,137 @@
   cursor: pointer;
 }
 
-.fw-rt-cx-chipbtn.is-static {
-  cursor: default;
+.fw-rt-cx-tab:not([aria-pressed='true'], .is-alone, [aria-disabled='true']):hover {
+  background: var(--nds-surface-hover);
+  color: var(--nds-text);
 }
 
-.fw-rt-cx-chipbtn:focus-visible {
-  outline: 2px solid var(--nds-text);
-  outline-offset: 1px;
+.fw-rt-cx-tab > svg {
+  flex: none;
 }
 
-.fw-rt-cx-aud-word {
+.fw-rt-cx-tab-w {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The chip in the audience's colour, and its word (colour-blind safe): yellow with the lock for an Office note, blue otherwise. */
-.fw-rt-composer[data-mode='note'] .fw-rt-cx-chipbtn {
-  background: var(--nds-warning-soft);
-  border-color: var(--nds-warning);
-  color: var(--nds-warning-text);
+.fw-rt-cx-tab[aria-pressed='true'],
+.fw-rt-cx-tab.is-alone {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
+  height: 33px;
+  border-color: var(--fw-cx-rule);
+  background: var(--fw-cx-bg);
+  color: var(--fw-cx-fg);
 }
 
-.fw-rt-composer[data-mode='reply'] .fw-rt-cx-chipbtn,
-.fw-rt-composer[data-mode='portal'] .fw-rt-cx-chipbtn {
-  background: var(--nds-info-soft);
-  border-color: var(--nds-info);
-  color: var(--nds-info-text);
+.fw-rt-cx-tab.is-alone {
+  cursor: default;
 }
 
+.fw-rt-cx-tab[aria-disabled='true'] {
+  color: var(--nds-text-muted);
+  cursor: default;
+}
+
+.fw-rt-cx-tab:focus-visible {
+  outline: 2px solid var(--nds-text);
+  outline-offset: -2px;
+}
+
+/* A finger's target on a touch screen (the tab grows, the box stays). */
+@media (pointer: coarse) {
+  .fw-rt-cx-tab {
+    height: 40px;
+  }
+
+  .fw-rt-cx-tab[aria-pressed='true'],
+  .fw-rt-cx-tab.is-alone {
+    height: 41px;
+  }
+}
+
+.fw-rt-cx-shape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--fw-cx-rule);
+  border-radius: 16px;
+  background: var(--fw-cx-bg);
+}
+
+/* The field: one white line of controls; it grows with the words, the controls stay on its last line. */
+.fw-rt-cx-row {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--nds-surface);
+}
+
+.fw-rt-cx-row:focus-within {
+  border-color: var(--fw-cx-rule);
+}
+
+.fw-rt-cx-reader.is-plain .fw-rt-cx-row:focus-within {
+  border-color: var(--nds-primary);
+}
+
+.fw-rt-cx-row > .fw-rt-clip,
+.fw-rt-cx-row > .fw-rt-clip-menu,
+.fw-rt-cx-row > .fw-rt-camera,
 .fw-rt-cx-send {
-  height: 32px;
-  min-width: 32px;
-  border-radius: var(--nds-radius-pill);
+  flex: none;
+}
+
+/* What must be answered before the words go: what is wrong, and beside it the button that solves it. */
+.fw-rt-cx-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fw-rt-cx-ask.is-danger {
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+
+.fw-rt-cx-ask > svg {
+  flex: none;
+}
+
+.fw-rt-cx-ask-w {
+  flex: 1 1 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fw-rt-cx-ask .fw-rt-cx-line {
+  color: inherit;
+}
+
+.fw-rt-cx-ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
 }
 
 /* Saved replies: an icon inside the box (its word and arrow give way; the button keeps its name). */
@@ -140,7 +261,8 @@
   outline-offset: 1px;
 }
 
-/* ONE bar above the box: a hold, the reply (the quoted sender's colour bar, the name, one line, ×), the correction, a switch note. */
+/* ONE bar inside the box, above the words: the reply (the quoted sender's colour edge, the name, one line, ×), the correction, or what a
+   change of reader took out. */
 .fw-rt-cx-bar {
   display: flex;
   align-items: center;
@@ -150,16 +272,9 @@
   padding: var(--nds-space-4) var(--nds-space-4) var(--nds-space-4) var(--nds-space-10);
   border-inline-start: 3px solid var(--fw-rt-tone-fg, var(--nds-border-strong));
   border-radius: var(--nds-radius-md);
-  background: var(--nds-surface-sunken);
+  background: var(--nds-surface);
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
-}
-
-.fw-rt-cx-bar.is-held {
-  flex-wrap: wrap;
-  border-inline-start-color: var(--nds-warning);
-  background: var(--nds-warning-soft);
-  color: var(--nds-warning-text);
 }
 
 .fw-rt-cx-quote {
@@ -186,82 +301,23 @@
   white-space: nowrap;
 }
 
-/* tw- fx2 (walk G-13; 10-design § 10 / P6): under 420 px the audience chip takes its own row, IN WORDS, above "+ · box · send". */
-@container fw-rtcol (max-width: 420px) {
-  .fw-rt-cx-row:has(> .fw-rt-cx-aud, > .fw-rt-cx-chipbtn) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'chip chip chip' 'plus box send';
-    align-items: end;
-  }
-
-  .fw-rt-cx-row > .fw-rt-cx-aud,
-  .fw-rt-cx-row > .fw-rt-cx-chipbtn {
-    grid-area: chip;
-    justify-self: start;
-  }
-
-  .fw-rt-cx-row > .fw-rt-clip,
-  .fw-rt-cx-row > .fw-rt-clip-menu {
-    grid-area: plus;
-  }
-
-  .fw-rt-cx-row > .fw-rt-cx-box {
-    grid-area: box;
-  }
-
-  .fw-rt-cx-row > .fw-rt-cx-send {
-    grid-area: send;
-  }
-}
-
 .fw-rt-cx-box {
   position: relative;
   flex: 1 1 auto;
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-end;
-  gap: 6px;
-  padding: 5px 6px 5px 12px;
-  border: 1px solid var(--nds-border);
-  border-radius: 18px;
-  background: var(--nds-surface);
-  min-width: 0;
+  gap: var(--nds-space-6);
+  padding: 3px var(--nds-space-4);
+  min-inline-size: 0;
 }
 
-.fw-rt-cx-box > .fw-rt-attach,
-.fw-rt-cx-box > .fw-rt-tray {
-  flex-basis: 100%;
-}
-
-.fw-rt-cx-box:focus-within {
-  box-shadow: 0 0 0 2px var(--nds-text);
-}
-
-/* owr-s1-14 (look r5 r6; prototype v2.css:546 `.cd-in{outline:0} .cd-in:focus{border-color:var(--nds-primary)}`): in the chat panel the
-   field in focus is a thin line in the door's primary (portal teal, office blue) — never the thick black (dark: white) ring. Outside the
-   panel the box keeps its ring. */
-.fw-cp .fw-rt-cx-box:focus-within {
-  box-shadow: none;
-  border-color: var(--nds-primary);
-}
-
-/* owr-s1-17 (look r8 r9 F30 F32; prototype v2.css:546 `.cd-in{…font-size:inherit…min-height:40px}`, :493-494 the chat's words 13.5 px
-   office / 15 px portal): in the chat panel the field writes in the chat's own size (not a fixed 15 px), and it keeps ONE 40 px line on a
-   phone — the field shares its line with the saved replies' button (its 160 px start pushed it to a second line in the narrow box). */
+/* In the chat panel the words are written in the chat's own size. */
 .fw-cp .fw-rt-composer .fw-rt-cx-box textarea.fw-rt-cx-text {
   font-size: inherit;
 }
-.fw-cp .fw-rt-cx-box > .fw-rtm {
-  flex-basis: 0;
-}
 
-/* owr-s1-14 (look r6; prototype v2.css:541 `.cd-reply{background:var(--nds-surface-raised);border-radius:6px;padding:4px 8px;font-size:.9em}`,
-   `.cd-reply b{color:var(--t-solid)}`; the portal chat's words 15 px, v2.css:494): the reply bar in the panel — 0.9 of the chat's words
-   (portal 13.5 px; the office's 0.9 × 13.5 is the 12 px it has), the words in the text colour, the name bold in the writer's colour. */
+/* The reply bar in the panel: 0.9 of the chat's words (portal 13.5 px), the words in the text colour, the name bold in the writer's colour. */
 .fw-cp .fw-rt-cx-bar.is-link {
-  border-radius: 6px;
-  background: var(--nds-surface-raised);
   color: var(--nds-text);
 }
 .fw-cp.is-portal .fw-rt-cx-bar.is-link {
@@ -271,10 +327,9 @@
   font-weight: var(--nds-font-weight-bold);
 }
 
-/* The text box is TH-1c's MentionInput (a DS Textarea, inside its .fw-rtm wrapper — the wrapper is the row's flex item): inside the
-   round box the box itself is the field (its focus ring is the box's), so the textarea draws no border or ground of its own. */
+/* The words are MentionInput's (a DS Textarea in its .fw-rtm wrapper): the row is the field, so the textarea draws no border or ground. */
 .fw-rt-cx-box > .fw-rtm {
-  flex: 1 1 160px;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -285,8 +340,8 @@
   display: block;
   width: 100%;
   box-shadow: none;
-  min-height: 30px;
-  max-height: calc(8 * 22px + 8px);
+  min-height: 34px;
+  max-height: calc(8 * 22px + 12px);
   resize: none;
   border: none;
   outline: none;
@@ -296,7 +351,7 @@
   /* tw- fx2 (walk G-19; 10-design § 2): the box as drawn — text 15 / 22. */
   font-size: var(--nds-font-size-md);
   line-height: 22px;
-  padding: 4px 0;
+  padding: 6px 0;
   overflow-y: hidden;
 }
 
@@ -352,13 +407,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-}
-
-/* F-SA-282a: the tick "This text names no other customer", in the bar. */
-.fw-rt-cx-tick {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .fw-rt-cx-count {
@@ -428,31 +476,27 @@
   background: var(--nds-surface-raised);
 }
 
-/*
- * tw- fx2 (walk G-19; 10-design § 2): the round box is 40 px at rest; the "+" a round outlined button; Send 40 and grey while it waits.
- * Scoped under the composer so the DS's own button tiers (`.nds-btn.sm`, `.nds-btn.icon.sm`, `.nds-btn.primary`) give way here only.
- */
-.fw-rt-composer .fw-rt-cx-box {
-  min-height: 40px;
-}
-
+/* The controls in the field: "+", the camera (quiet, 40 px) and the voice / Send (round, the door's primary); scoped so that the DS's own
+   button tiers give way here only. Send is grey while it waits. */
 .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn,
-.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip-menu > .nds-btn {
+.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip-menu > .nds-btn,
+.fw-rt-composer .fw-rt-cx-row > .nds-btn,
+.fw-rt-composer .fw-rt-cx-row .fw-rt-cx-send.nds-btn {
   width: 40px;
-  height: 40px;
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-pill);
-  background: var(--nds-surface);
-}
-
-.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn:hover,
-.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip-menu > .nds-btn:hover {
-  background: var(--nds-surface-hover);
-}
-
-.fw-rt-composer .fw-rt-cx-send.nds-btn {
-  height: 40px;
   min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--nds-radius-pill);
+}
+
+.fw-rt-composer .fw-rt-cx-row .nds-btn > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fw-rt-composer .fw-rt-cx-send.nds-btn > svg {
+  width: 18px;
+  height: 18px;
 }
 
 .fw-rt-composer .fw-rt-cx-send.nds-btn[aria-disabled='true'],
@@ -463,136 +507,21 @@
   opacity: 1;
 }
 
-/*
- * owr-s1-4 (4.2; design § 5d; prototype chat.js chatComposer :139-141, v2.css .cd-comp / .cd-in / .rbtn :575-582, :979-980) — the
- * measured writing bar, ONE look wherever the composer is (the panel, a dock, a window): 10 px on both sides, round buttons 40 × 40 with
- * an 18 px icon, the box radius 20 and 40 high, everything on ONE middle line.
- */
-.fw-rt-composer {
-  padding: 8px 10px 10px;
-}
-
-.fw-rt-composer .fw-rt-cx-row {
+.fw-rt-cx-row.is-recording {
   align-items: center;
-  gap: 8px;
+  padding-inline: var(--nds-space-6);
 }
 
-.fw-rt-composer .fw-rt-cx-box {
-  border-radius: 20px;
-  min-height: 40px;
-  align-items: center;
-}
-
-.fw-rt-composer .fw-rt-cx-send.nds-btn {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: var(--nds-radius-pill);
-}
-
-.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn svg,
-.fw-rt-composer .fw-rt-cx-row > .fw-rt-clip-menu > .nds-btn svg,
-.fw-rt-composer .fw-rt-cx-send.nds-btn svg {
-  width: 18px;
-  height: 18px;
-}
-
-/*
- * owr-s1-5 (5.5; prototype chat.js :131, :142, css v2.css :572-574) — the office's three audience chips above the writing row (28 high,
- * radius 14, 12 px 600; pressed = the tone's bg / rule / fg) and the hint line under the bar (11.5 px 600, the chip's tone + icon).
- */
-.fw-rt-cx-auds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.fw-rt-cx-audp,
-.fw-rt-cx-audmenu > button.fw-rt-cx-audp {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  block-size: 28px;
-  min-block-size: 28px;
-  padding: 0 10px;
-  border-radius: 14px;
-  border: 1px solid var(--nds-border);
-  background: var(--nds-surface);
-  color: var(--nds-text-2);
+/* Whom on the floor: a chip that opens the others. */
+.fw-rt-cx-to > button.fw-rt-cx-chip {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--nds-font-size-sm);
   font-weight: 600;
+  color: var(--nds-text);
   cursor: pointer;
 }
 
-/* owr-s1-17 (look r8 r10 r13 F26; prototype v2.css:572-574 the chosen chip tinted): the customer chip inside its small menu (two ways
-   offered) is drawn chosen too — the menu's own button rule above (0,2,1) outweighed the plain pressed rule. */
-.fw-rt-cx-audp[aria-pressed='true'],
-.fw-rt-cx-audmenu > button.fw-rt-cx-audp[aria-pressed='true'] {
-  background: var(--fw-aud-bg);
-  border-color: var(--fw-aud-rule);
-  color: var(--fw-aud-fg);
-}
-
-.fw-rt-cx-audp:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.fw-rt-cx-audp:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
-  outline-offset: 1px;
-}
-
-.fw-rt-cx-audp.is-emerald,
-.fw-rt-cx-hint.is-emerald {
-  --fw-aud-bg: var(--nds-grid-tone-emerald-bg);
-  --fw-aud-rule: var(--nds-grid-tone-emerald-rule);
-  --fw-aud-fg: var(--nds-grid-tone-emerald-fg);
-}
-
-.fw-rt-cx-audp.is-yellow,
-.fw-rt-cx-hint.is-yellow {
-  --fw-aud-bg: var(--nds-grid-tone-yellow-bg);
-  --fw-aud-rule: var(--nds-grid-tone-yellow-rule);
-  --fw-aud-fg: var(--nds-grid-tone-yellow-fg);
-}
-
-.fw-rt-cx-audp.is-orange,
-.fw-rt-cx-hint.is-orange {
-  --fw-aud-bg: var(--nds-grid-tone-orange-bg);
-  --fw-aud-rule: var(--nds-grid-tone-orange-rule);
-  --fw-aud-fg: var(--nds-grid-tone-orange-fg);
-}
-
-.fw-rt-cx-hint {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--fw-aud-fg);
-}
-
-.fw-rt-cx-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.fw-rt-cx-row.is-recording {
-  min-block-size: 40px;
-}
-
-/* owr-s1-11: the chat's @ list's place above the bar and the row (ComposerRow); empty, it takes no room and no gap. */
+/* owr-s1-11: the chat's @ list's place above everything (ComposerRow); empty, it takes no room and no gap. */
 .fw-rt-cx-atslot:empty {
   display: none;
-}
-
-/* 375 px: the writing row never scrolls sideways (the box shrinks to 0, the round buttons keep 40). */
-.fw-rt-composer .fw-rt-cx-row > .fw-rt-cx-box {
-  min-inline-size: 0;
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { askAgainWhileBusy } from '../../../lib/api/ask-again'
 import { browserAddress } from '../../../lib/api/browser-address'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { ThreadMediaPort } from '../../../lib/record-thread/card/use-thumbnails'
@@ -25,19 +26,25 @@ export interface PortalUpload {
   readonly measurementSheet?: boolean
 }
 
+/** Uploads one file onto the record: its id, once it may go with a message (held for its virus check: it may not, yet). Throws the API's refusal. */
+export async function uploadPortalFile(api: ApiClient, type: string, id: string, upload: PortalUpload): Promise<string | null> {
+  const bytes = await upload.blob.arrayBuffer()
+  const announced = await api.post(filesPath(type, id), {
+    body: { originalName: upload.name, contentType: upload.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(upload.durationSeconds !== undefined ? { durationSeconds: upload.durationSeconds } : {}), ...(upload.measurementSheet ? { measurementSheet: true } : {}) },
+    schema: z.object({ file: portalFile, upload: presigned }),
+    idempotencyKey: newIdempotencyKey(),
+  })
+  await putToStore(announced.upload, new Blob([bytes], { type: upload.contentType }))
+  const done = await askAgainWhileBusy(() => api.post(`${filesPath(type, id)}/${enc(announced.file.id)}/complete`, { body: {}, schema: z.object({ file: portalFile }), idempotencyKey: newIdempotencyKey() }))
+  return done.file.status === 'AVAILABLE' ? done.file.id : null
+}
+
 /** Uploads each file, then posts ONE message carrying them (the box's words with them, or none). Throws the API's refusal. */
 export async function sendPortalFiles(api: ApiClient, type: string, id: string, uploads: readonly PortalUpload[], body: string = ''): Promise<void> {
   const ids: string[] = []
   for (const upload of uploads) {
-    const bytes = await upload.blob.arrayBuffer()
-    const announced = await api.post(filesPath(type, id), {
-      body: { originalName: upload.name, contentType: upload.contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), ...(upload.durationSeconds !== undefined ? { durationSeconds: upload.durationSeconds } : {}), ...(upload.measurementSheet ? { measurementSheet: true } : {}) },
-      schema: z.object({ file: portalFile, upload: presigned }),
-      idempotencyKey: newIdempotencyKey(),
-    })
-    await putToStore(announced.upload, new Blob([bytes], { type: upload.contentType }))
-    const done = await api.post(`${filesPath(type, id)}/${enc(announced.file.id)}/complete`, { body: {}, schema: z.object({ file: portalFile }), idempotencyKey: newIdempotencyKey() })
-    if (done.file.status === 'AVAILABLE') ids.push(done.file.id)
+    const fileId = await uploadPortalFile(api, type, id, upload)
+    if (fileId) ids.push(fileId)
   }
   if (ids.length === 0) throw new Error('no file available')
   await api.post(`/portal/threads/${enc(type)}/${enc(id)}/messages`, { body: { body, attachments: ids }, idempotencyKey: newIdempotencyKey() })

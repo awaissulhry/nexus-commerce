@@ -1,0 +1,52 @@
+'use client'
+
+import { useEffect, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { RowCard } from '../../../../lib/orders-sheet/view/OfficeCards'
+import { useOfficeApi } from '../../../../lib/session/context'
+import { readPrintNeeds, type PrintNeedRow } from './api'
+import { needHref, ordersOf, plainAmount } from './model'
+
+/** What the confirmed orders lack before their print and this person solves; null while it is read. A read that fails says nothing: the order's own page still does. */
+export function usePrintNeeds(): readonly PrintNeedRow[] | null {
+  const api = useOfficeApi()
+  const [rows, setRows] = useState<readonly PrintNeedRow[] | null>(null)
+  useEffect(() => {
+    const abort = new AbortController()
+    readPrintNeeds(api, abort.signal).then(setRows, () => (abort.signal.aborted ? undefined : setRows([])))
+    return () => abort.abort()
+  }, [api])
+  return rows
+}
+
+/**
+ * One card of Today: "Race suit: the certificate is missing · SO-1, SO-2 wait for it", with the door to the place where it is solved. Who may not
+ * solve it reads the same and who does ("The office adds it."); the card then opens the order, when one waits.
+ */
+export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly row: PrintNeedRow; readonly prefix: string; readonly picture?: ReactNode; readonly more?: ReactNode }) {
+  const t = useT('today')
+  const locale = useLocale()
+  const { named, more } = ordersOf(row)
+  const place = needHref(prefix, row)
+  const href = row.maySolve ? place : row.count === 1 && row.orders[0] ? `${prefix}/sales/orders/${encodeURIComponent(row.orders[0].id)}` : undefined
+  return (
+    <RowCard
+      tone={row.stopsPrint ? 'red' : 'yellow'}
+      picture={picture}
+      href={href}
+      plain
+      title={row.said ? row.said[locale === 'it' ? 'it' : 'en'] : t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}
+      sub={more > 0 ? t('orders.lacks.waitsMore', { orders: named, count: more }) : t('orders.lacks.waits', { orders: named, count: row.count })}
+    >
+      {row.maySolve ? (
+        <Link className="nds-btn sm" href={place}>
+          {t(`orders.lacks.press.${row.kind}`)}
+        </Link>
+      ) : (
+        <span className="fw-onow-then">{t(`orders.lacks.byOffice.${row.kind}`)}</span>
+      )}
+      {also}
+    </RowCard>
+  )
+}

@@ -1,19 +1,16 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Factory } from 'lucide-react'
 import { useToast } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../record-panels/i18n'
 import { newIdempotencyKey } from '../../api/client'
 import { useT } from '../../i18n/provider'
 import { useOfficeSession } from '../../session/context'
 import { chipsOf, togglePick, type CustomerOption } from '../groups/model'
-import type { ChatPanelApi, ChatPeople, ChatSlotProps } from '../index'
+import type { ChatPanelApi, ChatPeople } from '../index'
 import type { ChatTarget, Face } from '../model'
 import { useChatNav } from '../nav'
 import { peopleChanged, rememberGroupVersion } from '../profile/bus'
-import { useChatPeopleHost } from '../profile/host'
 import { isAbort } from '../profile/model'
 import { bridgeNameOf, bridgeRefusalKey, CHAT_BRIDGE_NS, floorBodyOf, insideFloor, openBodyOf, openHeld, openRefusalKey, pickedFloorOf, shownNameBad, type Bridge, type BridgeStart, type FloorPick, type PickedFloor } from './model'
 import { FloorInsideView } from './view/FloorInside'
@@ -22,8 +19,7 @@ import './bridge.css'
 
 /**
  * Session 5 of the Owner round 2026-12-17 (N23) — the office's door to a chat with the floor: `NewBridge` holds the new-chat window's
- * state (the pick lists, the names typed, the send) and opens the chat it made; `NewBridgeButton` is its button in the chat panel's list
- * head (all orders of a customer). The order page's button is areas/_shared/chat-panel/FloorChatDoor.tsx. Both only for a person who may
+ * state (the pick lists, the names typed, the send) and opens the chat it made. The list head's "New" opens it (all orders of a customer). The order page's button is areas/_shared/chat-panel/FloorChatDoor.tsx. Both only for a person who may
  * make groups (the server asks the same right).
  */
 
@@ -42,43 +38,6 @@ export function NewBridge(props: NewBridgeProps): ReactElement {
     <WithMessages namespaces={NAMESPACES}>
       <NewBridgeContainer {...props} />
     </WithMessages>
-  )
-}
-
-const NO_START: BridgeStart = { party: null, order: null }
-
-/** The office's "Chat with the floor" in the panel's list head, beside New group. */
-export function NewBridgeButton({ door, api }: ChatSlotProps): ReactElement | null {
-  const nav = useChatNav()
-  const host = useChatPeopleHost()
-  const [open, setOpen] = useState(false)
-  if (door !== 'office' || !nav || !api.floor || !host.mayMakeGroups) return null
-  return (
-    <WithMessages namespaces={NAMESPACES}>
-      <ListHeadButton pressed={open} onPress={() => setOpen(true)} />
-      {open ? (
-        <NewBridge
-          api={api}
-          start={NO_START}
-          onClose={() => setOpen(false)}
-          onOpened={(chat) => {
-            setOpen(false)
-            nav.refresh()
-            nav.openChat(chat)
-          }}
-        />
-      ) : null}
-    </WithMessages>
-  )
-}
-
-function ListHeadButton({ pressed, onPress }: { readonly pressed: boolean; readonly onPress: () => void }): ReactElement {
-  const t = useT(CHAT_BRIDGE_NS)
-  return (
-    <Button size="sm" className="fw-cpb-open" aria-haspopup="dialog" aria-expanded={pressed} aria-label={t('new.title')} title={t('new.title')} onClick={onPress}>
-      <Factory size={14} aria-hidden />
-      <span>{t('new.title')}</span>
-    </Button>
   )
 }
 

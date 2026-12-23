@@ -16,6 +16,7 @@ import { confirmLinkTerms, insertConfirmLink, mintConfirmLink } from '../confirm
 import { deliverLinkMail, queueLinkMail } from '../mail'
 import { dayOf, readLines, readOrder } from '../store'
 import { writeBuyerNote } from './handler'
+import { admitted } from '../../../platform/auth/token-gate'
 
 /**
  * "Ask for a new link" on a dead confirm link (B-W1-31; the links frame's end state; the B-W1-49 pattern): the public
@@ -47,7 +48,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
 const SYSTEM_SENDER = { userId: SYSTEM_ACTOR_ID, name: 'Ufficio acquisti', email: null }
 
 export async function renewConfirmLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()

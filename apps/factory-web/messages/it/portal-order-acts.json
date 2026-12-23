@@ -1,0 +1,82 @@
+{
+  "menu": "Altro per {name}",
+  "acts": {
+    "SOONER": "Mi serve prima",
+    "NOT_URGENT": "Non è più urgente",
+    "WAIT": "Fermate questo ordine…",
+    "GO_ON": "Riprendete questo ordine…",
+    "WRONG": "C’è un problema…",
+    "CHANGE": "Cambiare una riga…",
+    "CHAT": "Scrivere in chat",
+    "AGAIN": "Ordinare di nuovo",
+    "SEND": "Invia…",
+    "TAKE_BACK": "Riprendere l’ordine",
+    "SEND_AGAIN": "Cambiarlo e inviarlo di nuovo",
+    "DELETE": "Eliminare la bozza"
+  },
+  "why": {
+    "askedSooner": "L’avete già chiesto. La fabbrica vi risponde.",
+    "notStarted": "Potrete farlo quando la fabbrica lo inizia."
+  },
+  "waits": {
+    "YES": "Va bene?",
+    "yesFor_one": "{name}: serve {count} risposta",
+    "yesFor_other": "{name}: servono {count} risposte",
+    "SEND": "Invia…",
+    "sendFor": "Invia {name}",
+    "PACKAGE": "Invia…",
+    "packageFor_one": "{name}: {count} capo è pronto da spedire",
+    "packageFor_other": "{name}: {count} capi sono pronti da spedire",
+    "AGAIN": "Reinvia…",
+    "againFor": "Cambiare {name} e inviarlo di nuovo",
+    "FOR_YOU": "{count} per voi",
+    "forYouFor": "{name}: {count} per voi"
+  },
+  "said": {
+    "sooner": "{name} è urgente adesso. La fabbrica lo sa.",
+    "soonerMany": "{count} ordini sono urgenti adesso. La fabbrica lo sa.",
+    "regular": "{name} non è più urgente.",
+    "undone": "Annullato.",
+    "failed": "Non ha funzionato. Non è cambiato nulla.",
+    "again": "Il vostro nuovo ordine è pronto. Controllatelo e inviatelo.",
+    "againLeft_one": "Il vostro nuovo ordine è pronto. {count} riga non c’è: la fabbrica non fa più quel prodotto.",
+    "againLeft_other": "Il vostro nuovo ordine è pronto. {count} righe non ci sono: la fabbrica non fa più quei prodotti.",
+    "againFiles_one": "Il vostro nuovo ordine è pronto. {count} file resta con il primo ordine: aggiungetelo se vi serve.",
+    "againFiles_other": "Il vostro nuovo ordine è pronto. {count} file restano con il primo ordine: aggiungeteli se vi servono.",
+    "takenBack": "{name} è di nuovo una bozza.",
+    "deleted_one": "La bozza è eliminata.",
+    "deleted_other": "{count} bozze sono eliminate.",
+    "broughtBack": "È di nuovo al suo posto.",
+    "making": "Prepariamo il vostro nuovo ordine…"
+  },
+  "bulk": {
+    "sooner": "Ci servono prima",
+    "wait": "Fermate questi ordini…",
+    "yes_one": "Sì a {count} disegno…",
+    "yes_other": "Sì a {count} disegni…",
+    "yesThings_one": "Rispondete a {count}…",
+    "yesThings_other": "Rispondete a {count}…",
+    "yesNone": "Sì ai disegni…",
+    "files": "Scaricate i file"
+  },
+  "look": {
+    "label": "Come vedere gli ordini",
+    "where": "Dov’è",
+    "list": "Elenco",
+    "sheet": "Tabella"
+  },
+  "board": {
+    "notStarted": "Da iniziare",
+    "ready": "Da spedire",
+    "here": "{count} di {of}",
+    "all_one": "{count} capo",
+    "all_other": "{count} capi",
+    "hereFor": "{count} di {of} capi sono qui",
+    "package": "Spedite…",
+    "urgentOrder": "Ordini urgenti, nel vostro ordine",
+    "urgentUse": "{used} urgenti su {max} usati.",
+    "failed": "Non siamo riusciti a leggere dove sono i capi.",
+    "again": "Riprovate",
+    "empty": "Nessun ordine in lavorazione adesso."
+  }
+}

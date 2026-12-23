@@ -42,7 +42,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
 
   it('T3: after Print and start, the production read and the baskets board are read again', () => {
     const page = read('./OrderRecord.tsx')
-    expect(page).toMatch(/onPrintStarted: \(said\) => \{\n\s+void load\(\)\n\s+afterWriteRef\.current\(\)/) // gh-s1-reread: production (all parts) + the baskets, in afterWriteRef
+    expect(page).toMatch(/onPrintStarted: \(\) => \{\n\s+void load\(\)\n\s+afterWriteRef\.current\(\)/) // gh-s1-reread: production (all parts) + the baskets, in afterWriteRef
   })
 
   it('T4: a floor event (work, lines, quality) reads the baskets board; a shipment event reads the legs', () => {

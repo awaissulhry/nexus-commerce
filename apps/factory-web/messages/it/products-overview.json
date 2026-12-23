@@ -84,7 +84,14 @@
       "answer_one": "{count} reparto.",
       "answer_other": "{count} reparti.",
       "none": "Ancora nessun percorso.",
-      "info": "I reparti da cui passa questo prodotto. Il responsabile della produzione imposta il percorso nella scheda Percorso."
+      "info": "I reparti da cui passa questo prodotto, e di che cosa è fatto. “Modifica…” lo apre: scrivi, poi Salva e usa.",
+      "change": "Modifica…",
+      "look": "Guarda",
+      "material": "Materiale",
+      "for": "Per",
+      "amount": "Per un pezzo",
+      "more_one": "{count} altro materiale",
+      "more_other": "{count} altri materiali"
     },
     "used": {
       "draft": "Bozza",
@@ -104,6 +111,12 @@
       "open": "Mostra varianti e mercati",
       "close": "Nascondi varianti e mercati",
       "info": "Varianti colore e taglie, la matrice degli SKU con i GTIN, i mercati in cui si vende, le immagini e gli altri dettagli del prodotto. Chiusa per tenere la pagina corta."
+    },
+    "picture": {
+      "title": "Immagine",
+      "alt": "Il prodotto",
+      "none": "Ancora nessuna immagine.",
+      "hint": "JPG, PNG o WebP. Prima il davanti."
     }
   },
   "sizes": {
@@ -140,7 +153,7 @@
       "none": "Ancora nessun punto di misura.",
       "noWords": "Ancora nessuna parola per questo punto.",
       "failed": "Come misurare non si è potuto leggere: la tabella taglie qui sopra dice perché.",
-      "info": "Una frase semplice per ogni punto. Il cliente legge le stesse parole, e sono nella scheda tecnica. Le parole sono del punto stesso (Prodotti › Taglie e misure)."
+      "info": "Una frase semplice per ogni punto. Il cliente legge le stesse parole, e sono nella scheda tecnica. Le parole sono del punto stesso (Prodotti › Impostazione prodotti › Taglie)."
     },
     "sized": {
       "label": "Come si sceglie la taglia",

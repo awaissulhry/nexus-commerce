@@ -29,7 +29,7 @@ import { bandHealthOf, orderTabsOf } from '../band'
 import { RecordNotices } from '../../../../lib/record-frame/RecordNotices' // w1.4: the office's notice slot, shared
 // ---- end pp-w1
 import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-p1
-import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type ChangeDialogActions, type ChangeDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
+import { CancelDialog, PayDialog, PreviewDialog, ReconfirmDialog, type CancelDialogActions, type CancelDialogModel, type PayDialogActions, type PayDialogModel, type PreviewModel, type ReconfirmDialogActions, type ReconfirmDialogModel } from './Dialogs'
 import { DocumentsTab } from './DocumentsTab'
 import type { OrderFilesModel } from '../../../../lib/record-thread/files-view/model' // F-SA-238
 import type { FilesViewActions } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the ONE list's doors
@@ -68,7 +68,6 @@ import { asksOf } from './OverviewTab'
 type Part<T> = { state: 'loading' | 'error' | 'ready'; read: T | null }
 
 export type OrderDialog =
-  | { kind: 'change'; model: ChangeDialogModel }
   | { kind: 'cancel'; model: CancelDialogModel }
   | { kind: 'reconfirm'; model: ReconfirmDialogModel }
   | { kind: 'pay'; model: PayDialogModel }
@@ -77,7 +76,7 @@ export type OrderDialog =
   | { kind: 'photo'; model: QualityPhotoModel }
   // F-PR-13: the Ask dialog (what, the details of a production ask, what it means before Send).
   | { kind: 'ask'; model: AskDialogModel }
-  // owr-s1-p1 (FINISH PORTAL H4): "The designer waits for your yes".
+  // owr-s1-p1 (FINISH PORTAL H4): "The factory waits for your yes".
   | { kind: 'design'; model: DesignWindowModel }
 
 export interface OrderRecordViewModel {
@@ -109,7 +108,6 @@ export interface OrderRecordViewModel {
   /** "Withdraw" cannot act now: why (words), or null. */
   withdrawHeld: string | null
   /** "Ask for a change on this line" cannot open: why (words), or null. */
-  changeHeld: string | null
   /** Per open deposit the person may pay here: "Pay by card" and why it waits (null: it may). */
   pay: Readonly<Record<string, { held: string | null }>>
   shipments: Part<ShipmentsRead>
@@ -275,7 +273,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   /** owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press (the designer follows the order, the words go to its chat). */
   onDesignerHelp?: () => void
   dialog?: {
-    change?: ChangeDialogActions
     cancel?: CancelDialogActions
     reconfirm?: ReconfirmDialogActions
     pay?: PayDialogActions
@@ -362,7 +359,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {model.tab === 'shipments' ? <ShipmentsTab model={model} actions={actions} /> : null}
         {model.tab === 'files' ? <DocumentsTab model={model} actions={actions} /> : null}
         {/* pp-fx4 (walk W-05): ONE Ask pop-up — a change is its steps 2 and 3 (the same Modal stays open as the steps move). */}
-        {dialog?.kind === 'ask' ? <AskDialog flow={{ kind: 'ask', model: dialog.model, actions: actions?.dialog?.ask }} /> : dialog?.kind === 'change' ? <AskDialog flow={{ kind: 'change', model: dialog.model, actions: actions?.dialog?.change }} /> : null}
+        {dialog?.kind === 'ask' ? <AskDialog model={dialog.model} actions={actions?.dialog?.ask} /> : null}
         {dialog?.kind === 'cancel' ? <CancelDialog model={dialog.model} actions={actions?.dialog?.cancel} /> : null}
         {dialog?.kind === 'reconfirm' ? <ReconfirmDialog model={dialog.model} actions={actions?.dialog?.reconfirm} /> : null}
         {dialog?.kind === 'design' ? <DesignWindow model={dialog.model} actions={actions?.dialog?.design} /> : null}

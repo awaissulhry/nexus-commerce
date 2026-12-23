@@ -7,7 +7,7 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { ChatPanelContext } from '../../../lib/record-frame/chat-panel'
 import { PANEL } from '../../_shared/record-frame/band-testing' // owr-s4-24: the office chat panel as S1's panel provides it
 import { demoStyle, PRIVATE_LABEL_BRAND, recordModel, StyleDesign } from './demo/fixtures'
-import { isWideTab, issueHash, issueTab, MERGED_TABS, STYLE_TABS, tabOf, tabsFor, VARIANTS_ANCHOR, type StyleTab } from './model'
+import { isWideTab, issueHash, issueTab, MERGED_TABS, STRIP_TABS, STYLE_TABS, tabOf, tabsFor, VARIANTS_ANCHOR, type StyleTab } from './model'
 import type { StyleRecordViewModel } from './record/record-model'
 import { designScreen } from './record/fixtures'
 
@@ -37,11 +37,12 @@ const heldOf = (html: string) => textOf(html.slice(html.indexOf('class="fw-rcf-h
 describe('the style on RecordFrame', () => {
   // owb-pd4 (step 4.2): the tab `routing` is named "Route" (design word table: "The product tab that holds the route").
   // owb-pd-lm2 (look match A3): "Materials", as the prototype's tab.
-  it('the tabs 11 → 9: Overview & variants · Sizes & measurements · Materials · Route · Cost · Tech pack · Compliance · Patterns · Versions & changes', () => {
-    expect(STYLE_TABS).toEqual(['overview', 'sizes', 'bom', 'routing', 'cost', 'techpack', 'compliance', 'patterns', 'versions'])
+  it('six tabs: Product · Sizes · How it is made · Papers · Cost · Versions; the parts of the two joined ones keep their address', () => {
+    expect(STRIP_TABS).toEqual(['overview', 'sizes', 'made', 'papers', 'cost', 'versions'])
+    expect(STYLE_TABS).toEqual(['overview', 'sizes', 'made', 'papers', 'bom', 'routing', 'cost', 'techpack', 'compliance', 'patterns', 'versions'])
     const text = textOf(draw('thread-docked'))
     let at = -1
-    for (const tab of ['Overview & variants', 'Sizes & measurements', 'Materials', 'Route', 'Cost', 'Tech pack', 'Compliance', 'Patterns', 'Versions & changes']) {
+    for (const tab of ['Product', 'Sizes', 'How it is made', 'Papers', 'Cost', 'Versions']) {
       const next = text.indexOf(tab, at + 1)
       expect(next, tab).toBeGreaterThan(at)
       at = next
@@ -95,7 +96,7 @@ describe('the style on RecordFrame', () => {
 
   it('the thread takes one third on the wide grids under 1600 px: Overview & variants (the SKU matrix), Sizes, BOM, Cost', () => {
     const wide: StyleTab[] = STYLE_TABS.filter(isWideTab)
-    expect(wide).toEqual(['overview', 'sizes', 'bom', 'cost'])
+    expect(wide).toEqual(['overview', 'sizes', 'made', 'bom', 'cost'])
   })
 
   // owb-pd-lm2 (look match A3, prototype prodBand): the status chip, the revision chip ("Rev 2 released · Rev 3 draft"), no revision
@@ -114,14 +115,14 @@ describe('the style on RecordFrame', () => {
     expect(textOf(band)).toContain('Product sheet (PDF)')
     expect(band).toContain('aria-haspopup="menu"')
     expect(textOf(band)).not.toMatch(/\bLive\b/)
-    expect(textOf(band).indexOf('Product sheet (PDF)')).toBeLessThan(textOf(band).indexOf('Release revision 3'))
+    expect(textOf(band).indexOf('Product sheet (PDF)')).toBeLessThan(textOf(band).indexOf('Use version 3'))
     expect(band.match(/class="nds-pill /g)?.length).toBe(1)
     expect(textOf(band)).toMatch(/Rev \d+ (released|draft)/)
     expect(textOf(band)).not.toContain('Viewing')
     expect(textOf(band)).not.toMatch(/\bChat\b/) // owr-s4-24 (B-6): no Chat in the product band (pin moved from toContain('Chat'))
     expect(band).not.toContain('aria-keyshortcuts="Meta+J Control+J"') // neither the dock's door nor the panel's
     expect(band).not.toContain(`aria-controls="${PANEL.panelId}"`)
-    expect(textOf(band)).toContain('Release revision 3')
+    expect(textOf(band)).toContain('Use version 3')
     const source = readFileSync(new URL('./record/view/StyleRecordView.tsx', import.meta.url), 'utf8')
     expect(source).not.toContain("event.key === '?'")
     expect(source).not.toContain('KeysDialog')

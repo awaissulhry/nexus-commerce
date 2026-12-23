@@ -1,0 +1,69 @@
+/* Settings › Money: the topics beside the picked one; one under the other where the page is narrow. */
+.fw-fst {
+  display: grid;
+  gap: var(--nds-space-16);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.fw-fst-name {
+  display: grid;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  text-align: start;
+}
+
+.fw-fst-body {
+  display: grid;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .fw-fst {
+    grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
+  }
+}
+
+.fw-frs-steps {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-frs-step {
+  display: grid;
+  gap: var(--nds-space-12);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding-block: var(--nds-space-12);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-frs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.fw-frs-words {
+  display: grid;
+  gap: var(--nds-space-4);
+  justify-items: start;
+  min-width: 0;
+}
+
+.fw-frs-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-20);
+}
+
+@media (min-width: 1280px) {
+  .fw-frs-step {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+}

@@ -215,7 +215,7 @@ describe('received, undone, all received', () => {
   it('"All received" takes only the box still to come, and delivers the shipment once', async () => {
     const first = (await boxes()).boxes[0].received
     const read = await ok('ugo', 'POST', `${base()}/received`, {})
-    expect(read).toMatchObject({ state: 'DELIVERED', received: 2, may: { held: null, undoHeld: 'DELIVERED' } })
+    expect(read).toMatchObject({ state: 'DELIVERED', received: 2, may: { held: null, undoHeld: null } }) // their own press, for a minute
     expect(read.boxes[0].received).toEqual(first)
     expect(await statusOf()).toBe('DELIVERED')
     const whole = () => admin(`SELECT "deliveredAt" = "TrackingEvent"."recordedAt" AS same FROM "TrackingEvent" JOIN "Shipment" ON "Shipment".id = "shipmentId" WHERE "shipmentId" = $1 AND "carrierStatusCode" = 'ALL_BOXES_RECEIVED'`, [sh1()])
@@ -224,14 +224,20 @@ describe('received, undone, all received', () => {
     expect(await whole()).toHaveLength(1)
   })
 
-  it('a box of a shipment the boxes delivered: the delivery is undone first, which opens the last press again', async () => {
+  it('a box of a shipment the boxes delivered, by another person: the delivery is undone first, which opens the last press again', async () => {
+    // Who pressed takes the last box back with the delivery, for a minute; the box received before stays received.
+    const back = await ok('ugo', 'POST', `${base()}/${await parcelOf(2)}/received/undo`, {})
+    expect(back).toMatchObject({ state: 'ON_THE_WAY', received: 1 })
+    expect(await statusOf()).toBe('SHIPPED')
+    expect((await ok('ugo', 'POST', `${base()}/${await parcelOf(2)}/received`, {})).state).toBe('DELIVERED')
+    expect((await ok('anna', 'GET', base())).may.undoHeld).toBe('DELIVERED')
     await refusedFor('anna', `${base()}/${await parcelOf(1)}/received/undo`, 'DELIVERED')
     await undoDelivery()
     expect(await statusOf()).toBe('SHIPPED')
     expect(receivedSeqs(await boxes())).toEqual([1])
     // The box taken back leaves its own line and the labelled parcel's: the carrier's older news does not deliver it again.
     expect((await tracking()).parcels.map((parcel: Json) => [parcel.seq, parcel.status, parcel.received])).toEqual([[1, 'IN_TRANSIT', true], [2, 'IN_TRANSIT', false]])
-    expect((await receiptRows(await parcelOf(2))).map((row) => String(row.code)).sort()).toEqual(['BOX_RECEIVED', 'BOX_RECEIVED_UNDONE', 'null'])
+    expect((await receiptRows(await parcelOf(2))).map((row) => String(row.code)).sort()).toEqual(['BOX_RECEIVED', 'BOX_RECEIVED', 'BOX_RECEIVED_UNDONE', 'BOX_RECEIVED_UNDONE', 'null', 'null'])
   })
 
   it('delivered already by the carrier: the boxes are still received and undone, the shipment stays delivered', async () => {

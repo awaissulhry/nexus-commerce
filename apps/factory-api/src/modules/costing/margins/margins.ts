@@ -10,10 +10,12 @@ import { actualOf, minorParts, standardOfCells } from '@nexus/factory-domain/cos
 import type { MarginsQuery, OrderMarginRowView, OrderMarginView } from '@nexus/factory-domain/costing/margins/contracts'
 import {
   averageMarginPct,
-  estimateNowOf,
+  BOOKED_PARTS,
+  costNowOf,
   leatherInMix,
   marginPctOf,
   mixOfSnapshot,
+  notBookedOf,
   partsInMix,
   perPieceOf,
   shareOf,
@@ -22,6 +24,7 @@ import {
   totalOf,
   valueNowOf,
   waterfallOf,
+  type BookedPart,
   type Parts,
 } from '@nexus/factory-domain/costing/margins/rules'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -91,6 +94,7 @@ interface LineShare {
   readonly pieces: number
   readonly estimate: Parts | null
   readonly actual: Parts
+  readonly notBooked: readonly BookedPart[]
 }
 
 interface LineComputed {
@@ -276,9 +280,12 @@ function shareFor(figures: WorkOrderFigures, line: LineRow, mix: ReturnType<type
     : line.costAmount === null
       ? null
       : partsInMix(shareOf(line.costAmount, [pieces, Math.max(0, line.quantity - pieces)])[0]!, mix)
-  const estimate = figures.done ? actual : plan === null ? null : estimateNowOf(plan, actual, false)
-  return { figures, pieces, estimate, actual }
+  const about = { done: figures.done, cancelled: figures.workOrder.status === 'CANCELLED', entries: figures.entries }
+  return { figures, pieces, estimate: costNowOf(about, plan, actual), actual, notBooked: notBookedOf(about, plan, actual) }
 }
+
+/** No finished work order of these lines misses the cost of a planned part (else what it cost so far reads as a margin nobody earns). */
+const allBooked = (lines: readonly { readonly shares: readonly LineShare[] }[]): boolean => lines.every((line) => line.shares.every((share) => share.notBooked.length === 0))
 
 /** The margins of some orders, computed. */
 async function computeOrders(db: Reader, orders: readonly OrderRow[], now: Date): Promise<OrderComputed[]> {
@@ -388,7 +395,7 @@ function rowOf(computed: OrderComputed, floor?: OrderFloor): OrderMarginRowView 
   const quotedCost = costOf(computed.quotedParts)
   const estimateCost = estimateCostOf(computed) // B-OM-007: freight counted
   const actualCost = actualCostOf(computed) // B-OM-007
-  const actualKnown = computed.started && !computed.currencyMismatch
+  const actualKnown = computed.started && !computed.currencyMismatch && allBooked(computed.lines)
   const quotedMargin = marginOf(computed.quotedValue, quotedCost)
   const estimateMargin = marginOf(computed.value, estimateCost)
   return {
@@ -632,7 +639,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
     const floor = (await orderFloors(db, [order.id], now)).get(order.id) // B-OM-021: + its target (handViewsOf)
     const row = rowOf(computed!, floor)
     const { lines, figures } = computed!
-    const actualKnown = computed!.started && !computed!.currencyMismatch
+    const actualKnown = computed!.started && !computed!.currencyMismatch && allBooked(computed!.lines)
     const shared = figures.some((entry) => entry.weights.size > 1)
     const uncovered = lines.reduce((sum, line) => sum + line.uncovered, 0)
     const closedShort = lines.reduce((sum, line) => sum + (line.line.closedShortQuantity ?? 0), 0)
@@ -709,6 +716,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
           actualCost: asMoney('cost', totalOf(sumParts(shares.map((share) => share.actual)))),
           method: entry.method,
           provisional: isProvisional(entry.method),
+          notBooked: BOOKED_PARTS.filter((part) => shares.some((share) => share.notBooked.includes(part))),
         }
       }),
       words,

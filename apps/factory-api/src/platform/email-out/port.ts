@@ -2,7 +2,7 @@ import type { VerificationStatus } from '@nexus/factory-domain/email/rules'
 import type { GatewayCall } from '../gateway/gateway'
 
 /**
- * The mail port (plan A1 §4 "MailPort"): what a mail provider does for email out. Two adapters implement it, chosen by
+ * The mail port (plan A1 §4 "MailPort"): what a mail provider does for email out. Two adapters implement it for SES, chosen by
  * the SES account's mode: `adapters/ses/ses.ts` (LIVE, SANDBOX: Amazon SES v2 in eu-south-1, by API only) and
  * `adapters/ses/fake.ts` (FAKE: an in-memory mailbox, local and test only, nothing leaves the process). Each operation
  * runs inside ONE gateway call (store.ts): the account is re-read, the call is rate limited and recorded as one
@@ -24,9 +24,27 @@ export interface OutgoingMail {
   readonly raw: string
 }
 
-/** The provider accepted the mail. */
+/** The provider accepted the mail (its own id for it; a mailbox gives none we can use, so it is made from ours). */
 export interface SentMail {
   readonly sesMessageId: string
+}
+
+/** A mailbox's key before it is kept: "Connect and test" tries it first. Never stored, logged or answered. */
+export interface MailboxKey {
+  readonly address: string
+  readonly host: string
+  readonly port: number
+  readonly password: string
+}
+
+/**
+ * The factory's own mailbox (accounts of provider MAILBOX): `adapters/mailbox/mailbox.ts`. `key`: tried instead of the one kept.
+ * Another way to the same mailbox (the mail service's own API) is another adapter of this port.
+ */
+export interface MailboxAdapter {
+  send(call: GatewayCall, mail: OutgoingMail, key?: MailboxKey | null): Promise<SentMail>
+  /** Signs in and leaves; nothing is sent. */
+  check(call: GatewayCall, key?: MailboxKey | null): Promise<void>
 }
 
 /** A sending identity (a domain) as SES knows it. */

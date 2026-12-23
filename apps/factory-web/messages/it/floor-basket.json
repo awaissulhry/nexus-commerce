@@ -21,7 +21,10 @@
       "ready": "{code} è pronto da spedire",
       "saved": "{code}: salvato qui. Parte quando torna la rete."
     },
-    "openBasket": "Apri il cesto {code}"
+    "openBasket": "Apri il cesto {code}",
+    "mine": "Il tuo cesto",
+    "goOn": "Continua",
+    "nothingElse": "Nessun altro cesto qui adesso"
   },
   "item": {
     "CHANGED_DESIGN": "Il disegno è cambiato",
@@ -47,7 +50,14 @@
     "restricted": "Riservato",
     "onHold": "In sospeso",
     "given": "Dato",
-    "givenToYou": "Dato a te"
+    "givenToYou": "Dato a te",
+    "sentBack": "Rimandato"
+  },
+  "measure": {
+    "chip": "Su misura",
+    "paper": "Su misura: le misure sono sul foglio nel cesto.",
+    "noPaper": "Su misura: cerca il foglio con le misure. Non c'è? Chiedi al capo squadra.",
+    "base": "Il modello parte dalla taglia {size}."
   },
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
@@ -149,7 +159,8 @@
     "runOn": "Vai avanti, primo pezzo in attesa…",
     "notGood": "Non va bene",
     "release": "Superato e rilascia",
-    "nextBasket": "Prossimo cesto"
+    "nextBasket": "Prossimo cesto",
+    "notAllGood": "Non tutti buoni"
   },
   "elsewhere": {
     "title": "Questo cesto è in un altro reparto.",
@@ -340,7 +351,10 @@
     "teamPeople_one": "{count} persona",
     "teamPeople_other": "{count} persone",
     "keptRead": "Niente rete: la squadra come letta alle {time}. Inizia e Fatto per una persona funzionano lo stesso.",
-    "noTeamYet": "Ancora senza squadra"
+    "noTeamYet": "Ancora senza squadra",
+    "freeTitle": "Cesti di chi è andato via",
+    "free_one": "{count} cesto di {name} è libero ora",
+    "free_other": "{count} cesti di {name} sono liberi ora"
   },
   "scanPage": {
     "typeNo": "Niente fotocamera? Scrivi il numero del cesto",
@@ -499,6 +513,7 @@
     "showFirst": "Prima mostralo, se vuoi",
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
+    "cameBack": "È tornato: lavoralo di nuovo",
     "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",
@@ -548,7 +563,15 @@
     "label": {
       "NO_TEMPLATE": "Questo ordine è partito senza.",
       "NO_PRINTER": "Qui non c'è una stampante di etichette.",
-      "NOT_PRINTABLE": "Non si può stampare."
+      "PRINTER_TOO_SMALL": "La stampante di etichette {printer} contiene {holds} mm, questa etichetta è {label} mm. La cambia l'ufficio.",
+      "NO_MEASURES": "La taglia {size} non ha ancora le misure del corpo. Le scrive l'ufficio.",
+      "MEASURES_TO_CHECK": "Prima l'ufficio guarda le misure del corpo della taglia {size}.",
+      "NO_LANGUAGE": "Non è nella lingua del cliente. L'aggiunge l'ufficio.",
+      "NO_ROOM": "Le parole non ci entrano. L'ufficio la fa più grande.",
+      "RETIRED": "È stata messa via. L'ufficio ne crea una nuova.",
+      "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
+      "RULE": "La ferma una regola. L'ufficio vede quale.",
+      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché."
     },
     "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
     "withoutLabel": "Rilascia senza l'etichetta…",

@@ -42,6 +42,11 @@ export const callSchema = z.object({
   caller: person.nullable().optional(),
   timeline: z.array(z.object({ step: z.enum(CALL_PROGRESS), at: z.string(), by: person.nullable() })),
   coming: z.object({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
+  /** A person hurt: everybody who comes, since when, and since when they are there. */
+  comers: z.array(z.object({ by: person.nullable(), at: z.string(), here: z.string().nullable() })).optional(),
+  /** A person hurt: an old open call that nobody closed. It never answers the press of today: the next one is a new call. */
+  old: z.boolean().optional(),
+  aliveAt: z.string().nullable().optional(),
   /** Who has it on a screen now (floor/calls/heard.ts). */
   heard: heardSchema.nullable().optional(),
 })
@@ -52,6 +57,8 @@ const stationState = z.object({
   /** The emergency number of the country the site stands in. */
   emergency: z.string().optional(),
   station: z.object({ ...place.shape, line: place.nullable() }).nullable(),
+  /** At no station: the place a call from here says (the department picked); null: not known, it is asked after the call. */
+  place: z.string().nullable().optional(),
   tiles: z.array(z.object({ type: z.object({ id: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }), open: callSchema.nullable() })),
   open: z.array(callSchema),
   /** This person's call for a person hurt that somebody closed a short time ago. */

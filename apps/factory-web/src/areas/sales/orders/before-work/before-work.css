@@ -1,0 +1,65 @@
+/* "Before the work starts": one row a line, its number or its check, the words, the act at the end (under the words in a narrow card). */
+.fw-bw {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-bw-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+.fw-bw-line.is-next {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-bw-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+}
+.fw-bw-line.is-next .fw-bw-mark {
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+}
+.fw-bw-line.is-ready .fw-bw-mark {
+  background: var(--nds-success);
+  color: var(--nds-text-inverse);
+}
+.fw-bw-line.is-held .fw-bw-mark {
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger);
+}
+.fw-bw-said {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-bw-said small,
+.fw-bw-note {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-bw-note {
+  margin: var(--nds-space-12) 0 0;
+}
+.fw-bw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

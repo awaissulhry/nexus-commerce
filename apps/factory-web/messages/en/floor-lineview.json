@@ -35,7 +35,7 @@
     "title": "Calls",
     "none": "No open calls.",
     "unknown": "The calls could not be read now. They come back by themselves.",
-    "saved": "Saved on this tablet"
+    "saved": "Saved on this device"
   },
   "status": {
     "SENT": "Sent",
@@ -174,7 +174,7 @@
   "behalf": {
     "lead": "Record work for someone who could not scan. Which station?",
     "station": "Stations",
-    "offline": "No network: the entry is saved on this tablet, and only a bundle this tablet can read can be scanned.",
+    "offline": "No network: the entry is saved on this device, and only a bundle this device can read can be scanned.",
     "nobody": "Nobody can be named now: their notice must be acknowledged first.",
     "person": "Who did the work?",
     "scan": "Scan the bundle",
@@ -237,7 +237,7 @@
   },
   "held": {
     "offline": "This needs the network: it signs a record. It waits until the network is back.",
-    "saved": "Your answer is saved on this tablet.",
+    "saved": "Your answer is saved on this device.",
     "noAnswer": "Your role does not answer calls.",
     "own": "This is your own work: another team leader decides it.",
     "withOffice": "You sent this to the office: it decides there.",

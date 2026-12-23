@@ -100,7 +100,7 @@ export interface SettlementAnswer {
 
 /** What a move's guard reads. */
 export interface SalesOrderFacts {
-  /** Work orders of its lines ever released (released, in progress, completed, closed, or cancelled after it). */
+  /** Work orders of its lines released and not cancelled (released, in progress, completed, closed). */
   readonly releasedWorkOrders?: number
   /** The numbers of the work orders of its lines that are still drafts. */
   readonly draftWorkOrders?: readonly string[]
@@ -112,6 +112,8 @@ export interface SalesOrderFacts {
   readonly releasedPieces?: ReleasedPieces
   /** Is it settled? (CLOSED) */
   readonly settlement?: SettlementAnswer
+  /** A person opened it again after it was closed: only a person closes it now. */
+  readonly openedAgain?: boolean
   /** The reason a person gave: a cancellation, a ready by hand (kept; B-OO-002: it never opens READY), a close while not settled. */
   readonly reason?: string | null
   /**
@@ -124,7 +126,15 @@ export interface SalesOrderFacts {
    * shipment being packed, an invoice of the order).
    */
   readonly cancelBlocks?: readonly string[]
+  /** The start of the work was taken back in this command (the one way from IN_PRODUCTION to CONFIRMED). */
+  readonly printTakenBack?: boolean
+  /** A shipment of it was taken back ("Undo shipped", "Undo delivered"): the one way back from an order whose goods left. */
+  readonly shipmentUndone?: boolean
 }
+
+const GOODS_LEFT: readonly SalesOrderStatus[] = ['PARTLY_SHIPPED', 'SHIPPED']
+/** What is missing before an order whose goods left goes back to before it: a shipment taken back, and nothing of it still away. */
+const undoneMissing = (facts: SalesOrderFacts): string[] => (facts.shipmentUndone === true && (facts.shipped ?? 'NONE') === 'NONE' ? [] : ['every shipment of it taken back'])
 
 const hasReason = (facts: SalesOrderFacts): boolean => typeof facts.reason === 'string' && facts.reason.trim() !== ''
 
@@ -163,18 +173,26 @@ export const salesOrderMachine = defineMachine<SalesOrderStatus, SalesOrderFacts
   states: SALES_ORDER_STATUSES,
   transitions: {
     CONFIRMED: ['IN_PRODUCTION', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
-    IN_PRODUCTION: ['READY', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
+    // Back to CONFIRMED only with the start of the work taken back (production/print-start/take-back), never planned by a follow.
+    IN_PRODUCTION: ['CONFIRMED', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
     // B-OO-001 (Owner D2): back to IN_PRODUCTION only when a quality release is taken back (`reversalMoves`; the guard).
     READY: ['IN_PRODUCTION', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
-    PARTLY_SHIPPED: ['SHIPPED'],
+    // Back when "Undo shipped" brought all its goods back (`undoneMoves`; the guards).
+    PARTLY_SHIPPED: ['SHIPPED', 'READY', 'IN_PRODUCTION', 'CONFIRMED'],
     // B-W2b-398 (LOG-067): a shipped order whose shipments all arrived is DELIVERED (the system, from the carrier's delivery).
-    SHIPPED: ['PARTLY_SHIPPED', 'CLOSED', 'DELIVERED'],
+    SHIPPED: ['PARTLY_SHIPPED', 'CLOSED', 'DELIVERED', 'READY', 'IN_PRODUCTION', 'CONFIRMED'],
     PENDING_APPROVAL: ['CONFIRMED', 'CANCELLED'],
     // W2b-6 (B-W2b-372): a delivered order is closed (the close command's guard).
-    DELIVERED: ['CLOSED'],
+    // Back to SHIPPED when "Undo delivered" sent its shipment on the way again.
+    DELIVERED: ['CLOSED', 'SHIPPED'],
   },
   guards: {
+    CONFIRMED: (facts, move) =>
+      GOODS_LEFT.includes(move.from) ? undoneMissing(facts) : move.from !== 'IN_PRODUCTION' || facts.printTakenBack === true ? [] : ['the start of the work taken back'],
     IN_PRODUCTION: (facts, move) =>
+      GOODS_LEFT.includes(move.from)
+        ? undoneMissing(facts)
+        :
       // B-OO-001 (Owner D2): from READY only as a taken-back release leaves it: not every piece released any more, nothing shipped.
       move.from === 'READY'
         ? facts.released !== true && (facts.shipped ?? 'NONE') === 'NONE'
@@ -184,9 +202,10 @@ export const salesOrderMachine = defineMachine<SalesOrderStatus, SalesOrderFacts
           ? []
           : ['a released work order of its lines'],
     // B-OO-002 (Owner D1): quality's release only — a person's reason never opens it (quality release is always in use).
-    READY: (facts) => (facts.released === true ? [] : [readyMissingWords(facts.releasedPieces)]),
+    READY: (facts, move) => [...(GOODS_LEFT.includes(move.from) ? undoneMissing(facts) : []), ...(facts.released === true ? [] : [readyMissingWords(facts.releasedPieces)])],
     PARTLY_SHIPPED: (facts) => (facts.shipped === 'PARTLY' ? [] : ['part of the order shipped and part not']),
-    SHIPPED: (facts) => (facts.shipped === 'ALL' ? [] : ['every ordered piece shipped']),
+    SHIPPED: (facts, move) =>
+      move.from === 'DELIVERED' ? (facts.shipmentUndone === true ? [] : ['its delivery taken back']) : facts.shipped === 'ALL' ? [] : ['every ordered piece shipped'],
     // B-W2b-398 (LOG-067)
     DELIVERED: (facts) => (facts.shipped === 'ALL' && facts.delivered === true ? [] : ['every ordered piece shipped and every shipment that left delivered']),
     CLOSED: (facts) =>
@@ -225,7 +244,8 @@ export function followMoves(status: SalesOrderStatus, facts: SalesOrderFacts): S
   else if (shipped === 'PARTLY') step('PARTLY_SHIPPED')
   // B-W2b-398 (LOG-067): delivered before it closes, so the delivery time (and the terms that run from it) is kept.
   if (current === 'SHIPPED' && facts.delivered === true) step('DELIVERED')
-  if ((current === 'SHIPPED' || current === 'DELIVERED') && facts.settlement?.settled === true) step('CLOSED')
+  // An order a person opened again is closed by a person: what they opened it for is not in these facts.
+  if ((current === 'SHIPPED' || current === 'DELIVERED') && facts.settlement?.settled === true && facts.openedAgain !== true) step('CLOSED')
   return moves
 }
 
@@ -238,6 +258,24 @@ export function followMoves(status: SalesOrderStatus, facts: SalesOrderFacts): S
 export function reversalMoves(status: SalesOrderStatus, facts: SalesOrderFacts): SalesOrderStatus[] {
   if (status !== 'READY' || facts.released === true || (facts.shipped ?? 'NONE') !== 'NONE') return []
   return canTransition(salesOrderMachine, 'READY', 'IN_PRODUCTION', { ...facts, reason: null }).ok ? ['IN_PRODUCTION'] : []
+}
+
+/** The name the database asks for before a move back of `undoneMoves` (202612231414). */
+export const SHIPMENT_UNDONE = 'SHIPMENT_UNDONE'
+/**
+ * The moves back when a shipment of the order was taken back ("Undo delivered", "Undo shipped"), planned ONLY then: a delivered order whose
+ * goods travel again is SHIPPED; one of which nothing is away any more is where its work stands (ready, in production, confirmed). One that
+ * still has a part away stays partly shipped (`followMoves` says so). A closed order never moves. The customer reads the same step.
+ */
+export function undoneMoves(status: SalesOrderStatus, facts: SalesOrderFacts): SalesOrderStatus[] {
+  const undone: SalesOrderFacts = { ...facts, reason: null, shipmentUndone: true }
+  const moves: SalesOrderStatus[] = []
+  // Its shipment went back to packed at once: it passes "shipped" on the way.
+  if (status === 'DELIVERED' && facts.delivered !== true) moves.push('SHIPPED')
+  const now = moves.at(-1) ?? status
+  if (!GOODS_LEFT.includes(now) || (facts.shipped ?? 'NONE') !== 'NONE') return moves
+  const to: SalesOrderStatus = facts.released === true ? 'READY' : (facts.releasedWorkOrders ?? 0) > 0 ? 'IN_PRODUCTION' : 'CONFIRMED'
+  return canTransition(salesOrderMachine, now, to, undone).ok ? [...moves, to] : moves
 }
 
 // ---- per line × size progress -------------------------------------------------------------------------------------------

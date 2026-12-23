@@ -89,6 +89,7 @@ import {
   type PersonDraft,
   type Words,
 } from './model'
+import { useTeamPeople } from '../team-people/use-team-people'
 import { PersonProfileView } from './view/PersonProfileView'
 import { StructureView } from './view/StructureView'
 import { AddPersonWindow, CloseWindow, MergeWindow, MoveWindow, PersonWindow, ReadyMadeWindow, TakeOutWindow, UnitWindow } from './view/StructureWindows'
@@ -158,6 +159,7 @@ function StructureContainer() {
   const rights = structureRightsOf(session.permissions, structure.value?.may.manage ?? false)
   const peopleRight = rights.manage && session.permissions.includes('people.teams.manage')
   const addPerson = rights.editPerson && peopleRight
+  const keepsTeams = session.permissions.includes('people.teams.manage')
 
   // gh-b-12: with neither people.view nor people.structure.view the page says so at once and asks nothing (the reads answered 403).
   const reads = structureReads(session.permissions)
@@ -443,6 +445,9 @@ function StructureContainer() {
     }
   }
   const [addWin, setAddWin] = useState<{ draft: AddDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
+  const openAdd = (unitId: string | null) => setAddWin({ draft: addDraftOf(unitId, today), busy: false, problem: null })
+  // "Add a person…" of a team offers the people who exist, by name and several at once; "Add somebody new…" there leads to the window for one more.
+  const teamPeople = useTeamPeople({ sites: scope.sites, siteId: scope.siteId, onDone: () => reload(), onNew: addPerson ? (teamId) => openAdd(teamId) : null })
   // owb-ss-lm3h: the office's roles for Edit the person's role select (roles.view), read when the window opens — owr-s3-fin3 (finish audit
   // row 8; org.js:174-175): and when a person's profile shows (the Role answer's meaning, the inline "Change the role").
   const rolesRight = session.permissions.includes('roles.view')
@@ -590,7 +595,6 @@ function StructureContainer() {
     </>
   )
 
-  const openAdd = (unitId: string | null) => setAddWin({ draft: addDraftOf(unitId, today), busy: false, problem: null })
   const dismiss = () => setNotice(null)
 
   if (terms.unit) {
@@ -614,7 +618,8 @@ function StructureContainer() {
             history,
             manage: rights.manage,
             people: peopleRight,
-            addPerson,
+            // Who keeps the teams puts people in, also where the structure itself is not theirs.
+            addPerson: addPerson || keepsTeams,
             notice,
           }}
           actions={{
@@ -624,12 +629,13 @@ function StructureContainer() {
             onMerge: () => tree && setMergeWin({ draft: mergeDraftOf(tree, terms.unit!), query: '', busy: false, problem: null }),
             onClose: () => setCloseWin({ unitId: terms.unit, busy: false, problem: null }),
             onNewUnit: () => openNewUnit(terms.unit),
-            onAddPerson: () => openAdd(terms.unit),
+            onAddPerson: () => (keepsTeams && node ? teamPeople.openTeam({ id: node.unit.id, name: node.unit.name, siteId: node.unit.siteId, leader: unit.value?.leader?.employeeId ?? null }) : openAdd(terms.unit)),
             onMakeLeader: (employeeId) => void makeLeader(employeeId),
             onMovePerson: (employeeId) => setMoveWin({ drag: { kind: 'person', id: employeeId }, ask: null, refusal: null, query: '', busy: false, problem: null }),
             onDismissNotice: dismiss,
           }}
         />
+        {teamPeople.window}
         {windows}
       </>
     )

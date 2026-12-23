@@ -136,7 +136,7 @@ describe('owr-buildc-f6 row 19: Linked records on the real page — P\'s rows an
 
 describe('owr-buildc-f6 row 20: a Draft / Sent order\'s Linked records say "Agreed prices <year>" to price readers (P rec.js:112)', () => {
   const record = kindsRecord({ request: { status: 'SENT', number: 'SEED-RQ-0001', requestedDate: '2027-01-01', customerRef: 'PO-ESEMPIO-1' } })
-  const props = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }
+  const props = { record, life: 'SENT' as const, number: 'SEED-RQ-0001', customer: { id: 'party-1', name: 'Brand Alpha S.r.l.' }, prefix: '/w/SCA', picture: null, linesHref: '/w/SCA/sales/orders/new?draft=x&tab=lines' }
   it('the row and its door with the two rights; none without; counted', () => {
     const year = todayIn().slice(0, 4)
     const html = render(createElement(DraftOverview, { ...props, agreedPrices: true }), 'en')

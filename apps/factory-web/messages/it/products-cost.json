@@ -274,7 +274,7 @@
     "title": "Costo standard, tenuto",
     "info": "Ogni volta che tieni un costo, è una versione: chi, quando, ogni parte. Una versione tenuta non si muove quando si muove un prezzo o una tariffa. Gli ordini contano con l'ultima.",
     "answer": "Gli ordini contano con la **versione {version}**: {amount}, tenuta il {day}.",
-    "none": "Nessuna versione è ancora tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
+    "none": "Nessuna versione è ancora tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazione prodotti › Tipi di prodotto).",
     "failed": "Non è stato possibile leggere le versioni tenute. Sono sotto Altro, con la loro approvazione.",
     "col": {
       "version": "Versione",
@@ -292,7 +292,7 @@
     "noneRough": "Nessuna versione è ancora tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**.",
     "rough": "Standard indicativo",
     "roughWhy": "lo standard indicativo del tipo {kind}",
-    "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
+    "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazione prodotti › Tipi di prodotto).",
     "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**.",
     "log": {
       "title": "Le ultime modifiche di un prezzo o di una tariffa (le vedono solo le persone con il diritto sui costi)",

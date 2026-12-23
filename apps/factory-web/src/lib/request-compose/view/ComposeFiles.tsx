@@ -29,6 +29,8 @@ export interface ComposeFilesModel {
   when: 'hold' | 'send'
   /** Read only (an office preview of the portal, or offline): nothing is added. */
   readOnly: boolean
+  /** One that went up already can still be left out (it goes only with the message that is not sent yet). */
+  removeSent?: boolean
   /** Why nothing can be added now, in words (offline, a preview), or null. */
   heldReason?: string | null
 }
@@ -82,7 +84,7 @@ export function ComposeFiles({ model, actions, title = true }: { model: ComposeF
                 size={file.sizeBytes}
                 tone={file.problem || file.state === 'failed' ? 'danger' : 'neutral'}
                 status={statusOf(file, t)}
-                {...(file.state === 'held' || file.state === 'failed' || file.problem ? (locked ? {} : { onRemove: () => actions?.onRemove?.(file.key) }) : {})}
+                {...(file.state === 'held' || file.state === 'failed' || file.problem || (model.removeSent && file.state !== 'uploading') ? (locked ? {} : { onRemove: () => actions?.onRemove?.(file.key) }) : {})}
                 labels={{ remove: t('files.remove', { name: file.name }) }}
               />
               {takesSheetTick(file) && (

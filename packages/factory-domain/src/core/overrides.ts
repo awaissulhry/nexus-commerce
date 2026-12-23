@@ -22,6 +22,8 @@ export interface CheckResult {
   readonly code: string
   /** What the person reads: the refusal's sentence as today. */
   readonly words: string
+  /** The sentence in both languages, where the act has it in both: the window says the reader's own. */
+  readonly said?: { readonly en: string; readonly it: string } | undefined
   /** false: a hard stop (a wall, money / database integrity, a right, the four eyes) — never passed. */
   readonly overridable: boolean
 }
@@ -47,6 +49,56 @@ export const OVERRIDE_REASON = Object.freeze({ min: 3, max: 500 })
 export const OVERRIDE_CODES_MAX = 20
 
 /**
+ * The stops of the Confirm of a customer's order that a tick passes: the customer has not said it yet and it is asked again later (the
+ * sizes, the address), it is the normal way of a made-to-measure order, or going on repairs the product by itself (a colour, a size). The
+ * history keeps the tick with the person's name. A blocked customer, a hold and a minimum quantity still need words.
+ */
+export const CONFIRM_TICK_CODES: readonly string[] = Object.freeze([
+  'SIZES_TO_FOLLOW',
+  'ADDRESS_LATER',
+  'INVOICE_ADDRESS_LATER',
+  'ADDRESSES_LATER',
+  'MTM_AS_ORDER',
+  'OWN_DESIGN_COMPLETED',
+  'STYLE_ARCHIVED',
+  'COLOURWAY_NOT_ACTIVE',
+  'SIZE_NOT_IN_RANGE',
+  'SIZE_NOT_OFFERED',
+  'SIZE_ON_LINE_ONLY',
+  'SHIP_TO_ARCHIVED',
+  'STYLE_NOT_SOLD',
+  'SIZES_NOT_TOTAL',
+  'MTM_CLOSED',
+  'GARMENT_TYPE_GONE',
+])
+
+/**
+ * The stops of Print and start that a tick passes: the product is not finished yet (its list of materials, its way through the factory, its
+ * label) or a size or a measure is still open. Products, Production and Sales see it as open and finish it while the work begins; the person
+ * who prints did not make it so. Still in words: a part somebody kept back from the release, the leather and the class of a protective
+ * product, a change of the product that nobody approved.
+ */
+export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
+  'REVISION_DRAFT',
+  'BOM_GAP',
+  'SIZE_RANGE',
+  'MEASUREMENTS',
+  'NO_LABEL',
+  'LABEL_RETIRED',
+  'NO_WORK_CENTRE',
+  'NO_LINES',
+  'NO_STEPS',
+  'QUANTITY_NOT_POSITIVE',
+  'SIZE_QUANTITY_MISSING',
+  'SIZE_QUANTITIES_ALL_ZERO',
+  'WASTAGE_OUT_OF_RANGE',
+  'COLOUR_MISSING',
+  'MATERIAL_ARCHIVED',
+  'COLOUR_ARCHIVED',
+  'MINUTES_NOT_POSITIVE',
+])
+
+/**
  * THE one list of stops a tick passes: a thing that is missing through no fault of the person, that is asked again later and that costs
  * nobody a right. Every other stop needs words.
  *
@@ -55,11 +107,18 @@ export const OVERRIDE_CODES_MAX = 20
  *   PACK_WITHOUT_WEIGHTS   our van or the customer's collection, a parcel not weighed: "Without a weight". The delivery note asks again.
  *   PACKAGE_CHANGE_WAITS   the customer has not answered our change of its package, and the goods leave: "Send as last agreed". What both
  *                          sides agreed on goes, our change ends, and the customer is told.
+ *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
+ *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
+ *                          They stand in PRINT_TICK_CODES.
+ *   CONFIRM_TICK_CODES     the normal stops of a Confirm (above)
+ *   PRINT_TICK_CODES       the normal stops of Print and start (above)
  *
- * Before a code joins: no database guard, column or paper may read its words. The third's guard (the shipment's) asks only that the code
- * was passed; the others have none. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
+ *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
+ *
+ * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
+ * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */
@@ -115,7 +174,7 @@ export function mergeOverridden(before: OverriddenNote | null, note: OverriddenN
 
 /** The issues of a refusal: each stop with its path (`override/<CODE>` may be passed, `check/<CODE>` may not) and its words. */
 export function overrideIssues(refused: readonly CheckResult[]): Issue[] {
-  return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words }))
+  return refused.map((check) => ({ path: `${check.overridable ? OVERRIDE_ISSUE : CHECK_ISSUE}${check.code}`, message: check.words, ...(check.said ? { words: check.said } : {}) }))
 }
 
 /**

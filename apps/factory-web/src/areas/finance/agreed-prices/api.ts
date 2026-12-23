@@ -45,6 +45,11 @@ export const changeByPercent = (api: ApiClient, body: { partyId: string; year: n
 export const acceptAsks = (api: ApiClient, body: { partyId: string; askIds: readonly string[] }) =>
   api.post('/pricing/agreed/asks/accept', { body, schema: z.object({ agreed: z.number(), sheet: agreedSheetSchema }), idempotencyKey: newIdempotencyKey() })
 
+/** A new price taken back while it waits: the one agreed before is the price again. */
+export const takeBackCell = (api: ApiClient, body: { partyId: string; year: number; ref: AgreedRef; stepId: string; version: number }) => api.post('/pricing/agreed/cells/take-back', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
+/** A yes to asked prices taken back: each price is what it was, each ask waits again. */
+export const undoAccepted = (api: ApiClient, body: { partyId: string; askIds: readonly string[] }) => api.post('/pricing/agreed/asks/undo', { body, schema: z.object({ undone: z.number(), sheet: agreedSheetSchema }), idempotencyKey: newIdempotencyKey() })
+
 /** One act of the agreed grid through its office route: the customer's sheet as it is now, and how many cells it changed or agreed. */
 export async function runOfficeAct(api: ApiClient, sheet: Pick<AgreedSheet, 'party' | 'year'>, act: AgreedAct): Promise<{ readonly sheet: AgreedSheet; readonly count: number }> {
   const partyId = sheet.party.id
@@ -52,6 +57,12 @@ export async function runOfficeAct(api: ApiClient, sheet: Pick<AgreedSheet, 'par
   switch (act.kind) {
     case 'price':
       return { sheet: (await setCell(api, { partyId, year, ref: act.ref, stepId: act.stepId, price: act.price, version: act.version })).sheet, count: 1 }
+    case 'takeBack':
+      return { sheet: (await takeBackCell(api, { partyId, year, ref: act.ref, stepId: act.stepId, version: act.version })).sheet, count: 1 }
+    case 'undoAccept': {
+      const answer = await undoAccepted(api, { partyId, askIds: act.askIds })
+      return { sheet: answer.sheet, count: answer.undone }
+    }
     case 'stepUpTo':
       return { sheet: (await setStepUpTo(api, act.stepId, { upTo: act.upTo, version: act.version, partyId, year })).sheet, count: 1 }
     case 'stepOut':

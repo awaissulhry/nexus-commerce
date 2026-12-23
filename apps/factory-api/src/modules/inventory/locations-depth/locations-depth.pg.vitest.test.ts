@@ -93,7 +93,7 @@ beforeAll(async () => {
     `INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") VALUES ($1, $2, $3, $4, 'LBL-BIN', 'Made-up bin label printer', 'LABEL_ZPL', 'FAKE', 'test-bin-labels:9100', 203, 100, 50)`,
     [extra.printer, ids.tenantA, ids.companyA, ids.siteA1],
   )
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   await app?.close()

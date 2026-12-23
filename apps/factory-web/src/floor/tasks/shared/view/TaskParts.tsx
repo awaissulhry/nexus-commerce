@@ -1,10 +1,11 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Check, CheckCheck, CircleAlert, CloudOff, Info, Loader, Lock, RotateCcw, Undo2, WifiOff } from 'lucide-react'
 import { DetailPopover } from '@nexus/ui/components'
 import { FloorButton, PinPad, type FloorTone } from '@nexus/ui/floor'
 import { Kbd } from '@nexus/ui/primitives'
+import { FloorDeviceContext } from '../../../../lib/floor-offline/FloorOfflineLine'
 import { useT } from '../../../../lib/i18n/provider'
 import { FloorFacts, type FloorFact } from '../../../frame/view/FloorFacts'
 import { FloorState } from '../../../frame/view/FloorState'
@@ -104,15 +105,19 @@ export function TaskLine({ tone, icon, children, alert }: { tone: 'info' | 'succ
 /** Where an action stands (design "two ticks"): saved here, being sent, recorded by the office, or refused. */
 export type TickState = 'saved' | 'sending' | 'recorded' | 'refused'
 
+/** "Saved on this …": the device by its name, as the line at the foot says it. */
+const SAVED_ON = { phone: 'savedPhone', tablet: 'savedTablet', device: 'saved' } as const
+
 export function Ticks({ state }: { state: TickState }) {
   const t = useT('floor-tasks')
+  const device = useContext(FloorDeviceContext)
   const icon = state === 'recorded' ? <CheckCheck /> : state === 'sending' ? <Loader /> : state === 'refused' ? <CircleAlert /> : <Check />
   return (
     <span className="fw-task-ticks" data-state={state}>
       <span className="fw-floor-inline-icon" aria-hidden="true">
         {icon}
       </span>
-      {t(`ticks.${state}`)}
+      {t(`ticks.${state === 'saved' ? SAVED_ON[device] : state}`)}
     </span>
   )
 }
@@ -121,6 +126,7 @@ export function Ticks({ state }: { state: TickState }) {
 
 export function UndoStrip({
   text,
+  note = null,
   ticks,
   onUndo,
   undoHeld,
@@ -129,6 +135,8 @@ export function UndoStrip({
 }: {
   /** The last action, short: "BN-… · Op 30 · 20 good". */
   text: string
+  /** Its number, small under it. */
+  note?: string | null
   ticks?: TickState | null
   onUndo?: (() => void) | null
   /** Why Undo cannot run now (offline for an online-only undo …). */
@@ -144,7 +152,10 @@ export function UndoStrip({
         <span className="fw-floor-inline-icon" aria-hidden="true">
           <Undo2 />
         </span>
-        <span className="fw-task-undo-what">{text}</span>
+        <span className="fw-task-undo-what">
+          {text}
+          {note ? <small className="fw-task-undo-note">{note}</small> : null}
+        </span>
         {ticks ? <Ticks state={ticks} /> : null}
       </span>
       <span className="fw-task-undo-actions">

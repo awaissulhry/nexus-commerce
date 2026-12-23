@@ -22,7 +22,7 @@
     "inNew": "{cell} nel cartone {seq}, un cartone nuovo · {packed} di {ordered}",
     "out": "{cell} fuori dal cartone {seq}",
     "outReopened": "{cell} fuori dal cartone {seq}: il cartone è di nuovo aperto",
-    "kept": "Salvato su questo tablet: va nel cartone aperto quando torna la rete.",
+    "kept": "Salvato su questo dispositivo: va nel cartone aperto quando torna la rete.",
     "chooseSize": "Questa etichetta di lotto non dice la taglia: tocca la taglia nella griglia.",
     "chooseNone": "Questa etichetta di lotto non dice la taglia, e del suo lotto non resta niente da imballare.",
     "cartonLabel": "Questa è l'etichetta del cartone {seq}: scansiona i capi.",
@@ -68,7 +68,7 @@
   "carton": {
     "type": "Cartone",
     "current": "Le scansioni vanno qui",
-    "numbered": "Cartone {n} di {of}",
+    "numbered": "Collo {n} di {of}",
     "open": "Cartone {seq} · aperto",
     "garments_one": "capo",
     "garments_other": "capi",
@@ -76,8 +76,8 @@
       "open": "Aperto",
       "closed": "Chiuso",
       "labelled": "Etichetta del corriere applicata",
-      "marksFirst": "Etichetta collo da stampare",
-      "marksDue": "Etichetta collo da ristampare"
+      "marksFirst": "Etichetta da stampare",
+      "marksDue": "Etichetta da ristampare"
     },
     "line": "{cell} × {count}",
     "lineBatch": "{cell} × {count} · lotto {batch}",
@@ -189,8 +189,8 @@
     "retry": "Stampa di nuovo"
   },
   "kept": {
-    "title_one": "{count} scansione salvata su questo tablet",
-    "title_other": "{count} scansioni salvate su questo tablet",
+    "title_one": "{count} scansione salvata su questo dispositivo",
+    "title_other": "{count} scansioni salvate su questo dispositivo",
     "lead": "Vanno nel cartone aperto quando torna la rete; la griglia le conta allora.",
     "refusedTitle_one": "{count} scansione rifiutata all'invio",
     "refusedTitle_other": "{count} scansioni rifiutate all'invio",
@@ -251,7 +251,7 @@
     },
     "next": "Prossima spedizione"
   },
-  "offline": "Nessuna rete: le scansioni restano salvate sul tablet. Chiudere un cartone, togliere un capo, stampare e Imballata aspettano la rete.",
+  "offline": "Nessuna rete: le scansioni restano salvate su questo dispositivo. Chiudere un cartone, togliere un capo, stampare e Imballata aspettano la rete.",
   "pad": {
     "minus": "Meno",
     "plus": "Più",
@@ -259,21 +259,21 @@
     "back": "Togli una cifra"
   },
   "scanCard": {
-    "hold": "In attesa ({reason}): niente entra nei suoi cartoni finché l'ufficio non sblocca la spedizione.",
+    "hold": "In attesa ({reason}): niente entra nei suoi colli finché l'ufficio non sblocca la spedizione.",
     "shipment": "Spedizione",
-    "carton": "Cartone",
-    "open": "Cartone {seq} · aperto (ora {count} cartoni)",
+    "carton": "Collo",
+    "open": "Collo {seq} · aperto (ora {count} colli)",
     "garments": "Capi",
     "contents": "Contiene",
-    "marks": "Etichetta collo",
+    "marks": "Etichetta",
     "marksState": {
-      "open": "Non ancora: si stampa quando il cartone si chiude",
-      "closed": "Stampata, aggiornata",
+      "open": "Non ancora: si stampa quando il collo si chiude",
+      "closed": "Va bene",
       "marksFirst": "Non ancora stampata",
-      "marksDue": "Da ristampare: quella stampata non è più aggiornata",
+      "marksDue": "Da ristampare: la vecchia non vale più",
       "labelled": "Stampata; c'è l'etichetta del corriere"
     },
-    "openInPack": "Apri la spedizione in Imballa",
+    "openInPack": "Apri questo collo",
     "shipped": "Questa spedizione ha lasciato il banco."
   }
 }

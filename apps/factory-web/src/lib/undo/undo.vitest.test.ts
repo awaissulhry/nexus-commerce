@@ -129,7 +129,8 @@ describe('doneWithUndo', () => {
     expect(await barOf().onUndo()).toBe('end')
     expect(new Set(keys).size).toBe(1)
     expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
-    expect(caught.toasts[1]).toMatchObject({ message: 'Undone.', tone: 'success' })
+    expect(caught.toasts[1]!.tone).toBe('success')
+    expect(html(caught.toasts[1]!.message)).toContain('Undone.')
     expect(read).toBe(1)
   })
 

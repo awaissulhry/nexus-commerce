@@ -65,7 +65,6 @@ function model(read: ProductionOrder): OrderRecordViewModel {
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,

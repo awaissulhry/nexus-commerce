@@ -116,10 +116,31 @@
     },
     "body": {
       "showAll": "Show all ({count} lines)"
+    },
+    "outbox": {
+      "failed": "Not sent · {reason}. Your text is kept.",
+      "back": "Back to the box"
+    },
+    "undo": {
+      "button": "Undo",
+      "label": "Take it back: it goes in {seconds} seconds"
+    },
+    "reason": {
+      "noRight": "you may not write here any more"
+    },
+    "voice": {
+      "speed": "Speed {speed}×. Press for {next}×"
+    },
+    "oks": {
+      "say": "Say OK: you read it",
+      "saidWord": "You said {word}. Press to take it back"
     }
   },
   "record-thread-composer": {
-    "placeholder": "Write a message"
+    "placeholder": {
+      "factory": "Write to the factory…",
+      "plain": "Write…"
+    }
   },
   "record-thread-feed": {
     "feed": {
@@ -502,5 +523,22 @@
     "again": "Try again",
     "leave": "Leave it as it is",
     "changed": "It changed since. Look at it now before you do more."
+  },
+  "record-thread-attach": {
+    "tray": {
+      "retry": "Retry",
+      "remove": "Take {name} off"
+    },
+    "failed": {
+      "failed": "try again",
+      "forbidden": "you may not add files here"
+    },
+    "refused": {
+      "page": "an SVG, HTML or script file is never accepted (a browser would run it): send a PDF or PNG"
+    },
+    "held": {
+      "failed_one": "{count} file failed · Retry or take it off",
+      "failed_other": "{count} files failed · Retry or take them off"
+    }
   }
 }

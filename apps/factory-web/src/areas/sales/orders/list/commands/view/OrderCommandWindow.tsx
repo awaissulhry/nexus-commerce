@@ -9,6 +9,9 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { Order } from '../../../api'
 import { orderHref, NAMESPACE as SHEET } from '../../sheet/model'
+import { nextStep } from '../../../model'
+import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
+import { ConfirmWaitingWindow } from '../../../draft/ConfirmWaitingWindow'
 // ---- the order page's OWN dialogs (lane agreement (a): a type-only export; mounted here, never copied) ----
 import { CloseDialog, Frame, ReadyDialog, type CommandDialogActions, type CommandDialogModel } from '../../../record/view/Dialogs'
 import { CancelDialog } from '../../../record/view/DailyDialogs'
@@ -120,6 +123,18 @@ export function Body({ model, actions }: { model: OrderCommandModel; actions?: O
   if (model.command === 'ready') return <ReadyDialog order={order} model={dialogModel} actions={dialogActions} />
   if (model.command === 'close') return <CloseDialog order={order} model={dialogModel} actions={dialogActions} />
   if (model.command === 'cancel') return <CancelDialog order={order} model={dialogModel} actions={dialogActions} asked={model.asked ?? null} />
+  // Nobody else has to say yes: the same Confirm window as on the order's page.
+  if (nextStep(order, model.can).kind === 'confirmAgain') {
+    return (
+      <ConfirmWaitingWindow
+        orderId={order.id}
+        subtitle={[order.number, order.party ? customerNameOf(order.party) : null].filter(Boolean).join(' · ')}
+        requested={order.requestedDate ?? null}
+        onClose={close}
+        onConfirmed={() => actions?.onConfirmedHere?.({ id: order.id, number: order.number })}
+      />
+    )
+  }
   return <YesWindow order={order} model={model} actions={actions} />
 }
 

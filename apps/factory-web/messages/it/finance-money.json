@@ -1,0 +1,264 @@
+{
+  "act": {
+    "LOOK": "Guarda…",
+    "SAY_YES": "Di’ di sì…"
+  },
+  "add": {
+    "fetch": "Prendi quelle nuove",
+    "label": "Aggiungi una fattura…",
+    "pdf": "Scrivila dal suo PDF…",
+    "pdfNote": "Per un fornitore fuori dall’Italia"
+  },
+  "back": {
+    "done": "Annullato.",
+    "go": "Annulla il pagamento",
+    "menu": "Annulla il pagamento…",
+    "need": "Scrivi perché.",
+    "no": {
+      "BANK_LINE": "Una riga della banca nomina questi soldi: prima annulla quella riga, in Banca.",
+      "CARRIED": "Questi soldi sono ora sulla fattura dell’ordine: prima toglili da quella fattura.",
+      "DEPOSIT_INVOICE_DRAFT": "C’è una bozza della fattura di questo acconto: prima elimina la bozza.",
+      "DEPOSIT_INVOICE_ISSUED": "La fattura di questo acconto ha il suo numero: restituisci i soldi con una nota di credito.",
+      "HARD_LOCKED": "Il mese in cui sono arrivati è chiuso per sempre.",
+      "REFUNDED": "Una parte di questi soldi è stata restituita, o lo sarà: prima annulla quello.",
+      "other": "Non è stato annullato. Guardalo di nuovo.",
+      "right": "Non puoi togliere soldi dai conti: chiedi al titolare."
+    },
+    "title": "Annulla {amount} di {customer}",
+    "titleSupplier": "{supplier}, fattura {number}: non pagata",
+    "undone": "Annullato subito dopo averlo scritto.",
+    "what": {
+      "bank": "La riga della banca è di nuovo da abbinare.",
+      "none": "Non è su nessun documento: vanno via solo i soldi.",
+      "open_one": "{list} è di nuovo aperta.",
+      "open_other": "{list} sono di nuovo aperte.",
+      "out": "I soldi escono dai conti. La riga resta, barrata."
+    },
+    "whatSupplier": "È di nuovo da pagare. Il sì resta.",
+    "why": "Perché",
+    "whyHint": "Per esempio: cliente sbagliato, scritto due volte",
+    "whyHintSupplier": "Per esempio: la banca l’ha rimandato"
+  },
+  "bar": {
+    "clear": "Non scegliere niente",
+    "copy": "Copia i dati per la banca",
+    "count_one": "{count} scelta",
+    "count_other": "{count} scelte",
+    "day": "Il giorno in cui è uscito dalla banca",
+    "go_one": "L’ho pagata",
+    "go_other": "Ho pagato queste {count}",
+    "how": "Pagale nella tua banca. Poi dillo qui.",
+    "label": "Le fatture scelte",
+    "words": "Parole della banca (può restare vuoto)",
+    "whole": "Pagale intere. La nota di credito resta aperta."
+  },
+  "copy": {
+    "account": "Conto",
+    "amount": "Importo",
+    "done": "Copiato. Incollalo nella tua banca.",
+    "doneCovered": "Copiato, con i numeri di conto coperti: non puoi vederli interi.",
+    "doneMissing_one": "Copiato. {count} fornitore non ha un conto controllato.",
+    "doneMissing_other": "Copiato. {count} fornitori non hanno un conto controllato.",
+    "failed": "Non è stato copiato.",
+    "to": "A",
+    "unknown": "nessun conto controllato",
+    "words": "Causale"
+  },
+  "in": {
+    "amount": "Importo",
+    "byApp": "Lascia fare all’app",
+    "change": "Cambia…",
+    "customer": "Cliente",
+    "day": "Giorno",
+    "deposit": "La fattura dell’acconto parte da sola tra 10 minuti. Fino ad allora puoi annullare i soldi.",
+    "done": {
+      "deposit": "La fattura dell’acconto parte tra 10 minuti.",
+      "none": "{amount} di {customer} è registrato. Non ha ancora un posto.",
+      "on_one": "{amount} di {customer} è registrato su {count} documento.",
+      "on_other": "{amount} di {customer} è registrato su {count} documenti."
+    },
+    "due": "Scade il {day}.",
+    "find": "Nome o numero",
+    "found": "Clienti",
+    "go": "Registra",
+    "late": "In ritardo dal {day}.",
+    "later": "Puoi annullarlo dopo, dal menu della sua riga.",
+    "laterNo": "Solo chi può togliere soldi dai conti può annullarlo.",
+    "lock": {
+      "hint": "Lo vede il contabile.",
+      "label": "Il mese è chiuso. Perché va dentro lo stesso?",
+      "need": "Scrivi perché va in un mese chiuso."
+    },
+    "need": {
+      "amount": "Scrivi l’importo.",
+      "customer": "Scegli il cliente.",
+      "day": "Scegli il giorno. Non può essere nel futuro.",
+      "places": "Guarda i posti: sono più dei soldi.",
+      "reading": "Leggo i documenti aperti.",
+      "words": "Le parole della banca sono troppo corte."
+    },
+    "nobody": "Nessun cliente con questo nome.",
+    "nothingOpen": "Questo cliente non ha niente da pagare. I soldi aspettano un posto.",
+    "open": "Sono arrivati soldi…",
+    "other": "Un altro",
+    "paidAfter": "Dopo è pagato.",
+    "places": "L’app li mette qui, il più vecchio prima",
+    "placesOwn": "Li metti tu",
+    "rest": "{amount} non ha ancora un posto.",
+    "same": {
+      "body": "Un pagamento di questo cliente, di questo giorno e di questo importo è già registrato.",
+      "go": "Sì, sono altri soldi",
+      "title": "Sono altri soldi?"
+    },
+    "searching": "Cerco…",
+    "stays": "{amount} restano aperti.",
+    "title": "Sono arrivati soldi",
+    "way": "Come",
+    "words": "Parole della banca (può restare vuoto)"
+  },
+  "list": {
+    "all": "Tutti",
+    "bankFile": "Porta il file della banca…",
+    "notPlaced": "Senza posto",
+    "refunds": "Da restituire",
+    "riba": "Tornati non pagati",
+    "show": "Mostra"
+  },
+  "look": {
+    "ask": "La guarda una persona che può dire di sì.",
+    "askMine": "L’hai scritta tu: dice di sì un’altra persona.",
+    "asked": "Chiedono",
+    "at": "a {price}",
+    "back": "Torna alla lista",
+    "came": "È arrivato",
+    "no": "Di’ di no…",
+    "noGo": "Di’ di no",
+    "noNote": "Allora aspetta. Chiedi al fornitore una nota di credito.",
+    "open": "Apri la fattura",
+    "openPaper": "Apri la fattura con il suo documento",
+    "ordered": "Abbiamo ordinato",
+    "problem": "Non è andato",
+    "saidNo": "Hai detto di no alla fattura {number}.",
+    "same": "Uguale",
+    "take": "Accetta",
+    "takeWhy": "Perché va bene",
+    "taken": "Accettato. Ora dice di sì un’altra persona.",
+    "takenBy": "Accettato da {name}",
+    "title": "La fattura accanto al suo ordine",
+    "until": "da pagare entro il {day}",
+    "wait": {
+      "DIFFERENCES": "Prima accetta la differenza, o di’ di no.",
+      "NOT_MATCHED": "Prima di’ per quale ordine è: apri la fattura.",
+      "OWN_ACCEPTANCE": "Hai accettato una sua differenza: dice di sì un’altra persona.",
+      "OWN_INVOICE": "L’hai scritta tu: dice di sì un’altra persona.",
+      "OWN_MAPPING": "Hai detto tu per quale ordine è: dice di sì un’altra persona.",
+      "SECOND_APPROVER": "Hai già detto di sì: serve un’altra persona.",
+      "WAITING_GOODS": "La merce non è ancora arrivata tutta."
+    },
+    "why": "Perché no",
+    "whyNeed": "Scrivi perché, in poche parole.",
+    "yes": "Di’ di sì",
+    "youSaidNo": "Hai detto di no"
+  },
+  "more": {
+    "all": "Tutte le fatture dei fornitori",
+    "label": "Altro",
+    "month": "Chiudi il mese…",
+    "week": "Lista dei pagamenti della settimana…"
+  },
+  "paid": {
+    "hide": "Nascondi",
+    "show_one": "Mostra {count}",
+    "show_other": "Mostra {count}"
+  },
+  "part": {
+    "LATER": "Più avanti",
+    "LOOK": "Prima guardale",
+    "PAID": "Pagate da poco",
+    "WEEK": "Questa settimana"
+  },
+  "pay": {
+    "backDone": "La fattura {number} è di nuovo da pagare.",
+    "busy": "Un momento…",
+    "credits_one": "{count} nota di credito di un fornitore aspetta",
+    "credits_other": "{count} note di credito di fornitori aspettano",
+    "done_one": "{count} fattura è pagata. {amount}",
+    "done_other": "{count} fatture sono pagate. {amount}",
+    "empty": "Niente da pagare questa settimana.",
+    "emptyNext": "La prossima è il {day}.",
+    "emptyNone": "Nessuna fattura di un fornitore è aperta.",
+    "no": {
+      "BANK_LINE": "la banca dice che è pagata: prima annulla la riga della banca",
+      "CONFLICT": "è cambiata nel frattempo: guarda di nuovo",
+      "CREDIT_NOTE_WAITS": "una sua nota di credito non ha ancora il sì: approvala prima, o paga la fattura intera",
+      "FORBIDDEN": "non puoi dire pagata: chiedi al titolare",
+      "HARD_LOCKED": "il mese è chiuso per sempre",
+      "IN_PAYMENT_LIST": "è nella lista dei pagamenti della settimana, già approvata: segnala lì come pagata",
+      "NOT_APPROVED": "non ha ancora un sì",
+      "NOT_FOUND": "non c’è più",
+      "NOT_PAID": "non era pagata",
+      "OTHER": "non è andata: guardala",
+      "SOFT_LOCKED": "il mese è chiuso: scrivi perché"
+    },
+    "noRight": "Non puoi vedere le fatture dei fornitori. Chiedi al titolare.",
+    "partBack_one": "{count} non è stata annullata. Guardala.",
+    "partBack_other": "{count} non sono state annullate. Guardale.",
+    "reading": "Un momento…",
+    "refused_one": "{count} non è segnata pagata",
+    "refused_other": "{count} non sono segnate pagate",
+    "undone": "Sono di nuovo da pagare."
+  },
+  "row": {
+    "credit": "{whole} meno la nota di credito {number} ({amount})",
+    "creditPlain": "si toglie la nota di credito {number}",
+    "creditWaits": "la nota di credito {number} non ha ancora il sì",
+    "creditWaitsOf": "la nota di credito {number} ({amount}) non ha ancora il sì",
+    "inApprovedList": "nella lista dei pagamenti della settimana: aprila",
+    "inList": "nella bozza della lista della settimana (pagata qui, esce dalla lista)",
+    "late": "in ritardo",
+    "menu": "Altro sulla fattura {number}",
+    "mine": "L’hai scritta tu",
+    "noDay": "nessun giorno",
+    "noOrder": "nessun ordine",
+    "number": "N. {number}",
+    "open": "Apri la fattura"
+  },
+  "state": {
+    "DIFFERENT": "Non come ordinato",
+    "GOODS": "Merce non ancora arrivata",
+    "LESS": "{amount} meno dell’ordine",
+    "MORE": "{amount} più dell’ordine",
+    "NO_ORDER_YET": "Quale ordine?",
+    "PAID": "Pagata",
+    "RIGHT": "È giusta",
+    "RIGHT_BY": "{name} ha detto di sì",
+    "SAID_NO": "Abbiamo detto di no",
+    "SAY_YES": "Aspetta un sì",
+    "SECOND_YES": "Aspetta un secondo sì",
+    "SECOND_YES_AFTER": "{name} ha detto di sì, ne serve un altro"
+  },
+  "stepUp": {
+    "sentence": {
+      "account": "Il numero di conto di un fornitore si vede intero dopo il tuo codice. Resta scritto chi l’ha guardato."
+    }
+  },
+  "tab": {
+    "bank": "Banca",
+    "in": "Arrivati",
+    "label": "Le liste dei soldi",
+    "pay": "Dobbiamo pagare"
+  },
+  "tick": {
+    "all": "Scegli tutte: {part}",
+    "one": "Scegli {supplier}, fattura {number}"
+  },
+  "way": {
+    "BANK_TRANSFER": "Banca",
+    "BY_HAND": "Un altro modo",
+    "CASH": "Contanti"
+  },
+  "yes": {
+    "done": "Hai detto di sì alla fattura {number}.",
+    "first": "Il tuo sì alla fattura {number} è scritto. È grande: dice di sì un’altra persona ancora."
+  }
+}

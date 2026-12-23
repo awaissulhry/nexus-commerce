@@ -25,7 +25,7 @@ const order = { permission: 'orders.view', fields: ['orderId', 'number'] } as co
 
 export const FREEZE_RULE_CHANGES = ['MADE', 'CHANGED'] as const
 export const CHANGE_DECISIONS = ['APPROVED', 'REJECTED'] as const
-export const MATERIAL_CHANGES = ['PLANNED', 'RECOUNTED'] as const
+export const MATERIAL_CHANGES = ['PLANNED', 'RECOUNTED', 'SAID_ALL', 'MORE_COMES'] as const
 
 export const events = [
   defineEvent({
@@ -71,7 +71,7 @@ export const events = [
   defineEvent({
     type: 'customer_material.changed',
     context: 'order-changes',
-    description: "A sales order's customer-supplied materials were planned from the BOM, or counted again from the customer's own stock.",
+    description: "A sales order's customer-supplied materials were planned from the BOM, counted again from the customer's own stock, or somebody said that nothing more comes (or took that back).",
     payload: z.strictObject({ orderId: z.uuid(), number: z.string(), change: z.enum(MATERIAL_CHANGES), rows: z.number().int().min(0), partyId: livePartyId() /* B-SA-001 */ }),
     live: order,
   }),

@@ -12,7 +12,7 @@ import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { workNowOf } from '../../../../lib/orders-sheet/rows' // owr-s2-21
 import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
-import { DraftsBar, PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
+import { PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
 
 /**
  * owb-po7 — the customer's orders sheet: the adapter maps every row kind (ORDER / REQUEST / DRAFT) with NO price key and keeps the
@@ -132,33 +132,23 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(textOf(render(createElement(SentLine, { model: { titles: ['Race suits 2027'], takeBack: false, busy: false, refused: null, open: '/p/X/orders/requests/r-1' } }), 'it'))).toContain("Aprite l'ordine")
   })
 
-  it('a delete asks first: nothing is asked or deleted on drawing; each draft has its bin; Send and Delete the drafts are the sheet\u2019s bulk bar (prototype draftsBar)', () => {
-    const html = render(createElement(DraftsBar, { model: { drafts: [{ id: 'd-1', title: 'Race suits 2027', href: '/p/X/orders/new?draft=d-1' }, { id: 'd-2', title: null, href: '/p/X/orders/new?draft=d-2' }], deleteHeld: null } }))
-    const text = textOf(html)
-    expect(text).toContain('2 drafts of a new order')
-    // owb-po-lm2 (look match): the bar holds the drafts, their bins and "Not sent…" only, as the prototype draws it.
-    expect(text).not.toContain('Delete the drafts')
-    expect(text).not.toContain('Send…')
-    expect(text).toContain('Not sent: the factory does not work on a draft.')
+  it('the bin of a draft and "Delete the drafts" go at once and can be taken back; only a draft is ever deleted', () => {
     const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts')")
-    expect(text).not.toContain('It was not sent') // the question comes only after the press
-    expect(html).toContain('aria-label="Delete the draft “Race suits 2027”"')
-    // owr-s2-31 (look S2-23b, moved on purpose): ONE word for a row with no subject on Home, the Sheet, the List and its asks.
-    expect(html).toContain('aria-label="Delete the draft “No subject yet”"')
-    // the delete command runs only from the question's own Delete button
-    const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
-    expect(parts.match(/actions\?\.onDelete\?\./g)).toHaveLength(1)
+    expect(page).toContain("else if (act === 'deleteDraft') acts.removeDrafts([row.id])")
+    expect(page).toContain('acts.removeDrafts(keys.filter((key) => draftOf(key)?.may?.delete ?? false))')
+    const acts = readFileSync(new URL('../acts/use-order-acts.tsx', import.meta.url), 'utf8')
+    expect(acts).toMatch(/holdDiscards\([^)]*\)[\s\S]*doneWithUndo\([\s\S]*bringBack\(/)
     expect(bulkOf([row('DRAFT'), row('ORDER')], ['draft-1', 'order-1']).remove.map((entry) => entry.id)).toEqual(['draft-1'])
   })
 
   // owr-s2-15 (moved pin; look round 2 C-P2, prototype portal.js `list = all.filter(def[3])`): was "drafts are in the drafts bar, not the
   // list" (the old List's own rows, `listedRows`, gone) — the List shows the Sheet's rows: the drafts too, the withdrawn ones behind their chip.
-  it('withdrawn rows hide behind their chip; the List and the Sheet show the same rows (drafts too); the drafts bar holds the drafts', () => {
+  it('withdrawn rows hide behind their chip; the List and the Sheet show the same rows (drafts too); one the factory refused is always there', () => {
     const rows = [row('ORDER'), row('REQUEST', { id: 'gone-1', life: 'WITHDRAWN' }), row('DRAFT')]
     const ctx = { locale: 'en' as const, t: (key: string) => key, ownColumns: [] }
     expect(sheetOrdersOf(rows, ctx, false).map((entry) => entry.key)).toEqual(['order-1', 'draft-1'])
     expect(sheetOrdersOf(rows, ctx, true).map((entry) => entry.key)).toEqual(['order-1', 'gone-1', 'draft-1'])
+    expect(sheetOrdersOf([row('REQUEST', { id: 'no-1', life: 'WITHDRAWN', lifeNote: { kind: 'REFUSED' } })], ctx, false).map((entry) => entry.key)).toEqual(['no-1'])
     expect(draftsOf(rows).map((entry) => entry.id)).toEqual(['draft-1'])
     expect(withdrawnCount(rows)).toBe(1)
     expect(textOf(render(createElement(WithdrawnChip, { count: 1, shown: false })))).toBe('Withdrawn 1')
@@ -193,15 +183,14 @@ describe('owb-po7.3 + po7.4: picture, Waits · news, Details, phone', () => {
     expect(list).toMatch(/const cardPicture = \(row: ListRow, view: ListRowView\)/)
   })
 
-  it('on a phone (and any screen with no hover) the camera always shows; no sideways scroll from the drafts bar (it wraps)', () => {
+  it('on a phone (and any screen with no hover) the camera always shows', () => {
     const css = readFileSync(new URL('./sheet.css', import.meta.url), 'utf8')
     expect(css).toMatch(/@media \(max-width: 719px\), \(hover: none\) \{\n  \.fw-pos-cam \{ opacity: 1; \}/)
-    expect(css).toMatch(/\.fw-pos-drafts \{ display: flex; flex-wrap: wrap;/)
   })
 
-  it('the gallery cases (empty, drafts, sent, late, many columns) draw in both languages with no key left', () => {
+  it('the gallery cases (empty, the List, sent, late, many columns) draw in both languages with no key left', () => {
     const cases = everyCase(designScreen)
-    expect(new Set(cases.map(([, id]) => id))).toEqual(new Set(['empty', 'drafts', 'sent', 'late', 'columns']))
+    expect(new Set(cases.map(([, id]) => id))).toEqual(new Set(['empty', 'list', 'sent', 'late', 'columns']))
     for (const [locale, id, html] of cases) expect(leftKeys(html, ['ordersSheet', 'waits', 'own', 'chips']), `${locale} ${id}`).toEqual([])
   })
 })
@@ -216,18 +205,18 @@ describe('owb-po7b (po7.1): the portal page mounts S2\u2019s ONE sheet part, kin
     expect(page).toMatch(/<OrdersSheet\n\s+kind="portal"\n\s+orders=\{sheetOrders\}\n\s+columns=\{sheetColumns\}/)
     expect(page).toContain('useState<readonly SheetColumnId[]>(PORTAL_SHEET_COLUMNS)')
     expect(page).toMatch(/sourceOf: \(record\) => \(record\.kind === 'REQUEST' \? 'customerRequest' : 'customerOrder'\)/)
-    expect(page).toContain('{sheetMode ? sheet : list}')
+    expect(page).toContain("{look === 'where' ? where : look === 'sheet' ? sheet : list}")
     expect(PORTAL_SHEET_COLUMNS).toEqual(['what', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act'])
-    expect(PORTAL_SHEET_FILTERS).toEqual(['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'])
-    // owb-po-lm2: the Home's tiles (`?chip=OPEN|SHIPPED|ALL|DELIVERED`) land on their tab of the Sheet; another word leaves All.
+    expect(PORTAL_SHEET_FILTERS).toEqual(['OPEN', 'SHIPPED', 'DELIVERED', 'DRAFT', 'ALL'])
+    // owb-po-lm2: the Home's tiles (`?chip=OPEN|SHIPPED|ALL|DELIVERED`) land on their tab; another word is no tab (the page then shows In work).
     expect(['OPEN', 'SHIPPED', 'ALL', 'DELIVERED', 'REQUESTS', null].map((chip) => isPortalSheetFilter(chip))).toEqual([true, true, true, true, false, false])
-    expect(page).toContain("useState<PortalSheetFilter>(() => (isPortalSheetFilter(chipParam) ? chipParam : 'ALL'))")
-    // owb-po-lm2 (S2's props #2129): Sheet | List on the tabs row, Find an order… + Export in the toolbar, tinted counts, and the
+    expect(page).toContain("tabNamed(search?.get('chip'))")
+    // owb-po-lm2 (S2's props #2129): the looks on the tabs row, Find an order… + Export in the toolbar, tinted counts, and the
     // office-ticked portal columns after Details — never a money column.
-    expect(page).toContain('filtersEnd={<ViewSwitch view={view} onPick={pickView} />}')
+    expect(page.match(/filtersEnd=\{<LookSwitch look=\{look\}/g)).toHaveLength(3)
     expect(page).toContain("placeholder={ts('ordersSheet.find')}")
     expect(page).toContain('.filter((column) => !column.grain)')
-    expect(page).toContain("const SHEET_TAB_TONE: Readonly<Record<PortalSheetFilter, SheetTabTone>> = { ALL: 'slate', OPEN: 'orange', SHIPPED: 'blue', DELIVERED: 'emerald' }")
+    expect(page).toContain("const SHEET_TAB_TONE: Readonly<Record<PortalSheetFilter, SheetTabTone>> = { DRAFT: 'slate', ALL: 'slate', OPEN: 'orange', SHIPPED: 'blue', DELIVERED: 'emerald' }")
   })
 
   it('every row kind becomes the part\u2019s order: ORDER an order, a Sent or Draft request a request; only a draft is typed in place', () => {
@@ -281,11 +270,12 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
     const lives = ['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP', 'SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED'] as const
     const held = (filter: (typeof PORTAL_SHEET_FILTERS)[number]) => lives.filter((life) => tabHolds(filter, life))
     expect(held('ALL')).toEqual([...lives])
-    expect(held('OPEN')).toEqual(['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
+    expect(held('OPEN')).toEqual(['SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
     expect(held('SHIPPED')).toEqual(['SHIPPED', 'AT_OUR_WAREHOUSE'])
     expect(held('DELIVERED')).toEqual(['DELIVERED'])
-    // In work + Shipped + Delivered = All: no row counted twice, none left out.
-    expect(held('OPEN').length + held('SHIPPED').length + held('DELIVERED').length).toBe(held('ALL').length)
+    expect(held('DRAFT')).toEqual(['DRAFT'])
+    // In work + Shipped + Delivered + Drafts = All: no row counted twice, none left out.
+    expect(held('OPEN').length + held('SHIPPED').length + held('DELIVERED').length + held('DRAFT').length).toBe(held('ALL').length)
     // The page reads every row once (chip ALL) in the Sheet and counts the tabs from those rows — the same rows the tab then shows.
     // owr-s2-15 (moved pin; look round 2 C-P2): the List reads the same rows as the Sheet (was "ALL in the Sheet, the group in the List")
     expect(page).toContain("const chipNow = 'ALL'")
@@ -347,17 +337,13 @@ describe('owb-po-lm2d — the Orders sheet: tabs and rows count alike; Export la
 
 // ── owb-po-lm2e (look S1 row 2, final round: a phone) ─────────────────────────────────────────────────────────────────────────────
 describe('owb-po-lm2e — the Orders sheet on a phone: 64 px card pictures, tabs only', () => {
-  it('the cards draw the order picture at 64 px; a phone hides Sheet | List in the Sheet (the List keeps its switch to come back)', () => {
+  it('the cards draw the order picture at 64 px; a phone’s tabs stand alone (the other look is in the band’s menu)', () => {
     const css = readFileSync(new URL('./sheet.css', import.meta.url), 'utf8')
     // owb-po-lm7 (moved on purpose): the 64 px card picture is S2's part now (#2229); the portal's own rule went.
     expect(css).not.toContain('--fw-rpic-size: 64px')
     expect(readFileSync(new URL('../../../../lib/orders-sheet/orders-sheet.css', import.meta.url), 'utf8')).toContain('.fw-osh-card .fw-rpic-phone {\n  --fw-rpic-size: 64px;\n}')
-    expect(css).toMatch(/@media \(max-width: 719px\) \{\n  \.fw-pos-top \.fw-pos-view \{ display: none; \}/)
-    const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
-    expect(parts).toContain('<span className="fw-pos-acts fw-pos-view" role="group" aria-label={t(\'ordersSheet.view.aria\')}>')
-    const page = readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')
-    // The Sheet (inside .fw-pos-top) carries the switch in its tabs row; the List draws its own outside it.
-    expect(page.indexOf('<div className="fw-pos-top">')).toBeLessThan(page.indexOf('filtersEnd={<ViewSwitch view={view} onPick={pickView} />}'))
+    expect(readFileSync(new URL('../OrdersPage.tsx', import.meta.url), 'utf8')).toMatch(/phone && mayBoard \? \[\{ id: 'look'/)
+    expect(readFileSync(new URL('../view/PortalListView.tsx', import.meta.url), 'utf8')).toContain('<SheetFilterTabs filters={props.filters} />')
   })
 })
 // ── end owb-po-lm2e
@@ -542,15 +528,6 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
     expect(page).toContain("noteDoor: true")
     expect(page).toContain("pictures: { read: sheetPictures, source: 'customerRequest' }")
     expect(page).toContain('const note = joinedNoteOf(draft.note, review.note)')
-  })
-
-  it('walk 35: the drafts bar is ONE line in a dashed box, each draft a small pill with its bin; the question takes the bar\'s place', () => {
-    const css = readFileSync(new URL('./sheet.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.fw-pos-drafts \{[^}]*border: 1px dashed var\(--nds-border-strong\);/)
-    expect(css).toMatch(/\.fw-pos-draft \{[^}]*border-radius: var\(--nds-radius-pill\);/)
-    expect(css).toMatch(/\.fw-pos-drafts\.is-ask \{[^}]*background: var\(--nds-warning-soft\);/)
-    const parts = readFileSync(new URL('./view/SheetParts.tsx', import.meta.url), 'utf8')
-    expect(parts).toContain('<div className="fw-pos-drafts is-ask" role="group"')
   })
 
   it('every new word in English and Italian', () => {

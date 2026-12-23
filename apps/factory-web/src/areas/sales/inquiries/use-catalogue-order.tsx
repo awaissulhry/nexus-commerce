@@ -10,11 +10,13 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 import { acceptCatalogueOrder, readCatalogueOrder, refuseCatalogueOrder, type CatalogueRecord } from './api'
-import { acceptBodyOf, acceptDone, acceptDraftOf, type CatalogueActions, type CatalogueDialog, type CatalogueModel } from './catalogue-model'
+import { acceptBodyOf, addressesToRead, acceptDone, acceptDraftOf, type CatalogueActions, type CatalogueDialog, type CatalogueModel } from './catalogue-model'
 // ---- F-CP-157: the accept's line map — the styles a line may be made into, a picked style's colourways ----
 import { findCustomerStyles } from './api'
 import { intoOf, linesToMap, mapStylesOf, MAP_INTO_MAX, type MapInto } from './catalogue-model'
 import { useStyleDetails } from './use-style-details'
+import { addressesNamed, unreadAddressesOf } from '../orders/draft/new-addresses'
+import { useEndUndo } from '../orders/record/take-back/use-end-undo'
 // ---- end F-CP-157
 import { fieldLines, inquiriesCan, readProblem, writeProblem, type Loaded, type Notice } from './model'
 
@@ -42,6 +44,8 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<CatalogueDialog | null>(null)
   const [handled, setHandled] = useState<string | null>(null)
+  const again = useRef<() => void>(() => undefined)
+  const ended = useEndUndo(useCallback(() => again.current(), []))
   const readId = useRef(0)
   const keyRef = useRef<string | null>(null)
   const ownWrite = useRef(0)
@@ -69,6 +73,12 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
     [api, requestId, mayRead],
   )
 
+  // The no taken back: this order and the list read again.
+  again.current = () => {
+    ownWrite.current = Date.now()
+    void load(true)
+    told.current.onChanged?.()
+  }
   useEffect(() => {
     setDialog(null)
     setNotice(null)
@@ -94,6 +104,12 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
 
   const refused = (error: unknown, number: string) => {
     keyRef.current = null
+    // An address nobody read, or one that changed since: it stands above the button now, and the next press is the yes to it.
+    const unread = unreadAddressesOf(error)
+    if (unread.length > 0) {
+      setDialog((open) => (open?.kind === 'accept' ? { ...open, busy: false, notice: null, unread } : open))
+      return void load(true)
+    }
     const problem = writeProblem(error, number)
     setDialog((open) => (open ? { ...open, busy: false, notice: { key: problem.key, params: problem.params, tone: 'danger', lines: fieldLines(problem.paths) } } : open))
     if (problem.stale) void load(true)
@@ -108,7 +124,7 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
     keyRef.current ??= newIdempotencyKey()
     try {
       if (dialog.kind === 'accept') {
-        const answer = await acceptCatalogueOrder(api, now.request.id, acceptBodyOf(now, dialog.draft, can), keyRef.current)
+        const answer = await acceptCatalogueOrder(api, now.request.id, { ...acceptBodyOf(now, dialog.draft, can), ...addressesNamed(addressesToRead(now, dialog)) }, keyRef.current)
         const done = acceptDone(answer.made, number)
         const href = answer.made.as === 'ORDER' && answer.made.salesOrderId && can.ordersView ? `${prefix}/sales/orders/${encodeURIComponent(answer.made.salesOrderId)}` : answer.made.as === 'QUOTE' && answer.made.quoteId && can.quotesView ? `${prefix}/sales/quotes/${encodeURIComponent(answer.made.quoteId)}` : null
         setLoaded({ status: 'ready', value: { request: answer.request, may: answer.may } })
@@ -116,7 +132,7 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
       } else {
         const value = await refuseCatalogueOrder(api, now.request.id, { version: now.request.version, reason: dialog.reason.trim() }, keyRef.current)
         setLoaded({ status: 'ready', value })
-        setNotice({ key: 'catalogue.done.refused', params: { number }, tone: 'success' })
+        ended({ kind: 'REFUSE', id: now.request.id, number })
       }
       keyRef.current = null
       setDialog(null)

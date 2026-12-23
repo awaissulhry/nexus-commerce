@@ -116,7 +116,9 @@
     "BANK_TRANSFER": "Bank transfer",
     "CARD": "Card",
     "SEPA_DEBIT": "SEPA direct debit",
-    "other": "Other method"
+    "other": "Other method",
+    "CASH": "Cash",
+    "BY_HAND": "Came another way"
   },
   "note": {
     "OTHER_CURRENCY_one": "{count} document is in another currency: listed, not added to the totals.",

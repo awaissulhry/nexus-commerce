@@ -8,6 +8,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../../platform/auth/roles/access'
+import { notSentTask } from '../../../platform/email-out/delivery-status/tasks'
 import { processEmail } from '../../../platform/email-out/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
@@ -33,7 +34,7 @@ export const APPROVED_SEND_HANDLER = 'purchasing.sendApproved'
 const payload = z.object({ purchaseOrderId: z.uuid(), number: z.string(), taskId: z.uuid() })
 
 /** The person who asked, as their live roles make them now, over the system's client (no person, or one who left: no grants). */
-async function asPerson(system: CommandCaller, userId: string, now: Date): Promise<CommandCaller> {
+export async function asPerson(system: CommandCaller, userId: string, now: Date): Promise<CommandCaller> {
   const base = system.factoryContext
   if (!base || !('tenantId' in base) || !base.tenantId) throw new Error('purchasing.sendApproved: a caller outside a tenant')
   const grants = await system.withClient(async (client) => {
@@ -46,7 +47,7 @@ async function asPerson(system: CommandCaller, userId: string, now: Date): Promi
 }
 
 /** The reasons a refused send gives, as short codes for the event (the paths of its issues, else its code). */
-const codesOf = (error: DomainError): string[] => [...new Set((error.issues ?? []).map((issue) => String(issue.path).slice(0, 60)))].slice(0, 40).filter((code) => code.length > 0)
+export const codesOf = (error: DomainError): string[] => [...new Set((error.issues ?? []).map((issue) => String(issue.path).slice(0, 60)))].slice(0, 40).filter((code) => code.length > 0)
 
 /** The send could not go: the note for the person who asked, and the event. The order keeps its yes. */
 async function holdSend(system: CommandCaller, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly siteId: string }, askerId: string, taskId: string, error: DomainError, eventId: string): Promise<void> {
@@ -64,6 +65,7 @@ async function holdSend(system: CommandCaller, order: { readonly id: string; rea
 /** The send of one approved order (also called by tests with the system caller). */
 export async function sendApproved(system: CommandCaller, event: { readonly eventId: string; readonly payload: unknown }): Promise<'SENT' | 'HELD' | 'SETTLED'> {
   const { purchaseOrderId, taskId } = payload.parse(event.payload)
+  const tenantId = system.factoryContext && 'tenantId' in system.factoryContext ? system.factoryContext.tenantId : null
   const found = await system.withClient(async (client) => ({
     order: await client.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { id: true, number: true, status: true, version: true, approvalTaskId: true, companyId: true, siteId: true } }),
     task: await client.approvalTask.findUnique({ where: { id: taskId }, select: { status: true, requestedById: true, preview: true } }),
@@ -77,7 +79,7 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
   const email = processEmail()
   const host: SendHost = { caller: person, link: (token) => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`, system: () => system }
   try {
-    await sendAs(
+    const answer = await sendAs(
       host,
       order.id,
       {
@@ -94,6 +96,8 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
       },
       `po-approved-send-${taskId}`,
     )
+    // Nobody is at the screen: a mail that did not go is a task for who asked for the order to be sent.
+    if ('sent' in answer && answer.sent.emailId && answer.delivery !== null && answer.delivery !== 'sent' && tenantId) await notSentTask(system, tenantId, answer.sent.emailId, { absent: true, causationId: event.eventId })
     return 'SENT'
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
@@ -105,6 +109,7 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
 export function approvedSendHandler(): EventHandler {
   return defineHandler({
     name: APPROVED_SEND_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['purchase_order.approved'],
     async handle(event, tools) {
       await sendApproved(tools.caller, event)

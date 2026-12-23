@@ -1,0 +1,177 @@
+/*
+ * Products › "A new product" (fw-np-) and the card "What is still open" (fw-so-open-). Layout and DS tokens only: light and dark come from the
+ * tokens. The window's body is a room (`fwroom`): its columns follow the window's width, so a phone's sheet is one column.
+ */
+.fw-np {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+.fw-np-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-np-way-i {
+  display: inline-flex;
+  color: var(--nds-text-link);
+}
+.fw-np-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--nds-space-20);
+  align-items: start;
+}
+.fw-np-picker,
+.fw-np-side,
+.fw-np-along,
+.fw-np-design {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-np-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-np-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr));
+  gap: var(--nds-space-8);
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: var(--nds-space-2);
+}
+.fw-np-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-8);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  text-align: center;
+  cursor: pointer;
+}
+.fw-np-tile b {
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.fw-np-tile:hover {
+  background: var(--nds-surface-hover);
+}
+.fw-np-tile[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.fw-np-tile:focus-visible {
+  outline: 2px solid var(--nds-focus);
+  outline-offset: 1px;
+}
+.fw-np-pic {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  object-fit: contain;
+}
+.fw-np-pic.is-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--nds-text-3);
+}
+.fw-np-sub,
+.fw-np-hint,
+.fw-np-foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-np-hint {
+  margin: 0;
+}
+.fw-np-h {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-np-part,
+.fw-np-law,
+.fw-np-guess {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.is-press.fw-np-part,
+.is-press.fw-np-law {
+  cursor: pointer;
+}
+.fw-np-part-t {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.fw-np-part-t b {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-np-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--nds-text-3);
+}
+.fw-np-mark.is-on {
+  color: var(--nds-success);
+}
+.fw-np-law {
+  border-color: var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+}
+.fw-np-law > svg {
+  flex: none;
+  color: var(--nds-warning-strong);
+}
+.fw-np-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+/* What is still open on a product. */
+.fw-np-open {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-np-open > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-10) 0;
+  border-top: 1px solid var(--nds-border);
+}
+.fw-np-open > li > .fw-np-part-t {
+  flex: 1 1 200px;
+}

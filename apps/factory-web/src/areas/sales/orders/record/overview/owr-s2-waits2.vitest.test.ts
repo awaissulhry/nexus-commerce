@@ -75,7 +75,8 @@ describe('L-7: "A line has no factory price yet" · Open Lines (P rec.js:507)', 
     expect(pWaitsOf(facts([line('l-1', { priceToFollow: false }), line('l-2')]), ALL).some((row) => row.kind === 'NO_PRICE')).toBe(false)
     expect(pWaitsOf(facts([line('l-1', { priceToFollow: true, kind: 'FEE' })]), ALL).some((row) => row.kind === 'NO_PRICE')).toBe(false)
     expect(pWaitsOf(facts([line('l-1', { priceToFollow: true, closedShort: { quantity: 1 } })]), ALL).some((row) => row.kind === 'NO_PRICE')).toBe(false)
-    expect(pWaitsOf(facts([line('l-1', { priceToFollow: true })], 'DELIVERED'), ALL).some((row) => row.kind === 'NO_PRICE')).toBe(false)
+    // Delivered without a price: it still waits, nothing is invoiced before it.
+    expect(pWaitsOf(facts([line('l-1', { priceToFollow: true })], 'DELIVERED'), ALL).some((row) => row.kind === 'NO_PRICE')).toBe(true)
   })
   it('the page gives the price rights; the door opens Lines; its words in en AND it', () => {
     const model = read('./model.ts')

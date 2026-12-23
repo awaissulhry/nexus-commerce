@@ -71,7 +71,7 @@
     "NO_CALCULATION": "Calcolo non ancora disponibile",
     "NO_ACCESS": "Legge elenchi fuori dal tuo ruolo",
     "NEEDS_GRAIN": "Servono i diritti sui {grain}",
-    "NOT_BUILT": "Non ancora calcolato: i dati arrivano con il prossimo ricalcolo",
+    "NOT_BUILT": "Non ancora calcolato: l’app calcola ogni ora",
     "MIXED_CURRENCIES": "Importi in più valute senza un cambio",
     "NO_VALUE": "Nessun valore per questo periodo"
   },
@@ -114,7 +114,7 @@
     "exportSelected_one": "Esporta {count} definizione",
     "exportSelected_other": "Esporta {count} definizioni",
     "stale": "L’elenco potrebbe non essere aggiornato",
-    "foot": "I valori vengono dal livello delle metriche, ricalcolato ogni ora; un valore più vecchio di 3 ore lo dice. Gli obiettivi per sede arriveranno più avanti.",
+    "foot": "L’app calcola i numeri ogni ora. Un numero più vecchio di 3 ore lo dice.",
     "fileName": "definizioni-indicatori"
   },
   "held": {

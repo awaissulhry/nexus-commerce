@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Clock, ShoppingBag } from 'lucide-react'
+import { Clock, ShoppingBag, X } from 'lucide-react'
 import { Pill } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
 import { GridSheet, LoadedRowsSelectionHeader, NexusGrid, gridGeometry, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@nexus/ui/grid'
@@ -16,7 +16,7 @@ import { isPhoneRoom, pickable, SHEET_NS, targetOf, type SheetRow } from '../../
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { DeptDots } from '../../../../lib/orders-sheet/view/DeptDots'
 import { SheetCards } from '../../../../lib/orders-sheet/view/SheetCards'
-import { dayWords, ForYouChip, OrderPictureButton, SubjectLine, UnreadDot, WhereChip } from '../../../../lib/orders-sheet/view/SheetCells'
+import { dayWords, OrderPictureButton, SubjectLine, UnreadDot, WhereChip } from '../../../../lib/orders-sheet/view/SheetCells'
 import { SheetFilterTabs } from '../../../../lib/orders-sheet/view/OrdersSheet'
 import { BulkBand } from '../../../../lib/orders-sheet/view/BulkBand'
 import { useChangeLogWords } from '../../../../lib/change-log/words'
@@ -39,6 +39,8 @@ export interface PortalListFacts {
   readonly lastNews: { readonly action: string; readonly at: string } | null
   /** The order waits past its promised day (the read's LATE wait). */
   readonly late: boolean
+  /** The factory said no to it. */
+  readonly refused?: boolean
 }
 
 export interface PortalListViewProps {
@@ -50,8 +52,12 @@ export interface PortalListViewProps {
   readonly bulkSlot?: (keys: readonly string[]) => ReactNode
   /** The customer's word for Late (the page's sheet words, `ordersSheet.waits.LATE`). */
   readonly lateWord: string
+  /** Its word for an order the factory refused. */
+  readonly refusedWord: string
   readonly loading: boolean
   readonly onOpen: (target: string) => void
+  /** At the end of a row: the one button that waits and the order's menu (`touch`: a phone's row). */
+  readonly actsOf?: (order: OrdersSheetOrder, touch: boolean) => ReactNode
   /** N33: what an empty list says in place of its own words ("No rows with these filters", with Clear). */
   readonly empty?: ReactNode
 }
@@ -69,13 +75,15 @@ interface ListContext {
   readonly department: (no: number) => Department | null
   readonly factsOf: (key: string) => PortalListFacts
   readonly lateWord: string
+  readonly refusedWord: string
   readonly onOpen: (target: string) => void
+  readonly actsOf: (order: OrdersSheetOrder) => ReactNode
 }
 
 type CellParams = ICellRendererParams<ListItem, unknown, ListContext>
 
 /** The design's columns in its order (prototype portal.js: the picture, Order · Pieces · Where it is · Promised · Last news). */
-export const PORTAL_LIST_COLUMNS = Object.freeze(['picture', 'order', 'pieces', 'where', 'promised', 'lastNews'] as const)
+export const PORTAL_LIST_COLUMNS = Object.freeze(['picture', 'order', 'pieces', 'where', 'promised', 'lastNews', 'acts'] as const)
 
 const DEFAULT_COLUMN: ColDef<ListItem> = { sortable: false, resizable: true, suppressMovable: true, filter: false, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }
 
@@ -105,8 +113,9 @@ function List(props: PortalListViewProps) {
   const department = useCallback((no: number): Department | null => departments.get(no) ?? null, [departments])
   const onOpen = useCallback((target: string) => propsRef.current.onOpen(target), [])
   const factsOf = useCallback((key: string) => propsRef.current.factsOf(key), [])
-  const lateWord = props.lateWord
-  const context = useMemo<ListContext>(() => ({ t, words, log: { t: log.t, when: log.when }, locale, department, factsOf, lateWord, onOpen }), [t, words, log.t, log.when, locale, department, factsOf, lateWord, onOpen])
+  const { lateWord, refusedWord } = props
+  const actsOf = useCallback((order: OrdersSheetOrder) => propsRef.current.actsOf?.(order, false) ?? null, [])
+  const context = useMemo<ListContext>(() => ({ t, words, log: { t: log.t, when: log.when }, locale, department, factsOf, lateWord, refusedWord, onOpen, actsOf }), [t, words, log.t, log.when, locale, department, factsOf, lateWord, refusedWord, onOpen, actsOf])
 
   const columnDefs = useMemo<ColDef<ListItem>[]>(
     () => [
@@ -115,16 +124,17 @@ function List(props: PortalListViewProps) {
       { colId: 'picture', headerName: '', headerTooltip: words('col.picture'), width: 86, minWidth: 86, resizable: false, cellRenderer: PictureCell, cellClass: ['fw-pol-cell', 'fw-pol-piccell'] },
       { colId: 'order', headerName: t('part.head.order'), flex: 2, minWidth: 200, cellRenderer: OrderCell, cellClass: 'fw-pol-cell' },
       { colId: 'pieces', headerName: t('part.col.pieces'), width: 110, minWidth: 90, cellRenderer: PiecesCell, cellClass: 'fw-pol-cell' },
-      { colId: 'where', headerName: t('part.col.where'), flex: 1.6, minWidth: 220, cellRenderer: WhereCell, cellClass: 'fw-pol-cell' },
+      { colId: 'where', headerName: t('part.col.where'), flex: 1.6, minWidth: 190, cellRenderer: WhereCell, cellClass: 'fw-pol-cell' },
       { colId: 'promised', headerName: t('part.col.promised'), width: 130, minWidth: 110, cellRenderer: PromisedCell, cellClass: 'fw-pol-cell' },
-      { colId: 'lastNews', headerName: words('col.lastNews'), flex: 1.6, minWidth: 220, cellRenderer: LastNewsCell, cellClass: 'fw-pol-cell' },
+      { colId: 'lastNews', headerName: words('col.lastNews'), flex: 1.4, minWidth: 110, cellRenderer: LastNewsCell, cellClass: 'fw-pol-cell' },
+      { colId: 'acts', headerName: '', headerTooltip: words('col.acts'), width: 168, minWidth: 150, resizable: false, cellRenderer: ActsCell, cellClass: ['fw-pol-cell', 'fw-pol-actcell'] },
     ],
     [t, words],
   )
   const rowSelection = useMemo(() => ({ mode: 'multiRow', headerCheckbox: false, enableClickSelection: false, checkboxes: (params: { data?: ListItem }) => pickable(rowOf(params.data)), isRowSelectable: (node: { data?: ListItem }) => pickable(rowOf(node.data)) }) as const, [])
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
   const getRowId = useCallback((params: { data: ListItem }) => params.data.key, [])
-  const getRowClass = useCallback((params: { data?: ListItem }) => (params.data?.order.life === 'WITHDRAWN' ? 'fw-pol-row is-gone' : 'fw-pol-row'), [])
+  const getRowClass = useCallback((params: { data?: ListItem }) => (params.data?.order.life === 'WITHDRAWN' && !propsRef.current.factsOf(params.data.key).refused ? 'fw-pol-row is-gone' : 'fw-pol-row'), [])
   // N15 (Session 3 PR 2): bold on a soft tint while something is new for this person (read again at every change of the row).
   const rowClassRules = useMemo(() => ({ 'is-unread': (params: { data?: ListItem }) => params.data?.order.unread === true }), [])
   const onGridReady = useCallback((event: GridReadyEvent<ListItem>) => {
@@ -153,7 +163,7 @@ function List(props: PortalListViewProps) {
         <div className="fw-osh-phonecard">
           {/* prototype q-portal.css:42 `.app.portal .tabrow .viewsw{display:none}` under 720 px: the tabs only */}
           <SheetFilterTabs filters={props.filters} />
-          <SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.loading ? undefined : props.empty} />
+          <SheetCards orders={props.orders} kind="portal" t={t} locale={locale} onOpen={onOpen} department={department} loading={props.loading} empty={props.loading ? undefined : props.empty} aside={(order) => props.actsOf?.(order, true) ?? null} stateOf={(order) => <OrderState order={order} facts={props.factsOf(order.key)} words={{ late: props.lateWord, refused: props.refusedWord }} department={department} size="md" />} />
         </div>
       ) : (
         <GridSheet
@@ -228,23 +238,36 @@ export function PiecesCell(params: CellParams) {
   return <span>{params.context.words('list.pieces', { count: item.order.pieces })}</span>
 }
 
+/** Where an order is, in one chip, and whether it is late; one the factory refused says that. What waits for the customer has its button. */
+function OrderState({ order, facts, words, department, size }: { readonly order: OrdersSheetOrder; readonly facts: PortalListFacts; readonly words: { readonly late: string; readonly refused: string }; readonly department: (no: number) => Department | null; readonly size?: 'md' }) {
+  if (facts.refused)
+    return (
+      <Pill tone="danger" icon={<X size={11} aria-hidden />}>
+        {words.refused}
+      </Pill>
+    )
+  return (
+    <>
+      <WhereChip order={order} department={department} {...(size ? { size } : {})} />
+      {facts.late ? (
+        <Pill tone="danger" icon={<Clock size={11} aria-hidden />}>
+          {words.late}
+        </Pill>
+      ) : null}
+    </>
+  )
+}
+
 /** Where it is: ONE chip (the department now, else the life word — never a second part), Late, the department bar under it (190 px). */
 export function WhereCell(params: CellParams) {
   const item = params.data
   if (!item) return null
-  const { department, factsOf, lateWord } = params.context
+  const { department, factsOf, lateWord, refusedWord } = params.context
   const { order } = item
   return (
     <span className="fw-pol-two">
       <span className="fw-pol-line">
-        <WhereChip order={order} department={department} />
-        <ForYouChip order={order} onOpen={params.context.onOpen} />
-        {/* prototype ui.js lateFlag: a red flag with its clock */}
-        {factsOf(item.key).late && (
-          <Pill tone="danger" icon={<Clock size={11} aria-hidden />}>
-            {lateWord}
-          </Pill>
-        )}
+        <OrderState order={order} facts={factsOf(item.key)} words={{ late: lateWord, refused: refusedWord }} department={department} />
       </span>
       {order.departments && order.departments.length > 0 && (
         <span className="fw-pol-dept">
@@ -276,4 +299,9 @@ export function LastNewsCell(params: CellParams) {
       {log.t(actionWordKeyOf(news.action))} · {shortWhenOf(news.at, locale)}
     </span>
   )
+}
+
+/** The row's end: the one button that waits for the customer, then its menu. */
+export function ActsCell(params: CellParams) {
+  return params.data ? <>{params.context.actsOf(params.data.order)}</> : null
 }

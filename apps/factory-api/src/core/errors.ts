@@ -10,6 +10,7 @@ import { databaseWarehouseRefusal } from '@nexus/factory-domain/inventory/wareho
 import { databasePartyRefusal } from '@nexus/factory-domain/parties/refusals'
 // B-W2b-332: a draft line that a request to buy was converted into is not removed (the database keeps it): a 409 in words.
 // B-W2b-367 (W2b-6 schema wave 48/57): a shipment write that reached the database's carrier rules is a 409 in words.
+import { databaseLineRefusal } from '@nexus/factory-domain/sales/orders/line-refusals'
 import { databaseCarrierRefusal } from '@nexus/factory-domain/shipping/carrier-refusals'
 // B-W2b-370 (W2b-6 schema wave 50/57): a payment, refund, reminder or export write that reached the database's write-off, stop or
 // handed-over rules is a 409 in words.
@@ -82,6 +83,8 @@ export class ApiError extends Error {
   constructor(
     readonly code: ErrorCode,
     message: string = MESSAGE_OF[code],
+    /** What the page words itself: a path that names the case. */
+    readonly issues?: readonly Issue[],
   ) {
     super(message)
   }
@@ -134,20 +137,23 @@ export const BUSY_RETRY_AFTER_SECONDS = 3
  * Two more ways the same thing reaches us. The time limit fires while one Prisma call is between two of its statements: the scoped
  * adapter refuses the next one (db-kit's TenantScopeError `rolled_back`), and Prisma passes it on as a request error of its own class
  * with that code (command.pg.vitest.test.ts forces it). And a raw statement (a row lock) that loses a deadlock or finds no connection
- * slot is a P2010 with PostgreSQL's own code, not a P2034 or P2037.
+ * slot is a P2010 with PostgreSQL's own code, not a P2034 or P2037. The small inner lane (factory-db) has a time limit of its own: no
+ * place in time is the adapter's `no_connection`, and a statement that took too long PostgreSQL's 57014 (P2010 raw, P2039 else).
  */
-const ROLLED_BACK = 'rolled_back'
-const BUSY_PRISMA_CODES: ReadonlySet<string> = new Set(['P2024', 'P2028', 'P2034', 'P2037', ROLLED_BACK])
-/** serialization_failure, deadlock_detected, too_many_connections. */
-const BUSY_SQLSTATES: ReadonlySet<string> = new Set(['40001', '40P01', '53300'])
+const BUSY_SCOPE_CODES: readonly string[] = ['rolled_back', 'no_connection']
+const BUSY_PRISMA_CODES: ReadonlySet<string> = new Set(['P2024', 'P2028', 'P2034', 'P2037', ...BUSY_SCOPE_CODES])
+/** The codes under which Prisma passes on PostgreSQL's own. */
+const WITH_SQLSTATE: ReadonlySet<string> = new Set(['P2010', 'P2039'])
+/** serialization_failure, deadlock_detected, too_many_connections, query_canceled (a time limit). */
+const BUSY_SQLSTATES: ReadonlySet<string> = new Set(['40001', '40P01', '53300', '57014'])
 
 /** A busy database: a Prisma request error (PrismaClientKnownRequestError, by name: the class is not exported here), or the adapter's own. */
 export function isBusyDatabaseError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   const { code, meta } = error as { code?: unknown; meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } }
-  if (error.name === 'TenantScopeError') return code === ROLLED_BACK
+  if (error.name === 'TenantScopeError') return typeof code === 'string' && BUSY_SCOPE_CODES.includes(code)
   if (error.name !== 'PrismaClientKnownRequestError' || typeof code !== 'string') return false
-  if (code !== 'P2010') return BUSY_PRISMA_CODES.has(code)
+  if (!WITH_SQLSTATE.has(code)) return BUSY_PRISMA_CODES.has(code)
   const sqlState = meta?.driverAdapterError?.cause?.originalCode
   return typeof sqlState === 'string' && BUSY_SQLSTATES.has(sqlState)
 }
@@ -184,6 +190,14 @@ function lockedRevisionRefusal(error: unknown): MappedError | null {
   if ((cause?.originalCode !== '23001' && cause?.originalCode !== '23514') || typeof cause.originalMessage !== 'string') return null
   const words = databaseLockWords(cause.originalMessage)
   return words ? { status: STATUS_OF.conflict, code: 'conflict', message: words.message, issues: [{ path: LOCKED_ISSUE, message: words.message }], unexpected: false } : null
+}
+
+/** An order line that the database keeps as it is (sales/orders/line-refusals): a 409 in both languages, never a 500. */
+function orderLineRefusal(error: unknown): MappedError | null {
+  const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
+  if (cause?.originalCode !== '23514' || typeof cause.originalMessage !== 'string') return null
+  const refusal = databaseLineRefusal(cause.originalMessage)
+  return refusal ? { status: STATUS_OF.conflict, code: 'conflict', message: refusal.words.en, issues: [{ path: refusal.path, message: refusal.words.en, words: refusal.words }], unexpected: false } : null
 }
 
 /**
@@ -423,7 +437,7 @@ export function mapError(error: unknown, audience?: string): MappedError {
     return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...issues, unexpected: false }
   }
   if (error instanceof ApiError) {
-    return { status: STATUS_OF[error.code], code: error.code, message: error.message, unexpected: error.code === 'internal_error' }
+    return { status: STATUS_OF[error.code], code: error.code, message: error.message, ...(error.issues ? { issues: error.issues } : {}), unexpected: error.code === 'internal_error' }
   }
   const closedMonth = hardPeriodLockRefusal(error)
   if (closedMonth) return closedMonth
@@ -434,6 +448,8 @@ export function mapError(error: unknown, audience?: string): MappedError {
   const warehouse = warehouseRefusal(error)
   if (warehouse) return warehouse
   // B-W2b-367
+  const orderLine = orderLineRefusal(error)
+  if (orderLine) return orderLine
   const carrier = carrierRefusal(error)
   if (carrier) return carrier
   // B-W2b-370

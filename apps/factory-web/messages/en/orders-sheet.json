@@ -666,8 +666,6 @@
       "readOnly": "This order can no longer be changed here"
     },
     "noSubject": "No subject yet",
-    "late_one": "{count} day late",
-    "late_other": "{count} days late",
     "lateShort": "+{count} d",
     "promisedLater": "The factory promises a day when it confirms the order",
     "onHold": "On hold",
@@ -737,7 +735,12 @@
     "mark": {
       "unread": "Mark as not read",
       "read": "Mark as read"
-    }
+    },
+    "dayOver_one": "{count} day late",
+    "floorSays_one": "The floor says {count} day late",
+    "dayOver_other": "{count} days late",
+    "floorSays_other": "The floor says {count} days late",
+    "floorShort": "floor +{count} d"
   },
   "office": {
     "chip": {
@@ -1009,6 +1012,17 @@
       "pieces_other": "{count} pieces",
       "all": "All requests",
       "allHint": "Every request: phone calls, mail, prospects, change requests and quotes",
+      "others": {
+        "REQUEST_one": "{count} request to answer",
+        "REQUEST_other": "{count} requests to answer",
+        "CHANGE_REQUEST_one": "{count} change to answer",
+        "CHANGE_REQUEST_other": "{count} changes to answer"
+      },
+      "othersSub": {
+        "REQUEST": "By phone, by mail or from somebody new",
+        "CHANGE_REQUEST": "A customer wants to change or cancel an order"
+      },
+      "othersFailed": "The other requests could not be read now: open the list",
       "more": "More",
       "moreLabel": "More for Incoming"
     }

@@ -15,6 +15,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { listSites, type SiteOption } from '../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
+import { stayLong } from '../../_shared/stay-long'
 import { csvOf, phrase, readProblem, todayIn, writeProblem } from '../../_shared/buying/model'
 import { convertRequests, getRequest, listRequests, previewConversion, rejectPlanLines, requestCounts, type BuyRequest, type RequestCounts } from './api'
 import {
@@ -119,7 +120,7 @@ function QueueContainer() {
     }
   }, [])
 
-  const go = useCallback((nextView: RequestsView, nextFilters: Filters, nextOpen: string | null) => router.replace(requestsAddress(base, nextView, nextFilters, nextOpen), { scroll: false }), [base, router])
+  const go = useCallback((nextView: RequestsView, nextFilters: Filters, nextOpen: string | null) => router.replace(stayLong(requestsAddress(base, nextView, nextFilters, nextOpen)), { scroll: false }), [base, router])
 
   const loadCounts = useCallback(async () => {
     if (!can.view) return
@@ -334,6 +335,17 @@ function QueueContainer() {
       void loadCounts()
     },
   })
+  // `?new=1` (the search's "Ask to buy…" in a new tab) opens the window once; the address forgets it.
+  const askNow = useRef(ask.open)
+  askNow.current = ask.open
+  const wantsNew = params.get('new') === '1'
+  useEffect(() => {
+    if (!wantsNew) return
+    askNow.current(null)
+    const rest = new URLSearchParams(window.location.search)
+    rest.delete('new')
+    router.replace(rest.size > 0 ? `${base}?${rest.toString()}` : base, { scroll: false })
+  }, [wantsNew, router, base])
 
   const model: RequestsModel = {
     prefix,

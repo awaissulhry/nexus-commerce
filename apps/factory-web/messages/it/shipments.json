@@ -321,7 +321,10 @@
     "buyLabels_other": "Compra {count} etichette",
     "buyLabelsTest_one": "Fai {count} etichetta di prova",
     "buyLabelsTest_other": "Fai {count} etichette di prova",
-    "handOver": "Segna come consegnata al vettore"
+    "handOver": "Segna come consegnata al vettore",
+    "packWindow": "Prepara…",
+    "paper": "Fai il documento…",
+    "left": "È partita"
   },
   "action": {
     "delivery": "Cambia consegna",
@@ -331,9 +334,11 @@
     "openOrder": "Apri ordine {number}",
     "copyNumber": "Copia il numero",
     "pack": "Documenti per l'autista (nuova scheda)",
-    "undoShipped": "Annulla la partenza…",
+    "undoShipped": "Riprendi…",
     "undoDelivered": "Annulla la consegna…",
-    "undoReturned": "Annulla il reso…"
+    "undoReturned": "Annulla il reso…",
+    "leftAt": "È partita a un’altra ora…",
+    "takeBackPack": "Annulla il documento, riapri la scatola"
   },
   "undo": {
     "go": {
@@ -401,6 +406,8 @@
       "name": "Rilasciati dalla qualità",
       "ok_one": "{count} capo, rilasciato al collaudo finale",
       "ok_other": "{count} capi, ognuno rilasciato al collaudo finale",
+      "some_one": "{released} di {count} capo rilasciato",
+      "some_other": "{released} di {count} capi rilasciati",
       "none": "Ancora nessun capo nella spedizione"
     },
     "documents": {
@@ -682,7 +689,6 @@
     "returnedAt": "Rientrata",
     "notYet": "Non ancora",
     "notDelivered": "Non ancora consegnata",
-    "podLater": "La firma e la foto del corriere arrivano in un rilascio successivo.",
     "expectedAt": "Consegna prevista",
     "trackOnCarrier": "Segui sul sito del corriere",
     "trackOnCarrierOf": "Segui il collo {seq} sul sito del corriere"
@@ -762,6 +768,8 @@
     "ddt": "DDT {number}, trasporto iniziato il {start}.",
     "noDdt": "Non viaggia un DDT (viaggia una fattura immediata).",
     "documents": "I documenti si allegano e il link si invia al cliente.",
+    "documentsByHand": "I documenti sono allegati. Ora non parte posta: crea il link in Documenti e dallo tu.",
+    "documentsNoAddress": "I documenti sono allegati. Nessuno del cliente ha un indirizzo email: dai tu il link, in Documenti.",
     "final": "Righe, colli e DDT della spedizione restano come sono partiti."
   },
   "cancel": {
@@ -797,19 +805,30 @@
   },
   "link": {
     "title": "Invia il link ai documenti",
+    "titleByHand": "Dai il link ai documenti",
     "what": "Il cliente legge e scarica il DDT, la dichiarazione di conformità e la nota informativa; ogni download è registrato.",
+    "noMail": "Ora non parte posta",
+    "noAddress": "Nessuno del cliente ha un indirizzo email",
+    "byHand": "Crea qui il link, copialo e mandalo con WhatsApp.",
     "to": "A",
     "days": "Attivo per (giorni)",
     "daysHint": "Al massimo {max} giorni e 100 aperture.",
     "fewer": "Un giorno in meno",
     "more": "Un giorno in più",
     "resendNote": "Inviarlo di nuovo ritira il link precedente di ogni indirizzo.",
+    "againNote": "Un nuovo link ferma quello precedente dello stesso indirizzo.",
     "go_one": "Invia a {count} indirizzo",
     "go_other": "Invia a {count} indirizzi",
+    "make_one": "Crea il link",
+    "make_other": "Crea {count} link",
     "held": "Scegli almeno un contatto",
     "sent_one": "{count} link inviato.",
     "sent_other": "{count} link inviati.",
+    "made_one": "{count} link creato. Appare qui una volta sola: copialo ora.",
+    "made_other": "{count} link creati. Appaiono qui una volta sola: copiali ora.",
     "sentTo": "{email}: inviato, attivo fino al {until}",
+    "madeFor": "Per {email}, attivo fino al {until}",
+    "madeForNobody": "Attivo fino al {until}",
     "notSent": "{email}: la mail non è partita; invia di nuovo",
     "skipped": {
       "SUPPRESSED": "{email}: questo indirizzo rifiuta le nostre mail",
@@ -851,7 +870,9 @@
     "evidenceNeeded": "La spedizione ora richiede le prove del trasporto.",
     "evidenceNotNeeded": "La spedizione non richiede prove del trasporto.",
     "shipUndone": "{number} è di nuovo imballata.",
-    "deliveryUndone": "{number} è di nuovo in viaggio."
+    "deliveryUndone": "{number} è di nuovo in viaggio.",
+    "packTakenBack": "Il documento di trasporto è annullato e le scatole sono di nuovo aperte.",
+    "printFailed": "Non è stato possibile aprire i documenti"
   },
   "problem": {
     "read": {
@@ -954,7 +975,7 @@
       "NO_SETTINGS": "Il sito non ha impostazioni di spedizione, quindi nessuna regola: scrivi il trasporto a mano.",
       "CUSTOMER_COLLECTS": "Il cliente ritira la merce: nessun trasporto addebitato.",
       "BUYER_INCOTERM": "Le condizioni del cliente lasciano il trasporto al cliente: nessun trasporto addebitato.",
-      "NO_PRICE": "Nulla nell'ordine ha un prezzo (un ordine di sostituzione): nessun trasporto addebitato.",
+      "NO_PRICE": "L’ordine non ha un prezzo (deve ancora arrivare, o è un ordine di sostituzione): la regola non addebita il trasporto.",
       "OTHER_CURRENCY": "L'ordine è in un'altra valuta rispetto alla regola del sito: scrivi il trasporto a mano.",
       "RULE_NONE": "Il sito non addebita il trasporto di base.",
       "FREE_FROM": "L'ordine raggiunge il valore di porto franco del sito: il trasporto è gratuito.",
@@ -1215,14 +1236,18 @@
       "eu": "Un altro Stato UE ({country})",
       "outside": "Fuori dall'UE ({country})",
       "unknown": "Non nota",
-      "special": "{territory} ({country}): territorio fiscale speciale"
+      "special": "{territory} ({country}): territorio fiscale speciale",
+      "home": "{country}: il paese da cui parte",
+      "border": "{country}: attraversa un confine doganale"
     },
     "what": {
       "italy": "Non serve: consegnata in Italia.",
       "eu": "Dentro l'UE non servono documenti doganali; una cessione non imponibile conserva le sue prove del trasporto (sopra).",
       "outside": "La merce che esce dall'UE richiede i documenti di esportazione e la prova dell'uscita (art. 8 DPR 633/72).",
       "unknown": "L'indirizzo di consegna non ha un paese.",
-      "special": "Fuori dall’area IVA dell’UE: le merci chiedono i documenti di esportazione e la prova dell’uscita (art. 8 DPR 633/72), anche dentro il territorio doganale dell’UE."
+      "special": "Fuori dall’area IVA dell’UE: le merci chiedono i documenti di esportazione e la prova dell’uscita (art. 8 DPR 633/72), anche dentro il territorio doganale dell’UE.",
+      "home": "Resta nel paese: nessun documento doganale.",
+      "border": "Attraversa un confine doganale: servono i documenti doganali."
     }
   }
 }

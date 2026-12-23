@@ -110,8 +110,6 @@ function Page({ model, actions }: { model: PlansModel; actions?: PlansActions })
   }))
   const moreItems: MenuItemDef[] = [
     { id: 'reload', label: t('head.reload'), onSelect: () => actions?.onReload?.() },
-    { id: 'import', label: t('head.import'), description: t('head.later'), disabled: true },
-    { id: 'export', label: t('head.export'), description: t('head.later'), disabled: true },
     { id: 'sep', separator: true },
     { id: 'keys', label: t('keys.title'), onSelect: () => actions?.onKeys?.() },
   ]

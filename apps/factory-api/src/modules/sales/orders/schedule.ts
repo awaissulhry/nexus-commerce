@@ -18,7 +18,7 @@ import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
-import { coverageOf, overdueOf, planByHandMarkOf, PLAN_BY_HAND_ACTION, settledByOf, undoVerdictOf, type PlanByHandMark, type PlanStep } from '@nexus/factory-domain/sales/orders/money-plan'
+import { depositInvoiceHolds, coverageOf, overdueOf, planByHandMarkOf, PLAN_BY_HAND_ACTION, settledByOf, undoVerdictOf, type PlanByHandMark, type PlanStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from './access'
@@ -26,6 +26,7 @@ import { orderMoneyFactsOf } from './later-columns'
 // B-OM-024 (order money tab W-01, W-02): a request short, within the company's write-off tolerance (the rule ACCEPT_SHORT uses).
 import { beyondToleranceOf, shortOf } from '@nexus/factory-domain/sales/orders/money-plan'
 import { toleranceOf } from '../../payments/write-offs/sums'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 // B-OM-027 (order money tab W-14): the TD02 issued for each payment (the issuing rule), its number for invoices.view.
 import { depositInvoicePaymentsOf } from '@nexus/factory-domain/invoicing/from-shipment/settlement'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -92,13 +93,6 @@ export async function handStepIdsOf(db: Reader, orderId: string): Promise<Set<st
   return new Set(rows.flatMap((row) => planByHandMarkOf(row.after)?.milestoneIds ?? []))
 }
 // ── end B-OM-015 ──
-
-/** What the payments placed on each request so far (allocations less their reversals). */
-async function paidOnRequests(db: Reader, requestIds: readonly string[]): Promise<Map<string, number>> {
-  if (requestIds.length === 0) return new Map()
-  const rows = await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: [...requestIds] } }, _sum: { amount: true } })
-  return new Map(rows.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
-}
 
 /**
  * B-W2a-F2: the money locks of the deposit requests of an order's OPEN before-shipping steps (payments/locks.ts, id
@@ -171,7 +165,7 @@ async function createStepRequest(tools: CommandTools, order: StepOrder, step: Pi
   return id
 }
 
-async function insertSteps(tools: CommandTools, order: StepOrder, steps: readonly PlannedMilestone[]): Promise<string[]> {
+export async function insertSteps(tools: CommandTools, order: StepOrder, steps: readonly PlannedMilestone[]): Promise<string[]> {
   const ids: string[] = []
   // B-W2a-F2: a before-shipping step with its day gets its own deposit request, made first (the step names it).
   const profile = steps.some((step) => step.kind === 'BEFORE_SHIPPING' && step.depositRequestId === null && step.dueDate !== null) ? await profileNow(tools.tx, order.partyId, tools.now) : null
@@ -245,7 +239,7 @@ export async function remakeScheduleInCommand(
   const requestIds = rows.flatMap((row) => (row.status === 'OPEN' && row.kind === 'BEFORE_SHIPPING' && row.depositRequestId ? [row.depositRequestId] : []))
   // Re-entrant: the amendment took these before the order's row; a request named since is locked here.
   await lockAll(tools.tx, tools.context, 'deposit', requestIds)
-  const paid = await paidOnRequests(tools.tx, requestIds)
+  const paid = await paidOnDeposits(tools.tx, requestIds)
   const hand = await handStepIdsOf(tools.tx, order.id) // B-OM-015: an amendment, or new terms, keep the steps set by hand
   const plan = remadeSchedule(
     rows.map((row) => stored(row, paid, hand)),
@@ -270,10 +264,10 @@ export async function remakeScheduleInCommand(
 }
 
 /** Inside the cancel's command: the OPEN steps cancelled with the order (statusNote says why). */
-export async function cancelScheduleInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId' | /* B-SA-001 */ 'partyId'>, reason: string): Promise<string[]> {
+export async function cancelScheduleInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId' | /* B-SA-001 */ 'partyId'>, reason: string, note = `Order ${order.number} cancelled: ${reason}`): Promise<string[]> {
   const open = await tools.tx.salesOrderMilestone.findMany({ where: { orderId: order.id, status: 'OPEN' }, select: { id: true }, orderBy: { seq: 'asc' } })
   if (open.length === 0) return []
-  await tools.tx.salesOrderMilestone.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: 'OPEN' }, data: { status: 'CANCELLED', statusNote: `Order ${order.number} cancelled: ${reason}`, updatedAt: tools.now, version: { increment: 1 } } })
+  await tools.tx.salesOrderMilestone.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: 'OPEN' }, data: { status: 'CANCELLED', statusNote: note, updatedAt: tools.now, version: { increment: 1 } } })
   const ids = open.map((row) => row.id)
   tools.emit({ type: 'sales_order.schedule_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'CANCELLED', milestoneIds: ids, partyId: order.partyId /* B-SA-001 */ } })
   return ids
@@ -362,7 +356,7 @@ const REQUEST_COLUMNS = { id: true, kind: true, status: true, amount: true, dueD
 async function planFactsOf(db: Reader, order: OrderRow, rows: readonly MilestoneRow[]) {
   const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] }, select: REQUEST_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const ids = [...new Set([...requests.map((row) => row.id), ...rows.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))])]
-  const paid = await paidOnRequests(db, ids)
+  const paid = await paidOnDeposits(db, ids)
   const changes = ids.length > 0 ? await db.salesOrderAmendment.findMany({ where: { orderId: order.id, depositRequestId: { in: ids } }, select: { id: true, revision: true, depositRequestId: true } }) : []
   const td02s = ids.length > 0 ? await db.invoice.findMany({ where: { docType: 'TD02', depositRequestId: { in: ids } }, select: { id: true, status: true, grossTotal: true, depositRequestId: true, /* B-OM-027 */ number: true }, orderBy: { id: 'asc' } }) : []
   const issued = td02s.filter((row) => row.status !== 'DRAFT')
@@ -398,13 +392,14 @@ async function planFactsOf(db: Reader, order: OrderRow, rows: readonly Milestone
     tolerance,
     /** The order's still to pay (B-OM-002) and what its goods' invoices paid (less refunds, plus written off): the ON_* steps' money. */
     stillOpen: parts.balance,
-    goodsMoney: parts.paid - money.depositsPaidOf(order.id) + parts.writtenOff,
+    goodsMoney: money.goodsMoneyOf(order.id, parts),
     fromChangeOf: (requestId: string) => {
       const change = changes.find((row) => row.depositRequestId === requestId)
       return change ? { amendmentId: change.id, revision: change.revision } : null
     },
-    depositInvoiceIssued: (requestId: string) =>
-      issued.some((row) => row.depositRequestId === requestId && row.status !== 'REJECTED' && credits.filter((credit) => credit.creditOfId === row.id).reduce((sum, credit) => sum + credit.grossTotal, 0) < row.grossTotal),
+    /** What its issued deposit invoices still say, their credit notes taken off: this much of the money stays on it. */
+    depositInvoiced: (requestId: string) =>
+      issued.filter((row) => row.depositRequestId === requestId && row.status !== 'REJECTED').reduce((sum, row) => sum + row.grossTotal - credits.filter((credit) => credit.creditOfId === row.id).reduce((of, credit) => of + credit.grossTotal, 0), 0),
     depositInvoiceDraft: (requestId: string) => td02s.some((row) => row.depositRequestId === requestId && row.status === 'DRAFT'),
     paymentsOf: (requestId: string) => live.filter((row) => row.depositRequestId === requestId),
     writeOffStanding: (paymentId: string) => writtenOff.has(paymentId),
@@ -491,7 +486,7 @@ export async function getSchedule(caller: CommandCaller, orderId: string) {
                 undo: undoVerdictOf({
                   mayAct: mayUndo,
                   request: { status: request.status, fiscalDocument: request.fiscalDocument },
-                  depositInvoiceIssued: facts.depositInvoiceIssued(request.id),
+                  depositInvoiceIssued: depositInvoiceHolds({ paid, taking: allocation.amount, invoiced: facts.depositInvoiced(request.id) }),
                   depositInvoiceDraft: facts.depositInvoiceDraft(request.id),
                   writeOffStanding: facts.writeOffStanding(allocation.payment.id),
                   hardLocked: facts.hardLocked(allocation.payment.receivedOn),
@@ -651,7 +646,7 @@ export async function waiveDeposit(
       if (entry.status !== 'OPEN') throw new InvalidStateError(`This step of order ${order.number} is ${entry.status.toLowerCase()}: there is nothing to waive.`)
     }
     if (request && request.status !== 'OPEN' && steps.length === 0) throw new InvalidStateError(`The deposit request is ${request.status.toLowerCase()}: there is nothing to waive.`)
-    const paid = request ? ((await paidOnRequests(tx, [request.id])).get(request.id) ?? 0) : 0
+    const paid = request ? ((await paidOnDeposits(tx, [request.id])).get(request.id) ?? 0) : 0
     if (paid !== 0) {
       throw new InvalidStateError(`Money is already placed on this deposit request: it is not waived (the rest is billed on the goods' invoice, or take the allocation back in Finance first).`)
     }

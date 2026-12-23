@@ -26,6 +26,15 @@ export const shellNoticesContract = defineContract({
       }),
       /** B-W2b-F58: this API keeps a local mailbox (FACTORY_ENV=local only): the shell offers its page. */
       localMailbox: z.boolean(),
+      /** Can mail go now, and from which address? Every window that sends says it before the press. */
+      mail: output({
+        ready: z.boolean(),
+        from: z.string().nullable(),
+        /** The factory's own mailbox: answers come to it. */
+        ownMailbox: z.boolean(),
+        because: z.enum(['NOT_CONNECTED', 'PAUSED', 'STOPPED', 'NO_ANSWER']).nullable(),
+        canConnect: z.boolean(),
+      }),
     }),
   },
 })

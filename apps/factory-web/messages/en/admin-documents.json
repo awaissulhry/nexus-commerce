@@ -22,7 +22,6 @@
       "label": "Company",
       "all": "All companies"
     },
-    "later": "Label templates come in a later step.",
     "pattern": {
       "aria": "Pattern {pattern}",
       "year4": "year",

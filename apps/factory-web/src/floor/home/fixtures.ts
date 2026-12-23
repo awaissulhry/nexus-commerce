@@ -1,6 +1,7 @@
 import { defineDesignScreen } from '../../lib/design/design-screen'
 import { signedInFrame, onFloor } from '../frame/fixtures'
 import { homeTiles, tilePage, type FloorMode } from '../model'
+import { BOXES_WAIT } from '../tasks/pack/phone/fixtures'
 import type { OpenItem } from '../tasks/scans/timing'
 import { HomeView, type HomeViewModel } from './view/HomeView'
 
@@ -39,6 +40,7 @@ export const designScreen = defineDesignScreen<HomeViewModel>({
   view: onFloor(HomeView),
   cases: [
     { id: 'cutting', label: 'Cutting table (operator)', model: home('cutting'), note: 'Mode from the station\'s work centre (CUTTING): Operation (the cutting operation), Cut a hide, Bundles and Scan anything open. A hide scanned here opens Cut a hide with it, a bundle opens Bundles.' },
+    { id: 'boxes-wait', label: 'A tablet with no station, boxes wait', model: home(null, { boxes: { read: BOXES_WAIT, now: 0, rtl: false } }, ['floor.work', 'shipping.pack', 'print.view', 'print.labels']), note: 'Who may pack reads on the first page how many boxes wait; one tap opens a box.' },
     { id: 'sewing', label: 'Sewing station', model: home('sewing', { frame: signedInFrame('home.title', { showHome: false, station: { name: 'SEW-04 · Linea 2 St 4', site: 'Stabilimento Demo Nord' } }) }) },
     {
       id: 'packing',

@@ -10,6 +10,7 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /shipping/packaging/types': { audiences: ['office'], permission: 'shipping.settings.view', scope: 'record' },
+  'GET /shipping/packaging/typed-sizes': { audiences: ['office'], permission: 'shipping.settings.view', scope: 'record' },
   'POST /shipping/packaging/types': { audiences: ['office'], permission: 'shipping.packaging.manage', scope: 'record' },
   'PATCH /shipping/packaging/types/:typeId': { audiences: ['office'], permission: 'shipping.packaging.manage', scope: 'record' },
   'GET /shipping/packaging/defaults': { audiences: ['office'], permission: 'shipping.settings.view', scope: 'record' },

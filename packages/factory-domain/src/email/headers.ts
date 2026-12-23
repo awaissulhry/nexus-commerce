@@ -1,3 +1,4 @@
+import { OWN_MAILBOX_REPLY_DOMAIN } from './mailbox'
 import { addressDomain, type DisplayNamePolicy } from './rules'
 
 /**
@@ -58,9 +59,12 @@ export function fromLine(identity: IdentityHeaders, person: SendingPerson | null
   return { name: cleanDisplayName(`${name} via ${company}`), address: identity.fromAddress }
 }
 
-/** The record's reply address (COL-020): `r-<thread reply token>@<reply domain>`. */
-export function replyAddress(replyToken: string, replyDomain: string): string {
-  return `r-${replyToken}@${replyDomain}`
+/**
+ * The record's reply address (COL-020): `r-<thread reply token>@<reply domain>`. Null for a mail that leaves from the factory's
+ * own mailbox: it has no domain of ours, so the answer goes to the address it came from.
+ */
+export function replyAddress(replyToken: string, replyDomain: string): string | null {
+  return replyDomain === OWN_MAILBOX_REPLY_DOMAIN ? null : `r-${replyToken}@${replyDomain}`
 }
 
 /** Our Message-ID, with its angle brackets: `<id@domain>` (the id is the mail's UUID). */

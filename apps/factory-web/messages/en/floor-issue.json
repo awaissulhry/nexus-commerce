@@ -258,6 +258,10 @@
       "fix": "Scan a place of this site in use (not a workshop's)."
     }
   },
+  "unitOne": {
+    "PAIR": "pair",
+    "SET": "set"
+  },
   "unit": {
     "PCS": "pcs",
     "PAIR": "pairs",
@@ -400,7 +404,7 @@
     "scanIt": "Scan {code}",
     "toTake": "to take",
     "padHere": "At this stop: {quantity}",
-    "offline": "No network: a pick from the list by bin is kept on this tablet and sent when the network is back. Anything else waits for the network.",
+    "offline": "No network: a pick from the list by bin is kept on this device and sent when the network is back. Anything else waits for the network.",
     "offlineScan": "No network: scan what you take at a stop of the list by bin",
     "last": {
       "taken": "Taken from {place}: {code}, {quantity}",

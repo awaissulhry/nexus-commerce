@@ -1,4 +1,4 @@
-import { Building2, FileClock, FileLock, Hash, HeartPulse, Languages, ListChecks, PlugZap, Settings, ShieldCheck, SlidersHorizontal, Tablet, Upload, Users, Workflow } from 'lucide-react'
+import { Building2, FileClock, FileLock, Hash, HeartPulse, Languages, ListChecks, PlugZap, Scale, Settings, ShieldCheck, SlidersHorizontal, Tablet, Upload, Users, Workflow } from 'lucide-react'
 import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 
 /**
@@ -7,7 +7,7 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  *
  * A row's `permission` is the one its page's API route needs.
  *
- * B-W0-27 (design 02 admin.overview, admin.org): All settings is Admin's first page (W0: the "Get the factory ready"
+ * B-W0-27 (design 02 admin.overview, admin.org): Settings is Admin's first page (cards, every other setting, and the "Get the factory ready"
  * checklist, read from the companies); Companies & sites is ONE page (a tree of companies and their sites; a site's
  * lines, work centres and stations live on the site's record), so there is no separate Sites row.
  *
@@ -16,7 +16,32 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
  * data: companies.view), Connections & API (the rented services, with the mail domain inside: no separate Email row);
  * Data = Import & export, Audit log.
  */
+/**
+ * Settings stands in the menu of whoever may change something on it (each page and each act still asks its own right). Not for the rights
+ * of customers' logins alone: Sales has that list as a tab of Customers. Held against the cards and the settings' pages by
+ * settings/doors.vitest.test.ts.
+ */
+export const SETTINGS_OPENED_BY = [
+  'sites.manage', 'companies.bank.manage', 'users.invite', 'users.suspend', 'workers.manage', 'workers.credentials', 'roles.manage', 'integrations.manage', 'email.manage',
+  'documents.templates.manage', 'documents.branding.manage', 'numbering.manage', 'devices.manage', 'print.manage', 'production.departments.manage',
+  'sales.settings.manage', 'purchasing.tolerances.manage', 'purchasing.questionnaire.manage', 'production.settings.manage', 'production.calls.manage', 'quality.defects.manage', 'quality.plans.manage',
+  'compliance.rules.manage', 'plant.settings.manage', 'product.settings.manage', 'inventory.locations.manage', 'inventory.rules.manage', 'shipping.settings.manage', 'planning.settings.manage',
+  'alerts.rules.manage', 'fields.manage', 'privacy.manage',
+] as const
+
+/** Rules stands in the menu of whoever may change one of them; each rule still asks the right of its own page. */
+export const RULES_OPENED_BY = [
+  'purchasing.reminders.switch', 'payables.remittance.switch', 'receivables.collections.switch', 'production.settings.manage', 'quality.settings.manage', 'product.settings.manage', 'plant.settings.manage', 'inventory.rules.manage',
+  'shipping.settings.manage', 'planning.settings.manage', 'people.attendance.settings', 'people.privacy.manage', 'people.efficiency.review',
+] as const
+
 export const officeArea: OfficeAreaNav = {
+  alsoOpens: {
+    'admin-rules': RULES_OPENED_BY,
+    'admin-overview': SETTINGS_OPENED_BY,
+    // The floor workers' list (`?audience=floor`) opens with workers.view alone: the page and its reads ask nothing more.
+    'admin-users': ['workers.view'],
+  },
   // owr-b-9 (O14): was 13 — still last, at the foot (Design 0 on top, the design's Shipping 7).
   order: 14,
   area: {
@@ -31,9 +56,12 @@ export const officeArea: OfficeAreaNav = {
         label: 'shell:nav.admin.main',
         hideLabel: true,
         noCrumb: true,
-        // All settings is the tree's W3 page, shipped early as the "Get the factory ready" checklist (Owner answer O2).
+        // Settings: one page for everything a factory sets up.
         // `exact`: it is the area's own address, so it never claims the pages under /admin.
-        items: [{ id: 'admin-overview', label: 'shell:nav.admin.overview', href: '/admin', exact: true, icon: ListChecks, permission: 'companies.view' }],
+        items: [
+          { id: 'admin-overview', label: 'shell:nav.admin.overview', href: '/admin', exact: true, icon: ListChecks, permission: 'companies.view' },
+          { id: 'admin-rules', label: 'shell:nav.admin.rules', href: '/admin/rules', icon: Scale, permission: 'sales.settings.manage' },
+        ],
       },
       {
         id: 'admin-organisation',

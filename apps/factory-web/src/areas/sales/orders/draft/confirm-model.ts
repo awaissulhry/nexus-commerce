@@ -14,7 +14,7 @@ import type { ConfirmAnswer, ConfirmBody, OtherRows } from './api'
  * The Confirm window of a draft or sent order (THE SIMPLE ORDER START, od-w2.2; R1; 10-design-r1 § 4), pure: its rows as the lines a
  * Confirm asks (confirm-row/model: the product, the colour, the sizes), the body they make, and the window's own parts — the promised day,
  * the open details, the order's text. A row with its style, its colour and its own size run is a line as it is (no map); any other row is
- * mapped into ONE line. A custom-size row makes the draft a QUOTE (today's GATE-MTM rule). "Missing" lives only here.
+ * mapped into ONE line. A made-to-measure row confirms as an order; a quote is the button beside it (today's GATE-MTM rule). "Missing" lives only here.
  */
 
 /** What a row is: one that is a line as it is, or one the window maps. */
@@ -47,21 +47,18 @@ export function linesAskedOf(rows: readonly ProductRow[], others: OtherRows | nu
   })
 }
 
-/** The window's final button waits while a row still needs something (its words name the first such row); never for a colour. */
-export function confirmHeldOf(asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts): { readonly seq: number; readonly needs: readonly LineNeed[] } | null {
-  if (asks.length === 0) return { seq: 0, needs: [] }
-  for (const ask of asks) {
-    const needs = needsOf(ask, entries, facts)
-    if (needs.length > 0) return { seq: ask.seq ?? 0, needs }
-  }
-  return null
+/** Each row that still needs something before the Confirm, by its place: the window lists them. */
+export const confirmNeedsOf = (asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts): readonly { readonly seq: number; readonly needs: readonly LineNeed[] }[] => asks.map((ask) => ({ seq: ask.seq ?? 0, needs: needsOf(ask, entries, facts) })).filter((row) => row.needs.length > 0)
+
+/** The window's final button waits while a row still needs something: its words name the first such row, and how many there are. */
+export function confirmHeldOf(asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts): { readonly seq: number; readonly needs: readonly LineNeed[]; readonly count: number } | null {
+  if (asks.length === 0) return { seq: 0, needs: [], count: 0 }
+  const waiting = confirmNeedsOf(asks, entries, facts)
+  return waiting.length > 0 ? { ...waiting[0]!, count: waiting.length } : null
 }
 
-/**
- * ORDER, or QUOTE while a row is a custom size (made to measure starts as a quote: GATE-MTM). owr-s2-ov2a (BLOCKS A12): the window's
- * "Confirm as order" beside it sends ORDER (the server asks why: MTM_AS_ORDER).
- */
-export const confirmAsOf = (asks: readonly Pick<LineAsk, 'madeToMeasure'>[]): 'ORDER' | 'QUOTE' => (asks.some((ask) => ask.madeToMeasure) ? 'QUOTE' : 'ORDER')
+/** A row made to measure: the Confirm makes an order of it, and the window offers a quote beside it. */
+export const hasMadeToMeasure = (asks: readonly Pick<LineAsk, 'madeToMeasure'>[]): boolean => asks.some((ask) => ask.madeToMeasure)
 
 /** What the office reads beside what was made: the server's own words ("54 long" is made as 54), and what a quote left out; each once. */
 export const madeNotesOf = (made: Pick<ConfirmAnswer['made'], 'warnings' | 'dropped'>, locale: Locale, f: Translate): string[] => [
@@ -69,7 +66,7 @@ export const madeNotesOf = (made: Pick<ConfirmAnswer['made'], 'warnings' | 'drop
 ]
 
 /** The accept body: the rows mapped (their product and colour, what the office types over their sizes), the prices typed (the price right
- * only), as ORDER or QUOTE; and which row stands at each place of it (confirm-row/why). */
+ * only), as an order; and which row stands at each place of it (confirm-row/why). */
 export function confirmBodyOf(asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts, seesPrices: boolean): { readonly body: Omit<ConfirmBody, 'version'>; readonly sent: SentLines } {
   const map: NonNullable<ConfirmBody['map']> = []
   const lines: NonNullable<ConfirmBody['lines']> = []
@@ -84,7 +81,7 @@ export function confirmBodyOf(asks: readonly LineAsk[], entries: LinesEntry, fac
     } else if (unitPrice) lines.push({ lineId: ask.id, unitPrice })
   }
   return {
-    body: { as: confirmAsOf(asks), ...(map.length > 0 ? { map } : {}), ...(products.length > 0 ? { newProducts: products.map((product) => product.body) } : {}), ...(lines.length > 0 ? { lines } : {}) },
+    body: { as: 'ORDER', ...(map.length > 0 ? { map } : {}), ...(products.length > 0 ? { newProducts: products.map((product) => product.body) } : {}), ...(lines.length > 0 ? { lines } : {}) },
     sent: { lines: map.map((entry) => entry.lineId), prices: lines.map((entry) => entry.lineId), newProducts: products.map((product) => product.lineIds[0]!) },
   }
 }
@@ -121,9 +118,9 @@ export function confirmLinesSaidOf(record: DraftRecord, asks: readonly LineAsk[]
 /** The Promised field as the window opens: the day the customer wants, when it is not past; else empty (the person types it). */
 export const promiseStartOf = (requested: string | null | undefined, today: string): string => (requested && requested.slice(0, 10) >= today ? requested.slice(0, 10) : '')
 
-/** What the Promised field holds, in words: the day the customer asked for, nothing yet (pick one); a day the person typed says itself. */
-export const promiseHintOf = (promise: string, requested: string | null | undefined): 'cf.promiseAsked' | 'cf.promisePick' | null =>
-  promise.trim() === '' ? 'cf.promisePick' : promise.trim() === requested?.slice(0, 10) ? 'cf.promiseAsked' : null
+/** What the Promised field holds, in words: the factory's usual day (from how many orders), the day the customer asked for, nothing yet (pick one); a day the person typed says itself. */
+export const promiseHintOf = (promise: string, requested: string | null | undefined, usual: { readonly day: string } | null = null): 'cf.usual' | 'cf.promiseAsked' | 'cf.promisePick' | null =>
+  promise.trim() === '' ? 'cf.promisePick' : promise.trim() === usual?.day ? 'cf.usual' : promise.trim() === requested?.slice(0, 10) ? 'cf.promiseAsked' : null
 
 /**
  * Why the promised day cannot be sent (a key of the flow's words): empty, or a day in the past; null: it can. owr-s2-ov2a (BLOCKS
@@ -151,7 +148,9 @@ export const promiseSaidOf = (state: { readonly promise: string; readonly noDate
  */
 export function openDetailsOf(stillOpen: StillOpen | undefined, rows: readonly ProductRow[], t: Translate): StillOpenEntry[] {
   if (!stillOpen) return []
-  return stillOpenEntries({ ...stillOpen, items: stillOpen.items.filter((item) => !item.confirmNeeds) }, rows, t)
+  // A row that names its sizes ("L", "made to measure") says how it is sized: nothing is open there.
+  const sized = new Set(rows.flatMap((row) => (row.pieces.mode === 'SIZES' && row.pieces.sizes.length > 0 ? [row.id] : [])))
+  return stillOpenEntries({ ...stillOpen, items: stillOpen.items.filter((item) => !item.confirmNeeds && !(item.kind === 'SIZING' && item.lineId !== null && sized.has(item.lineId))) }, rows, t)
 }
 
 /**

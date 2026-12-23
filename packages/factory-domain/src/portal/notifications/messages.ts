@@ -18,6 +18,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.task.reminded': { topic: 'REMINDERS', category: 'ASSIGNMENT', en: 'Reminder: {what}{due}', it: 'Promemoria: {what}{due}' },
   // th2-backend step 7 (§0.5): {yours} is the customer's own words of its request, quote or order ("your order 12", in the
   // reader's language) when the notice names one, else the record's label (a supplier's PO keeps its number).
+  // The reader's own message, which could not go when its ten seconds were over (its words wait in the chat).
+  'portal.message.not_sent': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'Your message to {company} on {yours} did not go: open it to send it again', it: 'Il vostro messaggio a {company} per {yours} non è partito: apritelo per inviarlo di nuovo' },
   'portal.message.posted': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'New message from {company} on {yours}', it: 'Nuovo messaggio da {company} per {yours}' },
   'portal.order.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'New purchase order {label}', it: "Nuovo ordine d'acquisto {label}" },
   'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed', it: '{Yours} è confermato' },
@@ -25,7 +27,10 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // confirmed; "confirmed" follows the yes.
   'portal.order.received': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received {yours}: it is waiting for our approval', it: 'Abbiamo ricevuto {yours}: è in attesa della nostra approvazione' },
   // The yes of an order the customer was told is confirmed was taken back: it waits for our yes again. "confirmed" follows the new yes.
-  'portal.order.waiting_again': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is waiting for our yes again', it: '{Yours} è di nuovo in attesa della nostra conferma' },
+  // A cancel the customer had asked for and was told of, and a no they were told of: taken back, it goes on.
+  'portal.order.goes_on': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} goes on: it is not cancelled', it: '{Yours} va avanti: non è annullato' },
+  'portal.order_request.open_again': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We are looking at your order {label} again', it: 'Stiamo guardando di nuovo il vostro ordine {label}' },
+  'portal.order.waiting_again': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is waiting for our yes again: please pay nothing yet', it: '{Yours} è di nuovo in attesa della nostra conferma: per ora non pagate nulla' },
   'portal.order.dates_changed': { topic: 'DATES', category: 'FOLLOWING', en: 'The delivery date of {yours} changed{due}', it: 'Nuova data di consegna per {yours}{due}' },
   // ---- B-PR-31 (production plan §6 "Notifications" L15, review fix R-51; walls PW-P07, PW-15): a customer's orders in production,
   // each by its own number ({yours}: "your order 12", never SO-…). Topic PRODUCTION (non-essential: a daily summary by default).
@@ -76,6 +81,11 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // ---- end B-PR-31
   // th3b follow-up 5 (§0.5): a delivery of the customer's own order ({yours}: "your order 12"), never the office's SH-… series.
   'portal.shipment.shipped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has shipped', it: 'È stata spedita una consegna per {yours}' },
+  // It was marked as left and is here still: only for who was told that it left.
+  'portal.shipment.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has not left yet: we marked it too early. We tell you when it goes', it: 'Una consegna per {yours} non è ancora partita: l’abbiamo segnata troppo presto. Vi avvisiamo quando parte' },
+  // Some pieces of a delivery that waited in our warehouse went out on their own ({carrier}: shipping-packages/words packageNoticeWords).
+  'portal.shipment.part_sent': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'Pieces of {yours} left our warehouse{carrier}', it: 'Sono partiti dal nostro magazzino dei capi per {yours}{carrier}' },
+  'portal.shipment.part_not_sent': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'Pieces of {yours} have not left our warehouse yet: we marked them too early. We tell you when they go', it: 'Dei capi per {yours} non sono ancora partiti dal nostro magazzino: li abbiamo segnati troppo presto. Vi avvisiamo quando partono' },
   // A package of the customer ({label}: "Package 7", its own number, in the reader's language). A package that left is told here instead
   // of by its shipment. {leaves}, {carrier}, {comes}, {why}: factory-domain shipping-packages/words packageNoticeWords.
   'portal.package.yes': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said yes to {label}{leaves}', it: 'Abbiamo detto sì a {label}{leaves}' },
@@ -89,6 +99,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
+  'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },

@@ -6,7 +6,7 @@ import { createApiClient } from '../../../lib/api/client'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { correctionRequest, labourCounts, labourDispute, labourRecord, scansAround } from './api'
-import { base, BLOCK_LONG, BLOCK_NORMAL, CORRECTION, DAY_READY, designScreen, DISPUTE_RECORD, ITEMS, keyOf, ready, type LabourCase } from './fixtures'
+import { base, BLOCK_LONG, BLOCK_NORMAL, CORRECTION, DAY_READY, designScreen, DISPUTE_RECORD, ITEMS, keyOf, LEGAL, ready, type LabourCase } from './fixtures'
 import { designScreen as offStandardScreen } from './offstandard/fixtures'
 import {
   addressOf,
@@ -323,6 +323,12 @@ describe('the page, drawn', () => {
     expect(html).toContain('union agreement')
     expect(html).toContain('One person at a time; views are logged.')
     expect(html).not.toContain(NAME)
+  })
+
+  it('outside Italy it says the day the workers got the letter, and names no Italian article', () => {
+    const html = render(createElement(LabourView, { model: base('production', { legal: LEGAL.letter }).model }))
+    expect(html).toContain('The workers got the letter on 02/03/2026')
+    expect(html).not.toMatch(/L\. 300\/1970|Statuto/)
   })
 
   it('names the worker only inside the one record the API named them in', () => {

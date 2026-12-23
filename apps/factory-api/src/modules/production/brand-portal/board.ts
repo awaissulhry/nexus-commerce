@@ -5,21 +5,25 @@ import { brandBoardOf, type BoardLane } from '@nexus/factory-domain/production-b
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { STAGE_WORDS } from '@nexus/factory-domain/production-brand/words'
 import { hasLeft, readShipments, shippedPieces } from '../../sales/portal-orders/store'
-import { basketFacts, type BasketFact, type BoardDepartment } from '../baskets/board-store'
+import { basketFacts, departmentsOf, type BasketFact, type BoardDepartment } from '../baskets/board-store'
 import { wordsOf } from './departments'
 import { goodsOf, levelOf, listRows, LIVE, readProduction, type ListQuery, type ProductionRead } from './read'
 
 /**
  * N20 (owner round 2026-12-17, session 6; the Owner: "Production pages for the brand … baskets board"): GET /portal/production/board — My
  * production as a board. The answer is the list's own (./read.ts listRows: the same chips, search, order and rows) and the lanes
- * (factory-domain production-brand/board): from + Progress on one lane per department that holds pieces of these orders now, then Ready
- * to ship; at Status the five plain stages.
+ * (factory-domain production-brand/board): from + Progress on the factory's six fixed departments (Pattern … Packing, a lane each, empty
+ * ones too), any other department that holds pieces of these orders now, then Ready to ship; at Status the five plain stages.
  *
  * The wall: the orders come from the partner's own read; the baskets are read in the tenant's scope for exactly those ids and only of
  * work made for this customer alone (`workOrder.partyId`), checked again row by row. Of a basket the answer takes its pieces, of a
  * department its name, tone and icon: never a basket's code or id, a department's number, a worker, a team, a site, a time or a count of
- * another customer. A lane exists only with a card in it, so no other department of the factory is named.
+ * another customer. The six fixed departments are the same for every customer; any other lane exists only with a card in it, so no other
+ * department of the factory is named.
  */
+
+/** The fixed departments every customer's board shows: numbers 1 to 6 (Pattern, Cutting, Patchwork & printing, Stitching, Quality, Packing). */
+const ALWAYS = [1, 2, 3, 4, 5, 6] as const
 export async function productionBoard(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   const read = await readProduction(app, request, now)
   const { chips, items } = await listRows(read, query, now)
@@ -30,8 +34,11 @@ export async function productionBoard(app: FastifyInstance, request: FastifyRequ
 
   const departments = new Map<string, BoardDepartment>(baskets.departments.map((row) => [row.id, row]))
   for (const basket of baskets.facts) if (basket.department) departments.set(basket.department.id, basket.department)
+  const always = byBasket ? await fixedOf(read) : []
+  for (const department of always) departments.set(department.id, department)
   const board = brandBoardOf({
     level: read.settings.level,
+    always: always.map((department) => department.id),
     orders: items.map((row) => ({ id: row.id, stage: row.stage?.code ?? null, pieces: row.pieces, shipped: shipped.get(row.id) ?? 0 })),
     baskets: baskets.facts.map((basket) => ({ orderId: basket.salesOrderId!, departmentId: basket.department?.id ?? null, ready: basket.ready, route: basket.routeDepartmentIds, pieces: basket.quantity })),
   })
@@ -48,6 +55,12 @@ function laneOf(lane: BoardLane, departments: ReadonlyMap<string, BoardDepartmen
     department: look ? { name: look.name, shortName: look.shortName, tone: look.tone, icon: look.icon } : null,
     cards: lane.cards.map((card) => ({ orderId: card.orderId, pieces: card.pieces })),
   }
+}
+
+/** The six fixed departments of the portal's company (or of the whole factory), open ones only, in their numbers' order. */
+async function fixedOf(read: ProductionRead): Promise<BoardDepartment[]> {
+  const rows = await read.reader.inTenant((client) => departmentsOf(client, [read.reader.session.company.id]))
+  return ALWAYS.flatMap((number) => rows.find((row) => row.number === number && row.status === 'ACTIVE') ?? [])
 }
 
 type OwnBaskets = { readonly facts: readonly BasketFact[]; readonly departments: readonly BoardDepartment[]; readonly more: boolean }

@@ -1,12 +1,16 @@
+import { SOFTER_RULE_NOTICES } from '../../admin/rules/softer'
 import type { FanOutRule } from '../fan-out'
 import { ALERT_RULES } from './alerts'
 import { APPROVAL_RULES } from './approvals'
 import { ASSIGNMENT_RULES } from './assignments'
 import { THREAD_RULES } from './threads'
 // B-W2a-35: machine requests to maintenance, jobs to their technician.
+import { PEOPLE_RULES } from './people'
 import { PLANT_RULES } from './plant'
 // B-W2a-65: a safety complaint's alert to the owner and quality.
 import { COMPLAINT_RULES } from './complaints'
+// The factory's own mailbox lets no mail out: at once to who manages the connections.
+import { MAILBOX_RULES } from '../../email-out/mailbox/notices'
 // B-W2b-24: the restore drill's reminder (a RESTORE_DRILL_DUE timer fired: SYSTEM to the people who see Security & health).
 import { RESTORE_DRILL_RULES } from '../../timers/restore-drill'
 // B-W2b-35: a help call to the type's responder team (ALERT to its office members, or to the site's team leaders).
@@ -58,6 +62,7 @@ import { PRODUCTION_SUPERVISOR_RULES } from './production-supervisor'
 // B-PR-32: the factory told of every customer action on its production (to the order's supervisor and the customer's backup).
 import { BRAND_PRODUCTION_RULES } from './brand-production'
 // owr-s3-asks: a customer's other answers, "I paid", a thing we asked by hand done, a file it asks us for (to who acts on its orders).
+import { ARRIVAL_RULES } from './arrivals'
 import { CUSTOMER_ANSWER_RULES } from './customer-answers'
 // The designer's wall: what a factory designer hands over waits for the office; what the office answers them.
 import { DESIGNER_RULES } from './designer'
@@ -71,11 +76,13 @@ import { BRAND_PRICE_NOTICE_RULES } from '../../../modules/sales/brand-prices/no
  * adds a source of notifications adds its file here, one line (a merge point): B-W2a-33 the alerts its rules raise
  * (category ALERT, the rule's recipients), B-W2a-23 a finished export (SYSTEM, its asker).
  */
-export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RULES, ...ASSIGNMENT_RULES, ...APPROVAL_RULES, ...PLANT_RULES,
+export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RULES, ...ASSIGNMENT_RULES, ...APPROVAL_RULES, ...PLANT_RULES, ...PEOPLE_RULES,
   // B-W2a-33: the exception rules' alerts (ALERT to the rule's recipients; ASSIGNMENT to an alert's assignee).
   ...ALERT_RULES,
   // B-W2a-65: a safety complaint (ALERT to who acknowledges it and who follows complaints up).
   ...COMPLAINT_RULES,
+  // The factory's own mailbox stopped or its day is full (ALERT to the holders of integrations.manage); done when mail goes again.
+  ...MAILBOX_RULES,
   // B-W2b-24: the restore drill is due within 14 days (SYSTEM to the holders of security.view).
   ...RESTORE_DRILL_RULES,
   // B-W2b-35: a station called for help (ALERT to the responder team's office members).
@@ -137,10 +144,14 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // holders of orders.manage over the customer (and who asked); "I paid" to who records payments and sees prices. Next round PR-11b:
   // customer_file_ask.withdrawn settles that ask's notice (no line).
   ...CUSTOMER_ANSWER_RULES,
+  // portal_order_request.sent (a customer's new order, or one without a price to who sets it), return_request.sent: one bell each.
+  ...ARRIVAL_RULES,
   ...DESIGNER_RULES,
   // B-SA-041: work_order_change.proposed (ASSIGNMENT to the work order's supervisor and followers with workorders.manage),
   // work_order_change.applied / declined (SYSTEM to the proposer).
   ...WORK_ORDER_CHANGE_RULES,
   // B-CP-021: sales_order.brand_price_changed_by_customer (ALERT to the order's maker and the Owner, each only with the price grain
   // over the order at fan-out; no amount in the words, never a thread line).
-  ...BRAND_PRICE_NOTICE_RULES])
+  ...BRAND_PRICE_NOTICE_RULES,
+  // A rule of law, of safety or of money got softer, on whichever page (ALERT to the Owner, never to who did it).
+  ...SOFTER_RULE_NOTICES])

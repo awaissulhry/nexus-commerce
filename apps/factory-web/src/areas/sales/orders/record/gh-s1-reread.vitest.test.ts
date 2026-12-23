@@ -34,7 +34,7 @@ describe('gh-s1-reread: the order page after my act and on the resync', () => {
   })
 
   it('A8: Print and start reads the baskets and the production read at once', () => {
-    expect(page).toContain('        onPrintStarted: (said) => {\n          void load()\n          afterWriteRef.current()')
+    expect(page).toContain('        onPrintStarted: () => {\n          void load()\n          afterWriteRef.current()')
   })
 
   it('Reload (and a leg act, Ship the whole order: owr-gh-s2-order-reads) reads the order and all beside it', () => {

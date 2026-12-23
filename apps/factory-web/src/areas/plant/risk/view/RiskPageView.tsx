@@ -122,8 +122,6 @@ function Page({ model, actions }: { model: RiskPageModel; actions?: RiskPageActi
             items={[
               { id: 'sheets', label: t('band.printSheets'), description: t('band.printSheetsHint'), disabled: sheetIds.length === 0, onSelect: () => window.open(roleSheetsHref(model.prefix, sheetIds), '_blank', 'noopener') },
               { id: 'plan', label: t('band.printPlan'), description: t('band.printPlanHint'), onSelect: () => window.open(planPrintHref(model.prefix, { assessments: (assessments ?? []).map((row) => row.id), view: address.view, f: address.f2 }), '_blank', 'noopener') },
-              { id: 'pack', label: t('band.inspectorPack'), description: t('band.inspectorPackLater'), disabled: true },
-              { id: 'export', label: t('band.export'), description: t('band.exportHint'), disabled: true },
               { id: 'keys', label: t('keys.title'), onSelect: () => setKeysOpen(true) },
             ]}
           />

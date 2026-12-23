@@ -50,7 +50,7 @@ export const SALES_CHARGE_KINDS = ['FREIGHT', 'PACKAGING', 'SAMPLES', 'FEE', 'OT
 export const VARIANCE_CATEGORIES = ['MATERIAL_PRICE', 'MATERIAL_USAGE', 'LABOUR_EFFICIENCY', 'LABOUR_RATE', 'SCRAP', 'REWORK', 'SUBCONTRACT_PRICE', 'LOT_SIZE', 'OVERHEAD'] as const
 export type VarianceCategory = (typeof VARIANCE_CATEGORIES)[number]
 
-export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT'] as const
+export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT', 'CASH', 'BY_HAND'] as const
 
 export const PARTY_GROUPS = ['CUSTOMERS_IT', 'CUSTOMERS_EU', 'CUSTOMERS_WORLD', 'SUPPLIERS_IT', 'SUPPLIERS_EU', 'SUPPLIERS_WORLD'] as const
 export type PartyGroup = (typeof PARTY_GROUPS)[number]
@@ -116,6 +116,8 @@ export const MAPPING_KEYS: Readonly<Record<MappingKind, Readonly<Record<string, 
     BANK_TRANSFER: words('Bank (transfers received)', 'Banca (bonifici ricevuti)'),
     CARD: words('Card payments', 'Incassi con carta'),
     SEPA_DEBIT: words('SEPA direct debits', 'Addebiti diretti SEPA'),
+    CASH: words('Cash', 'Cassa contanti'),
+    BY_HAND: words('Money that came another way', 'Incassi arrivati in altro modo'),
   }),
   PARTY_GROUP: Object.freeze({
     CUSTOMERS_IT: words('Customers in Italy', 'Clienti Italia'),

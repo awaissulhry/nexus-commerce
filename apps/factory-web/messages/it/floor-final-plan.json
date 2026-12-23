@@ -37,7 +37,7 @@
   "busy": "Invio all'ufficio…",
   "asOf": "Da questo tablet, aggiornato alle {time}: ciò che registri resta qui e parte quando torna la rete.",
   "kept": {
-    "saved": "Salvato su questo tablet: arriva all'ufficio quando torna la rete.",
+    "saved": "Salvato su questo dispositivo: arriva all'ufficio quando torna la rete.",
     "recorded": "Inviato e salvato.",
     "refused": "L'ufficio ha rifiutato ciò che il tablet teneva: vedi In attesa di invio."
   },

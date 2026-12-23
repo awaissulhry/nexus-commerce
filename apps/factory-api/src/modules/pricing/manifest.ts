@@ -25,6 +25,9 @@ export const manifest = defineManifest({
   // owr-s4-2 step 2.1: Finance › Agreed prices.
   'GET /pricing/agreed': officeRead,
   'PUT /pricing/agreed/cells': officeWrite,
+  // A new price taken back while it waits; the office's yes to asked prices taken back.
+  'POST /pricing/agreed/cells/take-back': officeWrite,
+  'POST /pricing/agreed/asks/undo': officeWrite,
   'POST /pricing/agreed/steps': officeWrite,
   'PUT /pricing/agreed/steps/:stepId': officeWrite,
   'DELETE /pricing/agreed/steps/:stepId': officeWrite,

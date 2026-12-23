@@ -132,6 +132,7 @@ export async function mailExportLink(caller: CommandCaller, jobId: string, work:
 export function exportMailHandler(): EventHandler {
   return defineHandler({
     name: MAIL_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['export.finished'],
     async handle(event, { caller }) {
       const { jobId, status } = event.payload as { jobId: string; status: string }

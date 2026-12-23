@@ -61,7 +61,7 @@ export function look(n: number, over: Partial<LookWithDesign> & { ready?: ReadyL
 const { design: _design, ...draftFive } = look(5, { usedAt: null, usedBy: null, papers: [], dresses: [], updatedAt: at(22, 10) })
 const DRAFT: LookView = draftFive
 
-const page = (over: Partial<LooksPage> = {}): LooksPage => ({ basics: basics(), inUse: [], drafts: [], asBefore: [...PAPERS], issuedInvoices: 46, may: { manage: true, branding: true, foot: true }, ...over })
+const page = (over: Partial<LooksPage> = {}): LooksPage => ({ basics: basics(), inUse: [], drafts: [], asBefore: [...PAPERS], ready: { CLEAR: readyDesign('CLEAR'), BAND: readyDesign('BAND'), LETTER: readyDesign('LETTER') }, issuedInvoices: 46, may: { manage: true, branding: true, foot: true }, ...over })
 const CLEAR_IN_USE = page({ inUse: [look(4), look(2, { scope: 'CUSTOMER', party: RACING, design: { ...readyDesign('CLEAR'), letters: 'BOOK' }, papers: ['INVOICE', 'CREDIT_NOTE'], usedAt: at(18, 9), usedBy: FIONA })], asBefore: [] })
 
 const companies: CompanyChoice[] = COMPANIES.map((company) => ({ id: company.id, name: company.legalName, status: company.status, legalReady: true }))

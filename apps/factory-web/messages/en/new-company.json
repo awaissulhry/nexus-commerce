@@ -1,0 +1,260 @@
+{
+  "title": "New company",
+  "sub": "It can take orders as soon as you press.",
+  "subNoNumbers": "The Owner makes its numbers. Then it can take orders.",
+  "field": {
+    "name": "Name of the company",
+    "country": "Country",
+    "kind": "What is there?",
+    "street": "Street and number",
+    "postalCode": "Postal code",
+    "city": "City",
+    "province": "Province",
+    "tax": "VAT or tax number",
+    "taxIt": "VAT number (Partita IVA)",
+    "taxLater": "You can add it later",
+    "taxItHint": "Without the VAT number no paper can be printed. Tax regime and SDI code before the first invoice.",
+    "invoice": "First invoice number",
+    "invoiceHint": "Did you send some this year? Type the next one.",
+    "ddt": "First delivery note number",
+    "ddtHint": "It is fixed after the first paper."
+  },
+  "kind": {
+    "PLANT": "A factory",
+    "PLANT_hint": "People make things here",
+    "WAREHOUSE": "A warehouse",
+    "WAREHOUSE_hint": "Only stock and sending",
+    "OFFICE": "Only an office",
+    "OFFICE_hint": "It sells and sends invoices"
+  },
+  "makes": {
+    "title": "The app makes:",
+    "code": "short code {code}",
+    "money": "money {currency}",
+    "clock": "time of {city}",
+    "numbers": "numbers for {count} papers",
+    "sitePLANT": "one factory site",
+    "sitePLANT_with_one": "one factory site with your {count} department",
+    "sitePLANT_with_other": "one factory site with your {count} departments",
+    "siteWAREHOUSE": "one warehouse site",
+    "siteOFFICE": "one office",
+    "places": "{count} usual places",
+    "looks": "the looks of {name}",
+    "change": "Change…",
+    "numbersNotYours": "The Owner or finance makes the numbers. Until then the company takes no order.",
+    "done": "Done"
+  },
+  "own": {
+    "title": "What the app makes",
+    "code": "Short code",
+    "codeHint": "It stands in numbers and addresses. It cannot change later.",
+    "siteName": "Name of the site",
+    "currency": "Money",
+    "timezone": "Clock",
+    "locale": "Language of its own notes",
+    "it": "Italian",
+    "en": "English"
+  },
+  "foot": "You can put it away again while it has no order.",
+  "go": "Make the company",
+  "wrong": {
+    "name": "Type its name.",
+    "street": "Type the street.",
+    "city": "Type the city.",
+    "postalCode": "An address in Italy needs its postal code.",
+    "taxIt": "This is not right: IT and 11 digits. Look at it again.",
+    "tax": "This tax number is not right for this country. Look at it again.",
+    "start": "Type a number from 1.",
+    "code": "1 to 20 capital letters, digits or hyphens.",
+    "codeTaken": "This code is taken. Type another one.",
+    "fix": "Something above is missing.",
+    "again": "Somebody else made something at the same time. Press again.",
+    "right": "You may not make a company. Ask the Owner.",
+    "unavailable": "The server did not answer. Press again: it is never made twice.",
+    "other": "It did not work. Press again: it is never made twice.",
+    "ask": "It could not be put on their Today. Try again."
+  },
+  "ready": {
+    "title": "{name} is ready",
+    "titleNot": "{name} is made",
+    "orders": "Can take orders",
+    "noOrders": "Takes no order yet",
+    "sub": "What is still missing, each with its button.",
+    "subAll": "Nothing is missing.",
+    "made": "Made for you",
+    "reading": "Looking what is still missing…",
+    "failed": "What is still missing could not be read. It stands in Settings too.",
+    "go": "Go to {name}",
+    "undo": "Undo",
+    "undone": "{name} is put away again.",
+    "subSeen": "Nothing is missing in what you may see."
+  },
+  "made": {
+    "site": "1 site",
+    "numbers": "{count} number series",
+    "departments_one": "{count} department",
+    "departments_other": "{count} departments",
+    "places": "{count} places",
+    "helpCalls": "{count} help calls",
+    "looks": "looks of {name}"
+  },
+  "row": {
+    "numbers": {
+      "title": "Numbers of its papers",
+      "missing": "Some papers have no number yet",
+      "notYours": "The Owner or finance makes them. Until then it takes no order"
+    },
+    "places": {
+      "title": "Usual places",
+      "notYours": "The Owner or the warehouse makes them"
+    },
+    "looks": {
+      "title": "Looks of its papers",
+      "notYours": "The Owner or the Administrator chooses one"
+    },
+    "tax": {
+      "title": "Data for its papers",
+      "papers": "No paper can be printed yet. Missing: {fields}",
+      "invoices": "Before the first invoice: {fields}"
+    },
+    "bank": {
+      "title": "Bank account",
+      "missing": "Without it no “please pay” paper can say where to pay"
+    },
+    "mail": {
+      "title": "E-mail",
+      "missing": "It has no address of its own: no mail leaves for it",
+      "test": "It works in test only: no mail reaches a customer",
+      "paused": "It is paused: no mail leaves for it"
+    },
+    "letter": {
+      "title": "Letter to the workers",
+      "missing": "Without it no floor work with names. The text comes from an adviser"
+    },
+    "portal": {
+      "title": "Rules of the portal",
+      "missing": "Without them none of its customers can sign in. The text comes from an adviser"
+    },
+    "people": {
+      "title": "Your people",
+      "none": "Nobody works at {name} yet"
+    },
+    "dataPaper": {
+      "title": "Signed paper on the workers’ data",
+      "missing": "Without it no floor work with names. The text comes from an adviser"
+    },
+    "basis": {
+      "title": "Why a worker may be named",
+      "missing": "Not written down yet for {names}. Until then the floor records name no worker"
+    }
+  },
+  "missing": {
+    "address": "address",
+    "vatNumber": "VAT or tax number",
+    "fiscalCode": "codice fiscale",
+    "rea": "company register (REA)",
+    "regimeFiscale": "tax regime",
+    "pec": "PEC or SDI code"
+  },
+  "act": {
+    "add": "Add it…",
+    "fillIn": "Fill in…",
+    "look": "Look…",
+    "open": "Open…",
+    "read": "Read…",
+    "people": "Add people…",
+    "ask": "Put it on {name}’s Today",
+    "takeBack": "Take it back"
+  },
+  "away": {
+    "title": "Put {name} away?",
+    "body_one": "{name} and its {count} site leave all lists. Nothing is deleted: its papers and its history stay. You can open it again.",
+    "body_other": "{name} and its {count} sites leave all lists. Nothing is deleted: its papers and its history stay. You can open it again.",
+    "code": "The short code {code} stays used: it stands on papers.",
+    "go": "Put it away",
+    "standing": "{name} cannot be put away yet. This still stands there:",
+    "last": "It is the only company in use. It stays.",
+    "right": "You may not put a company away. Ask the Owner.",
+    "reading": "Looking what still stands there…",
+    "failed": "It could not be read. Close this and try again.",
+    "more_one": "and {count} more",
+    "more_other": "and {count} more",
+    "leave": "You are in {name} now. The app takes you to {other}.",
+    "said": "{name} is put away.",
+    "back": "{name} is open again.",
+    "backUndone": "{name} is put away again.",
+    "openAgain": "Open it again",
+    "openedPlain": "Undone: {name} is open again.",
+    "refused": "Something still stands there. Look at the list again.",
+    "cardGo": "Put it away…"
+  },
+  "standing": {
+    "orders_one": "{count} open order",
+    "orders_other": "{count} open orders",
+    "quotes_one": "{count} open quote",
+    "quotes_other": "{count} open quotes",
+    "workOrders_one": "{count} open work order",
+    "workOrders_other": "{count} open work orders",
+    "purchaseOrders_one": "{count} open purchase order",
+    "purchaseOrders_other": "{count} open purchase orders",
+    "invoices_one": "{count} invoice nobody paid yet",
+    "invoices_other": "{count} invoices nobody paid yet",
+    "stock_one": "{count} article on the shelf",
+    "stock_other": "{count} articles on the shelf",
+    "workers_one": "{count} worker",
+    "workers_other": "{count} workers",
+    "devices_one": "{count} tablet",
+    "devices_other": "{count} tablets",
+    "printers_one": "{count} printer",
+    "printers_other": "{count} printers",
+    "stations_one": "{count} line or station",
+    "stations_other": "{count} lines and stations",
+    "returns_one": "{count} return on its way",
+    "returns_other": "{count} returns on their way",
+    "outsideWork_one": "{count} job at another workshop",
+    "outsideWork_other": "{count} jobs at other workshops",
+    "supplierInvoices_one": "{count} supplier bill we did not pay yet",
+    "supplierInvoices_other": "{count} supplier bills we did not pay yet",
+    "draftInvoices_one": "{count} invoice not finished yet",
+    "draftInvoices_other": "{count} invoices not finished yet",
+    "customerOrders_one": "{count} order a customer sent, not answered",
+    "customerOrders_other": "{count} orders customers sent, not answered",
+    "requests_one": "{count} open request",
+    "requests_other": "{count} open requests",
+    "complaints_one": "{count} open complaint",
+    "complaints_other": "{count} open complaints",
+    "afterSales_one": "{count} open case or repair after the sale",
+    "afterSales_other": "{count} open cases and repairs after the sale"
+  },
+  "bank": {
+    "title": "Bank account of {name}",
+    "saved": "The account of {name} is set.",
+    "taken": "The account of {name} is taken off."
+  },
+  "who": {
+    "can": "{names} can do this",
+    "asked": "It is on {name}’s Today"
+  },
+  "task": {
+    "numbers": "{company}: fill in the numbers of its papers",
+    "places": "{company}: make the usual places in the warehouse",
+    "looks": "{company}: choose how its papers look",
+    "bank": "{company}: add the bank account for its invoices",
+    "letter": "{company}: publish the letter to the workers",
+    "portal": "{company}: publish the rules of the portal",
+    "dataPaper": "{company}: store the signed paper on the workers’ data",
+    "basis": "{company}: write down why a worker may be named"
+  },
+  "unseen": {
+    "line_one": "You may not see {count} more thing: {things}. Ask the Owner.",
+    "line_other": "You may not see {count} more things: {things}. Ask the Owner.",
+    "thing": {
+      "numbers": "the numbers of its papers",
+      "bank": "the bank account",
+      "mail": "its e-mail",
+      "notices": "the letters and the rules of the portal",
+      "basis": "why a worker may be named",
+      "people": "its workers"
+    }
+  }
+}

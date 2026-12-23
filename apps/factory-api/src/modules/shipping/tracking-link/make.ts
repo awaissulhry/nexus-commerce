@@ -17,6 +17,8 @@ import type { Clock } from '../../../core/time'
 import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/outbound'
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { deliverLinkMail } from '../../../platform/links/mail'
+import { lastTakenBack } from '../notices/taken-back'
+import { TRACKING_MAIL_TEMPLATE } from './template'
 import { assertNoPayByLink, LinkRefusedError } from '../../../platform/links/pay'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
@@ -36,7 +38,7 @@ import { readShipment, type ShipmentHeader } from '../store'
  *   PORTAL    at most ten live links copied in the portal per shipment
  */
 
-export const TRACKING_MAIL_TEMPLATE = 'shipping.tracking_link'
+export { TRACKING_MAIL_TEMPLATE }
 
 /** Nothing to make: every address had its link (or asked again too soon). */
 class NothingToMake extends Error {
@@ -182,10 +184,12 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
             throw new LinkRefusedError('TOO_MANY', `${TRACKING_LINK.portalLinksPerShipment} tracking links of this shipment were copied already: pass on one of them.`)
           }
         }
+        const takenBackAt = via === 'SHIPPED' ? await lastTakenBack(tx, current.id) : null
         const making = minted.filter(({ recipient }) => {
           if (!recipient) return true
           if (suppressed.has(recipient.email)) return false
-          const own = existing.filter((link) => link.email === recipient.email)
+          // A link made before it was taken back told a leaving that was none: the next leaving is mailed again.
+          const own = existing.filter((link) => link.email === recipient.email && (via !== 'SHIPPED' || takenBackAt === null || link.createdAt.getTime() > takenBackAt.getTime()))
           if (via === 'SHIPPED' && own.some((link) => link.revokedAt === null)) {
             skipped.push({ email: recipient.email, reason: 'ALREADY_SENT' })
             return false

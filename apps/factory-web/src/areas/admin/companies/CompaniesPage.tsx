@@ -4,16 +4,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { createCompany, createSite, listCompanies, type CompanyWithSites } from '../shared/api'
+import { createSite, listCompanies, type CompanyWithSites } from '../shared/api'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, type Loaded, type Notice } from '../shared/model'
 import { useNewParam } from '../shared/record-hooks'
 import { siteAddress, type OrgDialog } from './model'
+import { NewCompany } from '../new-company/NewCompany'
+import { useAwayFromHere } from '../new-company/PutAway'
 import { CompaniesView } from './view/CompaniesView'
 
 /**
  * `/w/<company>/admin/companies` (SCR-008): reads the tree (`GET /org/companies`, archived ones too: the toggle filters
- * here), and makes a company or a site; a new record opens at once (a company on Legal & tax). `?new=company` or
- * `?new=site` opens the dialog (the checklist's "Do it", the palette).
+ * here), makes a site (its record opens at once) and opens the window of a new company. `?new=company` or `?new=site` opens the
+ * window (the checklist's "Do it", the palette).
  */
 export function CompaniesPage() {
   const api = useOfficeApi()
@@ -32,7 +34,8 @@ export function CompaniesPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
-  const dialog: OrgDialog | null = asked === 'company' ? 'new-company' : asked === 'site' ? 'new-site' : null
+  const dialog: OrgDialog | null = asked === 'site' ? 'new-site' : null
+  const [making, setMaking] = useState(false)
 
   const load = useCallback(async () => {
     // gh-b-12: without companies.view the page says so at once and asks nothing (the read answered 403).
@@ -47,6 +50,9 @@ export function CompaniesPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Taken here after the company one worked in was put away: its Undo came along.
+  useAwayFromHere(useCallback(() => void load(), [load]))
 
   // Stable: the tree's columns are built with it.
   const onToggle = useCallback((id: string, expanded: boolean) => setCollapsed((current) => (expanded ? current.filter((item) => item !== id) : [...new Set([...current, id])])), [])
@@ -67,52 +73,58 @@ export function CompaniesPage() {
   }
 
   return (
-    <CompaniesView
-      model={{
-        prefix,
-        companies,
-        asOf,
-        can: { manageCompanies: held.has('companies.manage'), viewSites: held.has('sites.view'), manageSites: held.has('sites.manage'), viewCalendars: held.has('calendars.view') },
-        currentCompanyId: session.company?.id ?? null,
-        query,
-        showArchived,
-        collapsed,
-        pages,
-        notice,
-        dialog,
-        dialogCompanyId: askedCompany,
-        busy,
-        dialogProblem,
-      }}
-      actions={{
-        onQuery: (next) => {
-          setQuery(next)
-          setPages(1)
-        },
-        onShowArchived: setShowArchived,
-        onToggle,
-        onMore: () => setPages((current) => current + 1),
-        onOpen: (path) => router.push(path),
-        onRetry: () => {
-          setCompanies(loading())
-          void load()
-        },
-        onDialog: (next) => {
-          setDialogProblem(null)
-          if (!next && asked) router.replace(adminHref(prefix, '/companies'))
-        },
-        onCreateCompany: (draft) =>
-          run(
-            () => createCompany(api, { code: draft.code, legalName: draft.legalName.trim(), vatNumber: draft.vatNumber.trim() || null, country: draft.country.trim().toUpperCase() }),
-            (company) => `${adminHref(prefix, `/companies/${company.id}`)}?tab=legal`,
-          ),
-        onCreateSite: (draft) =>
-          run(
-            () => createSite(api, { companyId: draft.companyId, code: draft.code, name: draft.name.trim(), kind: draft.kind, timezone: draft.timezone, address: siteAddress(draft) }),
-            (site) => adminHref(prefix, `/companies/${site.companyId}/sites/${site.id}`),
-          ),
-        onDismissNotice: () => setNotice(null),
-      }}
-    />
+    <>
+      <CompaniesView
+        model={{
+          prefix,
+          companies,
+          asOf,
+          can: { manageCompanies: held.has('companies.manage'), viewSites: held.has('sites.view'), manageSites: held.has('sites.manage'), viewCalendars: held.has('calendars.view') },
+          currentCompanyId: session.company?.id ?? null,
+          query,
+          showArchived,
+          collapsed,
+          pages,
+          notice,
+          dialog,
+          dialogCompanyId: askedCompany,
+          busy,
+          dialogProblem,
+        }}
+        actions={{
+          onQuery: (next) => {
+            setQuery(next)
+            setPages(1)
+          },
+          onShowArchived: setShowArchived,
+          onToggle,
+          onMore: () => setPages((current) => current + 1),
+          onOpen: (path) => router.push(path),
+          onRetry: () => {
+            setCompanies(loading())
+            void load()
+          },
+          onDialog: (next) => {
+            setDialogProblem(null)
+            if (!next && asked) router.replace(adminHref(prefix, '/companies'))
+          },
+          onNewCompany: () => setMaking(true),
+          onCreateSite: (draft) =>
+            run(
+              () => createSite(api, { companyId: draft.companyId, code: draft.code, name: draft.name.trim(), kind: draft.kind, timezone: draft.timezone, address: siteAddress(draft) }),
+              (site) => adminHref(prefix, `/companies/${site.companyId}/sites/${site.id}`),
+            ),
+          onDismissNotice: () => setNotice(null),
+        }}
+      />
+      <NewCompany
+        open={held.has('companies.manage') && (making || asked === 'company')}
+        onClose={() => {
+          setMaking(false)
+          if (asked === 'company') router.replace(adminHref(prefix, '/companies'))
+        }}
+        onChanged={() => void load()}
+      />
+    </>
   )
 }

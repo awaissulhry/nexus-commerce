@@ -85,7 +85,8 @@
     "transferWhy": "La merce verso il nostro magazzino viaggia come trasferimento.",
     "done": {
       "arrived": "È al magazzino.",
-      "sendOn": "Inoltrata al cliente."
+      "sendOn": "Inoltrata al cliente.",
+      "sendOnEu": "Mandata avanti. Va in {country}: tieni la prova che è arrivata."
     },
     "paymentDue": {
       "title": "Un pagamento dovuto è ancora aperto",
@@ -97,7 +98,8 @@
         "body": "La merce verso il cliente viaggia con un documento di trasporto (DDT) di vendita. Emettilo in Magazzino, poi inoltrala.",
         "link": "Apri i suoi documenti in Magazzino"
       }
-    }
+    },
+    "lawMissing": "Non può ancora andare al cliente: manca un documento di legge."
   },
   "warning": {
     "paymentDueAtShip": "Un pagamento dovuto prima della spedizione è ancora aperto"

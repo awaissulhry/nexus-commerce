@@ -1,0 +1,268 @@
+{
+  "title": "Rules",
+  "back": "Settings",
+  "who": "Who changed what",
+  "site": "Site",
+  "show": "Show",
+  "all": "All",
+  "changed": "Changed by us",
+  "byMe": "By me",
+  "thisMonth": "This month",
+  "find": "Find a rule…",
+  "findLabel": "Find a rule",
+  "tabs": "Kinds of rules",
+  "loading": "The rules are read…",
+  "failed": "The rules could not be read.",
+  "retry": "Try again",
+  "nothing": {
+    "found": "No rule has these words. Try another word.",
+    "changed": "You changed nothing. Every rule has the usual answer.",
+    "yours": "There is no rule here that you may read."
+  },
+  "tab": {
+    "selling": "Selling and money",
+    "making": "Making",
+    "stock": "Stock and sending",
+    "people": "People",
+    "papers": "Papers for products"
+  },
+  "group": {
+    "quotes": "Quotes",
+    "returns": "Returns",
+    "buying": "Buying",
+    "money": "Mails about money",
+    "floor": "On the floor",
+    "quality": "Quality",
+    "products": "Products",
+    "machines": "Machines",
+    "stock": "Stock",
+    "sending": "Sending",
+    "planning": "Planning",
+    "hours": "Hours",
+    "figures": "Figures about people",
+    "leather": "Leather",
+    "orders": "Orders",
+    "sums": "Sums and costs"
+  },
+  "groupLine_one": "{count} rule",
+  "groupLine_other": "{count} rules",
+  "groupChanged": "{count} changed",
+  "col": {
+    "question": "Question",
+    "now": "Now",
+    "usual": "Usual",
+    "changed": "Changed",
+    "act": "Change it"
+  },
+  "never": "Never changed",
+  "isChanged": "Changed",
+  "by": "{name} · {day}",
+  "someone": "We do not know who",
+  "byTimes": "{name} · {day}, changed {count} times",
+  "fromStart": "So from the start",
+  "putBack_one": "As usual · changed once, by {name} on {day}",
+  "putBack_other": "As usual · changed {count} times, last by {name} on {day}",
+  "others": {
+    "roles_one": "Other for {count} role",
+    "roles_other": "Other for {count} roles",
+    "carriers_one": "Other for {count} carrier",
+    "carriers_other": "Other for {count} carriers",
+    "kinds_one": "Other for {count} kind of material",
+    "kinds_other": "Other for {count} kinds of material"
+  },
+  "change": "Change…",
+  "look": "Look…",
+  "toUsual": "Back to the usual",
+  "usualOf": "Back to the usual answer: {question}",
+  "undo": "Undo",
+  "undoOf": "Undo: {question}",
+  "why": "This makes the rule softer. Why?",
+  "whyFirst": "Write why first",
+  "leaveIt": "Leave it",
+  "saving": "It is being saved",
+  "refused": {
+    "changed": "Somebody changed it just now. It was read again.",
+    "right": "Your role may not change this.",
+    "other": "It was not saved. Try again."
+  },
+  "changeOf": "Change: {question}",
+  "lookOf": "Look: {question}",
+  "technician": "For a technician",
+  "technicianBody_one": "{count} rule that few people need",
+  "technicianBody_other": "{count} rules that few people need",
+  "also": "Which paper stops what: the certificates, declarations and lab tests",
+  "always": {
+    "title": "Always so",
+    "body": "Nobody can switch this off.",
+    "brands": "A brand never sees another brand",
+    "ownAsk": "Nobody says yes to their own ask, also not the Owner",
+    "numbers": "A paper with a number is never deleted. You correct it with a second paper"
+  },
+  "window": {
+    "usual": "Usual: {usual}",
+    "close": "Done",
+    "unsaved": "You changed something and did not save it. Save it, or press again to leave it as it was."
+  },
+  "yes": "Yes",
+  "no": "No",
+  "above": "Above {amount}",
+  "unit": {
+    "percent": "{value} %",
+    "days_one": "{count} day",
+    "days_other": "{count} days",
+    "hours_one": "{count} hour",
+    "hours_other": "{count} hours",
+    "minutes_one": "{count} minute",
+    "minutes_other": "{count} minutes",
+    "seconds_one": "{count} second",
+    "seconds_other": "{count} seconds",
+    "weeks_one": "{count} week",
+    "weeks_other": "{count} weeks",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "people_one": "{count} person",
+    "people_other": "{count} people",
+    "bundles_one": "{count} basket",
+    "bundles_other": "{count} baskets",
+    "states_one": "{count} state has its own rule",
+    "states_other": "{count} states have their own rule"
+  },
+  "none": {
+    "any": "Not set",
+    "quoteDeposit": "Nothing",
+    "returnFee": "Nothing",
+    "supplierAnswerHours": "No limit",
+    "scrapLimit": "No limit",
+    "backDays": "No limit",
+    "adjustYes": "None",
+    "cutOff": "No time set",
+    "morningRun": "Only by hand",
+    "closeOpenClock": "Never",
+    "cancelUntil": "No limit",
+    "cancelDays": "No limit",
+    "changeUntil": "No limit",
+    "cancelFee": "Nothing",
+    "smallRest": "None"
+  },
+  "zero": {
+    "lateMinutes": "None",
+    "roundTimes": "No",
+    "checkUndo": "Never",
+    "productStates": "As usual in every state",
+    "backDays": "None",
+    "invoiceQuantity": "Not one piece",
+    "invoicePrice": "Not a cent"
+  },
+  "is": {
+    "returnFreight": {
+      "CUSTOMER": "The customer",
+      "COMPANY": "We",
+      "BY_CAUSE": "Who made the mistake"
+    },
+    "tooMany": {
+      "FREE": "Nothing",
+      "WARN": "Say it",
+      "STRICT": "Stop"
+    },
+    "stepSkipped": {
+      "FREE": "Nothing",
+      "WARN": "Say it",
+      "STRICT": "Stop"
+    },
+    "noSkill": {
+      "FREE": "Nothing",
+      "WARN": "Say it",
+      "STRICT": "Stop"
+    },
+    "oneShade": {
+      "ORDER": "Yes, the whole order",
+      "GARMENT": "Only each piece",
+      "OFF": "No"
+    },
+    "bundleCodes": {
+      "ONE_CODE": "One code",
+      "COUPON_PER_OPERATION": "One for each step"
+    },
+    "whoReleases": {
+      "WHEN_REQUIRED": "Only when it is needed",
+      "ALWAYS": "Always"
+    },
+    "whoLetsGo": {
+      "true": "Also who put it on hold",
+      "false": "Somebody else"
+    },
+    "materialMore": {
+      "MATCH": "No",
+      "MAY_DIFFER": "Yes",
+      "WARN_ABOVE": "Yes, and say it above a limit"
+    },
+    "countYes": {
+      "true": "Somebody else",
+      "false": "Also who counted"
+    },
+    "receiveYes": {
+      "true": "Somebody else",
+      "false": "Also who took the goods in"
+    },
+    "carriedBy": {
+      "SENDER": "We",
+      "RECIPIENT": "The customer",
+      "CARRIER": "A carrier"
+    },
+    "sizeRuns": {
+      "ONE_GRID": "Yes",
+      "SIZE_GROUPS": "In groups of sizes"
+    },
+    "earlyIn": {
+      "true": "From the start of the shift",
+      "false": "From when they clock in"
+    },
+    "leatherReport": {
+      "SUPPLIER_REPORT_ACCEPTED": "The one of the supplier",
+      "LOT_REPORT_REQUIRED": "One for each lot"
+    },
+    "cancelUntil": {
+      "CONFIRMED": "Until we confirm it",
+      "IN_PRODUCTION": "Until the work begins",
+      "READY": "Until it is ready"
+    },
+    "changeUntil": {
+      "CONFIRMED": "Until we confirm it",
+      "IN_PRODUCTION": "Until the work begins",
+      "READY": "Until it is ready"
+    }
+  },
+  "upTo": "Up to {amount}",
+  "onlyShown": "Kept in Finance",
+  "own": {
+    "none": "No limit",
+    "percent": "Percent",
+    "days": "Days",
+    "cutoffs": {
+      "title": "When a customer cancels or changes an order",
+      "body": "After that the customer writes to you, and you decide. You can always cancel or change an order yourself.",
+      "followed": "This company has no answer of its own yet: it follows what holds for every company.",
+      "leaves": "With this save the company leaves the rules for every company, for all its selling rules: quotes, discount, reminders and cancelling. They stay as they are now. A later change for every company does not reach it any more."
+    },
+    "invoices": {
+      "title": "When a supplier’s invoice asks more than the order",
+      "body": "Inside these limits an invoice can be paid. Above them somebody has to say yes first.",
+      "amount": "A difference up to this sum is always fine",
+      "amountHint": "For rounding on a long invoice. In {currency}."
+    },
+    "save": "Save",
+    "saved": "Saved.",
+    "unsaved_one": "{count} change not saved",
+    "unsaved_other": "{count} changes not saved",
+    "wrong": {
+      "percent": "Give a percent from 0 to 100.",
+      "days": "Give 1 to 365 days, or leave it empty.",
+      "amount": "Give a sum of 0 or more."
+    },
+    "failed": "This could not be read.",
+    "leather": {
+      "title": "When the leather is smaller or bigger than its paper says",
+      "body": "A lot that differs more opens a claim to the tannery."
+    }
+  }
+}

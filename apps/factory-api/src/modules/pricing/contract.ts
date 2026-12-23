@@ -12,6 +12,7 @@ import {
   lineAnswer,
   lineParams,
   notEqualView,
+  portalNotEqualView,
   officeAgreedQuery,
   officeAgreedView,
   officeLinePriceBody,
@@ -31,8 +32,10 @@ import {
   sheetAnswer,
   stepOutQuery,
   stepParams,
+  takeBackCellBody,
   takeFactoryBody,
   takenAnswer,
+  undoAnswer,
   yesAnswer,
   yesBody,
 } from '@nexus/factory-domain/pricing/contracts'
@@ -46,6 +49,8 @@ export const priceAsksContract = defineContract({
 // ---- owr-s4-2: the office's agreed prices --------------------------------------------------------------------------------------
 export const officeAgreedContract = defineContract({ querystring: officeAgreedQuery, response: { 200: officeAgreedView } })
 export const setCellContract = defineContract({ body: setCellBody, response: { 200: sheetAnswer } })
+export const takeBackCellContract = defineContract({ body: takeBackCellBody, response: { 200: sheetAnswer } })
+export const undoAsksContract = defineContract({ body: acceptAsksBody, response: { 200: undoAnswer } })
 export const addStepContract = defineContract({ body: addStepBody, response: { 200: sheetAnswer } })
 export const setStepContract = defineContract({ params: stepParams, body: setStepBody, response: { 200: sheetAnswer } })
 export const stepOutContract = defineContract({ params: stepParams, querystring: stepOutQuery, response: { 200: sheetAnswer } })
@@ -64,7 +69,7 @@ export const askStepContract = defineContract({ body: askStepBody, response: { 2
 export const officePricesContract = defineContract({ querystring: officePricesQuery, response: { 200: pricesView } })
 export const portalPricesContract = defineContract({ querystring: portalPricesQuery, response: { 200: pricesView } })
 export const officeNotEqualContract = defineContract({ querystring: officeNotEqualQuery, response: { 200: notEqualView } })
-export const portalNotEqualContract = defineContract({ response: { 200: notEqualView } })
+export const portalNotEqualContract = defineContract({ response: { 200: portalNotEqualView } })
 export const takeFactoryContract = defineContract({ body: takeFactoryBody, response: { 200: takenAnswer } })
 export const ownPriceContract = defineContract({ body: ownPriceBody, response: { 200: lineAnswer } })
 export const officeLinePriceContract = defineContract({ params: lineParams, body: officeLinePriceBody, response: { 200: lineAnswer } })

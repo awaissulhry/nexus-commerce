@@ -7,7 +7,10 @@ import { basketTeamOf, orderTeamsOf, teamOfWorker } from '../baskets/store'
 import { stationForCall } from '../departments/stations'
 import { systemView } from '../scans/access'
 import { siteTimeZone, type Reader } from '../scans/store'
-import { callPlaceOf } from './store'
+import { sessionPlaceOf } from './store'
+
+/** Who sends the call, and where: a person signed in on a device, or the device alone. */
+export type CallSender = Pick<FloorContext, 'siteId' | 'deviceId' | 'actorId'>
 
 /**
  * owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C51, a BUG; the Owner 2026-12-04) — an andon call always reaches
@@ -30,12 +33,12 @@ import { callPlaceOf } from './store'
  * The call only HANGS there: it says that its sender stands elsewhere (HelpCall.standsElsewhere, factory-domain calls/place), so any number
  * of calls may hang on one station and none takes the place of the call of who stands there.
  */
-export async function routedStationOf(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly typeId?: string | undefined; /** The line to try first (a team leader's ask: the team's). */ readonly lineId?: string | null | undefined }): Promise<string> {
+export async function routedStationOf(caller: CommandCaller, context: CallSender, call: { readonly bundleId: string | null; readonly typeId?: string | undefined; /** The line to try first (a team leader's ask: the team's). */ readonly lineId?: string | null | undefined }): Promise<string> {
   const stations = await stationsFor(caller, context, call)
   const { bundleId, typeId } = call
   // A site with no station at all (every new factory), or a basket whose team has none and every other station is another team's: the call
   // makes the first one. It is never refused for that.
-  if (stations.length === 0) return stationForCall(caller, context.siteId, (await caller.withClient((db) => callPlaceOf(db, context))).departmentId)
+  if (stations.length === 0) return stationForCall(caller, context.siteId, (await caller.withClient((db) => sessionPlaceOf(db, context))).departmentId)
   if (stations.length <= 1 || bundleId === null || !typeId || !isUuid(typeId)) return stations[0]!
   // The same call about the basket is open already: a second tap finds it there.
   const open = await caller.withClient((db: Reader) => db.helpCall.findFirst({ where: { stationId: { in: [...stations] }, typeId, bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { stationId: true } }))
@@ -43,7 +46,7 @@ export async function routedStationOf(caller: CommandCaller, context: FloorConte
 }
 
 /** The stations a call may hang on, in the order above. */
-async function stationsFor(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly lineId?: string | null | undefined }): Promise<readonly string[]> {
+async function stationsFor(caller: CommandCaller, context: CallSender, call: { readonly bundleId: string | null; readonly lineId?: string | null | undefined }): Promise<readonly string[]> {
   const basketTeam = call.bundleId ? await basketTeamIdOf(caller, call.bundleId) : null
   return caller.withClient(async (db: Reader) => {
     const stations = await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, lineId: true } })

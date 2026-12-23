@@ -433,7 +433,7 @@ const shipment = output({
   otherOrders: z.array(output({ yourNumber, customerRef: z.string().nullable(), pieces: z.number().int() })),
   papers: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), versionNo: z.number().int() })),
   /** owb- po2.6 (S3's ss1): "At the factory's warehouse" — where it is there (S3's value as is); null: it goes straight to the customer. */
-  atWarehouse: output({ place: z.string(), city: z.string().nullable(), since: instant().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional(),
+  atWarehouse: output({ place: z.string(), city: z.string().nullable(), since: instant().nullable(), sentOn: z.boolean(), labelSent: z.boolean(), /* pieces that left it on their own, and how many are still there */ parts: z.array(output({ pieces: z.number().int(), sentAt: instant(), to: z.string(), carrierName: z.string().nullable(), trackingNumber: z.string().nullable() })).optional(), left: z.number().int().optional() }).nullable().optional(),
   /** Box labels with a QR: what is in each box, which arrived (when, by whom) and whether the reader may say so. Null: it has no boxes. */
   boxes: boxesView.nullable(),
 })

@@ -4,8 +4,9 @@ import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as customsEvents, type DECLARATION_CHANGES } from '@nexus/factory-domain/shipping-customs/events'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
-import { EXIT_ALERT_DAYS, mrnOf, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
+import { EXIT_ALERT_DAYS, isEuState, mrnOf, type DeclarationStatus } from '@nexus/factory-domain/shipping/customs/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { closeAsksInCommand } from '../papers-needed/came'
 import type { ShipmentHeader } from '../store'
 import { customsFactsOf } from './facts'
 import { customsShipment, refused } from './papers'
@@ -99,6 +100,7 @@ export async function openDeclaration(caller: CommandCaller, shipmentId: string,
   if (shipment.status === 'CANCELLED') refused('CANCELLED')
   if (facts.destination === null) refused('NO_DESTINATION')
   if (facts.destination !== 'EXPORT') refused('NOT_EXPORT')
+  if (!isEuState(facts.from)) refused('OTHER_COUNTRY')
   if (facts.eori === null) refused('NO_EORI')
   const days = body.alertAfterDays ?? EXIT_ALERT_DAYS.default
   if (body.brokerPartyId !== null && !(await caller.withClient((db) => brokerOf(db, shipment.companyId, body.brokerPartyId!)))) refused('BROKER')
@@ -133,6 +135,7 @@ export async function fileInCommand(tools: CommandTools, shipment: Pick<Shipment
   await tools.tx.customsDeclaration.update({ where: { id: row.id }, data: { status: 'FILED', mrn, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'shipping.recordMrn', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { status: row.status }, after: { declarationId: row.id, status: 'FILED', mrn, via } })
   changed(tools, shipment, row.id, 'FILED', 'FILED', via)
+  await closeAsksInCommand(tools, { type: 'Shipment', id: shipment.id }, ['EXPORT_ENTRY'], null, 'shipping.customsMrn')
   return { changed: true, declarationId: row.id }
 }
 

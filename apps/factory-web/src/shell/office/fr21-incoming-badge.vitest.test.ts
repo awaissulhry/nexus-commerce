@@ -5,7 +5,7 @@ import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { permissionCheck } from '../../lib/session/session'
 import { addressOf, DESIGN_TILES } from '../../areas/sales/inquiries/model'
 import { officeNavFor, translateNav } from '../nav/office-nav'
-import { INCOMING_WAITING, NAV_COUNT_DOORS, navCountsOf, navCountWordsOf, navRowDoorOf, withNavCountWords } from './use-nav-counts'
+import { INCOMING_WAITING, NAV_COUNT_DOORS, ORDERS_ALL, navCountsOf, navCountWordsOf, navRowDoorOf, withNavCountWords } from './use-nav-counts'
 
 /**
  * FR-12 (fix round 2026-12-21, R2 #20) — the rail's Sales number (7) was not on Incoming's page (its five design tiles said 5, 2, …).
@@ -17,7 +17,8 @@ import { INCOMING_WAITING, NAV_COUNT_DOORS, navCountsOf, navCountWordsOf, navRow
  */
 
 const shell = (locale: 'en' | 'it') => createTranslator(locale, messagesFor(locale, ['shell']).shell!)
-const nav: AreaNav = officeNavFor(permissionCheck(['orders.view', 'sales.inquiries.view']))
+/** A reader of the requests who reads no orders (the buyer): their Incoming is the list itself. */
+const nav: AreaNav = officeNavFor(permissionCheck(['quotes.view', 'sales.inquiries.view']))
 const salesOf = (of: AreaNav) => of.areas.find((area) => area.id === 'sales')!
 const PREFIX = '/w/SCA'
 /** The sub-sidebar as the office shell draws it (OfficeShellView: the link through `navRowDoorOf`, the prefix added). */
@@ -29,7 +30,13 @@ const incomingRow = (of: AreaNav, counts: Readonly<Record<string, number>>, path
 }
 
 describe('FR-12 (R2 #20) — the Incoming row opens exactly what its number counts', () => {
-  const counts = navCountsOf({ orders: 12, incoming: 7 })
+  const counts = navCountsOf({ incoming: 7 })
+
+  it('a reader of the orders opens Incoming as it is: its card says the same number, a line for what is no order', () => {
+    const row = incomingRow(officeNavFor(permissionCheck(['orders.view', 'sales.inquiries.view'])), navCountsOf({ orders: 12, incoming: 7 }))
+    expect(row.href).toBe(`${PREFIX}/sales/incoming`)
+    expect(row.badge).toBe('7')
+  })
 
   it('with a number: the row\'s link is Incoming at To answer, its badge the number; the Sales rail carries the same number', () => {
     const row = incomingRow(nav, counts)
@@ -49,16 +56,16 @@ describe('FR-12 (R2 #20) — the Incoming row opens exactly what its number coun
 
   it('only the Incoming row has a door; every other row opens its own address', () => {
     expect(Object.keys(NAV_COUNT_DOORS)).toEqual(['/sales/incoming'])
-    expect(NAV_COUNT_DOORS['/sales/incoming']).toEqual({ badge: INCOMING_WAITING, door: '/sales/incoming?tile=TO_ANSWER' })
-    const orders = areaSubNavGroups(salesOf(nav), { path: '/sales/orders', href: (address) => navRowDoorOf(address, (badge) => counts[badge]), count: (badge) => counts[badge] })
+    expect(NAV_COUNT_DOORS['/sales/incoming']).toEqual({ badge: INCOMING_WAITING, door: '/sales/incoming?tile=TO_ANSWER', unless: ORDERS_ALL })
+    const quotes = areaSubNavGroups(salesOf(nav), { path: '/sales/orders', href: (address) => navRowDoorOf(address, (badge) => counts[badge]), count: (badge) => counts[badge] })
       .flatMap((group) => group.items)
-      .find((item) => item.id === 'sales-orders')!
-    expect(orders.href).toBe('/sales/orders')
+      .find((item) => item.id === 'sales-quotes')!
+    expect(quotes.href).toBe('/sales/quotes')
     expect(navRowDoorOf('/sales/quotes', () => 9)).toBe('/sales/quotes')
   })
 
   it('the page reads the door as its saved row "To answer" (no new tile: the design\'s five stay)', () => {
-    const door = new URL(`https://factory.test${navRowDoorOf('/sales/incoming', () => 7)}`)
+    const door = new URL(`https://factory.test${navRowDoorOf('/sales/incoming', (badge) => counts[badge])}`)
     expect(addressOf(door.searchParams).tile).toBe('TO_ANSWER')
     expect(DESIGN_TILES).toEqual(['NEW', 'WAITING_US', 'WAITING_CUSTOMER', 'QUOTED_THIS_WEEK', 'MINE'])
   })
@@ -89,6 +96,6 @@ describe('FR-12 (R2 #20) — the badge\'s words say "{n} to answer" (en + it)', 
 
   it('the office shell draws the sub-sidebar through the door (source pin)', () => {
     const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('groups={areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count })')
+    expect(view).toContain('areaSubNavGroups(headArea, { path: model.path, href: (address) => toHref(navRowDoorOf(address, count)), count })')
   })
 })

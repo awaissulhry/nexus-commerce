@@ -28,6 +28,7 @@
       "notInPickList": "A person you picked is not on the list any more.",
       "customer": "Customer not found.",
       "other": "The group could not be started."
-    }
+    },
+    "newShort": "New"
   }
 }

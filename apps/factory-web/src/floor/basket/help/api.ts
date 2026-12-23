@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
-import type { ApiClient } from '../../../lib/api/client'
+import { askAgainWhileBusy } from '../../../lib/api/ask-again'
+import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { HeardWords } from '../../calls/heard'
 import type { SentNote } from '../../me/sent-log'
 import { onlineFirst, type KeepsActions, type OnlineFirst } from '../../queue/online-first'
-import { floorRead, floorWrite, seg, type TaskOutcome } from '../../tasks/shared/task-api'
+import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../../tasks/shared/task-api'
 import { CALL_ANSWER, CALL_SEND } from '../../tasks/help/model'
 
 /**
@@ -46,6 +47,8 @@ export interface CallFlag {
   readonly heard?: HeardWords | null
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed it to the customer; absent: no. */
   readonly withCustomer?: boolean
+  /** Sent from this device: "By mistake" takes it back. */
+  readonly mine?: boolean
 }
 
 /** What the four tiles, the red card and the ask card read of the basket. fl5 passes its parsed read as it is. */
@@ -67,6 +70,8 @@ export interface HelpRead {
 
 export const CALL_GROUPS = ['PROBLEM', 'ASK'] as const
 export type CallGroup = (typeof CALL_GROUPS)[number]
+/** `ALL`: the red Help over a basket — "What is wrong?" with every call of the site, not one group of them. */
+export type HelpGroup = CallGroup | 'ALL'
 
 const typeSchema = z.object({
   id: z.string(),
@@ -116,12 +121,15 @@ export function raiseCall(api: ApiClient, queue: KeepsActions, online: boolean, 
 
 // ---- answer (the leader's On my way and Solved, the worker's Solved) --------------------------------------------------------
 
-export type AnswerStep = 'ON_THE_WAY' | 'SOLVED'
+/** `CANCELLED`: its sender takes it back ("By mistake"). */
+export type AnswerStep = 'ON_THE_WAY' | 'SOLVED' | 'CANCELLED'
+/** To a person hurt also: I am here, and I cannot come (floor/calls). */
+export type HurtStep = AnswerStep | 'HERE' | 'NOT_COMING'
 
-export const answerPayload = (callId: string, step: AnswerStep): Record<string, unknown> => ({ callId, step })
+export const answerPayload = (callId: string, step: HurtStep): Record<string, unknown> => ({ callId, step })
 
 /** Queued: it works with no network, the two ticks follow it (today's `andon.call.answer`). */
-export const answerCall = (queue: KeepsActions, callId: string, step: AnswerStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
+export const answerCall = (queue: KeepsActions, callId: string, step: HurtStep) => queue.enqueue(CALL_ANSWER, answerPayload(callId, step))
 
 // ---- a photo or a voice note on the call (online) ------------------------------------------------------------------------------
 
@@ -143,8 +151,13 @@ export async function uploadTo(api: ApiClient, base: string, file: Blob, name: s
   } catch {
     return { ok: false, problem: { kind: 'unavailable' } }
   }
-  const done = await floorWrite(api, 'POST', `${base}/${seg(first.value.file.id)}/complete`, { schema: completed })
-  return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
+  try {
+    // The store takes so many files at once: a busy answer changed nothing, so it is asked again before anybody reads "failed".
+    const done = await askAgainWhileBusy(() => api.request('POST', `${base}/${seg(first.value.file.id)}/complete`, { body: {}, schema: completed, idempotencyKey: newIdempotencyKey() }))
+    return { ok: true, value: { fileId: done.file.id } }
+  } catch (error) {
+    return { ok: false, problem: taskProblemOf(error) }
+  }
 }
 
 /** A photo or a voice note onto the phone's own open call. */

@@ -1,0 +1,260 @@
+{
+  "title": "Nuova società",
+  "sub": "Può prendere ordini appena premi.",
+  "subNoNumbers": "I suoi numeri li fa il Titolare. Poi può prendere ordini.",
+  "field": {
+    "name": "Nome della società",
+    "country": "Paese",
+    "kind": "Che cosa c’è lì?",
+    "street": "Via e numero",
+    "postalCode": "CAP",
+    "city": "Città",
+    "province": "Provincia",
+    "tax": "Partita IVA o codice fiscale",
+    "taxIt": "Partita IVA",
+    "taxLater": "Puoi aggiungerla dopo",
+    "taxItHint": "Senza la partita IVA nessun documento si può stampare. Regime fiscale e codice SDI prima della prima fattura.",
+    "invoice": "Primo numero di fattura",
+    "invoiceHint": "Ne hai già inviate quest’anno? Scrivi il numero dopo.",
+    "ddt": "Primo numero di DDT",
+    "ddtHint": "È fisso dopo il primo documento."
+  },
+  "kind": {
+    "PLANT": "Una fabbrica",
+    "PLANT_hint": "Qui si produce",
+    "WAREHOUSE": "Un magazzino",
+    "WAREHOUSE_hint": "Solo scorte e spedizioni",
+    "OFFICE": "Solo un ufficio",
+    "OFFICE_hint": "Vende e invia fatture"
+  },
+  "makes": {
+    "title": "L’app crea:",
+    "code": "sigla {code}",
+    "money": "moneta {currency}",
+    "clock": "ora di {city}",
+    "numbers": "numeri per {count} documenti",
+    "sitePLANT": "una sede di produzione",
+    "sitePLANT_with_one": "una sede di produzione con il tuo {count} reparto",
+    "sitePLANT_with_other": "una sede di produzione con i tuoi {count} reparti",
+    "siteWAREHOUSE": "un magazzino",
+    "siteOFFICE": "un ufficio",
+    "places": "{count} posti abituali",
+    "looks": "l’aspetto dei documenti di {name}",
+    "change": "Cambia…",
+    "numbersNotYours": "I numeri li fa il Titolare o l’amministrazione. Fino ad allora la società non prende ordini.",
+    "done": "Fatto"
+  },
+  "own": {
+    "title": "Che cosa crea l’app",
+    "code": "Sigla",
+    "codeHint": "Sta nei numeri e negli indirizzi. Dopo non si cambia.",
+    "siteName": "Nome della sede",
+    "currency": "Moneta",
+    "timezone": "Orologio",
+    "locale": "Lingua delle sue note",
+    "it": "Italiano",
+    "en": "Inglese"
+  },
+  "foot": "Puoi metterla via di nuovo finché non ha ordini.",
+  "go": "Crea la società",
+  "wrong": {
+    "name": "Scrivi il nome.",
+    "street": "Scrivi la via.",
+    "city": "Scrivi la città.",
+    "postalCode": "Un indirizzo in Italia ha bisogno del CAP.",
+    "taxIt": "Non è giusta: IT e 11 cifre. Guardala di nuovo.",
+    "tax": "Questo numero non va bene per questo Paese. Guardalo di nuovo.",
+    "start": "Scrivi un numero da 1 in su.",
+    "code": "Da 1 a 20 lettere maiuscole, cifre o trattini.",
+    "codeTaken": "Questa sigla è già usata. Scrivine un’altra.",
+    "fix": "Sopra manca qualcosa.",
+    "again": "Un’altra persona ha creato qualcosa nello stesso momento. Premi di nuovo.",
+    "right": "Non puoi creare una società. Chiedi al Titolare.",
+    "unavailable": "Il server non ha risposto. Premi di nuovo: non la crea mai due volte.",
+    "other": "Non ha funzionato. Premi di nuovo: non la crea mai due volte.",
+    "ask": "Non è stato possibile metterlo nella sua pagina Oggi. Riprova."
+  },
+  "ready": {
+    "title": "{name} è pronta",
+    "titleNot": "{name} è creata",
+    "orders": "Può prendere ordini",
+    "noOrders": "Non prende ancora ordini",
+    "sub": "Che cosa manca ancora, ognuna con il suo pulsante.",
+    "subAll": "Non manca nulla.",
+    "made": "Creato per te",
+    "reading": "Guardo che cosa manca ancora…",
+    "failed": "Non ho potuto leggere che cosa manca. È anche nelle Impostazioni.",
+    "go": "Vai a {name}",
+    "undo": "Annulla",
+    "undone": "{name} è di nuovo via.",
+    "subSeen": "In quello che puoi vedere non manca niente."
+  },
+  "made": {
+    "site": "1 sede",
+    "numbers": "{count} serie di numeri",
+    "departments_one": "{count} reparto",
+    "departments_other": "{count} reparti",
+    "places": "{count} posti",
+    "helpCalls": "{count} chiamate di aiuto",
+    "looks": "aspetto di {name}"
+  },
+  "row": {
+    "numbers": {
+      "title": "Numeri dei suoi documenti",
+      "missing": "Alcuni documenti non hanno ancora un numero",
+      "notYours": "Li fa il Titolare o l’amministrazione. Fino ad allora non prende ordini"
+    },
+    "places": {
+      "title": "Posti abituali",
+      "notYours": "Li crea il Titolare o il magazzino"
+    },
+    "looks": {
+      "title": "Aspetto dei suoi documenti",
+      "notYours": "Lo sceglie il Titolare o l’Amministratore"
+    },
+    "tax": {
+      "title": "Dati per i suoi documenti",
+      "papers": "Nessun documento si può ancora stampare. Mancano: {fields}",
+      "invoices": "Prima della prima fattura: {fields}"
+    },
+    "bank": {
+      "title": "Conto bancario",
+      "missing": "Senza, nessun documento può dire dove pagare"
+    },
+    "mail": {
+      "title": "E-mail",
+      "missing": "Non ha un indirizzo suo: per lei non parte nessuna e-mail",
+      "test": "Funziona solo in prova: nessuna e-mail arriva a un cliente",
+      "paused": "È in pausa: non parte nessuna e-mail"
+    },
+    "letter": {
+      "title": "Lettera ai lavoratori",
+      "missing": "Senza, in reparto niente lavoro con i nomi. Il testo viene da un consulente"
+    },
+    "portal": {
+      "title": "Regole del portale",
+      "missing": "Senza, nessun suo cliente può entrare. Il testo viene da un consulente"
+    },
+    "people": {
+      "title": "Le tue persone",
+      "none": "Nessuno lavora ancora in {name}"
+    },
+    "dataPaper": {
+      "title": "Documento firmato sui dati dei lavoratori",
+      "missing": "Senza, niente lavoro in reparto con i nomi. Il testo viene da un consulente"
+    },
+    "basis": {
+      "title": "Perché un lavoratore può essere nominato",
+      "missing": "Non ancora scritto per {names}. Fino ad allora il reparto non registra nomi"
+    }
+  },
+  "missing": {
+    "address": "indirizzo",
+    "vatNumber": "partita IVA o codice fiscale",
+    "fiscalCode": "codice fiscale",
+    "rea": "registro imprese (REA)",
+    "regimeFiscale": "regime fiscale",
+    "pec": "PEC o codice SDI"
+  },
+  "act": {
+    "add": "Aggiungi…",
+    "fillIn": "Completa…",
+    "look": "Guarda…",
+    "open": "Apri…",
+    "read": "Leggi…",
+    "people": "Aggiungi persone…",
+    "ask": "Mettilo nella pagina Oggi di {name}",
+    "takeBack": "Riprendilo"
+  },
+  "away": {
+    "title": "Mettere via {name}?",
+    "body_one": "{name} e la sua {count} sede escono da tutte le liste. Nulla viene cancellato: documenti e storia restano. Puoi riaprirla.",
+    "body_other": "{name} e le sue {count} sedi escono da tutte le liste. Nulla viene cancellato: documenti e storia restano. Puoi riaprirla.",
+    "code": "La sigla {code} resta usata: sta sui documenti.",
+    "go": "Mettila via",
+    "standing": "{name} non si può ancora mettere via. Lì c’è ancora:",
+    "last": "È l’unica società in uso. Resta.",
+    "right": "Non puoi mettere via una società. Chiedi al Titolare.",
+    "reading": "Guardo che cosa c’è ancora…",
+    "failed": "Non si è potuto leggere. Chiudi e prova di nuovo.",
+    "more_one": "e {count} altro",
+    "more_other": "e altri {count}",
+    "leave": "Ora sei in {name}. L’app ti porta a {other}.",
+    "said": "{name} è messa via.",
+    "back": "{name} è di nuovo aperta.",
+    "backUndone": "{name} è di nuovo via.",
+    "openAgain": "Riaprila",
+    "openedPlain": "Annullato: {name} è di nuovo aperta.",
+    "refused": "Lì c’è ancora qualcosa. Guarda di nuovo la lista.",
+    "cardGo": "Mettila via…"
+  },
+  "standing": {
+    "orders_one": "{count} ordine aperto",
+    "orders_other": "{count} ordini aperti",
+    "quotes_one": "{count} preventivo aperto",
+    "quotes_other": "{count} preventivi aperti",
+    "workOrders_one": "{count} ordine di lavoro aperto",
+    "workOrders_other": "{count} ordini di lavoro aperti",
+    "purchaseOrders_one": "{count} ordine di acquisto aperto",
+    "purchaseOrders_other": "{count} ordini di acquisto aperti",
+    "invoices_one": "{count} fattura non ancora pagata",
+    "invoices_other": "{count} fatture non ancora pagate",
+    "stock_one": "{count} articolo sullo scaffale",
+    "stock_other": "{count} articoli sullo scaffale",
+    "workers_one": "{count} lavoratore",
+    "workers_other": "{count} lavoratori",
+    "devices_one": "{count} tablet",
+    "devices_other": "{count} tablet",
+    "printers_one": "{count} stampante",
+    "printers_other": "{count} stampanti",
+    "stations_one": "{count} linea o postazione",
+    "stations_other": "{count} linee e postazioni",
+    "returns_one": "{count} reso in viaggio",
+    "returns_other": "{count} resi in viaggio",
+    "outsideWork_one": "{count} lavoro presso un altro laboratorio",
+    "outsideWork_other": "{count} lavori presso altri laboratori",
+    "supplierInvoices_one": "{count} fattura fornitore non ancora pagata",
+    "supplierInvoices_other": "{count} fatture fornitori non ancora pagate",
+    "draftInvoices_one": "{count} fattura non ancora finita",
+    "draftInvoices_other": "{count} fatture non ancora finite",
+    "customerOrders_one": "{count} ordine inviato da un cliente, senza risposta",
+    "customerOrders_other": "{count} ordini inviati dai clienti, senza risposta",
+    "requests_one": "{count} richiesta aperta",
+    "requests_other": "{count} richieste aperte",
+    "complaints_one": "{count} reclamo aperto",
+    "complaints_other": "{count} reclami aperti",
+    "afterSales_one": "{count} pratica o riparazione aperta dopo la vendita",
+    "afterSales_other": "{count} pratiche e riparazioni aperte dopo la vendita"
+  },
+  "bank": {
+    "title": "Conto bancario di {name}",
+    "saved": "Il conto di {name} è impostato.",
+    "taken": "Il conto di {name} è tolto."
+  },
+  "who": {
+    "can": "Può farlo {names}",
+    "asked": "È nella pagina Oggi di {name}"
+  },
+  "task": {
+    "numbers": "{company}: inserire i numeri dei suoi documenti",
+    "places": "{company}: creare i posti abituali in magazzino",
+    "looks": "{company}: scegliere l’aspetto dei suoi documenti",
+    "bank": "{company}: aggiungere il conto bancario per le fatture",
+    "letter": "{company}: pubblicare la lettera ai lavoratori",
+    "portal": "{company}: pubblicare le regole del portale",
+    "dataPaper": "{company}: archiviare il documento firmato sui dati dei lavoratori",
+    "basis": "{company}: scrivere perché un lavoratore può essere nominato"
+  },
+  "unseen": {
+    "line_one": "C’è {count} altra cosa che non puoi vedere: {things}. Chiedi al titolare.",
+    "line_other": "Ci sono altre {count} cose che non puoi vedere: {things}. Chiedi al titolare.",
+    "thing": {
+      "numbers": "i numeri dei suoi documenti",
+      "bank": "il conto bancario",
+      "mail": "la sua e-mail",
+      "notices": "le lettere e le regole del portale",
+      "basis": "perché un lavoratore può essere nominato",
+      "people": "i suoi lavoratori"
+    }
+  }
+}

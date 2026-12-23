@@ -3,8 +3,8 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { createApiClient, type ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
 import { siteChoices } from './devices/DevicesPage'
-import { COMPANIES, DEVICES, ROLES, USERS, WORKERS } from './shared/fixtures'
-import { createCompany, createDevice, createSite, editCompany, editStation, giveRole, invite, issueBadge, listCompanies, listRoles, listUsers, putFloorSettings, resetPin, revokeDevice } from './shared/api'
+import { COMPANIES, DEVICES, ROLES, SITES, USERS, WORKERS } from './shared/fixtures'
+import { createDevice, createSite, editCompany, editStation, giveRole, invite, issueBadge, listCompanies, listRoles, listUsers, putFloorSettings, resetPin, revokeDevice } from './shared/api'
 import { runWithStepUp, StepUpCancelled } from './shared/step-up'
 
 /**
@@ -63,9 +63,10 @@ describe('the org calls (platform/admin/org)', () => {
   })
 
   it('a create sends its body, the CSRF token and an Idempotency-Key', async () => {
-    const { api, calls } = mockApi([{ status: 201, body: { company: COMPANIES[0] } }])
-    await createCompany(api, { code: 'NEW', legalName: 'Nuova Demo S.r.l.', vatNumber: null, country: 'IT' })
-    expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/org/companies', body: { code: 'NEW', legalName: 'Nuova Demo S.r.l.', vatNumber: null, country: 'IT' } })
+    const { api, calls } = mockApi([{ status: 201, body: { site: SITES[0] } }])
+    const body = { companyId: COMPANIES[0]!.id, code: 'NEW', name: 'Nuova sede', kind: 'OFFICE' as const }
+    await createSite(api, body)
+    expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/org/sites', body })
     expect(calls[0]!.headers.get('x-csrf-token')).toBe('csrf-demo')
     expect(calls[0]!.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/)
   })
@@ -108,7 +109,7 @@ describe('people, roles and the floor (platform/auth)', () => {
 
   it('a badge and a PIN reset answer their secret once; a repeat answers null', async () => {
     const { api, calls } = mockApi([
-      { status: 200, body: { badge: { id: 'b1', hint: '4821', issuedAt: '2026-10-29T09:00:00.000Z' }, code: 'DEMOCODE', printed: 'DEMO-CODE' } },
+      { status: 200, body: { badge: { id: 'b1', hint: '4821', issuedAt: '2026-10-29T09:00:00.000Z' }, code: 'DEMOCODE', printed: 'DEMO-CODE', signs: false, pin: null } },
       { status: 200, body: { pin: null, pinMustChange: true } },
     ])
     expect((await issueBadge(api, WORKERS[0]!.id, 'k-badge')).code).toBe('DEMOCODE')

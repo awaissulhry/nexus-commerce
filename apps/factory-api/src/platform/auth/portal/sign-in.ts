@@ -24,7 +24,7 @@ import { userStatus } from '../users/status'
 import type { ProofInput } from '../../abuse/guard'
 import { clearPortalCookie, portalCookieOf, setPortalCookies } from './cookies'
 import { acceptInvitationInCommand } from './accept'
-import { markKnownBrowser } from './known-browser'
+import { knownBrowserOf, markKnownBrowser } from './known-browser'
 import { mayHavePassword, passwordContext, refuseWeakPassword, setPasswordInCommand } from './password-set'
 import { answerFloor, portalOf, type PortalServices } from './service'
 import { portalTermsInForce } from './terms'
@@ -50,6 +50,7 @@ import {
   type PortalCompany,
 } from './store'
 import { clientAddressOf } from '../../../core/client-address'
+import { admitted } from '../token-gate'
 
 /**
  * Portal sign-in by a code or a link in an e-mail (B-W2b-159; PLT-050, PLT-066; no SMS; A1 §3.10: invite only, a 6-digit code, 12 h
@@ -334,13 +335,21 @@ export async function signInWithCode(app: FastifyInstance, request: FastifyReque
   assertCsrf(request)
   const email = emailOf(body.email)
   const subject = subjectOf(body.tenant, email)
-  await p.guard.check(request, reply, 'portal.signin.code', { subject, proof: body.proof })
+  const now = p.auth.clock.now()
+  // A browser the person was in with before counts for itself, as at the password (known-browser.ts).
+  const mark = knownBrowserOf(p.knownKey, request, email, now)
+  const own = mark ? `known|${mark.device}` : subject
+  await p.guard.check(request, reply, 'portal.signin.code', { subject: own, proof: body.proof })
   const code = normalizePortalCode(body.code)
   if (code === null) throw new ValidationError('Type the 6 digits of the code from the e-mail.', [{ path: 'body/code', message: 'Type the 6 digits of the code from the e-mail.' }])
   // What a new password lacks by itself is said before anything is looked up (it tells nothing of the address); the person's own name in
   // it only after the code was right (proveCode).
   if (body.password !== undefined) refuseWeakPassword(body.password, { email })
-  const now = p.auth.clock.now()
+  // The day's number of an e-mail, known here or not, or of the known browser: counted before the code is looked at.
+  if ((await p.guard.hit('portal.signin.code', 'day', own, PORTAL_CODE.dayMs)).count > PORTAL_CODE.triesADay) {
+    await answerFloor(startedAt, p.answerFloorMs)
+    throw codeError('code/USE_LINK', PORTAL_CODE_WORDS.useLink)
+  }
 
   const target = await targetOf(p, body.tenant, body.company, email, now)
   const row = target ? await p.auth.inTenant(target.tenantId, target.person.id, (client) => newestCode(client, target.person.id, 'SIGN_IN')) : null
@@ -407,7 +416,7 @@ async function linkTarget(p: PortalServices, token: PortalToken, now: Date): Pro
 
 export async function previewLink(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: LinkBody) {
   const p = portalOf(app)
-  const token = parsePortalToken('link', body.token)
+  const token = admitted(request, parsePortalToken('link', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.signin.link', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkTarget(p, token, p.auth.clock.now()) : null
   if (!found) {
@@ -421,7 +430,7 @@ export async function previewLink(app: FastifyInstance, request: FastifyRequest,
 export async function continueLink(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: LinkBody): Promise<SignedInAnswer> {
   const p = portalOf(app)
   assertCsrf(request)
-  const token = parsePortalToken('link', body.token)
+  const token = admitted(request, parsePortalToken('link', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.signin.link', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkTarget(p, token, p.auth.clock.now()) : null
   if (!found || !token) {
@@ -441,7 +450,7 @@ export async function continueLink(app: FastifyInstance, request: FastifyRequest
 export async function signOut(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply): Promise<{ status: 'signed_out' }> {
   const p = portalOf(app)
   assertCsrf(request)
-  const token = parsePortalToken('session', portalCookieOf(request))
+  const token = admitted(request, parsePortalToken('session', portalCookieOf(request)), 'portal', 'always')
   if (token) {
     const now = p.auth.clock.now()
     const row = await p.auth.inTenant(token.tenantId, token.userId, (client) =>

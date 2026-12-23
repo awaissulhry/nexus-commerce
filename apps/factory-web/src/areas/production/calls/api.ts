@@ -25,17 +25,26 @@ export const callSchema = z.object({
   siteId: z.string(),
   status: z.enum(CALL_STATUSES),
   open: z.boolean(),
+  /** A person hurt: nobody had closed it, and its person called anew. */
+  lapsed: z.boolean().optional(),
   type: z.object({ id: z.string(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   station: place,
   /** null: sent from `station`. Else its sender stands at no station: the place they said (null: not said yet), and `station` says it in words, both in the reader's language. */
   saidPlace: z.object({ name: z.string().nullable() }).nullable().optional(),
   /** A person hurt: who calls, where the site names workers. */
   calledBy: z.string().nullable().optional(),
+  /** The emergency number of the call's site: a person hurt only. */
+  emergency: z.string().nullable().optional(),
+  /** A person hurt: how often everybody was called anew, when somebody last said that they come, and whether somebody is there. `old`: no sign of life for long. */
+  ring: z.object({ count: z.number(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean().optional() }).nullable().optional(),
+  old: z.boolean().optional(),
   line: place.nullable(),
   workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
   bundle: z.object({ id: z.string(), code: z.string() }).nullable(),
   responderTeam: place.nullable(),
   note: z.string().nullable(),
+  /** A closed call for a person hurt: its words, its answer and who called are for the safety people. */
+  healthHidden: z.boolean().optional(),
   /** B-W2b-81 (MES-137): what a material call asks. */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),
@@ -44,6 +53,8 @@ export const callSchema = z.object({
   onTheWayAt: z.string().nullable(),
   solvedAt: z.string().nullable(),
   cancelledAt: z.string().nullable(),
+  /** A person hurt: the call's last sign of life. */
+  aliveAt: z.string().nullable().optional(),
   openSeconds: z.number().nullable(),
   times: z.object({ responseSeconds: z.number().nullable(), onTheWaySeconds: z.number().nullable(), resolveSeconds: z.number().nullable() }),
   seenBy: person.nullable(),
@@ -60,6 +71,11 @@ export const callRecordSchema = callSchema.extend({
   timeline: z.array(z.object({ step, at: z.string(), by: person.nullable() })),
   coming: z.object({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
   resolutionNote: z.string().nullable(),
+  /** A person hurt: everybody who comes, since when, and since when they are there. `me`: the reader. */
+  comers: z.array(z.object({ by: person.nullable(), me: z.boolean(), at: z.string(), here: z.string().nullable() })).optional(),
+  /** A person hurt: everybody who came, also who could not come after all; and the accident's report made of the call. */
+  came: z.array(z.object({ by: person, at: z.string(), here: z.string().nullable(), ended: z.enum(['WITHDREW', 'CLOSED']).nullable(), endedAt: z.string().nullable() })).optional(),
+  report: z.object({ id: z.string(), number: z.string() }).nullable().optional(),
   waiting: z.object({ blockId: z.string(), code: z.string(), status: z.string(), startedAt: z.string(), endedAt: z.string().nullable() }).nullable(),
   bookWaiting: z.boolean(),
 })
@@ -152,6 +168,10 @@ export const seeCall = (api: ApiClient, call: Pick<Call, 'id' | 'version'>, key 
 /** production.calls.answer: "On my way" (marks an unseen call seen at the same moment). */
 export const comeToCall = (api: ApiClient, call: Pick<Call, 'id' | 'version'>, key = newIdempotencyKey()) =>
   api.post(`/production/calls/${seg(call.id)}/on-the-way`, { body: { version: call.version }, schema: answer, idempotencyKey: key })
+
+/** A person hurt: the reader is there, or cannot come after all. */
+export const hereAtCall = (api: ApiClient, call: Pick<Call, 'id'>, key = newIdempotencyKey()) => api.post(`/production/calls/${seg(call.id)}/here`, { body: {}, schema: answer, idempotencyKey: key })
+export const cannotComeToCall = (api: ApiClient, call: Pick<Call, 'id'>, key = newIdempotencyKey()) => api.post(`/production/calls/${seg(call.id)}/not-coming`, { body: {}, schema: answer, idempotencyKey: key })
 
 /** production.calls.answer: solved, with how (a code) and words. */
 export const solveCall = (api: ApiClient, call: Pick<Call, 'id' | 'version'>, body: { resolutionCode?: string; resolutionNote?: string }, key = newIdempotencyKey()) =>

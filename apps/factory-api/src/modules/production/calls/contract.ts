@@ -4,7 +4,7 @@ import {
   CALL_KINDS,
   CALL_LIMITS,
   CALL_STATUSES,
-  CALL_STEPS,
+  CALL_MOVES,
   CALL_TILES,
   CALL_VIEWS,
   isRequestedQuantity,
@@ -19,6 +19,7 @@ import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@
 import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
 import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { heardOut } from './heard-contract'
+import { departmentView } from '../baskets/contract'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -80,6 +81,12 @@ export const callOut = output({
   siteId: id(),
   status: z.enum(CALL_STATUSES),
   open: z.boolean(),
+  /** Closed by the system: nobody had closed it, and its person called anew. */
+  lapsed: z.boolean(),
+  /** A person hurt: open, and no sign of life for half an hour. It never answers a press of today. */
+  old: z.boolean(),
+  /** Its last sign of life: a screen with no network counts from it. Null: every other kind. */
+  aliveAt: z.string().nullable(),
   type: output({ id: id(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   /** Where it was sent from; a sender who stood at no station: the place they said, or words that it is not known (`saidPlace`). */
   station: place,
@@ -87,11 +94,17 @@ export const callOut = output({
   saidPlace: output({ name: z.string().nullable() }).nullable(),
   /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
   calledBy: z.string().nullable(),
+  /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */
+  emergency: z.string().nullable(),
+  /** A person hurt: how often everybody was called anew, when somebody last said "I am coming", whether somebody is there, and whether phones still ring for it. Null: every other kind. */
+  ring: output({ count: z.number().int(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean() }).nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
   responderTeam: place.nullable(),
   note: z.string().nullable(),
+  /** A closed call for a person hurt: its words, its answer and who called are for safety only (`true`: this reader does not read them). */
+  healthHidden: z.boolean(),
   /** B-W2b-81 (MES-137): what a material call asks: a tile of MATERIAL_REASONS and how much (decimal text, no unit). */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),
@@ -120,6 +133,12 @@ export const callRecordOut = callOut.extend({
   /** Who is coming (design floor.help "Paolo · maintenance · on the way"), while open. */
   coming: output({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
   resolutionNote: z.string().nullable(),
+  /** The accident's report made of it. */
+  report: output({ id: id(), number: z.string() }).nullable(),
+  /** A person hurt: everybody who came, with their times and how it ended. */
+  came: z.array(output({ by: person, at: z.string(), here: z.string().nullable(), ended: z.enum(['WITHDREW', 'CLOSED']).nullable(), endedAt: z.string().nullable() })),
+  /** A person hurt: everybody who comes, since when, and since when they are there (null: not yet). `me`: the reader. */
+  comers: z.array(output({ by: person.nullable(), me: z.boolean(), at: z.string(), here: z.string().nullable() })),
   /** For its caller, while it waits: who has it now (./heard.ts); null: not asked here, or it could not be read. */
   heard: heardOut.nullable(),
   waiting: output({ blockId: id(), code: z.string(), status: z.string(), startedAt: z.string(), endedAt: z.string().nullable() }).nullable(),
@@ -138,6 +157,8 @@ export const stationStateContract = defineContract({
       /** The emergency number of the country the site stands in. */
       emergency: z.string(),
       station: stationOut.nullable(),
+      /** At no station: the place a call from here says (the department picked); null: not known, it is asked after the call. */
+      place: z.string().nullable(),
       /** The tiles: the site's active types in their order, each with this station's open call of it. */
       tiles: z.array(output({ type: typeOut.pick({ id: true, code: true, kind: true, labelIt: true, labelEn: true, labelI18n: true, icon: true, colour: true, sortOrder: true }), open: callRecordOut.nullable() })),
       /** This station's open calls (an inactive type's still open call too). */
@@ -189,6 +210,42 @@ const sendAnswer = output({
 })
 export const sendContract = defineContract({ body: sendBody, response: { 201: sendAnswer, 200: sendAnswer } })
 
+// ---- the device alone (./device-call.ts): a person hurt, and nobody is signed in -------------------------------------------------
+
+export const deviceHurtSendContract = defineContract({
+  /** `sentAt`: the device's clock at the send, against which `occurredAt` is put right. */
+  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional(), sentAt: instant().optional(), another: z.boolean().optional() }),
+  response: { 201: output({ call: output({ id: id() }), existing: z.boolean() }), 200: output({ call: output({ id: id() }), existing: z.boolean() }) },
+})
+/** Where the person is, told on the device after the call; and the call taken back in its first two minutes. */
+export const deviceHurtPlaceContract = defineContract({ body: input({ callId: id(), departmentId: id() }), response: { 200: output({ call: output({ id: id() }), place: z.string() }) } })
+export const deviceHurtMistakeContract = defineContract({ body: input({ callId: id() }), response: { 200: output({ call: output({ id: id() }) }) } })
+const deviceCall = output({
+  id: id(),
+  status: z.enum(CALL_STATUSES),
+  minutes: z.number().int(),
+  heard: z.boolean(),
+  comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })),
+  place: z.string().nullable(),
+  asksPlace: z.boolean(),
+  changesPlace: z.boolean(),
+  mistake: z.boolean(),
+})
+export const deviceHurtContract = defineContract({
+  response: {
+    200: output({
+      emergency: z.string(),
+      /** The device's newest open call. Nobody is named: who comes is only counted. */
+      call: deviceCall.nullable(),
+      /** All of them, the oldest first: one for each person hurt. */
+      calls: z.array(deviceCall),
+      /** The factory's departments, only while a call is open whose place is told here. */
+      departments: z.array(departmentView),
+      closed: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
+    }),
+  },
+})
+
 const callParams = input({ callId: id() })
 const callAnswer = output({ call: callRecordOut, replayed: z.boolean() })
 
@@ -219,15 +276,27 @@ export const forMeContract = defineContract({
           group: z.enum(FLOOR_CALL_GROUPS).nullable(),
           hurt: z.boolean(),
           /** Where to go; `name` in the words it was said in. */
-          place: output({ told: z.enum(TOLD_PLACES), name: z.string().nullable() }),
+          place: output({ told: z.enum(TOLD_PLACES), name: z.string().nullable(), maybe: z.string().nullable() }),
           basket: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
           note: z.string().nullable(),
           /** Who calls: only where the site names workers. */
           by: z.string().nullable(),
+          /** A person hurt whose call names nobody: the device it came from. */
+          device: z.string().nullable(),
           sentAt: z.string(),
           minutes: z.number().int(),
           escalated: z.boolean(),
           mine: z.boolean(),
+          /** A person hurt: the reader is there; who else comes; how often it was rung again (a new ring sounds again). */
+          here: z.boolean(),
+          comers: z.array(output({ name: z.string().nullable(), office: z.boolean(), minutes: z.number().int(), here: z.boolean() })),
+          rung: z.number().int(),
+          /** The reader said "I am here", and the person called again since: they say it anew. */
+          again: z.boolean(),
+          /** The person called again from another place: where they were when the reader was coming. */
+          before: z.string().nullable(),
+          /** The reader was on the way, and somebody else closed it a moment ago: who (a role). Null: it is open. */
+          closed: z.enum(CALL_CLOSERS).nullable(),
         }),
       ),
     }),
@@ -239,6 +308,9 @@ export const forMeContract = defineContract({
 const answerBody = { version: version().optional(), occurredAt: instant().optional() }
 export const seenContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
 export const onTheWayContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
+/** A person hurt: who comes says that they are there, or that they cannot come after all. */
+export const hereContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
+export const notComingContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
 export const solveContract = defineContract({
   params: callParams,
   body: input({
@@ -268,7 +340,7 @@ export const outcomeContract = defineContract({
 /** A step of a call queued on a tablet (floor-sync `andon.call.answer`): a responder's, or the station's own close. */
 export const queuedAnswerBody = input({
   callId: id(),
-  step: z.enum(CALL_STEPS),
+  step: z.enum(CALL_MOVES),
   version: version().optional(),
   occurredAt: instant().optional(),
   resolutionCode: z.string().trim().regex(RESOLUTION_CODE).optional(),

@@ -82,7 +82,7 @@
     "noMatch": "Nessuna fonte corrisponde alla ricerca",
     "empty": {
       "title": "Ancora nessun articolo",
-      "body": "Aggiungi cosa ci vende questo fornitore: il materiale, il loro codice, l’unità, il prezzo, il minimo, il multiplo e il tempo di consegna. L’importazione di un listino arriva più avanti."
+      "body": "Aggiungi cosa ci vende questo fornitore: il materiale, il loro codice, l’unità, il prezzo, il minimo, il multiplo e il tempo di consegna."
     },
     "emptyView": {
       "archived": "Nessuna fonte archiviata",

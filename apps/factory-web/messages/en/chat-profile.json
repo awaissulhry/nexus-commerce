@@ -127,6 +127,12 @@
       "photo": "This photo cannot be the group’s picture.",
       "stale": "Someone changed this group a moment ago. It is read again.",
       "other": "It could not be done."
+    },
+    "also": {
+      "office": "Also reads it: {roles}.",
+      "customer": "At {party}: {roles}.",
+      "factory": "The factory reads it too.",
+      "team": "Also in your team: {roles}."
     }
   },
   "person": {

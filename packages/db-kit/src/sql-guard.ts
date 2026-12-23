@@ -9,6 +9,8 @@ import { TenantScopeError } from './scope'
  *   - no second statement (a `;` only at the very end);
  *   - no name that changes settings or runs SQL from a string: set_config, pg_settings (an UPDATE on it is SET),
  *     query_to_xml and friends, ts_stat, ts_rewrite, dblink, large objects;
+ *   - no advisory lock of the session (pg_advisory_lock and its kin): it would stay on the pooled connection for the next
+ *     scope. Those of the transaction (pg_advisory_xact_lock and its kin) end with it and are allowed;
  *   - no `SELECT … INTO` (it creates a table, a temporary one survives on a pooled connection);
  *   - no `$` other than a `$1` placeholder (dollar quoting could hide text from this guard) and no `U&` escapes (they
  *     can spell a forbidden name).
@@ -38,7 +40,8 @@ const FORBIDDEN_NAMES = new Set([
   'loread',
   'lowrite',
 ])
-const forbiddenName = (name: string): boolean => FORBIDDEN_NAMES.has(name) || name.startsWith('lo_') || name.startsWith('dblink_')
+const SESSION_LOCK = /^pg_(?:try_)?advisory_(?!xact_)/
+const forbiddenName = (name: string): boolean => FORBIDDEN_NAMES.has(name) || name.startsWith('lo_') || name.startsWith('dblink_') || SESSION_LOCK.test(name)
 
 type Token = { kind: 'word'; text: string; quoted: boolean } | { kind: 'punct'; text: string } | { kind: 'literal' } | { kind: 'param' }
 

@@ -333,6 +333,7 @@
         "WorkerNoticeAck": "Prese visione dell'informativa lavoratori",
         "StaffNoticeAck": "Prese visione dell'informativa personale",
         "Message": "Messaggi scritti dalla persona",
+        "ChatWait": "Loro messaggi della chat non partiti",
         "InboundEmail": "Mail ricevute dalla persona",
         "EmailOutbound": "Mail inviate alla persona",
         "AuditLog": "Storico della sua scheda",
@@ -414,7 +415,7 @@
       "intro": "Per tipo di scheda: per quanto si conserva, poi cancella, rendi anonimo o archivia, con il motivo di legge (art. 5(1)(e) GDPR).",
       "gate": {
         "title": "Nulla viene cancellato da solo",
-        "body": "Una regola fa solo un rapporto di ciò che farebbe finché una persona non la attiva per applicarla, con un nuovo codice (GATE-PRIVACY). Ogni periodo è NON VERIFICATO finché il consulente privacy non lo fissa.",
+        "body": "Una regola fa solo un rapporto di ciò che farebbe finché una persona non la attiva, con un nuovo codice. Nessun periodo è verificato finché il consulente privacy non lo fissa.",
         "schedule": "La pulizia gira ogni notte alle 02:50 (ora di Roma)."
       },
       "new": "Aggiungi una regola",
@@ -437,7 +438,7 @@
         "all": "Ogni società"
       },
       "unverified": "NON VERIFICATO",
-      "unverifiedLong": "NON VERIFICATO: un periodo di prova finché il consulente privacy non lo fissa (GATE-PRIVACY). La regola fa solo un rapporto finché una persona non la attiva.",
+      "unverifiedLong": "Non verificato: questo periodo è solo un esempio finché il consulente privacy non lo fissa. La regola fa solo un rapporto finché una persona non la attiva.",
       "period": {
         "years_one": "1 anno",
         "years_other": "{count} anni",
@@ -673,6 +674,11 @@
         "why": "Perché"
       },
       "purge": {
+        "callRings": {
+          "what": "Quale telefono di chi ha suonato per quale richiesta di aiuto, e quando l’ha mostrata",
+          "when": "90 giorni dopo lo squillo, ogni notte; la richiesta resta",
+          "why": "Serve per capire un infortunio e per trovare un telefono che non suona (art. 5(1)(e) GDPR)"
+        },
         "measurementPhotos": {
           "what": "Foto del corpo inviate con le misure, foto del su misura in ufficio e foto delle prove",
           "when": "90 giorni dopo la spedizione del capo (ognuna alla sua data); le misure restano",
@@ -702,6 +708,11 @@
           "what": "Il pacchetto di dati di una persona (la copia raccolta per una richiesta di accesso)",
           "when": "30 giorni dopo la preparazione (la richiesta e la traccia di ciò che è stato inviato restano)",
           "why": "Art. 5(1)(e) GDPR: mai conservato come seconda copia dei dati della persona"
+        },
+        "boxPhotos": {
+          "what": "Le foto dei colli chiusi fatte da chi imballa (l'etichetta mostra il destinatario)",
+          "when": "12 mesi dopo che sono state fatte (non quelle che l'ufficio ha condiviso con il cliente, né finché un reclamo, un reso o un problema del corriere è aperto e per 30 giorni dopo)",
+          "why": "Art. 5(1)(e) GDPR: conservate finché qualcuno può dire che cosa c'era nel collo"
         }
       },
       "kept": {

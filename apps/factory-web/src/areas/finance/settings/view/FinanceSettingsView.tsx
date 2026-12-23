@@ -13,11 +13,13 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { CompanySettings } from '../../_shared/api'
-import { money } from '../../_shared/model'
+import { decimal } from '../../_shared/model'
 import { CheckList, PartState } from '../../_shared/parts'
 import { CostingCard } from '../costing/view/CostingCard'
 import { ibanGroups, ibanProblem, type FinanceSettingsActions, type FinanceSettingsModel } from '../settings-model'
 import { TermsSection } from '../terms/view/TermsSection'
+import { shownTopic, topicRows, type TopicId } from '../topics/model'
+import { TopicsFrame } from '../topics/view/TopicsFrame'
 import '../../_shared/finance.css'
 
 export type { FinanceSettingsActions, FinanceSettingsModel } from '../settings-model'
@@ -58,11 +60,13 @@ export interface FinanceSettingsDepth {
   calculator?: ReactNode
   /** B-W2b-425: Approvals & notifications (sec:approvals). */
   approvals?: ReactNode
+  reminders?: ReactNode
+  differences?: ReactNode
 }
 
 export function FinanceSettingsView({ model, actions, currencies, depth }: { model: FinanceSettingsModel; actions?: FinanceSettingsActions; /** B-W2b-389: the Currencies & rates section (its container, or a design case's view). */ currencies?: ReactNode; /** B-W2b-417. */ depth?: FinanceSettingsDepth }) {
   return (
-    <WithMessages namespaces={['finance', 'finance-daily', 'finance-costing', 'lists']}>
+    <WithMessages namespaces={['finance', 'finance-daily', 'finance-costing', 'finance-setup', 'lists']}>
       <Settings model={model} actions={actions} currencies={currencies} depth={depth} />
     </WithMessages>
   )
@@ -70,6 +74,7 @@ export function FinanceSettingsView({ model, actions, currencies, depth }: { mod
 
 function Settings({ model, actions, currencies, depth }: { model: FinanceSettingsModel; actions?: FinanceSettingsActions; currencies?: ReactNode; depth?: FinanceSettingsDepth }) {
   const t = useT('finance')
+  const locale = useLocale()
   const loaded = model.settings
   if (loaded.status !== 'ready') {
     if (loaded.status === 'loading')
@@ -120,6 +125,44 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
         </Card>
       </div>
     )
+  const rows = model.topics ? topicRows(model.topics, { costing: !!model.costing && !model.costing.method.forbidden }, locale) : []
+  const topic = shownTopic(rows, model.topic ?? null)
+  const inItaly = model.topics?.inItaly ?? true
+  const panels: Readonly<Record<TopicId, () => ReactNode>> = {
+    bank: () => <BankCard model={model} actions={actions} />,
+    terms: () => (model.terms ? <TermsSection model={model.terms} actions={actions?.terms} /> : <PaymentCard />),
+    reminders: () => depth?.reminders,
+    deposits: () => (
+      <>
+        <DepositDefaultCard model={model} />
+        {inItaly && <DepositCard />}
+        {depth?.depositRules}
+      </>
+    ),
+    differences: () => depth?.differences,
+    tax: () => (
+      <>
+        {depth?.tax}
+        {inItaly && <WordingCard />}
+        {inItaly && <AccountantCard />}
+      </>
+    ),
+    taxOffice: () => (
+      <>
+        <SdiCard company={company} model={model} />
+        {depth?.eInvoicing && <div className="fw-fin-cards fw-fin-cards--two">{depth.eInvoicing}</div>}
+        <ArchiveCard company={company} />
+      </>
+    ),
+    currencies: () => currencies,
+    suppliers: () => depth?.approvals,
+    costing: () => (
+      <>
+        {model.costing && <CostingCard model={model.costing} actions={actions?.costing} />}
+        {depth?.calculator}
+      </>
+    ),
+  }
   return (
     <div className="fw-fin">
       <div className="fw-fin-head">
@@ -149,33 +192,14 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
       )}
       {/* B-W2b-417: the e-invoice test-mode banner (in place of W1's FAKE-connection one). */}
       {depth?.banner ?? (company.sdi.accounts.some((account) => account.mode === 'FAKE') && <Banner tone="warning" title={t('settings.testMode')} />)}
-      {/* owr-gh-s2-nl-finance (V03-P20): `--fill` — the last card fills its row (with the terms section the Payment card is not drawn). */}
-      <div className="fw-fin-cards fw-fin-cards--fill">
-        <CompanyCard company={company} model={model} />
-        <BankCard model={model} actions={actions} />
-        <SdiCard company={company} model={model} />
-        <ArchiveCard company={company} />
-        <SeriesCard company={company} model={model} />
-        {model.terms ? null : <PaymentCard />}
-      </div>
-      {/* B-W2b-417: the tax set-up (sec:company), e-invoicing test mode and the swap (sec:sdi). */}
-      {depth?.tax}
-      {depth?.eInvoicing && <div className="fw-fin-cards fw-fin-cards--two">{depth.eInvoicing}</div>}
-      {model.terms && <TermsSection model={model.terms} actions={actions?.terms} />}
-      <WordingCard />
-      <div className="fw-fin-cards fw-fin-cards--two">
-        <DepositCard />
-        <AccountantCard />
-        {model.costing && <CostingCard model={model.costing} actions={actions?.costing} />}
-      </div>
-      {/* B-W2b-430: the cost per minute and overhead (sec:costing, W2b), the whole width under the costing method. */}
-      {depth?.calculator}
-      {/* B-W2b-417: the refund rule on cancellation (sec:deposits). */}
-      {depth?.depositRules}
-      {/* B-W2b-389: Currencies & rates (sec:currencies). */}
-      {currencies}
-      {/* B-W2b-425: Approvals & notifications (sec:approvals). */}
-      {depth?.approvals}
+      <SellerMissing company={company} model={model} />
+      {rows.length > 0 ? (
+        <TopicsFrame rows={rows} topic={topic} onTopic={(next) => actions?.onTopic?.(next)}>
+          {topic ? panels[topic]() : null}
+        </TopicsFrame>
+      ) : (
+        <PartState problem={model.topicsProblem ?? null} label={t('settings.topics')} onRetry={() => actions?.onRetry?.()} />
+      )}
       <StepUpModal
         open={model.stepUp.open}
         title={t('stepUp.title')}
@@ -197,41 +221,26 @@ const missingKey = (path: string): string => {
   return 'settings.missing.other'
 }
 
-function CompanyCard({ company, model }: { company: CompanySettings; model: FinanceSettingsModel }) {
+/** What the company still lacks to issue an invoice, with the door where it is repaired; nothing while it is complete. */
+function SellerMissing({ company, model }: { company: CompanySettings; model: FinanceSettingsModel }) {
   const t = useT('finance')
-  const locale = useLocale()
-  const identity = company.identity
-  const address = identity?.address
+  if (company.seller.ready) return null
   const adminHref = OFFICE_PAGES.has('/admin/companies/[companyId]') && model.can.manageCompanies ? `${model.prefix}/admin/companies/${company.id}` : null
   return (
-    <Card padded className="fw-fin-card">
-      <div className="fw-fin-card-head">
-        <h2 className="fw-fin-h2">{t('settings.company.title')}</h2>
-        <Pill tone={company.seller.ready ? 'success' : 'danger'}>{t(company.seller.ready ? 'settings.company.ready' : 'settings.company.notReady')}</Pill>
-      </div>
-      <KeyValue
-        dense
-        labelCase="sentence"
-        columns={2}
-        items={[
-          { label: t('settings.company.legalName'), value: company.legalName },
-          { label: t('settings.company.vat'), value: identity?.vatNumber ?? '—' },
-          { label: t('settings.company.taxCode'), value: identity?.fiscalCode ?? '—' },
-          { label: t('settings.company.regime'), value: identity?.regimeFiscale ? t('settings.company.regimeValue', { code: identity.regimeFiscale }) : '—' },
-          { label: t('settings.company.rea'), value: identity?.reaOffice && identity.reaNumber ? `${identity.reaOffice} ${identity.reaNumber}` : '—' },
-          { label: t('settings.company.capital'), value: identity?.shareCapital ? money(Math.round(Number(identity.shareCapital) * 100), 'EUR', locale) : '—' },
-          { label: t('settings.company.address'), value: address ? [address.line1, address.line2, `${address.postalCode} ${address.city}${address.province ? ` (${address.province})` : ''}`, address.country].filter(Boolean).join(', ') : '—' },
-        ]}
-      />
-      {!company.seller.ready && <CheckList label={t('settings.company.missing')} items={company.seller.problems.map((problem, index) => ({ id: `${problem.path}-${index}`, ok: false, words: t(missingKey(problem.path)) }))} />}
-      {adminHref ? (
-        <Button size="sm" asChild>
-          <Link href={adminHref}>{t('settings.company.change')}</Link>
-        </Button>
-      ) : (
-        <p className="fw-fin-hint">{t('settings.company.byAdmin')}</p>
-      )}
-    </Card>
+    <Banner
+      tone="danger"
+      title={t('settings.company.notReady')}
+      action={
+        adminHref ? (
+          <Button size="sm" asChild>
+            <Link href={adminHref}>{t('settings.company.change')}</Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      <CheckList label={t('settings.company.missing')} items={company.seller.problems.map((problem, index) => ({ id: `${problem.path}-${index}`, ok: false, words: t(missingKey(problem.path)) }))} />
+      {!adminHref && <p className="fw-fin-hint">{t('settings.company.byAdmin')}</p>}
+    </Banner>
   )
 }
 
@@ -371,23 +380,23 @@ function ArchiveCard({ company }: { company: CompanySettings }) {
   )
 }
 
-function SeriesCard({ company, model }: { company: CompanySettings; model: FinanceSettingsModel }) {
-  const t = useT('finance')
-  const href = OFFICE_PAGES.has('/admin/documents') && model.can.viewNumbering ? `${model.prefix}/admin/documents?view=numbers` : null
+/** The share a new quote asks before the work, when neither the customer nor its terms say one: set with the rules for quotes. */
+function DepositDefaultCard({ model }: { model: FinanceSettingsModel }) {
+  const t = useT('finance-setup')
+  const locale = useLocale()
+  const share = model.topics?.topics.deposits?.defaultPct ?? null
+  const href = OFFICE_PAGES.has('/sales/settings') && model.can.manageSalesSettings ? `${model.prefix}/sales/settings` : null
   return (
     <Card padded className="fw-fin-card">
-      <h2 className="fw-fin-h2">{t('settings.series.title')}</h2>
-      <SummaryTable
-        label={t('settings.series.title')}
-        columns={[t('settings.series.col.kind'), t('settings.series.col.next')]}
-        rows={company.series.map((entry) => ({ id: entry.kind, cells: [t(`settings.series.kind.${entry.kind}`), entry.next ?? t(entry.kind === 'INVOICE' ? 'settings.series.none' : 'settings.series.usesInvoice')] }))}
-      />
-      {href ? (
-        <Button size="sm" asChild>
-          <Link href={href}>{t('settings.series.open')}</Link>
-        </Button>
-      ) : (
-        <p className="fw-fin-hint">{t('settings.series.byAdmin')}</p>
+      <h2 className="fw-fin-h2">{t('deposits.title')}</h2>
+      <p>{share === null ? t('topics.line.deposits.none') : t('topics.line.deposits.share', { share: decimal(share, locale) })}</p>
+      <p className="fw-fin-hint">{t('deposits.explain')}</p>
+      {href && (
+        <span>
+          <Button size="sm" asChild>
+            <Link href={href}>{t('deposits.change')}</Link>
+          </Button>
+        </span>
       )}
     </Card>
   )

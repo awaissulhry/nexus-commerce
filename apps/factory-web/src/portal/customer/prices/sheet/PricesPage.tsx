@@ -12,7 +12,7 @@ import { NS as AGREED_NS } from '../../../../lib/agreed-grid/model'
 import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
 import { listFilter } from '../../../../list-frame/filters/model' // N33 F1
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
-import { NS, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../../lib/prices-sheet/model'
+import { NS, refusedAnswerOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../../lib/prices-sheet/model'
 import { usePricesRead } from '../../../../lib/prices-sheet/use-prices-read'
 import { PricesNote } from '../../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../../lib/prices-sheet/view/PricesSheet'
@@ -115,9 +115,9 @@ function Open() {
         return { ok: true, count }
       } catch (error) {
         if (error instanceof OwnPriceClearOnOrder) return { ok: false, why: 'price' }
-        const why = refusalWhyOf(error)
-        if (why === 'stale' || why === 'gone') load(false)
-        return { ok: false, why }
+        const refused = refusedAnswerOf(error)
+        if (!refused.ok && (refused.why === 'stale' || refused.why === 'gone')) load(false)
+        return refused
       }
     },
     [api, load],

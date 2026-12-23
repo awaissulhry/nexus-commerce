@@ -57,7 +57,7 @@ describe('B-TH-268: the invoice on RecordFrame — Lines & VAT · Deposits & pay
     expect(sdiTab).toContain("description={`${t('sdi.draft.body')} ${t('docs.draft.body')}`}")
     expect(readFileSync(new URL('./record/view/DocumentsTab.tsx', import.meta.url), 'utf8')).not.toContain("t('docs.draft.title')")
     const view = readFileSync(new URL('./record/view/InvoiceRecordView.tsx', import.meta.url), 'utf8')
-    expect(view).toMatch(/model\.tab === 'sdi' && \(\s*<div className="fw-fin-stack">\s*<SdiTab[\s\S]*?\/>\s*<DocumentsTab/)
+    expect(view).toMatch(/tab === 'sdi' && \(\s*<div className="fw-fin-stack">[\s\S]*?<SdiTab[\s\S]*?\/>[\s\S]*?<DocumentsTab/)
     expect(view).not.toMatch(/model\.tab === 'documents'/)
     // The XML, the PDF and Make the files stay in the band's ⋯ too (every action kept, R-6).
     expect(view).toContain("t('action.downloadXml')")

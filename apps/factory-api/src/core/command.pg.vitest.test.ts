@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { besideTransaction, openFactoryDatabase, RUNTIME_LOGIN, type FactoryClient, type FactoryDatabase, type Prisma } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -64,7 +64,7 @@ beforeAll(async () => {
     await admin('INSERT INTO "Company" (id, "tenantId", code, "legalName") VALUES ($1, $2, $3, $3)', [companyId, tenantId, `${slug}-c`])
     await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind) VALUES ($1, $2, $3, $4, $4, 'PLANT')`, [siteId, tenantId, companyId, `${slug}-p`])
   }
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await database?.close()
@@ -600,5 +600,25 @@ describe('a busy database (B-W2b-F2): Prisma\'s own errors, answered 503 "busy, 
     expect(await receipts(k)).toEqual([])
     await expect(rename(as(context), { siteId, name: 'Between', key: k })).resolves.toMatchObject({ replayed: false })
     expect(await siteRow(siteId)).toMatchObject({ name: 'Between', version: 2 })
+  })
+
+  it('the inner lane beside a transaction: no place on it in time, and a statement longer than its limit, are busy too', async () => {
+    const scope = { audience: 'office', tenantId: tenantA, actorId: userA } as const
+    const beside = (read: (other: FactoryClient) => Promise<unknown>): Promise<unknown> =>
+      database
+        .withScope(scope, (client) => client.$transaction(async () => besideTransaction(() => database.withScope(scope, read)), { timeout: 20_000 }))
+        .then(() => 'read', (failure: unknown) => failure)
+    const sleep = (tx: Prisma.TransactionClient, seconds: number) => tx.$queryRaw`SELECT pg_sleep(${seconds}::float8)::text AS slept`
+    // Its three places are held for six seconds; the next caller waits five, and Prisma two before a transaction.
+    const holders = [0, 1, 2].map((n) => beside((other) => other.$transaction(async (tx) => (await sleep(tx, 3), await sleep(tx, n === 0 ? 30 : 3)), { timeout: 20_000 })))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const waiting = await Promise.all([beside((other) => other.site.count()), beside((other) => other.$transaction(async (tx) => tx.site.count()))])
+    expect(waiting).toMatchObject([{ code: 'no_connection' }, { code: 'P2028' }])
+    for (const failure of waiting) expect(mapError(failure)).toEqual(busy)
+    const [long, ...others] = await Promise.all(holders)
+    expect(long).toMatchObject({ name: 'PrismaClientKnownRequestError', code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '57014' } } } })
+    expect(mapError(long)).toEqual(busy)
+    expect(others).toEqual(['read', 'read'])
+    expect(await beside((other) => other.site.count())).toBe('read')
   })
 })

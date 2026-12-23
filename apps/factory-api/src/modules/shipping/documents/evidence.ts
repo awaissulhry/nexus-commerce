@@ -26,6 +26,8 @@ import { serverClock } from '../../../core/time'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { officeContextOf } from '../access'
+import { countryOf, leavingFrom } from '../customs/facts'
+import { wayOf } from '../warehouse-leg/way'
 import { readShipment, type ShipmentHeader } from '../store'
 import { officeShipment } from '../shipments/shipments'
 import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
@@ -88,16 +90,40 @@ async function taxModeToday(db: CommandTx, partyId: string) {
   return identityAt(rows.map((row) => ({ taxMode: row.taxMode, validFrom: row.validFrom.toISOString().slice(0, 10) })), businessDate(serverClock.now()))?.taxMode ?? null
 }
 
-/** Whether the shipment's sale needs the evidence (the order's VAT treatment, where it goes, the seller's country). */
-async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'salesOrderId' | 'companyId' | 'shipTo'>) {
+/** Some pieces of it that go on their own: from which warehouse, to whom (../warehouse-parts). */
+export interface PieceWay {
+  readonly partId: string
+  readonly siteId: string
+  readonly shipTo: unknown
+}
+
+/** Whether the shipment's sale needs the evidence (the order's VAT treatment, where it goes, the country it leaves). */
+async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId' | 'siteId' | 'shipTo' | 'shippedAt'>, piece?: PieceWay) {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { taxMode: true, partyId: true } })
   // An order made before the customer had tax details: what the customer is today, else undecided (the proof is kept).
   const taxMode = order ? (order.taxMode ?? (await taxModeToday(db, order.partyId))) : 'IT_B2B'
-  const company = await db.company.findUnique({ where: { id: shipment.companyId }, select: { country: true } })
-  const shipTo = shipment.shipTo as { country?: unknown; postalCode?: unknown; city?: unknown } | null
+  // The sale is the way to the customer: out of our warehouse once the goods lie there.
+  const way = piece ?? (await wayOf(db, shipment))
+  const { from } = await leavingFrom(db, way.siteId)
+  const shipTo = way.shipTo as { country?: unknown; postalCode?: unknown; city?: unknown } | null
   const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
   // B-W2b-GF2: the postal code and town tell a special fiscal territory apart (an export, never art. 41).
-  return evidenceNeed({ taxMode, shipToCountry: text(shipTo?.country), shipToPostalCode: text(shipTo?.postalCode), shipToCity: text(shipTo?.city), companyCountry: company?.country ?? 'IT' })
+  return evidenceNeed({ taxMode, shipToCountry: text(shipTo?.country), shipToPostalCode: text(shipTo?.postalCode), shipToCity: text(shipTo?.city), companyCountry: from })
+}
+
+/** Pieces of it that left our warehouse on their own and stand (../warehouse-parts), but one. */
+const piecesOnTheirWay = async (db: CommandTx, shipmentId: string, but?: string): Promise<PieceWay[]> =>
+  (await db.shipmentWarehousePart.findMany({ where: { shipmentId, takenBackAt: null, ...(but ? { id: { not: but } } : {}) }, select: { id: true, warehouseSiteId: true, shipTo: true }, orderBy: { seq: 'asc' } })).map((part) => ({ partId: part.id, siteId: part.warehouseSiteId, shipTo: part.shipTo }))
+
+/** Whether the shipment needs it, its own way first, then the way of pieces that left on their own; and the country it is about. */
+async function needOfAll(db: CommandTx, shipment: ShipmentHeader) {
+  const own = await needOf(db, shipment)
+  if (!own.needed)
+    for (const piece of await piecesOnTheirWay(db, shipment.id)) {
+      const need = await needOf(db, shipment, piece)
+      if (need.needed) return { ...need, country: countryOf(piece.shipTo) }
+    }
+  return { ...own, country: countryOf(shipment.shipTo) }
 }
 
 /** The record's evidence part (also the answer of every write here). */
@@ -105,7 +131,7 @@ export async function evidenceView(db: CommandTx, shipment: ShipmentHeader) {
   const row = await evidenceRow(db, shipment.id)
   const papers = await papersOf(db, shipment.id)
   const kinds = available(papers).map((paper) => paper.kind)
-  const need = await needOf(db, shipment)
+  const need = await needOfAll(db, shipment)
   const status = row.transportEvidence as TransportEvidenceStatus
   return {
     shipmentId: shipment.id,
@@ -118,6 +144,7 @@ export async function evidenceView(db: CommandTx, shipment: ShipmentHeader) {
     note: row.transportEvidenceNote,
     need: need.words,
     neededBySale: need.needed,
+    toCountry: need.country,
     onFile: kinds.length > 0 ? summary(kinds) : null,
     missing: missingWords(status, kinds),
     papers: papers.map((paper) => ({ ...paper, kindWords: evidenceKindWords(paper.kind) })),
@@ -132,18 +159,33 @@ function changed(tools: CommandTools, shipment: ShipmentHeader, from: TransportE
 }
 
 /**
- * Inside the leaving command (after the shipment is SHIPPED): AWAITED for a zero-rated intra-EU sale. Answers the
- * state it set, or null when the sale needs none.
+ * Inside the leaving command (after the shipment is SHIPPED), and when goods are sent on from our warehouse: AWAITED for a zero-rated intra-EU sale. Answers the
+ * state it set, or null when the sale needs none. `piece`: asked of the way of some pieces that leave on their own.
  */
-export async function markAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<TransportEvidenceStatus | null> {
-  const need = await needOf(tools.tx, shipment)
+export async function markAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader, piece?: PieceWay): Promise<TransportEvidenceStatus | null> {
+  const need = await needOf(tools.tx, shipment, piece)
   if (!need.needed) return null
   const row = await evidenceRow(tools.tx, shipment.id)
   if (row.transportEvidence !== 'NOT_NEEDED') return null
   await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportEvidence: 'AWAITED' }, select: { id: true } })
-  tools.audit({ action: 'shipping.evidenceAwaited', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportEvidence: 'NOT_NEEDED' }, after: { transportEvidence: 'AWAITED' }, reason: need.words })
+  tools.audit({ action: 'shipping.evidenceAwaited', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportEvidence: 'NOT_NEEDED' }, after: { ...(piece ? { partId: piece.partId } : {}), transportEvidence: 'AWAITED' }, reason: need.words })
   changed(tools, shipment, 'NOT_NEEDED', 'AWAITED', 0)
   return 'AWAITED'
+}
+
+/**
+ * Inside the command that takes pieces back: a proof that was awaited for THEM is awaited no more, unless other pieces that stand need it. One the
+ * shipment itself began (its own way, or papers filed already) stays.
+ */
+export async function forgetAwaitedInCommand(tools: CommandTools, shipment: ShipmentHeader, partId: string): Promise<void> {
+  const row = await evidenceRow(tools.tx, shipment.id)
+  if (row.transportEvidence !== 'AWAITED') return
+  const last = await tools.tx.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, action: 'shipping.evidenceAwaited' }, orderBy: { at: 'desc' }, select: { after: true } })
+  if (typeof (last?.after as { partId?: unknown } | null)?.partId !== 'string') return
+  for (const piece of await piecesOnTheirWay(tools.tx, shipment.id, partId)) if ((await needOf(tools.tx, shipment, piece)).needed) return
+  await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportEvidence: 'NOT_NEEDED' }, select: { id: true } })
+  tools.audit({ action: 'shipping.evidenceForgotten', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportEvidence: 'AWAITED' }, after: { transportEvidence: 'NOT_NEEDED', partId } })
+  changed(tools, shipment, 'AWAITED', 'NOT_NEEDED', 0)
 }
 
 /** GET /shipping/shipments/:shipmentId/evidence */

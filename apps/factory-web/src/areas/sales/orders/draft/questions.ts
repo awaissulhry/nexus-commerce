@@ -1,0 +1,109 @@
+import { OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import type { Locale } from '../../../../lib/i18n/locales'
+import type { Translate } from '../../../../lib/i18n/messages'
+import { warningWordsIn } from '../../../../lib/window-shell/override'
+import type { ConfirmLook, Question, SizeAsked } from './look-api'
+
+/**
+ * What the Confirm window asks before the press, pure. The server's look says the questions; here: which are answered, what the press sends for
+ * them, and their words. A size in words is picked at its line; every other stop has its tick (a normal thing needs no reason); only a stop that
+ * is somebody's decision (a blocked customer, a hold, a minimum) asks for words. A price that is missing is said, never asked.
+ */
+export type Pick = SizePick['pick']
+export interface ConfirmAnswers {
+  /** By `sizeKey`. */
+  readonly picks: Readonly<Record<string, Pick>>
+  readonly ticks: Readonly<Record<string, boolean>>
+  /** The words for the stops that need some. */
+  readonly words: string
+  /** The customer's own order number, typed at its question. */
+  readonly number: string
+}
+export const PO_NUMBER = 'PO_NUMBER_REQUIRED'
+/** Pressing "Confirm the order" IS the yes to an order of made-to-measure pieces: its tick is on, and may be taken off for a quote. */
+export const NO_ANSWERS: ConfirmAnswers = Object.freeze({ picks: {}, ticks: { MTM_AS_ORDER: true }, words: '', number: '' })
+
+/**
+ * Stops that are only good to know: the person picked that very product, which is the yes. Said, never asked; the press passes them, and the
+ * history keeps it with the person's name.
+ */
+export const JUST_SAID: ReadonlySet<string> = new Set(['STYLE_NOT_SOLD'])
+const justSaid = (question: Question): boolean => JUST_SAID.has(question.code) && question.answer === 'TICK'
+export const saidOnly = (look: ConfirmLook | null): Question[] => (look?.questions ?? []).filter(justSaid)
+
+export const sizeKey = (asked: { readonly lineId: string; readonly words: string }): string => `${asked.lineId}|${asked.words.trim().toLowerCase()}`
+
+/** The size questions the window draws: every one asked of this order so far (an answered one stays, with its pick), in line order. */
+export function sizesShown(before: readonly SizeAsked[], look: ConfirmLook | null): SizeAsked[] {
+  const all = new Map(before.map((asked) => [sizeKey(asked), asked]))
+  for (const asked of look?.sizes ?? []) all.set(sizeKey(asked), asked)
+  return [...all.values()].sort((a, b) => a.seq - b.seq || a.words.localeCompare(b.words))
+}
+
+const wordsReady = (words: string): boolean => words.trim().length >= OVERRIDE_REASON.min
+
+/** The questions of the look that are the person's to answer. What a pick answered ("Comes later") is not asked a second time. */
+export function questionsShown(look: ConfirmLook | null, answers: ConfirmAnswers, sizes: readonly SizeAsked[]): Question[] {
+  const later = sizes.some((asked) => answers.picks[sizeKey(asked)] === 'LATER')
+  return (look?.questions ?? []).filter((question) => !justSaid(question) && !(question.code === 'SIZES_TO_FOLLOW' && later && linesOf(question.words).every((seq) => sizes.some((asked) => asked.seq === seq && answers.picks[sizeKey(asked)] === 'LATER'))))
+}
+
+/** Whether a question has its yes. The only stop with words ticks itself once they are written. */
+export function answered(question: Question, answers: ConfirmAnswers): boolean {
+  if (question.answer === 'STOP') return false
+  if (justSaid(question)) return true
+  if (question.code === PO_NUMBER && answers.number.trim() !== '') return true
+  if (question.answer === 'WORDS') return wordsReady(answers.words) && answers.ticks[question.code] !== false
+  return answers.ticks[question.code] === true
+}
+
+/** How many things are still open; 0: the press may go. */
+export const openCount = (sizes: readonly SizeAsked[], questions: readonly Question[], answers: ConfirmAnswers): number =>
+  sizes.filter((asked) => answers.picks[sizeKey(asked)] === undefined).length + questions.filter((question) => !answered(question, answers)).length
+
+/** What the body says of the answers: the picks, the ticks and the words, the number, "the price comes later". */
+export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[], answers: ConfirmAnswers): { sizePicks?: SizePick[]; override?: OverrideInput; priceLater?: true; customerRef?: string } {
+  const sizePicks = sizes.flatMap((asked): SizePick[] => {
+    const pick = answers.picks[sizeKey(asked)]
+    return pick === undefined ? [] : [{ lineId: asked.lineId, words: asked.words, pick }]
+  })
+  const number = answers.number.trim()
+  const typedNumber = number !== '' && (look?.questions ?? []).some((question) => question.code === PO_NUMBER)
+  const passed = (look?.questions ?? []).filter((question) => answered(question, answers) && !(question.code === PO_NUMBER && typedNumber))
+  const ticked = passed.filter((question) => question.answer === 'TICK').map((question) => question.code)
+  if (sizePicks.some((pick) => pick.pick === 'LATER') && !ticked.includes('SIZES_TO_FOLLOW')) ticked.push('SIZES_TO_FOLLOW')
+  const worded = passed.filter((question) => question.answer === 'WORDS').map((question) => question.code)
+  const codes = [...worded, ...ticked]
+  return {
+    ...(sizePicks.length > 0 ? { sizePicks } : {}),
+    ...(codes.length > 0 ? { override: { reason: worded.length > 0 ? answers.words.trim() : '', codes, ...(ticked.length > 0 ? { ticked } : {}) } } : {}),
+    ...(look?.notes.some((note) => note.code === 'PRICE_LATER') ? { priceLater: true as const } : {}),
+    ...(typedNumber ? { customerRef: number } : {}),
+  }
+}
+
+/** Stops that came only with the press (somebody changed something meanwhile): asked in the same window, beside the others. */
+export const withLate = (look: ConfirmLook | null, late: readonly Question[]): ConfirmLook | null =>
+  look === null || late.length === 0 ? look : { ...look, questions: [...look.questions, ...late.filter((question) => !look.questions.some((own) => own.code === question.code))] }
+
+// ---- the words ---------------------------------------------------------------------------------------------------------------------------
+
+/** The lines a stop names ("Lines 2, 5: …"). */
+export const linesOf = (words: string): number[] => (/^Lines? (\d+(?:, \d+)*)/.exec(words)?.[1] ?? '').split(', ').filter(Boolean).map(Number)
+
+const TITLED: ReadonlySet<string> = new Set([PO_NUMBER, 'SIZES_TO_FOLLOW', 'ADDRESS_LATER', 'INVOICE_ADDRESS_LATER', 'ADDRESSES_LATER', 'MTM_AS_ORDER', 'OWN_DESIGN_COMPLETED', 'STYLE_ARCHIVED', 'COLOURWAY_NOT_ACTIVE', 'SIZE_NOT_IN_RANGE', 'SIZE_NOT_OFFERED', 'SIZE_ON_LINE_ONLY', 'STYLE_NOT_SOLD', 'SIZES_NOT_TOTAL', 'SHIP_TO_ARCHIVED', 'PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD', 'BELOW_MINIMUM'])
+/** Those whose sentence the window has in both languages itself; the others say the server's own words under the title. */
+const OWN_WORDS: ReadonlySet<string> = new Set([PO_NUMBER, 'SIZES_TO_FOLLOW', 'ADDRESS_LATER', 'INVOICE_ADDRESS_LATER', 'ADDRESSES_LATER', 'MTM_AS_ORDER', 'SHIP_TO_ARCHIVED', 'STYLE_NOT_SOLD', 'SIZES_NOT_TOTAL'])
+
+/** A question as the window says it: a title in the reader's language, and one line under it. */
+export function questionSaid(question: Question, answers: ConfirmAnswers, f: Translate, locale: Locale, customer: string | null): { readonly title: string | null; readonly words: string } {
+  const named = linesOf(question.words)
+  const params = { customer: customer ?? f('cf.q.thisCustomer'), lines: named.join(', '), count: named.length }
+  const title = TITLED.has(question.code) ? f(`cf.q.${question.code}.title`, params) : null
+  if (question.code === PO_NUMBER && answers.ticks[PO_NUMBER] === true && answers.number.trim() === '') return { title, words: f('cf.q.PO_NUMBER_REQUIRED.without') }
+  return { title, words: OWN_WORDS.has(question.code) ? f(`cf.q.${question.code}.words`, params) : warningWordsIn(question, locale) }
+}
+
+/** The names of who does the missing thing: "Otto Owner", "Otto Owner or Ada Admin"; none: the words without a name. */
+export const whoSaid = (who: readonly string[], f: Translate): string | null => (who.length === 0 ? null : who.length === 1 ? who[0]! : f('cf.or', { one: who[0]!, other: who[1]! }))

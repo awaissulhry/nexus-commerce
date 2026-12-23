@@ -4,12 +4,13 @@ import Link from 'next/link'
 import { useEffect, useReducer, useRef, type ReactNode } from 'react'
 import { Button } from '@nexus/ui/primitives'
 import { FIRST, nextBar, type SaidPart, type UndoBarStep } from '../model'
+import { InTopWindow } from './InTopWindow'
 import '../undo.css'
 
 /**
  * What stands inside the message at the foot of the page after an act: what was done, and Undo. It keeps its own time (the message under it
  * is given longer), so a take-back that is on its way or got no answer never loses its bar; when it is over, the whole message goes
- * (undo.css hides the pill round `.fw-undo-over`). Draws what it is given and sends nothing: `onUndo` answers what became of the press.
+ * (undo.css hides the pill round `.fw-undo-over`). It stands in an open window while there is one (./InTopWindow.tsx), and its time goes on. Draws what it is given and sends nothing: `onUndo` answers what became of the press.
  */
 export interface UndoBarWords {
   readonly undo: string
@@ -51,25 +52,28 @@ export function UndoBar({ message, words, ms, onUndo, onReady }: UndoBarProps) {
   }
 
   if (bar.phase === 'over') return <span className="fw-undo-over" />
-  if (bar.phase === 'lost')
-    return (
-      <span className="fw-undo fw-undo-lost">
-        <span>{words.lost}</span>
-        <Button size="sm" variant="secondary" onClick={press}>
-          {words.again}
-        </Button>
-        <Button size="sm" variant="link" className="fw-undo-leave" onClick={() => send('end')}>
-          {words.leave}
-        </Button>
-      </span>
-    )
+  const lost = bar.phase === 'lost'
   return (
-    <span className="fw-undo">
-      <span>{message}</span>
-      <Button size="sm" variant="secondary" disabled={bar.phase === 'going'} onClick={press}>
-        {words.undo}
-      </Button>
-    </span>
+    <InTopWindow tone="success" text={lost ? 'lost' : 'done'}>
+      {lost ? (
+        <span className="fw-undo fw-undo-lost">
+          <span>{words.lost}</span>
+          <Button size="sm" variant="secondary" onClick={press}>
+            {words.again}
+          </Button>
+          <Button size="sm" variant="link" className="fw-undo-leave" onClick={() => send('end')}>
+            {words.leave}
+          </Button>
+        </span>
+      ) : (
+        <span className="fw-undo">
+          <span>{message}</span>
+          <Button size="sm" variant="secondary" disabled={bar.phase === 'going'} onClick={press}>
+            {words.undo}
+          </Button>
+        </span>
+      )}
+    </InTopWindow>
   )
 }
 

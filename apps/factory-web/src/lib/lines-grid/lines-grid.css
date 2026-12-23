@@ -250,7 +250,7 @@
 }
 .fw-lg-chiprow .fw-lg-chip.is-active,
 .fw-lg-chipsline.is-active {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
 }
 .fw-lg-chipsmore {
@@ -494,6 +494,25 @@ button.fw-lg-chipsline {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
+}
+.fw-lg-changeslook {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.fw-lg-changeslook:focus-visible {
+  outline: 2px solid var(--nds-tip-fg);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .fw-lg-changeslook {
+    min-height: 44px;
+  }
 }
 .nds-btn.fw-lg-changesbtn {
   border-color: var(--nds-tip-fg);

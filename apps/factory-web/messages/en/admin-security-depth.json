@@ -95,7 +95,6 @@
     },
     "done_one": "1 session of {name} ended.",
     "done_other": "{count} sessions of {name} ended.",
-    "historyLater": "Sign-in history (time, country, device, method, result over 90 days) comes in a later wave.",
     "selfTitle": "Your own sessions",
     "toProfile": "Open My profile"
   },

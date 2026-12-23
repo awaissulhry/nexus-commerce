@@ -594,6 +594,14 @@ describe('gh-s1-mail-links: no sending address (mail off) — the quote is sent 
     expect(h.ses.mails.length).toBe(mails)
     expect(await outbound()).toBe(outboundBefore)
     await mailOff(false)
+    // Mail works again: it stands in the list of what waited, and goes from there by its own command; then it waits no more.
+    const waited = async () => ((await as(owner, 'GET', '/integrations/mailbox/waited')).papers as Json[]).filter((paper) => paper.id === quote.id)
+    const [paper] = await waited()
+    expect(paper).toMatchObject({ kind: 'QUOTE', number: quote.number, to: BUYER, newLink: true, blocked: false, version: renewed.quote.version })
+    const sent = await as(owner, 'POST', `${quoteUrl(quote.id)}/send-link`, { version: paper!.version }, 200, { 'idempotency-key': key('mail-on-link') })
+    expect(sent).toMatchObject({ delivery: 'sent', linkOnce: null })
+    expect(await waited()).toEqual([])
+    expect((await link(second, 'GET', '/link/quote')).status).toBe(404) // the one given by hand stopped
   })
 })
 

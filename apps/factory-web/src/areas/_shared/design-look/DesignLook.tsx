@@ -12,6 +12,8 @@ export interface DesignLookProps {
   readonly open: boolean
   /** The file the customer is asked about. */
   readonly fileId: string | null
+  /** The other designs that go with it, each with its own picture in the window. */
+  readonly others?: readonly string[]
   readonly customer: string
   readonly order: string
   readonly busy: boolean
@@ -22,39 +24,43 @@ export interface DesignLookProps {
   readonly onClose: () => void
 }
 
+type Read = FilePicture | 'failed'
 const WORDS: readonly string[] = [DESIGNER_CONTACT_NS]
+const NONE: readonly string[] = []
+const fileOf = (id: string, read: FilePicture, opened: ReadonlySet<string>) => ({ id, name: read.name, src: read.src, pages: read.pages, seen: read.src !== null || opened.has(id) })
 
 /** The look before a design goes to the customer (./view/DesignLookWindow.tsx), with the file read as it opens: its picture and its name. */
-export function DesignLook({ api, open, fileId, customer, order, busy, problem = null, replaces = false, onSend, onClose }: DesignLookProps) {
-  const [read, setRead] = useState<FilePicture | { readonly fileId: string; readonly failed: true } | null>(null)
-  /** A file without a picture here was opened: it is seen. */
-  const [opened, setOpened] = useState<string | null>(null)
+export function DesignLook({ api, open, fileId, others = NONE, customer, order, busy, problem = null, replaces = false, onSend, onClose }: DesignLookProps) {
+  const [reads, setReads] = useState<ReadonlyMap<string, Read>>(new Map())
+  /** The files without a picture here that were opened: they are seen. */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const wanted = fileId === null ? NONE : [fileId, ...others.filter((id) => id !== fileId)]
+  const key = wanted.join(',')
   useEffect(() => {
-    if (!open || !fileId) return
+    if (!open || key === '') return
     let gone = false
-    setRead(null)
-    setOpened(null)
-    filePictureOf(api, fileId)
-      .then((picture) => !gone && setRead(picture))
-      .catch(() => !gone && setRead({ fileId, failed: true }))
+    setReads(new Map())
+    setOpened(new Set())
+    const keep = (id: string, read: Read) => !gone && setReads((now) => new Map(now).set(id, read))
+    for (const id of key.split(',')) filePictureOf(api, id).then((picture) => keep(id, picture), () => keep(id, 'failed'))
     return () => {
       gone = true
     }
-  }, [api, open, fileId])
+  }, [api, open, key])
   if (!open) return null
-  const design = fileId === null ? ('none' as const) : read?.fileId !== fileId ? ('reading' as const) : 'failed' in read ? ('failed' as const) : { name: read.name, src: read.src, pages: read.pages, seen: read.src !== null || opened === fileId }
+  const design = wanted.length === 0 ? ('none' as const) : wanted.some((id) => reads.get(id) === 'failed') ? ('failed' as const) : wanted.some((id) => !reads.has(id)) ? ('reading' as const) : { files: wanted.map((id) => fileOf(id, reads.get(id) as FilePicture, opened)) }
   return (
     <WithMessages namespaces={WORDS}>
       <DesignLookWindow
         model={{ open, customer, order, design, busy, problem, replaces }}
         onSend={onSend}
         onClose={onClose}
-        onOpenFile={() => {
-          if (!fileId) return
-          openStoredFile(api, fileId)
-            .then(() => setOpened(fileId))
-            .catch(() => setRead({ fileId, failed: true }))
-        }}
+        onOpenFile={(id) =>
+          void openStoredFile(api, id).then(
+            () => setOpened((now) => new Set(now).add(id)),
+            () => setReads((now) => new Map(now).set(id, 'failed')),
+          )
+        }
       />
     </WithMessages>
   )

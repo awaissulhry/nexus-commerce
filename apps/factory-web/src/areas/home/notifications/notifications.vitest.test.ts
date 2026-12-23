@@ -83,7 +83,7 @@ describe('Notifications call the API through its one client (SCR-005)', () => {
   })
 
   it('read, done (and back), snooze, wake, mark a tab read and mute: my own rows, with the CSRF token and an idempotency key', async () => {
-    const writes = client(() => json(200, { changed: 1, unknown: [] }))
+    const writes = client(() => json(200, { changed: 1, unknown: [], at: '2026-12-22T09:00:00.000Z' }))
     await markRead(writes.api, ['n1'])
     await markDone(writes.api, ['n1', 'n2'], false)
     await snoozeNotifications(writes.api, ['n1'], null)
@@ -221,6 +221,15 @@ describe('a notification in the person’s language (PLT-152)', () => {
     }
   })
 
+  it('a rule that got softer: who, where and what it lets through now; it opens the rule, several open the list', () => {
+    const softer = { ...base, messageKey: 'notifications.rules.softer.countYes', params: { actorId: 'u1' }, record: { type: 'Company', id: 'c1', label: 'Seed A' } }
+    expect(sentenceWords(softer, en, 'en')).toBe('Ada changed a rule at Seed A: who counts the stock may also say yes to the count')
+    expect(sentenceWords({ ...softer, messageKey: 'notifications.rules.softerMany', params: { actorId: 'u1', count: 2 } }, it_, 'it')).toBe('Ada ha reso meno severe 2 regole di Seed A: guarda in Impostazioni › Regole')
+    const built = new Set(['/admin/rules'])
+    expect(openAddress({ anchor: 'rule:countYes', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?rule=countYes')
+    expect(openAddress({ anchor: 'rule:changed', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?show=changed&when=month')
+  })
+
   // F-PR-05b: a reported problem and an issue going up name the customer ({customer}) and no person.
   it('a reported problem and an issue going up: the customer by name, the order, no person', () => {
     const problem = { ...base, messageKey: 'notifications.production.problemReported', params: { customer: 'Brand Alpha', count: 1 }, actor: null }
@@ -301,7 +310,7 @@ describe('every design case draws in both languages with no key left on screen',
 
   // owr-b-3 (pin moved; plan § 1 group 2, R2 A2): a PLAIN bell — no number on it in any state (the red count is the top bar's Chat);
   // its name still says the unread count in words.
-  it('the bell in the top bar: plain (no badge, ever), its count in words', () => {
+  it('the bell in the top bar: plain (no badge), its count in words', () => {
     const bell = (id: string) => render(shellScreen as DesignScreen<unknown>, shellScreen.cases.find((entry) => entry.id === id)!.model, 'en')
     expect(bell('bell')).toContain('Notifications: 4 unread')
     expect(bell('bell')).not.toContain('nds-tbtn-badge')

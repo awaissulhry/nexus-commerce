@@ -37,11 +37,11 @@ const band = (html: string) => html.slice(html.indexOf('fw-office-page'), html.i
 const main = (html: string) => html.slice(html.indexOf('id="main-content"'))
 
 describe('VS10 — a page names itself even when the person\'s menu does not show it (office-nav officePageHead)', () => {
-  it('the planner (no Admin area): Companies & sites by its own name, the title ALONE (no pages button that opens nothing)', () => {
-    expect(nav('planner').areas.some((area) => area.id === 'admin')).toBe(false)
-    const head = officePageHead(nav('planner'), OFFICE_NAV, '/admin/companies')
+  it('the safety officer (no Admin area): Companies & sites by its own name, the title ALONE (no pages button that opens nothing)', () => {
+    expect(nav('safety_officer').areas.some((area) => area.id === 'admin')).toBe(false)
+    const head = officePageHead(nav('safety_officer'), OFFICE_NAV, '/admin/companies')
     expect(head).toEqual({ title: 'shell:nav.admin.companies', area: null })
-    const html = band(draw(at('planner', '/admin/companies')))
+    const html = band(draw(at('safety_officer', '/admin/companies')))
     expect(html).toContain('fw-office-subheader fw-office-band')
     expect(html).toContain('Companies &amp; sites')
     expect(html).not.toContain('nds-workspace-subheader-toggle')
@@ -75,20 +75,20 @@ describe('VS10 — a page names itself even when the person\'s menu does not sho
     expect(officePageHead(owner, null, '/admin/companies')).toEqual(head)
     expect(officePageHead(owner, OFFICE_NAV, '/no/such/page')).toBeNull()
     // Without the whole manifest (a design case): only the person's own, as before.
-    expect(officePageHead(nav('planner'), null, '/admin/companies')).toBeNull()
+    expect(officePageHead(nav('safety_officer'), null, '/admin/companies')).toBeNull()
   })
 
   it('a window page outside the person\'s menu names itself in the window bar too (the shell\'s one `here`)', () => {
     const view = readFileSync(new URL('./view/OfficeShellView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('const head = officePageHead(places, catalogue, model.path)')
+    expect(view).toContain('officePageHead(places, catalogue, model.path)')
     expect(view).toContain("const here = head?.title ?? ''")
     expect(view).toContain('<h1 className="fw-window-title">{here}</h1>')
   })
 })
 
 describe('VS10 — an area\'s own address that opens none of its pages says so (office-nav officeEntryOf)', () => {
-  it('the planner opening /admin or /people: his first page, with ?refused=<area>; the owner: the area\'s first page', () => {
-    const admin = officeEntryOf(nav('planner'), { areaId: 'admin' })
+  it('the safety officer opening /admin: their first page, with ?refused=<area>; the owner: the area\'s first page', () => {
+    const admin = officeEntryOf(nav('safety_officer'), { areaId: 'admin' })
     expect(admin.refused).toBe('admin')
     expect(admin.href.startsWith('/admin')).toBe(false)
     expect(officeEntryHref(admin)).toBe(`${admin.href}?${REFUSED_AREA_PARAM}=admin`)

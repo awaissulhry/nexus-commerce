@@ -125,6 +125,8 @@ export const coverageContract = defineContract({
           style: output({ id: id(), code: z.string(), name: z.string(), revision: z.number().int().nullable() }),
           kind,
           cells: z.array(output({ language: z.string(), state: z.enum(CELL_STATES), documentId: id().nullable(), revision: z.number().int().nullable(), markets: z.array(z.string()) })),
+          /** What the final check still waits for: `none`, no signed paper of this kind stands at all; `languages`, those it is open in. */
+          open: output({ none: z.boolean(), languages: z.array(z.string()) }),
         }),
       ),
       tiles: output({ issued: z.number().int(), drafts: z.number().int(), languagesMissing: z.number().int(), supersededIn30Days: z.number().int(), batchesShippedWithoutVersion: z.number().int() }),

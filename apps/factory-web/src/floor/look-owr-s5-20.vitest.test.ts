@@ -111,32 +111,29 @@ describe('step 3 — the chat list: the search box a filled grey pill; on the ph
   })
 
   it('a phone-wide frame: the chat page\'s card fills the screen less the head, the page padding (8 + 8, step 4) and the bottom bar', () => {
-    expect(css).toContain('  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));\n    min-block-size: 440px;')
+    expect(css).toContain('  .fw-floor-phone .fw-floor-job:has(> .fw-fchat) {\n    display: flex;\n    flex-direction: column;\n    min-block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));')
+    // Under a call for help the card is lower, never pushed out of view: its box stands above the bottom bar.
+    expect(css).toContain('  .fw-floor-phone .fw-cp.is-floor.fw-fchat {\n    flex: 1 0 360px;\n    block-size: auto;')
   })
 })
 
-describe('step 4 — the composer: "Write a message" on ONE line at 390; the @ drawn pressed while its choice is open (S5-3 (3), S5-5 (1))', () => {
+describe('step 4 — the composer: "Write a message" on ONE line at 390; four controls', () => {
   const css = src('./chat/chat.css')
-  const model = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', mention: null, floorKind: null, replyTo: null, roles: false, online: true, busy: false, said: null, ...extra })
+  const model = (extra: Partial<ComposerModel> = {}): ComposerModel => ({ text: '', replyTo: null, online: true, busy: false, said: null, ...extra })
   const drawComposer = (extra: Partial<ComposerModel>) => draw(createElement(Composer, { model: model(extra), t: chatWords().t, onAction: () => undefined }), ['floor-chat', 'record-thread-composer', 'chat-panel'])
 
-  it('the @ says it is pressed while the choice is open (and while one is picked); plain otherwise', () => {
-    expect(drawComposer({ roles: true })).toMatch(/fw-fchat-atb"[^>]*aria-pressed="true"/)
-    expect(drawComposer({ mention: 'DESIGNER' })).toMatch(/fw-fchat-atb"[^>]*aria-pressed="true"/)
-    expect(drawComposer({})).toMatch(/fw-fchat-atb"[^>]*aria-pressed="false"/)
-  })
-
-  // Pin moved (owr-s5-24 steps 10 + 10b, to the new truth): the pressed look written straight from P v2.css:802-803 on DS tokens; the DS
-  // chip's `--nds-fchip-on-*` are re-pointed by the portal and the office kit only (BASE's pin portal/shell/pressed-chip.vitest).
-  it('the pressed look is the prototype\'s (primary soft ground, primary line and colour, a 3 px ring), one class above S1\'s plain round button', () => {
-    expect(css).toContain(".fw-fchat .fw-fchat-kinds > .nds-btn.fw-fchat-atb[aria-pressed='true'] {\n  border-color: var(--nds-primary);\n  background: var(--nds-primary-soft);\n  color: var(--nds-primary);\n  box-shadow: 0 0 0 3px var(--nds-primary-soft);\n}")
-    expect(css).not.toContain('--nds-fchip-on-')
-    expect(css).not.toContain(".fw-fchat .fw-fchat-atb[aria-pressed='true'] {")
+  it('nobody chooses a kind of message or a person first: the camera, the words, the hand, the voice', () => {
+    const html = drawComposer({})
+    expect(html).not.toMatch(/fw-fchat-atb|fw-fchat-kinds/)
+    expect(html.match(/fw-fchat-round/g)).toHaveLength(2)
+    expect(css).not.toContain('fw-fchat-atb')
   })
 
   it('"Write a message" never wraps (one line, cut with …); the phone\'s chat page keeps 8 px round it so the box is not narrowed', () => {
     expect(css).toContain('.fw-fchat .fw-fchat-in::placeholder {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;')
     expect(css).toContain('  .fw-floor-phone > .nds-floor-frame-main:has(.fw-fchat) {\n    padding: 8px;')
+    // Big words in the middle of the row: by a rule that wins over the office's box.
+    expect(css).toMatch(/\.fw-fchat \.fw-rt-composer \.fw-rt-cx-row \.fw-rt-cx-box textarea\.fw-fchat-in \{[^}]*line-height: 26px;\s+font-size: 18px;/)
     expect(drawComposer({})).toContain('placeholder="Write…"') // session 5 N24 (picture floor-bridge): the short words
     expect(drawComposer({})).toContain('aria-label="Write a message"')
   })
@@ -166,7 +163,7 @@ describe('step 5 — after a Problem, the short floating line "The team leader a
 
   it('the Problem window says it when its problem went (and closes, as before); an ask keeps its own line', () => {
     const window = src('./basket/help/HelpWindow.tsx')
-    expect(window).toContain("if (group === 'PROBLEM') setToldAt(Date.now())")
+    expect(window).toContain("if (group === 'PROBLEM' || (group === 'ALL' && isProblemCode(code))) setToldAt(Date.now())")
     expect(window).toContain("{group === 'PROBLEM' ? <ToldLine at={toldAt} leader={leader} /> : null}")
     expect(window).toContain("const leader = me?.permissions.includes('floor.lead') ?? false")
     expect(window).toContain("{group === 'ASK' ? <AskedLine at={askedAt} /> : null}")

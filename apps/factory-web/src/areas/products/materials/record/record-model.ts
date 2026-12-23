@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Lot } from '../../../quality/_shared/lots'
 import type { SupplierPricesModel } from '../../../purchasing/suppliers/sources/model'
 import type { LibraryCan, Notice, Read, WriteProblem } from '../../library/model'
@@ -19,6 +20,8 @@ export type MaterialDialog =
   | { kind: 'archive' }
 
 export interface MaterialRecordViewModel {
+  /** Stock: the number that is wanted always (buying's own part, drawn by the page); absent: this person plans no material. */
+  always?: ReactNode
   prefix: string
   can: LibraryCan
   tab: MaterialTab

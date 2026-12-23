@@ -8,6 +8,7 @@ import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { Banner, type TimelineStep } from '@nexus/ui/components'
 import { Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { InboxKind, LineDayState } from '@nexus/factory-domain/production/labour/rules'
+import { LETTER_BASIS, letterDayOf } from '@nexus/factory-domain/production/settings/monitoring'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -112,7 +113,7 @@ export function LegalBand({ rows, canSettings, prefix }: { rows: readonly LegalR
             variant="panel"
             text={legalText(t, row, rows.length > 1, locale)}
             whoMore={t(row.state === 'BASIS' || row.state === 'ON' ? (row.leads ? 'legal.whoLeads' : 'legal.who') : `legal.who${row.state}`)}
-            law={<LawRef law={t('legal.law')} plain={t('legal.lawPlain')} labels={ds.lawRef} />}
+            law={letterOf(row) ? undefined : <LawRef law={t('legal.law')} plain={t('legal.lawPlain')} labels={ds.lawRef} />}
             labels={ds.privacyNote}
             action={
               canSettings ? (
@@ -130,10 +131,15 @@ export function LegalBand({ rows, canSettings, prefix }: { rows: readonly LegalR
 
 const BASIS_KINDS = ['UNION_AGREEMENT', 'INL_AUTHORISATION', 'NOT_REQUIRED']
 
+/** Outside Italy the basis is the day the workers got the letter: the Italian article is not named there. */
+const letterOf = (row: LegalRow): string | null => (row.state === 'BASIS' && row.basis?.kind === LETTER_BASIS ? letterDayOf(row.basis.reference) : null)
+
 function legalText(t: Words, row: LegalRow, named: boolean, locale: ReturnType<typeof useLocale>): string {
   const basis = row.basis
-  const text =
-    row.state === 'BASIS' && basis
+  const letter = letterOf(row)
+  const text = letter
+    ? t('legal.LETTER', { day: formatDate(`${letter}T12:00:00Z`, { locale }) })
+    : row.state === 'BASIS' && basis
       ? t(basis.recordedByName ? 'legal.BASIS' : 'legal.BASIS_noName', {
           basis: t(BASIS_KINDS.includes(basis.kind) ? `basis.${basis.kind}` : 'basis.other'),
           reference: basis.reference,

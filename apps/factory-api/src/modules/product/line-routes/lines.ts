@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -54,7 +55,7 @@ async function seenOrder(caller: CommandCaller, orderId: string, permission: Per
 }
 
 const printedFirst = async (db: FactoryClient | CommandTx, orderId: string): Promise<boolean> =>
-  (await db.orderPrint.count({ where: { salesOrderId: orderId, kind: 'FIRST' } })) > 0
+  (await db.orderPrint.count({ where: { salesOrderId: orderId, ...STANDING_PRINT } })) > 0
 
 /**
  * GET …/line-routes: each goods line with its route, where it comes from, the models sales may pick, and its exception; owb-pd-lm11s:

@@ -8,7 +8,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
-import { findSuppliers, getMachine, listClasses, plantPlaces, retireMachine, updateMachine, type MachineClass, type MachineFields, type MachineRecord as MachineRecordValue, type PlantSite, type SupplierChoice } from '../../_shared/api'
+import { findSuppliers, getMachine, listClasses, machineBackInUse, plantPlaces, retireMachine, updateMachine, type MachineClass, type MachineFields, type MachineRecord as MachineRecordValue, type PlantSite, type SupplierChoice } from '../../_shared/api'
 import { isStepUpCancelled, useLive, useStepUp } from '../../_shared/hooks'
 import { changeStatus, documentBytes, readDepth, readDocuments, readHistory, readTagJobs, removeDocument, uploadDocument, type DocumentGroup, type DocumentsAnswer, type HistoryAnswer, type MachineDepth, type MachineDocument, type TagJob } from '../depth/api'
 import { depthProblemOf, groupHeld, releases, weekStart } from '../depth/model'
@@ -318,6 +318,19 @@ export function MachineRecord({ machineId }: { machineId: string }) {
     }
   }, [api, value, retire, load])
 
+  const submitBackInUse = useCallback(async () => {
+    if (!value) return
+    const { machine } = value.card
+    try {
+      const answer = await machineBackInUse(api, machine.id, machine.version, newIdempotencyKey())
+      setNotice({ tone: 'success', words: { key: answer.endedPlans > 0 ? 'machineRecord.backPlans' : 'machineRecord.backDone', params: { machine: machine.assetNumber } } })
+      setLoaded({ status: 'ready', value: { ...value, card: { ...value.card, machine: answer.machine } } })
+      void load()
+    } catch (error) {
+      setNotice({ tone: 'danger', words: { key: 'cell.refusedMachine', params: { machine: machine.assetNumber } }, detail: problemOf(error) })
+    }
+  }, [api, value, load])
+
   const model: MachineRecordModel = { prefix, can, tab, loaded, timeZone: TIME_ZONE, live, asOf, sites, classes, edit, suppliers, busy, field, retire, notice, depth, personId: session.user.id /* B-TH-265 */ }
 
   // B-TH-265: the machine's thread docked beside every tab (notes only: a machine's supplier is no party of its maintenance; its company
@@ -333,6 +346,7 @@ export function MachineRecord({ machineId }: { machineId: string }) {
       thread={thread}
       actions={{
         onRetry: () => void load(),
+        onBackInUse: () => void submitBackInUse(),
         onEdit: startEdit,
         onDraft: (patch) => {
           setEdit((current) => (current ? { ...current, ...patch } : current))

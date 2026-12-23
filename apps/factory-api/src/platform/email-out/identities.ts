@@ -1,9 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_MANAGE, EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { isMailboxIdentity } from '@nexus/factory-domain/email/mailbox'
 import { domainOf, identityReady, isAddress, type DisplayNamePolicy, type IdentityKind, type IdentityStatus } from '@nexus/factory-domain/email/rules'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -60,6 +61,7 @@ export function identityViewOf(row: IdentityRow): IdentityView {
     dkimStatus: row.dkimStatus,
     dkimRecords: row.dkimTokens.map((token) => ({ type: 'CNAME' as const, name: `${token}._domainkey.${row.domain}`, value: `${token}.dkim.amazonses.com` })),
     ready: identityReady(row),
+    ownMailbox: isMailboxIdentity(row),
     lastCheckedAt: row.lastCheckedAt ? toUtcIso(row.lastCheckedAt) : null,
     isDefault: row.isDefault,
     status: row.status,
@@ -195,6 +197,7 @@ async function readIdentity(caller: CommandCaller, identityId: string): Promise<
 /** POST /email/identities/:id/check (email.manage, step-up): SES's verification and DKIM state, read again. */
 export async function checkIdentity(runtime: EmailRuntime, caller: CommandCaller, identityId: string): Promise<{ identity: IdentityView }> {
   const row = await readIdentity(caller, identityId)
+  if (isMailboxIdentity(row)) throw new InvalidStateError('This address is your connected mailbox: it has no domain to check. Send a test mail under Connections.')
   const state = await runtime.mail.getIdentity(caller, row.accountId, row.domain)
   return { identity: await recordState(caller, identityId, state) }
 }
@@ -206,7 +209,9 @@ export async function updateIdentity(
   body: { readonly version: number; readonly displayName?: string | undefined; readonly displayNamePolicy?: DisplayNamePolicy | undefined; readonly isDefault?: boolean | undefined; readonly status?: IdentityStatus | undefined },
   idempotencyKey?: string,
 ): Promise<{ identity: IdentityView }> {
-  await readIdentity(caller, identityId)
+  // The own mailbox's sender follows the mailbox (Connections): only the name it shows is changed here, never whose address it is.
+  const seen = await readIdentity(caller, identityId)
+  if (isMailboxIdentity(seen) && (body.status !== undefined || body.isDefault === false || body.displayNamePolicy === 'PERSON_ADDRESS')) throw new InvalidStateError('This address is your connected mailbox: pause or disconnect it under Connections.')
   const { result } = await command(
     caller,
     { name: 'email.updateIdentity', idempotencyKey, input: { identityId, ...body }, record: { type: 'EmailIdentity', id: identityId, expectedVersion: body.version } },

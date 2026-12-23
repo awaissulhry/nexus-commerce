@@ -440,13 +440,18 @@ export interface ReadyCheck {
 export function readyChecks(facts: RecordFacts & { documents: Documents | null }): ReadyCheck[] {
   const { shipment, documents } = facts
   const garments = shipment.lines.reduce((sum, line) => sum + line.quantity, 0)
+  const released = Math.min(garments, shipment.releasedGarments ?? garments)
   const left = hasLeft(shipment.status)
   const checks: ReadyCheck[] = [
-    // The API plans lines from released garments only (released − reversed − on other shipments): every line was released.
-    { code: 'released', state: garments > 0 ? 'ok' : 'open', words: garments > 0 ? phrase('ready.released.ok', { count: garments }) : phrase('ready.released.none'), tab: 'lines' },
+    // Garments may go on a shipment before their release (with a reason), and a release may be taken back: the count is the server's.
+    garments === 0
+      ? { code: 'released', state: 'open', words: phrase('ready.released.none'), tab: 'lines' }
+      : released < garments
+        ? { code: 'released', state: 'open', words: phrase('ready.released.some', { released, count: garments }), tab: 'lines' }
+        : { code: 'released', state: 'ok', words: phrase('ready.released.ok', { count: garments }), tab: 'lines' },
   ]
   if (documents === null) checks.push({ code: 'documents', state: 'open', words: phrase('ready.documents.unknown'), tab: 'documents' })
-  else if (documents.blockers.length > 0) checks.push({ code: 'documents', state: 'open', words: phrase('ready.documents.missing', { count: documents.blockers.length }), tab: 'documents' })
+  else if (documents.blockers.length > 0) checks.push({ code: 'documents', state: 'open', words: phrase('ready.documents.missing', { count: stylesHeld(documents) }), tab: 'documents' })
   else if (documents.warnings.length > 0) checks.push({ code: 'documents', state: 'warn', words: phrase('ready.documents.fallback', { count: documents.warnings.length }), tab: 'documents' })
   else checks.push({ code: 'documents', state: 'ok', words: phrase('ready.documents.ok'), tab: 'documents' })
   const packed = shipment.status !== 'DRAFT' && shipment.status !== 'CANCELLED'
@@ -838,3 +843,7 @@ export function askedLines(model: Pick<NewShipmentModel, 'orders' | 'salesOrderI
   })
 }
 // ── end F-CW-301 ──
+
+/** How many styles a missing paper of the law holds: one style that misses two papers is one. */
+export const stylesHeld = (documents: Pick<Documents, 'documents' | 'blockers'>): number =>
+  new Set(documents.documents.flatMap((entry) => (entry.style && entry.state === 'MISSING' ? [entry.style.id] : []))).size || documents.blockers.length

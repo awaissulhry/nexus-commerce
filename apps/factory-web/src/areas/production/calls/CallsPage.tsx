@@ -14,7 +14,7 @@ import {
   callCounts,
   callsByHour,
   cancelCall,
-  comeToCall,
+  cannotComeToCall, hereAtCall, comeToCall,
   getCall,
   listCalls,
   listTypes,
@@ -28,6 +28,7 @@ import {
   type CallRecord,
 } from './api'
 import { addressOf, addressText, CALL_BAR, CALLS_NAMESPACE, CALLS_NAMESPACES, callsCanOf, isCallChange, readProblem, solveBody, typeLabel, writeProblem, type CallsAddress, type ChartBy, type Phrase } from './model'
+import { CallPhones } from './phones/CallPhones' // which phones ring when somebody needs help
 import { CallsView, type CallDialog, type CallsModel } from './view/CallsView'
 // F-PR-02: the customer of the address.
 import { useProductionParty } from '../_shared/customer/use-customers'
@@ -240,6 +241,19 @@ function Container() {
     [api, busy, each, finish],
   )
 
+  /** A person hurt: I am here, or I cannot come (the call as it stands is read again after it). */
+  const say = useCallback(
+    (id: string, act: typeof hereAtCall, notice: string) => {
+      if (busy) return
+      setBusy(true)
+      setNotice(null)
+      void each([id], (call) => act(api, call))
+        .then((result) => finish(result, notice))
+        .finally(() => setBusy(false))
+    },
+    [api, busy, each, finish],
+  )
+
   // One key per opened dialog (a write sent again after a lost answer is answered from its receipt); typing keeps it.
   const dialogOpenKind = useRef<string | null>(null)
   const openDialog = useCallback((next: CallDialog | null) => {
@@ -341,6 +355,7 @@ function Container() {
   return (
     <CallsView
       model={model}
+      phones={chartSite ? <CallPhones siteId={chartSite.id} siteName={chartSite.name} prefix={prefix} /> : null}
       actions={{
         onAddress: (next) => {
           setNotice(null)
@@ -366,6 +381,8 @@ function Container() {
         onChartBy: setChartBy,
         onAcknowledge: acknowledge,
         onComing: coming,
+        onHere: (id) => say(id, hereAtCall, 'notice.here'),
+        onCannotCome: (id) => say(id, cannotComeToCall, 'notice.cannotCome'),
         onDialog: openDialog,
         onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, draft: { code: '', note: '' }, problem: null }),
         onJobOpen: jobOpen,

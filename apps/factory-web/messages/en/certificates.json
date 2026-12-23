@@ -209,7 +209,8 @@
       "duplicate": "This notified body already has a certificate with this number in the register.",
       "invalid": "The register refused the certificate as it is.",
       "failed": "The certificate was not created. Try again."
-    }
+    },
+    "fiveYearsPress": "5 years: {day}"
   },
   "field": {
     "standard": "Standard",
@@ -293,6 +294,7 @@
     "style_not_made_to_measure": "The style is not made to measure.",
     "made_to_measure_not_allowed": "The certificate does not cover made-to-measure units.",
     "body_measures_missing": "The covered sizes have no body measures to compare with.",
+    "body_measures_not_looked_at": "The covered sizes have the usual body measures for men, and nobody has looked at them yet.",
     "measurement_missing": "A measure of the rider is missing.",
     "measurement_invalid": "A measure of the rider is not a usable number.",
     "measurement_outside": "A measure of the rider is outside the covered sizes’ body measures."
@@ -307,6 +309,7 @@
     "style_not_made_to_measure": "Product office: allow made-to-measure on the style, or order a standard size.",
     "made_to_measure_not_allowed": "Compliance: ask the notified body to cover made-to-measure, or order a standard size.",
     "body_measures_missing": "Product office: add the body measures to the size scale.",
+    "body_measures_not_looked_at": "Product office: look at the body measures in Products › Product set-up, under Sizes, and say that they are right or change them.",
     "measurement_missing": "Sales: take the missing measure.",
     "measurement_invalid": "Sales: correct the measure.",
     "measurement_outside": "Compliance: ask the notified body about the size, or make a standard size."
@@ -617,7 +620,7 @@
       "OPEN": "The renewal window is open: ask the notified body by {closes} (it opened on {opens}; the certificate ends on {date}).",
       "CLOSED": "The renewal window closed on {closes}: the certificate ends on {date}. Whether a late application is still taken is the notified body's decision.",
       "ENDED": "The certificate ended on {date}: a renewal is a new certificate from the notified body.",
-      "law": "12 to 6 months before the end, as PRD-283 reads Reg. (EU) 2016/425 Annex V; your notified body's own dates win."
+      "law": "12 to 6 months before the end (Reg. (EU) 2016/425 Annex V); the dates of your notified body win."
     },
     "stages": {
       "title": "Expiry alerts",

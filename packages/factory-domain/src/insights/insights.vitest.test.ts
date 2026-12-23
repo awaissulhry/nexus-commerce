@@ -124,14 +124,14 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-190: the order requests customers sent from the portal (orders.manage).
     // B-W2b-183: customers' change and cancel requests (orders.manage).
     // B-W2b-307: + change orders asked of me (product.changes.approve), inspection plan versions to approve, the engine's requests.
-    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER'])
+    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'PAPER_MISSING'])
     // B-W2b-307: the production manager also approves SMV changes (product.smv.approve).
     // B-PR-26: + customers' requests it answers (production.brand.manage: urgent, pause, resume; sales.samples.manage: a sample round).
     // B-SA-044: + the work-order changes it may apply (workorders.manage).
-    expect(tileKindsFor(roleActor('production_manager'))).toEqual(['WORK_ORDER_HELD', 'SCAN_CORRECTION', 'SCAN_REFUSAL', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'ORDER_CHANGE_REQUEST', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'WORK_ORDER_CHANGE'])
+    expect(tileKindsFor(roleActor('production_manager'))).toEqual(['WORK_ORDER_HELD', 'SCAN_CORRECTION', 'SCAN_REFUSAL', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'ORDER_CHANGE_REQUEST', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'WORK_ORDER_CHANGE', 'MACHINE_BROKEN'])
     // B-W2b-F13b: + the delivery addresses customers added, to check (orders.manage).
     // B-W2b-385: + inquiries waiting for us over a working day (sales.inquiries.manage).
-    expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS'])
+    expect(tileKindsFor(roleActor('sales'))).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'REMINDER', /* what a designer handed over for a customer */ 'DESIGNER_WAITS', /* a worker's question no designer hears */ 'FLOOR_ASK'])
     expect(tileKindsFor(roleActor('finance'))).toEqual(['INVOICE_SDI', 'QUOTE_APPROVAL', 'INVOICE_TO_ISSUE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'APPROVAL_TASK', 'REMINDER'])
     // Read-only keeps no task (tasks.manage is a write) and handles no alert; it still reads the notes that mention it.
     expect(tileKindsFor(roleActor('read_only'))).toEqual(['MENTION', 'REMINDER'])
@@ -281,7 +281,7 @@ describe('the states that put a record on Today', () => {
     expect(whyMine(viewerOf(roleActor('quality_inspector')), mail)).toBeNull()
     expect([mailSeverity('TRIAGE'), mailSeverity('HELD'), mailSeverity('FAILED')]).toEqual(['MEDIUM', 'MEDIUM', 'LOW'])
     expect(mailToSortWords({ sender: 'Anna Demo', subject: 'Order 200 jackets', state: 'HELD', heldReason: 'DMARC_FAIL' }).sentence.text).toBe(
-      '"Order 200 jackets" from Anna Demo is held: its sender\'s address failed the DMARC check.',
+      '"Order 200 jackets" from Anna Demo is held: we could not prove who sent it.',
     )
     expect(mailToSortWords({ sender: 'a@example.com', subject: null, state: 'TRIAGE', heldReason: null }).sentence).toMatchObject({ key: 'MAIL_TO_SORT.TRIAGE_NO_SUBJECT', params: { sender: 'a@example.com' }, text: 'Mail from a@example.com reached no record: sort it.' })
   })
@@ -386,7 +386,7 @@ describe('the catalogue', () => {
     // B-W2b-F13b: a delivery address a customer added is approved or refused on the customer's record.
     // B-W2b-307: a change order and an SMV change are decided in Products › Changes & versions, a plan version on the plan.
     // B-SA-044: a work-order change is applied or left as is on the work order (its band notice).
-    const OPEN_APPROVALS: readonly string[] = ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS']
+    const OPEN_APPROVALS: readonly string[] = ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK']
     for (const kind of recordKinds) expect(KIND_RULES[kind].category, kind).toBe(KIND_RULES[kind].decide === 'REVIEW' || OPEN_APPROVALS.includes(kind) ? 'APPROVAL' : 'ALERT')
     // B-W2b-388: a reminder that came back is one of my own rows, as a task is.
     expect(PERSONAL_KINDS.map((kind) => KIND_RULES[kind].category)).toEqual(['TASK', 'MENTION', 'ALERT', 'TASK'])

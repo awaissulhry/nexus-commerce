@@ -1,0 +1,89 @@
+import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrides'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
+import { officePeopleWho } from '../../../platform/auth/who-may'
+import { serverClock } from '../../../core/time'
+import { NAMES_MAX, setsPrices } from '../order-price/read'
+import { confirmStops, printStops, type Ahead } from './ahead'
+import { askedWhenPriced, willWaitFor, type WillWait } from './will-wait'
+import { assertMay } from '../orders/access'
+import { PRICE_TO_FOLLOW } from '../orders/pricing'
+import { usualDayFor } from '../orders/usual-day'
+import { lookAtConfirmIn, officeRequest, type SentAcceptBody } from '../portal-ordering/office'
+
+
+/** The rollback of a look, carrying what the Confirm would have met. */
+class LookAnswer extends Error {
+  constructor(
+    readonly checks: readonly CheckResult[],
+    readonly sizes: readonly SizeQuestion[],
+    readonly held: string | null,
+    readonly ahead: readonly Ahead[] = [],
+    readonly waits: readonly WillWait[] = [],
+    readonly newAddresses: readonly AddressShown[] = [],
+  ) {
+    super('A look at the Confirm, rolled back.')
+  }
+}
+
+/** The stops as the window asks them: a size at its line, each other stop by its tick or its words; the price is said, never asked. */
+export function questionsOf(checks: readonly CheckResult[]): { readonly questions: { code: string; words: string; answer: 'TICK' | 'WORDS' | 'STOP' }[]; readonly priceLater: boolean } {
+  return {
+    questions: checks.filter((check) => check.code !== SIZE_NOT_NAMED && !(check.code === PRICE_TO_FOLLOW && check.overridable)).map((check) => ({ code: check.code, words: check.words, answer: check.overridable ? (tickPasses(check.code) ? 'TICK' : 'WORDS') : 'STOP' })),
+    priceLater: checks.some((check) => check.code === PRICE_TO_FOLLOW && check.overridable),
+  }
+}
+
+/**
+ * POST /sales/order-requests/:requestId/confirm/look — everything the Confirm would ask, BEFORE the press, for the same body: the Confirm's own
+ * steps run in one transaction that is always rolled back (portal-ordering/office lookAtConfirmIn), so the window and the press never disagree.
+ * It writes nothing: no product, no number, no history row, no event. A line that still lacks its product or its pieces is `held` in words (the
+ * window asks it in its own fields); a price that is missing is a note with who sets it.
+ */
+export async function lookAtConfirm(caller: CommandCaller, requestId: string, body: SentAcceptBody) {
+  const { context, row } = await officeRequest(caller, requestId)
+  const scope = { companyId: row.companyId, partyId: row.partyId }
+  assertMay(context, ORDERS_MANAGE, scope, 'Order request')
+  const met = await meetConfirm(caller, context, requestId, body)
+  const { questions, priceLater } = questionsOf(met.checks)
+  const now = serverClock.now()
+  return caller.withClient(async (client) => {
+    const later = priceLater && !met.waits.some((wait) => wait.code === 'WAITS_YES') ? await askedWhenPriced(client, scope, context, now) : null
+    return {
+      usualDay: await usualDayFor(client, scope, now),
+      sizes: met.sizes.map((size) => ({ ...size, sizes: [...size.sizes] })),
+      questions,
+      notes: [
+        ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
+        ...(later ? [later] : []),
+        ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
+      ],
+      newAddresses: met.newAddresses.map((address) => ({ ...address })),
+      held: met.held,
+      ahead: [...met.ahead],
+    }
+  })
+}
+
+async function meetConfirm(caller: CommandCaller, context: OfficeContext, requestId: string, body: SentAcceptBody): Promise<LookAnswer> {
+  try {
+    await command(caller, { name: 'portalOrdering.confirmLook', input: { requestId, ...body } }, async (tools) => {
+      const met = await lookAtConfirmIn(tools, requestId, body.version, body)
+      // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
+      const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses)
+    })
+  } catch (error) {
+    if (error instanceof LookAnswer) return error
+    if (error instanceof StaleVersionError || error instanceof NotFoundError || error instanceof ForbiddenError) throw error
+    // What still holds it in words: a row without its product, its colour or its pieces, a body half filled.
+    if (error instanceof ValidationError || error instanceof DomainError) return new LookAnswer([], [], error.message)
+    throw error
+  }
+  throw new Error('The look at the Confirm ended without its answer.')
+}

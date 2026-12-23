@@ -12,7 +12,7 @@ import { ensureThread, writeMessage } from '../../threads/threads'
 import { indexEvent } from '../indexing'
 import { loadIndexers } from '../registry'
 import { fileURLToPath } from 'node:url'
-import { partnerWorld, signIn, type PartnerWorld } from './testing/world'
+import { inTenant, partnerWorld, signIn, type PartnerWorld } from './testing/world'
 
 /**
  * Portal search (B-W2b-168; SAL-084) on the local stack, through the real app: the base seeds in one namespace, the search
@@ -123,6 +123,51 @@ describe('SAL-084: a customer finds its records by its references and ours', { t
     const commentOnly = await signIn(h, world, world.people.commentOnly)
     expect((await commentOnly.get(`/portal/search?${q('SEED-PO-77')}`)).status).toBe(403)
     expect((await h.app.inject({ method: 'GET', url: `/portal/search?${q('SEED-PO-77')}` })).statusCode).toBe(401)
+  })
+})
+
+describe('the search opens no door that a person’s role keeps closed', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** Everything a person of P1 finds by the numbers the office index holds for P1. */
+  const foundBy = async (browser: Browser, numbers: readonly string[]): Promise<Set<string>> => {
+    const found = new Set<string>()
+    for (const number of numbers) for (const row of all(await search(browser, q(number)))) found.add(row.recordType)
+    return found
+  }
+  async function personOf(role: string): Promise<Browser> {
+    const who = { id: newId(), email: `${role}.${NS}@studio-alpha.example`, name: `Seed ${role}` }
+    await inTenant(h, world, async (client) => {
+      const { id: roleId } = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key: role }, select: { id: true } })
+      await client.user.create({ data: { id: who.id, email: who.email, displayName: who.name, status: 'ACTIVE', audience: 'PARTNER', partyId: world.p1, partnerKind: 'CUSTOMER', locale: 'en' }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: who.id, roleId, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    })
+    return signIn(h, world, who)
+  }
+
+  it('a designer finds no invoice, delivery note, return or complaint; finance no sample; each finds what its own pages show', async () => {
+    // what a customer types: its own reference, its own number of a case ("#3"), the number on a paper
+    const typed = await admin<{ word: string | null }>(
+      `SELECT "customerRef" AS word FROM "SalesOrder" WHERE "tenantId" = $1 AND "partyId" = $2
+       UNION SELECT number FROM "SearchEntry" WHERE "tenantId" = $1 AND "partyId" = $2 AND "recordType" IN ('Ddt', 'Invoice', 'SampleRound')
+       UNION SELECT "customerRef" FROM "ReturnAuthorisation" WHERE "tenantId" = $1 AND "partyId" = $2
+       UNION SELECT '#' || "customerSeq" FROM "ReturnAuthorisation" WHERE "tenantId" = $1 AND "partyId" = $2
+       UNION SELECT '#' || "customerSeq" FROM "Complaint" WHERE "tenantId" = $1 AND "partyId" = $2 ORDER BY 1`,
+      [world.tenantId, world.p1],
+    )
+    const numbers = typed.flatMap(({ word }) => (word && word.length > 1 ? [word] : []))
+    const [designer, finance] = [await personOf('customer-designer'), await personOf('customer-finance')]
+    const buyers = await foundBy(buyer, numbers)
+    // not an empty test: the buyer finds papers and a case of the same party
+    expect(buyers.has('SalesOrder')).toBe(true)
+    expect(buyers.has('Ddt') || buyers.has('Invoice')).toBe(true)
+    expect(buyers.has('ReturnAuthorisation') || buyers.has('Complaint')).toBe(true)
+
+    const designers = await foundBy(designer, numbers)
+    for (const type of ['Ddt', 'Invoice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder']) expect(designers.has(type), `designer: ${type}`).toBe(false)
+    expect(designers.has('SalesOrder')).toBe(true)
+
+    const finances = await foundBy(finance, numbers)
+    for (const type of ['SampleRound', 'Style']) expect(finances.has(type), `finance: ${type}`).toBe(false)
+    expect(finances.has('Ddt') || finances.has('Invoice')).toBe(true)
   })
 })
 

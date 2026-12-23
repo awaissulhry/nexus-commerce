@@ -3,12 +3,13 @@ import type { FactoryClient, FactoryDatabase, FactoryScope, FloorSessionEndReaso
 import { CREW } from '@nexus/factory-domain/auth/floor/crew'
 import { floorGrants, type FloorRole } from '@nexus/factory-domain/auth/floor/grants'
 import type { DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
-import { defaultTiming, sessionState, type FloorTiming } from '@nexus/factory-domain/auth/floor/session'
+import { defaultTiming, idleMinutesOn, sessionState, type FloorTiming } from '@nexus/factory-domain/auth/floor/session'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandOutcome, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import type { Clock } from '../../../core/time'
+import { forgetPhoneAlarms } from './alarm'
 import { leaveCrewsOf } from './crew-store'
 import { matchesHash, type SiteToken } from './tokens'
 
@@ -42,6 +43,8 @@ export interface FloorDevice {
   readonly mode: DeviceMode
   readonly lineId: string | null
   readonly personalWorkerId: string | null
+  /** A PHONE's own switch: its person stays signed in until the shift ends (factory-domain auth/floor/session `staysSignedIn`). */
+  readonly staySignedIn: boolean
 }
 
 const DEVICE_SELECT = {
@@ -57,6 +60,7 @@ const DEVICE_SELECT = {
   mode: true,
   lineId: true,
   personalWorkerId: true,
+  staySignedIn: true,
   site: { select: { status: true } },
 } as const
 
@@ -82,6 +86,7 @@ export async function liveDevice(client: FactoryClient | CommandTx, token: SiteT
     mode: row.mode,
     lineId: row.lineId,
     personalWorkerId: row.personalWorkerId,
+    staySignedIn: row.staySignedIn,
   }
 }
 
@@ -93,6 +98,12 @@ export async function siteTiming(client: FactoryClient | CommandTx, siteId: stri
   ])
   const timeZone = site?.timezone ?? defaultTiming().timeZone
   return settings ? { idleMinutes: settings.idleMinutes, shiftEnds: settings.shiftEnds, timeZone } : defaultTiming(timeZone)
+}
+
+/** The same for one device: a person's own phone keeps them signed in until the shift ends; every other device has the site's minutes. */
+export async function deviceTiming(client: FactoryClient | CommandTx, device: Pick<FloorDevice, 'siteId' | 'mode' | 'personalWorkerId' | 'staySignedIn'>): Promise<FloorTiming> {
+  const timing = await siteTiming(client, device.siteId)
+  return { ...timing, idleMinutes: idleMinutesOn(device, timing.idleMinutes) }
 }
 
 /** owr-s5-ov-c3b (BLOCKS.md C23): the site's crew size (its FloorSettings row; 4 without one): a team leader adds more with a reason. */
@@ -150,6 +161,9 @@ export async function floorGrantsOf(
  * the ended sessions' ids. A device whose current session ended no longer has an operator.
  */
 export async function endSessions(tx: CommandTx, where: Prisma.FloorSessionWhereInput, reason: FloorSessionEndReason, now: Date): Promise<string[]> {
+  // The phone was taken away or its person left (only the office does that): its alarm goes for good, signed in or not.
+  if (reason === 'DEVICE_REVOKED' && typeof where.deviceId === 'string') await forgetPhoneAlarms(tx, { deviceId: where.deviceId }, 'OFF', now)
+  if (reason === 'WORKER_DEACTIVATED' && typeof where.workerId === 'string') await forgetPhoneAlarms(tx, { workerId: where.workerId }, 'OFF', now)
   const open = await tx.floorSession.findMany({ where: { AND: [where, { endedAt: null }] }, select: { id: true } })
   const ids = open.map((row) => row.id)
   if (ids.length === 0) return []

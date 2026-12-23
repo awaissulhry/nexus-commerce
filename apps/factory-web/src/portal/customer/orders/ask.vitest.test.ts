@@ -7,8 +7,8 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import type { AskImpact, AskVerdict, ChangeRequest, ChangeRules } from './api'
-import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, productionAskRefusal, splitIsWhole, verdictKey, type AskDraft } from './ask-model'
-import { orderBandOf, type OrderBandFacts } from './band'
+import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, nothingToSay, productionAskRefusal, splitIsWhole, verdictKey, type AskDraft } from './ask-model'
+import { orderBandOf } from './band'
 import { at, dayAt, orderRecord, orderWords, PREFIX, requestsOf, rulesOf, TODAY } from './design-data'
 import { AskDialogBody, type AskDialogModel } from './view/AskDialog'
 import { AskImpact as AskImpactView } from './view/AskImpact'
@@ -27,8 +27,6 @@ import { askImpactSchema, changeRequestSchema } from './api'
 // B-SA-046d: each line named with its small picture.
 import { rulesSchema } from './api'
 import { linePictureOf } from './view/AskDialog'
-import { ChangeStep } from './view/Dialogs' // pp-fx4 (walk W-05)
-import { EMPTY_CHANGE } from './model' // pp-fx4 (walk W-05)
 import { designScreen as recordScreen } from './record/fixtures' // pp-fx4 (walk W-17)
 
 /**
@@ -90,17 +88,12 @@ describe('step 1: what the customer may ask on this order (F-PR-13)', () => {
     expect(choices.find((choice) => choice.kind === 'HOLD')).toMatchObject({ possible: false, held: null, waiting: { requestId: waiting.id, status: 'OPEN', version: 3 } })
     expect(choices.find((choice) => choice.kind === 'RUSH')).toMatchObject({ possible: false, waiting: { requestId: countered.id, status: 'COUNTERED' } })
     expect(askHeld('HOLD', read, choices, FACTS)).toBe('ask.held.waiting')
-    const html = drawWhat({ rules: read, choices })
-    expect(textOf(html)).toContain('Withdraw')
-    expect(textOf(html)).toContain('We suggest something else: answer it in Waiting for you')
-    expect(html).toContain(`href="${PREFIX}/waiting"`)
   })
 
   it('held before anything else: a preview, no right to ask, nothing picked; our lock says its own reason (the API’s words)', () => {
     const choices = askChoicesOf(rules(), NO_REQUESTS)
     expect(askHeld('RUSH', rules(), choices, { ...FACTS, preview: true })).toBe('held.preview')
     expect(askHeld('RUSH', rules(), choices, { ...FACTS, mayAsk: false })).toBe('held.mayAsk')
-    expect(askHeld(null, rules(), choices, FACTS)).toBe('ask.problem.choose')
     expect(askHeld('HOLD', rules(), choices, FACTS)).toBe('ask.held.closed')
     expect(askHeld('RUSH', rules(), choices, FACTS)).toBeNull()
     expect(verdictKey('RUSH', { code: 'LOCKED', day: null })).toBeNull()
@@ -173,6 +166,16 @@ describe('step 3: what it means before Send', () => {
     expect(text).not.toMatch(/EUR|€/)
   })
 
+  it('it goes at once only when there is nothing to say: no cost, nothing fixed, no day', () => {
+    const calm = { kind: 'HOLD' as const, frozen: [], blocked: false, priced: false, earliest: null, notes: [] }
+    const view = (over: Partial<AskImpact> = {}, fee: number | null = null) => impactViewOf('HOLD', { ...calm, ...over } as AskImpact, { seesPrices: true, fee, money: String, sizesAsked: false })
+    expect(nothingToSay(view())).toBe(true)
+    expect(nothingToSay(view({ priced: true }))).toBe(false)
+    expect(nothingToSay(view({}, 2500))).toBe(false)
+    expect(nothingToSay(view({ blocked: true, frozen: [{ field: 'SIZE_QUANTITY', lineId: null, line: null, size: null, state: 'BLOCKED', words: say('Cut.') }] as unknown as AskImpact['frozen'] }))).toBe(false)
+    expect(nothingToSay(view({ earliest: { date: '2026-12-30', partial: false, meetsWanted: true } }))).toBe(false)
+  })
+
   it('a refusal at the click in our words, the rules read again', () => {
     expect(productionAskRefusal(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'body/PAUSED' }]))).toEqual({ key: 'ask.verdict.PAUSED', reread: true })
     expect(productionAskRefusal(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'body/cells/0/CUT' }]))).toEqual({ key: 'ask.verdict.CUT_NO_DAY', reread: true })
@@ -181,21 +184,13 @@ describe('step 3: what it means before Send', () => {
   })
 })
 
-function drawWhat(over: Partial<AskDialogModel> = {}, locale: 'en' | 'it' = 'en') {
+function drawAsk(over: Partial<AskDialogModel> = {}, locale: 'en' | 'it' = 'en') {
   const read = over.rules ?? rules()
-  const choices = over.choices ?? askChoicesOf(read, NO_REQUESTS)
-  const model: AskDialogModel = { state: 'ready', number: 'Your order 4', rules: read, step: 'what', kind: null, choices, draft: EMPTY_ASK, held: null, impact: null, busy: false, problem: null, waitingHref: `${PREFIX}/waiting`, withdrawHeld: null, withdrawing: null, today: TODAY, ...over }
+  const model: AskDialogModel = { state: 'ready', number: 'Your order 4', rules: read, step: 'details', kind: 'RUSH', draft: EMPTY_ASK, held: null, impact: null, busy: false, problem: null, today: TODAY, ...over }
   return render(createElement(AskDialogBody, { model }), locale)
 }
 
 describe('the dialog’s words and the wall (PW-P06)', () => {
-  it('step 1 names each kind in plain words; a colour change goes to the order’s conversation', () => {
-    const text = textOf(drawWhat())
-    // F-PR-23b: the change asks a colour too (B-PR-27a); without another colourway of the style it is still written to us.
-    for (const words of ['Change sizes, quantities, a colour, the date or the delivery address', 'Cancel the order or some lines', 'Make it urgent (Urgent – asked)', 'Pause the work', 'Ship what is ready first', 'Another sample', 'The order is paused already', 'A colour change: write to us']) expect(text).toContain(words)
-    expect(text).not.toContain('Resume the work')
-  })
-
   it('Brand Beta’s dialog holds nothing of Brand Alpha: its own order, its own lines, our words only', () => {
     const base = rules()
     const beta: ChangeRules = {
@@ -204,35 +199,23 @@ describe('the dialog’s words and the wall (PW-P06)', () => {
       lines: base.lines.map((line) => ({ ...line, style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, colourway: { code: 'BK', name: 'Black' } })),
       addresses: [{ id: 'b2b2b2b2-0000-4000-8000-000000000301', label: `${BRAND_BETA.legalName} — ${BRAND_BETA.address.line1}, ${BRAND_BETA.address.city}` }],
     }
-    for (const step of ['what', 'details'] as const) {
+    for (const kind of ['RUSH', 'SPLIT_SHIPMENT'] as const) {
       for (const locale of ['en', 'it'] as const) {
-        const html = drawWhat({ rules: beta, choices: askChoicesOf(beta, NO_REQUESTS), step, kind: step === 'details' ? 'SPLIT_SHIPMENT' : null }, locale)
-        expect(scanText(html, BRAND_ALPHA), `${step} ${locale}`).toEqual([])
+        const html = drawAsk({ rules: beta, kind }, locale)
+        expect(scanText(html, BRAND_ALPHA), `${kind} ${locale}`).toEqual([])
       }
     }
   })
 
   it('every word in both languages, and the Italian speaks to the customer as "voi"', () => {
-    const flat = (locale: 'en' | 'it') => Object.entries(CATALOGUE[locale]['portal-orders'] ?? {}).filter(([key]) => key.startsWith('ask.') || key === 'band.change')
+    const flat = (locale: 'en' | 'it') => Object.entries(CATALOGUE[locale]['portal-orders'] ?? {}).filter(([key]) => key.startsWith('ask.') || key === 'band.ask')
     const en = flat('en')
     const it = flat('it')
-    expect(en.length).toBeGreaterThan(80)
+    expect(en.length).toBeGreaterThan(60)
     expect(it.map(([key]) => key).sort()).toEqual(en.map(([key]) => key).sort())
     for (const [key, text] of it) expect(text, key).not.toMatch(/\b(tu|tuo|tua|tuoi|tue|ti|hai|puoi|vuoi|scegli|scrivici|chiedici)\b/i)
   })
 
-  // pp-w1 (w1.2; O1-B1): ONE ask door — the band's "Ask for a change…" opens this dialog; the ⋯ holds no second "Ask for a change".
-  it('the band: its ONE "Ask for a change…" opens the dialog at its first step; the ⋯ holds no second ask', () => {
-    const facts: OrderBandFacts = { ask: { held: null } }
-    const record = orderRecord({ status: 'IN_PRODUCTION' })
-    const words = orderWords('en')
-    let opened = 0
-    const band = orderBandOf({ words, record, prefix: PREFIX, facts, onAsk: () => void (opened += 1) })
-    expect(band.actions?.map((action) => [action.id, action.label])).toEqual([['ask', 'Ask for a change…']])
-    band.actions?.[0]?.onClick?.()
-    expect(opened).toBe(1)
-    expect(band.more?.some((item) => item.id === 'change' || item.id === 'ask')).toBe(false)
-  })
 })
 
 // ── F-SA-246 (sales page plan R6, R3, P21; 14-change-flow §2.4; review OW-8, C-10): the design change, asked from the portal ──
@@ -283,7 +266,6 @@ describe('F-SA-246: step 1 — the design change is offered only where the custo
     expect(choices.find((choice) => choice.kind === 'DESIGN')).toMatchObject({ possible: false, held: null, waiting: { requestId: waiting.id, status: 'OPEN', version: 2 } })
     expect(choices.find((choice) => choice.kind === 'CHANGE')!.possible).toBe(true)
     expect(askHeld('DESIGN', read, choices, FACTS)).toBe('ask.held.waiting')
-    expect(textOf(drawWhat({ rules: read, choices }))).toContain('Design change')
   })
 })
 
@@ -334,15 +316,15 @@ describe('F-SA-246: step 2 — the lines, what to change (required), up to ten f
     store.name = 'StoreError'
     expect(uploadFailureOf(store, words)).toBe(words.store)
     // The file's row says it, with Retry.
-    const html = drawWhat({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel({ upload: uploadModel([held({ state: 'failed', failure: closed })]) }) })
+    const html = drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel({ upload: uploadModel([held({ state: 'failed', failure: closed })]) }) })
     expect(textOf(html)).toContain(`Did not go: ${closed}`)
     expect(textOf(html)).toContain('Retry the file')
   })
 
   it('the details draw the lines, “What to change”, the files and “Files are checked before we open them.”; a person who may not write here is held with why', () => {
-    const text = textOf(drawWhat({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }))
+    const text = textOf(drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }))
     for (const words of ['Pick the lines, say what to change', 'What to change', 'Files are checked before we open them.', 'Up to 10 files', 'Files already on the order', 'artwork-v2.pdf', 'collar.png', 'On line 1', 'On the order', '30 pieces ordered']) expect(text).toContain(words)
-    const heldText = textOf(drawWhat({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel({ upload: uploadModel([], { readOnly: true, heldReason: 'Sending files needs the right to write in the conversation: ask your admin.' }) }) }))
+    const heldText = textOf(drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel({ upload: uploadModel([], { readOnly: true, heldReason: 'Sending files needs the right to write in the conversation: ask your admin.' }) }) }))
     expect(heldText).toContain('Sending files needs the right to write in the conversation')
   })
 })
@@ -363,8 +345,8 @@ describe('F-SA-246: step 3 — what it means, never a guessed date', () => {
 
   it('the review says what is asked, the files counted, and the uploads still being checked', () => {
     const impact = { state: 'ready' as const, view: impactViewOf('DESIGN', DESIGN_IMPACT, { seesPrices: false, fee: null, money, sizesAsked: false }) }
-    const text = textOf(drawWhat({ rules: designRules(), step: 'impact', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()], note: 'A shorter collar', fileIds: ['f-order'] }, impact, design: designModel({ uploaded: ['u1'], scanning: 1 }) }))
-    for (const words of ['Design change', 'A shorter collar', '2 files', '1 file is still being checked', 'What it means']) expect(text).toContain(words)
+    const text = textOf(drawAsk({ rules: designRules(), step: 'impact', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()], note: 'A shorter collar', fileIds: ['f-order'] }, impact, design: designModel({ uploaded: ['u1'], scanning: 1 }) }))
+    for (const words of ['Change the design', 'A shorter collar', '2 files', '1 file is still being checked', 'What it means']) expect(text).toContain(words)
   })
 
   it('a refusal at Send in neutral words: a file not the order’s own reads again the order’s files; a closed ask reads the rules again', () => {
@@ -384,7 +366,7 @@ describe('F-SA-246: the doors, the request card and the words', () => {
     expect(html).not.toContain('fw-prf-door')
     expect(readFileSync(new URL('../../shell/record/PortalRecordFrame.tsx', import.meta.url), 'utf8')).not.toMatch(/\bdoor\??:/)
     const band = orderBandOf({ words: orderWords('en'), record: orderRecord({ status: 'IN_PRODUCTION' }), prefix: PREFIX, facts: { ask: { held: null } } })
-    expect(band.actions?.map((action) => [action.id, action.label])).toEqual([['ask', 'Ask for a change…']])
+    expect(band.actions?.map((action) => [action.id, action.label])).toEqual([['ask', 'Ask…']])
   })
 
   it('the request card knows the design change (the domain’s kinds, its word in both languages)', () => {
@@ -399,7 +381,6 @@ describe('F-SA-246: the doors, the request card and the words', () => {
     for (const key of keys) expect(holes(CATALOGUE.it['portal-orders']![key] ?? ''), key).toEqual(holes(CATALOGUE.en['portal-orders']![key]!))
     for (const locale of ['en', 'it'] as const) {
       expect(CATALOGUE[locale]['portal-orders']!['ask.design.checked']).toBe(locale === 'en' ? 'Files are checked before we open them.' : 'I file vengono controllati prima che li apriamo.')
-      expect(CATALOGUE[locale]['portal-orders']!['ask.design.sent']).toBe(locale === 'en' ? "Request sent. We answer here and in the order's conversation." : "Richiesta inviata. Vi rispondiamo qui e nella conversazione dell'ordine.")
       for (const key of ['limits.ask.DESIGN', 'limits.askLine.DESIGN']) expect(CATALOGUE[locale]['portal-access']?.[key], `${locale} ${key}`).toBeTruthy()
     }
   })
@@ -408,7 +389,7 @@ describe('F-SA-246: the doors, the request card and the words', () => {
     const base = designRules()
     const beta: ChangeRules = { ...base, lines: base.lines.map((line) => ({ ...line, style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, colourway: { code: 'BK', name: 'Black' } })) }
     for (const locale of ['en', 'it'] as const) {
-      const html = drawWhat({ rules: beta, choices: askChoicesOf(beta, NO_REQUESTS), step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale)
+      const html = drawAsk({ rules: beta, step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale)
       expect(scanText(html, BRAND_ALPHA), locale).toEqual([])
     }
   })
@@ -430,13 +411,13 @@ describe('B-SA-046b: which pieces the design change is for', () => {
 
   it('step 2 offers both, the default picked; step 3 says the choice; in both languages, "voi" in Italian', () => {
     for (const locale of ['en', 'it'] as const) {
-      const details = drawWhat({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: asked, design: designModel() }, locale)
+      const details = drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: asked, design: designModel() }, locale)
       const text = textOf(details)
       expect(text, locale).toContain(locale === 'en' ? 'Which pieces' : 'Quali pezzi')
       expect(text, locale).toContain(locale === 'en' ? 'Apply to pieces not started yet' : 'Applicare ai pezzi non ancora iniziati')
       expect(text, locale).toContain(locale === 'en' ? 'Also pieces already made (rework may cost)' : 'Anche ai pezzi già fatti (la rilavorazione può costare)')
       expect(details, locale).toMatch(/value="NOT_STARTED"[^>]*checked|checked[^>]*value="NOT_STARTED"/)
-      const review = textOf(drawWhat({ rules: designRules(), step: 'impact', kind: 'DESIGN', draft: { ...asked, appliesTo: 'ALSO_MADE' }, design: designModel() }, locale))
+      const review = textOf(drawAsk({ rules: designRules(), step: 'impact', kind: 'DESIGN', draft: { ...asked, appliesTo: 'ALSO_MADE' }, design: designModel() }, locale))
       expect(review, locale).toContain(locale === 'en' ? 'Also pieces already made (rework may cost)' : 'Anche ai pezzi già fatti (la rilavorazione può costare)')
     }
     expect(CATALOGUE.it['portal-orders']!['ask.design.appliesTo.hint.ALSO_MADE']).toContain('vi diciamo')
@@ -476,7 +457,7 @@ describe('B-SA-046d: the design change names each line with its picture', () => 
     expect(linePictureOf(read.lines[0]!)).toMatchObject({ fileId: null, small: true, styleCode: read.lines[0]!.style?.code ?? '' })
     expect(linePictureOf(read.lines[1]!)).toBeNull()
     for (const locale of ['en', 'it'] as const) {
-      const html = drawWhat({ rules: read, step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }, locale)
+      const html = drawAsk({ rules: read, step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }, locale)
       expect(html, locale).toContain('src="https://files.example.com/small/line-1.jpg?sig=demo"')
       expect((html.match(/<img /g) ?? []).length, locale).toBe(1)
       expect(html, locale).toContain('fw-pord-line-title')
@@ -486,7 +467,7 @@ describe('B-SA-046d: the design change names each line with its picture', () => 
   it("Brand Beta's lines with pictures hold nothing of Brand Alpha", () => {
     const base = withPictures()
     const beta: ChangeRules = { ...base, lines: base.lines.map((line) => ({ ...line, style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, colourway: { code: 'BK', name: 'Black' } })) }
-    for (const locale of ['en', 'it'] as const) expect(scanText(drawWhat({ rules: beta, choices: askChoicesOf(beta, NO_REQUESTS), step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale), BRAND_ALPHA), locale).toEqual([])
+    for (const locale of ['en', 'it'] as const) expect(scanText(drawAsk({ rules: beta, step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale), BRAND_ALPHA), locale).toEqual([])
   })
 })
 // ── end B-SA-046d ──
@@ -506,56 +487,19 @@ describe('F-OP-317: the portal line picture address goes through /api', () => {
 })
 // ---- end F-OP-317
 
-// ---- pp-fx4 (walk W-05; plan § 1.3 "one Ask, the same pop-up", P0-B11): a line's ⋯ opens the ONE Ask pop-up at the change step ----
-describe('pp-fx4 W-05: one Ask pop-up — the band and a line’s ⋯ open the same one; a change is its steps 2 and 3', () => {
-  const view = readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')
-  const ask = readFileSync(new URL('./view/AskDialog.tsx', import.meta.url), 'utf8')
-  const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
-  const dialogs = readFileSync(new URL('./view/Dialogs.tsx', import.meta.url), 'utf8')
-
-  it('ONE slot draws the Ask, a change included (the same Modal stays open as the steps move); no second change pop-up', () => {
-    expect(view).toContain("{dialog?.kind === 'ask' ? <AskDialog flow={{ kind: 'ask', model: dialog.model, actions: actions?.dialog?.ask }} /> : dialog?.kind === 'change' ? <AskDialog flow={{ kind: 'change', model: dialog.model, actions: actions?.dialog?.change }} /> : null}")
-    expect(view.match(/<AskDialog\b/g)?.length).toBe(2)
-    expect(view).not.toMatch(/<ChangeDialog\b/)
-    expect(dialogs).not.toMatch(/export function ChangeDialog\b/)
-    expect(dialogs.slice(dialogs.indexOf('export function ChangeStep('), dialogs.indexOf('export function ChangeDiscard('))).not.toMatch(/<Modal\b/)
-  })
-
-  it('the same title and the same steps: "Ask us · Your order N", a change at "Step 2 of 3" then "Step 3 of 3"', () => {
-    expect(ask).toContain("title={t('ask.title', { number: flow.model.number })} subtitle={t(STEP_KEY[step])}")
-    expect(ask).toContain("change ? (change.model.draft.step === 'review' ? 'impact' : 'details')")
-    expect(dialogs).not.toContain("t('change.title'")
-    expect(dialogs).not.toContain("t('change.editStep')")
-  })
-
-  // Session 2 PR 4: what is typed on the Lines grid goes by its own window (lines/PortalLines.tsx); this dialog's rules stay.
-  it('an ask on a line opens it at the change step with that line chosen (only that line is drawn); Back leads to "What you would like"', () => {
-    expect(page).toContain("if (kind === 'CHANGE') return openChange(line)")
-    expect(page).toContain("changeDirty ? { ...current, discard: true, discardTo: 'what' } : askAtWhat('CHANGE')")
-    const read = rulesOf()
-    const chosen = read.lines[1]!
-    const model = { state: 'ready' as const, number: 'Your order 4', rules: read, draft: { ...EMPTY_CHANGE, focusLine: chosen.lineId }, held: null, busy: false, problem: null, discard: false, shipTo: [], today: TODAY }
-    const one = render(createElement(ChangeStep, { model }), 'en')
-    expect(one.match(/class="fw-pord-change-line"/g)?.length).toBe(1)
-    expect(one).toContain('data-focus=""')
-    const all = render(createElement(ChangeStep, { model: { ...model, draft: { ...EMPTY_CHANGE } } }), 'en')
-    expect(all.match(/class="fw-pord-change-line"/g)?.length).toBe(read.lines.length)
-  })
-})
-// ---- end pp-fx4 W-05
 
 // ---- pp-fx4 (walk W-17; P0-B12 one name): the order is "Your order N" in every pop-up, as in the band ----
-describe('pp-fx4 W-17: every pop-up names the order as the band does; the band’s "Ask for a change…" opens "Ask for a change · Your order N"', () => {
+describe('pp-fx4 W-17: every pop-up names the order as the band does; an ask names it under its title', () => {
   it('the page hands every pop-up the band’s name (never "#n"); the titles carry it', () => {
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
-    expect(page.match(/number: orderNameOf\(record\.order, locale, t\)/g)?.length).toBe(5)
+    expect(page.match(/number: orderNameOf\(record\.order, locale, t\)/g)?.length).toBe(4)
     expect(page).not.toMatch(/number: orderRefOf\(/)
     const en = CATALOGUE.en['portal-orders']!
     const it = CATALOGUE.it['portal-orders']!
-    expect([en['ask.title'], en['cancel.title'], en['reconfirm.due'], en['pay.purpose']]).toEqual(['Ask for a change · {number}', 'Ask to cancel · {number}', '{number} · please answer by {date}', 'Deposit · {number}'])
-    expect([it['ask.title'], it['cancel.title']]).toEqual(['Chiedete una modifica · {number}', 'Chiedete di annullare · {number}'])
+    expect([en['cancel.title'], en['reconfirm.due'], en['pay.purpose']]).toEqual(['Ask to cancel · {number}', '{number} · please answer by {date}', 'Deposit · {number}'])
+    expect([it['cancel.title']]).toEqual(['Chiedete di annullare · {number}'])
     for (const locale of ['en', 'it'] as const) {
-      const entry = recordScreen.cases.find((item) => item.id === 'change')!
+      const entry = recordScreen.cases.find((item) => item.id === 'ask-rush')!
       const built = entry.model(locale) as { body: { model: { dialog: { model: { number: string } } } } }
       expect(built.body.model.dialog.model.number, locale).toBe(locale === 'en' ? 'Your order 11' : 'Il vostro ordine 11')
     }

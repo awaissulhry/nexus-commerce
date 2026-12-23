@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { oksView } from '../chat/oks-contract'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { basketPictureView } from '../../../modules/production/baskets/pictures-contract'
@@ -96,6 +97,8 @@ const messageView = output({
   floorKind: floorKind.nullable(),
   /** Session 5 N23: a paper of the customer on this message waits for the office — never its name, size, type or id; absent: none. */
   fileWaits: z.literal(true).optional(),
+  /** What people said under it with one tap, counted (never who); absent: nobody. */
+  oks: oksView.optional(),
 })
 
 /**
@@ -185,6 +188,9 @@ export const floorChatPostContract = defineContract({ params: keyParams, body: f
  * pricedFileProblem; setPriced takes FLOOR off), write.ts asFloorFile strips the key, and complete takes only a FLOOR file — now the
  * floor's answer cannot carry it either. (owr-f1-wall2: `floorFileView` lives in platform/files/floor-view.ts, for every floor route.)
  */
+
+/** POST /floor/chat/:key/messages/:messageId/delete: the worker's own message, for everyone. The line "deleted" stays. */
+export const floorChatDeleteContract = defineContract({ params: input({ key: z.string().min(1).max(64), messageId: id() }), response: { 200: output({ messageId: id() }) } })
 
 export const floorChatFileContract = defineContract({
   params: keyParams,

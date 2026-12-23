@@ -1,0 +1,287 @@
+{
+  "checks": {
+    "title": "Verifiche da fare",
+    "all": "Tutte le verifiche e i verbali",
+    "new": "Programma una verifica…",
+    "none": "Nessuna verifica in scadenza",
+    "noneSub": "Qui trovi le verifiche delle macchine quando arriva il giorno.",
+    "noPlans": "Nessuna verifica programmata",
+    "noPlansSub": "La legge chiede una verifica di alcune macchine ogni anno. Programmale una volta: l'app te lo ricorda.",
+    "late": "in ritardo dal {day}",
+    "soon": "da fare entro il {day}",
+    "later": "da fare entro il {day}",
+    "done": "Fatta…",
+    "by": "la fa {who}",
+    "laterHead": "Più avanti",
+    "nowHead": "Adesso",
+    "mayNot": "La scrive chi tiene le verifiche",
+    "last": "ultima volta {day}",
+    "window": "{machine}: {check}",
+    "law": "La legge: {law}",
+    "day": "Giorno della verifica",
+    "result": "Risultato",
+    "PASSED": "Buono",
+    "PASSEDSub": "La macchina è sicura",
+    "PASSED_WITH_REMARKS": "Buono, con osservazioni",
+    "PASSED_WITH_REMARKSSub": "C'è qualcosa da fare dopo",
+    "FAILED": "Non buono",
+    "FAILEDSub": "La macchina viene bloccata subito, e nasce una riparazione",
+    "who": "Chi ha controllato?",
+    "remarks": "Che cosa ha trovato?",
+    "paper": "Il verbale (se ce l'hai)",
+    "send": "Registra",
+    "next": "La prossima è da fare entro il {day}.",
+    "said": "Registrata. La prossima è da fare entro il {day}.",
+    "saidPlain": "Registrata.",
+    "saidPaperLost": "La verifica è registrata. Il verbale non è arrivato: aggiungilo in Tutte le verifiche e i verbali.",
+    "problem": {
+      "read": "Non riesco a leggere le verifiche. Riprova.",
+      "lock": "Il tuo ruolo non può bloccare una macchina né creare la riparazione: dillo alla manutenzione."
+    }
+  },
+  "papers": {
+    "title": "Carte della sicurezza",
+    "sub": "Quello che la legge chiede per chi lavora qui. Ogni riga dice da sola che cosa manca.",
+    "open": "Apri",
+    "unread": "Non riesco a leggerlo. Aprilo.",
+    "loading": "Leggo le carte",
+    "more": "Scadenze e persone incaricate",
+    "risk": {
+      "name": "Documento dei rischi",
+      "none": "Non c'è ancora il documento dei rischi",
+      "unsigned_one": "Manca {count} firma",
+      "unsigned_other": "Mancano {count} firme",
+      "review_one": "{count} documento è da rivedere",
+      "review_other": "{count} documenti sono da rivedere",
+      "overdue_one": "{count} miglioramento è in ritardo",
+      "overdue_other": "{count} miglioramenti sono in ritardo",
+      "ok": "Firmato, niente in ritardo"
+    },
+    "ppe": {
+      "name": "Protezioni per chi lavora qui",
+      "missing_one": "A {count} persona manca qualcosa",
+      "missing_other": "A {count} persone manca qualcosa",
+      "unsigned_one": "{count} ricevuta non è firmata",
+      "unsigned_other": "{count} ricevute non sono firmate",
+      "replace_one": "{count} pezzo è vecchio e va cambiato",
+      "replace_other": "{count} pezzi sono vecchi e vanno cambiati",
+      "ok": "Tutti hanno quello che serve",
+      "act": "Consegna…"
+    },
+    "health": {
+      "name": "Visite del medico",
+      "late_one": "{count} visita è in ritardo",
+      "late_other": "{count} visite sono in ritardo",
+      "soon_one": "{count} visita è in scadenza",
+      "soon_other": "{count} visite sono in scadenza",
+      "ok": "Nessuna visita in scadenza",
+      "act": "Prenota…"
+    },
+    "training": {
+      "name": "Formazione",
+      "late_one": "{count} corso è in ritardo",
+      "late_other": "{count} corsi sono in ritardo",
+      "soon_one": "{count} corso è in scadenza",
+      "soon_other": "{count} corsi sono in scadenza",
+      "ok": "Tutti hanno i loro corsi",
+      "act": "Programma…"
+    },
+    "chemicals": {
+      "name": "Elenco di colle e tinte",
+      "missing_one": "{count} prodotto non ha la scheda di sicurezza",
+      "missing_other": "{count} prodotti non hanno la scheda di sicurezza",
+      "none": "Non c'è ancora nessun prodotto",
+      "ok_one": "{count} prodotto, con la sua scheda",
+      "ok_other": "{count} prodotti, tutti con la scheda"
+    },
+    "dates": {
+      "name": "Altre scadenze e persone incaricate",
+      "late_one": "{count} scadenza è in ritardo",
+      "late_other": "{count} scadenze sono in ritardo",
+      "roles_one": "{count} incarico della sicurezza non ha nessuno",
+      "roles_other": "{count} incarichi della sicurezza non hanno nessuno",
+      "soon_one": "{count} scadenza arriva nei prossimi giorni",
+      "soon_other": "{count} scadenze arrivano nei prossimi giorni",
+      "ok": "Niente in ritardo"
+    }
+  },
+  "title": "Macchine e sicurezza",
+  "tab": {
+    "repairs": "Riparazioni",
+    "checks": "Verifiche",
+    "machines": "Macchine",
+    "accidents": "Infortuni",
+    "papers": "Carte della sicurezza"
+  },
+  "tile": {
+    "locked_one": "macchina non sicura, bloccata",
+    "locked_other": "macchine non sicure, bloccate",
+    "inWork_one": "riparazione in corso",
+    "inWork_other": "riparazioni in corso",
+    "nobodyGoes_one": "aspetta qualcuno",
+    "nobodyGoes_other": "aspettano qualcuno",
+    "checksDue_one": "verifica entro 7 giorni",
+    "checksDue_other": "verifiche entro 7 giorni",
+    "machinesWork": "macchine su {total} funzionano"
+  },
+  "head": {
+    "machine": "Macchina",
+    "wrong": "Che cosa non va",
+    "state": "Stato",
+    "act": "Prossimo passo"
+  },
+  "state": {
+    "CALLED": "Qualcuno chiede aiuto",
+    "REPORTED": "Ancora nessuno",
+    "GOING": "{who} è lì",
+    "GOING_nobody": "C'è qualcuno",
+    "GOING_mine": "Ci sei tu",
+    "WAITS": "Aspetta un pezzo",
+    "STOPPED": "Resta fuori uso",
+    "WORKS": "Funziona di nuovo",
+    "locked": "Non sicura, bloccata"
+  },
+  "row": {
+    "stands": "ferma dalle {at}",
+    "since": "dalle {at}",
+    "calledAt": "ha chiamato alle {at}",
+    "reportedAt": "segnalata {at}",
+    "noWords": "Non è stato scritto niente",
+    "calledWords": "Ha chiesto aiuto per una macchina",
+    "others_one": "Un'altra segnalazione della stessa macchina ({count})",
+    "others_other": "Altre {count} segnalazioni della stessa macchina",
+    "photos_one": "Guarda la foto",
+    "photos_other": "Guarda {count} foto",
+    "minutes_one": "{count} minuto",
+    "minutes_other": "{count} minuti",
+    "nothingFound": "non è stato trovato niente",
+    "whichBench": "nessuna macchina indicata",
+    "noName": "un operaio (qui i nomi non si vedono)",
+    "due": "prevista per {at}",
+    "photo": "Foto della macchina",
+    "part": "aspetta: {part}",
+    "comesOn": "arriva {day}",
+    "asked": {
+      "OPEN": "chiesto, ce l'ha l'ufficio acquisti",
+      "PENDING_APPROVAL": "chiesto, aspetta un sì",
+      "CONVERTED": "ordinato",
+      "REJECTED": "l'ufficio acquisti ha detto no",
+      "CANCELLED": "la richiesta è stata ritirata"
+    }
+  },
+  "act": {
+    "GO": "Vado io",
+    "NOT_GOING": "Non vado più",
+    "WORKS": "Funziona di nuovo…",
+    "WAIT": "Aspetta un pezzo…",
+    "PART_HERE": "Il pezzo è arrivato",
+    "CLOSE": "OK, chiudi",
+    "OPEN_AGAIN": "Riapri",
+    "ORDER": "Ordina il pezzo…",
+    "RECORD": "Tutto su questa riparazione",
+    "MACHINE": "La macchina",
+    "more": "Altro"
+  },
+  "waitsForMaintenance": "Risponde la manutenzione",
+  "report": {
+    "open": "Segnala una macchina…",
+    "title": "Una macchina è rotta",
+    "machine": "Quale macchina?",
+    "find": "Il numero o il posto",
+    "none": "Nessuna macchina trovata",
+    "wrong": "Che cosa non va?",
+    "words": "Con parole tue",
+    "wordsNeeded": "Premi quello che va bene, oppure scrivilo.",
+    "runs": "Va ancora",
+    "runsSub": "Qualcuno la guarda presto",
+    "stands": "È ferma",
+    "standsSub": "Il lavoro aspetta",
+    "unsafe": "Non è sicura",
+    "unsafeSub": "Bloccata subito. La riapre solo un tecnico",
+    "how": "Quanto è grave?",
+    "photo": "Una foto (se vuoi)",
+    "send": "Avvisa la manutenzione",
+    "photoFailed": "La macchina è segnalata. La foto non è arrivata: aggiungila di nuovo alla riparazione."
+  },
+  "works": {
+    "title": "{machine} funziona di nuovo",
+    "told": "Chi l'ha segnalata riceve un messaggio.",
+    "REPAIRED": "Riparata",
+    "REPAIREDSub": "Si può usare",
+    "NOTHING_FOUND": "Non ho trovato niente",
+    "NOTHING_FOUNDSub": "La teniamo d'occhio",
+    "found": "Com'è finita?",
+    "done": "Che cosa hai fatto, quale pezzo? (se vuoi)",
+    "checked": "Che cosa hai controllato?",
+    "checkedWhy": "Qualcuno ha segnalato che questa macchina non è sicura. Firmi con il tuo nome che è di nuovo sicura: l'app chiede il tuo codice.",
+    "time": "L'app conta il tempo: {minutes} minuti.",
+    "send": "Funziona",
+    "sign": "Firma e sbloccala"
+  },
+  "wait": {
+    "title": "{machine} aspetta un pezzo",
+    "part": "Quale pezzo?",
+    "sub": "Così lo scrivi soltanto. \"Ordina il pezzo…\" avvisa anche l'ufficio acquisti.",
+    "send": "Aspetta"
+  },
+  "which": {
+    "title": "Quale macchina?",
+    "sub": "Scegli la macchina, e ci vai.",
+    "send": "Vado io"
+  },
+  "order": {
+    "reason": "Per la macchina {machine}: {wrong}"
+  },
+  "said": {
+    "go": "Vai alla macchina {machine}. Il reparto lo vede.",
+    "goNone": "Rispondi alla chiamata. Il reparto lo vede.",
+    "notGoing": "Adesso non va nessuno. La macchina aspetta di nuovo.",
+    "works": "{machine} funziona di nuovo.",
+    "wait": "{machine} aspetta: {part}.",
+    "ordered": "Chiesto di comprare: {part}. {machine} lo aspetta.",
+    "orderedOnly": "Chiesto di comprare: {part}. La riparazione non è passata ad \"aspetta\": premi \"Aspetta un pezzo…\".",
+    "partHere": "{machine} è di nuovo in lavorazione.",
+    "close": "Chiusa.",
+    "openAgain": "La riparazione è di nuovo aperta.",
+    "reported": "La manutenzione lo sa.",
+    "undone": "Annullato."
+  },
+  "held": {
+    "busy": "Un momento",
+    "checked": "Scrivi prima che cosa hai controllato",
+    "part": "Scrivi prima quale pezzo",
+    "machine": "Scegli prima la macchina",
+    "wrong": "Di' prima che cosa non va",
+    "check": "Il giorno, il nome e, se non era buono, che cosa ha trovato"
+  },
+  "file": {
+    "remove": "Togli"
+  },
+  "empty": {
+    "title": "Nessuna macchina è rotta",
+    "sub": "Qui arriva quello che segnalano i reparti."
+  },
+  "more": {
+    "label": "Altro",
+    "queue": "Tutte le segnalazioni, con filtri",
+    "jobs": "Tutti gli interventi, con filtri",
+    "rules": "Regole per le macchine"
+  },
+  "cancel": "Annulla",
+  "retry": "Riprova",
+  "loading": "Leggo le riparazioni",
+  "many": "Ci sono più riparazioni di quante ne entrino qui. Apri tutti gli interventi.",
+  "problem": {
+    "read": "Non riesco a leggere le riparazioni. Riprova.",
+    "forbidden": "Il tuo ruolo non vede le macchine.",
+    "failed": "Non ha funzionato. Non è cambiato niente. Riprova.",
+    "notNow": "Qualcuno è stato più veloce: questa riparazione è andata avanti. L'elenco ora è aggiornato.",
+    "notYours": "Ci va un'altra persona. Solo lei può annullare.",
+    "tooLate": "È troppo tardi per annullare.",
+    "otherLock": "Un'altra segnalazione dice che questa macchina non è sicura. Rispondi anche a quella.",
+    "mayNot": "Il tuo ruolo non può farlo.",
+    "checked": "Scrivi che cosa hai controllato.",
+    "offline": "Nessuna connessione. Non è stato inviato niente.",
+    "photo": "Non riesco ad aprire la foto."
+  }
+}

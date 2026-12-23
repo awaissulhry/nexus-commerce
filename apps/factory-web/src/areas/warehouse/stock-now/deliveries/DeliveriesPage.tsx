@@ -1,0 +1,147 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
+import { useAskPerson } from '../../../purchasing/buying/ask/use-ask-person'
+import { useChase } from '../../../purchasing/orders/depth/use-chase'
+import { ChaseDialog } from '../../../purchasing/orders/depth/view/ChaseDialog'
+import { stockRights } from '../model'
+import { useStockCounts } from '../use-counts'
+import { useStockWords } from '../words'
+import { readDeliveries, type Deliveries } from './api'
+import { DELIVERY_SHOWS, type DeliveryShow } from './model'
+import { useCameWindow } from './use-came'
+import { useCustomerWindow } from './use-customer'
+import { useLooseWindow } from './use-loose'
+import { useTakeBack } from './use-take-back'
+import { DeliveriesView, type DeliveriesAction, type DeliveriesModel } from './view/DeliveriesView'
+import { PickWindow } from './view/PickWindow'
+
+const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'ship_notice.', 'supplier_claim.', 'customer_material.'] as const
+
+/**
+ * Stock › Deliveries (`/w/<company>/warehouse/receipts`, `?show=`, `?came=<order>` opens "It came…" of that purchase order at once: Buying and
+ * the order's page send a person here with it). The long list of every receipt ever made stays behind the dots (`?list=all`).
+ */
+export function DeliveriesPage() {
+  const api = useOfficeApi()
+  const session = useOfficeSession()
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const t = useStockWords()
+  const prefix = companyPrefix(session.company?.code ?? '')
+  const rights = useMemo(() => stockRights(session.permissions), [session.permissions])
+  const counts = useStockCounts()
+  const asked = params?.get('show') as DeliveryShow | null
+  const show: DeliveryShow = asked && DELIVERY_SHOWS.includes(asked) ? asked : 'all'
+  const cameId = params?.get('came') ?? null
+
+  const [list, setList] = useState<Deliveries | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [q, setQ] = useState('')
+  const [picking, setPicking] = useState(false)
+  const [notice, setNotice] = useState<DeliveriesModel['notice']>(null)
+  const read = useRef(0)
+  const asks = useRef(q)
+  asks.current = q
+
+  const load = useCallback(async () => {
+    const id = ++read.current
+    try {
+      const value = await readDeliveries(api, { q: asks.current })
+      if (id !== read.current) return
+      setList(value)
+      setFailed(false)
+    } catch {
+      if (id === read.current) setFailed(true)
+    }
+  }, [api])
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), q ? 300 : 0)
+    return () => clearTimeout(timer)
+  }, [load, q])
+  const again = useCallback(() => void load(), [load])
+  const soon = useCoalesced(again, 800)
+  useLive((change) => (EVENTS.some((prefixOf) => change.type.startsWith(prefixOf)) ? soon() : undefined), again)
+
+  const came = useCameWindow({ api, onChanged: again })
+  const back = useTakeBack({ api, prefix, onChanged: again })
+  const loose = useLooseWindow({ api, companyId: session.company?.id ?? null, onChanged: again })
+  const customer = useCustomerWindow({ api, onChanged: again })
+  const person = useAskPerson({ api })
+  const chase = useChase({ api, onSent: (to) => setNotice({ tone: 'success', key: 'deliveries.asked', params: { address: to } }) })
+
+  // The address opens the window once; closing it leaves the plain address, so "back" and a reload do not open it again.
+  const openCame = came.open
+  useEffect(() => {
+    if (!cameId || !rights.receive) return
+    openCame(cameId)
+    router.replace(show === 'all' ? pathname : `${pathname}?show=${show}`, { scroll: false })
+  }, [cameId, openCame, pathname, rights.receive, router, show])
+
+  const onAction = (action: DeliveriesAction): void => {
+    switch (action.type) {
+      case 'find':
+        return setQ(action.q)
+      case 'show':
+        return router.replace(action.show === 'all' ? pathname : `${pathname}?show=${action.show}`, { scroll: false })
+      case 'came':
+        return came.open(action.purchaseOrderId)
+      case 'cameFromCustomer':
+        return customer.open(action.orderId)
+      case 'moreComes':
+        return void customer.moreComes(action.row)
+      case 'pick': {
+        const mine = list?.coming.filter((row) => row.mayReceive) ?? []
+        return mine.length === 1 ? came.open(mine[0]!.purchaseOrderId) : setPicking(true)
+      }
+      case 'loose':
+        return void loose.open()
+      case 'askThem':
+        return chase.open({ orderId: action.row.purchaseOrderId, number: action.row.number, supplier: action.row.supplier.name })
+      case 'tellBuyer':
+        return person.open({ act: 'BUY', companyId: action.row.companyId, siteId: action.row.site.id, words: t('deliveries.wordsBuyer', { supplier: action.row.supplier.name, order: action.row.number, count: action.row.daysLate }) })
+      case 'takeBack':
+        return back.open(action.row)
+      case 'retry':
+        return again()
+      case 'dismiss':
+        return setNotice(null)
+    }
+  }
+
+  return (
+    <>
+      <DeliveriesView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, notice }} onAction={onAction} />
+      {picking ? (
+        <PickWindow
+          rows={list?.coming.filter((row) => row.mayReceive) ?? []}
+          onPick={(id) => {
+            setPicking(false)
+            came.open(id)
+          }}
+          onLoose={() => {
+            setPicking(false)
+            void loose.open()
+          }}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
+      {came.element}
+      {back.element}
+      {loose.element}
+      {customer.element}
+      {person.element}
+      {chase.model ? (
+        <WithMessages namespaces={['purchasing-orders-depth', 'buying']}>
+          <ChaseDialog model={chase.model} status={null} can={{ send: rights.send }} actions={chase.actions} />
+        </WithMessages>
+      ) : null}
+    </>
+  )
+}

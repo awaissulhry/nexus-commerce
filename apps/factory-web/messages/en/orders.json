@@ -158,7 +158,11 @@
       "tip": "Set by hand — the order says who and why",
       "oldTip": "Set by hand {days} or more days ago — check it on the order, which says who and why",
       "phone": "{stage} (by hand)"
-    }
+    },
+    "dayOver_one": "{count} day late",
+    "floorSays_one": "The floor says {count} day late",
+    "dayOver_other": "{count} days late",
+    "floorSays_other": "The floor says {count} days late"
   },
   "col": {
     "number": "Number",
@@ -219,6 +223,7 @@
     "yes": "Waits for a yes",
     "credit": "Waits for credit",
     "review": "Waits for the factory review",
+    "moreMeasures": "Waits for the customer: more measures",
     "row": {
       "customerHold": "The customer is on hold: look at the hold before you confirm",
       "noProduct": "A line has no product yet: read the text and pick it",
@@ -251,7 +256,9 @@
       "shipDraft": "Shipment {number} is a draft: pack it",
       "shipPacked": "Shipment {number} is packed: send it",
       "shipHeld": "Shipment {number} is on hold: {why}",
-      "shipHeldBare": "Shipment {number} is on hold"
+      "shipHeldBare": "Shipment {number} is on hold",
+      "printStops_one": "The print waits: {count} thing stops it",
+      "printStops_other": "The print waits: {count} things stop it"
     },
     "door": {
       "hold": "Open the hold",
@@ -307,9 +314,6 @@
     "portal": "See it in the customer's portal"
   },
   "record": {
-    "printStarted": "The pages and the cards are printed. The baskets start at {departments}.",
-    "printStartedPlain": "The pages and the cards are printed.",
-    "printStartedAtCutting": "The pages are printed. Basket cards print at cutting on this site.",
     "back": "Orders",
     "backToList": "Back to Orders",
     "title": "Order",
@@ -422,7 +426,8 @@
   "chain": {
     "quoteValue": "{number} v{revision}",
     "noQuote": "Typed by the office",
-    "fromRequest": "Made from request {number} (no quote)"
+    "fromRequest": "Made from request {number} (no quote)",
+    "fromPortal": "Sent by the customer in the portal: no quote before it"
   },
   "gate": {
     "state": {
@@ -746,6 +751,7 @@
     "DRAFT": "Draft",
     "RELEASED": "Released",
     "IN_PROGRESS": "In progress",
+    "ON_HOLD": "On hold",
     "COMPLETED": "Completed",
     "CLOSED": "Closed",
     "CANCELLED": "Cancelled"
@@ -1038,7 +1044,7 @@
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
       "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
-      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiNotConnected": "The tax office (SDI) is not connected: nothing can be sent from here. The invoice keeps its number and its PDF. Your bookkeeper sends the e-invoice.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "issue": {
         "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents & numbering). Nothing was recorded.",
@@ -3386,7 +3392,9 @@
       "method": {
         "BANK_TRANSFER": "Bank transfer",
         "CARD": "Card",
-        "SEPA_DEBIT": "SEPA direct debit"
+        "SEPA_DEBIT": "SEPA direct debit",
+        "CASH": "Cash",
+        "BY_HAND": "Came another way"
       },
       "earlier": {
         "step": "replaced or removed",
@@ -3886,7 +3894,7 @@
         "freightCounted": "Freight from the shipments is counted (in the order's currency only).",
         "freightNone": "No freight cost is on the order's shipments yet: before a shipment, set an estimate by hand.",
         "hand": "A cost set by hand is added to the computed cost; Put back removes it. A margin is never typed.",
-        "bankCharges": "Bank charges written off on payments are not in the margin yet (a later job)."
+        "bankCharges": "Bank charges written off on payments are not in the margin."
       },
       "setCost": {
         "door": "Set a cost by hand…",
@@ -3894,7 +3902,7 @@
         "go": "Set the cost",
         "sub": "Margin now {pct}",
         "kind": "Part",
-        "kindHint": "A line added to the computed cost; replacing a computed part comes later.",
+        "kindHint": "A line added to the computed cost. A computed part cannot be replaced.",
         "amount": "Amount ({currency})",
         "problem": "Type an amount above 0, for example 320.00.",
         "happens": {

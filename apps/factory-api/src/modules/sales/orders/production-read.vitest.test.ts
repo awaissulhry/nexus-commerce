@@ -198,6 +198,12 @@ describe('walk #3: an approval we asked names what it asks (its kind), never onl
     expect(blockerWordsOf(asked('a-sample'), kinds)).toEqual({ en: "Waiting for the customer's yes: Sample", it: 'In attesa del sì del cliente: Campione' })
   })
 
+  it('asked about a product before this order was there: it names the product and says so', () => {
+    const before = new Map([['a-sample', 'Seed leather jacket']])
+    expect(blockerWordsOf(asked('a-sample'), kinds, new Map(), before)).toEqual({ en: "Waiting for the customer's yes: Sample of Seed leather jacket (asked before this order)", it: 'In attesa del sì del cliente: Campione di Seed leather jacket (chiesto prima di questo ordine)' })
+    expect(blockerDueOf(asked('a-sample'), { approvalDue: new Map(), tasks: new Map() })).toBeNull()
+  })
+
   it('a kind not read, our counter-offer (its request says it) and every other blocker: the plain words', () => {
     expect(blockerWordsOf(asked('a-unknown'), kinds)).toEqual(BLOCKER_WORDS.APPROVAL)
     expect(blockerWordsOf({ kind: 'APPROVAL', ref: { type: 'OrderChangeRequest', id: 'a-artwork' } }, kinds)).toEqual(BLOCKER_WORDS.APPROVAL)

@@ -3,7 +3,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
-import { followMoves, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { followMoves, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, SHIPMENT_UNDONE, undoneMoves, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_CLOSE, ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -19,7 +19,7 @@ import { assertSeesPage } from './access' // owr-s2-1 O16: the order page's "not
 import { impactView, readCancelFacts } from './impact'
 import { cancelScheduleInCommand } from './schedule'
 import { orderSettlement } from './settlement'
-import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrderFacts, type OrderRow } from './store'
+import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrderFacts, type OrderRow, type Reader } from './store'
 import { orderView, withLinePictures, type OrderView } from './views'
 // B-SA-035: the lines' pictures (read with the order, presigned after the read).
 import { linePictureFiles, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
@@ -29,7 +29,7 @@ import { typedPromiseRowsInCommand } from '../../planning/promise-keep/typed'
 // B-W2b-303: a waiting order's request withdrawn when it is cancelled.
 import { withdrawPending } from '../../../platform/approvals/engine'
 // B-W2b-398 (LOG-067): a delivered order's time and its terms from delivery.
-import { deliveredMoveInCommand } from './delivered'
+import { deliveredMoveInCommand, undeliveredInCommand } from './delivered'
 // B-SA-042: a cancel proposes the gap to the work orders.
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import { proposeGapsInCommand } from '../../production/work-order-changes/propose'
@@ -171,7 +171,7 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
  * command writes the rows per size itself). B-W2b-317 (PLN-173): the change also writes the lines' promise history
  * (PromiseRecord: the first promise kept, the new date a re-promise; planning/promise-keep/typed.ts).
  */
-export async function changePromiseInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId'>, body: PromiseInput, options: { readonly history?: boolean } = {}): Promise<{ orderId: string; promiseDate: BusinessDate; lineIds: string[]; previous: BusinessDate | null }> {
+export async function changePromiseInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId'>, body: PromiseInput, options: { readonly history?: boolean; /** Said with the yes it comes with: no message of its own to the customer (`sales_order.promise_changed` is their news). */ readonly quiet?: boolean } = {}): Promise<{ orderId: string; promiseDate: BusinessDate; lineIds: string[]; previous: BusinessDate | null }> {
   const lineIds = [...(body.lineIds ?? [])]
   // owr-s2-c6: the day promised before (the order's, or the chosen lines' when they all had one day), for the chat's quiet line.
   let promisedBefore: BusinessDate | null = null
@@ -195,7 +195,7 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
       const originalPromiseDate = original ?? body.promiseDate
       await tx.salesOrder.update({ where: { id: order.id }, data: { promiseDate: asDay(body.promiseDate), ...(original === null ? { originalPromiseDate: asDay(originalPromiseDate) } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'orders.changePromise', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { promiseDate: previous, originalPromiseDate: original }, after: { promiseDate: body.promiseDate, previous, originalPromiseDate, lineIds: [] }, reason })
-      tools.emit({ type: 'sales_order.promise_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, promiseDate: body.promiseDate, previous, lineIds: [], partyId: current.partyId /* B-SA-001: the row read under the lock */ } })
+      if (!options.quiet) tools.emit({ type: 'sales_order.promise_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, promiseDate: body.promiseDate, previous, lineIds: [], partyId: current.partyId /* B-SA-001: the row read under the lock */ } })
     } else {
       const chosen = lines.filter((line) => lineIds.includes(line.id))
       const before = Object.fromEntries(chosen.map((line) => [line.id, dayOrNull(line.promiseDate) ?? dayOrNull(current.promiseDate)]))
@@ -447,6 +447,16 @@ class NothingToFollow extends DomainError {
 }
 
 /**
+ * A person took the closing of the order back (history row `orders.closeBack`) and nobody closed it since: what they opened it for is not in
+ * its facts, so the app does not close it again by itself.
+ */
+async function openedByPerson(db: Reader, orderId: string): Promise<boolean> {
+  const opened = await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, action: 'orders.closeBack' }, orderBy: { id: 'desc' }, select: { id: true } })
+  if (!opened) return false
+  return (await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, id: { gt: opened.id }, after: { path: ['status'], equals: 'CLOSED' } }, select: { id: true } })) === null
+}
+
+/**
  * The moves the facts ask for now (factory-domain `followMoves`): CONFIRMED → IN_PRODUCTION when a work order of its lines
  * was released; → READY when quality released every ordered piece (and nothing left yet); → PARTLY_SHIPPED / SHIPPED from
  * the shipped quantities (SHIPPED back to PARTLY_SHIPPED when a shipment came back); a SHIPPED order the settlement port
@@ -457,18 +467,18 @@ class NothingToFollow extends DomainError {
  * are not all released any more, with nothing shipped, go back to IN_PRODUCTION (factory-domain `reversalMoves`); no other
  * cause moves an order back.
  */
-export async function followOrder(caller: CommandCaller, orderId: string, cause: { readonly what: string; readonly causationId?: string; /* B-OO-001 */ readonly reversal?: boolean }): Promise<{ moved: SalesOrderStatus[] }> {
+export async function followOrder(caller: CommandCaller, orderId: string, cause: { readonly what: string; readonly causationId?: string; /* B-OO-001 */ readonly reversal?: boolean; /** One of its shipments was taken back. */ readonly undone?: boolean }): Promise<{ moved: SalesOrderStatus[] }> {
   const context = caller.factoryContext
   if (!context || (context.audience !== 'system' && context.audience !== 'office')) throw new ForbiddenError()
   // B-OO-001: the move back first (a reversal only), then what the facts ask from there.
   const plan = (status: SalesOrderStatus, facts: SalesOrderFacts): SalesOrderStatus[] => {
-    const back = cause.reversal === true ? reversalMoves(status, facts) : []
+    const back = cause.reversal === true ? reversalMoves(status, facts) : cause.undone === true ? undoneMoves(status, facts) : []
     return [...back, ...followMoves(back.at(-1) ?? status, facts)]
   }
   const planned = await caller.withClient(async (client) => {
     const order = await readOrder(client, orderId)
     if (!order) return []
-    return plan(order.status, moveFactsOf(await readOrderFacts(client, order), await orderSettlement().settlementOf(client, order)))
+    return plan(order.status, { ...moveFactsOf(await readOrderFacts(client, order), await orderSettlement().settlementOf(client, order)), openedAgain: await openedByPerson(client, orderId) })
   })
   if (planned.length === 0) return { moved: [] }
   try {
@@ -476,15 +486,17 @@ export async function followOrder(caller: CommandCaller, orderId: string, cause:
       const { tx, now } = tools
       const locked = await lockOrder(tx, orderId)
       const order = (await readOrder(tx, orderId))!
-      const facts = moveFactsOf(await readOrderFacts(tx, order), await orderSettlement().settlementOf(tx, order))
+      const facts = { ...moveFactsOf(await readOrderFacts(tx, order), await orderSettlement().settlementOf(tx, order)), openedAgain: await openedByPerson(tx, orderId) }
       const moves = plan(locked.status, facts)
       if (moves.length === 0) throw new NothingToFollow()
       let from = locked.status
+      if (cause.undone === true) await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${SHIPMENT_UNDONE}]::text[], ${cause.what}) AS ok`
       for (const to of moves) {
-        assertTransition(salesOrderMachine, from, to, { ...facts, reason: null })
+        assertTransition(salesOrderMachine, from, to, { ...facts, reason: null, ...(cause.undone === true ? { shipmentUndone: true } : {}) })
+        if (from === 'DELIVERED' && to === 'SHIPPED') await undeliveredInCommand(tools, order)
         // B-W2b-398 (LOG-067): the delivery time and the terms that run from it (delivered.ts).
         const delivered = to === 'DELIVERED' ? await deliveredMoveInCommand(tools, order) : null
-        await tx.salesOrder.update({ where: { id: orderId }, data: { status: to, ...(to === 'CLOSED' ? { closedAt: now } : {}), ...(delivered ? { deliveredAt: delivered.deliveredAt } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+        await tx.salesOrder.update({ where: { id: orderId }, data: { status: to, ...(to === 'CLOSED' ? { closedAt: now } : {}), ...(delivered ? { deliveredAt: delivered.deliveredAt } : {}), ...(from === 'DELIVERED' && to === 'SHIPPED' ? { deliveredAt: null } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
         tools.audit({
           recordType: 'SalesOrder',
           recordId: orderId,

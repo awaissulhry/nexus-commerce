@@ -22,22 +22,22 @@ describe('SCR-006-panel — every case, en + it', () => {
 })
 
 describe('the list', () => {
-  it('head "Chats" · close; Show All · Unread n · Orders · Groups as tabs (aria-selected); rows are buttons', () => {
+  it('head "Chats" · close; one row of filters All · Unread n · Orders · Groups as tabs (aria-selected); rows are buttons', () => {
     const html = draw('office-list')
     expect(textOf(html)).toContain('Chats')
     expect(html).toContain('aria-label="Close the chat"')
     expect(html).toContain('role="tablist"')
     expect(html.match(/role="tab"/g)).toHaveLength(4)
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>All</)
-    expect(textOf(html)).toMatch(/Show All Unread 2 Orders Groups/)
+    expect(textOf(html)).toMatch(/All Unread 2 Orders Groups/)
     expect(html.match(/<button type="button" class="fw-cp-row/g)!.length).toBeGreaterThanOrEqual(5)
     expect(textOf(html)).toContain('No message yet')
     expect(textOf(html)).toContain('2 new messages') // said in words; the green pill is decorative
     // owr-s1-6: New group shows only with the host's right (ChatPeopleHostProvider `mayMakeGroups`); a design case has no host: no door
     expect(html).not.toContain('New group')
   })
-  it('Italian: Chat · Mostra · Tutte · Da leggere · Ordini · Gruppi; the portal says "voi"', () => {
-    expect(textOf(draw('office-list', 'it'))).toMatch(/Mostra Tutte Da leggere 2 Ordini Gruppi/)
+  it('Italian: Chat · Tutte · Da leggere · Ordini · Gruppi; the portal says "voi"', () => {
+    expect(textOf(draw('office-list', 'it'))).toMatch(/Tutte Da leggere 2 Ordini Gruppi/)
     expect(draw('portal-list', 'it')).toContain('aria-label="Chiudete la chat"')
     expect(draw('office-list', 'it')).toContain('aria-label="Chiudi la chat"')
   })
@@ -73,14 +73,14 @@ describe('one chat: the head ONE row', () => {
   it('back · picture + title + sub · close; Open the order for an order', () => {
     const html = draw('office-chat')
     expect(html).toContain('aria-label="Back to the chats"')
-    expect(textOf(html)).toContain('SEED-SO-0107 · Race suits 2027')
-    expect(textOf(html)).toContain('Seed Racing · Confirmed')
+    expect(textOf(html)).toContain('Race suits 2027')
+    expect(textOf(html)).toContain('SEED-SO-0107 · Seed Racing · Confirmed')
     expect(html).toContain('aria-label="Close the chat"')
     expect(html).toContain('aria-label="Open the order"')
     expect(html).toContain('href="/w/demo/sales/orders/so-0107"')
     expect(html).not.toContain('role="tablist"')
     // owr-s1-6 built the chat info (PROFILE_BUILT): the title block is ONE button that opens it (this pin moved to the new truth)
-    expect(html).toMatch(/<button type="button" class="fw-cp-headb" aria-label="Open the chat info: SEED-SO-0107 · Race suits 2027"/)
+    expect(html).toMatch(/<button type="button" class="fw-cp-headb" aria-label="Open the chat info: Race suits 2027"/)
     expect(html).not.toContain('fw-cp-headb is-plain')
   })
 })
@@ -165,5 +165,34 @@ describe('gh-lead-th8-focus — the open never takes the focus back from a part 
     expect(box).toBeGreaterThan(0)
     expect(held).toBeGreaterThan(box)
     expect(fallback).toBeGreaterThan(held)
+  })
+})
+
+describe('big: the list, the chat and its facts side by side', () => {
+  it('three columns; the row of the open chat is marked; the chat needs no way back, no close and no way to the info', () => {
+    const html = draw('big')
+    expect(html).toMatch(/fw-cp-col is-list[\s\S]*fw-cp-col is-talk[\s\S]*fw-cp-col is-facts/)
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1)
+    expect(html).toMatch(/class="fw-cp-row is-on"[^>]*data-chat="SalesOrder:so-0107"/)
+    expect(html).not.toContain('aria-label="Back to the chats"')
+    expect(html).not.toContain('role="separator"')
+    // One close, the list's own; one search in the chat, one way to the order.
+    expect(html.match(/aria-label="Close the chat"/g)).toHaveLength(1)
+    const talk = html.slice(html.indexOf('is-talk'), html.indexOf('is-facts'))
+    expect(talk).toContain('fw-rt-feed')
+    expect(talk).not.toContain('Open the chat info')
+    expect(html).toMatch(/<section[^>]*aria-label="The order"/)
+  })
+  it('one press makes it small again; small offers big only where the door has it', () => {
+    expect(draw('big')).toMatch(/aria-label="Small: beside the page"[^>]*aria-pressed="true"/)
+    expect(draw('office-list')).toMatch(/aria-label="Big: the list, the chat and the order side by side"[^>]*aria-pressed="false"/)
+    expect(draw('portal-list')).not.toContain('fw-cp-size')
+    expect(draw('big', 'it')).toContain('aria-label="Piccola: accanto alla pagina"')
+  })
+  it('no chat yet: the list, and one line that says what to do', () => {
+    const html = draw('big-empty')
+    expect(textOf(html)).toContain('Pick a chat')
+    expect(html).not.toContain('is-facts')
+    expect(html).not.toContain('aria-current="true"')
   })
 })

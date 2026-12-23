@@ -21,7 +21,10 @@
       "ready": "{code} is ready to ship",
       "saved": "{code}: saved here. It goes when the network is back."
     },
-    "openBasket": "Open the basket {code}"
+    "openBasket": "Open the basket {code}",
+    "mine": "Your basket",
+    "goOn": "Go on",
+    "nothingElse": "No other basket here now"
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",
@@ -47,7 +50,14 @@
     "restricted": "Restricted",
     "onHold": "On hold",
     "given": "Given",
-    "givenToYou": "Given to you"
+    "givenToYou": "Given to you",
+    "sentBack": "Sent back"
+  },
+  "measure": {
+    "chip": "Made to measure",
+    "paper": "Made to measure: the measurements are on the paper in the basket.",
+    "noPaper": "Made to measure: look for the paper with the measurements. Not there? Ask your team leader.",
+    "base": "The pattern starts from size {size}."
   },
   "dept": {
     "button": "Department: {name}. Tap to change it.",
@@ -149,7 +159,8 @@
     "runOn": "Run on, first piece pending…",
     "notGood": "Not good",
     "release": "Passed and release",
-    "nextBasket": "Next basket"
+    "nextBasket": "Next basket",
+    "notAllGood": "Not all good"
   },
   "elsewhere": {
     "title": "This basket is in another department.",
@@ -340,7 +351,10 @@
     "teamPeople_one": "{count} person",
     "teamPeople_other": "{count} people",
     "keptRead": "No network: your team as read at {time}. Start for and Done for still work.",
-    "noTeamYet": "No team yet"
+    "noTeamYet": "No team yet",
+    "freeTitle": "Baskets of people who left",
+    "free_one": "{count} basket of {name} is free now",
+    "free_other": "{count} baskets of {name} are free now"
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",
@@ -499,6 +513,7 @@
     "showFirst": "Show it first, if you want",
     "photo": "Photo",
     "sentBack": "Quality sent it back",
+    "cameBack": "It came back: work on it again",
     "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",
@@ -548,7 +563,15 @@
     "label": {
       "NO_TEMPLATE": "This order was started without one.",
       "NO_PRINTER": "There is no label printer here.",
-      "NOT_PRINTABLE": "It cannot be printed."
+      "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm. The office changes it.",
+      "NO_MEASURES": "Size {size} has no body measures yet. The office writes them.",
+      "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
+      "NO_LANGUAGE": "It is not in the language of the customer. The office adds it.",
+      "NO_ROOM": "The words do not fit on it. The office makes it bigger.",
+      "RETIRED": "It was put away. The office makes a new one.",
+      "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
+      "RULE": "A rule stops it. The office sees which.",
+      "NOT_PRINTABLE": "It cannot be printed. The office sees why."
     },
     "withoutMay": "You can release it without the label, with a reason.",
     "withoutLabel": "Release without the label…",

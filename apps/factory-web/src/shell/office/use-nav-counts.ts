@@ -86,6 +86,7 @@ export const NAV_COUNT_EVENTS: readonly string[] = Object.freeze([
   'portal_order_request.sent',
   'portal_order_request.accepted',
   'portal_order_request.refused',
+  'portal_order_request.open_again',
   'portal_order_request.withdrawn',
   'order_change_request.asked',
   'order_change_request.withdrawn',
@@ -149,14 +150,18 @@ export function navCountsOf(answer: NavCountsAnswer | null): Readonly<Record<str
  * opens Incoming at those rows (`?tile=TO_ANSWER`, the saved row "To answer" with its chip): the menu's number is the number of rows
  * the page lists. Without a number, Incoming as it opens by itself. Only the row's LINK changes: its address (the lit row, the crumbs,
  * the page's name, the pages a person may open, the palette) stays `/sales/incoming`. No new tile: the design's five stay.
+ *
+ * A reader of the orders needs no such door: Incoming opens for them on the sent orders with a line for the other requests, and that card says
+ * the same number (`unless`: the count only they get). The page of a reader without the orders is the list itself.
  */
-export const NAV_COUNT_DOORS: Readonly<Record<string, { readonly badge: string; readonly door: string }>> = Object.freeze({
-  '/sales/incoming': { badge: INCOMING_WAITING, door: '/sales/incoming?tile=TO_ANSWER' },
+export const NAV_COUNT_DOORS: Readonly<Record<string, { readonly badge: string; readonly door: string; readonly unless: string }>> = Object.freeze({
+  '/sales/incoming': { badge: INCOMING_WAITING, door: '/sales/incoming?tile=TO_ANSWER', unless: ORDERS_ALL },
 })
 
 /** The address a sub-sidebar row's link opens: its counted door while its number shows (above 0), else the row's own address. */
 export function navRowDoorOf(address: string, count: (badge: string) => number | undefined): string {
   const door = NAV_COUNT_DOORS[address]
+  if (door && count(door.unless) !== undefined) return address
   const shown = door ? count(door.badge) : undefined
   return door && shown !== undefined && shown > 0 ? door.door : address
 }

@@ -54,7 +54,7 @@ export function createScale(api: ApiClient, body: { companyId: string | null; co
   return api.post('/product/size-scales', { body, schema: one, ...key() }).then((answer) => answer.scale)
 }
 
-export function updateScale(api: ApiClient, scale: Pick<ScaleView, 'id' | 'version'>, patch: { code?: string; name?: string }): Promise<ScaleView> {
+export function updateScale(api: ApiClient, scale: Pick<ScaleView, 'id' | 'version'>, patch: { code?: string; name?: string; /** What is said of its usual body measures. */ usualMeasures?: 'FILL_IN' | 'ARE_RIGHT' | 'TO_CHECK' }): Promise<ScaleView> {
   return api.request('PATCH', path(scale.id), { body: { ...patch, version: scale.version }, schema: one, ...key() }).then((answer) => answer.scale)
 }
 

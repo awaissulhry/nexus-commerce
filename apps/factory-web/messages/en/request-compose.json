@@ -65,7 +65,8 @@
       "page": "an SVG, HTML or script file is never accepted: send a PDF or PNG",
       "type": "this type is not accepted (PDF, photos, Office documents, CSV, text, or Illustrator, EPS, Photoshop and ZIP files)",
       "empty": "the file is empty",
-      "size": "too large: at most {max} MB for this kind of file"
+      "size": "too large: at most {max} MB for this kind of file",
+      "photo": "Only photos here (JPG, PNG, WebP or HEIC)."
     },
     "outcome": {
       "waiting_one": "{count} file is going",

@@ -3,6 +3,7 @@ import { KIOSK_HOME_TESTS } from '@nexus/factory-domain/auth/floor/kiosk'
 import { DEVICE_MODES, type DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { LANGUAGE_STATES } from '@nexus/factory-domain/privacy/floor-languages'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { siteEmergencySchema } from './emergency/emergency'
 
 /**
  * The Admin pages' calls (B-W0-27), one place: the tenancy core (`/org/*`, platform/admin/org), the people and roles
@@ -110,7 +111,7 @@ const companyAnswer = z.object({ company: companySchema, sites: z.array(siteSche
 const oneCompany = z.object({ company: companySchema })
 const siteAnswer = z.object({
   site: siteSchema,
-  company: z.object({ id: z.string(), code: z.string(), legalName: z.string() }),
+  company: z.object({ id: z.string(), code: z.string(), legalName: z.string(), country: z.string() }),
   lines: z.array(lineSchema),
   workCentres: z.array(workCentreSchema),
   stations: z.array(stationSchema),
@@ -121,8 +122,6 @@ const oneSite = z.object({ site: siteSchema })
 export const listCompanies = (api: ApiClient, includeArchived = false) =>
   api.get('/org/companies', { query: { includeArchived: includeArchived || undefined }, schema: companiesAnswer }).then((answer) => answer.companies)
 export const getCompany = (api: ApiClient, companyId: string) => api.get(`/org/companies/${encodeURIComponent(companyId)}`, { schema: companyAnswer })
-export const createCompany = (api: ApiClient, body: { code: string; legalName: string; vatNumber?: string | null; country?: string }) =>
-  api.post('/org/companies', { body, schema: oneCompany, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.company)
 export const editCompany = (api: ApiClient, companyId: string, body: Record<string, unknown> & { version: number }) =>
   api.request('PATCH', `/org/companies/${encodeURIComponent(companyId)}`, { body, schema: oneCompany }).then((answer) => answer.company)
 export const getSite = (api: ApiClient, siteId: string) => api.get(`/org/sites/${encodeURIComponent(siteId)}`, { schema: siteAnswer })
@@ -204,6 +203,8 @@ export const invite = (api: ApiClient, body: { email: string; displayName: strin
     schema: z.object({
       invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }),
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
+      /** With `link`: none can go, or this address is blocked. */
+      because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
       link: z.string().optional(),
     }),
   })
@@ -217,7 +218,7 @@ export const signInLink = (api: ApiClient, userId: string, idempotencyKey: strin
   api.post(`/auth/users/${encodeURIComponent(userId)}/sign-in-link`, {
     body: {},
     idempotencyKey,
-    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional() }),
+    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional(), /** For a person who waits for a new phone: the code to tell by voice, once. */ code: z.string().optional() }),
   })
 export const revokeInvitation = (api: ApiClient, invitationId: string) => api.post(`/auth/invitations/${encodeURIComponent(invitationId)}/revoke`, { body: {} })
 
@@ -338,7 +339,7 @@ export const revokeDevice = (api: ApiClient, deviceId: string, body: { version?:
  * platform/auth/floor settingsView; `badgeOnlySignIn` (#888, Owner answer F1): a badge alone starts work at the site.
  * owr-s5-ov-c3b-web (BLOCKS C23): `crewMaxMembers` — the people on one station tablet (1–12, 4 by default; owr-s5-ov-c3b's API).
  */
-const floorSettings = z.object({ siteId: z.string(), idleMinutes: z.number(), shiftEnds: z.array(z.string()), badgeOnlySignIn: z.boolean(), crewMaxMembers: z.number().int().optional(), timeZone: z.string(), version: z.number().nullable() })
+const floorSettings = z.object({ siteId: z.string(), idleMinutes: z.number(), shiftEnds: z.array(z.string()), badgeOnlySignIn: z.boolean(), crewMaxMembers: z.number().int().optional(), timeZone: z.string(), emergency: siteEmergencySchema.optional(), version: z.number().nullable() })
 export type FloorSettings = z.infer<typeof floorSettings>
 export const getFloorSettings = (api: ApiClient, siteId: string) => api.get(`/auth/floor/sites/${encodeURIComponent(siteId)}/settings`, { schema: floorSettings })
 export const putFloorSettings = (api: ApiClient, siteId: string, body: { idleMinutes: number; shiftEnds: string[]; badgeOnlySignIn?: boolean; crewMaxMembers?: number; version?: number }) =>
@@ -367,7 +368,11 @@ export type Worker = z.infer<typeof workerSchema>
  * A worker just added or changed, and what became of their language at the site: THERE already, ON with this change, WAITS for a letter to
  * the workers in it, or the floor screens do not speak it (NO_WORDS); null: the change was not about a language.
  */
-const savedWorkerSchema = workerSchema.extend({ language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+const savedWorkerSchema = workerSchema.extend({
+  language: z.object({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable(),
+  /** A staff record of the same name that has no floor sign-in: most likely the same person, and nobody joined the two (only of a new worker). */
+  sameName: z.object({ employeeId: z.string(), name: z.string() }).nullable().optional(),
+})
 export type WorkerLanguage = NonNullable<z.infer<typeof savedWorkerSchema>['language']>
 export type SavedWorker = z.infer<typeof savedWorkerSchema>
 
@@ -380,17 +385,23 @@ export const editWorker = (api: ApiClient, workerId: string, body: { version: nu
 export const setWorkerStatus = (api: ApiClient, workerId: string, action: 'deactivate' | 'reactivate', body: { version?: number; reason?: string }) =>
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/${action}`, { body, schema: workerSchema })
 export const setWorkerRoles = (api: ApiClient, workerId: string, roleIds: string[]) =>
-  api.request('PUT', `/auth/floor/workers/${encodeURIComponent(workerId)}/roles`, { body: { roleIds }, schema: workerSchema })
+  api.request('PUT', `/auth/floor/workers/${encodeURIComponent(workerId)}/roles`, {
+    body: { roleIds },
+    // Who starts to sign with the PIN gets a new one with the role: `pin` tells it once (null: another person keeps the PINs).
+    schema: workerSchema.extend({ startsToSign: z.boolean(), pin: z.string().nullable() }),
+  })
 export const issueBadge = (api: ApiClient, workerId: string, idempotencyKey: string) =>
   api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/badges`, {
     body: {},
     idempotencyKey,
-    schema: z.object({ badge: z.object({ id: z.string(), hint: z.string(), issuedAt: z.string() }), code: z.string().nullable(), printed: z.string().nullable() }),
+    // `pin`: who signs with the PIN gets one told with the new badge, once.
+    schema: z.object({ badge: z.object({ id: z.string(), hint: z.string(), issuedAt: z.string() }), code: z.string().nullable(), printed: z.string().nullable(), signs: z.boolean(), pin: z.string().nullable() }),
   })
 export const revokeBadge = (api: ApiClient, badgeId: string, status: 'LOST' | 'REVOKED') =>
   api.post(`/auth/floor/badges/${encodeURIComponent(badgeId)}/revoke`, { body: { status }, schema: z.object({ id: z.string(), status: z.string() }) })
-export const resetPin = (api: ApiClient, workerId: string, idempotencyKey: string) =>
-  api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/pin-reset`, { body: {}, idempotencyKey, schema: z.object({ pin: z.string().nullable(), pinMustChange: z.literal(true) }) })
+/** `stopBadge`: the badge is lost too; it stops with the old PIN. */
+export const resetPin = (api: ApiClient, workerId: string, idempotencyKey: string, stopBadge = false) =>
+  api.post(`/auth/floor/workers/${encodeURIComponent(workerId)}/pin-reset`, { body: stopBadge ? { stopBadge } : {}, idempotencyKey, schema: z.object({ pin: z.string().nullable(), pinMustChange: z.literal(true) }) })
 
 // ---- platform/print ----------------------------------------------------------------------------------------------
 

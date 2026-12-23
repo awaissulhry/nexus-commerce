@@ -11,13 +11,14 @@ import type { BundleRules, FloorRules, FullLists } from '../w2b-api'
 import type { ChecksDraft, CouponsDraft } from '../w2b-model'
 import { CouponsCard, FloorChecksCard, FullListsNote } from './W2bCards'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { letterDayOf, MONITORING_BASES } from '@nexus/factory-domain/production/settings/monitoring'
+import { ITALIAN_BASES, letterDayOf } from '@nexus/factory-domain/production/settings/monitoring'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
-import { bundleHeld, draftOf, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
+import { bundleHeld, draftOf, fittingBasis, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../floor-rules.css'
 
 export interface Part<T> {
@@ -130,6 +131,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
 
   return (
     <div className="fw-fr">
+      <PageOnly>
       <div className="fw-fr-head">
         <span className="fw-fr-status" role="status">
           <Pill tone={ready ? 'success' : 'warning'}>{ready ? t('fr.ready.yes') : t('fr.ready.no')}</Pill>
@@ -146,6 +148,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
         )}
       </div>
       <Tabs ariaLabel={t('fr.tabs')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
+      </PageOnly>
 
       {model.changedElsewhere && (
         <Banner
@@ -188,7 +191,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
         <>
           <Rules key={`${detail.site.id}-${detail.rules.version ?? 0}`} model={model} actions={actions} detail={detail} />
           {/* B-W2b-219: the Cutting card (shade rule, photo before cutting, smallest remnant) and the leather area tolerance. */}
-          {cutting ?? null}
+          <RuleCard id="cutting">{cutting ?? null}</RuleCard>
         </>
       ) : model.detail.problem ? (
         <Failed actions={actions} problem={model.detail.problem} />
@@ -232,12 +235,12 @@ function Failed({ actions, problem }: { actions?: FloorRulesActions; problem: st
   )
 }
 
-const BASIS_WORDS: Record<BasisKind, string> = { UNION_AGREEMENT: 'fr.basis.UNION_AGREEMENT', INL_AUTHORISATION: 'fr.basis.INL_AUTHORISATION', NOT_REQUIRED: 'fr.basis.NOT_REQUIRED' }
+const BASIS_WORDS: Record<BasisKind, string> = { UNION_AGREEMENT: 'fr.basis.UNION_AGREEMENT', INL_AUTHORISATION: 'fr.basis.INL_AUTHORISATION', NOT_REQUIRED: 'fr.basis.NOT_REQUIRED', WORKERS_INFORMED: 'fr.basis.letter' }
 
 /** The basis on record in words: outside Italy the day the workers got the letter, in Italy the kind and its reference. */
 function basisParts(t: ReturnType<typeof useT>, basis: { readonly kind: BasisKind; readonly reference: string }, locale: Locale): { kind: string; reference: string } {
   const day = letterDayOf(basis.reference)
-  return day ? { kind: t('fr.basis.letter'), reference: formatDate(`${day}T12:00:00Z`, { locale }) } : { kind: t(BASIS_WORDS[basis.kind]), reference: basis.reference }
+  return { kind: t(BASIS_WORDS[basis.kind]), reference: day ? formatDate(`${day}T12:00:00Z`, { locale }) : basis.reference }
 }
 
 function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: FloorRulesActions; detail: RulesDetail }) {
@@ -245,11 +248,11 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const rules = detail.rules
-  const saved = useMemo(() => draftOf(rules), [rules])
+  const saved = useMemo(() => draftOf(rules, detail.inItaly), [rules, detail.inItaly])
   const [draft, setDraft] = useState<SwitchDraft>(model.draft ?? saved)
   const [confirm, setConfirm] = useState(!!model.confirmOpen)
   useEffect(() => setConfirm(!!model.confirmOpen), [model.confirmOpen])
-  const plan = planOf(rules, draft)
+  const plan = planOf(rules, draft, detail.inItaly)
   const editable = model.can.manage
   const busy = model.busy === 'switch'
   const held = heldFor(plan.held, detail.inItaly)
@@ -283,6 +286,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
 
   return (
     <div className="fw-fr-grid">
+      <PageOnly>
       <Card padded>
         <section className="fw-fr-section" aria-labelledby="fr-monitor">
           <h2 id="fr-monitor" className="fw-fr-title">
@@ -308,30 +312,31 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
             <div className="fw-fr-basis">
               <h3 className="fw-fr-subtitle">{t(detail.inItaly ? 'fr.basis.title' : 'fr.basis.letterTitle')}</h3>
               {editable && !detail.inItaly ? (
-                <Field label={t('fr.basis.letterDay')} required={!basis} hint={t('fr.basis.letterHint')}>
+                <Field label={t('fr.basis.letterDay')} required={!fittingBasis(rules, detail.inItaly)} hint={t('fr.basis.letterHint')}>
                   <DateField value={letterDayIn(draft)} locale={INTL_LOCALE[locale]} max={businessDate(new Date(), model.timeZone)} disabled={busy} onChange={(day) => set(letterBasis(day))} />
                 </Field>
               ) : editable ? (
                 <>
-                  <Field label={t('fr.basis.kind')} required={!basis}>
+                  <Field label={t('fr.basis.kind')} required={!fittingBasis(rules, detail.inItaly)}>
                     <Select value={draft.basisKind} disabled={busy} onChange={(event) => set({ basisKind: event.target.value as BasisKind | '' })}>
                       <option value="" disabled>
                         {t('fr.basis.pick')}
                       </option>
-                      {MONITORING_BASES.map((kind) => (
+                      {ITALIAN_BASES.map((kind) => (
                         <option key={kind} value={kind}>
                           {t(BASIS_WORDS[kind])}
                         </option>
                       ))}
                     </Select>
                   </Field>
-                  <Field label={t('fr.basis.reference')} required={!basis} hint={t('fr.basis.referenceHint')}>
+                  <Field label={t('fr.basis.reference')} required={!fittingBasis(rules, detail.inItaly)} hint={t('fr.basis.referenceHint')}>
                     <Input value={draft.reference} maxLength={240} disabled={busy} onChange={(event) => set({ reference: event.target.value })} />
                   </Field>
                 </>
               ) : (
                 <p className="fw-fr-text">{basis ? t('fr.basis.onRecord', basisParts(t, basis, locale)) : t(detail.inItaly ? 'fr.basis.none' : 'fr.basis.noLetter')}</p>
               )}
+              {editable && basis && !fittingBasis(rules, detail.inItaly) && <p className="fw-fr-text">{t('fr.basis.onRecord', basisParts(t, basis, locale))}</p>}
               {basis && (
                 <p className="fw-fr-sub">
                   {basis.recordedByName
@@ -381,8 +386,10 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           )}
         </section>
       </Card>
+      </PageOnly>
 
       <div className="fw-fr-stack">
+        <PageOnly>
         <Card padded>
           <section className="fw-fr-section" aria-labelledby="fr-ready">
             <h2 id="fr-ready" className="fw-fr-title">
@@ -430,13 +437,21 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           </section>
         </Card>
 
-        <BundleCard model={model} actions={actions} detail={detail} />
+        </PageOnly>
+
+        <RuleCard id="bundle">
+          <BundleCard model={model} actions={actions} detail={detail} />
+        </RuleCard>
       </div>
 
       {/* B-W2b-58: Floor rules per site (fr-rules) beside Bundle codes (fr-bundle), each with its EditModeBar. */}
       <div className="fw-fr-wide">
-        <FloorChecksCard model={model} actions={actions} />
-        <CouponsCard model={model} actions={actions} />
+        <RuleCard id="checks">
+          <FloorChecksCard model={model} actions={actions} />
+        </RuleCard>
+        <RuleCard id="coupons">
+          <CouponsCard model={model} actions={actions} />
+        </RuleCard>
       </div>
 
       {confirm && (

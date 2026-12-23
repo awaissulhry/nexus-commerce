@@ -11,9 +11,6 @@
   "approve": "Approva",
   "approveAs": "Approva come '{meaning}'",
   "reject": "Rifiuta",
-  "later": {
-    "W3": "Arriva più avanti."
-  },
   "meaning": {
     "REVIEWED": "Revisionato",
     "APPROVED": "Approvato",
@@ -88,7 +85,6 @@
   "waitingForYou": "{count} in attesa di te",
   "offline": "Non in linea",
   "band": {
-    "outOfOffice": "Fuori ufficio…",
     "more": "Altro",
     "rules": "Regole di approvazione",
     "keys": "Scorciatoie da tastiera"
@@ -399,7 +395,7 @@
     "error": "Non è stato possibile leggere le regole di approvazione.",
     "kindsError": "Non è stato possibile leggere cosa può controllare una regola.",
     "everyCompany": "Ogni azienda",
-    "notRegistered": "non ancora controllabile: arriva con il suo passo",
+    "notRegistered": "l’app non chiede questo sì",
     "thresholdHeld": "una soglia che non puoi vedere",
     "switch": "Accendi o spegni la regola {rule}",
     "on": "Accesa",
@@ -411,7 +407,6 @@
       "sentence": "Regola",
       "area": "Area",
       "approver": "Approvatore",
-      "delegation": "Delega",
       "meaning": "Firma",
       "fired": "Scattata in 30 giorni",
       "active": "Accesa / spenta"
@@ -476,8 +471,7 @@
       "dueHoursHint": "Dopo, la richiesta è in ritardo.",
       "noDue": "Nessun limite",
       "stepUp": "Chiedi un nuovo codice di autenticazione con la firma",
-      "stepUpHeld": "Prima scegli il significato della firma.",
-      "delegationLater": "La delega (fuori ufficio) arriva più avanti."
+      "stepUpHeld": "Prima scegli il significato della firma."
     },
     "test": {
       "title": "Prova",

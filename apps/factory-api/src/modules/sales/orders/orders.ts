@@ -46,6 +46,7 @@ import { idsTermOf, orderProductionColumns, waitingUsWhere } from './production-
 import { ORDER_PHASES, phaseCountsOf, type OrderPhase } from '@nexus/factory-domain/production-brand/stages'
 import { phaseWhere } from './production-columns'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules' // B-CL-005
+import { floorLateWhere, floorSaysOf, lateWhere, orderLateOf, type FloorSays } from './late'
 import { asDay, dayOf, dayOrNull, LEFT } from './store'
 import { officeWaitsReader, orderWaitsOf, waitingForTheYes, waitingForTheYesWhere, waitsOfKind } from './waits' // next round 2026-12-18 (B5, saysPaid)
 import type { OrderView } from './views'
@@ -58,6 +59,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 // B-CP-018 (customer page plan C2d): the price check's term and columns (the price grain only).
 import type { PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
 import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
+import { waitingForMeasuresOnly } from '../orders-depth/approval'
 
 /** gh-s1-quote (D7): no SALES_ORDER number series — said with its path `numbering/SALES_ORDER`. */
 const NO_ORDER_SERIES = 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.'
@@ -91,6 +93,7 @@ export interface ListFilters {
   readonly deposit?: 'OPEN' | undefined
   /** B-W2b-323: a change waits for the customer to accept it. */
   readonly reaccept?: 'true' | 'false' | undefined
+  readonly ours?: 'true' | 'false' | undefined
   readonly promiseFrom?: BusinessDate | undefined
   readonly promiseTo?: BusinessDate | undefined
   /** Number or customer reference, case-insensitive. B-TH-057: also the customer, a line's style code and the garment's label. */
@@ -146,8 +149,6 @@ export interface ListQuery extends ListFilters {
 
 /** `open=true` and the board's `open`: the orders not shipped yet, by the facts (as Late). */
 const openWhere: Prisma.SalesOrderWhereInput = { status: { in: [...OPEN_STATUSES] } }
-// B-TH-019: exported for the Customer switcher's counts (./customers), the one definition of late.
-export const lateWhere = (today: BusinessDate): Prisma.SalesOrderWhereInput => ({ status: { in: [...OPEN_STATUSES] }, promiseDate: { lt: asDay(today) } })
 // B-W2a-F2: the deposit's requests only (a before-shipping step's own request is the balance, not the deposit).
 // B-CL-006: exported for the customers list's per-customer counts (./customer-work): the one definition of an open deposit.
 export const depositOpenWhere: Prisma.SalesOrderWhereInput = { depositRequired: true, depositRequests: { some: { status: 'OPEN', ...ORDER_DEPOSIT_ONLY } } }
@@ -175,7 +176,7 @@ function searchWhere(context: OfficeContext, q: string): Prisma.SalesOrderWhereI
 
 // B-TH-019: exported for the Customer switcher (./customers): the same scope and terms as the list.
 // owb-of1a (R20): `own` = on-the-order.ts ownOrdersOf (the orders a designer is on); left out, the scope is orders.view's alone.
-export function whereOf(context: OfficeContext, filters: ListFilters, today: BusinessDate, own: { readonly salesOrderIds: readonly string[] } | null = null): Prisma.SalesOrderWhereInput {
+export function whereOf(context: OfficeContext, filters: ListFilters, today: BusinessDate, own: { readonly salesOrderIds: readonly string[] } | null = null, /** For `late`: read before (./late floorSaysOf). */ floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
   return {
     AND: [
       seenOrdersWhere(context, own),
@@ -183,7 +184,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
       filters.open === 'true' ? openWhere : {},
       filters.companyId ? { companyId: filters.companyId } : {},
       filters.partyId ? { partyId: filters.partyId } : {},
-      filters.late === 'true' ? lateWhere(today) : {},
+      filters.late === 'true' ? lateWhere(today, floor) : {},
       filters.deposit === 'OPEN' ? depositOpenWhere : {},
       // B-W2b-323 `reaccept`: read in viewWhere (./waits.ts waitingForTheYesWhere — the page's own ACCEPT rows, next round 2026-12-18 B5).
       filters.promiseFrom ? { promiseDate: { gte: asDay(filters.promiseFrom) } } : {},
@@ -248,7 +249,7 @@ const labelWhere = (context: OfficeContext, brand: string): Prisma.SalesOrderWhe
     : { OR: [{ partyId: brand, lines: { some: { takenOut: false, style: { brandPartyId: brand } } } }, { lines: { some: { takenOut: false, style: { brandParty: { AND: [scopeWhere(actorOf(context), ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { id: brand }] } } } } }] }
 
 /** The filter bar (`f`): "late" is the list's own late (not shipped yet); a site is one of its lines' or of its work orders', as the Site cell says. */
-export function barWhere(context: OfficeContext, f: string | undefined, today: BusinessDate): Prisma.SalesOrderWhereInput {
+export function barWhere(context: OfficeContext, f: string | undefined, today: BusinessDate, floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
   const asks = asksOf(actorOf(context), SALES_ORDER_FILTERS, f)
   if (choiceOf(asks, 'brand')?.some((brand) => brand !== 'own' && !isUuid(brand))) throw new ValidationError('A filter of this list is not valid.', [{ path: 'query/f', message: 'brand: expected ids, or own.' }])
   return filterWhere<typeof SALES_ORDER_FILTERS, Prisma.SalesOrderWhereInput>(SALES_ORDER_FILTERS, asks, {
@@ -256,7 +257,7 @@ export function barWhere(context: OfficeContext, f: string | undefined, today: B
     status: ({ values }) => shownStepWhere(values as readonly SalesOrderStatus[]), // N16: the step SHOWN, as the list's own status
     brand: ({ values }) => ({ OR: values.map((brand) => labelWhere(context, brand)) }),
     product: ({ values }) => ({ lines: { some: { takenOut: false, styleId: { in: [...values] } } } }),
-    promised: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+    promised: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } }, late: floorLateWhere(floor) }),
     ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
     site: ({ values }) => ({ lines: { some: { takenOut: false, OR: [{ siteId: { in: [...values] } }, { workOrderSizes: { some: { workOrder: { siteId: { in: [...values] }, kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } } } }] } } }),
     priority: ({ values }) => ({ priorityLevel: { in: [...values] as SalesOrderPriorityLevel[] } }),
@@ -274,15 +275,17 @@ const NO_ORDER: Prisma.SalesOrderWhereInput = { id: { in: [] } }
  * this one filter, so a total opens exactly the rows it counts.
  */
 export async function viewWhere(client: Reader, context: OfficeContext, filters: ListFilters, today: BusinessDate): Promise<Prisma.SalesOrderWhereInput> {
-  const own = whereOf(context, filters, today, await ownOrdersOf(client, context)) // owb-of1a (R20)
+  const floor = filters.late === 'true' || filters.f?.includes('late') ? await floorSaysOf(client) : new Map<string, number>()
+  const own = whereOf(context, filters, today, await ownOrdersOf(client, context), floor) // owb-of1a (R20)
   const terms: Prisma.SalesOrderWhereInput = {
     AND: [
       own,
+      filters.ours === 'true' ? { AND: [{ status: 'PENDING_APPROVAL' }, { id: { notIn: await waitingForMeasuresOnly(client, own) } }] } : {},
       filters.reaccept === 'true' ? await waitingForTheYesWhere(client, own) : {}, // next round 2026-12-18 (B5): the page's own ACCEPT rows
       await customWhere(client, context, filters.cf),
       filters.atRisk === 'true' ? atRiskWhere(await riskRulesOf(client), today) : {},
       filters.profile ? await profileWhere(client, context, filters.profile) : {}, // B-SA-021
-      barWhere(context, filters.f, today), // N33
+      barWhere(context, filters.f, today, floor), // N33
     ],
   }
   // ── B-CP-018: the price check term narrows the terms' own orders (403 in words without the price grain; ≤ 2 000 checked) ──
@@ -338,7 +341,7 @@ function readCursor(text: string, sort: OrderSortTerm): SortCursor {
  * sorted here by its key and then its id (the same way round), and the page starts after the cursor's key and id — a row
  * added or moved meanwhile never repeats nor hides a row already read. The keys:
  *   customer  the customer's name;      ordered  the order date;      promise  the promise (none: last);
- *   daysLate  days past the promise while not shipped (factory-domain daysLate; on time 0, shipped or no promise: last);
+ *   daysLate  its days late (./late: over the promise, or what the floor says; on time 0, shipped or no promise: last);
  *   brand     the first label the Brand cell names (row-extras.ts): a label's name the reader may see, then our own collection,
  *             then a label the reader may not see whose it is (all alike: its name never orders a row), then no line (last).
  *   urgent    B-CW-030 "Most urgent first" (./sort urgentOrderOf): the orders production still has to do with by our level, our
@@ -354,6 +357,7 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
   // B-CW-030: + the number, our priority and level, the customer's code (four small columns: what the key `urgent` reads).
   const rows = await client.salesOrder.findMany({ where, select: { id: true, partyId: true, status: true, orderDate: true, promiseDate: true, number: true, priority: true, priorityLevel: true, party: { select: { legalName: true, code: true } } } })
   const actor = actorOf(context)
+  const floor = key === 'daysLate' ? await floorSaysOf(client) : new Map<string, number>()
   // The brand sort's facts: each order's lines in their order with their style's label, and the labels' names.
   const linesOf = new Map<string, (string | null)[]>()
   if (key === 'brand' && rows.length > 0) {
@@ -382,8 +386,9 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
     const promise = dayOrNull(row.promiseDate)
     if (key === 'promise') return promise === null ? [LAST_GROUP, null] : [0, promise]
     if (key === 'daysLate') {
-      const late = daysLate(row.status as SalesOrderStatus, promise, today)
-      return late === null ? [LAST_GROUP, null] : [0, late]
+      const days = daysLate(row.status as SalesOrderStatus, promise, today)
+      const late = orderLateOf({ id: row.id, status: row.status as SalesOrderStatus, promiseDate: promise }, today, floor)
+      return late ? [0, late.days] : days === null ? [LAST_GROUP, null] : [0, 0]
     }
     const own = linesOf.get(row.id) ?? []
     if (own.length === 0) return [LAST_GROUP, null]
@@ -480,6 +485,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
     // N16 (owner round 2026-12-17): the step set by hand of each row while it stands (the export's Status says the step shown).
     const standing = await standingStepsOf(client, ids)
     const reaccepting = await waitingForTheYes(client, page) // next round 2026-12-18 (B5)
+    const floor = await floorSaysOf(client, ids)
     return {
       orders: page.map((row) => {
         const own = deposits.filter((deposit) => deposit.orderId === row.id && deposit.status !== 'CANCELLED')
@@ -512,6 +518,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           requestedDate: dayOrNull(row.requestedDate),
           promiseDate,
           daysLate: daysLate(row.status, promiseDate, today),
+          late: orderLateOf({ id: row.id, status: row.status, promiseDate }, today, floor),
           currency: row.currency,
           netAmount: asMoney('price', row.netAmount),
           grossAmount: asMoney('price', row.grossAmount),
@@ -559,7 +566,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const shown = await shownCountsOf(client, base) // N16
     const countOf = (status: SalesOrderStatus) => shown[status] ?? 0
     const open = await client.salesOrder.count({ where: { AND: [base, openWhere] } }) // N16: no longer the sum of the open states (those are shown steps)
-    const late = await client.salesOrder.count({ where: { AND: [base, lateWhere(today)] } })
+    const late = await client.salesOrder.count({ where: { AND: [base, lateWhere(today, await floorSaysOf(client))] } })
     const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenWhere] } })
     // B-W2b-323; next round 2026-12-18 (B5): the orders whose page has an ACCEPT row (base already holds the `reaccept` term when asked).
     const reaccept = await client.salesOrder.count({ where: { AND: [base, await waitingForTheYesWhere(client, base)] } })
@@ -568,6 +575,8 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     // 2026-12-03): an open deposit is never a why — production does not wait for it (the tile `waitingForDeposit` stays: money) ──
     const started = await client.salesOrder.count({ where: { AND: [base, phaseWhere('IN_PRODUCTION')] } })
     const phases = phaseCountsOf(shown, started)
+    // Waiting for OUR yes: an order that waits for more of the customer's measures counts with "waits for the customer".
+    const oursToSay = Math.max(0, countOf('PENDING_APPROVAL') - (await waitingForMeasuresOnly(client, base)).length)
     // ── end B-CW-003 ──
     // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count "The customer says it paid"): the customer's "I paid"
     // notices on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices). Next round 2026-12-18 (PR-2's
@@ -578,7 +587,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     const saysPaid = noticed.reduce((sum, row) => sum + waitsOfKind(noticeWaits.get(row.id), 'PAYMENT_NOTICE'), 0)
     const counts: Record<(typeof TILES)[number], { count: number; filter: Record<string, string> }> = {
       late: { count: late, filter: { late: 'true' } },
-      waitingForApproval: { count: countOf('PENDING_APPROVAL'), filter: { status: 'PENDING_APPROVAL' } }, // B-SA-012
+      waitingForApproval: { count: oursToSay, filter: { status: 'PENDING_APPROVAL', ours: 'true' } }, // B-SA-012; less those that wait for the customer's measures
       waitingForDeposit: { count: deposit, filter: { deposit: 'OPEN' } },
       inProduction: { count: countOf('IN_PRODUCTION'), filter: { status: 'IN_PRODUCTION' } },
       readyToShip: { count: countOf('READY'), filter: { status: 'READY' } },
@@ -588,7 +597,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
       byStatus: SALES_ORDER_STATUSES.map((status) => ({ status, count: countOf(status) })),
       // B-CW-003: the seven phases in order (0 is sent as 0); they add up to the sum of byStatus.
       byPhase: ORDER_PHASES.map((phase) => ({ phase, count: phases[phase] })),
-      notSent: { waitsForYes: countOf('PENDING_APPROVAL') },
+      notSent: { waitsForYes: oursToSay },
       lanes: [...BOARD_LANES],
       tiles: TILES.map((key) => ({ key, ...counts[key] })),
       open, // N16

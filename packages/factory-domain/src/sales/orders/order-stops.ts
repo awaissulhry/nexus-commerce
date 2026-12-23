@@ -17,13 +17,17 @@ import { ORDERS_MANAGE } from './permissions'
  *                                                                   again (a warning: "Order N: the customer's PO number is still to follow")
  *   ADDRESS_LATER       A18  no delivery address (none chosen, no    orders.manage: the order's delivery address follows (its shipTo is
  *                       A11  default one)                          JSON null; the bill-to stays the customer's); the shipment asks for one
+ *   INVOICE_ADDRESS_LATER    no invoice address (none chosen, no      orders.manage: the order keeps the customer's name; the invoice
+ *                            default one), the delivery address is   asks for the address (it is always the customer's of that day)
+ *                            there
+ *   ADDRESSES_LATER          neither of the two: one yes for both     orders.manage
  *   SIZES_TO_FOLLOW     A11  a line with its count and not every     orders.manage (owr-s2-ov2b): the line keeps its count with the sizes
  *                       A13  size (./sizes-to-follow.ts)              known so far; the rest follow (the amendment adds them)
  *
  * The office's typed order, its preview, the office Confirm of a customer's order and the order of an accepted quote (ACCOUNT_ON_HOLD,
  * PO_NUMBER_REQUIRED) say them. The import, an inquiry, a replacement and a remake send no override: they refuse as before. Pure.
  */
-export const ORDER_STOP_CODES = ['PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD', 'PO_NUMBER_REQUIRED', 'ADDRESS_LATER', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */] as const
+export const ORDER_STOP_CODES = ['PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD', 'PO_NUMBER_REQUIRED', 'ADDRESS_LATER', 'INVOICE_ADDRESS_LATER', 'ADDRESSES_LATER', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */] as const
 export type OrderStopCode = (typeof ORDER_STOP_CODES)[number]
 
 /** The codes an order's command passes after its plan (apps/factory-api platform/overrides passPlanOverrides). */
@@ -36,6 +40,8 @@ export const ORDER_STOP_RIGHTS: Readonly<Record<OrderStopCode, Permission>> = Ob
   ACCOUNT_ON_HOLD: PARTIES_HOLD,
   PO_NUMBER_REQUIRED: ORDERS_MANAGE,
   ADDRESS_LATER: ORDERS_MANAGE,
+  INVOICE_ADDRESS_LATER: ORDERS_MANAGE,
+  ADDRESSES_LATER: ORDERS_MANAGE,
   SIZES_TO_FOLLOW: ORDERS_MANAGE, // owr-s2-ov2b (BLOCKS A11, A13)
 })
 
@@ -51,6 +57,8 @@ export const ORDER_STOP_WORDS = Object.freeze({
     `${legalName} is ${status.toLowerCase()}: no order is taken from it until it is active again.${status === 'ARCHIVED' ? ' Going on makes it active again.' : ''}`,
   /** A18 / A11: no delivery address chosen and no default one. */
   addressLater: 'The customer has no default delivery address: add one or choose it, or go on and give it later (the shipment asks for it).',
+  invoiceAddressLater: 'The customer has no default invoice address: add one or choose it, or go on and give it later (the invoice asks for it).',
+  addressesLater: 'The customer has no address yet: add one, or go on and give it later (the shipment asks for the delivery address, the invoice for its own).',
   /** The shipment of an order whose delivery address is still to follow, none chosen. */
   shipToFollows: "The order's delivery address is still to follow: choose one of the customer's addresses.",
   /** A17 at the invoice: the order was made without the PO number its customer's terms want. */

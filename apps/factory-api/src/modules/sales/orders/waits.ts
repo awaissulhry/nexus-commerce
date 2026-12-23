@@ -7,19 +7,23 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
-import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { isMoneyWait, NO_WAITS, noticeWaits, paymentAskedNow, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaitKind, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { readsCustomerWords } from '../../../platform/threads/records' // the designer's wall
+import { asksWaiting, waitsForPerson, type WaitingAsk } from '../../production/calls/asks-waiting'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import type { PortalReader } from '../portal-orders/access'
 import { dayOf } from '../portal-orders/store'
 import type { DraftWriter } from '../portal-ordering/writer'
 import { mayOn, officeContextOf, type OrderScope } from './access'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderDesignRecords } from './design-records'
 import type { Reader } from './store'
+import { priceFactsOf, priceRecordOf } from '../order-price/facts'
+import { waitingForMeasuresOnly } from '../orders-depth/approval'
 
 /**
  * N14 (owner round 2026-12-17, Session 3 PR 2): what waits on each order, and for whom — the ONE read behind both order lists, both
@@ -36,6 +40,7 @@ import type { Reader } from './store'
  *   approvals   the portal: portal.approvals.view (as its Waiting page) and portal.approve: an ask is "your turn" only for a person who
  *               may answer it (end check, walk T5/T17); the others read it on its page, not as theirs
  *   problems    the office: workorders.view over the order (the list's problems flag)
+ *   floor       the office: a worker's question to the designer, for the designer on the order, else for who may put one on it
  *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
  * A row never carries an amount, a person, or an office note. A read: nothing is written.
  *
@@ -48,9 +53,13 @@ export interface WaitsReader {
   readonly side: WaitSide
   readonly seesMoney: (order: OrderScope) => boolean
   readonly seesApprovals: (order: OrderScope) => boolean
+  /** The office: a missing price, or one the customer finds too high, is the turn of who may set it; the others read on the page who that is. */
+  readonly setsPrice: (order: OrderScope) => boolean
   readonly seesProblems: (order: OrderScope) => boolean
   /** The office: whether the reader reads what the customer asks for in words (a factory designer does not: the designer's wall). */
   readonly readsCustomer: (order: OrderScope) => boolean
+  /** The office: whether a worker's question to the designer waits for this reader (production/calls/asks-waiting.ts); the portal reads none. */
+  readonly hearsFloor: ((ask: WaitingAsk, order: OrderScope) => boolean) | null
   readonly isTaskForReader: (task: { readonly kind: PartnerTaskKind; readonly sourceKey: string | null }, order: OrderScope) => boolean
   /** The portal: its own party's records only (the tenant's read is asked for no other). */
   readonly partyId: string | null
@@ -62,8 +71,10 @@ export const officeWaitsReader = (context: OfficeContext): WaitsReader => ({
   side: 'OFFICE',
   seesMoney: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_VIEW, order),
   seesApprovals: () => true,
+  setsPrice: (order) => mayOn(context, PRICE, order) && mayOn(context, ORDERS_MANAGE, order),
   seesProblems: (order) => mayOn(context, WORKORDERS_VIEW, order),
   readsCustomer: (order) => readsCustomerWords(actorOf(context), 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId }),
+  hearsFloor: (ask, order) => waitsForPerson({ id: context.actorId, actor: actorOf(context) }, ask, order),
   isTaskForReader: () => true,
   partyId: null,
 })
@@ -73,8 +84,10 @@ export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPric
   seesMoney: () => reader.seesPrices,
   // End check (walk T5/T17): only a person who may answer an ask is told it is their turn (the approval page's own rule, portal.approve).
   seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order) && can(reader.actor, PORTAL_APPROVE, order),
+  setsPrice: () => true,
   seesProblems: () => true,
   readsCustomer: () => true,
+  hearsFloor: null,
   isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
   partyId: reader.partyId,
 })
@@ -109,6 +122,7 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   const records = [...(orderIds.length > 0 ? [{ recordType: 'SalesOrder', recordId: { in: orderIds } }] : []), ...(requestIds.length > 0 ? [{ recordType: 'PortalOrderRequest', recordId: { in: requestIds } }] : [])]
 
   await approvalsThatWait(db, reader, orders, requestIds, scopeOf, add)
+  await pricesThatWait(db, reader, orderIds, requestIds, scopeOf, add)
 
   // The asks: a change the customer asked (ours to answer), and our counter-offer — theirs while it is open, ours again once they said
   // yes or it lapsed; a no withdraws the ask (production/brand/facts.ts, B-PR-26: the same reading).
@@ -146,13 +160,48 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   }
   await labelsThatWait(db, orderIds, add)
   const now = serverClock.now()
+  // A worker's question to the designer that this reader answers, or gives to one (the row of Today and the bell say the same).
+  for (const ask of reader.hearsFloor && orderIds.length > 0 ? await asksWaiting(db, { orderIds, take: FLOOR_ASKS_MAX, now }) : []) {
+    const scope = scopeOf.get(ask.orderId)
+    if (scope && reader.hearsFloor?.(ask, scope)) add(ask.orderId, scope.partyId, { kind: 'FLOOR_ASK', since: ask.since, door: { to: 'FLOOR_ASK', id: ask.callId }, what: ask.about })
+  }
   if (open.some((row) => reader.seesMoney(row))) await paymentsThatWait(db, orderIds, add, businessDate(now))
 
   for (const [id, list] of facts) if (list.length > 0) out.set(id, waitRowsOf(reader.side, list, now))
   return out
 }
 
+const FLOOR_ASKS_MAX = 500
+
 type Add = (id: string | null | undefined, partyId: string, fact: WaitFact, money?: boolean) => void
+
+/**
+ * The price of the order: a line still to be priced is ours; asked of the customer it is theirs, on the order or on the request it was; too
+ * high is ours again, while it is still the price they answered. (A sent order's missing price is its own page's card: ../order-price/read.)
+ */
+async function pricesThatWait(db: Reader, reader: WaitsReader, orderIds: readonly string[], requestIds: readonly string[], scopeOf: ReadonlyMap<string, OrderScope>, add: Add): Promise<void> {
+  for (const row of orderIds.length === 0 ? [] : await db.salesOrderLine.groupBy({ by: ['orderId', 'partyId'], where: { orderId: { in: [...orderIds] }, takenOut: false, priceToFollow: true }, _min: { createdAt: true } })) {
+    const scope = scopeOf.get(row.orderId)
+    if (row._min.createdAt && scope && reader.setsPrice(scope)) add(row.orderId, row.partyId, { kind: 'PRICE_MISSING', since: row._min.createdAt, door: { to: 'PRICE', id: row.orderId } })
+  }
+  const was = orderIds.length === 0 ? [] : await db.portalOrderRequest.findMany({ where: { salesOrderId: { in: [...orderIds] } }, select: { id: true, salesOrderId: true } })
+  const orderOf = new Map<string, string>([...orderIds.map((id) => [id, id] as const), ...requestIds.map((id) => [id, id] as const), ...was.map((row) => [row.id, row.salesOrderId!] as const)])
+  if (orderOf.size === 0) return
+  const seen = new Set<string>()
+  const now = serverClock.now()
+  for (const ask of await db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['SalesOrder', 'PortalOrderRequest'] }, recordId: { in: [...orderOf.keys()] } }, select: { id: true, recordId: true, partyId: true, status: true, createdAt: true, dueAt: true, answeredAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })) {
+    const id = orderOf.get(ask.recordId)!
+    if (seen.has(id)) continue
+    seen.add(id)
+    const scope = scopeOf.get(id)
+    if (!scope || !reader.seesApprovals(scope)) continue
+    if (ask.status === 'OPEN') add(id, ask.partyId, { kind: 'PRICE', since: ask.createdAt, due: ask.dueAt, door: { to: 'APPROVAL', id: ask.id } })
+    else if (ask.status === 'REFUSED' && reader.setsPrice(scope)) {
+      const record = await priceRecordOf(db, orderIds.includes(id) ? 'ORDER' : 'REQUEST', id)
+      if (record && (await priceFactsOf(db, record, now)).state === 'TOO_HIGH') add(id, ask.partyId, { kind: 'PRICE_TOO_HIGH', since: ask.answeredAt ?? ask.createdAt, door: { to: 'PRICE', id } })
+    }
+  }
+}
 
 /** A day is late once it is over, not from its first minute. */
 const endOfDay = (day: Date | null): Date | null => (day === null ? null : new Date(day.getTime() + 86_400_000))
@@ -255,7 +304,8 @@ export async function waitingForTheYesWhere(db: Reader, base: Prisma.SalesOrderW
   const asks = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', status: 'OPEN', recordType: 'SalesOrderAmendment' }, select: { recordId: true } })
   const revisions = asks.length === 0 ? [] : await db.salesOrderAmendment.findMany({ where: { id: { in: [...new Set(asks.map((ask) => ask.recordId))] } }, select: { orderId: true } })
   const orders = revisions.length === 0 ? [] : await db.salesOrder.findMany({ where: { AND: [base, { id: { in: [...new Set(revisions.map((row) => row.orderId))] } }] }, select: { id: true, partyId: true, status: true } })
-  return { id: { in: [...(await waitingForTheYes(db, orders))] } }
+  // And the orders not confirmed yet that wait for more of the customer's measures.
+  return { id: { in: [...(await waitingForTheYes(db, orders)), ...(await waitingForMeasuresOnly(db, base))] } }
 }
 
 // ---- end B4, B5, B6 ------------------------------------------------------------------------------------------------------------
@@ -292,9 +342,7 @@ async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Ad
   })
   for (const row of notices) add(row.salesOrderId, row.partyId, { kind: 'PAYMENT_NOTICE', since: row.createdAt, door: { to: 'PAYMENT_NOTICE', id: row.id } })
   const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
-  // What is placed on each request so far (the Money read's own sum: portal-orders/money.ts).
-  const placed = requests.length === 0 ? [] : await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } })
-  const paidOf = new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
+  const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
   for (const row of requests) {
     if (said.has(row.id) || row.milestones.some((milestone) => said.has(milestone.id))) continue
     if (!paymentAskedNow({ amount: row.amount, paid: Math.min(row.amount, paidOf.get(row.id) ?? 0), due: dayOf(row.dueDate) }, today)) continue

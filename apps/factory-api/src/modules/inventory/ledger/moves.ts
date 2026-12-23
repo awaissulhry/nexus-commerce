@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma, StockMoveReason, Uom } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -199,6 +199,15 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
       `An ${original.reason} of a work order is reversed from its pick list (POST /inventory/picking/moves/${original.id}/reverse), which checks what was already cut from a hide.`,
     )
   }
+  // A count that needed a second person goes back with one, and as a whole (../stock-now/count-back): line by line here it would need nobody,
+  // and could be taken back twice, because that way back is a count of its own and no reversal of these moves.
+  if (original.reason === 'COUNT') {
+    const line = await caller.withClient((client) => client.stockCountLine.findFirst({ where: { moveId: original.id }, select: { count: { select: { number: true, approvalRequired: true } } } }))
+    if (line?.count.approvalRequired) {
+      const message = `Two people said yes to count ${line.count.number}, so its way back needs two as well: take the whole count back under Stock › History.`
+      throw new DomainError('conflict', message, [{ path: 'refusal/COUNT_NEEDS_TWO', message }])
+    }
+  }
   const problems = reversalProblems(original, original.reversals[0]?.id ?? null)
   if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
   if (original.reason === 'SCRAP' && original.hideId) {
@@ -224,7 +233,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
  * check refuses a commit that leaves it SCRAPPED. A hide that is no longer SCRAPPED (a second scrap move of it reversed
  * after the first opened it) is left as it is. Audited like the write-off's state change.
  */
-async function reopenScrappedHide(tools: CommandTools, of: { readonly hideId: string; readonly companyId: string; readonly siteId: string }, note: string): Promise<{ id: string; code: string; state: string } | null> {
+export async function reopenScrappedHide(tools: CommandTools, of: { readonly hideId: string; readonly companyId: string; readonly siteId: string }, note: string): Promise<{ id: string; code: string; state: string } | null> {
   const hide = await tools.tx.hide.findUnique({ where: { id: of.hideId }, select: { id: true, code: true, state: true, previousState: true } })
   if (!hide || hide.state !== 'SCRAPPED') return null
   if (!hide.previousState) throw new InvalidStateError(`Hide ${hide.code} was scrapped before the state it had was kept: it stays SCRAPPED, and its scrap is not reversed.`)

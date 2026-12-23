@@ -30,46 +30,44 @@ describe('starts on Office note, safe by default (P3)', () => {
     expect(composerModes(ORDER)).toEqual(['note', 'reply'])
     expect(composerModes({ ...ORDER, can: { ...ORDER.can, email: false } })).toEqual(['note'])
     expect(composerModes({ ...ORDER, party: null })).toEqual(['note'])
-    // owr-s1-5 (moved: the three audience chips replace the audience chip): no customer — Office note pressed, no Customer sees it.
+    // No customer: the office's tab is pressed and no customer's tab is there.
     const alone = composer({ ...ORDER, party: null }, draft())
-    expect(alone).toContain('class="fw-rt-cx-audp is-yellow" aria-pressed="true"')
-    expect(textOf(alone)).not.toContain('Customer sees it')
-    expect(textOf(alone)).toContain('Office note')
+    expect(alone).toContain('class="fw-rt-cx-tab is-yellow" aria-pressed="true"')
+    expect(alone).not.toContain('is-emerald')
+    expect(textOf(alone)).toContain('Office only')
+    expect(textOf(composer({ ...ORDER, recordType: 'Quote', party: null }, draft()))).toContain('Office only')
+    expect(composer({ ...ORDER, recordType: 'Quote', party: null }, draft())).toContain('class="fw-rt-cx-tab is-yellow is-alone"') // one reader: its name, no button
     expect(textOf(alone)).not.toContain('This record has no customer: notes only.')
   })
 
   it('“Reply to <customer>” names only this record’s customer (W20)', () => {
     const text = textOf(composer(ORDER, draft()))
-    expect(text).toContain('Office note')
+    expect(text).toContain('Office only')
     expect(text).toContain('Add note')
     // tw- W2.3: the audiences are the chip's rows (a closed menu on the server render); the reply names this record's customer.
     expect(composerModes(ORDER)).toEqual(['note', 'reply'])
-    // owr-s1-5 (5.5, moved): the three chips replaced the one audience chip — "Customer sees it" is pressed, and the box names this
-    // record's customer ("Reply to <customer>"), as the old chip did.
+    // The customer's tab carries the customer's own name, and is pressed.
     const reply = composer(ORDER, draft({ mode: 'reply' }))
-    expect(reply).toContain('class="fw-rt-cx-audp is-emerald" aria-pressed="true"')
+    expect(reply).toMatch(new RegExp(`class="fw-rt-cx-tab is-emerald" aria-pressed="true"[^>]*>.*?${BRAND_ALPHA.tradeName}`))
     expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
-    // owr-s1-10b: Brand Beta's record carries Beta's own order number — owr-s1-5's "For the floor" chip names this record for a screen
-    // reader, and the old fixture kept Alpha's number on Beta's record. The scan still refuses every datum of Alpha.
     const beta = textOf(composer({ ...ORDER, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'reply' })))
     expect(beta).toContain(`Send to ${BRAND_BETA.tradeName}`)
-    expect(beta).toContain(BRAND_BETA.numbers.order)
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
 
   // tw- W2.3 (10-design §10): the audience chip takes the audience's colour and says it; Send (an arrow) names it for a screen reader.
-  it('the chip takes the audience: data-mode note (yellow, lock) or reply (blue), its word, and Send names it', () => {
+  it('the whole box takes the reader’s colour: the tab and the shape under it, its word, and Send names it', () => {
     expect(composer(ORDER, draft())).toContain('data-mode="note"')
-    // owr-s1-5 (5.5, moved): the pressed chip takes the audience's colour (Office note yellow, Customer sees it emerald) and the box says
-    // who reads it.
-    expect(composer(ORDER, draft())).toContain('class="fw-rt-cx-audp is-yellow" aria-pressed="true"')
+    expect(composer(ORDER, draft())).toContain('class="fw-rt-cx-tab is-yellow" aria-pressed="true"')
+    expect(composer(ORDER, draft())).toContain('class="fw-rt-cx-reader is-yellow has-tabs"')
     const reply = composer(ORDER, draft({ mode: 'reply', body: 'Hi' }))
     expect(reply).toContain('data-mode="reply"')
-    expect(reply).toContain('class="fw-rt-cx-audp is-emerald" aria-pressed="true"')
+    expect(reply).toContain('class="fw-rt-cx-tab is-emerald" aria-pressed="true"')
+    expect(reply).toContain('class="fw-rt-cx-reader is-emerald has-tabs"')
     expect(reply).toContain(`aria-label="Reply to ${BRAND_ALPHA.tradeName}"`)
     expect(reply).toContain(`aria-label="Send to ${BRAND_ALPHA.tradeName}"`)
     expect(textOf(reply)).toContain(`Send to ${BRAND_ALPHA.tradeName}`)
-    expect(textOf(composer(ORDER, draft({ body: 'x' }), 'it'))).toContain("Nota d'ufficio")
+    expect(textOf(composer(ORDER, draft({ body: 'x' }), 'it'))).toContain('Solo ufficio')
     expect(composer(ORDER, draft())).not.toContain('fw-rt-cx-mark')
   })
 })
@@ -123,14 +121,16 @@ describe('held box states and the floor', () => {
     expect(floorOffered({ recordType: 'WorkOrder' }, 'note')).toBe(true)
     expect(floorOffered({ recordType: 'WorkOrder' }, 'reply')).toBe(false)
     expect(floorOffered({ recordType: 'SalesOrder' }, 'note')).toBe(false)
-    // owr-s1-5 (moved, 5.5): "For the floor" is the third audience chip on an order chat (and a work order's notes), never a "+" row.
-    expect(textOf(composer(ORDER, draft()))).toContain('For the floor')
+    // The floor is a reader of its own: the third tab on an order's chat (and on a work order's), never a row of the "+".
+    expect(composer(ORDER, draft())).toContain('class="fw-rt-cx-tab is-orange" aria-pressed="false"')
     const wo = { ...ORDER, recordType: 'WorkOrder', recordLabel: 'WO-2026-0311', party: null }
-    expect(textOf(composer(wo, draft()))).toContain('For the floor')
-    expect(textOf(composer(wo, draft()))).toContain('Only the office reads this note.')
+    expect(textOf(composer(wo, draft()))).toMatch(/Office only.*Floor/)
+    expect(composer(wo, draft())).toContain('placeholder="Write to the office…"')
     const on = composer(wo, draft({ forFloor: true }))
-    expect(on).toContain('class="fw-rt-cx-audp is-orange" aria-pressed="true"')
-    expect(textOf(on)).toContain('The floor reads this. The customer does not.')
+    expect(on).toContain('class="fw-rt-cx-tab is-orange" aria-pressed="true"')
+    expect(on).toContain('class="fw-rt-cx-reader is-orange has-tabs"')
+    expect(on).toContain('placeholder="Write to the floor. No prices."')
+    expect(on).toContain('aria-label="To the floor"') // the box never calls a message for the floor an office note
     const source = readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')
     expect(source).toContain("t('floor.on', { record: context.recordLabel, limit: FLOOR_TEXT })")
     expect(source).not.toContain("{ id: 'floor', label: t('floor.label')")
@@ -180,16 +180,14 @@ describe('B-TH-237: “In the portal only” — offered by the customer’s por
     const html = composer(PORTAL, draft({ mode: 'portal', body: 'Yes, both sizes.' }))
     expect(html).toContain('data-mode="portal"')
     const text = textOf(html)
-    // tw- W2.3: no sentence of the portal under the box (the chip's menu row names the customer). owr-s1-5 (5.5, moved): the chip says
-    // "Customer sees it" and names its way, "In the portal", for a screen reader; the box says it too.
-    expect(text).toContain('Customer sees it')
-    expect(html).toContain('aria-label="Who reads what you write: Customer sees it · In the portal"')
+    // No sentence under the box: the tab is the customer's name, and the box says its way for a screen reader.
+    expect(html).toContain('role="group" aria-label="Who reads what you write"')
+    expect(html).toContain(`placeholder="Write to ${BRAND_ALPHA.tradeName}…"`)
     expect(html).toContain('aria-label="In the portal"')
     expect(text).not.toContain('their mail setting decides when they hear of it')
     expect(text).toContain(`Post to ${BRAND_ALPHA.tradeName}`)
     expect(sendKey('portal')).toBe('send.portal')
     expect(textOf(composer(PORTAL, draft({ mode: 'portal', body: 'x' }), 'it'))).toContain(`Pubblica per ${BRAND_ALPHA.tradeName}`)
-    // owr-s1-10b: Beta's record with Beta's own order number (the floor chip names this record); every datum of Alpha still refused.
     const beta = textOf(composer({ ...PORTAL, recordLabel: BRAND_BETA.numbers.order, party: { name: BRAND_BETA.tradeName } }, draft({ mode: 'portal', body: 'x' })))
     expect(scanText(beta, BRAND_ALPHA)).toEqual([])
   })
@@ -231,10 +229,10 @@ describe('B-TH-236: what the message answers or corrects, the amount, the floor�
     expect(floorLocked(fixFloor)).toBe(true)
     expect(floorLocked(draft())).toBe(false)
     const html = composer(wo, fixFloor)
-    // owr-s1-5 (moved): "For the floor" is the pressed audience chip, locked (the other chips held); its rule said for a screen reader too.
+    // The floor's tab is pressed; the others are grey, still reached by the keyboard, and say why.
     expect(textOf(html)).toContain('The note you correct is on the tablets: the correction goes there too.')
-    expect(html).toContain('class="fw-rt-cx-audp is-orange" aria-pressed="true"')
-    expect(html).toMatch(/class="fw-rt-cx-audp is-yellow" aria-pressed="false"[^>]*disabled=""/)
+    expect(html).toContain('class="fw-rt-cx-tab is-orange" aria-pressed="true"')
+    expect(html).toMatch(/class="fw-rt-cx-tab is-yellow" aria-pressed="false" aria-disabled="true" title="The note you correct/)
     expect(html).not.toContain('fw-rt-cx-chip-x')
   })
 
@@ -257,7 +255,9 @@ describe('B-TH-236: what the message answers or corrects, the amount, the floor�
     expect(heldReason(draft({ body: 'Lining at € 4,50 a metre.' }), ORDER)).toBeNull()
     expect(heldReason(draft({ body: 'Cut 40 pieces, total 120.', forFloor: true }), ORDER)).toBeNull()
     const wo = { ...ORDER, recordType: 'WorkOrder', recordLabel: 'WO-2026-0311', party: null }
-    expect(textOf(composer(wo, draft({ body: 'Lining at € 4,50 a metre.', forFloor: true })))).toContain('Held: “€ 4,50” looks like a price, and the floor never sees money.')
+    expect(textOf(composer(wo, draft({ body: 'Lining at € 4,50 a metre.', forFloor: true })))).toContain('“€ 4,50” looks like a price. The floor never reads prices.')
+    // The way out stands beside it: the same words to the office.
+    expect(textOf(composer(wo, draft({ body: 'Lining at € 4,50 a metre.', forFloor: true })))).toContain('To the office')
   })
 
   it('the new cases draw with no key left on screen, in both languages', () => {
@@ -303,13 +303,18 @@ describe('B-TH-287 — the draft on the server', () => {
     expect(worthKeeping(parts({ draft: { mode: 'note', body: '', forFloor: false }, files: [done('f-1', 'OFFICE')] }))).toBe(true)
   })
 
-  it('a read restores the box safely: a portal message comes back as an office note, a reply only to who may still send it', () => {
+  it('a read restores the box for the reader it was written for: the customer in the chat, a reply only to who may still send it, else the office', () => {
     expect(draftFromServer(server(), { reply: true }).draft).toEqual({ mode: 'note', body: 'Kept words', forFloor: false })
     const reply = server({ audience: 'PARTNER', fields: { mode: 'reply', subject: 'S', to: ['Buyer@Example.com'], cc: [] } })
     expect(draftFromServer(reply, { reply: true })).toMatchObject({ mode: 'reply', subject: 'S', to: [{ address: 'buyer@example.com' }] })
     // No right to mail (or no customer any more): the words stay, as an office note, with no recipients.
     expect(draftFromServer(reply, { reply: false })).toMatchObject({ mode: 'note', to: [], subject: '' })
-    expect(draftFromServer(server({ audience: 'PARTNER', fields: { mode: 'portal' } }), { reply: true }).mode).toBe('note')
+    // Written for the customer: for the customer again in the chat; where the customer is not offered (any more), an office note.
+    const customer = server({ audience: 'PARTNER', fields: { mode: 'portal' } })
+    expect(draftFromServer(customer, { reply: true, portal: true })).toMatchObject({ mode: 'portal', draft: { mode: 'portal', body: 'Kept words', forFloor: false } })
+    expect(draftFromServer(customer, { reply: true, portal: false }).mode).toBe('note')
+    expect(draftFromServer(customer, { reply: true }).mode).toBe('note')
+    expect(draftFromServer(server({ audience: 'OFFICE', fields: { mode: 'portal' } }), { reply: true, portal: true }).mode).toBe('note')
   })
 
   it('restores the files the person may still open with their audience; a locked sheet or a file gone stays out', () => {
@@ -348,6 +353,9 @@ describe('B-TH-287 — the draft on the server', () => {
     expect(newerCopy(null, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('server')
     expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z') }, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('local')
     expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:41:00.000Z') }, { savedAt: '2026-11-17T09:42:00.000Z' })).toBe('server')
+    // The same words: the server's copy, with its files and its reader, however late the device wrote them down.
+    expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z'), text: 'Kept words' }, { savedAt: '2026-11-17T09:42:00.000Z', body: 'Kept words' })).toBe('server')
+    expect(newerCopy({ savedAt: Date.parse('2026-11-17T09:43:00.000Z'), text: 'Other words' }, { savedAt: '2026-11-17T09:42:00.000Z', body: 'Kept words' })).toBe('local')
   })
 
   it('the line’s words are keys of record-thread-helpers `draft.*` in it and en', () => {
@@ -574,7 +582,7 @@ describe('tw- W1.4 — a reply to an office note never takes its quote to the cu
 import { enterSends, withoutLink } from './model'
 import { ClipMenu } from '../attachments/view/AttachmentTray'
 
-describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip · the box · the Send arrow', () => {
+describe('the box at rest: the reader’s tabs, then ONE row — + · the words · the camera · the voice (or Send)', () => {
   const PORTAL: ComposerContext = { ...ORDER, portal: true }
   const HELD = heldForNamesOther(draft({ mode: 'portal', body: 'Same trims as last season.' }))
   const REPLY = { kind: 'reply' as const, messageId: 'm-1', who: 'Anna Alfieri', at: '2026-11-17T09:41:00.000Z' }
@@ -582,29 +590,27 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
   it('at rest (Office note): one row, no chips row, no bar, no sentence under the box, no 3-way switch, no mark line', () => {
     const html = composer(ORDER, draft())
     expect(html.match(/class="fw-rt-cx-row"/g)?.length).toBe(1)
-    for (const gone of ['fw-rt-cx-chips', 'fw-rt-cx-bar', 'nds-seg', 'radiogroup', 'fw-rt-cx-mark', 'fw-rt-cx-foot']) expect(html, gone).not.toContain(gone)
-    // owr-s1-5 (moved): the audience chips stand above the writing row; the row is the box and Send (no chip in it).
-    expect(html.indexOf('class="fw-rt-cx-auds"')).toBeLessThan(html.indexOf('class="fw-rt-cx-row"'))
+    for (const gone of ['fw-rt-cx-chips', 'fw-rt-cx-bar', 'fw-rt-cx-ask', 'nds-seg', 'radiogroup', 'fw-rt-cx-line']) expect(html, gone).not.toContain(gone)
+    // The tabs stand on the box; the row is the words and Send.
+    expect(html.indexOf('class="fw-rt-cx-tabs"')).toBeLessThan(html.indexOf('class="fw-rt-cx-row"'))
     const row = html.slice(html.indexOf('class="fw-rt-cx-row"'))
-    expect(row).not.toContain('fw-rt-cx-audp')
+    expect(row).not.toContain('fw-rt-cx-tab ')
     expect(row.indexOf('fw-rt-cx-box')).toBeLessThan(row.indexOf('fw-rt-cx-send'))
-    expect(html).toContain('placeholder="Write a message"')
-    expect(composer(ORDER, draft(), 'it')).toContain('placeholder="Scrivi un messaggio"')
+    expect(html).toContain('placeholder="Write to the office…"')
+    expect(composer(ORDER, draft(), 'it')).toContain('placeholder="Scrivi all')
   })
 
-  it('owr-s1-5 (moved): three chips — Customer sees it · Office note · For the floor; "Customer sees it" keeps its two ways as a menu when both are offered', () => {
-    const source = readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("label: t(mode === 'portal' ? 'modeMenu.portal' : 'modeMenu.reply', { party })")
-    expect(source).toContain('checked: mode === draft.mode')
-    expect(textOf(composer(ORDER, draft()))).toMatch(/Customer sees it.*Office note.*For the floor/)
-    expect(composer({ ...ORDER, portal: true }, draft())).toContain('class="nds-menu-wrap fw-rt-cx-audmenu"') // the DS Menu's wrap
-    // owr-s1-13 (look r8, moved): the chip is plain as the design (no ⌄: the three chips keep one line at 390 px); a press while another
-    // audience is on picks it at once, the pressed chip opens the two ways.
-    const auds = (html: string) => html.slice(html.indexOf('class="fw-rt-cx-auds"'), html.indexOf('class="fw-rt-cx-row"'))
-    expect(auds(composer({ ...ORDER, portal: true }, draft()))).not.toContain('lucide-chevron-down')
-    expect(auds(composer({ ...ORDER, portal: true }, draft({ mode: 'portal' })))).not.toContain('lucide-chevron-down')
-    expect(source).toContain("onClick: (event) => {\n              if (pressed) return\n              event.preventDefault()\n              pick('customer')")
-    expect(source).not.toContain('ChevronDown')
+  it('three tabs: the customer by name · Office only · Floor; the customer’s two ways are rows of the "+", the mail’s said on the tab', () => {
+    expect(textOf(composer(ORDER, draft()))).toMatch(new RegExp(`${BRAND_ALPHA.tradeName}.*Office only.*Floor`))
+    const rows = (value: ComposerDraft) => {
+      let said: string[] = []
+      render(createElement(Composer, { context: PORTAL, draft: value, onDraft: () => undefined, onSend: () => undefined, plus: (more) => ((said = more.map((row) => String(row.label ?? '—'))), null) }))
+      return said
+    }
+    expect(rows(draft({ mode: 'portal' }))).toEqual(['—', `Reply to ${BRAND_ALPHA.tradeName} by email`, `In ${BRAND_ALPHA.tradeName}’s portal`])
+    expect(rows(draft())).toEqual([]) // an office note goes one way
+    expect(textOf(composer(PORTAL, draft({ mode: 'reply' })))).toContain(`${BRAND_ALPHA.tradeName} · by email`)
+    expect(textOf(composer(PORTAL, draft({ mode: 'portal' })))).not.toContain('by email')
     for (const locale of ['en', 'it'] as const) {
       const t = words(locale)
       expect(t('modeMenu.reply', { party: 'Brand Alpha' })).toBe(locale === 'en' ? 'Reply to Brand Alpha by email' : 'Rispondi a Brand Alpha via email')
@@ -614,9 +620,8 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
 
   it('the "+" holds the files’ rows then Saved replies · Amount · For the floor; a row without its right says why, nothing else', () => {
     const html = render(createElement(ClipMenu, { canUpload: true, canPick: true, onFiles: () => undefined, onPick: () => undefined, more: [{ id: 'amount', label: 'Amount' }] }))
-    // owr-s1-5 (moved, 5.3): the "+" became the paperclip "Send a file (PDF, Excel)" — every row it had lives on under it.
-    expect(html).toContain('aria-label="Send a file (PDF, Excel)"')
-    expect(html).toContain('lucide-paperclip')
+    expect(html).toContain('aria-label="More: a file, a photo, from this record"')
+    expect(html).toContain('lucide-plus')
     const tray = readFileSync(new URL('../attachments/view/AttachmentTray.tsx', import.meta.url), 'utf8')
     expect(tray).not.toContain("t('clip.photoHint')")
     expect(tray).not.toContain("t('clip.sheetHint')")
@@ -624,13 +629,9 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
   })
 
   it('a chips row only when a chip is on: Follow up on a message to the customer, the Amount, For the floor, About', () => {
-    // tw- fx2 (G-13): in a customer mode the audience chip leads the chips row, in words; then Follow up.
     const reply = render(createElement(Composer, { context: ORDER, draft: draft({ mode: 'reply', body: 'x' }), followUp: createElement('b', null, 'FOLLOW'), onDraft: () => undefined, onSend: () => undefined }))
-    // owr-s1-5 (moved): the audience chips lead (their own row), then the chips row with Follow up; the writing row holds no chip.
     const chipsRow = reply.slice(reply.indexOf('<div class="fw-rt-cx-chips">'), reply.indexOf('class="fw-rt-cx-row"'))
     expect(chipsRow).toContain('<b>FOLLOW</b>')
-    expect(reply.indexOf('class="fw-rt-cx-auds"')).toBeLessThan(reply.indexOf('<div class="fw-rt-cx-chips">'))
-    expect(reply.slice(reply.indexOf('class="fw-rt-cx-row"'))).not.toContain('fw-rt-cx-audp')
     expect(render(createElement(Composer, { context: ORDER, draft: draft({ body: 'x' }), followUp: createElement('b', null, 'FOLLOW'), onDraft: () => undefined, onSend: () => undefined }))).not.toContain('FOLLOW')
   })
 
@@ -649,14 +650,8 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
 
   it('P0-B2: ONE height rule for the box, owned by composer.css — one line at rest, never 0 px, about 8 lines at most', () => {
     const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
-    // tw- fx1: stronger than the DS's `.nds-textarea { min-height: 168px }` (the real page drew ~170 px), the wrapper the flex item.
-    // tw- fx2 (walk G-19): the box as drawn — text 15 / 22, the box 40 at rest (the text 30 + its padding), about 8 lines at most.
-    expect(css).toMatch(/\.fw-rt-composer \.fw-rt-cx-box textarea\.fw-rt-cx-text \{[^}]*min-height: 30px;[^}]*max-height: calc\(8 \* 22px \+ 8px\);[^}]*font-size: var\(--nds-font-size-md\);[^}]*line-height: 22px;/)
-    expect(css).toMatch(/\.fw-rt-composer \.fw-rt-cx-box \{\s*min-height: 40px;/)
-    expect(css).toMatch(/\.fw-rt-composer \.fw-rt-cx-row > \.fw-rt-clip \.nds-btn,\s*\.fw-rt-composer \.fw-rt-cx-row > \.fw-rt-clip-menu > \.nds-btn \{\s*width: 40px;\s*height: 40px;\s*border: 1px solid var\(--nds-border\);\s*border-radius: var\(--nds-radius-pill\);/)
-    expect(css).toMatch(/\.fw-rt-composer \.fw-rt-cx-send\.nds-btn \{\s*height: 40px;\s*min-width: 40px;/)
-    expect(css).toMatch(/\.fw-rt-composer \.fw-rt-cx-send\.nds-btn\[aria-disabled='true'\],\s*\.fw-rt-composer \.fw-rt-cx-send\.nds-btn:disabled \{[^}]*background: var\(--nds-surface-sunken\);[^}]*color: var\(--nds-text-muted\);/)
-    expect(css).toMatch(/\.fw-rt-cx-box > \.fw-rtm \{\s*flex: 1 1 160px;\s*min-width: 0;/)
+    // Stronger than the DS's own `.nds-textarea { min-height: 168px }`; the field 15 / 22, at most about 8 lines.
+    expect(css).toMatch(/textarea\.fw-rt-cx-text \{[^}]*min-height: 34px;[^}]*max-height: calc\(8 \* 22px \+ 12px\);[^}]*font-size: var\(--nds-font-size-md\);[^}]*line-height: 22px;/)
     expect(css).not.toMatch(/^\.fw-rt-cx-box \.fw-rt-cx-text \{/m)
     const source = readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')
     const row = readFileSync(new URL('./view/ComposerRow.tsx', import.meta.url), 'utf8') // pt-w1 W1.2: useBoxGrow
@@ -669,10 +664,13 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|color-mix/i)
   })
 
-  it('ONE bar above the box: a hold before the reply, the reply before a switch note; never two', () => {
+  it('what must be answered stands above the tabs; in the box ONE bar: the reply before a note after a change of reader', () => {
     const both = composer(PORTAL, { ...HELD, link: REPLY })
-    expect(both.match(/fw-rt-cx-bar/g)?.length).toBe(1)
-    expect(both).toContain('fw-rt-cx-bar is-held fw-rt-cx-tick')
+    expect(both.match(/class="fw-rt-cx-ask /g)?.length).toBe(1)
+    expect(both.match(/class="fw-rt-cx-bar/g)?.length).toBe(1)
+    expect(both.indexOf('class="fw-rt-cx-ask is-warning"')).toBeLessThan(both.indexOf('class="fw-rt-cx-tabs"'))
+    expect(both.indexOf('class="fw-rt-cx-tabs"')).toBeLessThan(both.indexOf('class="fw-rt-cx-bar'))
+    expect(textOf(both)).toContain('This text names no other customer')
     const withNotes = render(createElement(Composer, { context: ORDER, draft: draft({ mode: 'reply', link: REPLY }), notes: [{ key: 'switch.about' }], onDraft: () => undefined, onSend: () => undefined }))
     expect(withNotes.match(/class="fw-rt-cx-bar/g)?.length).toBe(1)
     expect(withNotes).toContain('fw-rt-cx-bar is-link')
@@ -682,7 +680,7 @@ describe('tw- W2.3 — the composer is ONE row at rest: + · the audience chip �
     for (const locale of ['en', 'it'] as const) {
       const t = words(locale)
       for (const key of ['mark.note', 'mark.reply', 'mark.portal', 'placeholder.note', 'portal.line', 'floor.off']) expect(t(key), `${locale} ${key}`).toBe(key)
-      expect(t('placeholder')).not.toBe('placeholder')
+      for (const key of ['customer', 'office', 'floor', 'factory', 'plain']) expect(t(`placeholder.${key}`), key).not.toBe(`placeholder.${key}`)
       expect(t('mode.portal')).toBe(locale === 'en' ? 'In the portal' : 'Nel portale')
     }
   })
@@ -714,20 +712,16 @@ describe('tw- fx2 — the composer after the walk', () => {
     expect(drafted).toBeNull()
   })
 
-  it('G-13: under 420 px the audience chip takes its own row in words (no icon-only chip)', () => {
+  it('a narrow column: the tabs keep one line and cut a long name, never a scroll sideways; the amount is a chip in the box', () => {
     const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/@container fw-rtcol \(max-width: 420px\) \{\s*\.fw-rt-cx-row:has\(> \.fw-rt-cx-aud, > \.fw-rt-cx-chipbtn\) \{\s*display: grid;[^}]*grid-template-areas: 'chip chip chip' 'plus box send';/)
-    // With a chip on (here the amount), the audience chip leads the chips row at every width.
+    expect(css).toMatch(/\.fw-rt-cx-tab-w \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/)
     const amounted = render(createElement(Composer, { context: { ...ORDER, can: { ...ORDER.can, price: true } }, draft: draft({ mode: 'note', amount: '180.00', currency: 'EUR' }), onDraft: () => undefined, onSend: () => undefined }))
-    // owr-s1-5 (moved): the audience chips have their own row at every width; the chips row holds the amount.
     const row = amounted.slice(amounted.indexOf('<div class="fw-rt-cx-chips">'), amounted.indexOf('class="fw-rt-cx-row"'))
     expect(row).toContain('fw-rtm-amount')
-    expect(amounted.indexOf('class="fw-rt-cx-auds"')).toBeLessThan(amounted.indexOf('<div class="fw-rt-cx-chips">'))
-    expect(css).not.toMatch(/\.fw-rt-cx-aud-word \{\s*display: none;/)
   })
 
   it('G-14: the "+" says Document · Photos · (Measurement sheet…) · From this record, then the composer’s own rows', () => {
-    for (const [locale, words] of [['en', ['Document', 'Photos', 'From this record']], ['it', ['Documento', 'Foto', 'Da questo record']]] as const) {
+    for (const [locale, words] of [['en', ['File', 'Photos', 'From this record']], ['it', ['File', 'Foto', 'Da questo record']]] as const) {
       const attach = translatorFor(locale, wordsFor(locale, ['record-thread-attach'])['record-thread-attach']!)
       expect([attach('clip.device'), attach('clip.photo'), attach('clip.record')]).toEqual(words)
       expect(attach('clip.sheet')).toMatch(/…$/)
@@ -743,14 +737,10 @@ describe('pt-w1 W1.2 — the shared composer row', () => {
   const row = readFileSync(new URL('./view/ComposerRow.tsx', import.meta.url), 'utf8')
 
   it('ComposerRow takes no mode, audience, mention, amount or floor (its props are slots and words only)', () => {
-    // owr-s1-5 (5.3): the @ is a slot too (`mention?: ReactNode`, the chat's MentionPicker button) — a node the host hands, never the
-    // mentions themselves; any other `mention…` prop is still refused.
-    const slot = '  readonly mention?: ReactNode\n'
-    expect(row).toContain(slot)
     for (const name of ['export interface ComposerRowProps {', 'export interface ComposerBox {']) {
       const start = row.indexOf(name)
       expect(start, name).toBeGreaterThan(-1)
-      const props = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '').replace(slot, '')
+      const props = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
       expect(props, name).not.toMatch(/\b(mode|modes|audience|mentions?|people|amount|currency|floor|forFloor|about|recipients|party|context|draft)\??:/)
     }
     expect(row).not.toMatch(/from '[^']*(areas|portal|shell|record-panels|lib\/api|lib\/session)\//)
@@ -794,7 +784,7 @@ describe('pt-w1 W1.2 — the shared composer row', () => {
   it('drawn alone the row is the office’s one row (the same classes); the counter shows only near the limit; held is ONE line', () => {
     const html = render(createElement(ComposerRow, { box: { input: createElement('textarea', { 'aria-label': 'Your message' }) }, send: { label: 'Send', held: null, onSend: () => undefined }, length: 0, announce: '' }))
     // owr-s1-11 (look r27): the chat's @ list's place comes first (empty: composer.css `:empty`, no room).
-    expect(html).toMatch(/^<div class="fw-rt-composer"><div class="fw-rt-cx-atslot"><\/div><div class="fw-rt-cx-row"><div class="fw-rt-cx-box"><textarea aria-label="Your message"><\/textarea><\/div><button[^>]*class="[^"]*fw-rt-cx-send/)
+    expect(html).toMatch(/^<div class="fw-rt-composer"><div class="fw-rt-cx-atslot"><\/div><div class="fw-rt-cx-reader is-plain"><div class="fw-rt-cx-shape"><div class="fw-rt-cx-row"><div class="fw-rt-cx-box"><textarea aria-label="Your message"><\/textarea><\/div><button[^>]*class="[^"]*fw-rt-cx-send/)
     expect(html).not.toContain('fw-rt-cx-count')
     expect(html).not.toContain('data-mode')
     const near = render(createElement(ComposerRow, { box: { input: null }, send: { label: 'Send', held: null, onSend: () => undefined }, length: 18_500, announce: '' }))
@@ -807,8 +797,8 @@ describe('pt-w1 W1.2 — the shared composer row', () => {
 // ---- end pt-w1 W1.2
 
 // ---- owr-s1-5 (5.2, 5.3, 5.5): the writing row of the design, the audiences and the floor note ------------------------------------------
-describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while typing); the three chips and the hint line', () => {
-  it('the mic stands where Send stands while the box is empty (an office note or the portal; never a mail, never the floor); typing shows Send', async () => {
+describe('+ · the words · the camera · the mic (Send while something stands in the box); who reads it', () => {
+  it('the mic stands where Send stands while the box is empty (the office, the portal, the floor; never a mail); typing shows Send', async () => {
     const { showsMic } = await import('../voice/model')
     const { voiceAudienceOf } = await import('./model')
     expect(showsMic({ body: '', voice: true })).toBe(true)
@@ -817,7 +807,7 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
     expect(voiceAudienceOf({ mode: 'note', forFloor: false })).toBe('OFFICE')
     expect(voiceAudienceOf({ mode: 'portal', forFloor: false })).toBe('PARTNER')
     expect(voiceAudienceOf({ mode: 'reply', forFloor: false })).toBeNull()
-    expect(voiceAudienceOf({ mode: 'note', forFloor: true })).toBeNull()
+    expect(voiceAudienceOf({ mode: 'note', forFloor: true })).toBe('FLOOR')
     const withMic = render(createElement(Composer, { context: ORDER, draft: draft(), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }))
     expect(withMic).toContain('aria-label="Record a voice message"')
     expect(withMic).not.toContain('fw-rt-cx-send" ')
@@ -828,15 +818,17 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
     expect(render(createElement(Composer, { context: ORDER, draft: draft(), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }), 'it')).toContain('aria-label="Registra un messaggio vocale"')
   })
 
-  it('the camera (photos only) before the paperclip, only where files may be added', () => {
+  it('the camera (photos only) after the words while the box is empty, only where files may be added', () => {
     const html = render(createElement(Composer, { context: ORDER, draft: draft(), onDraft: () => undefined, onSend: () => undefined, onFiles: () => undefined }))
-    expect(html).toContain('aria-label="Send a photo"')
+    expect(html).toContain('aria-label="Take a photo"')
+    expect(html.indexOf('class="fw-rt-cx-box"')).toBeLessThan(html.indexOf('aria-label="Take a photo"'))
     expect(html).toContain('accept="image/*"')
     expect(html).toContain('capture="environment"')
-    expect(render(createElement(Composer, { context: ORDER, draft: draft(), onDraft: () => undefined, onSend: () => undefined }))).not.toContain('Send a photo')
+    expect(render(createElement(Composer, { context: ORDER, draft: draft(), onDraft: () => undefined, onSend: () => undefined }))).not.toContain('Take a photo')
+    expect(render(createElement(Composer, { context: ORDER, draft: draft({ body: 'x' }), onDraft: () => undefined, onSend: () => undefined, onFiles: () => undefined }))).not.toContain('Take a photo')
   })
 
-  it('the chips by record: three on an order, two elsewhere; the hint line says who reads it, per chip (en + it)', async () => {
+  it('the readers by record: three on an order, two elsewhere; a change of reader is said to a screen reader (en + it)', async () => {
     const { audiencesOf, draftForAudience, hintKey } = await import('./model')
     expect(audiencesOf(ORDER, ['note', 'reply'])).toEqual(['customer', 'office', 'floor'])
     expect(audiencesOf({ recordType: 'ChatGroup' }, ['note', 'portal'])).toEqual(['customer', 'office'])
@@ -849,7 +841,6 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
       const t = translatorFor(locale, wordsFor(locale, ['record-thread-composer'])['record-thread-composer']!)
       expect([t(hintKey('customer')), t(hintKey('office')), t(hintKey('floor'))]).toEqual(said)
     }
-    expect(textOf(composer(ORDER, draft({ mode: 'reply' })))).toContain('The customer reads this.')
   })
 
   it('an answer to a message of the floor goes to the floor: another reader lets the reply go, said; a finished work holds Send before the press', async () => {
@@ -875,14 +866,42 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
     }
   })
 
-  it('For the floor on an order: Send says so; several work orders — "Which work order?" (the ONE bar) picks one', () => {
-    const floor = render(createElement(Composer, { context: ORDER, draft: draft({ forFloor: true, body: 'Cut 40.' }), onDraft: () => undefined, onSend: () => undefined }))
-    expect(floor).toContain('aria-label="Send to the floor"')
-    const picks: string[] = []
-    const pick = render(createElement(Composer, { context: ORDER, draft: draft({ forFloor: true, body: 'Cut 40.' }), onDraft: () => undefined, onSend: () => undefined, floorPick: { options: [{ id: 'wo-1', label: 'WO-2026-0311' }, { id: 'wo-2', label: 'WO-2026-0312' }], onPick: (id) => picks.push(id), onCancel: () => undefined } }))
-    expect(textOf(pick)).toContain('Which work order?')
-    expect(textOf(pick)).toContain('WO-2026-0311')
-    expect(textOf(pick)).toContain('WO-2026-0312')
+  const TWO_WORKS = { floorWork: [{ id: 'wo-1', number: 'WO-2026-0311', name: 'Race jacket', baskets: [{ id: 'b-1', name: 'B-0311' }, { id: 'b-2', name: 'B-0312' }] }, { id: 'wo-2', number: 'WO-2026-0312', name: 'Race trousers', baskets: [] }] }
+  const drawnFloor = (context: ComposerContext, value: Partial<ComposerDraft> = {}) => render(createElement(Composer, { context, draft: draft({ forFloor: true, body: 'Cut 40.', ...value }), onDraft: () => undefined, onSend: () => undefined }))
+
+  it('the floor of an order: Send says so; several works — asked once, by what each makes, or everybody', () => {
+    expect(drawnFloor(ORDER)).toContain('aria-label="Send to the floor"')
+    const asked = textOf(drawnFloor({ ...ORDER, ...TWO_WORKS }))
+    expect(asked).toMatch(/Who shall read it on the floor\?.*Everybody.*Race jacket.*Race trousers/)
+    expect(drawnFloor({ ...ORDER, ...TWO_WORKS })).toContain('title="WO-2026-0311"') // the number for who looks for it
+    const chosen = drawnFloor({ ...ORDER, ...TWO_WORKS }, { floorTo: { workOrderId: 'wo-1', basketId: 'b-2' } })
+    expect(textOf(chosen)).not.toContain('Who shall read it on the floor?')
+    expect(textOf(chosen)).toContain('B-0312')
+    // One work: nobody is asked, the box says whom.
+    expect(textOf(drawnFloor({ ...ORDER, floorWork: [TWO_WORKS.floorWork[0]!] }))).not.toContain('Who shall read it on the floor?')
+  })
+
+  it('nobody works on the order yet, or all is made: the floor’s tab is grey and says why; words that stood there cannot go', () => {
+    for (const [held, said] of [['notStarted', 'Starts with “Print and start the work”.'], ['over', 'The work on this order is finished']] as const) {
+      const html = composer({ ...ORDER, floorHeld: held }, draft())
+      expect(html, held).toMatch(/class="fw-rt-cx-tab is-orange" aria-pressed="false" aria-disabled="true"/)
+      expect(textOf(html), held).toContain(said)
+      expect(heldReason(draft({ forFloor: true, body: 'x' }), { ...ORDER, floorHeld: held }), held).not.toBeNull()
+    }
+  })
+
+  it('words written for the office or the floor are asked about before they go to the customer: Yes sends, No goes back', async () => {
+    const { draftForAudience, withoutCrossed } = await import('./model')
+    const PORTAL_ORDER = { ...ORDER, portal: true }
+    const over = draftForAudience(draft({ body: 'They still owe us two answers.' }), 'customer', ['note', 'reply', 'portal'], OFFICE_PEOPLE, true).draft
+    expect(heldReason(over, PORTAL_ORDER)?.key).toBe('held.crossed.office')
+    const html = composer(PORTAL_ORDER, over)
+    expect(textOf(html)).toContain(`You wrote this for the office. Send it to ${BRAND_ALPHA.tradeName}?`)
+    expect(html.indexOf('fw-rt-cx-ask is-warning')).toBeLessThan(html.indexOf('fw-rt-cx-tabs'))
+    expect(heldReason(withoutCrossed(over), PORTAL_ORDER)).toBeNull()
+    // An empty box asks nothing; words first written for the customer neither.
+    expect(heldReason(draftForAudience(draft(), 'customer', ['note', 'portal'], OFFICE_PEOPLE, true).draft, PORTAL_ORDER)).toEqual({ key: 'held.empty' })
+    expect(heldReason(draft({ mode: 'portal', body: 'Hello' }), PORTAL_ORDER)).toBeNull()
   })
 
   it("the answer to a worker's question: the box says whose, it goes to that basket, and another reader lets the question go", () => {
@@ -905,10 +924,12 @@ describe('owr-s1-5 — camera · paperclip · @ · the box · mic (Send while ty
   it('the office container sends a floor note on an order to floor-notes, a voice note on the chat voice route', () => {
     const container = readFileSync(new URL('../../../areas/_shared/record-thread/use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain("if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {")
-    expect(container).toContain('await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}), ...(answers ? { replyToMessageId: answers } : {}) }, newIdempotencyKey())')
-    expect(container).toContain('const options = floorPickOf(error)')
-    expect(container).toContain('const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience })')
-    expect(container).toContain("if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())")
+    expect(container).toContain('attachments: sendable(now.files).map((file) => file.fileId as string), ...(answers ? { replyToMessageId: answers } : (to ?? {})) }, newIdempotencyKey())')
+    expect(container).toContain('if (floorMoved(error)) {')
+    // A voice message for the customer is the office's until it goes: the server shows it then.
+    expect(container).toContain("audience: 'OFFICE' })")
+    expect(container).toContain("if (audience === 'FLOOR') {")
+    expect(container).not.toContain('postPortalReplyKeyed')
   })
 })
 
@@ -934,13 +955,12 @@ describe('owr-s1-7b: the office composer in the chat panel — shared messages t
     const node = createElement(ChatMentionContext.Provider, { value: chat }, createElement(Composer, { context, draft: value, onDraft: () => undefined, onSend: () => undefined }))
     return render(inPanel ? createElement(PanelPlaceContext.Provider, { value: place }, node) : node)
   }
-  it('in the portal mode of THIS chat: the @ button, "@" opens the chat’s people (the customer’s too), the note at the end', () => {
+  it('in the portal mode of THIS chat: a row of the "+" opens the list, "@" opens the chat’s people (the customer’s too), the note at the end', () => {
     const html = drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @' }))
-    expect(html).toContain('AT-BUTTON')
+    expect(html).not.toContain('AT-BUTTON') // four controls: the @ is a row of the "+"
     expect(html).toContain('ROW:Lia Modello')
     expect(html).toContain('ROW:Sam Sales')
     expect(html).toContain('FOOT')
-    expect(drawn(IN_CHAT, draft({ mode: 'portal', body: '' }))).toContain('<b data-pressed="false">AT-BUTTON</b>')
   })
   // owr-s1-13 (on web B's top place, owr-s1-11): in a composer an Office note's @ button opens today's office list in the composer's top
   // place and types nothing, as the chat's does; a box alone (a window's note) still types "@". The list is the chat list's card.
@@ -967,45 +987,26 @@ describe('owr-s1-7b: the office composer in the chat panel — shared messages t
     const css = readFileSync(new URL('../helpers/helpers.css', import.meta.url), 'utf8')
     expect(css).toContain('.fw-rtm-replies.is-quiet > .nds-menu-wrap > button { position: absolute; inline-size: 1px; block-size: 1px;')
     const source = readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("...(props.helpers ? [{ id: 'replies', label: helperWords('replies.label'), onSelect: () => void openReplies() }] : []),")
+    expect(source).toContain("...(props.helpers ? [{ id: 'replies', label: helperWords('replies.label'), icon: <MessageSquareText size={14} aria-hidden />, onSelect: () => void openReplies() }] : []),")
     expect(source).toContain('<RepliesInBoxContext.Provider value={{ onTriggerFocus: () => mention.current?.focus() }}>{props.helpers}</RepliesInBoxContext.Provider>')
   })
-  it('a person named: the button pressed, "You mention:" chips under the box', () => {
-    const html = drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @Lia Modello ' }))
-    expect(html).toContain('<b data-pressed="true">AT-BUTTON</b>')
-    expect(html).toContain('CHIPS:Lia Modello')
-    // the button presses open / close the list through the box (source pin: the server render runs no effect)
-    expect(readFileSync(new URL('./view/Composer.tsx', import.meta.url), 'utf8')).toContain('onPress: () => (listOpen ? mention.current?.closeMention() : mention.current?.startMention())')
+  const plusRows = (context: ComposerContext, value: ComposerDraft, inPanel = true): string[] => {
+    let said: string[] = []
+    const node = createElement(ChatMentionContext.Provider, { value: chat }, createElement(Composer, { context, draft: value, onDraft: () => undefined, onSend: () => undefined, plus: (more) => ((said = more.map((row) => row.id)), null) }))
+    render(inPanel ? createElement(PanelPlaceContext.Provider, { value: place }, node) : node)
+    return said
+  }
+  it('a person named: "You mention:" chips under the box', () => {
+    expect(drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @Lia Modello ' }))).toContain('CHIPS:Lia Modello')
   })
-  // owr-s1-13 (look r8, r9, moved): the design's writing row has its round @ on every office audience — an Office note now shows it too,
-  // and it opens today's office list (office readers, never the chat's list); none on an e-mail, none on "For the floor".
-  it('an office note: the @ button, today’s mentions (office readers, no chat list); a mail and the floor: none; outside the panel or another record: today’s box', () => {
+  it('an office note: today’s mentions (office readers, no chat list); a mail and the floor: no name; outside the panel or another record: today’s box', () => {
     const note = drawn(IN_CHAT, draft({ mode: 'note', body: 'Hi @' }))
-    expect(note).toContain('<b data-pressed="false">AT-BUTTON</b>')
     expect(note).not.toContain('ROW:Lia Modello')
     expect(textOf(note)).toContain(OFFICE_PEOPLE[0]!.name)
-    expect(drawn(IN_CHAT, draft({ mode: 'note', body: '', forFloor: true }))).not.toContain('AT-BUTTON')
-    const mail = drawn(IN_CHAT, draft({ mode: 'reply', body: 'Hi @' }))
-    expect(mail).not.toContain('AT-BUTTON')
-    expect(mail).not.toContain('fw-rtm-list')
-    expect(drawn(IN_CHAT, draft({ mode: 'portal', body: 'Hi @' }), false)).not.toContain('AT-BUTTON')
-    expect(drawn({ ...IN_CHAT, recordId: 'another' }, draft({ mode: 'portal', body: 'Hi @' }))).not.toContain('AT-BUTTON')
-    expect(drawn({ ...IN_CHAT, recordId: undefined }, draft({ mode: 'portal', body: 'Hi @' }))).not.toContain('AT-BUTTON')
-  })
-})
-
-// ---- owr-s1-14 (look r5 r6; prototype v2.css:546 `.cd-in:focus{border-color:var(--nds-primary)}`, :541 `.cd-reply`) ------------------------
-describe('owr-s1-14 — the panel\'s field in focus and its reply bar, as the design', () => {
-  const css = readFileSync(new URL('./composer.css', import.meta.url), 'utf8')
-  it('in the chat panel the field in focus is a thin line in the door\'s primary, never the thick ring', () => {
-    expect(css).toMatch(/\.fw-cp \.fw-rt-cx-box:focus-within \{\s*box-shadow: none;\s*border-color: var\(--nds-primary\);\s*\}/)
-    // Outside the panel the box keeps its ring.
-    expect(css).toMatch(/\.fw-rt-cx-box:focus-within \{\s*box-shadow: 0 0 0 2px var\(--nds-text\);\s*\}/)
-  })
-  it('the reply bar: 0.9 of the chat\'s words (portal 13.5 px), the words in the text colour, the name bold, the raised ground', () => {
-    expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \{\s*border-radius: 6px;\s*background: var\(--nds-surface-raised\);\s*color: var\(--nds-text\);\s*\}/)
-    expect(css).toMatch(/\.fw-cp\.is-portal \.fw-rt-cx-bar\.is-link \{\s*font-size: 13\.5px;\s*\}/)
-    expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \.fw-rt-cx-quote > b \{\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+    expect(drawn(IN_CHAT, draft({ mode: 'reply', body: 'Hi @' }))).not.toContain('fw-rtm-list')
+    expect(plusRows(IN_CHAT, draft({ mode: 'note' }))).toContain('mention')
+    expect(plusRows(IN_CHAT, draft({ mode: 'portal' }))).toContain('mention')
+    for (const rows of [plusRows(IN_CHAT, draft({ forFloor: true })), plusRows(IN_CHAT, draft({ mode: 'reply' })), plusRows(IN_CHAT, draft({ mode: 'portal' }), false), plusRows({ ...IN_CHAT, recordId: 'another' }, draft({ mode: 'portal' }))]) expect(rows).not.toContain('mention')
   })
 })
 
@@ -1018,17 +1019,14 @@ describe('the designer\'s wall — "You pass it on": the box for the customer sa
     const text = textOf(html)
     expect(text).toContain(`To ${BRAND_ALPHA.tradeName}, the office sends it`)
     expect(text).toContain(`The office reads it first, then sends it to ${BRAND_ALPHA.tradeName}.`)
-    expect(text).not.toContain('The customer reads this.')
     expect(html).toContain('aria-label="Give it to the office"')
     const empty = (mode: 'note' | 'portal') => render(createElement(Composer, { context: PASSES, draft: draft({ mode }), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }))
     expect(empty('portal')).not.toContain('Record a voice message')
-    expect(textOf(empty('note'))).toContain('Only the office reads this note.')
+    expect(empty('note')).toContain('Record a voice message')
   })
   it('its files are the office\'s until the office sends them: the tray asks for no share', () => {
-    expect(trayModeOf(PASSES, 'portal')).toBe('note')
-    expect(trayModeOf(ORDER, 'portal')).toBe('portal')
-    // One who may write: the message itself shows their files.
-    expect(trayModeOf({ sharesOwn: true }, 'portal')).toBe('note')
-    expect(trayModeOf(PASSES, 'note')).toBe('note')
+    // For everybody: the message itself shows its files to the customer when it goes.
+    expect(trayModeOf('portal')).toBe('note')
+    expect(trayModeOf('note')).toBe('note')
   })
 })

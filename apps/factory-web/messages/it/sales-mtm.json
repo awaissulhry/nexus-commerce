@@ -68,14 +68,14 @@
     "some": "Il su misura è partito per: {templates}",
     "someBody": "Gli altri tipi di capo restano spenti: le schede si registrano e si controllano, ma nessun capo va in preventivo o in prova.",
     "where": "Modelli di misure",
-    "recordBody": "Le misure si possono comunque registrare, inviare con un link e controllare. Il titolare fa partire il su misura per ogni modello in Prodotti › Taglie e misure › Modelli di misure."
+    "recordBody": "Le misure si possono comunque registrare, inviare con un link e controllare. Il titolare fa partire il su misura per ogni modello in Prodotti › Impostazione prodotti › Taglie › Modelli di misure."
   },
   "list": {
     "intro": "Le misure del corpo dei piloti per tipo di capo, il controllo della fabbrica, le prove e la scheda di lavoro dei capi su misura.",
     "new": "Nuove misure",
     "more": "Altro",
     "sendLink": "Invia un link per le misure…",
-    "templates": "Modelli di misure (Prodotti › Taglie e misure)",
+    "templates": "Modelli di misure (Prodotti › Impostazione prodotti › Taglie)",
     "rows": "Righe",
     "search": "Cerca pilota o cliente",
     "tableLabel": "Schede misure dei piloti",
@@ -105,7 +105,7 @@
   },
   "gate": {
     "offTitle": "Nessun ordine su misura",
-    "offBody": "Il su misura non è ancora partito per nessun modello di misura: fallo partire in Prodotti › Taglie e misure › Modelli di misure.",
+    "offBody": "Il su misura non è ancora partito per nessun modello di misura: fallo partire in Prodotti › Impostazione prodotti › Taglie › Modelli di misure.",
     "noneTitle": "Ancora nessun ordine su misura",
     "noneBody": "Nascono da un preventivo con un capo su misura (Piloti › Usa in un nuovo preventivo)."
   },
@@ -403,7 +403,7 @@
   },
   "range": {
     "title": "Controllo intervallo certificato",
-    "sub": "Se un capo su misura di questo pilota resta nel modello base certificato (PRD-288).",
+    "sub": "Se un capo su misura di questo pilota resta nel modello base certificato.",
     "style": "Modello",
     "stylePick_one": "Scegli un modello su misura ({count})",
     "stylePick_other": "Scegli un modello su misura ({count})",
@@ -432,6 +432,7 @@
     "certificateOk": "Il certificato {number} copre questo capo.",
     "certificateNo_one": "Il certificato non lo copre ({count} motivo; punti: {points}).",
     "certificateNo_other": "Il certificato non lo copre ({count} motivi; punti: {points}).",
+    "certificateLook": "Non si sa ancora: le taglie hanno le misure del corpo usuali da uomo, e nessuno le ha guardate. Prima guardale, nella lista delle taglie.",
     "outsideMeans": "Fuori: la riga del preventivo mostra un errore e «Crea ordine» resta in attesa finché un modellista non lo controlla.",
     "outsideQuote": "Fuori dall’intervallo certificato: la riga del preventivo mostrerà un errore e l’ordine resterà in attesa."
   },

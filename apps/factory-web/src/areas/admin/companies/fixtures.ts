@@ -134,8 +134,6 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'error', label: 'The API did not answer', model: list({ companies: failed('problem.unavailable'), asOf: null }) },
     { id: 'empty', label: 'First day: no company yet', model: list({ companies: loaded([]) }) },
     { id: 'read-only', label: 'A viewer (no manage rights): held actions', model: list({ can: { manageCompanies: false, viewSites: true, manageSites: false } }) },
-    { id: 'new-company', label: 'New company', model: list({ dialog: 'new-company' }), note: 'The code is suggested from the name; ⌘Enter creates; the company opens on Legal & tax.' },
-    { id: 'new-company-refused', label: 'New company: code taken', model: list({ dialog: 'new-company', dialogProblem: 'problem.conflict' }) },
     { id: 'new-site', label: 'New site', model: list({ dialog: 'new-site' }) },
     { id: 'record-legal', label: 'Company: Legal & tax', model: record(), note: 'Edit a field and the EditModeBar appears (⌘S saves, Discard puts it back).' },
     {
@@ -185,8 +183,7 @@ export const designScreen = defineDesignScreen<Case>({
       note: 'B-TH-269: notes only (an admin record has no party). The old ?tab=activity address lands here with the thread open; ⌘J hides and shows it; narrower than 1280 px the band’s Thread button opens it full width.',
     },
     { id: 'record-no-thread', label: 'Company: without threads.read (no thread)', model: record({}, true), note: 'No dock and no Thread button: the tabs take the whole width.' },
-    { id: 'record-archive', label: 'Company: archive held while a site is active', model: record({ archiving: true }) },
-    { id: 'record-archive-ok', label: 'Company: archive (no active site)', model: record({ archiving: true, company: esempio, sites: loaded(SITES.filter((site) => site.companyId === esempio.id).map((site) => ({ ...site, status: 'ARCHIVED' as const }))) }) },
+    { id: 'record-away', label: 'Company put away: Open it again', model: record({ company: { ...esempio, status: 'ARCHIVED' }, sites: loaded(SITES.filter((site) => site.companyId === esempio.id).map((site) => ({ ...site, status: 'ARCHIVED' as const }))) }) },
     { id: 'record-loading', label: 'Company: loading', model: record({ company: null, sites: loading() }) },
     { id: 'record-not-found', label: 'Company: not found', model: record({ company: null, problem: 'problem.notFound', sites: failed('problem.notFound') }) },
   ],

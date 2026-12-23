@@ -9,6 +9,7 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /product/materials': { audiences: ['office'], permission: 'product.materials.view', scope: 'record' },
+  'GET /product/leather-facts': { audiences: ['office'], permission: 'product.materials.view', scope: 'record' },
   'GET /product/materials/:materialId': { audiences: ['office'], permission: 'product.materials.view', scope: 'record' },
   'POST /product/materials': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },
   'PATCH /product/materials/:materialId': { audiences: ['office'], permission: 'product.materials.manage', scope: 'record' },

@@ -1,0 +1,128 @@
+{
+  "page": {
+    "title": "Costs & margins"
+  },
+  "tab": {
+    "order": "By order",
+    "group": "By customer or product",
+    "plan": "Plan against real"
+  },
+  "noRight": "Costs and margins are not part of your access. Ask who gives the rights.",
+  "show": {
+    "label": "Show",
+    "year": "This year",
+    "work": "In work",
+    "goal": "Below our goal"
+  },
+  "find": "Find an order…",
+  "export": {
+    "label": "Export",
+    "none": "There is no order to export."
+  },
+  "col": {
+    "order": "Order",
+    "price": "Price",
+    "cost": "Cost",
+    "earn": "We earn"
+  },
+  "row": {
+    "notAll": "not all known",
+    "belowGoal": "below our goal"
+  },
+  "more": {
+    "label": "More",
+    "table": "The big table",
+    "tableNote": "Every column: at the quote, now, so far",
+    "rows": "Show more",
+    "short": "Back to the short list"
+  },
+  "updates_one": "{count} change since this was read. Show it.",
+  "updates_other": "{count} changes since this was read. Show them.",
+  "reading": "Reading the costs…",
+  "again": "Try again",
+  "busy": "One moment…",
+  "cancel": "Cancel",
+  "empty": {
+    "title": "No order has a cost yet.",
+    "body": "Costs come from the work, the material you give out, and what you add here.",
+    "filtered": "No order here."
+  },
+  "pane": {
+    "label": "The order’s costs",
+    "back": "Back to the list",
+    "open": "Open the order",
+    "price": "Price without tax",
+    "MATERIAL": "Leather and material",
+    "LABOUR": "Work",
+    "SUBCONTRACT": "Work done outside",
+    "OVERHEAD": "The factory’s running costs",
+    "ADJUSTMENT": "Corrections",
+    "freight": "Sending",
+    "noFreight": "no carrier cost yet",
+    "notKnown": "not known",
+    "hand": "Added by hand",
+    "extra": "Extra: {name}",
+    "by": "added by {name}, {day}",
+    "off": "Take it off",
+    "margin": "We earn",
+    "missing": "No cost is known yet for: {products}. So we do not say what we earn.",
+    "estimate": "What is not done yet is counted as planned.",
+    "goalIs": "Our goal on this order: {pct}.",
+    "add": "Add a cost…",
+    "goal": "Goal…",
+    "whole": "Everything about it",
+    "wholeNote": "From the quote to now, each line, each work order, its papers",
+    "notBooked": "{number} is finished, but nothing is booked for: {parts}."
+  },
+  "add": {
+    "title": "Add a cost to {number}",
+    "name": "What is it?",
+    "nameHint": "For example a new pattern, a commission, a tool.",
+    "amount": "How much?",
+    "amountHint": "Without tax.",
+    "go": "Add it",
+    "done": "Cost “{name}” added to {number}.",
+    "undone": "Taken off again.",
+    "need": {
+      "name": "Say what it is, in 3 letters or more.",
+      "amount": "Type the amount."
+    },
+    "undoWhy": "Added by mistake"
+  },
+  "off": {
+    "done": "“{name}” is off {number}.",
+    "why": "Taken off on Costs & margins",
+    "undone": "It counts again."
+  },
+  "goal": {
+    "title": "Our goal on {number}",
+    "label": "We want to earn",
+    "hint": "Percent of the price. Empty: the goal of the company.",
+    "hintFloor": "Percent of the price. Empty: the goal of the company, {pct}.",
+    "go": "Keep the goal",
+    "need": "Type a percent above 0 and below 100.",
+    "done": "The goal on {number} is {pct}.",
+    "cleared": "{number} follows the goal of the company again.",
+    "why": "Set on Costs & margins"
+  },
+  "group": {
+    "noRight": "Who sees margins opens this list.",
+    "average": "We earn on average",
+    "averageHint": "Every order here, as planned now",
+    "unknown_one": "{count} order has a cost that is not known",
+    "unknown_other": "{count} orders have a cost that is not known",
+    "lost": "Less than quoted",
+    "lostHint": "Since the quotes",
+    "orders": "Orders",
+    "customer": "By customer",
+    "product": "By product"
+  },
+  "no": {
+    "CLOSED": "This order is finished. Its costs and its goal stay as they were.",
+    "REMOVED_ALREADY": "This cost is off already.",
+    "TARGET_RANGE": "Type a percent above 0 and below 100.",
+    "forbidden": "This is not part of your access.",
+    "offline": "No answer. Try again.",
+    "other": "It did not go. Try again."
+  }
+}

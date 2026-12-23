@@ -1,5 +1,6 @@
 'use client'
 
+import { useBeforePrint } from './before-print/use-before-print'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OWN_ORDER_PARTS, PRODUCTION_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -8,6 +9,7 @@ import { readOnceMore, spreadLater } from '../../../../lib/api/read-once-more' /
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PaperMailState } from '../../../../record-panels/PaperMailState'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
 import { readStyle } from '../../inquiries/api'
@@ -30,6 +32,7 @@ import {
   type Settlement,
 } from '../api'
 import { isStepUpCancelled, useLive, useStepUp } from '../hooks'
+import { useSetPrice } from '../price/use-set-price'
 import { keepPageFacts, officeWaitDoorsOf, useOrderPage, withPageFacts } from './page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
@@ -64,6 +67,7 @@ import { OrderLineOptions } from './configurator/OrderLineOptions'
 // B-W2b-368 (XF1:02): "Waits for the factory review" with each unit's review.
 import { useReviewBanner } from './review-banner/use-review-banner'
 import { ReviewBanner } from './review-banner/view/ReviewBanner'
+import { LabelsOwed } from '../../../../record-panels/labels-owed/LabelsOwed'
 import { createElement } from 'react'
 // B-W2b-380 (XF6:02): cost changed since priced, on the order's lines.
 import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
@@ -85,6 +89,8 @@ import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
 import { useOrderProduction } from './overview/use-order-production' // F-SA-232: Overview's production read (the order's own pieces)
+import { useEndUndo } from './take-back/use-end-undo'
+import { onOrderUndone } from './take-back/undone-here'
 import { useOrderAsks } from './production/use-order-asks' // F-PT-103: the order's asks (the issues list)
 import { healthViewOf } from './production/now' // F-PT-404: the health mark through the page's one read
 import { useStyleSpecs } from './production/use-style-specs' // F-PT-401: the order's styles (What we make it to)
@@ -422,7 +428,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- end F-PT-103
   // owr-s2-9w G1 (walk 88): the order's open floor asks (Problems & holds), read while Production shows.
   // owr-s2-f3 (N3; P rec.js:507): the floor's asks are rows of the order's waiting list — read on Overview and Changes too, not only Production.
-  const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice })
+  const floorAsks = useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice, onMoved: rereadPage /* N14: the answered row goes */ })
   // ---- F-PT-401 (L6): the order's styles, read once "What we make it to" came into view (product.styles.view) ----
   const [specsSeen, setSpecsSeen] = useState(false)
   const specsOrder = order.status === 'ready' ? order.value.id : null
@@ -434,7 +440,15 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-OP-134 (N-5): the tabs' acts, one container hook per tab, each with the one write and the order as last read ----------------
   const ready = order.status === 'ready' ? order.value : null
   const ownColumns = useOrderOwnColumns({ api, order: ready, can, load }) // owr-s2-f2a (finish row 5): the customer's own columns
-  const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }
+  const endedAgain = useRef<() => void>(() => undefined)
+  endedAgain.current = () => {
+    void load()
+    afterWriteRef.current()
+  }
+  const onEnded = useEndUndo(useCallback(() => endedAgain.current(), []))
+  // An Undo pressed at the foot of the screen that was made before this page opened (a Confirm on the draft).
+  useEffect(() => onOrderUndone((undoneId) => (undoneId === orderId ? endedAgain.current() : undefined)), [orderId])
+  const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
   // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).
   const lines = useLinesActs({
@@ -586,6 +600,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const straight = order.status === 'ready' && order.value.chain.quote === null
   const pack = depth.model.techPack
   const madeFrom: { id: string; number: string } | null | undefined = !straight || !readsRequests || !pack ? null : pack.value ? (pack.value.inquiry ? { id: pack.value.inquiry.id, number: pack.value.inquiry.number } : null) : undefined
+  // What the first print waits for: read once, said by the list on top, the next step, the band's button and what waits.
+  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'))
   // ---- end B-TH-228
   // ---- F-OO-133 (B-OO-008: the owner change emits no event): the dock changed who answers This order's conversation — People only is
   // read again (Answers the customer and why); the other parts keep their figures.
@@ -983,7 +999,17 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const openRequest = useRef<(id: string) => void>(() => undefined)
   openRequest.current = (id) => door.open(id)
   const askOpen = useCallback((id: string) => openRequest.current(id), [])
-  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen }), [tabsOfReader, toTab, askOpen])
+  // The price of this order: its window over the page, for who sets prices; once set, the order and what waits on it are read again.
+  const { open: setPrice, window: priceWindow } = useSetPrice({
+    kind: 'ORDER',
+    recordId: orderId,
+    permissions: session.permissions,
+    onDone: () => {
+      void load()
+      afterWriteRef.current()
+    },
+  })
+  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen, setPrice }), [tabsOfReader, toTab, askOpen, setPrice])
   const page = useOrderPage({
     api,
     kind: 'ORDER',
@@ -1004,6 +1030,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     flow: flow.model, // owb-of5
     depth: depth.model, // B-W2b-323
     reviewBanner: createElement(ReviewBanner, { model: reviewBanner.model, onRetry: reviewBanner.retry }), // B-W2b-368
+    labelsOwed: order.status === 'ready' && tab === 'overview' ? createElement(LabelsOwed, { on: { orderId }, guard, version: order.value.version, onChanged: () => void load() }) : null,
     prefix,
     can,
     cancelReasons,
@@ -1017,6 +1044,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     personId: session.user.id, // B-TH-214
     madeFrom: madeFrom ?? null, // B-TH-228
     madeFromReading: madeFrom === undefined,
+    beforePrint,
     links: links.model, // B-TH-256
     deliverTo, // owr-s2-7 step 1
     mockupPages, // owr-s2-7 (check-view-boundaries)
@@ -1088,6 +1116,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     >
     <OrderRecordView
       model={model}
+      mailState={value ? <PaperMailState record={{ type: 'SalesOrder', id: value.id }} onChange={() => depth.actions.onRetry?.('confirmation')} /> : null}
       // B-TH-214: the docked thread (Head with Activity's doors, files line, Files view, feed, box). owr-s2-25 (the Owner 2026-11-30; research
       // owr-b-print-research.md A6): no print address — the design's chat has no "Print or save as PDF" (P/chat.js:150-170), no print view.
       // F-SA-262: the dock's pick — This order · <Customer> (general) · Projects ▾ · Work orders ▾ (office only) · All of <Customer>.
@@ -1166,13 +1195,11 @@ function RecordContainer({ orderId }: { orderId: string }) {
           flow.rereadLegs()
           afterWriteRef.current() // gh-s1-reread: + the production read, the work-order changes, the design, the notices, the log
         },
-        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production, and the page says where the baskets start
-        onPrintStarted: (said) => {
+        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production; the window's own message says where the baskets start, with Undo
+        onPrintStarted: () => {
           void load()
           afterWriteRef.current() // owr-gh-s2-order-reads (T3) + gh-s1-reread (A8): Production shows the work just started — its read and the baskets board again
           if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })
-          const departments = new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)
-          setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })
         },
         onDismissNotice: () => setNotice(null),
         onDialog: (next) => {
@@ -1192,6 +1219,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     />
     {/* owr-s2-f2a (finish row 5): the customer's own columns' window (the Sent page's ONE window), over the page. */}
     {ownColumns.window}
+    {priceWindow}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
     {/* owr-s3-asks (N14 item 7): the proof of a made-to-measure line: the ONE "Ask a partner to approve" window, on the line. */}
@@ -1200,7 +1228,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
     {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a
         reason, the new one replaces the waiting one in the same step (use-order-flow.ts onSendDesign). */}
-    {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
+    {order.status === 'ready' ? <DesignLook api={api} open={flow.designLook.open} fileId={flow.designLook.fileId} others={flow.designLook.others} customer={order.value.party ? customerNameOf(order.value.party) : ''} order={order.value.number} busy={flow.model?.design.busy ?? false} problem={designProblem} replaces={flow.designLook.replaces} onSend={flow.designLook.onSend} onClose={flow.designLook.onClose} /> : null}
     <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} problem={designProblem /* gh-s1-desk (E9) */} />
     </CustomerOverrideProvider>
   )

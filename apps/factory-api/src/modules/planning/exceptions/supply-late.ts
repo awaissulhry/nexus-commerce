@@ -235,7 +235,7 @@ async function fixesOf(db: Reader, context: OfficeContext, site: SiteRow, except
   })
   const poLines = await db.purchaseOrderLine.findMany({
     where: { id: { in: lineIds } },
-    select: { id: true, seq: true, itemId: true, itemColourId: true, needDate: true, purchaseOrder: { select: { id: true, number: true, status: true, companyId: true, party: { select: { id: true, code: true, legalName: true, tradeName: true } } } }, item: { select: { code: true } } },
+    select: { id: true, seq: true, itemId: true, itemColourId: true, needDate: true, purchaseOrder: { select: { id: true, number: true, status: true, companyId: true, party: { select: { id: true, code: true, legalName: true, tradeName: true } } } }, item: { select: { code: true, name: true } }, itemColour: { select: { name: true } } },
   })
   // What each purchase order line feeds now: the parts waiting for it (short before it comes) or counting on it.
   const fedOf = new Map<string, { orderLineIds: Set<string>; workOrderIds: Set<string>; needDate: BusinessDate | null; supplyDate: BusinessDate | null }>()
@@ -288,7 +288,7 @@ async function fixesOf(db: Reader, context: OfficeContext, site: SiteRow, except
 
 function fixView(input: {
   row: { id: string; requirementId: string | null; daysLate: number | null }
-  poLine: { id: string; seq: number; item: { code: string }; purchaseOrder: { id: string; number: string; status: string; party: { id: string; code: string; legalName: string; tradeName: string | null } } } | null
+  poLine: { id: string; seq: number; item: { code: string; name: string }; itemColour: { name: string } | null; purchaseOrder: { id: string; number: string; status: string; party: { id: string; code: string; legalName: string; tradeName: string | null } } } | null
   supplyDate: BusinessDate | null
   needDate: BusinessDate | null
   today: BusinessDate
@@ -307,7 +307,7 @@ function fixView(input: {
       ? {
           purchaseOrder: { id: poLine.purchaseOrder.id, number: poLine.purchaseOrder.number, status: poLine.purchaseOrder.status },
           supplier,
-          line: { id: poLine.id, seq: poLine.seq, item: poLine.item.code },
+          line: { id: poLine.id, seq: poLine.seq, item: poLine.item.code, name: [poLine.item.name, poLine.itemColour?.name].filter(Boolean).join(', ') },
           supplyDate,
           needDate,
           daysLate: late,
@@ -414,7 +414,7 @@ const fixesView = output({
   chase: output({
     purchaseOrder: output({ id: id(), number: z.string(), status: z.string() }),
     supplier: named.nullable(),
-    line: output({ id: id(), seq: z.number().int(), item: z.string() }),
+    line: output({ id: id(), seq: z.number().int(), item: z.string(), /** The material and its colour, in words. */ name: z.string() }),
     supplyDate: businessDateSchema().nullable(),
     needDate: businessDateSchema().nullable(),
     daysLate: z.number().int().nullable(),

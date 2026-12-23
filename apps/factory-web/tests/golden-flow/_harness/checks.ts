@@ -92,7 +92,15 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
     why: "the person's own \"not read yet\" mark (opened, or marked seen / unread by hand): bookkeeping written without an audit row by design (seen.ts: nobody reads what another person has seen; an audit row per page view would flood the audit)",
   },
   // ---- end N15
+  { path: /^\/sales\/order-requests\/[0-9a-f-]+\/confirm\/look$/, why: "everything the Confirm would ask, before the press (modules/sales/confirm/look.ts): the Confirm's own steps in a transaction that is always rolled back" },
+  { path: /^\/floor\/badge-check$/, why: 'whether this badge chooses its first PIN now (platform/auth/floor/first-pin.ts badgeCheck): it only reads the badge; the choice itself is audited' },
+  {
+    path: /^\/invoicing\/presses\/check$/,
+    why: "the invoice these goods would make, looked at before the press (modules/invoicing/presses/check.ts): made by the press's own code and taken away with the transaction, nothing is kept",
+  },
 ]
+/** The message of "send it now" (its writer's open page, when the ten seconds are over); null: another door. */
+const waitOf = (capture: Capture): string | null => /^(?:\/portal)?\/threads\/waiting\/([0-9a-f-]{36})\/send$/.exec(capture.path)?.[1] ?? null
 const notAWrite = (capture: Capture) => NOT_WRITES.some((rule) => rule.path.test(capture.path) && (!rule.when || rule.when(capture)))
 
 async function query<T = Json>(flow: Flow, sql: string, values: unknown[] = []): Promise<T[]> {
@@ -134,6 +142,7 @@ export const endChecks = {
     flow.state.numberingAtStart = Object.fromEntries(series.map((row) => [row.id, row.next]))
   },
 
+  /** Every check says what it found (soft): one red never hides the next one. */
   async after(flow: Flow): Promise<void> {
     await flow.settle()
 
@@ -144,10 +153,17 @@ export const endChecks = {
       const audited = new Set((await query<{ requestId: string }>(flow, 'SELECT DISTINCT "requestId" FROM "AuditLog" WHERE "requestId" = ANY($1)', [ids])).map((row) => row.requestId))
       // A repeat of a write (same Idempotency-Key) answers from the first one's receipt: its audit rows are the first's.
       const auditedKeys = new Set(counted.filter((capture) => capture.idempotencyKey && capture.requestId && audited.has(capture.requestId)).map((capture) => capture.idempotencyKey))
-      const unaudited = counted.filter((capture) => !(capture.requestId && audited.has(capture.requestId)) && !(capture.idempotencyKey && auditedKeys.has(capture.idempotencyKey))).map(describe)
+      const without = counted.filter((capture) => !(capture.requestId && audited.has(capture.requestId)) && !(capture.idempotencyKey && auditedKeys.has(capture.idempotencyKey)))
+      // A chat message that waited its ten seconds is sent by the writer's open page or by the worker, whoever is first; the second finds it settled and writes
+      // nothing. Such a press counts only when the history has the end of that very message, written by the other one.
+      const waitIds = without.flatMap((capture) => waitOf(capture) ?? [])
+      const settled = new Set(
+        (await query<{ id: string }>(flow, `SELECT DISTINCT "recordId"::text AS id FROM "AuditLog" WHERE "recordType" = 'ChatWait' AND "recordId"::text = ANY($1) AND after ->> 'state' IN ('SENT', 'FAILED')`, [waitIds])).map((row) => row.id),
+      )
+      const unaudited = without.filter((capture) => !settled.has(waitOf(capture) ?? '')).map(describe)
       test.info().annotations.push({ type: 'audit', description: `${counted.length} writes through the screens, ${counted.length - unaudited.length} audited; ${writes.length - counted.length} that write nothing by design (uploads to the file store, the sign-in’s password step, the DDT preview, the gate’s lapse check, the duplicate check, the threads’ unread counts, the tablets’ state reports, the product list’s picture looks) not counted` })
-      expect(writes.length, 'the screens made writes').toBeGreaterThan(0)
-      expect(unaudited, 'writes without an audit row').toEqual([])
+      expect.soft(writes.length, 'the screens made writes').toBeGreaterThan(0)
+      expect.soft(unaudited, 'writes without an audit row').toEqual([])
     })
 
     await test.step('ledger: the stock ledger reconciles', async () => {
@@ -159,7 +175,7 @@ export const endChecks = {
            SELECT "tenantId", "siteId", "fromLocationId", "itemId", "itemColourId", "lotId", "hideId", -"baseQuantity" FROM "StockMove" WHERE "fromLocationId" IS NOT NULL)
          SELECT location, "itemId", "lotId", "hideId", sum(q)::text AS balance FROM flows GROUP BY 1, 2, 3, 4, "tenantId", "siteId", "itemColourId" HAVING sum(q) < 0`,
       )
-      expect(negative, 'stock keys below zero').toEqual([])
+      expect.soft(negative, 'stock keys below zero').toEqual([])
       const moves = await query(
         flow,
         `SELECT m.id, m.reason::text AS reason, m."baseQuantity"::text AS quantity, (m."toLocationId" IS NOT NULL) AS inward,
@@ -171,8 +187,8 @@ export const endChecks = {
         [flow.startedAt],
       )
       const unvalued = moves.filter((move) => move.valuations !== 1 || Math.abs(Number(move.valued)) !== Number(move.quantity) || Math.sign(Number(move.valued)) !== (move.inward ? 1 : -1))
-      expect(moves.length, 'the run moved stock').toBeGreaterThan(0)
-      expect(unvalued.map((move) => `${move.reason} ${move.id}: ${move.valuations} valuation(s), ${move.valued} for ${move.inward ? '+' : '-'}${move.quantity}`), 'moves without their one valuation').toEqual([])
+      expect.soft(moves.length, 'the run moved stock').toBeGreaterThan(0)
+      expect.soft(unvalued.map((move) => `${move.reason} ${move.id}: ${move.valuations} valuation(s), ${move.valued} for ${move.inward ? '+' : '-'}${move.quantity}`), 'moves without their one valuation').toEqual([])
       const hides = await query(
         flow,
         `SELECT h.code, h.state::text AS state, h.area::text AS area,
@@ -182,7 +198,7 @@ export const endChecks = {
       )
       const wrong = hides.filter((hide) => (hide.state === 'CONSUMED' ? Number(hide.onhand) !== 0 : Number(hide.onhand) < 0 || Number(hide.onhand) > Number(hide.area)))
       test.info().annotations.push({ type: 'ledger', description: `${moves.length} value-changing moves of the run, each valued once; ${hides.length} hides of the run reconcile` })
-      expect(wrong.map((hide) => `${hide.code} ${hide.state}: on hand ${hide.onhand} of ${hide.area}`), 'hides whose ledger does not add up').toEqual([])
+      expect.soft(wrong.map((hide) => `${hide.code} ${hide.state}: on hand ${hide.onhand} of ${hide.area}`), 'hides whose ledger does not add up').toEqual([])
     })
 
     await test.step('numbers: DDT and invoice numbers have no gap', async () => {
@@ -208,16 +224,16 @@ export const endChecks = {
         if (ours.length > 0) used.push(`${row.kind} ${ours.map((entry) => entry.formatted).join(', ')}`)
       }
       test.info().annotations.push({ type: 'numbers', description: used.join('; ') || 'no fiscal number taken' })
-      expect(used.length, 'the run issued fiscal documents').toBeGreaterThan(0)
-      expect(problems, 'gaps in the fiscal series').toEqual([])
+      expect.soft(used.length, 'the run issued fiscal documents').toBeGreaterThan(0)
+      expect.soft(problems, 'gaps in the fiscal series').toEqual([])
     })
 
     await test.step('floor: no cost, margin or price in what a tablet reads', async () => {
       const floor = flow.captures.filter((capture) => capture.kind === 'floor' && capture.body !== undefined)
       const found = floor.flatMap((capture) => keyPaths(capture.body, /cost|margin|price/i).map((path) => `${describe(capture)} ${path}`))
       test.info().annotations.push({ type: 'floor', description: `${floor.length} floor answers read, none with a cost, margin or price field` })
-      expect(floor.length, 'the tablets read answers').toBeGreaterThan(0)
-      expect(found, 'cost, margin or price fields on the floor').toEqual([])
+      expect.soft(floor.length, 'the tablets read answers').toBeGreaterThan(0)
+      expect.soft(found, 'cost, margin or price fields on the floor').toEqual([])
     })
 
     await test.step("links: prices only on the party's own document", async () => {
@@ -231,18 +247,18 @@ export const endChecks = {
         keyPaths(capture.body, /price|amount|total/i).length === 0 ? [] : partiesNamed(capture.body).filter((party) => party !== own).map((party) => `${describe(capture)} names party ${party}`),
       )
       test.info().annotations.push({ type: 'links', description: `${supplier.length} supplier and ${customer.length} customer link answers read` })
-      expect(supplier.length + customer.length, 'the links were read').toBeGreaterThan(0)
-      expect(supplierPrices, 'prices on the supplier’s link').toEqual([])
-      expect(customerCosts, 'costs or margins on the customer’s links').toEqual([])
-      expect(others, 'another party’s document on the customer’s links').toEqual([])
+      expect.soft(supplier.length + customer.length, 'the links were read').toBeGreaterThan(0)
+      expect.soft(supplierPrices, 'prices on the supplier’s link').toEqual([])
+      expect.soft(customerCosts, 'costs or margins on the customer’s links').toEqual([])
+      expect.soft(others, 'another party’s document on the customer’s links').toEqual([])
     })
 
     await test.step('worker: nothing waits, nothing failed', async () => {
       const waiting = await query(flow, `SELECT type FROM "OutboxEvent" WHERE status <> 'PUBLISHED'`)
-      expect(waiting.map((row) => row.type), 'events not published').toEqual([])
+      expect.soft(waiting.map((row) => row.type), 'events not published').toEqual([])
       const worker = await flow.control<{ failures: string[]; retried: string[] }>('GET', '/worker')
       if (worker.retried.length > 0) test.info().annotations.push({ type: 'worker', description: `retried: ${worker.retried.join(' | ')}` })
-      expect(worker.failures, 'handlers that failed their last try').toEqual([])
+      expect.soft(worker.failures, 'handlers that failed their last try').toEqual([])
     })
 
     if (flow.problems.length > 0) test.info().annotations.push({ type: 'page errors', description: flow.problems.join(' | ') })

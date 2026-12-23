@@ -42,6 +42,8 @@ export const inboundSummaryView = output({
   matchedBy: z.enum(MATCHED_BY).nullable(),
   /** The thread it joined, or the one it names while it waits (a release writes there). */
   threadId: id().nullable(),
+  /** It answers a thread of a company that was put away: that is why it waits. */
+  putAway: z.boolean(),
   /** The party (and contact) the sender is, or the party its company domain suggests. */
   suggestion: output({ partyId: id().nullable(), contactId: id().nullable() }),
   attachmentCount: z.number().int(),

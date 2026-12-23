@@ -22,7 +22,6 @@
       "label": "Società",
       "all": "Tutte le società"
     },
-    "later": "I modelli delle etichette arrivano in un passo successivo.",
     "pattern": {
       "aria": "Schema {pattern}",
       "year4": "anno",

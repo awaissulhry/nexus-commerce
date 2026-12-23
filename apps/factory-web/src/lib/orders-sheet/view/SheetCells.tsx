@@ -28,6 +28,7 @@ import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's o
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
 import { productFaceOf } from '../../product-cell/model'
+import { lateKeyOf, lateOfOrder } from '../../production/late'
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -518,17 +519,18 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         )
       case 'wanted':
         return <span className="fw-osh-cellrow">{order.wantedFor ? dayWords(order.wantedFor, locale) : <span className="fw-osh-muted">—</span>}</span>
-      case 'promised':
+      case 'promised': {
+        const late = lateOfOrder(order)
         return order.promised && order.life !== 'DRAFT' && order.life !== 'SENT' ? (
           // gh-s1-visual (glitch hunt 12-07, V03-P22 + V02-P21): a "12 giorni di ritardo" pill beside the day was cut to a sliver in the
           // 108 px column (both doors). The day, and under it a short pill "+12 d" / "+12 g": its full words in its title and for a
           // screen reader. The phone card keeps the long pill (it has the room).
-          order.daysLate !== null && order.daysLate > 0 ? (
+          late ? (
             <span className="fw-osh-promised">
               <span>{dayWords(order.promised, locale)}</span>
-              <Pill tone="danger" title={t('part.late', { count: order.daysLate })}>
-                <span aria-hidden="true">{t('part.lateShort', { count: order.daysLate })}</span>
-                <span className="nds-vh">{t('part.late', { count: order.daysLate })}</span>
+              <Pill tone="danger" title={t(lateKeyOf('part', late), { count: late.days })}>
+                <span aria-hidden="true">{t(late.why === 'DAY_OVER' ? 'part.lateShort' : 'part.floorShort', { count: late.days })}</span>
+                <span className="nds-vh">{t(lateKeyOf('part', late), { count: late.days })}</span>
               </Pill>
             </span>
           ) : (
@@ -539,6 +541,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
             —
           </span>
         )
+      }
       case 'where':
         // owr-s2-3 (step 4) → owr-s2-15: the department now (both doors), else the life word; On hold beside it (the office's read).
         return (

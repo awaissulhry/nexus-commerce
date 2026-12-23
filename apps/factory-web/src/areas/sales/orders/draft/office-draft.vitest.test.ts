@@ -10,7 +10,7 @@ import { DRAFT_NS, draftWordsFor } from '../../../../lib/order-draft/words'
 import { flowWordsFor } from '../record/flow-words'
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { linesStartOf } from '../confirm-row/model'
-import { confirmAsOf, confirmBodyOf, confirmHeldOf, linesAskedOf } from './confirm-model'
+import { hasMadeToMeasure, confirmBodyOf, confirmHeldOf, linesAskedOf } from './confirm-model'
 import { designScreen } from './fixtures'
 
 /**
@@ -68,7 +68,7 @@ describe('the start and the draft, drawn (it, en)', () => {
     expect(src('./OfficeDraftPage.tsx')).toContain("priceRight: may('money.price'),")
   })
 
-  it('a custom-size row makes the draft a quote (the window says "as a quote"); the band\u2019s ONE button stays "Confirm the order…"', () => {
+  it('the band\u2019s ONE button stays "Confirm the order…"', () => {
     // od-fx8 W-26: the button opens the window; the window's final button says "Confirm as a quote". PR-5 E6 (next round 2026-12-18, R4
     // item 6; pin moved on purpose): the od-w2.6 phone bar ("Confirm order…") is gone — at 390 the page showed two Confirm buttons; the
     // band's is the ONE, at every width (⌘↵ still opens the window; the keys line keeps its words).
@@ -78,13 +78,15 @@ describe('the start and the draft, drawn (it, en)', () => {
       expect(html.match(/<button [^>]*class="nds-btn primary[^"]*"[^>]*>/g), id).toEqual(['<button type="button" class="nds-btn primary sm" aria-keyshortcuts="Meta+Enter Control+Enter">'])
       expect(html.split(one).length - 1, id).toBe(1)
       expect(html, id).not.toContain(td('en')('cf.go'))
-      expect(html, id).not.toContain(td('en')('cf.goQuote'))
       expect(html, id).not.toContain('fw-od-actionbar')
     }
     expect(src('./view/OfficeDraftView.tsx')).not.toMatch(/actionBar|ConfirmButton/)
     expect(src('./view/OfficeDraftView.tsx')).toContain("keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],")
-    // owb-of-lm10 (LOOK MATCH, pin moved): a quote keeps "… as a quote"; an order's window says the prototype's "Confirm the order".
-    expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4 */).toContain("title={quote ? t('cf.windowQuote', { title }) : f('lm.confirm.title')}")
+    // The window has one head and one main button, "Confirm the order"; a made-to-measure order as a quote is the button beside it.
+    const window = src('./view/ConfirmOrderWindowView.tsx')
+    expect(window).toContain("<span>{f('lm.confirm.title')}</span>")
+    expect(window).toContain("hasMadeToMeasure(lines.asks) && model.mayQuote !== false ? (")
+    expect(window).toContain("{f('cf.asQuote')}")
   })
 })
 
@@ -98,11 +100,12 @@ describe('the Confirm window maps only what the rows left open', () => {
     const entries = linesStartOf(asks, false)
     expect(entries.lines[catalogue.id]!.open).toBe(false)
     expect(confirmHeldOf(asks, entries, facts)).not.toBeNull()
-    expect(confirmAsOf(asks)).toBe('QUOTE')
+    expect(hasMadeToMeasure(asks)).toBe(true)
     const typed = { ...entries, lines: Object.fromEntries(Object.entries(entries.lines).map(([id, entry]) => [id, entry.open ? { ...entry, styleId: 's1', colour: { by: 'ID' as const, id: 'c1' }, size: '48', pieces: '2', sizesText: '48:2' } : entry])) }
     expect(confirmHeldOf(asks, typed, facts)).toBeNull()
     const { body } = confirmBodyOf(asks, typed, facts, false)
-    expect(body.as).toBe('QUOTE')
+    // A made-to-measure row confirms as an order; the quote is the button beside it.
+    expect(body.as).toBe('ORDER')
     expect(body.map?.every((entry) => entry.into.length === 1 && entry.into[0]!.styleId === 's1')).toBe(true)
     expect(body.map?.some((entry) => entry.lineId === catalogue.id)).toBe(false)
     // No price key travels without the grain.

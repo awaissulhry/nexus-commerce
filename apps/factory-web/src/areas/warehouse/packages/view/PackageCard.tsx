@@ -5,7 +5,7 @@ import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, RadioCard } from '@nexus/ui/primitives'
 import type { OfficeLine, OfficePackage, OfficePiece } from '../api'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
-import { goingOf, kindOf, mainOf, missingLines, packName, picturesOf, pieceName, waysOf, type Choices } from '../model'
+import { goingOf, kindOf, mainOf, missingLines, packName, packingOf, picturesOf, pieceName, toPackOf, waysOf, type Choices } from '../model'
 import { courierWords, placeShort, transportWords, unbilledWords, wayWords, type OfficeWords } from '../words'
 
 /**
@@ -43,11 +43,13 @@ export interface CardProps {
   readonly late: boolean
   readonly marked?: boolean
   readonly actions: CardActions
+  /** "Pack…" as a window of the page; without it the button opens the shipment. */
+  readonly onPack?: (shipmentId: string, name: string) => void
 }
 
 const TONE = { STOP: 'is-stop', BENCH: 'is-bench', ASKED: '', WAITS: 'is-waits', PACK: 'is-pack', OVER: '' } as const
 
-export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, mayPack, late, marked, actions }: CardProps) {
+export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, mayPack, late, marked, actions, onPack }: CardProps) {
   const { t, day, at, isToday } = words
   const kind = kindOf(pack)
   const missing = missingLines(pack)
@@ -114,7 +116,7 @@ export function PackageCard({ words, prefix, pack, choices, busy, mayAnswer, may
           <Info size={15} aria-hidden />
           <span>{footOf(words, pack, choices, mayAnswer, mayPack)}</span>
         </p>
-        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions })}</div>
+        <div className="fw-opk-acts">{actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions, onPack })}</div>
       </footer>
     </article>
   )
@@ -159,10 +161,10 @@ function StateChip({ words, pack, kind, allReady }: { readonly words: OfficeWord
       </Pill>
     )
   if (kind === 'PACK' || kind === 'STOP' || kind === 'BENCH') {
-    const packer = pack.shipments.find((shipment) => shipment.packer !== null)?.packer
+    const { by, now } = packingOf(pack)
     return (
       <Pill tone={kind === 'STOP' ? 'danger' : 'success'} icon={kind === 'STOP' ? <Hand size={13} aria-hidden /> : <Package size={13} aria-hidden />}>
-        {packer?.name ? t('card.packing', { name: packer.name }) : packer ? t('card.packingHidden') : t('card.toPack')}
+        {by ? t('card.packing', { name: by }) : now ? t('card.packingHidden') : t('card.toPack')}
       </Pill>
     )
   }
@@ -271,8 +273,10 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
       return !mayAnswer ? t('foot.noRight') : pack.proposal?.by ? t('foot.BENCH', { name: pack.proposal.by }) : t('foot.BENCH_hidden')
     case 'WAITS':
       return !pack.answer ? t('foot.WAITS') : pack.answer.by ? t('card.sentBy', { name: pack.answer.by.name, at: at(pack.answer.at) }) : t('card.sentAt', { at: at(pack.answer.at) })
-    case 'PACK':
-      return !mayPack ? t('foot.packRight') : pack.stage === 'PACKING' ? t('card.packingHidden') : t('foot.PACK')
+    case 'PACK': {
+      const { by, now, packed, all } = packingOf(pack)
+      return !mayPack ? t('foot.packRight') : by ? t('card.packing', { name: by }) : now ? t('card.packingHidden') : packed > 0 ? t('foot.PART', { count: packed, all }) : t('foot.PACK')
+    }
     case 'OVER':
       return pack.answer?.words ? t('card.yours', { words: pack.answer.words }) : ''
     default: {
@@ -283,10 +287,11 @@ function footOf({ t, at }: OfficeWords, pack: OfficePackage, choices: Choices, m
   }
 }
 
-function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null }): ReactNode {
+function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, actions, onPack }: Pick<CardProps, 'words' | 'prefix' | 'pack' | 'choices' | 'mayAnswer' | 'mayPack' | 'actions'> & { readonly held: string | null; readonly onPack: CardProps['onPack'] }): ReactNode {
   const { t } = words
   const kind = kindOf(pack)
-  const shipment = pack.shipments.find((entry) => entry.stage === 'WAITS' || entry.stage === 'PACKING') ?? pack.shipments[0] ?? null
+  const here = toPackOf(pack)
+  const shipment = here ?? pack.shipments[0] ?? null
   const shipmentHref = shipment ? `${prefix}/warehouse/shipments/${encodeURIComponent(shipment.shipmentId)}` : null
   const change = (
     <Button heldReason={held} onClick={() => actions.onChange(pack)}>
@@ -301,7 +306,11 @@ function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, action
   if (kind === 'PACK')
     return (
       <>
-        {shipmentHref ? (
+        {onPack && mayPack && here ? (
+          <Button variant="primary" onClick={() => onPack(here.shipmentId, `${pack.party.name} · ${packName(t, pack)}`)}>
+            <Package size={14} aria-hidden /> {t('act.pack')}
+          </Button>
+        ) : shipmentHref ? (
           <Button asChild {...(mayPack ? { variant: 'primary' as const } : {})}>
             <Link href={shipmentHref}>
               <Package size={14} aria-hidden /> {t(mayPack ? 'act.pack' : 'act.open')}
@@ -312,6 +321,7 @@ function actsOf({ words, prefix, pack, choices, held, mayAnswer, mayPack, action
           ? more([
               pack.may.change ? { id: 'change', label: t('act.change'), icon: <Pencil size={14} aria-hidden />, onSelect: () => actions.onChange(pack) } : null,
               pack.may.takeBack ? { id: 'back', label: t('act.takeBackYes'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack(pack) } : null,
+              onPack ? open : null,
             ])
           : null}
       </>

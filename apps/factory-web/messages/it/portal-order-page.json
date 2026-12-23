@@ -397,7 +397,13 @@
       "tracking": "tracciamento {number}",
       "noTracking": "ancora nessun numero di tracciamento",
       "whWaits": "Il vostro ordine aspetta nel magazzino della fabbrica ({place}) la vostra etichetta di spedizione.",
-      "whHave": "Abbiamo la vostra etichetta di spedizione. Spediamo l'ordine."
+      "whHave": "Abbiamo la vostra etichetta di spedizione. Spediamo l'ordine.",
+      "piecesTitle": "Capi spediti dal magazzino",
+      "piecesLeft_one": "{count} capo è ancora a {place}",
+      "piecesLeft_other": "{count} capi sono ancora a {place}",
+      "piecesNone": "Tutti i capi sono partiti dal magazzino",
+      "piecesTo_one": "{count} capo a {to}",
+      "piecesTo_other": "{count} capi a {to}"
     },
     "claims": {
       "title": "Reclami e resi",
@@ -558,20 +564,67 @@
     "newLineNone": "Riga nuova",
     "notePlain": "Non cambia niente prima del sì della fabbrica. Le vostre colonne sono già salvate."
   },
-  "askChange": {
-    "title": "Chiedete una modifica",
-    "lead": "La fabbrica ha confermato questo ordine. Quindi una modifica è una richiesta: la fabbrica dice sì o no. Prima non cambia nulla.",
-    "line": {
-      "title": "Cambiate una riga",
-      "hint": "Pezzi, materiale o taglie. Scrivete il nuovo valore nella riga."
+  "askFactory": {
+    "title": "Chiedere alla fabbrica",
+    "lead": "Questo ordine è confermato. La fabbrica dice sì o no. Prima non cambia nulla.",
+    "reading": "Leggiamo che cosa potete chiedere…",
+    "failed": "Non siamo riusciti a leggere che cosa potete chiedere.",
+    "waits": "L’avete chiesto. La fabbrica risponde.",
+    "waitsOn": "L’avete chiesto il {day}. La fabbrica risponde.",
+    "takeBack": "Ritirate la richiesta",
+    "suggested": "La fabbrica propone altro.",
+    "look": "Vedete la proposta…",
+    "asked": "Richiesta inviata. La fabbrica risponde. Prima non cambia nulla.",
+    "undone": "Richiesta ritirata.",
+    "LINE": {
+      "title": "Cambiare una riga",
+      "hint": "Pezzi, pelle o taglia. Si aprono le righe di questo ordine."
     },
-    "question": {
-      "title": "Fate una domanda",
+    "DESIGN": {
+      "title": "Cambiare il disegno",
+      "hint": "Dite che cosa cambia. Una foto aiuta."
+    },
+    "RUSH": {
+      "title": "Mi serve prima",
+      "hint": "Date il giorno in cui vi serve."
+    },
+    "HOLD": {
+      "title": "Fermare questo ordine",
+      "hint": "Una pausa, e il perché."
+    },
+    "RESUME": {
+      "title": "Riprendere questo ordine",
+      "hint": "La fabbrica ricomincia."
+    },
+    "SPLIT_SHIPMENT": {
+      "title": "Spedire quello che è pronto",
+      "hint": "Il resto arriva dopo."
+    },
+    "SAMPLE_ROUND": {
+      "title": "Prima un altro campione",
+      "hint": "Per una riga."
+    },
+    "WRONG": {
+      "title": "C’è un problema",
+      "hint": "Raccontatelo, con una foto."
+    },
+    "CANCEL": {
+      "title": "Annullare questo ordine",
+      "hint": "L’ordine resta fino alla risposta della fabbrica."
+    },
+    "CHAT": {
+      "title": "Chiedere altro",
       "hint": "Scrivete alla fabbrica nella chat di questo ordine."
-    },
-    "cancel": {
-      "title": "Chiedete di annullare l’ordine",
-      "hint": "La fabbrica risponde. Fino ad allora l’ordine resta com’è."
     }
+  },
+  "bar": {
+    "one": "1 modifica: {what}, {before} → {after}",
+    "changes_one": "{count} modifica",
+    "changes_other": "{count} modifiche",
+    "putBack_one": "Rimettete com’era",
+    "putBack_other": "Rimettete com’era",
+    "look_one": "Vedetela",
+    "look_other": "Vedetele",
+    "ask": "Chiedete alla fabbrica"
   }
 }

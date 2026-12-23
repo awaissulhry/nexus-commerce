@@ -88,21 +88,24 @@ describe('owb-b5 w5.5: the slot stubs', () => {
     for (const stub of STUBS) {
       const mounted = files.filter((file) => readFileSync(file, 'utf8').includes(`<${stub.name} `)).map((file) => relative(SRC, file).split(sep).join('/'))
       expect(mounted.sort(), stub.name).toEqual([...stub.mounts].sort())
-      for (const mount of stub.mounts) expect(read(mount).match(new RegExp(`<${stub.name} `, 'g'))?.length, `${stub.name} in ${mount}`).toBe(1)
+      // The Production tab draws each part once in its real page and once in its design case, never both (below).
+      for (const mount of stub.mounts) expect(read(mount).match(new RegExp(`<${stub.name} `, 'g'))?.length, `${stub.name} in ${mount}`).toBe(mount === PRODUCTION_TAB ? 2 : 1)
     }
   })
 
-  it('the Production tab: From the floor right after the baskets; Order structure · Team · Route of each line after Materials', () => {
+  it('the Production tab, real page: the team beside the problems; the rest once each in the one fold, plan and material first', () => {
     const tab = read(PRODUCTION_TAB)
-    const at = (name: string) => tab.indexOf(`<${name} `)
-    expect(at('FromTheFloorPart')).toBeGreaterThan(at('WorkOrdersSection'))
-    expect(at('FromTheFloorPart')).toBeLessThan(at('DatesSection'))
-    expect(at('OrderStructurePart')).toBeGreaterThan(at('MaterialsSection'))
-    expect(at('OrderTeamPart')).toBeGreaterThan(at('OrderStructurePart'))
-    expect(at('RouteOfEachLinePart')).toBeGreaterThan(at('OrderTeamPart'))
-    for (const name of ['FromTheFloorPart', 'OrderStructurePart', 'OrderTeamPart']) expect(tab, name).toContain(`<${name} companyId={order.companyId} orderId={order.id} />`)
-    // owr-a-f15b (pin moved; F15 W10, P prod.js:284 lineLabel): + the order page's line names ("Race suit 1"), an optional prop of S4's part
-    expect(tab).toContain('<RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />')
+    const real = tab.slice(tab.indexOf('{model.flow ? ('), tab.indexOf(') : ('))
+    const fold = real.slice(real.indexOf('<PlanFold>'), real.indexOf('</PlanFold>'))
+    const names = ['OrderTeamPart', 'RouteOfEachLinePart', 'OrderStructurePart', 'FromTheFloorPart']
+    for (const name of names) expect(real.match(new RegExp(`<${name} `, 'g'))?.length, name).toBe(1)
+    expect(real.indexOf('<OrderTeamPart ')).toBeLessThan(real.indexOf('<PlanFold>'))
+    const at = ['<DatesSection ', '<MaterialsSection ', '<MakeToSection ', '<RouteOfEachLinePart ', '<OrderStructurePart ', '<FromTheFloorPart '].map((part) => fold.indexOf(part))
+    expect(at.every((place) => place > -1)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    for (const name of ['FromTheFloorPart', 'OrderStructurePart', 'OrderTeamPart']) expect(real, name).toContain(`<${name} companyId={order.companyId} orderId={order.id} />`)
+    // owr-a-f15b (F15 W10, P prod.js:284 lineLabel): + the order page's line names ("Race suit 1"), an optional prop of S4's part
+    expect(real).toContain('<RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />')
   })
 
   it('the customer page: "How its orders are handled" last on Terms & requirements, with the company the page works in', () => {

@@ -1,0 +1,134 @@
+{
+  "title": "Certificati e carte",
+  "tab": {
+    "missing": "Mancano",
+    "certificates": "Certificati",
+    "declarations": "Dichiarazioni",
+    "labels": "Testi etichetta",
+    "tests": "Prove di laboratorio",
+    "register": "Registro sicurezza"
+  },
+  "intro": "Quello che manca ancora alla merce dei tuoi ordini. Ogni riga lo dice prima che arrivi il giorno.",
+  "board": "Tutti i prodotti e i Paesi",
+  "lists": "Testi ed elenchi",
+  "more": "Altro",
+  "paper": {
+    "LABEL_TEMPLATE": "Testo dell'etichetta cucita",
+    "CERTIFICATE": "Certificato",
+    "DECLARATION_OF_CONFORMITY": "Dichiarazione UE firmata",
+    "USER_INFORMATION": "Foglio informativo per l'utente"
+  },
+  "stops": {
+    "PRODUCTION": "Senza, il lavoro non può iniziare",
+    "LABELS": "Senza, l'etichetta non si può stampare",
+    "SHIPPING": "Senza, la merce non può partire"
+  },
+  "law": "Lo dice la legge.",
+  "endsBefore": "Oggi è valido, ma scade prima che la merce parta",
+  "in": "manca in: {languages}",
+  "made": "Preparata il {day}. Aspetta la firma.",
+  "see": "Guarda",
+  "who_one": "La aggiunge {names}",
+  "who_other": "La possono aggiungere {names}",
+  "nobody": "Nessuno può aggiungerla: il titolare deve dare il ruolo a qualcuno",
+  "asked": "Chiesto a {who} il {day}",
+  "needed": "serve il {day}",
+  "noDay": "ancora senza data",
+  "orders_one": "{count} ordine aspetta",
+  "orders_other": "{count} ordini aspettano",
+  "works_one": "{count} ordine di lavoro",
+  "works_other": "{count} ordini di lavoro",
+  "urgency": {
+    "NOW": "Adesso",
+    "SOON": "Presto",
+    "LATER": "Più avanti"
+  },
+  "act": {
+    "MAKE": "Preparala",
+    "ADD_SIGNED": "È firmata: aggiungila…",
+    "ADD_LEAFLET": "Aggiungi il foglio…",
+    "ADD": "Aggiungi…",
+    "ASK": "Chiedi a {who}…"
+  },
+  "signed": {
+    "title": "Aggiungi la carta firmata",
+    "file": "La carta firmata in PDF",
+    "language": "In che lingua è?",
+    "send": "Mettila in archivio",
+    "sub": "{paper} · {style}",
+    "remove": "Togli",
+    "held": "Scegli prima il PDF",
+    "foot": "Da adesso la merce può partire con questa carta."
+  },
+  "said": {
+    "made": "È compilata. Stampala, falla firmare e aggiungi qui quella firmata.",
+    "added": "La carta è in archivio.",
+    "asked": "Abbiamo chiesto a {who}.",
+    "already": "Abbiamo già chiesto a {who}.",
+    "back": "La domanda è ritirata.",
+    "certificate": "Il certificato di {style} è nel registro."
+  },
+  "empty": {
+    "title": "Non manca nessuna carta",
+    "sub_one": "L'unico prodotto ordinato ha tutte le carte.",
+    "sub_other": "Tutti i {count} prodotti ordinati hanno tutte le carte.",
+    "none": "Adesso non c'è niente in ordine."
+  },
+  "many": "Ci sono più prodotti in ordine di quanti ne entrino qui: vedi quelli che servono prima.",
+  "cancel": "Annulla",
+  "retry": "Riprova",
+  "busy": "Un momento",
+  "loading": "Leggo le carte",
+  "problem": {
+    "read": "Non riesco a leggere le carte. Riprova.",
+    "forbidden": "Il tuo ruolo non vede queste carte.",
+    "failed": "Non ha funzionato. Non è cambiato niente. Riprova.",
+    "offline": "Nessuna connessione. Non è stato inviato niente.",
+    "mayNot": "Il tuo ruolo non può farlo.",
+    "nobody": "Nessuno può aggiungere questa carta: il titolare deve prima dare il ruolo a qualcuno.",
+    "NO_CERTIFICATE": "Prima serve il certificato: aggiungilo, poi prepara questa carta.",
+    "NO_MAKER": "Manca l'indirizzo del fabbricante: scrivilo nella pagina dell'azienda o del marchio.",
+    "NO_REVISION": "Il prodotto non ha ancora una versione: finisci prima il prodotto.",
+    "PHRASE_MISSING": "Una frase di questa carta non è ancora scritta in questa lingua: Testi ed elenchi.",
+    "EXISTS": "Questa carta è già preparata.",
+    "NOT_PPE": "Questo prodotto non ha bisogno di questa carta.",
+    "file": "Qui va bene solo un PDF."
+  },
+  "certificate": {
+    "title": "Certificato di {style}",
+    "sub": "Scrivi quello che c’è sul foglio. È subito nel registro.",
+    "send": "Mettilo nel registro",
+    "file": "Il certificato (PDF)",
+    "heldFile": "Prima aggiungi il PDF.",
+    "number": "Numero del certificato",
+    "from": "Valido dal",
+    "to": "Valido fino al",
+    "standard": "Norma",
+    "class": "Classe {class}",
+    "body": "Organismo notificato",
+    "bodyPick": "Scegline uno",
+    "bodyName": "Organismo notificato",
+    "bodyNumber": "Il suo numero",
+    "bodyNumberHint": "4 cifre.",
+    "covers": "Copre ogni colore e taglia di {style}.",
+    "onlySome": "Il foglio ne nomina solo alcuni? Compilalo passo per passo…",
+    "mtm": "Il foglio copre anche il su misura",
+    "duplicate": "Questo certificato è già nel registro.",
+    "stopped": "Si è fermato a metà. Nel registro c’è una bozza. Premi di nuovo: va avanti da lì."
+  },
+  "waiting": {
+    "label": "Che cosa aspettano gli ordini",
+    "orders_one": "{count} ordine aspetta {paper} di {style}",
+    "orders_other": "{count} ordini aspettano {paper} di {style}",
+    "works_one": "{count} ordine di lavoro aspetta {paper} di {style}",
+    "works_other": "{count} ordini di lavoro aspettano {paper} di {style}",
+    "paper": {
+      "CERTIFICATE": "il certificato CE",
+      "LABEL_TEMPLATE": "il testo dell’etichetta cucita",
+      "DECLARATION_OF_CONFORMITY": "la dichiarazione firmata",
+      "USER_INFORMATION": "il foglio per l’utente"
+    },
+    "go": "Risolvi…",
+    "all": "Vedi tutti ({count})"
+  }
+}

@@ -219,7 +219,8 @@ model ItemVariant {
   @@unique([tenantId, itemId, code])
 }
 
-/// OPEN (for the buyer) → CONVERTED | REJECTED | CANCELLED; PENDING_APPROVAL while a rule's yes is awaited.
+/// OPEN (for the buyer) → CONVERTED | REJECTED | CANCELLED; PENDING_APPROVAL while a rule's yes is awaited; CONVERTED → OPEN
+/// again while its purchase order line is on a draft (the line removed, the draft taken back).
 enum PurchaseRequestStatus {
   /// Waiting for the buyer (the queue's "New"), with or without a yes before.
   OPEN

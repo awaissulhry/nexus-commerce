@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { departmentByNo, type Department } from '../../../../../lib/department/model'
 import { useDepartments } from '../../../../../lib/department/use-departments'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
+import { companyPrefix } from '../../../../../lib/session/session'
 import { useT } from '../../../../../lib/i18n/provider'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -14,12 +15,14 @@ import { tellOrderTeamsChanged } from '../../../../production/teams/teams-change
 import { StandardLabelAct } from '../../../../../record-panels/standard-label/StandardLabelAct'
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
-import { printAndStart, printStartPreview, readPlacements, type Placement, type PrintPreview } from './api'
-import { PRINT_NS, mayPrintOf, startBodyOf, startHeldOf, startPiecesOf } from './model'
+import { printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
+import { NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
+import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
+import { usePrintUndo } from './use-print-undo'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
 
 /**
@@ -52,6 +55,8 @@ export interface PrintStartWindowProps {
    * The baskets start at …" (the first department of each line's route, once each; none known: an empty list) and may open Production.
    */
   readonly onStarted?: (said: { readonly departments: readonly string[]; readonly cards: boolean }) => void
+  /** The start was taken back from its message (Undo): the page reads the order again. */
+  readonly onChanged?: () => void
 }
 
 export function PrintStartWindow(props: PrintStartWindowProps): ReactElement | null {
@@ -63,7 +68,7 @@ export function PrintStartWindow(props: PrintStartWindowProps): ReactElement | n
   )
 }
 
-function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartWindowProps): ReactElement {
+function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: PrintStartWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
@@ -73,7 +78,8 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
   const [leaveNoTeam, setLeaveNoTeam] = useState(false)
   const [preview, setPreview] = useState<PrintPreview | null>(null)
   const [readFailed, setReadFailed] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
+  const [answers, setAnswers] = useState<StartAnswers>(NO_ANSWERS)
+  const [materials, setMaterials] = useState<MaterialsRead | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PrintStartViewModel['writeProblem']>(null)
   const [printId, setPrintId] = useState<string | null>(null)
@@ -86,6 +92,16 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
   const [routes, setRoutes] = useState<ReadonlyMap<string, readonly number[]>>(new Map())
   const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
   const { departments } = useDepartments(api)
+  const said = usePrintUndo(onChanged)
+  /** Started: what is still to be said, "Printed … Undo". It is said once, also when somebody else closes this window with its own. */
+  const owed = useRef(false)
+  const words = useRef<() => void>(() => undefined)
+  const sayIt = useCallback(() => {
+    if (!owed.current) return
+    owed.current = false
+    words.current()
+  }, [])
+  useEffect(() => sayIt, [sayIt])
 
   const load = useCallback(() => {
     printStartPreview(api, orderId)
@@ -96,6 +112,25 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
       .catch((error: unknown) => setReadFailed(readProblem(error)))
   }, [api, orderId])
   useEffect(() => load(), [load])
+
+  // The names of what is missing come after the checks: the window never waits for them.
+  const asksMaterials = preview?.state === 'READY'
+  useEffect(() => {
+    if (!asksMaterials) return
+    const abort = new AbortController()
+    readPrintMaterials(api, orderId, abort.signal).then(setMaterials, () => undefined)
+    return () => abort.abort()
+  }, [api, orderId, asksMaterials])
+
+  // One piece is made first while the rest waits: said before the press (who does not read the work orders is told nothing).
+  const [firstPiece, setFirstPiece] = useState<FirstPiece | null>(null)
+  const readsWork = session.permissions.includes('workorders.view')
+  useEffect(() => {
+    if (!open || !readsWork) return
+    const abort = new AbortController()
+    readFirstPiece(api, orderId, abort.signal).then(setFirstPiece, () => undefined)
+    return () => abort.abort()
+  }, [api, orderId, open, readsWork])
 
   // The places of the code (a reader who may not read them sees the usual place: nothing is said).
   const loadPlaces = useCallback(() => {
@@ -163,17 +198,18 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
     [pieces, drawn, placements, measurePlacements],
   )
 
-  const held = startHeldOf({ may, preview, reason, busy })
+  const held = startHeldOf({ may, preview, answers, busy })
 
   const start = async () => {
     if (!preview || held) return
-    const body = startBodyOf(preview, reason, leaveNoTeam)
+    const body = startBodyOf(preview, answers, leaveNoTeam)
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
     setProblem(null)
     try {
       const started = await printAndStart(api, orderId, body, key.current.key)
+      owed.current = true
       setPrintId(started.printId)
     } catch (error) {
       const said = writeProblem(error)
@@ -206,6 +242,10 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
   }
 
   // Started: the print sheet of the new print over the page; closing it closes the window (owr-s3-fin2, row 48: and says where it starts).
+  words.current = () => {
+    said({ orderId, departments: startsAt, cards: preview?.basketsAtPrint === true })
+    sayTeam()
+  }
   if (printId)
     return (
       <PrintSheet
@@ -215,7 +255,8 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
         onClose={() => {
           onStarted?.({ departments: startsAt, cards: preview?.basketsAtPrint === true })
           onClose()
-          sayTeam()
+          // After the window is gone: an open window makes the message under it dead.
+          sayIt()
         }}
       />
     )
@@ -226,7 +267,10 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
     readProblem: readFailed,
     orderNumber: null,
     preview,
-    reason,
+    answers,
+    materials,
+    firstPiece,
+    prefix: companyPrefix(session.company?.code ?? ''),
     held,
     busy,
     writeProblem: problem,
@@ -243,14 +287,18 @@ function Container({ open, onClose, companyId, orderId, onStarted }: PrintStartW
           onClose: () => {
             if (!busy) onClose()
           },
-          onReason: (next) => {
-            setReason(next)
+          onTick: (ask, on) => {
+            setAnswers((now) => ({ ...now, ticks: { ...now.ticks, [ask]: on } }))
+            setProblem(null)
+          },
+          onWords: (words) => {
+            setAnswers((now) => ({ ...now, words }))
             setProblem(null)
           },
           onStart: () => void start(),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
-          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={load} />,
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId} onMade={load} />,
         }}
       />
       {placing ? (

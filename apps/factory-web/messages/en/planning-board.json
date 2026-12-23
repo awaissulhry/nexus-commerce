@@ -274,7 +274,7 @@
     "lane": "Lane",
     "when": "When",
     "startsLate": "Starts late",
-    "gates": "Sample and quality gates on the board come later; the work order shows them."
+    "gates": "The work order shows its sample and quality gates."
   },
   "drop": {
     "title": "{lane} would be at {pct}% {when}",

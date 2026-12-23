@@ -58,30 +58,30 @@
     "part": {
       "NAME": "Who collected",
       "PLATE": "Plate",
-      "SIGNATURE": "Signed DDT"
+      "SIGNATURE": "Signed delivery note"
     },
     "placeholder": {
       "NAME": "The driver’s name",
       "PLATE": "AB123CD"
     },
     "none": "—",
-    "attach": "Attach the signed DDT…",
+    "attach": "Attach the signed delivery note…",
     "replace": "Attach another…",
     "missing": "Still missing: {parts}.",
     "missingPart": {
       "NAME": "who collected",
       "PLATE": "the plate",
-      "SIGNATURE": "the signed DDT"
+      "SIGNATURE": "the signed delivery note"
     },
     "held": {
       "noRight": "Only who manages shipments records the collection.",
-      "noUpload": "Attaching the signed DDT needs the right to upload files.",
+      "noUpload": "Attaching the signed delivery note needs the right to upload files.",
       "notPacked": "It is recorded once the goods are packed and wait at the dock.",
       "cancelled": "The shipment is cancelled.",
       "notCollected": "The customer does not collect these goods."
     },
     "saved": "Saved.",
-    "attached": "Signed DDT attached.",
+    "attached": "Signed delivery note attached.",
     "failed": "Who collected could not be read"
   },
   "carrier": {
@@ -127,7 +127,7 @@
     "merge": "Merge into this one",
     "failed": "What can still go on this shipment could not be read"
   },
-  "papers": "The DDT, the labels and the papers:",
+  "papers": "The delivery note, the labels and the papers:",
   "openInWarehouse": "Open {number} in Warehouse",
   "foot": {
     "pack": "Mark as packed",
@@ -140,7 +140,9 @@
     "planner": "The shipping person packs and sends it.",
     "close": "Close",
     "undoDelivered": "Undo delivered…",
-    "undoReturned": "Undo returned…"
+    "undoReturned": "Undo returned…",
+    "packIt": "Pack…",
+    "paper": "Make the paper…"
   },
   "done": {
     "shipped": "{number} left.",

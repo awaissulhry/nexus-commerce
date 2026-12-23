@@ -1,4 +1,6 @@
-import { allZones, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
+import { companyCountry } from '@nexus/factory-domain/documents/legal'
+import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
+import { whenRead } from '../../../lib/when-read'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
 import { matches, type Loaded, type Notice } from '../shared/model'
@@ -6,7 +8,7 @@ import { matches, type Loaded, type Notice } from '../shared/model'
 /**
  * SCR-008 Companies & sites (design 02 admin.org): ONE page — a tree of the legal companies and their sites, with what
  * each is missing — and the Company record (Legal & tax · Sites · Defaults · Calendars, the thread docked beside them — B-TH-269). Pure: the rows of the tree, the
- * readiness banner, the code a new company gets, the form checks and the Company record's form drafts.
+ * readiness banner, the form checks and the Company record's form drafts.
  */
 
 export interface OrgAbilities {
@@ -22,7 +24,7 @@ export interface OrgAbilities {
   manageCalendars?: boolean
 }
 
-export type OrgDialog = 'new-company' | 'new-site'
+export type OrgDialog = 'new-site'
 
 export interface CompaniesViewModel {
   prefix: string
@@ -36,7 +38,7 @@ export interface CompaniesViewModel {
   /** Pages of 50 rows shown ("Show 50 more" adds one). */
   pages: number
   notice?: Notice | null
-  /** A dialog open at first (design fixtures; `?new=company`). */
+  /** A dialog open at first (design fixtures; `?new=site`). */
   dialog?: OrgDialog | null
   /** The company a new site starts in. */
   dialogCompanyId?: string | null
@@ -67,8 +69,11 @@ export function treeRows(companies: readonly CompanyWithSites[], query: string, 
   return rows
 }
 
+/** Whether the company's papers follow Italian law: its address says so, else its country (factory-domain documents/legal `inItaly`). */
+export const italianCompany = (company: Pick<Company, 'address' | 'country'>, typed = ''): boolean => (typed.trim() || company.address?.country || company.country || 'IT').toUpperCase() === 'IT'
+
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
-export const issueKey = (path: string) => `org.issue.${path.replace(/^company\//, '')}`
+export const issueKey = (path: string, italian = true) => `org.issue.${path.replace(/^company\//, '')}${italian ? '' : 'Abroad'}`
 export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
@@ -88,29 +93,6 @@ export function readiness(companies: readonly CompanyWithSites[]): Readiness {
   return null
 }
 
-const LEGAL_SUFFIX = /\b(s\.?r\.?l\.?s?|s\.?p\.?a\.?|s\.?n\.?c\.?|s\.?a\.?s\.?|soc\.?|societ[aà]|unipersonale)\b/gi
-
-/** A company code from its name (letters and digits, up to 8), not one already used. */
-export function suggestCode(name: string, taken: readonly string[]): string {
-  const plain = name.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(LEGAL_SUFFIX, ' ')
-  const words = plain.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
-  const base = (words[0] ?? '').slice(0, 8) || 'CO'
-  const used = new Set(taken.map((code) => code.toUpperCase()))
-  if (!used.has(base)) return base
-  for (let n = 2; n < 100; n++) {
-    const next = `${base.slice(0, 7)}${n}`
-    if (!used.has(next)) return next
-  }
-  return base
-}
-
-export interface NewCompanyDraft {
-  legalName: string
-  code: string
-  vatNumber: string
-  country: string
-}
-
 export interface NewSiteDraft {
   companyId: string
   name: string
@@ -121,28 +103,21 @@ export interface NewSiteDraft {
   postalCode: string
   city: string
   province: string
+  /** Where the site stands: its company's country until another one is chosen. */
+  country: string
 }
 
 /** Field → message key of what is wrong (empty: ready). */
-export function newCompanyProblems(draft: NewCompanyDraft, taken: readonly string[]): Record<string, string> {
-  const out: Record<string, string> = {}
-  if (draft.legalName.trim() === '') out.legalName = 'form.required'
-  const code = draft.code.trim().toUpperCase()
-  if (!ORG_CODE.test(code)) out.code = 'form.code'
-  else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
-  if (draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
-  if (!/^[A-Z]{2}$/i.test(draft.country.trim())) out.country = 'form.country'
-  return out
-}
-
-export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[]): Record<string, string> {
+/** `company`: the one it is made for; a site in another country than its company needs the address that says so. */
+export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[], company?: SiteCompany): Record<string, string> {
   const out: Record<string, string> = {}
   if (!draft.companyId) out.companyId = 'form.required'
   if (draft.name.trim() === '') out.name = 'form.required'
   const code = draft.code.trim().toUpperCase()
   if (!ORG_CODE.test(code)) out.code = 'form.code'
   else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
-  const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '')
+  if (draft.timezone === '') out.timezone = 'form.required'
+  const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '') || (company !== undefined && companyCountry(company) !== draft.country)
   if (anyAddress) {
     if (draft.line1.trim() === '') out.line1 = 'form.required'
     if (draft.postalCode.trim() === '') out.postalCode = 'form.required'
@@ -151,9 +126,42 @@ export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[]): 
   return out
 }
 
-export function siteAddress(draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province'>, country = 'IT'): Address | null {
+export function siteAddress(draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>): Address | null {
   if ([draft.line1, draft.postalCode, draft.city].every((part) => part.trim() === '')) return null
-  return { line1: draft.line1.trim(), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.province.trim() || null, country }
+  return { line1: draft.line1.trim(), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.country === 'IT' ? draft.province.trim() || null : null, country: draft.country }
+}
+
+type SiteCompany = Pick<Company, 'id' | 'address' | 'country' | 'timezone'>
+/** The clock of a site in this country: the one it has, else its company's, while it is one of the country's; else the country's only one; '': somebody picks. */
+function clockIn(country: string, now: string, company: SiteCompany | undefined): string {
+  const zones = zonesOfCountry(country)
+  const kept = [now, company?.timezone ?? ''].find((zone) => zones.includes(zone))
+  return kept ?? zoneOfCountry(country) ?? ''
+}
+
+/** A blank site of this company: in its country, with the clock of that country. */
+export const blankSite = (company: SiteCompany | undefined): NewSiteDraft =>
+  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', line1: '', postalCode: '', city: '', province: '', country: '' }, company)
+
+/** The same site at another company: it stands where that company does, until somebody says another country. */
+export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined): NewSiteDraft =>
+  company ? { ...siteInCountry({ ...draft, timezone: '' }, companyCountry(company), company), companyId: company.id } : draft
+
+/** The same site in this country; its clock follows. */
+export const siteInCountry = (draft: NewSiteDraft, country: string, company: SiteCompany | undefined): NewSiteDraft => ({ ...draft, country, timezone: clockIn(country, draft.timezone, company) })
+
+/** The window that is open now: "New site" waits for the companies, because it starts with the country and the clock of one. */
+export const dialogToShow = (dialog: OrgDialog | null, companies: Loaded<CompanyWithSites>): OrgDialog | null => whenRead(dialog, dialog === 'new-site' ? companies.items : true)
+
+/** A site that says Italy while its company stands elsewhere (a window once wrote Italy by itself): the two countries to ask about; null: no doubt. */
+export function siteCountryDoubt(site: Pick<Site, 'address'>, company: string): { readonly site: string; readonly company: string } | null {
+  const country = site.address?.country.trim().toUpperCase()
+  return country === 'IT' && company !== 'IT' ? { site: country, company } : null
+}
+/** What one press writes: the same address in the company's country, and that country's clock when the site's is not one of its. */
+export function siteMovedTo(site: Pick<Site, 'address' | 'timezone'>, country: string): { address: Address; timezone?: string } {
+  const timezone = clockIn(country, site.timezone, undefined)
+  return { address: { ...site.address!, country }, ...(timezone !== '' && timezone !== site.timezone ? { timezone } : {}) }
 }
 
 /** An address on one line ("Via Esempio 1, 00000 Demoville MI"). */
@@ -294,7 +302,7 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   if (changed.has('soleShareholder')) body.soleShareholder = after.soleShareholder
   if (changed.has('inLiquidation')) body.inLiquidation = after.inLiquidation
   if (['line1', 'line2', 'postalCode', 'city', 'province', 'addressCountry'].some((field) => changed.has(field as keyof CompanyDraft))) {
-    body.address = after.line1.trim() === '' && after.postalCode.trim() === '' && after.city.trim() === '' ? null : { line1: after.line1.trim(), line2: text(after.line2), postalCode: after.postalCode.trim(), city: after.city.trim(), province: text(after.province), country: after.addressCountry.trim().toUpperCase() || 'IT' }
+    body.address = after.line1.trim() === '' && after.postalCode.trim() === '' && after.city.trim() === '' ? null : { line1: after.line1.trim(), line2: text(after.line2), postalCode: after.postalCode.trim(), city: after.city.trim(), province: text(after.province), country: (after.addressCountry.trim() || before.addressCountry).toUpperCase() }
   }
   if (changed.has('locale')) body.locale = after.locale
   if (changed.has('timezone')) body.timezone = after.timezone
@@ -315,8 +323,6 @@ export interface CompanyRecordModel {
   busy?: boolean
   notice?: Notice | null
   fieldProblems?: Partial<Record<keyof CompanyDraft, string>>
-  /** The archive confirm is open. */
-  archiving?: boolean
   /** B-TH-269: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   personId?: string | null
 }

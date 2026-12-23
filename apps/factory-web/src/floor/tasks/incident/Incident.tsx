@@ -14,7 +14,7 @@ import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
 import { numberHere } from '../help/kept'
-import { asksPlace, queuedCalls } from '../help/model'
+import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
@@ -72,6 +72,8 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  */
 
 const STARTS = new AsOfMemory<IncidentStart>(1)
+/** While a person hurt waits, how it stands is read again this often. */
+const HURT_BEAT_MS = 15_000
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
 
@@ -337,8 +339,8 @@ export function FloorIncident() {
     const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
-    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null }
+    if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && view?.ticks !== 'refused') {
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt }
     }
     // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
     const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId
@@ -347,6 +349,21 @@ export function FloorIncident() {
     if (help?.closedHurt && help.closedHurt.by !== 'YOU') return { kind: 'closed', label, by: help.closedHurt.by }
     return { kind: 'send', label, failed: helpFailed }
   }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+
+  // How the call stands is read again on a beat too: whoever waits for help never looks at an old state because one hint was lost.
+  const waitsForHelp = helpButton.kind === 'open' || helpButton.kind === 'queued'
+  useEffect(() => {
+    if (!me || !online || !waitsForHelp) return
+    const beat = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void readAll()
+    }, HURT_BEAT_MS)
+    return () => window.clearInterval(beat)
+  }, [me, online, waitsForHelp, readAll])
+
+  // Pressed on the page before this one (Help, a basket): it is followed here as if it was pressed here.
+  useEffect(() => {
+    if (!helpSent && hurtQueued) setHelpSent({ clientEventId: hurtQueued.clientEventId })
+  }, [helpSent, hurtQueued])
 
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {
@@ -381,6 +398,20 @@ export function FloorIncident() {
     if (answer.ok) await readAll()
     setPlacing(answer.ok ? null : 'failed')
     if (answer.ok) bringIntoView(HURT_STATE_ID)
+  }
+
+  /** "By mistake": the call is taken back, in one press, and the red button is there again. */
+  const takeBack = async () => {
+    const call = hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
+    if (!call) return
+    try {
+      await queue.enqueue(CALL_ANSWER, closePayload(call, 'CANCELLED'))
+      feedback('success')
+      setHelpSent(null)
+      setHelp((now) => (now ? { ...now, open: now.open.filter((entry) => entry.id !== call.id), tiles: now.tiles.map((tile) => (tile.open?.id === call.id ? { ...tile, open: null } : tile)) } : now))
+    } catch {
+      feedback('error')
+    }
   }
 
   // ---- what the person does ---------------------------------------------------------------------------------------------------
@@ -519,6 +550,8 @@ export function FloorIncident() {
         return setCurrent(startReport(null))
       case 'callHelp':
         return void callHelp()
+      case 'hurtMistake':
+        return void takeBack()
       case 'hurtPlace':
         return void sayPlace(action.departmentId)
       case 'openHelp': {
@@ -535,7 +568,7 @@ export function FloorIncident() {
 
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
-    number: start?.value.emergency.number ?? numberHere(me.device.id),
+    number: start?.value.emergency.number ?? numberHere(me.device.id, me.site.emergencyNumber ?? store.device?.site.emergencyNumber),
     dials: (me.device.mode ?? store.device?.device.mode) === 'PHONE',
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,

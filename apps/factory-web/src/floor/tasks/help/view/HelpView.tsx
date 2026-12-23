@@ -1,14 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Package, RotateCw, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { ArrowLeft, BellRing, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Mic, Package, RotateCw, ScanLine, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
-import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
+import { FloorActionBar, FloorButton, FloorList, FloorListRow, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
 import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { FloorElapsed } from '@nexus/ui/floor/FloorElapsed/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import type { MaterialReason } from '@nexus/factory-domain/production/calls/rules'
-import { departmentIconOf } from '../../../../lib/department/icons'
 import type { Department } from '../../../../lib/department/model'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
 import { Modal, Textarea, Timeline, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -19,17 +19,26 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { callAskWords } from '../../../../lib/line-board/model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import { useFloorPhotoWords } from '../../../basket/photo/words'
 import { tilesOf } from '../../reasons/model'
 import { glyphOf } from '../../reasons/view/ReasonPicker'
 import type { TaskProblem } from '../../shared/task-api'
 import { ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
+import type { StationMachine } from '../../machine/api'
+import { labelOf } from '../../machine/model'
+import { CaptureStep } from '../../machine/view/MediaParts'
 import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../api'
-import { askReasons, asksPlace, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
+import { helpOffer, type CallOffer, type PictureTile } from '../six'
+import { SixPictures } from './SixPictures'
+import { askReasons, asksPlace, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
+import { ComingLines } from '../../../calls/view/ComingLines'
 import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { NumberLine } from '../../../calls/view/NumberLine'
+import { useUnanswered } from '../../../calls/use-unanswered'
+import { WhereAreYou } from '../../../calls/view/WhereAreYou'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
@@ -37,14 +46,17 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
  * SCR-172 — Floor › Call for help (B-W2b-70; design floor.help, MES-142, -143, -145): one job per screen inside the floor
  * frame, tablet first, centred.
  *
- *   Who do you need?  the site's call types (icon + colour + word): one tap sends, on every device, also where no station and no
- *                     department is known: a call for help never waits for a question. A tile with
- *                     an open call or one still on this tablet shows it, never a second call (a SAFETY call that names nobody:
- *                     only for a minute, then the tile is the next person's and the call stands in a list under the tiles). Offline, honestly: the call
- *                     waits on this tablet, so call out loud or use the line lamp
+ *   What is wrong?    "Someone is hurt" (the red page), then six pictures (./SixPictures, ../six.ts), then the site's other calls: one tap
+ *                     sends, on every device, also where no station and no department is known: a call for help never waits for a
+ *                     question. A picture whose call is open or still on this device shows it, never a second call (a SAFETY call that
+ *                     names nobody: only for a minute, then it stands in a list under the pictures). Offline, honestly: the call waits
+ *                     here, so call out loud or use the line lamp
+ *   Which machine?    only where the station has machines: one tap reports it as stopped; or the tag, or a call without the machine
  *   Where are you?    asked on the call's own card AFTER it went out, only when its sender stood at no station: one tap
  *   Your call         type, sent time, the elapsed time big, who acknowledged ("Paolo · Line 1 team · on the way")
  *   Who is coming     Sent → Seen → On the way → Solved, with times
+ *   By mistake        takes the call back in one press while nobody comes; with somebody on the way it asks first
+ *   A photo, say it   put on the open call (they need the network: the call is out already)
  *   Add details       words added to the open call (call first, explain after); the photo held with its reason. A material
  *                     call asks why (a reason tile), then how much, each its own screen (B-W2b-81; MES-137)
  *   Cancel this call? a confirm that names who is on the way; Enter keeps the call
@@ -55,7 +67,13 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 export type HelpStep =
   | { readonly kind: 'loading' }
   | { readonly kind: 'tiles' }
-  | { readonly kind: 'call'; readonly callId: string; readonly cancelling?: boolean; /** "It's solved" of a hurt person: asked if they are helped. */ readonly solving?: boolean; readonly done?: 'details' | 'ask' | 'place' | null; readonly placing?: 'busy' | 'failed' | null }
+  /** Which machine? The station's machines: a tap reports one as stopped. */
+  | { readonly kind: 'machines' }
+  /** The machine's report: saved here, sent, recorded (`requestId`: then "It works again" can go). */
+  | { readonly kind: 'machine'; readonly name: string; readonly clientEventId: string; readonly ticks: TickState; readonly refusal: Refusal | null; readonly requestId: string | null; readonly works?: 'busy' | 'done' | 'failed' | null }
+  /** A photo or a voice note for the open call. */
+  | { readonly kind: 'media'; readonly callId: string; readonly media: 'PHOTO' | 'AUDIO'; readonly busy?: boolean; readonly failed?: boolean }
+  | { readonly kind: 'call'; readonly callId: string; readonly cancelling?: boolean; /** "It's solved" of a hurt person: asked if they are helped. */ readonly solving?: boolean; readonly done?: 'details' | 'ask' | 'place' | 'media' | null; readonly placing?: 'busy' | 'failed' | null }
   | { readonly kind: 'queued'; readonly clientEventId: string; readonly typeId: string; readonly ticks: TickState; readonly refusal: Refusal | null }
   | { readonly kind: 'details'; readonly callId: string; readonly words: string; readonly ask?: AskDraft | null; readonly busy?: boolean; readonly problem?: TaskProblem | null }
   | { readonly kind: 'closed'; readonly clientEventId: string; readonly what: 'SOLVED' | 'CANCELLED'; readonly type: string; readonly ticks: TickState; readonly refusal: Refusal | null }
@@ -81,6 +99,8 @@ export interface HelpViewModel {
   readonly asOf: string | null
   /** The calls saved on this tablet and not yet recorded. */
   readonly queued: readonly QueuedCall[]
+  /** The machines of this station the person may report; empty: the picture "Machine is broken" calls at once. */
+  readonly machines?: readonly StationMachine[]
   /** The factory's departments, for "Where are you?" (asked after a call sent from no station). */
   readonly departments?: readonly Department[]
   readonly timeZone?: string
@@ -88,6 +108,16 @@ export interface HelpViewModel {
 
 export type HelpAction =
   | { type: 'tile'; typeId: string }
+  | { type: 'hurt' }
+  | { type: 'danger' }
+  | { type: 'picture'; tile: PictureTile<CallOffer> }
+  /** The machine that stands; the tag; none of the list: the call without a machine. */
+  | { type: 'stopped'; machineId: string }
+  | { type: 'scanTag' }
+  | { type: 'noMachine' }
+  | { type: 'worksAgain' }
+  | { type: 'media'; media: 'PHOTO' | 'AUDIO' }
+  | { type: 'captured'; blob: Blob }
   /** An open call no tile shows: its card. */
   | { type: 'call'; callId: string }
   | { type: 'back' }
@@ -150,6 +180,8 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
   const lang = useDataLanguage()
   const t = useT('floor-help')
   const tc = useT('floor-calls')
+  const tm = useT('floor-machine')
+  const photoWords = useFloorPhotoWords()
   const locale = useLocale()
   const send = (action: HelpAction) => onAction?.(action)
   const { step, station, online, number, unsent = null } = model
@@ -159,7 +191,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
   let body: ReactNode = null
   /** Also when nothing could be read here: the call for a person hurt goes out, or waits on this device and goes by itself. */
   const hurtButton = (
-    <FloorButton size="lg" variant="danger" icon={<ShieldAlert />} onClick={() => send({ type: 'tile', typeId: HURT_TILE.type.id })}>
+    <FloorButton size="lg" variant="danger" icon={<ShieldAlert />} onClick={() => send({ type: 'hurt' })}>
       {t('hurt')}
     </FloorButton>
   )
@@ -171,35 +203,33 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
 
     case 'tiles': {
       const here = station?.station ?? null
+      const offer = helpOffer(types(station), { onBasket: false, machines: (model.machines ?? []).length > 0 })
+      // A call for a person hurt that waits on this device says so on its own button.
+      const hurtType = types(station).find((type) => type.code === HURT_TILE.type.code) ?? HURT_TILE.type
+      const stateOf = (typeId: string): string | null => {
+        const open = station?.tiles.find((tile) => tile.type.id === typeId)?.open
+        return open ? t(`status.${open.status}`) : model.queued.some((call) => call.typeId === typeId) ? t('tiles.waiting') : null
+      }
       body = (
         <div className="fw-floor-stack">
           {model.asOf ? <TaskLine tone="warning" icon={<WifiOff />}>{t('asOf', { time: time(model.asOf) })}</TaskLine> : null}
           {!online ? <TaskLine tone="warning" icon={<WifiOff />} alert>{t('offline')}</TaskLine> : null}
-          {!here ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
           <section className="fw-floor-section" aria-labelledby="fw-hp-types">
             <h2 id="fw-hp-types" className="fw-floor-subtitle">
-              {t('tiles.title')}
+              {t('six.title')}
             </h2>
-            {(station?.tiles.length ?? 0) === 0 ? (
-              <p className="fw-floor-lead">{t('tiles.none')}</p>
-            ) : (
-              <FloorTileGrid label={t('tiles.title')} columns={3}>
-                {station!.tiles.map((tile) => {
-                  const waiting = model.queued.some((call) => isOf(call.typeId, tile.type))
-                  return (
-                    <FloorTile
-                      key={tile.type.id}
-                      icon={callIcon(tile.type)}
-                      label={callWords(tile.type, lang)}
-                      hint={tile.open ? t(`status.${tile.open.status}`) : waiting ? (tile.type.code === HURT_TILE.type.code ? tc('notSent.title') : t('tiles.waiting')) : t('tiles.oneTap')}
-                      tone={tile.open || waiting ? 'warning' : callTone(tile.type)}
-                      onPress={() => send({ type: 'tile', typeId: tile.type.id })}
-                    />
-                  )
-                })}
-              </FloorTileGrid>
-            )}
+            <SixPictures
+              six={offer.six}
+              more={offer.more.map((type) => ({ typeId: type.id, name: callWords(type, lang), icon: callIcon(type), state: stateOf(type.id) }))}
+              stateOf={stateOf}
+              hurtState={model.queued.some((call) => isOf(call.typeId, hurtType)) ? tc('notSent.title') : null}
+              onHurt={() => send({ type: 'hurt' })}
+              onDanger={() => send({ type: 'danger' })}
+              onPicture={(tile) => send({ type: 'picture', tile })}
+              onMore={(typeId) => send({ type: 'tile', typeId })}
+            />
           </section>
+          {!here && !station?.place ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
           {(model.loose ?? []).length > 0 ? (
             <FloorList label={t('tiles.stillOpen')}>
               {model.loose!.map((call) => (
@@ -212,6 +242,91 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       break
     }
 
+    case 'machines': {
+      const rows = model.machines ?? []
+      body = (
+        <div className="fw-floor-stack">
+          {!online ? <TaskLine tone="warning" icon={<WifiOff />} alert>{t('offline')}</TaskLine> : null}
+          <section className="fw-floor-section" aria-labelledby="fw-hp-machines">
+            <h2 id="fw-hp-machines" className="fw-floor-subtitle">
+              {t('machines.title')}
+            </h2>
+            <FloorButton size="lg" variant="secondary" block icon={<ScanLine />} onClick={() => send({ type: 'scanTag' })}>
+              {t('machines.scan')}
+            </FloorButton>
+            <FloorList label={station?.station ? t('machines.at', { station: station.station.name }) : t('machines.title')}>
+              {rows.map((machine) => (
+                <FloorListRow
+                  key={machine.id}
+                  icon={<Wrench />}
+                  title={`${machine.assetNumber} · ${labelOf(machine.class, lang, 'CLASS')}`}
+                  meta={t(machine.openRequests + machine.openJobs > 0 ? 'machines.state.known' : machine.status === 'RUNNING' ? 'machines.state.runs' : 'machines.state.down')}
+                  onPress={() => send({ type: 'stopped', machineId: machine.id })}
+                />
+              ))}
+            </FloorList>
+            {types(station).some((type) => type.code === 'MACHINE' || type.code === 'MAINTENANCE') ? (
+              <FloorButton size="lg" variant="quiet" block icon={<HardHat />} onClick={() => send({ type: 'noMachine' })}>
+                {t('machines.other')}
+              </FloorButton>
+            ) : null}
+          </section>
+        </div>
+      )
+      actions = [backAction]
+      break
+    }
+
+    case 'machine': {
+      const refused = step.ticks === 'refused'
+      const done = step.works === 'done'
+      body = (
+        <FloorState
+          tone={refused ? 'danger' : done ? 'success' : step.ticks === 'recorded' ? 'success' : online ? 'info' : 'warning'}
+          icon={refused ? <CircleAlert /> : done || step.ticks === 'recorded' ? <Check /> : online ? <Wrench /> : <WifiOff />}
+          title={refused ? t('machines.refused') : t(done ? 'machines.worksDone' : 'machines.told', { machine: step.name })}
+          alert={refused}
+        >
+          {done ? null : (
+            <p className="fw-hp-ticks">
+              <Ticks state={step.ticks} />
+            </p>
+          )}
+          <p className="fw-floor-state-text">{refused ? (step.refusal?.message ?? t('queued.refusedFix')) : done ? null : t(step.ticks === 'recorded' ? 'machines.toldBody' : online ? 'machines.sending' : 'machines.savedBody')}</p>
+          {step.works === 'failed' ? (
+            <TaskLine tone="danger" icon={<CircleAlert />} alert>
+              {t('machines.worksFailed')}
+            </TaskLine>
+          ) : null}
+          {step.requestId && !done ? (
+            <FloorButton size="lg" variant="secondary" icon={<ClipboardPen />} onClick={() => send({ type: 'machine' })}>
+              {t('machines.follow')}
+            </FloorButton>
+          ) : null}
+        </FloorState>
+      )
+      const again = { label: t('action.tiles'), icon: <ArrowLeft />, variant: 'secondary' as const, onPress: () => send({ type: 'back' }) }
+      actions = step.requestId && !done ? [again, { label: t('machines.works'), icon: <Check />, variant: 'success', heldReason: step.works === 'busy' ? t('queued.sending') : null, onPress: () => send({ type: 'worksAgain' }) }] : [again]
+      break
+    }
+
+    case 'media':
+      body = (
+        <div className="fw-floor-stack">
+          {step.failed ? (
+            <TaskLine tone="danger" icon={<CircleAlert />} alert>
+              {t('media.failed')}
+            </TaskLine>
+          ) : null}
+          {step.busy ? (
+            <FloorState tone="info" icon={step.media === 'PHOTO' ? <Camera /> : <Mic />} title={t('media.sending')} busy />
+          ) : (
+            <CaptureStep kind={step.media} title={t(step.media === 'PHOTO' ? 'media.photo' : 'media.voice')} t={tm} photoWords={photoWords} onPhoto={(blob) => send({ type: 'captured', blob })} onVoice={(blob) => send({ type: 'captured', blob })} onCancel={() => send({ type: 'back' })} />
+          )}
+        </div>
+      )
+      break
+
     case 'call': {
       const call = station?.open.find((entry) => entry.id === step.callId) ?? null
       if (!call) {
@@ -221,7 +336,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         break
       }
       body = <CallCard call={call} step={step} asOf={model.asOf} online={online} number={number} departments={model.departments ?? []} send={send} t={t} locale={locale} time={time} />
-      actions = [backAction, { label: t('action.cancel'), icon: <X />, variant: 'secondary', onPress: () => send({ type: 'askCancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
+      actions = [backAction, { label: t('action.mistake'), icon: <X />, variant: 'secondary', onPress: () => send({ type: comingOf(call) ? 'askCancel' : 'cancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
       break
     }
 
@@ -305,14 +420,16 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
     }
 
     case 'problem':
-      // No answer and nothing kept: nobody can be called from here now, so the words say what to do in the hall.
+      // No answer and nothing kept: the call for a person hurt goes all the same, kept here until the office can be reached. Its button first.
       if (step.problem.kind === 'offline' || step.problem.kind === 'unavailable') {
         body = (
-          <FloorState tone="danger" icon={<WifiOff />} title={t('noNetwork.title')} alert>
-            <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
-            <NumberLine number={number} />
+          <div className="fw-floor-stack">
             {hurtButton}
-          </FloorState>
+            <NumberLine number={number} />
+            <FloorState tone="warning" icon={<WifiOff />} title={t(step.problem.kind === 'offline' ? 'noNetwork.title' : 'noNetwork.noAnswer')} alert>
+              <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
+            </FloorState>
+          </div>
         )
         actions = [{ label: t('action.home'), icon: <House />, variant: 'secondary', onPress: () => send({ type: 'home' }) }, { label: t('action.again'), icon: <RotateCw />, onPress: () => send({ type: 'again' }) }]
         break
@@ -329,6 +446,8 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
     </FloorFrameView>
   )
 }
+
+const types = (station: HelpStation | null): readonly CallType[] => (station?.tiles ?? []).map((tile) => tile.type)
 
 const quantityWords = (t: Translate) => ({ emptyLabel: t('ask.quantity.empty'), rangeLabel: () => t('ask.quantity.range') })
 
@@ -380,42 +499,24 @@ function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (a
   )
 }
 
-/** Where are you? The call is out already: one tap on a department adds the place to it. Never in the way of the call. */
-export function WhereAreYou({ departments, placing, online, send, t }: { departments: readonly Department[]; placing: 'busy' | 'failed' | null; online: boolean; send: (action: { readonly type: 'place'; readonly departmentId: string }) => void; t: Translate }) {
-  const tiles = departments.filter((department) => department.id && !department.closed)
-  if (tiles.length === 0) return <TaskLine tone="warning" icon={<MapPin />}>{t('place.inWords')}</TaskLine>
-  return (
-    <section className="fw-floor-section fw-hp-where" aria-labelledby="fw-hp-place">
-      <h2 id="fw-hp-place" className="fw-floor-subtitle">
-        {t('place.title')}
-      </h2>
-      <p className="fw-floor-muted">{t('place.lead')}</p>
-      <FloorTileGrid label={t('place.title')} columns={3}>
-        {tiles.map((department) => {
-          const Icon = departmentIconOf(department.icon)
-          return <FloorTile key={department.id} icon={Icon ? <Icon /> : <MapPin />} label={department.shortName} heldReason={!online ? t('place.offline') : placing === 'busy' ? t('queued.sending') : null} onPress={() => send({ type: 'place', departmentId: department.id! })} />
-        })}
-      </FloorTileGrid>
-      {!online ? <TaskLine tone="warning" icon={<WifiOff />}>{t('place.offline')}</TaskLine> : null}
-      {placing === 'failed' ? <TaskLine tone="danger" icon={<CircleAlert />} alert>{t('place.failed')}</TaskLine> : null}
-    </section>
-  )
-}
-
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
 function CallCard({ call, step, asOf, online, number, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
+  const tc = useT('floor-calls')
   const coming = comingOf(call)
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
   const asked = callAskWords(call, locale, lang)
+  const unanswered = useUnanswered(isPerPersonCode(call.type.code) ? call.sentAt : null, call.status)
   return (
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} />
-      {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
-      {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
+      <ComingLines comers={call.comers ?? []} />
+      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} {...(isPerPersonCode(call.type.code) ? {} : { comes: coming?.step === 'ON_THE_WAY' ? name : null })} />
+      {/* The line above says the number itself while nobody has answered. */}
+      {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
+      {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : step.done === 'media' ? 'media.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard
         icon={callIcon(call.type)}
@@ -456,6 +557,17 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
         />
       </section>
       <div className="fw-hp-more">
+        {call.type.code === HURT_TILE.type.code ? (
+          <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => send({ type: 'tile', typeId: call.type.id })}>
+            {tc('callAgain')}
+          </FloorButton>
+        ) : null}
+        <FloorButton size="lg" variant="secondary" icon={<Camera />} heldReason={online ? null : t('media.held')} onClick={() => send({ type: 'media', media: 'PHOTO' })}>
+          {t('action.photo')}
+        </FloorButton>
+        <FloorButton size="lg" variant="secondary" icon={<Mic />} heldReason={online ? null : t('media.held')} onClick={() => send({ type: 'media', media: 'AUDIO' })}>
+          {t('action.voice')}
+        </FloorButton>
         <FloorButton size="lg" variant="secondary" icon={<MessageSquarePlus />} heldReason={online ? null : t('held.detailsOffline')} onClick={() => send({ type: 'details' })}>
           {t('action.details')}
         </FloorButton>

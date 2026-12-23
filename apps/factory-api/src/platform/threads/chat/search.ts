@@ -11,6 +11,7 @@ import { walledForOutside } from '../../files/content-wall'
 import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments, POST_ACTION } from '../partner/service'
 import { heldThreadIds } from '../designer-wall' // the designer's wall
+import { floorThreadsOfOrders } from './floor'
 import { knownToCustomerOf } from './known-people'
 import { visibleAttachments } from '../threads'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -167,7 +168,8 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
   if (query.chat) {
     const key = parseChatKey(query.chat)
     const opened = await openChat(reader, key)
-    refs = opened.threadId ? [{ recordType: key.type, recordId: key.id, threadId: opened.threadId, lastMessageId: null }] : []
+    // An order's chat with words for the floor alone has no thread of its own yet.
+    refs = opened.threadId || key.type === 'SalesOrder' ? [{ recordType: key.type, recordId: key.id, threadId: opened.threadId ?? null, lastMessageId: null }] : []
   } else {
     const scope = await chatThreadsOf(reader, { max: SEARCH_SCOPE_MAX })
     refs = scope.threads.map(refOf)
@@ -175,10 +177,15 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
   }
   const threadIds = refs.flatMap((ref) => (ref.threadId ? [ref.threadId] : []))
   const refOfThread = new Map(refs.flatMap((ref) => (ref.threadId ? [[ref.threadId, ref] as const] : [])))
-  if (threadIds.length === 0) return { chats: [] as ConversationRow[], hits: [], from: [] as Face[], nextCursor: null, capped }
+  // The words with the floor stand in the order's chat (its work orders' notes for the floor, ./floor.ts), so they are found there too: the office alone.
+  const orders = new Map(refs.flatMap((ref) => (ref.recordType === 'SalesOrder' ? [[ref.recordId, ref] as const] : [])))
+  const floor = reader.door === 'office' && orders.size > 0 ? await asReader(reader, (client) => floorThreadsOfOrders(client, reader.actor, [...orders.keys()])) : new Map<string, string>()
+  for (const [threadId, orderId] of floor) if (!refOfThread.has(threadId)) refOfThread.set(threadId, orders.get(orderId)!)
+  const floorIds = [...floor.keys()].filter((threadId) => !threadIds.includes(threadId))
+  if (threadIds.length === 0 && floorIds.length === 0) return { chats: [] as ConversationRow[], hits: [], from: [] as Face[], nextCursor: null, capped }
 
   // ---- the `from` filter as message ids (or a sender's name, or "The factory").
-  const fromFilter = await fromIdsOf(reader, from, threadIds)
+  const fromFilter = await fromIdsOf(reader, from, [...threadIds, ...floorIds])
   const fromIds = fromFilter.hidden ? await hiddenAuthoredIds(reader, threadIds) : fromFilter.ids
   const portal = reader.door === 'portal'
   const pattern = q ? `%${escapeLike(q)}%` : null
@@ -216,7 +223,7 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
       : (client as unknown as Prisma.TransactionClient).$queryRaw<Candidate[]>`
           SELECT m."id"::text AS id, m."threadId"::text AS "threadId", m."at"
             FROM "Message" m
-           WHERE m."threadId" = ANY(${threadIds}::uuid[])
+           WHERE (m."threadId" = ANY(${threadIds}::uuid[]) OR (m."threadId" = ANY(${floorIds}::uuid[]) AND m."forFloor"))
              AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[])) OR m."authorId" = ${reader.userId}::uuid)
              AND m."eventKey" IS NULL
              AND m."authorKind" <> 'SYSTEM'

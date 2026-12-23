@@ -19,7 +19,7 @@ import { seed as seedProduction, type ProductionSeed } from '../../../../../../p
 import { seed as seedRoles } from '../../../../../../packages/factory-db/seed/roles'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
-import { callerFor, command } from '../../../core/command'
+import { callerFor, command, type CommandTx } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { systemContext } from '../../../platform/outbox/system'
@@ -48,6 +48,12 @@ const T = { tenant: idOf('tenant'), companyA: idOf('company:A'), companyB: idOf(
 
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
 const office = (permissions: Permission[]): SessionContext => ({ audience: 'office', tenantId: T.tenant, actorId: newId(), companyId: T.companyA, grants: [grant(permissions)] })
+/** The order's first print, as the print command writes it: a kept structure names it. */
+async function printOf(tx: CommandTx, orderId: string): Promise<string> {
+  const id = newId()
+  await tx.orderPrint.create({ data: { id, companyId: T.companyA, partyId: T.party, salesOrderId: orderId, kind: 'FIRST', pages: [], cards: [] }, select: { id: true } })
+  return id
+}
 const SESSIONS: Record<string, SessionContext> = {
   // The production manager keeps the structures; sales keeps the rules and one order by hand (plan.md § 5 D).
   manager: office(['orders.view', 'workorders.view', 'production.structures.manage']),
@@ -559,7 +565,7 @@ describe('at the first print (6.4 b): the order keeps each line’s structure', 
     // of its own, which writes one too (a command without an audit row is refused: every write is audited).
     const keep = () =>
       command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, async (tools) => {
-        const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now)
+        const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party, printId: await printOf(tools.tx, orderId) }, null, tools.now)
         tools.audit({ action: 'test.keepStructures', recordType: 'SalesOrder', recordId: orderId, companyId: T.companyA, after: { kept } })
         return kept
       })
@@ -641,7 +647,7 @@ describe('owr-s3-4: a structure’s own route — the STRUCTURE / RULE levels of
     for (const line of await routeOf(orderId)) if (!line.facts.picked && !line.facts.exception) expect(line.route.source).toBe('STRUCTURE')
     // The first print keeps the route; a later change of the structure's route moves nothing printed.
     await command(systemCaller(), { name: 'test.keepStructures', input: { orderId } }, async (tools) => {
-      const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party }, null, tools.now)
+      const kept = await keepStructuresInCommand(tools.tx, { id: orderId, companyId: T.companyA, partyId: T.party, printId: await printOf(tools.tx, orderId) }, null, tools.now)
       tools.audit({ action: 'test.keepStructures', recordType: 'SalesOrder', recordId: orderId, companyId: T.companyA, after: { kept } })
       return kept
     })

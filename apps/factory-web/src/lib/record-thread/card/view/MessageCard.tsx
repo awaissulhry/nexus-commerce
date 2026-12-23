@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { NotSentLine, UndoFoot } from './WaitFoot'
+import { type ReactNode } from 'react'
 import { Bell, Check, CheckCheck, CircleAlert, Clock, Factory, FileX, Globe, Layers, Lock, Mail, RotateCw, Tablet, Undo2 } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { formatDate } from '../../../i18n/format'
@@ -13,7 +14,6 @@ import {
   // B-TH-236: the amount, Undo.
   amountWords,
   showsUndo,
-  undoLeft,
   type CardAction,
   audienceKey,
   authorWords,
@@ -29,7 +29,7 @@ import {
 } from '../model'
 import { bodyKind, skippedLine } from '../model' // B-TH-255
 import { askChip, changeChip, type CardAsk, type CardChange } from '../model' // F-SA-244
-import { FootIcon, MessageRow, rowFlash, type RowActions, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
+import { FootIcon, MessageRow, rowFlash, type RowActions, type RowMore, type TailLine } from './MessageRow' // pt-w1 W1.1: the row both doors draw
 import { officeQuietLineOf } from '../../partner/quiet' // owb-f1d
 import { History, Users } from 'lucide-react' // owr-s1-14 (look r10): the quiet pill's icon in the chat panel
 import { usePanelPlace } from '../../head/panel-place' // owr-s1-14
@@ -41,6 +41,8 @@ import '../card.css'
 
 export interface CardActions {
   onReply?: (messageId: string) => void
+  /** One tap under a message: "OK", "Later", or taken back (null). */
+  onOk?: ((messageId: string, word: 'OK' | 'LATER' | null) => void) | undefined
   /** tw- W1.1 (W-037): an office note that quotes the customer's message. */
   onReplyPrivately?: (messageId: string) => void
   onTask?: (messageId: string) => void
@@ -94,8 +96,9 @@ export interface CardActions {
   onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
   /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through, for the same people (`mayHide`). Absent: no button. */
   onHideFile?: (fileId: string, from: 'brand' | 'floor') => void
-  /** The designer's wall: the host's small button at a message's corner ("Pass to Dina"), and its line under the words ("passed on by Sam"). */
-  quickOf?: (message: CardMessage) => ReactNode
+  /** The designer's wall: the host's own acts of a message ("Pass to Dina": first in its menu and its sheet), and its line under the words (the same act on
+   *  what the customer waits for an answer to; "passed on by Sam"). */
+  moreOf?: (message: CardMessage) => readonly RowMore[]
   noteOf?: (message: CardMessage) => ReactNode
 }
 
@@ -153,6 +156,7 @@ export function MessageCard({
   const real = (message.authorFaceKey ? bridge?.names.get(message.authorFaceKey) : undefined) ?? null
   const author = real ? real.name : 'text' in who ? who.text : t(who.key)
   const time = timeOf(message.at, locale)
+  const labelled = run?.showReader !== false // who reads it, in words, once per change of reader
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
   const quiet = officeQuietLineOf(message.event, t, message.mine === true, locale) // owr-s1-4: "You added a line: …" (look r10); owr-s1-c6: its days
@@ -172,6 +176,7 @@ export function MessageCard({
     : cardActions(message, context).filter((action) => !DOOR_OF[action] || Boolean(actions?.[DOOR_OF[action]!]))
   const failed = message.outbox?.state === 'failed'
   const sending = message.outbox?.state === 'sending'
+  const waiting = !readOnly && message.outbox?.state === 'waiting'
   const label = t('label', { author, audience: t(audienceKey(message), { party }), time })
   const tone = (message.senderKey ? context.tones?.get(message.senderKey) : undefined) ?? senderTone((real ? message.authorFaceKey : null) ?? message.senderKey) // tw- fx2 (G-7); session 5 N23: a floor person by their face key
   const cls = ['fw-rt-msg', `is-${message.kind}`, body === 'erased' ? 'is-erased' : '', sending ? 'is-pending' : '', failed ? 'is-failed' : '', system ? 'is-system' : `is-${place.side}`, place.first ? 'is-start' : ''].filter(Boolean).join(' ')
@@ -302,20 +307,23 @@ export function MessageCard({
     const reason = message.outbox.reason
     end.push({
       key: 'failed',
-      draw: (foot) => (
-        <p className="fw-rt-bline is-bad fw-rt-failline" role="alert">
-          <span>{t('outbox.failed', { reason: t(reason) })}</span>
-          <Button size="sm" onClick={() => actions?.onRetry?.(message.id)}>
-            <RotateCw size={13} aria-hidden /> {t('outbox.retry')}
-          </Button>
-          {foot}
-        </p>
-      ),
+      draw: (foot) =>
+        message.outbox?.state === 'failed' && message.outbox.back ? (
+          <NotSentLine reason={reason} onBack={() => actions?.onUndo?.(message.id)} foot={foot} />
+        ) : (
+          <p className="fw-rt-bline is-bad fw-rt-failline" role="alert">
+            <span>{t('outbox.failed', { reason: t(reason) })}</span>
+            <Button size="sm" onClick={() => actions?.onRetry?.(message.id)}>
+              <RotateCw size={13} aria-hidden /> {t('outbox.retry')}
+            </Button>
+            {foot}
+          </p>
+        ),
     })
   }
 
   // ── the office's own parts of the foot: the follow-up bell, who reads it, Sending · Undo, our email's delivery mark ─────────────
-  const delivery = message.kind === 'ours' && mail && !message.outbox ? deliveryMark(mail.status) : null
+  const delivery = message.kind === 'ours' && mail && !message.outbox && !message.seen ? deliveryMark(mail.status) : null
   const DeliveryIcon = delivery ? DELIVERY_ICON[delivery.icon] : null
   const timeWords = <time dateTime={message.at}>{time}</time>
   const pick = (action: CardAction) => {
@@ -379,6 +387,7 @@ export function MessageCard({
         names,
         atMe: message.atMe ?? null, // owr-s1-7b
         pending: sending,
+        waits: waiting,
         failed,
         corrects: message.corrects,
         replyTo: message.replyTo,
@@ -387,19 +396,23 @@ export function MessageCard({
         pinned: message.pinned,
         // owr-s1-5 (5.4, C3): deleted for everyone; no grey ticks on a quiet line or where our mail's own delivery mark speaks.
         deleted: Boolean(message.deleted),
-        system: system || delivery !== null,
+        // A mail's own mark speaks until the customer opens the chat.
+        system: system || (delivery !== null && !message.seen),
+        seen: message.seen ? t('foot.seen', { party }) : null,
+        oks: message.oks ?? null,
+        offerOk: message.offerOk === true,
       }}
       context={context}
       actions={rowActions}
       run={place}
       flash={flash}
       readOnly={readOnly}
-      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null, extra: readOnly ? null : actions?.quickOf?.(message) }}
+      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null, more: readOnly ? [] : (actions?.moreOf?.(message) ?? []) }}
       // F-SA-265: a message about a part of its record (a line, a shipment…) jumps back to its row on the page.
       top={
         <>
           {/* owr-s1-5 (5.5; prototype chat.js :60-63): a floor note of the order's work order — the orange bubble's tag. */}
-          {message.floor ? (
+          {message.floor && labelled ? (
             <span className="fw-rt-waud is-orange">
               <Factory size={11} aria-hidden />
               {/* owr-s5-f4 (row 8): the server sends the basket's card code; the words write "B-" and its running part ("B-0405"), never "B-BN-…" */}
@@ -407,7 +420,7 @@ export function MessageCard({
             </span>
           ) : null}
           {/* owr-s1-c3 (finish audit CHAT row 6; prototype chat.js:62 `waud`): an office note's yellow tag "Office note" with its lock. */}
-          {message.kind === 'note' && !message.floor && !message.forFloor && !message.room ? (
+          {message.kind === 'note' && !message.floor && !message.forFloor && !message.room && labelled ? (
             <span className="fw-rt-waud is-yellow">
               <Lock size={11} aria-hidden />
               {t('mark.noteTag')}
@@ -427,13 +440,15 @@ export function MessageCard({
       foot={{
         /* tw- W2.2 (10-design §2 "Foot"): the reader's own follow-up on their message — a bell, for its sender only. */
         start: message.followUp && message.mine && <FootIcon className="fw-rt-followup" word={t('foot.followUp', { date: formatDate(message.followUp.at, { locale }) })} icon={<Bell size={13} aria-hidden />} />,
-        marks: footMarks(message, { inPanel }).map((mark) => { // owr-s1-c3 (row 7): the chat panel's foot = time + lock + ticks
+        marks: footMarks(message, { inPanel, labelled: labelled && message.kind === 'note' && !message.room && (Boolean(message.floor) || !message.forFloor) }).map((mark) => { // owr-s1-c3 (row 7): the chat panel's foot = time + lock + ticks
           const Icon = MARK_ICON[mark.icon]
           return <FootIcon key={mark.key} className={mark.icon === 'lock' ? 'fw-rt-lock' : undefined} word={t(mark.key)} icon={<Icon size={13} aria-hidden />} />
         }),
         time:
           !readOnly /* F-SA-261 */ && mail && showsUndo(message, context.now ?? Date.now()) ? (
-            <UndoFoot until={mail.undoUntil!} start={context.now} onUndo={actions?.onUndo ? () => actions.onUndo?.(message.id) : undefined} done={timeWords} />
+            <UndoFoot until={Date.parse(mail.undoUntil!)} start={context.now} onUndo={actions?.onUndo ? () => actions.onUndo?.(message.id) : undefined} done={timeWords} />
+          ) : waiting && message.outbox?.state === 'waiting' ? (
+            <UndoFoot until={message.outbox.until} start={context.now} onUndo={actions?.onUndo ? () => actions.onUndo?.(message.id) : undefined} done={<span>{t('outbox.sending')}</span>} />
           ) : sending ? (
             <span>{t('outbox.sending')}</span>
           ) : (
@@ -442,35 +457,6 @@ export function MessageCard({
         end: delivery && DeliveryIcon && mail && <FootIcon className={delivery.tone === 'bad' ? 'is-bad' : 'is-ok'} word={t(`delivery.${mail.status}`)} icon={<DeliveryIcon size={13} aria-hidden />} />,
       }}
     />
-  )
-}
-
-/**
- * "Sending · Undo (7)" in the foot of our mail in its 10 seconds (B-TH-048, T7-F06), for the person who sent it: the seconds count
- * down; Undo takes it back (its text comes back into the box). When the window passes the time and the delivery mark stay.
- */
-function UndoFoot({ until, start, onUndo, done }: { until: string; start?: number | undefined; onUndo?: (() => void) | undefined; done: ReactNode }) {
-  const t = useT('record-thread-card')
-  // Counted from when the card first drew it (the clock, or a design case's fixed "now"), one second a tick.
-  const [now, setNow] = useState(() => start ?? Date.now())
-  const left = undoLeft(until, now)
-  useEffect(() => {
-    if (left <= 0) return
-    const id = setInterval(() => setNow((current) => current + 1000), 1000)
-    return () => clearInterval(id)
-  }, [left])
-  if (left <= 0) return <>{done}</>
-  return (
-    <>
-      <span>{t('foot.sending')} ·</span>
-      {onUndo ? (
-        <button type="button" className="fw-rt-undo" aria-label={t('undo.label', { seconds: left })} onClick={onUndo}>
-          {t('undo.button', { seconds: left })}
-        </button>
-      ) : (
-        <span>{t('undo.button', { seconds: left })}</span>
-      )}
-    </>
   )
 }
 

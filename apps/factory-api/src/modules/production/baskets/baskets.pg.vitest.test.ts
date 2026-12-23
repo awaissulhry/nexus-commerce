@@ -124,7 +124,7 @@ const codeOf = async (bundleId: string): Promise<string> => (await admin<{ code:
 const TOP_FIELDS = ['scanned', 'refusal', 'basket', 'picture', 'route', 'place', 'work', 'here', 'hold', 'passes', 'changedDesign', 'flags', 'restricted', 'access', 'quality', 'check', 'sentBack', 'next', 'notes', 'history', 'designPageHref', 'can'].sort()
 // owb-fl-lm8: `salesOrderNumber` (look row 29) and `worker` (look G6); owb-fl-lm13: `ownColumns` (look row 4); owr-s5-6: `restricted`
 // (F5, the head's chip) and `photos` (F4, the "Photos n" chip); owr-s5-43 step 1: `onHold` (F5, the held basket's head chip).
-const BASKET_FIELDS = ['id', 'code', 'quantity', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
+const BASKET_FIELDS = ['id', 'code', 'quantity', 'atStep', 'toMeasure', 'smallParts', 'workOrderId', 'workOrderNumber', 'salesOrderId', 'salesOrderNumber', 'customerCode', 'due', 'words', 'team', 'rush', 'worker', 'ownColumns', 'restricted', 'photos', 'onHold'].sort()
 const PRICE_KEY = /"(price|unitPrice|amount|amountMinor|cost|margin|total)[A-Za-z]*"\s*:/i
 
 beforeAll(async () => {
@@ -282,8 +282,9 @@ describe('POST /floor/session/department and the home', () => {
       // owb-fl-lm8 (look G6): `label`, `pieces`, `worker` and `flags.newDesign`; owr-s5-6 (F5): `restricted` and `onHold` (the chips);
       // S5 N25 (#3259): `givenToYou`, the basket the office or the team leader gave to this device's own worker. `size`: the chip on the
       // card; `check`: what waits for the final check, for who reads inspections only (a worker: null).
-      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'size', 'state', 'step', 'toMeasure', 'worker'])
+      expect(Object.keys(row).sort()).toEqual(['bundleId', 'check', 'code', 'customerCode', 'flags', 'givenToYou', 'label', 'onHold', 'picture', 'pieces', 'restricted', 'sentBack', 'size', 'state', 'step', 'toMeasure', 'worker'])
       expect(row.check).toBeNull()
+      expect([row.toMeasure, typeof row.sentBack]).toEqual([null, 'boolean'])
       expect(typeof row.size).toBe('string')
       expect(typeof row.givenToYou).toBe('boolean')
       expect(typeof row.restricted).toBe('boolean')
@@ -971,6 +972,28 @@ describe('owr-s5-20 step 7 — GET /production/baskets/:bundleId/design (the des
         { code: chestCode, name: 'Chest width (made up)', nameI18n: { it: 'Larghezza petto (inventata)' }, cm: '52.5' },
         { code: sleeveCode, name: 'Sleeve (made up)', nameI18n: {}, cm: '64' },
       ])
+      // Made to measure: the size is only the one its pattern starts from, so its table is not sent (it would be cut from), and the basket, its
+      // row and the sheet say so. The measurements are on a paper: whether one was printed is all that reaches the floor, never the file.
+      const said = async () => ({ sheet: await ok('worker', 'GET', design()), basket: (await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket })
+      expect((await said()).basket.toMeasure).toBeNull()
+      const [cell] = await admin<{ workOrderId: string; lineId: string; orderId: string; companyId: string; partyId: string }>(`SELECT b."workOrderId", l.id AS "lineId", l."orderId", o."companyId", o."partyId" FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId" WHERE b.id = $1`, [A.bundle1])
+      const [paper, print] = [newId(), newId()]
+      await replica(`UPDATE "WorkOrder" SET kind = 'MADE_TO_MEASURE' WHERE id = $1`, [cell!.workOrderId])
+      try {
+        const before = await said()
+        expect([before.sheet.measurements, before.sheet.toMeasure, before.basket.toMeasure]).toEqual([[], { paper: false }, { paper: false }])
+        await replica(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, category, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrderLine', $4, 'DOCUMENT', 'MEASUREMENTS', 'Made-up body sheet.pdf', 'application/pdf', 4000, $5, $6, $7, 'AVAILABLE', '{OFFICE}'::"FileAudience"[], now(), now() - interval '1 hour', now())`, [paper, A.tenant, cell!.companyId, cell!.lineId, createHash('sha256').update(paper).digest('hex'), store, `t/${A.tenant}/c/${cell!.companyId}/2026/${paper}`])
+        // The sheet is there and nothing is printed yet: no paper.
+        expect((await said()).basket.toMeasure).toEqual({ paper: false })
+        await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', $6::jsonb, '[]'::jsonb)`, [print, A.tenant, cell!.companyId, cell!.partyId, cell!.orderId, JSON.stringify([{ salesOrderLineId: cell!.lineId, page: 1 }])])
+        const printed = await said()
+        expect([printed.sheet.toMeasure, printed.basket.toMeasure]).toEqual([{ paper: true }, { paper: true }])
+        expect(JSON.stringify(printed)).not.toMatch(new RegExp(`body sheet|${paper}`))
+      } finally {
+        await replica('DELETE FROM "OrderPrint" WHERE id = $1', [print])
+        await replica('DELETE FROM "StoredFile" WHERE id = $1', [paper])
+        await replica(`UPDATE "WorkOrder" SET kind = 'SIZE_GRID' WHERE id = $1`, [cell!.workOrderId])
+      }
       await replica(`UPDATE "MeasurementSpec" SET status = 'DRAFT', "approvedAt" = NULL, "approvedById" = NULL WHERE id = $1`, [spec])
       expect((await ok('worker', 'GET', design())).measurements).toEqual([])
     } finally {

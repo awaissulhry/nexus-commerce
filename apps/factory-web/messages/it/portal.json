@@ -200,7 +200,8 @@
       "CONFIRM_KIT": "Kit da confermare",
       "REPORT_PROGRESS": "Avanzamenti da comunicare",
       "ANSWER_QUESTIONNAIRE": "Questionari da compilare",
-      "RECONFIRM_ORDER": "Ordini modificati da riconfermare"
+      "RECONFIRM_ORDER": "Ordini modificati da riconfermare",
+      "ACCEPT_PRICE": "Prezzi da accettare"
     }
   },
   "thread": {
@@ -253,6 +254,12 @@
     },
     "bridge": {
       "price": "Le persone del reparto della fabbrica leggono questa chat: i prezzi vanno nella chat dell’ordine. Il messaggio non è stato inviato; il testo è ancora qui."
+    },
+    "undo": {
+      "voice": "Il vostro messaggio vocale è stato ripreso.",
+      "files": "Il vostro messaggio è stato ripreso. Le sue foto e i suoi file non sono più su questo dispositivo: aggiungeteli di nuovo.",
+      "late": "Troppo tardi per riprenderlo: è partito. Potete ancora eliminarlo per tutti.",
+      "failed": "Non è stato possibile riprenderlo. Riprovate."
     }
   },
   "record": {

@@ -69,10 +69,10 @@ describe('pg-w1: the office\'s markup, as the Orders sheet drew it', () => {
   })
 
   it('Promised, office: the day as its door with the Late tag beside it; "No promise" wraps quietly; Shipped: the bar and "n of m"', () => {
-    const late = draw(createElement(PromiseCell, { cell: { face: 'office', day: '04/12/2026', door, lateDays: 3 }, t: sheet }))
+    const late = draw(createElement(PromiseCell, { cell: { face: 'office', day: '04/12/2026', door, late: { why: 'DAY_OVER', days: 3 } }, t: sheet }))
     expect(late).toMatch(/^<span class="fw-so-inline"><a class="fw-sheet-door"/)
     expect(text(late)).toBe('04/12/2026 3 days late')
-    expect(text(draw(createElement(PromiseCell, { cell: { face: 'office', day: '04/12/2026', door, lateDays: null }, t: sheet })))).toBe('04/12/2026')
+    expect(text(draw(createElement(PromiseCell, { cell: { face: 'office', day: '04/12/2026', door, late: null }, t: sheet })))).toBe('04/12/2026')
     expect(draw(createElement(PromiseCell, { cell: { face: 'office', day: null, door }, t: sheet }))).toMatch(/^<span class="fw-sheet-wraps is-quiet"><a class="fw-sheet-door"[^>]*>No promise<\/a><\/span>$/)
     const shipped = draw(createElement(ShippedCell, { cell: { shipped: 40, units: 114, record: 'SO-0001', door }, t: sheet }))
     expect(shipped).toMatch(/^<span class="fw-so-progress"><span/)

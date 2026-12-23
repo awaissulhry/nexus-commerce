@@ -2,6 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import type { KeptWhy } from '@nexus/factory-domain/privacy/retention/erasure'
+import { removeContent } from '../../../files/gone'
+import { NO_WORDS } from '../../../threads/chat/no-words'
 import { ownHold, PERSONAL_COLUMNS } from './own'
 import { kept, ROWS, section, type ApplyTools, type PersonFacts, type PersonSource, type PlannedRecord, type Reader } from './type'
 
@@ -12,6 +14,7 @@ import { kept, ROWS, section, type ApplyTools, type PersonFacts, type PersonSour
  * with the row's ErasureRecord written in the same command (erase.ts writes every record before any change):
  *
  *   messages   a message they wrote (as a contact, an office account or a floor account): the author's name, the text, the HTML
+ *   unsent     a chat message of theirs that could not go: its words
  *   mails      a mail received from them: the sender's address and name, the subject, the text, the HTML and the envelope sender
  *              (B-W2b-GF1: the Owner's decision of 15 Nov 2026; it stayed as IMMUTABLE before); a mail sent to them: their address among the recipients (each
  *              other address stays) and the subject. A mail still waiting to go (QUEUED, or SENDING whose sender stopped) is
@@ -110,6 +113,48 @@ export const messages: PersonSource = {
   },
 }
 
+/** The accounts they write a chat with: their office account, and a portal login of the contact's customer with the contact's e-mail. */
+async function chatAccountsOf(db: Reader, person: PersonFacts): Promise<string[]> {
+  const ids = person.userId ? [person.userId] : []
+  if (person.kind !== 'CONTACT' || !person.partyId || !person.email) return ids
+  const portal = await db.user.findMany({ where: { partyId: person.partyId, email: { equals: person.email, mode: 'insensitive' } }, select: { id: true } })
+  return [...new Set([...ids, ...portal.map((user) => user.id)])]
+}
+
+/**
+ * What they wrote in a chat and that could not go (platform/threads/chat/waiting.ts: the chat was closed, their login was): it still waits for its writer
+ * with its words, and is no message. The package shows it; an erasure takes the words away, as its writer's own Undo does. One that went, or was taken
+ * back, holds no words any more: a message is kept once, above.
+ */
+export const unsentMessages: PersonSource = {
+  key: 'unsentMessages',
+  kinds: ['CONTACT', 'USER'],
+  async collect(db, person) {
+    const accounts = await chatAccountsOf(db, person)
+    if (accounts.length === 0) return { sections: [], fileRecords: [] }
+    const rows = await db.chatWait.findMany({ where: { authorId: { in: accounts }, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { id: true, recordType: true, recordId: true, createdAt: true, bodyText: true, attachmentFileIds: true, state: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: ROWS + 1 })
+    return { sections: [section('unsentMessages', 'Messages in a chat that did not go', rows)], fileRecords: [] }
+  },
+  async plan(db, person, now) {
+    const accounts = await chatAccountsOf(db, person)
+    if (accounts.length === 0) return []
+    const rows = await db.chatWait.findMany({ where: { authorId: { in: accounts }, state: { in: ['WAITS', 'FAILED'] } }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const hold = await ownHold(db, person, now)
+    if (hold) return rows.map((row) => kept('ChatWait', row.id, hold, ['bodyText']))
+    return rows.map((row): PlannedRecord => ({
+      recordType: 'ChatWait',
+      recordId: row.id,
+      method: 'ANONYMISED',
+      erasedFields: ['bodyText'],
+      keptFields: [],
+      why: null,
+      apply: async ({ tx, now: at }) => {
+        await tx.chatWait.updateMany({ where: { id: row.id, state: { in: ['WAITS', 'FAILED'] } }, data: { state: 'UNDONE', ...NO_WORDS, version: { increment: 1 }, updatedAt: at } })
+      },
+    }))
+  },
+}
+
 /** The mails received from the person's address (or matched to the contact), and those an earlier erasure of them kept. */
 async function mailsFrom(db: Reader, person: PersonFacts): Promise<Prisma.InboundEmailWhereInput | null> {
   const or: Prisma.InboundEmailWhereInput[] = []
@@ -199,7 +244,7 @@ export const mails: PersonSource = {
             // Nothing goes to an erased person: the mail is stopped before its recipients and subject go blank.
             const { count } = await tools.tx.emailOutbound.updateMany({
               where: { id: row.id, OR: [{ status: 'QUEUED' }, { status: 'SENDING', OR: [{ claimedUntil: null }, { claimedUntil: { lte: tools.now } }] }] },
-              data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError: STOPPED },
+              data: { status: 'FAILED', failedAt: tools.now, claimedUntil: null, lastError: STOPPED, waitingFor: null, waitingSince: null }, // a mail that waits for the mailbox too
             })
             if (count === 1) tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' } }))
           }
@@ -248,7 +293,7 @@ export const history: PersonSource = {
 
 // ---- B-W2b-GF1 (F54): the files attached to what the person sent and wrote -----------------------------------------------
 
-const FILE_COLUMNS = { id: true, companyId: true, recordType: true, originalName: true, sizeBytes: true, sha256: true, status: true, kind: true, legalHold: true, retainUntil: true, storeAccountId: true, storageKey: true, thumbnailKey: true } as const satisfies Prisma.StoredFileSelect
+const FILE_COLUMNS = { id: true, companyId: true, recordType: true, originalName: true, sizeBytes: true, sha256: true, status: true, kind: true, legalHold: true, retainUntil: true } as const satisfies Prisma.StoredFileSelect
 type AttachmentFile = Prisma.StoredFileGetPayload<{ select: typeof FILE_COLUMNS }>
 
 /** The file ids a mail's attachments name once it was sorted (InboundEmail.attachments: `{kept: true, fileId}`). */
@@ -315,10 +360,8 @@ export const attachments: PersonSource = {
           await tx.storedFile.updateMany({ where: { id: file.id, status: { not: 'DELETED' } }, data: { status: 'DELETED', deletedAt: at } })
         },
         async after(store, caller, at) {
-          // After the commit, best effort: the row is DELETED, an object left behind is invisible and swept again later.
-          for (const key of [file.storageKey, file.thumbnailKey].filter((value): value is string => value !== null)) {
-            await store.storage.remove(caller, file.storeAccountId, { key, legalHold: false, retainUntil: file.retainUntil }, at).catch(() => undefined)
-          }
+          // After the commit: the file and every copy of it leave the store; what the store does not do now, the nightly sweep does.
+          await removeContent(store, caller, [file.id], at)
         },
       }
     })

@@ -8,7 +8,7 @@ import '../calls.css'
 
 /**
  * The call for a person hurt is kept on this device and the office has it not yet: nobody knows of it. It says so in the same words on every
- * page, with what helps at once: the number of the site, and calling out loud. "Help is called" is never said before the office has the call.
+ * page (one the device could not even keep: press again), with what helps at once: the number of the site, and calling out loud. "Help is called" is never said before the office has the call.
  */
 export function NotSentYet({ number, ticks }: { readonly number: string; readonly ticks: TickState }) {
   const t = useT('floor-calls')
@@ -20,7 +20,7 @@ export function NotSentYet({ number, ticks }: { readonly number: string; readonl
         <p className="fw-call-who">{fw('notSent.title')}</p>
         <p>{t('notSent.do', { number })}</p>
         <p className="fw-call-unsent-goes">
-          {fw('notSent.goes')} <Ticks state={ticks} />
+          {fw(ticks === 'refused' ? 'failed' : 'notSent.goes')} <Ticks state={ticks} />
         </p>
       </div>
     </div>

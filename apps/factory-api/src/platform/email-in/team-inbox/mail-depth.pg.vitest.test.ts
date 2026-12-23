@@ -375,6 +375,17 @@ describe('inquiries from an inquiry address (ML1:02) and a service case from a m
     expect(await one(`SELECT "partyId", "contactId", source FROM "Inquiry" WHERE "sourceEmailId" = $1`, [mail.id])).toMatchObject({ partyId: P1, source: 'MAIL', contactId: expect.any(String) })
   })
 
+  it('to a company that was put away it makes none: nobody could open it; the mail waits in Mail to sort', async () => {
+    await admin(`UPDATE "Company" SET status = 'ARCHIVED' WHERE id = $1`, [companyA])
+    try {
+      const mail = await deliver({ from: 'club3@moto.example.invalid', to: [`offerte@${REPLY}`], subject: 'Altre giacche', messageId: `<rfq3-${run}@moto.example.invalid>`, text: 'Ci servono altre 5 giacche.' })
+      expect(mail.status).toBe('TRIAGE')
+      expect(await admin(`SELECT id FROM "Inquiry" WHERE "sourceEmailId" = $1`, [mail.id])).toHaveLength(0)
+    } finally {
+      await admin(`UPDATE "Company" SET status = 'ACTIVE' WHERE id = $1`, [companyA])
+    }
+  })
+
   it('opens a service case from a waiting mail in one step: the case, the mail in its thread with its file', async () => {
     const mail = await deliver({ from: 'rider@moto.example.invalid', to: [`assistenza@${REPLY}`], subject: 'Cerniera rotta', messageId: `<svc-${run}@moto.example.invalid>`, text: 'La cerniera della giacca si è rotta.', attachments: [{ filename: 'foto.pdf', contentType: 'application/pdf', content: PDF }] })
     expect(mail.status).toBe('TRIAGE')

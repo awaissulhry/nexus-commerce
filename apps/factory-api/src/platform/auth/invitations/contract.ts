@@ -14,11 +14,14 @@ const invitationView = output({
   roleIds: z.array(id()),
 })
 
+const language = z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/)
+
 export const inviteContract = defineContract({
   body: input({
     email: z.string().trim().min(3).max(320),
     displayName: z.string().trim().min(1).max(200),
-    locale: z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/).optional(),
+    /** Absent: the language of the company they are invited to. */
+    locale: language.optional(),
     /** The person's first roles, each with its scope. Naming any needs roles.assign as well. */
     roles: z.array(assignmentInput).max(20).default([]),
   }),
@@ -35,8 +38,16 @@ export const inviteContract = defineContract({
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
       /** Only with `link`: the one-time accept link (72 hours). Never stored, never logged. */
       link: z.string().optional(),
+      /** Only with `link`: why no mail goes — none can, or this address is blocked. */
+      because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
     }),
   },
+})
+
+export const sendInvitationAgainContract = defineContract({
+  params: input({ invitationId: id() }),
+  /** `delivery`: `sent`; `not_sent`: the mail did not go (the new link reached nobody); `already_sent`: a repeated key. */
+  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }) },
 })
 
 export const revokeInvitationContract = defineContract({
@@ -54,6 +65,8 @@ export const acceptInvitationContract = defineContract({
     token: tokenText,
     password: z.string().min(1).max(1024),
     displayName: z.string().trim().min(1).max(200).optional(),
+    /** The language they chose to read in (their browser's or the one picked on the page): the app stays in it. Absent: the invitation's. */
+    locale: language.optional(),
   }),
   response: { 200: signedInBody },
 })

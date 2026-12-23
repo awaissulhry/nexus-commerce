@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { kioskCheck, type KioskHomeTest } from '@nexus/factory-domain/auth/floor/kiosk'
+import { browserFacts, browserPush } from '../../lib/push/browser'
 import { enrolDevice, reportKioskCheck, type DeviceInfo } from '../api'
 import { zxingCamera } from '../camera'
+import { forgetInAddress } from '../../lib/links/forget-in-address'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { enrolmentCodeOf, floorLocale, modeOf } from '../model'
@@ -57,6 +59,7 @@ export function FloorEnrol() {
   const [homeTest, setHomeTest] = useState<KioskHomeTest>('NOT_TESTED')
   const [kioskRows, setKioskRows] = useState<KioskCheckView['rows'] | null>(null)
   const read = useRef(false)
+  const waiting = useRef<string | null>(null)
   const enrolled = useRef<DeviceInfo | null>(null)
 
   const trade = useCallback(
@@ -88,7 +91,12 @@ export function FloorEnrol() {
     read.current = true
     const hash = window.location.hash
     if (!hash) return
-    window.history.replaceState(window.history.state, '', window.location.pathname)
+    forgetInAddress('fragment')
+    // A tab of an iPhone: it can never ring, and the page on the home screen keeps nothing of the tab. The code works once, so it waits.
+    if (browserPush(browserFacts()) === 'ios-install') {
+      waiting.current = `#${hash.slice(1)}`
+      return setStep({ kind: 'homeFirst' })
+    }
     void trade(`#${hash.slice(1)}`)
   }, [trade])
 
@@ -129,19 +137,21 @@ export function FloorEnrol() {
     if (answer.ok) setKioskRows(answer.value.rows)
   }
 
-  const onAction = async (action: EnrolAction) => {
+  const onAction = async (action: EnrolAction): Promise<unknown> => {
     switch (action.type) {
       case 'code':
         return trade(action.code)
       case 'retry':
         return setStep({ kind: 'scan' })
+      case 'here':
+        return waiting.current ? trade(waiting.current) : setStep({ kind: 'scan' })
       case 'keep':
         return router.replace('/floor')
       case 'replace':
         return setStep({ kind: 'scan' })
       case 'continue':
         if (!binding) return
-        if (step.kind === 'binding') return setStep({ kind: 'install', binding, install, checks })
+        if (step.kind === 'binding') return binding.deviceMode === 'PHONE' ? onAction({ type: 'sign-in' }) : setStep({ kind: 'install', binding, install, checks })
         if (step.kind === 'install' && binding.kiosk) return setStep({ kind: 'kiosk', binding, check: kioskView })
         if (step.kind === 'kiosk') void report(homeTest)
         return setStep({ kind: 'done', binding })
@@ -180,6 +190,6 @@ export function FloorEnrol() {
             : null,
   })
 
-  const shown: EnrolStep = step.kind === 'install' ? { ...step, install, checks } : step.kind === 'kiosk' ? { ...step, check: kioskView } : step
+  const shown: EnrolStep = step.kind === 'binding' && step.binding.deviceMode === 'PHONE' ? { ...step, app: install.app } : step.kind === 'install' ? { ...step, install, checks } : step.kind === 'kiosk' ? { ...step, check: kioskView } : step
   return <EnrolView model={{ step: shown, frame }} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
 }

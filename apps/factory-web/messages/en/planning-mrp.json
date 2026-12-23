@@ -134,6 +134,7 @@
     "doneTitle": "Purchase orders sent",
     "doneBody": "{sent} of {count} sent; each supplier gets its own mail and link to confirm.",
     "sentOne": "Sent: waiting for the supplier to confirm",
+    "waitsOne": "Not sent yet: it waits for a yes first",
     "refused": {
       "conflict": "Not sent: it changed meanwhile (open it and send it from its page)",
       "forbidden": "Not sent: your role cannot send it",

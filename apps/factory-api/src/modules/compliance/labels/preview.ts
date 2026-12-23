@@ -7,11 +7,13 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
+import { waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { processEmail } from '../../../platform/email-out/service'
 import { queueModuleLabel } from '../../../platform/print/jobs'
-import { bodyMeasuresOf, certificateGateFor } from '../certificates/gate'
+import { certificateGateFor, labelMeasuresOf } from '../certificates/gate'
 import { classLabelHoldFor } from '../type-changes/reviews'
 import { renderGarmentLabelPdf } from './pdf'
 import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow, type TemplateRow } from './store'
@@ -76,9 +78,9 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
   if (sizeCode !== null) {
     if (!style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
     const row = await client.size.findFirst({ where: { scaleId: style.sizeScaleId, code: sizeCode }, select: { code: true, label: true, bodyMeasures: true } })
-    const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
+    const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true, usualMeasures: true } })
     if (!row || !scale) throw invalid('querystring/size', `Size ${sizeCode} is not in the size scale of style ${style.code}.`)
-    size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: bodyMeasuresOf(row.bodyMeasures) }
+    size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }
   }
   let certificate: CellCertificate | null = null
   if (colourway && size) {

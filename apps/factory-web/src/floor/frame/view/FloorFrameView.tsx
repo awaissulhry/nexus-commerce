@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, type ReactNode } from 'react'
-import { Clock, CloudOff, House, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { Clock, CloudOff, House, LogOut, ScanLine, ShieldAlert, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -14,14 +14,22 @@ import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
 import { departmentToneClass } from '../../../lib/department/model'
 // owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
-import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
+import { FloorDeviceContext, FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
 import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
+import type { OpenedCall } from '../../alarm/api'
+import { isTheBigOne } from '../../alarm/model'
+import type { AloneNotice } from '../../alarm/use-alone'
+import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
+import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
+import type { DeviceHurt } from '../../calls/use-device-hurt'
 import { CallsStrip } from '../../calls/view/CallsStrip'
+import { DeviceHurtCard } from '../../calls/view/DeviceHurtCard'
+import { DeviceHurtSaid } from '../../calls/view/DeviceHurtSaid'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import '../../floor.css'
 
@@ -37,7 +45,7 @@ import '../../floor.css'
  * frame.help, signin.language); nothing else covers the job.
  *
  * owb-fl-lm1 (look match; P/floor.js floorApp): on a PHONE page of the basket world (`phone`), the head is the prototype's ONE bar in
- * the department's colour (Back · the department pill · the person's letters and team · the language), the PC tab row sits under it
+ * the department's colour (Back · the department pill · Help · the person's letters and team), the PC tab row sits under it
  * and the bottom bar under the screen's own actions (frame/phone-nav.ts says which pages). A tablet keeps the header above.
  */
 
@@ -83,6 +91,8 @@ export interface FrameModel {
   showHome?: boolean
   /** Before a sign-in: the language buttons (the screen's language, for this screen only). */
   showLanguage?: boolean
+  /** A person is known and types a PIN: every key must stand on the screen, so the frame's own words step aside (sign-in/view/pin-step.css). */
+  pad?: boolean
   menuOpen?: boolean
   helpOpen?: boolean
   languageOpen?: boolean
@@ -95,8 +105,12 @@ export interface FrameModel {
   idle?: { warning: boolean; secondsLeft: number }
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
+  /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
+  aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
+  /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
+  deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
 }
 
 export type FrameAction =
@@ -116,6 +130,8 @@ export type FrameAction =
   /** owb-fl6: the Undo bar's Undo and its cross. */
   | { type: 'undo' }
   | { type: 'undo-close' }
+  /** The count of the Done on the bar was wrong. */
+  | { type: 'undo-correct'; scanId: string }
   /** Video build PR-12: the "Do it anyway" of the Undo's held give back — its reason (the same Undo goes again), and its Cancel. */
   | { type: 'undo-anyway'; override: OverrideInput }
   | { type: 'undo-anyway-close' }
@@ -152,12 +168,14 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const head = usePhoneHead(phone?.person ?? null)
   // N27: a team leader's All departments — the pill says so and the bar takes no department's colour.
   const all = phone ? head.allDepartments : false
-  const department = phone && !all ? headDepartmentOf(head, locale) : null
+  const warehouse = phone ? head.warehouse && !head.warehouseAsks : false
+  const department = phone && !all && !warehouse ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null
+  // Somebody calls this person, or their own call for a person hurt has not reached the office: said on every page.
+  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
-    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
   const dock = undoBar || actions ? (
     <>
@@ -174,7 +192,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     <>
       {offline}
       {dock ? <div className="fw-fdock">{dock}</div> : null}
-      <PhoneBar nav={phone.nav} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
+      <PhoneBar nav={phone.nav} warehouse={warehouse} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
     </>
   ) : offline || dock ? (
     <>
@@ -195,6 +213,13 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       link.textContent = before
     }
   }, [skipWords])
+
+  // The pad opens at its top, also after a long list of names that was scrolled down.
+  const pad = Boolean(frame.pad)
+  useEffect(() => {
+    const place = pad ? document.getElementById('main-content')?.closest('.nds-floor-frame-main') : null
+    if (place) place.scrollTop = 0
+  }, [pad])
 
   const start = frame.operator ? (
     <>
@@ -221,11 +246,23 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     </span>
   )
 
-  const end = (
-    <>
+  const hurtCard = (below: boolean) => (frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} locale={locale} online={reachable} below={below} /> : null)
+  // Over a PIN pad the red button is the bar's Help: one tap opens the window with the button and the number, the next one calls. How the
+  // call stands is said beside it.
+  const end =
+    frame.pad && frame.deviceHurt ? (
+      <>
+        <DeviceHurtSaid hurt={frame.deviceHurt.hurt} />
+        <FloorButton size="sm" variant="danger" icon={<ShieldAlert />} aria-haspopup="dialog" aria-expanded={Boolean(frame.helpOpen)} onClick={() => send({ type: 'help', open: true })}>
+          {t('frame.help')}
+        </FloorButton>
+      </>
+    ) : (
       <FloorHelpButton label={t('frame.help')} hasPopup="dialog" expanded={Boolean(frame.helpOpen)} onPress={() => send({ type: 'help', open: true })} />
-    </>
-  )
+    )
+  // Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap.
+  const languages = frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null
+  const crew = frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} lead={Boolean(frame.crewLead)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null
 
   // owr-s5-25 step 7: the DS card only for refused actions (their one door, "Open queue") and the queue page's "Everything is recorded".
   const banner = frame.operator && topCardShows(frame) ? (
@@ -246,23 +283,24 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   ) : undefined
 
   return (
+    <FloorDeviceContext.Provider value={frame.device ?? 'device'}>
     <FloorFrame
       label={title}
       muted={!device.sound}
-      className={[device.large ? 'fw-floor-large' : '', phone ? 'fw-floor-phone' : '', phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
+      className={[device.large ? 'fw-floor-large' : '', frame.pad ? 'fw-floor-pad' : '', phone ? 'fw-floor-phone' : '', phone && warehouse ? departmentToneClass('slate') : phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
       header={
         phone ? (
           <PhoneHead
             nav={phone.nav}
             department={department}
             all={all}
+            warehouse={warehouse}
             person={frame.operator!.name}
             team={head.team}
             locale={locale}
-            locales={locales}
             onBack={() => send({ type: 'back' })}
             onDepartment={() => phoneHead.openPick()}
-            onLanguage={(next) => (next ? send({ type: 'locale', locale: next }) : send({ type: 'language', open: true }))}
+            onHelp={() => send({ type: 'help', open: true })}
           />
         ) : (
           <FloorHeader
@@ -280,7 +318,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       banner={
         phone ? (
           <>
-            <PhoneTabs nav={phone.nav} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
+            <PhoneTabs nav={phone.nav} warehouse={warehouse} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
             {banner}
           </>
         ) : (
@@ -305,10 +343,12 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
-        {/* Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap. */}
-        {frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null}
-        {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} unsent={calls.unsent} /> : null}
-        {frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} lead={Boolean(frame.crewLead)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null}
+        {frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null}
+        {frame.pad ? null : hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))}
+        {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
+        {frame.pad ? null : languages}
+        {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} onceMore={calls.onceMore ?? null} unsent={calls.unsent} /> : null}
+        {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">
@@ -318,6 +358,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
           </p>
         ) : null}
         {children}
+        {frame.pad ? crew : null}
+        {frame.pad ? languages : null}
       </div>
       <Modal
         open={Boolean(frame.menuOpen && frame.operator)}
@@ -371,8 +413,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       </Modal>
       <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog">
         <div className="fw-floor-dialog-body">
+          {hurtCard(false)}
           <p className="fw-floor-dialog-line">{t('frame.helpDialog.body')}</p>
-          <p className="fw-floor-dialog-line fw-floor-muted">{t('frame.helpDialog.later')}</p>
+          <p className="fw-floor-dialog-line fw-floor-muted">{t(frame.deviceHurt ? 'frame.helpDialog.else' : 'frame.helpDialog.later')}</p>
           <div className="fw-floor-dialog-actions">
             <FloorButton size="lg" variant="primary" icon={<X />} onClick={() => send({ type: 'help', open: false })}>
               {t('frame.close')}
@@ -396,6 +439,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         </div>
       </Modal>
     </FloorFrame>
+    </FloorDeviceContext.Provider>
   )
 }
 

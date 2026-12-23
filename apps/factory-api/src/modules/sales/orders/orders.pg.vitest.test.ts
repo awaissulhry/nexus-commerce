@@ -732,6 +732,19 @@ describe('closing (PLAN §4.7: the close command asks whether every line is ship
     await settledEvent('c', so)
     expect(await statusOf(so)).toBe('SHIPPED')
     expect((await auditsOf(so)).filter((row) => row.action === 'orders.follow').map((row) => row.after.status)).toEqual(['IN_PRODUCTION', 'SHIPPED'])
+    // A person took its closing back, and nobody closed it since: the app leaves it to a person.
+    const opened = newId()
+    await admin(`INSERT INTO "AuditLog" (id, "tenantId", at, audience, "actorId", action, "recordType", "recordId", "requestId") VALUES ($1, $2, now(), 'OFFICE', $4, 'orders.closeBack', 'SalesOrder', $3, 'test-close-back')`, [opened, idIn('c', 'tenant'), so, newId()])
+    settledForTest([so])
+    try {
+      await settledEvent('c', so)
+      expect(await statusOf(so)).toBe('SHIPPED')
+    } finally {
+      useOrderSettlement(undefined)
+    }
+    await admin('ALTER TABLE "AuditLog" DISABLE TRIGGER USER')
+    await admin('DELETE FROM "AuditLog" WHERE id = $1', [opened])
+    await admin('ALTER TABLE "AuditLog" ENABLE TRIGGER USER')
     settledForTest([so])
     try {
       await settledEvent('c', so)

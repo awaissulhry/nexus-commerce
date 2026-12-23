@@ -16,3 +16,7 @@
 .fw-look-file b { color: var(--nds-text); font-weight: 600; overflow-wrap: anywhere; }
 .fw-look-file > :last-child { margin-inline-start: auto; }
 .fw-look-says { margin-block-start: 12px; }
+/* Several designs in one question: side by side, each with its name; one below the other on a phone. */
+.fw-look-files { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.fw-look-files.is-many { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.fw-look-files.is-many .fw-look-pic img { max-block-size: 260px; }

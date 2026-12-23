@@ -34,6 +34,7 @@ export const leavingPreviewContract = defineContract({
     lastWorkingDay: businessDate(),
     exitVisit: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
     ppeReturn: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+    onlyNeeded: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   }),
   response: {
     200: output({
@@ -47,6 +48,8 @@ export const leavingPreviewContract = defineContract({
         openMaintenanceJobs: z.number().int(),
         shiftsAfter: z.number().int(),
         loansAfter: z.number().int(),
+        /** Baskets they work on now; null: this site keeps to itself who works on what. */
+        openBaskets: z.number().int().nullable(),
       }),
       refusal: output({ code: z.enum(LEAVER_REFUSALS), message: z.string() }).nullable(),
     }),
@@ -56,7 +59,7 @@ export const leavingPreviewContract = defineContract({
 export const startLeavingContract = defineContract({
   params: input({ employeeId: id() }),
   // owr-s3-4 (R6 B7; design org.js "Take the person out"): the design's window names no day — none given is today (Europe/Rome).
-  body: input({ lastWorkingDay: businessDate().optional(), exitVisit: z.boolean().optional(), ppeReturn: z.boolean().optional() }),
+  body: input({ lastWorkingDay: businessDate().optional(), exitVisit: z.boolean().optional(), ppeReturn: z.boolean().optional(), /** Only the steps somebody needs: the leaving then closes by itself. */ onlyNeeded: z.boolean().optional() }),
   response: { 200: output({ leaver: leaverOut }), 201: output({ leaver: leaverOut }) },
 })
 
@@ -83,6 +86,11 @@ export const cancelLeavingContract = defineContract({
   params: input({ caseId: id() }),
   body: input({ version: version(), reason: reason() }),
   response: { 200: output({ leaver: leaverOut }) },
+})
+
+/** The leader's phone: who left the team with baskets on their name, and how many. */
+export const freeBasketsContract = defineContract({
+  response: { 200: output({ people: z.array(output({ workerId: id(), name: z.string(), baskets: z.number().int() })) }) },
 })
 
 export const checkLeavingContract = defineContract({

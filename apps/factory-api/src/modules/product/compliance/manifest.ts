@@ -22,5 +22,7 @@ export const manifest = defineManifest({
   'GET /product/styles/:styleId/compliance/documents/:documentId': view,
   'POST /product/styles/:styleId/compliance/documents': manage,
   'POST /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/complete': manage,
+  'POST /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/take-back': manage,
+  'POST /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/put-back': manage,
   'GET /product/styles/:styleId/compliance/documents/:documentId/files/:fileId/download': view,
 })

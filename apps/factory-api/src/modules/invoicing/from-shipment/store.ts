@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors' // owr-s4-ov4c (A19)
 import type { FreightBilled, ShipmentFreight } from '@nexus/factory-domain/invoicing/charges/charges'
 import type { CreditedInvoice, CreditedLine } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
 import type { DepositInvoiceFacts } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
@@ -11,6 +10,7 @@ import { treatmentKey, type VatTreatment } from '@nexus/factory-domain/tax/vat-t
 import { readInvoice, readLines, type Reader } from '../store'
 // B-OP-045 (order page N6, lines-derived): a shipment's orders are its lines' orders.
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
+import { PART_SOURCE } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 
 /**
  * What invoices of shipped goods, deductions and credit notes read (B-W1-51): DDTs and the garments their shipments
@@ -29,6 +29,8 @@ export interface DdtRow {
   readonly companyId: string
   readonly partyId: string
   readonly shipmentId: string
+  /** The note of some pieces that left our warehouse on their own (shipping/warehouse-parts): it bills those, never the whole shipment. */
+  readonly partId: string | null
   readonly shipmentNumber: string
   readonly shipmentStatus: string
   readonly salesOrderId: string
@@ -42,10 +44,39 @@ export interface DdtRow {
   readonly shipTo: unknown
 }
 
+const SHIPMENT_OF_DDT = { number: true, status: true, salesOrderId: true, freightCharge: true, shipTo: true, salesOrder: { select: { currency: true } } } as const satisfies Prisma.ShipmentSelect
+
+type ShipmentOfDdt = Prisma.ShipmentGetPayload<{ select: typeof SHIPMENT_OF_DDT }>
+interface PartOfDdt {
+  readonly id: string
+  readonly shipmentId: string
+  readonly shipTo: unknown
+  readonly shipment: ShipmentOfDdt
+  readonly first: boolean
+  readonly orders: readonly string[]
+}
+/** What a note carried: the whole of its shipment, or some of its pieces (`part`). */
+interface GoodsOfDdt {
+  readonly shipmentId: string
+  readonly shipment: ShipmentOfDdt
+  readonly part: PartOfDdt | null
+}
+
+/**
+ * The pieces from our warehouse these notes carried, by the part each names as its source: where they went, the orders they are of, and
+ * whether the part is the first of its shipment that stands (the shipment's freight is charged once, with that one).
+ */
+async function partsOfDdts(db: Reader, partIds: readonly string[]): Promise<Map<string, PartOfDdt>> {
+  if (partIds.length === 0) return new Map()
+  const rows = await db.shipmentWarehousePart.findMany({ where: { id: { in: [...partIds] } }, select: { id: true, shipmentId: true, shipTo: true, seq: true, shipment: { select: SHIPMENT_OF_DDT }, lines: { select: { shipmentLine: { select: { salesOrderLine: { select: { orderId: true } } } } }, orderBy: { id: 'asc' } } } })
+  const first = new Map((await db.shipmentWarehousePart.groupBy({ by: ['shipmentId'], where: { shipmentId: { in: rows.map((row) => row.shipmentId) }, takenBackAt: null }, _min: { seq: true } })).map((row) => [row.shipmentId, row._min.seq]))
+  return new Map(rows.map((row) => [row.id, { id: row.id, shipmentId: row.shipmentId, shipTo: row.shipTo, shipment: row.shipment, first: first.get(row.shipmentId) === row.seq, orders: [...new Set(row.lines.map((line) => line.shipmentLine.salesOrderLine.orderId))] }]))
+}
+
 export async function readDdts(db: Reader, where: Prisma.DdtWhereInput, take = 500, /* N33: a list read whole, batch by batch */ skip = 0): Promise<DdtRow[]> {
   const rows = await db.ddt.findMany({
     // Goods shipped with DDTs: a shipment's DDTs (a DDT for another reason, W2a wave 6/7, carries no sale; B-W2a-54).
-    where: { AND: [where, { shipmentId: { not: null } }] },
+    where: { AND: [where, { OR: [{ shipmentId: { not: null } }, { sourceType: PART_SOURCE }] }] },
     take,
     ...(skip > 0 ? { skip } : {}),
     orderBy: [{ documentDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
@@ -56,28 +87,42 @@ export async function readDdts(db: Reader, where: Prisma.DdtWhereInput, take = 5
       companyId: true,
       partyId: true,
       shipmentId: true,
+      sourceId: true,
       cancellations: { select: { id: true }, take: 1 },
       // B-W2b-GF2: the ship-to (a special fiscal territory outside the EU's VAT area makes the goods an export).
-      shipment: { select: { number: true, status: true, salesOrderId: true, freightCharge: true, shipTo: true, salesOrder: { select: { currency: true } } } },
+      shipment: { select: SHIPMENT_OF_DDT },
     },
   })
+  const parts = await partsOfDdts(db, rows.flatMap((row) => (row.shipmentId === null && row.sourceId !== null ? [row.sourceId] : [])))
+  // A note of a shipment, or of some of its pieces from our warehouse; any other note sells nothing.
+  const goodsOf = (row: (typeof rows)[number]): GoodsOfDdt | null => {
+    if (row.shipmentId !== null && row.shipment !== null) return { shipmentId: row.shipmentId, shipment: row.shipment, part: null }
+    const part = row.sourceId === null ? undefined : parts.get(row.sourceId)
+    return part ? { shipmentId: part.shipmentId, shipment: part.shipment, part } : null
+  }
+  const goods = rows.flatMap((row) => {
+    const of = goodsOf(row)
+    return of ? [{ row, of }] : []
+  })
   // B-OP-045: the orders each DDT's shipment carries (one query for all; several since B-OP-047).
-  const carried = await orderIdsOfShipments(db, rows.map((row) => ({ id: row.shipmentId!, salesOrderId: row.shipment!.salesOrderId })))
-  return rows.map((row) => ({
+  const carried = await orderIdsOfShipments(db, goods.map(({ of }) => ({ id: of.shipmentId, salesOrderId: of.shipment.salesOrderId })))
+  return goods.map(({ row, of }) => ({
     id: row.id,
     number: row.number,
     date: day(row.documentDate),
     companyId: row.companyId,
     partyId: row.partyId,
-    shipmentId: row.shipmentId!,
-    shipmentNumber: row.shipment!.number,
-    shipmentStatus: row.shipment!.status,
-    salesOrderId: row.shipment!.salesOrderId,
-    salesOrderIds: carried.get(row.shipmentId!) ?? [row.shipment!.salesOrderId],
+    shipmentId: of.shipmentId,
+    partId: of.part?.id ?? null,
+    shipmentNumber: of.shipment.number,
+    shipmentStatus: of.shipment.status,
+    salesOrderId: of.part?.orders[0] ?? of.shipment.salesOrderId,
+    salesOrderIds: of.part?.orders ?? carried.get(of.shipmentId) ?? [of.shipment.salesOrderId],
     cancelled: row.cancellations.length > 0,
-    freightCharge: row.shipment!.freightCharge,
-    orderCurrency: row.shipment!.salesOrder.currency,
-    shipTo: row.shipment!.shipTo,
+    // The freight of the shipment is charged once: with its own note, or with the first of its pieces that stands.
+    freightCharge: of.part && !of.part.first ? null : of.shipment.freightCharge,
+    orderCurrency: of.shipment.salesOrder.currency,
+    shipTo: of.part ? of.part.shipTo : of.shipment.shipTo,
   }))
 }
 
@@ -105,10 +150,15 @@ export async function presetsOf(db: Reader, partyIds: readonly string[]): Promis
  * The garments each DDT's shipment carried, per order line and size. B-OP-045 (N6): only the lines of `orderIds` when given (a
  * shared shipment's DDT carries several orders' goods; an invoice bills only its chosen orders' lines).
  */
-export async function shippedOf(db: Reader, ddts: readonly Pick<DdtRow, 'id' | 'shipmentId'>[], /* B-OP-045 */ orderIds?: readonly string[]): Promise<ShippedQuantity[]> {
+export async function shippedOf(db: Reader, ddts: readonly Pick<DdtRow, 'id' | 'shipmentId' | 'partId'>[], /* B-OP-045 */ orderIds?: readonly string[]): Promise<ShippedQuantity[]> {
   if (ddts.length === 0) return []
   const lines = await db.shipmentLine.findMany({ where: { shipmentId: { in: [...new Set(ddts.map((ddt) => ddt.shipmentId))] }, ...(orderIds ? { salesOrderLine: { orderId: { in: [...orderIds] } } } : {}) }, select: { shipmentId: true, salesOrderLineId: true, size: true, quantity: true } })
-  return ddts.flatMap((ddt) => lines.filter((line) => line.shipmentId === ddt.shipmentId).map((line) => ({ ddtId: ddt.id, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity })))
+  const whole = ddts.filter((ddt) => ddt.partId === null).flatMap((ddt) => lines.filter((line) => line.shipmentId === ddt.shipmentId).map((line) => ({ ddtId: ddt.id, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity })))
+  // Pieces from our warehouse: only what went with that note.
+  const noteOf = new Map(ddts.flatMap((ddt) => (ddt.partId === null ? [] : [[ddt.partId, ddt.id] as const])))
+  if (noteOf.size === 0) return whole
+  const pieces = await db.shipmentWarehousePartLine.findMany({ where: { partId: { in: [...noteOf.keys()] }, ...(orderIds ? { shipmentLine: { salesOrderLine: { orderId: { in: [...orderIds] } } } } : {}) }, select: { partId: true, quantity: true, shipmentLine: { select: { salesOrderLineId: true, size: true } } } })
+  return [...whole, ...pieces.map((line) => ({ ddtId: noteOf.get(line.partId)!, salesOrderLineId: line.shipmentLine.salesOrderLineId, size: line.shipmentLine.size, quantity: line.quantity }))]
 }
 
 /** What TD01/TD24 lines bill of these DDTs (drafts too, marked), but invoice `except`. */
@@ -122,7 +172,7 @@ export async function invoicedOf(db: Reader, ddtIds: readonly string[], except: 
 }
 
 /** The order lines' prices, codes and VAT rate, as the order holds them. */
-export async function orderPrices(db: Reader, lineIds: readonly string[]): Promise<Map<string, OrderLinePrice & { readonly customerRef: string | null; readonly currency: string; readonly priceToFollow: boolean }>> {
+export async function orderPrices(db: Reader, lineIds: readonly string[]): Promise<Map<string, OrderLinePrice & { readonly customerRef: string | null; readonly currency: string }>> {
   if (lineIds.length === 0) return new Map()
   const rows = await db.salesOrderLine.findMany({
     where: { id: { in: [...new Set(lineIds)] } },
@@ -131,7 +181,6 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
       orderId: true,
       description: true,
       unitPrice: true,
-      priceToFollow: true, // owr-s4-ov4c (A19)
       vatRatePct: true,
       order: { select: { number: true, customerRef: true, currency: true } },
       style: { select: { code: true, name: true } },
@@ -153,23 +202,9 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
         unitPrice: row.unitPrice.toFixed(6),
         sizePrices: Object.fromEntries(row.sizes.map((size) => [size.size, size.unitPrice === null ? null : size.unitPrice.toFixed(6)])),
         vatRatePct: row.vatRatePct === null || row.vatRatePct.isZero() ? null : row.vatRatePct.toFixed(2),
-        priceToFollow: row.priceToFollow, // owr-s4-ov4c (A19)
       },
     ]),
   )
-}
-
-/**
- * owr-s4-ov4c (BLOCKS A19 "Price to follow"; money integrity — a hard stop, never overridden): an order line saved with its price to
- * follow is not invoiced until a price holder sets its price (the database's factory_invoice_line_guard holds the same rule). Refused
- * in words, one line each (issue `check/PRICE_TO_FOLLOW`).
- */
-export function refusePriceToFollow(prices: ReadonlyMap<string, { readonly priceToFollow: boolean; readonly orderNumber: string; readonly itemCode: string | null; readonly description: string }>): void {
-  const waiting = [...prices.values()].filter((price) => price.priceToFollow)
-  if (waiting.length === 0) return
-  const nameOf = (price: { readonly orderNumber: string; readonly itemCode: string | null; readonly description: string }) => `${price.itemCode ?? price.description} of order ${price.orderNumber}`
-  const message = `The price of ${waiting.map(nameOf).join(', ')} is still to follow: a price holder sets it first (Prices, or an amendment of the order), then it is invoiced.`
-  throw new DomainError('conflict', message, waiting.map((price) => ({ path: 'check/PRICE_TO_FOLLOW', message: `The price of ${nameOf(price)} is still to follow.` })))
 }
 
 /** The treatments of a stored VAT summary (Invoice.vatSummary). */

@@ -26,16 +26,16 @@ const FINDS_ITS_CUSTOMER = [
   'AgreedPrice', 'AgreedPriceAsk', 'AgreedPriceStep', 'Alert', 'Appointment', 'ApprovalRequest', 'ApprovalTask', 'AqlProfileAssignment',
   'AttentionAction', 'AuditLog', 'AuthorityNotice', 'BankMatch', 'BasketMove', 'BasketRouteEdit', 'BomLine', 'BomLineAlternate',
   'BrandBookAgreement', 'BrandOrderProduction', 'BrandingSet', 'Bundle', 'BundleCoupon', 'Capa', 'CapaAction', 'Certificate', 'CertificateRenewal',
-  'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember',
+  'ChangeApproval', 'ChangeOrder', 'ChangeOrderItem', 'ChangeRequest', 'ChatFloorBridge', 'ChatFloorMember', 'ChatGroup', 'ChatGroupMember', 'ChatWait',
   'ClickingDie', 'Colourway', 'Complaint', 'ComplianceDocument', 'ComplianceDocumentBatch', 'ComposerDraft', 'CostOfSalesEntry', 'CostSheet',
   'CreditCheck', 'CustomField', 'CustomFieldValue', 'CustomerFileAsk', 'CustomerRequirement', 'CustomerStatementFigures', 'CustomsDeclaration',
   'CutLog', 'CutOrderLine', 'CutTicket', 'Ddt', 'DeclarationOfIntent', 'DepositRequest', 'DispatchAssignment', 'DistributorNotice', 'DocumentLook', 'DueTimer',
-  'EconomicOperatorRole', 'EmailOutbound', 'EvidencePack', 'FabricRoll', 'FileAsk', 'FileUploadSession', 'FittingResult', 'FloorScanRefusal',
+  'EconomicOperatorRole', 'EmailOutbound', 'EvidencePack', 'FabricRoll', 'FileAsk', 'FileUploadSession', 'FirstPiece', 'FittingResult', 'FloorScanRefusal',
   'GarmentDowngrade', 'GarmentLabelPrint', 'GarmentLabelSpoil', 'GarmentProtectorLot', 'GarmentSerial', 'GoodsReceipt', 'GoodsReceiptLine',
   'HelpCall', 'Hide', 'InProcessCheck', 'IncomingInspection', 'Inquiry', 'Inspection', 'InspectionCheckResult', 'Invitation', 'Invoice', 'Item',
   'ItemColour', 'ItemGradeRule', 'ItemPlanning', 'ItemVariant', 'LabResult', 'LabelArtworkVersion', 'LabelTemplate', 'LandedCostAllocation', 'Lay',
   'LeatherCostBasis', 'Location', 'Lot', 'LotDocument', 'MaterialCostUplift', 'MaterialRequirement', 'MaterialSubstitution',
-  'MeasurementPagePlacement', 'MeasurementProfile', 'MeasurementSpec', 'Message', 'MoqRule', 'MrpActionMessage', 'NcrConcession',
+  'MeasurementPagePlacement', 'MeasurementProfile', 'MeasurementSpec', 'Message', 'MoneyPress', 'MoqRule', 'MrpActionMessage', 'NcrConcession',
   'NcrContainmentAction', 'NcrDispositionLine', 'Nonconformance', 'Notification', 'OffStandardEntry', 'OneOffLink', 'OperationChecklistResult',
   'OperationScan', 'OrderBrandPrice', 'OrderChangeRequest', 'OrderCostLine', 'OrderDeliverTo', 'OrderFreezeRule', 'OrderGate', 'OrderLineAsk',
   'OrderPortalPerson', 'OrderStructureRule', 'OutboxEvent', 'Package', 'PackageRule', 'PackagingDefault', 'Parcel', 'PartnerNoticeAck', 'PartnerTask', 'Party', 'PartyAddress',
@@ -90,9 +90,9 @@ const NAMES_NO_CUSTOMER = [
 
 /** Written over several customers' goods: read whole only by a person who reaches every customer. */
 const EVERY_CUSTOMER = [
-  'AccountingExport', 'BankLine', 'BankStatement', 'CertificateCoverage', 'CutIssue', 'CutOrder', 'DataRequest', 'DispatchManifest', 'ExportJob',
+  'AccountingExport', 'BankLine', 'BankStatement', 'CertificateCoverage', 'CompanyPart', 'CutIssue', 'CutOrder', 'DataRequest', 'DispatchManifest', 'ExportJob',
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
-  'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
+  'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
   'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
   /* FR-1l, FR-1m: the register's wall, every customer at its own company */ 'AuthorityRequest', 'RecallAction',
@@ -233,10 +233,14 @@ const tables: Record<string, Record<string, object>> = {
     [cross.authorityOwnPack]: { technicalFileId: cross.ownFile, shipmentId: null, recipientPartyId: null, contents: null, purpose: 'AUTHORITY', companyId: company },
   },
 }
+/** Records nothing but their table's own "partyId" names the customer of. */
+const pieces = { firstPiece: newId(), press: newId() }
+const columns = new Map<string, string>([[pieces.firstPiece, brandA], [pieces.press, brandA]])
+
 const client = new Proxy({} as Record<string, unknown>, {
   get: (_target, model: string) =>
     model === '$queryRaw'
-      ? async () => [{ known: false, party: null, carries: false }] // a table that names no party (factory_file_record_party)
+      ? async (_sql: unknown, ...values: unknown[]) => [columns.has(String(values.at(-1))) ? { known: true, party: columns.get(String(values.at(-1))), carries: true } : { known: false, party: null, carries: false }] // the table's own party column (factory_file_record_party), or none
       : {
           findUnique: async ({ where }: { where: { id: string } }) => tables[model]?.[where.id] ?? null,
           findFirst: async () => null,
@@ -309,6 +313,19 @@ describe("one record's whole history (historyRowsReached, a row of no company)",
       expect(await whole(onlyA, 'EvidencePack', id)).toBe(false)
       expect(await whole(onlyB, 'EvidencePack', id)).toBe(false)
       expect(await whole(everyCustomer, 'EvidencePack', id)).toBe(true)
+    }
+  })
+
+  it("the one piece made first and a press of an invoice: their own customer; the parts of a company and its mailbox: every-customer readers only", async () => {
+    for (const [type, id] of [['FirstPiece', pieces.firstPiece], ['MoneyPress', pieces.press]] as const) {
+      expect(await whole(onlyA, type, id), `${type} A`).toBe(true)
+      expect(await whole(onlyB, type, id), `${type} B`).toBe(false)
+      expect(await whole(everyCustomer, type, id), `${type} every`).toBe(true)
+    }
+    for (const type of ['CompanyPart', 'Mailbox']) {
+      const id = newId()
+      expect(await whole(onlyA, type, id), type).toBe(false)
+      expect(await whole(everyCustomer, type, id), type).toBe(true)
     }
   })
 

@@ -64,6 +64,10 @@
 .nds-floor-frame .nds-floor-tiles[data-columns] .nds-floor-tile-label {
   align-self: start;
 }
+/* What stands where the last press was, for the moment it cannot be pressed (frame/same-place.ts): pale, then there again. */
+[data-not-yet] {
+  opacity: 0.45;
+}
 /* A word is never cut in the middle ("Answer-ed", "Ho-me"): a button is never narrower than its longest word, and no word gets a hyphen. */
 :is(.nds-floor-frame, .fw-floor-dialog) .nds-floor-btn-label {
   min-width: min-content;
@@ -75,6 +79,18 @@
   hyphens: manual;
 }
 @container nds-floor-frame (max-width: 479.98px) {
+  /* On a phone the 48 px between targets made holes on every page and pushed buttons off the screen: there the floor's own gap parts them
+     (every target is 48 px and more by itself). A tile has less room inside and its word the text's size, so "Maintenance" stands whole in
+     half a phone. */
+  .nds-floor-frame > * {
+    --nds-density-target-gap: var(--nds-density-gap);
+  }
+  .nds-floor-frame .nds-floor-tile {
+    padding: var(--nds-space-12);
+  }
+  .nds-floor-frame .nds-floor-tile-label {
+    font-size: var(--nds-density-font-body);
+  }
   /* VS23 — at phone width a two-column grid of tiles broke its words ("formazio-ne"): one tile a row. */
   .nds-floor-frame .nds-floor-tiles[data-columns='2'] {
     grid-template-columns: minmax(0, 1fr);
@@ -370,6 +386,12 @@
    Problem and Steps 560, the handover 640). ONE size, `--fw-floor-window`; a phone keeps the DS sheet (modalSheet.css, under 720 px).
    Kept: the two `xl` task windows (the team leader's override and Cut anyway: the PIN pad beside what it signs, made to fit a tablet
    without scrolling) are no design window. `max-width: 100%` (the DS Modal's) keeps it inside a narrow window. */
+/* The same on a phone for the floor's windows (they stand outside the frame). */
+@media (max-width: 479.98px) {
+  .nds-modal.fw-floor-dialog {
+    --nds-density-target-gap: var(--nds-density-gap);
+  }
+}
 .fw-floor-dialog {
   --fw-floor-window: 640px;
 }
@@ -633,7 +655,7 @@
 
 /* ── owb-fl7 (pick J): Urdu, right to left — the floor only ──────────────────────────────────────────────────────────────
    The floor app sets `lang="ur"` and `dir="rtl"` on the page while it speaks Urdu (FloorApp; the office never does), so windows
-   portalled to <body> follow. The Urdu font (Noto Naskh Arabic, the floor layout's next/font) draws Urdu letters; Latin letters, codes
+   portalled to <body> follow. The Urdu font (Noto Naskh Arabic, app/fonts/urdu.css) draws Urdu letters; Latin letters, codes
    and digits fall back to the page's font. A little more line height for Naskh's marks, inside the floor's control sizes. */
 :lang(ur) {
   font-family: var(--fw-font-urdu, serif), var(--nds-font-sans, system-ui), sans-serif;
@@ -679,6 +701,14 @@
 .nds-floor-frame .nds-floor-operator-name {
   unicode-bidi: plaintext;
 }
+/* On a phone the person's name is read whole, on two lines when it must. */
+@container nds-floor-frame (max-width: 479.98px) {
+  .nds-floor-frame .nds-floor-operator-name {
+    overflow: visible;
+    line-height: 1.1;
+    white-space: normal;
+  }
+}
 @container nds-floor-frame (max-width: 759.98px) {
   /* VS20 — the field never wrapped: the input shrank to nothing and the two buttons broke their words one letter a line. Now the
      icon and the input take line 1, the two buttons share line 2, and a label breaks between words, never inside one. */
@@ -721,6 +751,11 @@
   }
   .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.is-main:nth-child(2):last-child {
     flex: 2 1 0;
+  }
+  /* A short word beside the main button ("Back") is never cut in two: the main one gives way, its words go on two lines. */
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn:not(.is-main) .nds-floor-btn-label {
+    min-width: min-content;
+    overflow-wrap: break-word;
   }
   .nds-floor-frame .nds-floor-actionbar-start {
     font-size: var(--nds-density-font-label);

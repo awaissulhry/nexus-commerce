@@ -16,7 +16,7 @@ import { compareLine, inTab, matchesSearch, orderTotals, priceKpis, tabCounts, t
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { agreedFactOf, piecesByKey, priceKeyOf, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { GOODS_LINE_KINDS, isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { PORTAL_PRICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F1
@@ -247,7 +247,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
   // the customer's reference as before (a request row says its own subject, else its reference, the same way).
   const subjects = await orderSubjects(db as FactoryClient /* it reads portalOrderRequest only: a transaction client reads it the same */, orders.map((order) => order.id))
   const lines = await readLines(db, requests.map((request) => request.id))
-  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceToFollow: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const goods = orderLines.filter(isGoodsLine)
   const brandRows = goods.length === 0 ? [] : await db.orderBrandPrice.findMany({ where: { salesOrderLineId: { in: goods.map((line) => line.id) } }, select: { salesOrderLineId: true, unitPrice: true, netAmount: true, version: true } })
   const ownOfLine = new Map(brandRows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
@@ -350,7 +350,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
             ownVersion: row?.version ?? null,
             editable,
             why,
-            factory: text(line.unitPrice),
+            factory: line.priceToFollow ? null : text(line.unitPrice), // to follow: no price yet, never a 0
             source: line.priceSource ?? 'LIST',
             agreed: text(line.agreedUnitPrice),
             step: null,
@@ -381,12 +381,9 @@ async function stepWordsOf(db: Reader, request: { readonly companyId: string; re
   const sources = await agreedSourcesOf(db, { companyId: request.companyId, partyId: request.partyId, day, styleIds: agreedLines.map((line) => line.styleId) })
   const pieces = piecesByKey(lines)
   for (const line of agreedLines) {
-    const facts = sources.agreed.filter((fact) => fact.styleId === line.styleId && fact.materialValueId === line.materialValueId)
-    const year = yearFor(facts.map((fact) => fact.year), yearOfDay(day))
-    if (year === null) continue
-    const steps = sources.steps.filter((step) => step.year === year).sort((a, b) => a.fromQuantity - b.fromQuantity)
-    const step = stepOf(steps, pieces.get(priceKeyOf(line.styleId, line.materialValueId)) ?? 0)
+    const step = agreedFactOf({ styleId: line.styleId, materialValueId: line.materialValueId, orderQuantity: pieces.get(priceKeyOf(line.styleId, line.materialValueId)) ?? 0, day }, sources.agreed, sources.steps)
     if (!step) continue
+    const steps = sources.steps.filter((entry) => entry.year === step.year).sort((a, b) => a.fromQuantity - b.fromQuantity)
     const next = steps.find((entry) => entry.fromQuantity > step.fromQuantity)
     out.set(line.id, stepFigures(step.fromQuantity, next ? next.fromQuantity - 1 : null))
   }
@@ -697,11 +694,16 @@ export async function readOfficeNotEqual(caller: CommandCaller, query: { readonl
   return { notEqual: await caller.withClient((client) => notEqualCount(client, scope, officeDay())) }
 }
 
-/** GET /portal/pricing/prices/not-equal (the portal's red count). */
-export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number }> {
+/** GET /portal/pricing/prices/not-equal (the portal's red count), with the new agreed prices that wait for this customer's yes. */
+export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number; offers: { count: number; year: number } | null }> {
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
-  return { notEqual: await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app))) }
+  const notEqual = await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app)))
+  // The partner's own scope: its own party's prices only. A yes that can still be taken back waits for nobody.
+  const waiting = await request.withClient((client) =>
+    client.agreedPrice.groupBy({ by: ['year'], where: { companyId: reader.session.company.id, state: 'OFFER', yesHeldUntil: null, year: { gte: Number(portalDay(app).slice(0, 4)) } }, orderBy: { year: 'asc' }, _count: { _all: true } }),
+  )
+  return { notEqual, offers: waiting[0] ? { count: waiting[0]._count._all, year: waiting[0].year } : null }
 }
 
 // ---- N33 F1: the choices of the portal's Prices bar ------------------------------------------------------------------------------

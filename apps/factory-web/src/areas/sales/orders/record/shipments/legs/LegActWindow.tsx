@@ -1,12 +1,18 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { useToast } from '@nexus/ui/components'
-import { useT } from '../../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../../lib/session/session'
+import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../../../../record-panels/i18n'
+import { stoppedOf } from '../../../../../warehouse/leaving/model'
+import type { OverrideWarning } from '../../../../../../lib/window-shell/override'
+import { BorderPapers } from '../../../../../warehouse/papers-needed/BorderPapers'
+import { countryName } from '../../../../../warehouse/papers-needed/model'
 import { getShipment } from '../../../../../warehouse/shipments/api'
 import { readProblem, writeProblem } from '../../../../../warehouse/shipments/model'
 import { shipmentHref, shipmentTabHref } from '../view/hrefs'
@@ -61,6 +67,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT('ship-ways')
+  const locale = useLocale()
   const { toast } = useToast()
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
   const prefix = session.company ? companyPrefix(session.company.code) : ''
@@ -75,6 +82,9 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<LegActViewModel['writeProblem']>(null)
   const [refused, setRefused] = useState<LegActViewModel['refused']>(null)
+  /** The papers of the law stop it: they are named with who makes them; or a reason passes them, asked once. */
+  const [lawMissing, setLawMissing] = useState(false)
+  const [ask, setAsk] = useState<{ readonly target: Leg; readonly overrides: readonly OrderWarningKind[]; readonly warnings: readonly OverrideWarning[] } | null>(null)
   // The one press at once happens once: while it runs nothing is drawn; refused or warned, the window is drawn with the words.
   const [atOnce, setAtOnce] = useState<'no' | 'running' | 'failed'>('no')
   // React runs an effect twice in development: the act must be sent once.
@@ -92,7 +102,7 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const ids = legs.map((leg) => leg.shipmentId).join(',')
   const problemOfRead = orderProblem ?? read.problem
   const state: LegActViewModel['state'] = problemOfRead ? 'failed' : read.legs === null ? 'reading' : legs.length === 0 ? 'none' : 'ready'
-  const path = pressPathOf(state, legs.length, atOnce !== 'no')
+  const path = pressPathOf(state, legs.length, atOnce !== 'no', act === 'SEND_ON' && legs[0]?.border?.destination === 'EXPORT')
   const drawn = path === 'window' && atOnce !== 'running'
   useEffect(() => {
     if (!ids || !drawn) return
@@ -113,22 +123,29 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
   const leg = legs.find((entry) => entry.shipmentId === picked) ?? legs[0] ?? null
   const pickedFacts = leg ? (facts.get(leg.shipmentId) ?? null) : null
 
-  const run = async (target: Leg, overrides: readonly OrderWarningKind[]) => {
+  const run = async (target: Leg, overrides: readonly OrderWarningKind[], override?: OverrideInput) => {
     if (busy) return
     setBusy(true)
     setProblem(null)
     setRefused(null)
+    setLawMissing(false)
+    setAsk(null)
     try {
       if (act === 'ARRIVED') await markArrived(api, target.shipmentId, target.version)
-      else await forwardShipment(api, target.shipmentId, sendOnBody(target, overrides))
-      toast(t(doneKeyOf(act)), 'success')
+      else await forwardShipment(api, target.shipmentId, { ...sendOnBody(target, overrides), ...(override ? { override } : {}) })
+      // To another state of the EU: what is to keep from now on is said with it.
+      const abroad = act === 'SEND_ON' && target.border?.destination === 'EU' ? target.border : null
+      toast(abroad ? t('leg.done.sendOnEu', { country: countryName(abroad.to, locale) }) : t(doneKeyOf(act)), 'success')
       onDone?.()
       onClose()
     } catch (error) {
       setAtOnce((value) => (value === 'running' ? 'failed' : value))
       const found = act === 'SEND_ON' ? warningsOf(error) : null
       const own = legRefusalOf(error)
+      const stopped = act === 'SEND_ON' ? stoppedOf(error) : null
       if (found) setWarnings(found)
+      else if (stopped?.kind === 'papers') setLawMissing(true)
+      else if (stopped?.kind === 'ask') setAsk({ target, overrides, warnings: stopped.warnings })
       else if (own) setRefused({ code: own })
       else {
         const said = writeProblem(error)
@@ -165,8 +182,12 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
     busy,
     writeProblem: problem,
     refused,
+    papers: act === 'SEND_ON' && leg?.border?.destination === 'EXPORT' ? <BorderPapers shipmentId={leg.shipmentId} prefix={prefix} /> : null,
+    law: lawMissing && leg ? <BorderPapers shipmentId={leg.shipmentId} prefix={prefix} law /> : null,
   }
   return (
+    <>
+    <DoItAnywayWindow open={ask !== null} onClose={() => setAsk(null)} warnings={ask?.warnings ?? []} act={{ words: t('leg.sendOn.act'), busy, run: (override: OverrideInput) => (ask ? void run(ask.target, ask.overrides, override) : undefined) }} />
     <LegActView
       model={model}
       actions={{
@@ -189,5 +210,6 @@ function Container({ open, onClose, act, salesOrderId = null, shipmentId = null,
         },
       }}
     />
+    </>
   )
 }

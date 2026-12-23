@@ -1,10 +1,13 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
+import { HOLD_CAP_MS } from '@nexus/factory-domain/approvals-out/hold'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../core/command'
 import { defineCron, type CronJob } from '../../core/cron'
 import type { Log } from '../../core/queue'
 import { serverClock, type Clock } from '../../core/time'
 import { activeTenants, systemContext } from '../outbox/system'
+import { partnerCallers } from '../outbox/dispatch'
+import { giveHeld } from './hold-give'
 import { SETTLE_ACTION, settleRequest } from './settle'
 import { RECORD } from './store'
 
@@ -15,6 +18,7 @@ import { RECORD } from './store'
  *   partner task live, and its answer is taken late. A request expired before stays EXPIRED: the database never changes it.)
  *   settle   every request answered in the last 7 days whose settle never committed (no `approvalsOut.settle` audit row:
  *            the answer's own settle failed after the partner's command): settled now (./settle.ts, idempotent)
+ *   given    every answer a customer could take back whose seconds are long over and that nobody gave: given now
  */
 
 const BATCH = 200
@@ -45,6 +49,16 @@ export async function sweepApprovals(options: SweepOptions): Promise<{ readonly 
         } catch (error) {
           result.failed += 1
           options.log.error({ err: error, tenantId, requestId: id }, 'an answered approval request could not be settled')
+        }
+      }
+      // An answer whose seconds are over and that the worker never made the answer (./hold-give.ts).
+      const late = await caller.withClient((client) => client.approvalAnswerHold.findMany({ where: { state: 'WAITING', finalAt: { lt: new Date(now.getTime() - HOLD_CAP_MS) } }, orderBy: [{ finalAt: 'asc' }, { id: 'asc' }], take: BATCH, select: { id: true } }))
+      for (const { id } of late) {
+        try {
+          await giveHeld({ system: caller, asPartner: partnerCallers(options.database, { tenantId, correlationId: `approvals-sweep-${newId()}` }) }, id, clock)
+        } catch (error) {
+          result.failed += 1
+          options.log.error({ err: error, tenantId, holdId: id }, 'a kept answer of a customer could not be given')
         }
       }
     } catch (error) {

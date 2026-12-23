@@ -49,7 +49,7 @@ export const splitContract = defineContract({
 })
 
 // B-W2b-368 (XF1:02): MEASUREMENTS, the factory review of a made-to-measure unit's measures.
-const waitReason = z.enum(['REQUEST_PENDING', 'NO_REQUEST', 'CREDIT_HOLD', 'MEASUREMENTS'])
+const waitReason = z.enum(['REQUEST_PENDING', 'NO_REQUEST', 'CREDIT_HOLD', 'MEASUREMENTS', 'MORE_MEASURES'])
 export const approvalStateContract = defineContract({
   params: orderParams,
   response: {

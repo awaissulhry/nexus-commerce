@@ -1,4 +1,5 @@
-import { AGAIN_REASONS, type AgainBody, type AgainReason, type PrintPreview, type PrintProblem, type SheetCard, type StartBody } from './api'
+import { saysMeasured } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import { AGAIN_REASONS, type AgainBody, type AgainReason, type PrintPreview, type PrintProblem, type SheetCard } from './api'
 import { regionOf, usualPlaceOf, clampPlace, type PageMm, type Place, type Region } from './place/model'
 
 /**
@@ -27,10 +28,6 @@ export interface Said {
   readonly key: string
   readonly params?: Readonly<Record<string, string | number>>
 }
-
-/** The reason a material warning asks for (today's materialOverride.reason): 3 to 500 characters. */
-export const REASON_MIN = 3
-export const REASON_MAX = 500
 
 export type StartState = 'ready' | 'refused' | 'warn' | 'printed' | 'notConfirmed'
 
@@ -84,6 +81,34 @@ export const PROBLEM_WORD_CODES = [
   'SAME_SIZE_TWICE',
   'MAKING_SITE_INACTIVE', // FR-2 (R2 #16): the two rare causes, each in its own words (were WORK_ORDERS with the API's English)
   'REVISION_OBSOLETE',
+  // What the floor cannot do of a line's own way.
+  'WAY_NO_PLACE',
+  'WAY_TWICE',
+  'WAY_LAST_STAYS',
+  'WAY_AT_CUTTING',
+  // The second person's yes to a price that came after the Confirm.
+  'PRICE_YES_WAITS',
+  'PRICE_YES_NO',
+  // What a product lacks to be released.
+  'NO_LINES',
+  'NO_STEPS',
+  'QUANTITY_NOT_POSITIVE',
+  'SIZE_QUANTITY_MISSING',
+  'SIZE_QUANTITIES_ALL_ZERO',
+  'WASTAGE_OUT_OF_RANGE',
+  'COLOUR_MISSING',
+  'MATERIAL_ARCHIVED',
+  'COLOUR_ARCHIVED',
+  'MINUTES_NOT_POSITIVE',
+  'NO_LEATHER',
+  'NO_CE_CLASS',
+  'CHANGE_ORDER_NOT_APPROVED',
+  'CHANGE_ORDER_NOT_EFFECTIVE',
+  // Said by the server in both languages (`said`); these stand in when it does not.
+  'CUSTOMER_ASKS',
+  'OLD_VERSION',
+  'REST_WITHOUT_YES',
+  'CERTIFICATE_CHECK',
 ] as const
 
 const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
@@ -97,9 +122,16 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   WORK_ORDERS: ['style', 'cause'],
   MAKING_SITE_INACTIVE: ['style'], // FR-2
   REVISION_OBSOLETE: ['style', 'revision'],
+  WAY_NO_PLACE: ['line', 'department'],
+  WAY_TWICE: ['line', 'department'],
+  WAY_LAST_STAYS: ['line', 'department'],
+  WAY_AT_CUTTING: ['lines'],
   NO_LABEL: ['style'],
   LABEL_NUMBER: ['style'],
 }
+
+/** A piece made to measure: its size is no size of the product, so what is asked is whether its measures are there. */
+export const isMeasured = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): boolean => problem.code === 'SIZE_RANGE' && saysMeasured(String(problem.params?.size ?? ''))
 
 /** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
 export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } | null {
@@ -107,6 +139,8 @@ export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>):
   const params = problem.params ?? {}
   // A number or name the words need and the API did not send: its words say it.
   if ((NEEDS[problem.code] ?? []).some((name) => params[name] === undefined)) return null
+  if (problem.code === 'CERTIFICATE' && params.noSizes === 1) return { key: 'start.problem.CERTIFICATE_NO_SIZES', params }
+  if (isMeasured(problem) && params.line !== undefined) return { key: 'start.problem.SIZE_MEASURED', params }
   // vid PR-17: a size out of the range with its line, size and range — those words; none sent: the warning's general words.
   if (problem.code === 'SIZE_RANGE' && params.line !== undefined && params.size !== undefined && params.range !== undefined) {
     return { key: params.range === '' ? 'start.problem.SIZE_RANGE_NONE' : 'start.problem.SIZE_RANGE_LINE', params }
@@ -123,7 +157,7 @@ export const labelStyleOf = (problem: Pick<PrintProblem, 'code' | 'params'>): st
 /** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */
 const rowKeyOf = (problem: PrintProblem): string => {
   const phrase = problemPhraseOf(problem)
-  return JSON.stringify([problem.class === 'WARN', problem.workOrderNumber, phrase ? [phrase.key, phrase.params] : problem.words])
+  return JSON.stringify([problem.class === 'WARN', problem.workOrderNumber, problem.product?.code ?? null, phrase ? [phrase.key, phrase.params] : problem.words])
 }
 
 /**
@@ -139,21 +173,6 @@ export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly m
     return true
   })
   return { mustFix: rows.filter((problem) => problem.class !== 'WARN'), warnings: rows.filter((problem) => problem.class === 'WARN') }
-}
-
-type ReasonAsk = Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'> & { readonly overrideCodes?: readonly string[] }
-
-const codesOf = (preview: Pick<ReasonAsk, 'overrideCodes'>): readonly string[] => preview.overrideCodes ?? []
-
-/** The reason field shows only when a warning asks for it: the material, or (owr-print-override, owr-ov-b1) a release stop passed. */
-export const reasonShown = (preview: ReasonAsk): boolean => preview.state === 'READY' && !preview.refused && (preview.needsMaterialReason || codesOf(preview).length > 0)
-
-/** The reason field's label — the material, the measurements, both, or any other stop passed (one field, one reason). */
-export function reasonLabelKeyOf(preview: Pick<ReasonAsk, 'needsMaterialReason' | 'overrideCodes'>): 'start.reason' | 'start.reasonMeasurements' | 'start.reasonBoth' | 'start.reasonAnyway' {
-  const codes = codesOf(preview)
-  if (codes.length === 0) return 'start.reason'
-  if (codes.some((code) => code !== 'MEASUREMENTS')) return 'start.reasonAnyway'
-  return preview.needsMaterialReason ? 'start.reasonBoth' : 'start.reasonMeasurements'
 }
 
 // ---- owb-ss-lm2a (look match; prototype office.js modal 'cards'): the pieces, their pages, what prints in one sentence ------------
@@ -206,6 +225,12 @@ export function printSumOf(preview: Pick<PrintPreview, 'pages' | 'baskets' | 'ba
 }
 
 /** An A4 upright: a page not drawn yet is measured as one. */
+/** Who gets the work this print starts: the order's teams by name, the one in charge said when there are more; none: each team can take it. */
+export function teamsSaid(teams: readonly { readonly name: string; readonly inCharge: boolean }[], t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (teams.length === 0) return t('start.teams.none')
+  return t('start.teams.to', { names: teams.map((team) => (team.inCharge && teams.length > 1 ? t('start.teams.inCharge', { name: team.name }) : team.name)).join(', ') })
+}
+
 export const A4_UPRIGHT: PageMm = Object.freeze({ widthMm: 210, heightMm: 297 })
 
 /**
@@ -215,36 +240,6 @@ export const A4_UPRIGHT: PageMm = Object.freeze({ widthMm: 210, heightMm: 297 })
 export function codeWordsOf(saved: (Place & { readonly placedBy?: { readonly name: string } }) | null, page: PageMm, /* owr-s3-6: a measurement page's usual place is bottom right */ kind: StartPageKind = 'DESIGN'): { readonly region: Region; readonly mm: number; readonly by: string | null; readonly place: Place } {
   const place = saved ? clampPlace(saved, page) : usualPlaceOf(page, kind)
   return { region: regionOf(place, page), mm: Math.round(place.sizeMm), by: saved?.placedBy?.name ?? null, place }
-}
-
-/** Why "Print and start the work" waits (null: it may go): the right, the order's state, the refusal, the reason, a run. */
-export function startHeldOf(input: { readonly may: boolean; readonly preview: PrintPreview | null; readonly reason: string; readonly busy: boolean }): Said | null {
-  if (!input.may) return { key: 'held.noRight' }
-  const preview = input.preview
-  if (!preview) return { key: 'held.reading' }
-  const state = startStateOf(preview)
-  if (state === 'printed') return { key: 'held.printed' }
-  if (state === 'notConfirmed') return { key: 'held.notConfirmed' }
-  if (state === 'refused') return { key: 'held.refused', params: { count: problemGroupsOf(preview.problems).mustFix.length } }
-  if (reasonShown(preview)) {
-    const words = input.reason.trim()
-    if (words.length < REASON_MIN) return { key: 'held.reason', params: { min: REASON_MIN } }
-    if (words.length > REASON_MAX) return { key: 'held.reasonLong', params: { max: REASON_MAX } }
-  }
-  if (input.busy) return { key: 'held.busy' }
-  return null
-}
-
-/**
- * The start's body: the version read, the material reason and (owr-ov-b1) the kit's override, each only when it is asked for; `leaveNoTeam`:
- * the person said no to the one team the window names.
- */
-export function startBodyOf(preview: ReasonAsk & Pick<PrintPreview, 'version' | 'onlyTeam'>, reason: string, leaveNoTeam = false): StartBody {
-  const team = leaveNoTeam && preview.onlyTeam ? { noTeam: true as const } : {}
-  if (!reasonShown(preview)) return { version: preview.version, ...team }
-  const words = reason.trim()
-  const codes = codesOf(preview)
-  return { version: preview.version, ...team, ...(preview.needsMaterialReason ? { materialReason: words } : {}), ...(codes.length > 0 ? { override: { reason: words, codes: [...codes] } } : {}) }
 }
 
 // ---- Print again ---------------------------------------------------------------------------------------------------------------

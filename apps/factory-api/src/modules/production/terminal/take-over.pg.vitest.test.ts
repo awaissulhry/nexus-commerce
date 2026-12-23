@@ -14,6 +14,7 @@ import { seed as seedNumbering } from '../../../../../../packages/factory-db/see
 import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
@@ -481,5 +482,37 @@ describe('a restricted order (need to know: the team leader and the people given
     } finally {
       await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [orderId])
     }
+  })
+})
+
+describe('baskets on the name of somebody who left', () => {
+  it('the leader\'s phone names them and how many, only where the site names who works on what, and one less for each that somebody takes', async () => {
+    const free = async () => {
+      const answer = await get('lead', '/people/floor/free-baskets')
+      expect(answer.statusCode, answer.body).toBe(200)
+      return answer.json().people as Json[]
+    }
+    expect((await get('worker', '/people/floor/free-baskets')).statusCode).toBe(403)
+    const one = await pausedByOperator()
+    const off = await switchOnPerformance(admin, { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: newId() })
+    // What the worker's own tablet calls unfinished (the cases above leave some): the line counts exactly those.
+    const unfinished = await get('worker', '/production/terminal/open')
+    const mine = new Set((unfinished.json().items as Json[]).map((row) => row.bundleId as string))
+    expect(mine.has(one.id)).toBe(true)
+    // Still at work: their basket is theirs.
+    expect(await free()).toEqual([])
+    const [person] = await admin<{ id: string; name: string }>(`SELECT e.id::text AS id, trim(e."firstName" || ' ' || e."lastName") AS name FROM "Employee" e JOIN "Worker" w ON w."employeeId" = e.id WHERE w.id = $1`, [A.operator])
+    await replica(`UPDATE "TeamMember" SET until = current_date WHERE "employeeId" = $1 AND until IS NULL`, [person!.id])
+    await replica(`UPDATE "Employee" SET status = 'LEFT', "endDate" = current_date WHERE id = $1`, [person!.id])
+    expect(await free()).toEqual([{ workerId: A.operator, name: person!.name, baskets: mine.size }])
+    // The site stops saying who works on what: nothing is counted, nothing told.
+    await off()
+    expect(await free()).toEqual([])
+    const again = await switchOnPerformance(admin, { tenantId: A.tenant, companyId: A.companyA, siteId: A.siteA1, byId: newId() })
+    expect(await free()).toHaveLength(1)
+    expect((await start('lead', one.id)).statusCode).toBe(201)
+    expect((await free())[0]?.baskets ?? 0).toBe(mine.size - 1)
+    await leadHandsBack(one.id)
+    await again()
   })
 })

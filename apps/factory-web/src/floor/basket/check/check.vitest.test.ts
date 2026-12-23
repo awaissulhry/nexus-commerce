@@ -4,13 +4,15 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
 import { FloorWordsProvider } from '../../../lib/floor-words/provider'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { createScopedTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, createScopedTranslator, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { FAULT_WORDS, faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
+import { LABEL_WAITS } from '@nexus/factory-domain/quality/release/basket'
 import { passAndRelease, undoRelease, type BasketCheck, type BasketRead, type QualityStep, type StandingCheck } from '../api'
 import { BasketDock } from '../dock/BasketDock'
 import { QcCard } from '../dock/QcCard'
 import { atQuality, basketHome, basketRead } from '../fixtures'
 import { dockOf, homeOf, qualityOf, viewOf } from '../model'
+import { refusalWordsOf } from '../refusal'
 import { runReleaseUndo } from '../undo/release'
 import { AheadCard, CheckCard } from './CheckCard'
 import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
@@ -125,6 +127,26 @@ describe('"Passed and release"', () => {
     expect(press('pass', check, null)).toBeUndefined()
     expect(press('pass', TILES, 'It is on it.')).toBeUndefined()
     expect(press('release', { way: null, rights: null, standing: { ...STANDING, waits: [label], mayRelease: true } }, 'It is on it.')).toMatchObject({ reason: 'It is on it.' })
+  })
+
+  it('a label that cannot print says why in the words of the phone, in every language, and the way out stays', () => {
+    const why = { size: '50', printer: { code: 'LBL-1', widthMm: 100, heightMm: 50 }, label: { widthMm: '50', heightMm: '80' } }
+    for (const locale of LOCALES)
+      for (const label of LABEL_WAITS) {
+        const wait = { code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label, labelWhy: why }
+        const card = draw(createElement(CheckCard, { standing: { ...STANDING, waits: [wait], mayRelease: true }, busy: false, labelReason: null, language: locale, onRelease: () => undefined, onWithoutLabel: () => undefined }), locale)
+        expect(card, `${locale} ${label}`).toContain('fw-ck-line')
+        expect(card, `${locale} ${label}`).not.toMatch(/check\.label|\{(?:printer|holds|label|size)\}/)
+        expect(card, `${locale} ${label}`).toContain('aria-haspopup="dialog"')
+        if (locale === 'en' && label === 'PRINTER_TOO_SMALL') expect(card).toContain('The label printer LBL-1 holds 100 × 50 mm, this label is 50 × 80 mm.')
+        if (locale === 'en' && label === 'NO_MEASURES') expect(card).toContain('Size 50 has no body measures yet.')
+      }
+  })
+
+  it('a release that is refused names what is missing, never only "ask your team leader"', () => {
+    const tb = createTranslator('en', CATALOGUE.en['floor-basket']!)
+    for (const code of ['LABELS', 'GARMENT_LABELS_OUTSIDE']) expect(refusalWordsOf(code, tb)).toBe('Not released yet: the garment label is missing.')
+    expect(refusalWordsOf('DOCUMENTS', tb)).toBe('Not released yet: the EU declaration or the user leaflet is missing.')
   })
 
   it('the phone says that a checked basket is not released, that its label is missing, and gives the way out itself', () => {

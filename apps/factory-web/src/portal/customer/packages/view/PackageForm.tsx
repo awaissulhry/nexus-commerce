@@ -52,7 +52,7 @@ export function PackageForm({ words, picked, draft, to, seesAddress, couriers, t
         <ul className="fw-ppk-inside">
           {picked.rows.map(({ row, quantity }) => {
             const key = `${row.salesOrderLineId}|${row.sizeKey}|${row.state}|`
-            const name = pieceName(row.piece)
+            const name = pieceName(t, row.piece)
             return (
               <li key={key}>
                 <PiecePicture piece={row.piece} />
@@ -69,7 +69,7 @@ export function PackageForm({ words, picked, draft, to, seesAddress, couriers, t
             )
           })}
           {picked.boxes.map((box) => {
-            const name = [...new Set(box.shares.map((share) => pieceName(share.piece)))].join(' · ')
+            const name = [...new Set(box.shares.map((share) => pieceName(t, share.piece)))].join(', ')
             return (
               <li key={box.shipmentId}>
                 <Pictures shares={box.shares} />

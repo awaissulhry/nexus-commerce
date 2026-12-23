@@ -1,0 +1,222 @@
+import type { FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
+import { isApiError, issuePath } from '../../../lib/api/errors'
+import type { NewShipmentBody } from '../shipments/api'
+import type { Finished, FinishInput, PackFacts } from './api'
+
+/**
+ * The window "Pack…": what the person types (a weight; the rest is filled in), what holds the press, and what it sends. Pure.
+ *
+ *   a shipment that is there    its boxes, who brings it, one press
+ *   goods nobody planned yet    orders of one customer: together (one shipment), one by one (a shipment and a paper for each), or to our
+ *                               warehouse first
+ */
+
+export const PACK_NS = 'pack-window'
+
+export type Way = 'TOGETHER' | 'EACH' | 'WAREHOUSE'
+export const WAYS: readonly Way[] = ['TOGETHER', 'EACH', 'WAREHOUSE']
+
+/** An order of the window for goods nobody planned yet, with its released pieces. */
+export interface PackOrder {
+  readonly id: string
+  readonly number: string
+  readonly lines: NewShipmentBody['lines']
+}
+export type PackFor = { readonly kind: 'shipment'; readonly shipmentId: string; readonly name?: string } | { readonly kind: 'orders'; readonly orders: readonly PackOrder[] }
+
+export interface BoxDraft {
+  readonly key: string
+  readonly parcelId: string | null
+  readonly weight: string
+  /** What lies in it, kind by kind; the last box always takes what is left. */
+  readonly said: Readonly<Record<string, number>>
+}
+
+export interface PackDraft {
+  readonly way: Way
+  readonly warehouseId: string | null
+  readonly boxes: readonly BoxDraft[]
+  /** One by one: a weight for each order. */
+  readonly weights: Readonly<Record<string, string>>
+  readonly kind: FinishTransport
+  readonly courier: { readonly code: string | null; readonly name: string }
+  readonly number: string
+  readonly leaves: boolean
+  /** "Send it anyway": an order that is not paid. */
+  readonly unpaid: boolean
+  readonly serials: readonly string[]
+}
+
+let boxCount = 0
+const newBox = (more: Partial<BoxDraft> = {}): BoxDraft => ({ key: `box-${++boxCount}`, parcelId: null, weight: '', said: {}, ...more })
+
+/** "5.1000" as a person reads it: 5,1 in Italian, 5.1 in English. */
+export function weightText(value: string | null, locale: 'en' | 'it'): string {
+  if (value === null) return ''
+  const plain = value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
+  return locale === 'it' ? plain.replace('.', ',') : plain
+}
+/** What was typed as kilograms, with a comma or a point ("5,1" → "5.1"); null: no weight. */
+export function weightOf(typed: string): string | null {
+  const text = typed.trim().replace(',', '.')
+  if (!/^\d{1,6}(\.\d{1,4})?$/.test(text) || Number(text.replace('.', '')) === 0) return null
+  return text
+}
+
+export function draftOf(facts: PackFacts, locale: 'en' | 'it'): PackDraft {
+  const boxes = facts.boxes.map((box) => newBox({ parcelId: box.parcelId, weight: weightText(box.grossWeightKg, locale), said: Object.fromEntries(box.contents.map((entry) => [entry.cellId, entry.quantity])) }))
+  const usual = facts.couriers[0] ?? null
+  return {
+    way: facts.warehouse && !facts.shipment ? 'WAREHOUSE' : 'TOGETHER',
+    warehouseId: facts.warehouses[0]?.siteId ?? null,
+    boxes: boxes.length > 0 ? boxes : [newBox()],
+    weights: {},
+    kind: facts.transport.kind,
+    courier: facts.transport.courierName ? { code: facts.transport.courierCode, name: facts.transport.courierName } : usual ? { code: usual.code, name: usual.name } : { code: null, name: '' },
+    number: facts.transport.trackingNumber ?? '',
+    leaves: false,
+    unpaid: false,
+    serials: [],
+  }
+}
+
+const count = (contents: Readonly<Record<string, number>>): number => Object.values(contents).reduce((sum, quantity) => sum + quantity, 0)
+export const piecesOf = (facts: Pick<PackFacts, 'pieces'>): number => facts.pieces.reduce((sum, piece) => sum + piece.quantity, 0)
+
+/** What lies in each box: what is said, never more than there is; the last box takes what is left. */
+export function contentsOf(facts: Pick<PackFacts, 'pieces'>, boxes: readonly BoxDraft[]): Readonly<Record<string, number>>[] {
+  const left = new Map(facts.pieces.map((piece) => [piece.cellId, piece.quantity]))
+  return boxes.map((box, index) => {
+    const contents: Record<string, number> = {}
+    for (const piece of facts.pieces) {
+      const here = index === boxes.length - 1 ? left.get(piece.cellId)! : Math.min(box.said[piece.cellId] ?? 0, left.get(piece.cellId)!)
+      left.set(piece.cellId, left.get(piece.cellId)! - here)
+      if (here > 0) contents[piece.cellId] = here
+    }
+    return contents
+  })
+}
+
+/** Another box: it is empty and takes what is left, so the boxes before it keep what they have now. */
+export function anotherBox(facts: Pick<PackFacts, 'pieces'>, boxes: readonly BoxDraft[]): BoxDraft[] {
+  const now = contentsOf(facts, boxes)
+  return [...boxes.map((box, index) => ({ ...box, said: now[index]! })), newBox()]
+}
+/** One kind more or less in a box; the last box takes the rest by itself. */
+export const putIn = (boxes: readonly BoxDraft[], key: string, cellId: string, quantity: number): BoxDraft[] => boxes.map((box) => (box.key === key ? { ...box, said: { ...box.said, [cellId]: Math.max(0, quantity) } } : box))
+export const withoutBox = (boxes: readonly BoxDraft[], key: string): BoxDraft[] => boxes.filter((box) => box.key !== key)
+
+export type Said = { readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
+
+/** The ways of goods nobody planned yet: one by one only with several orders, our warehouse only when there is one. */
+export const waysFor = (target: PackFor, facts: Pick<PackFacts, 'warehouses'>): Way[] => (target.kind === 'shipment' ? [] : WAYS.filter((way) => (way === 'EACH' ? target.orders.length > 1 : way === 'WAREHOUSE' ? facts.warehouses.length > 0 : true)))
+
+/** Why the press waits (null: it goes). */
+export function packHeld(input: { readonly target: PackFor; readonly facts: PackFacts; readonly draft: PackDraft; readonly busy: boolean; readonly other: boolean }): Said | null {
+  const { target, facts, draft, busy, other } = input
+  if (busy) return { key: 'held.busy' }
+  if (other) return { key: 'held.other' }
+  if (facts.hold) return { key: 'held.hold' }
+  if (draft.kind === 'COURIER' && draft.courier.name.trim() === '' && facts.may.transport) return { key: 'held.courier' }
+  if (draft.way === 'EACH' && target.kind === 'orders') return target.orders.every((order) => weightOf(draft.weights[order.id] ?? '') !== null) ? null : { key: 'held.weightEach' }
+  const contents = contentsOf(facts, draft.boxes)
+  const empty = contents.findIndex((box) => count(box) === 0)
+  if (empty >= 0) return { key: 'held.empty', params: { box: empty + 1 } }
+  const open = draft.boxes.findIndex((box) => weightOf(box.weight) === null)
+  if (open >= 0) return draft.boxes.length > 1 ? { key: 'held.weightOf', params: { box: open + 1 } } : { key: 'held.weight' }
+  const missing = facts.numbers.reduce((sum, need) => sum + need.missing, 0)
+  if (draft.serials.length < missing) return { key: 'held.numbers', params: { count: missing - draft.serials.length } }
+  if (leavesWith(facts, draft) && facts.notPaid.length > 0 && !draft.unpaid) return { key: 'held.unpaid' }
+  return null
+}
+
+const transportOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'transport'> => {
+  if (!facts.may.transport) return {}
+  if (draft.kind !== 'COURIER') return { transport: { kind: draft.kind } }
+  return { transport: { kind: 'COURIER', courierCode: draft.courier.code, courierName: draft.courier.name.trim(), trackingNumber: draft.number.trim() || null } }
+}
+const passedOf = (facts: PackFacts, draft: PackDraft): Pick<FinishInput, 'overrides'> => (facts.notPaid.length > 0 && draft.unpaid ? { overrides: ['PAYMENT_DUE_AT_SHIP'] } : {})
+
+/** What one press sends for a shipment, or for one new shipment. One box: the app puts everything in by itself. */
+export function bodyOf(facts: PackFacts, draft: PackDraft): FinishInput {
+  const contents = contentsOf(facts, draft.boxes)
+  return {
+    boxes: draft.boxes.map((box, index) => ({
+      ...(box.parcelId ? { parcelId: box.parcelId } : {}),
+      ...(draft.boxes.length > 1 ? { contents: Object.entries(contents[index]!).map(([cellId, quantity]) => ({ cellId, quantity })) } : {}),
+      grossWeightKg: weightOf(box.weight) ?? '0',
+    })),
+    ...(draft.serials.length > 0 ? { serials: draft.serials } : {}),
+    ...transportOf(facts, draft),
+    ...(leavesWith(facts, draft) ? { leaves: true } : {}),
+    ...passedOf(facts, draft),
+  }
+}
+
+/** The new shipment(s) of a press: one for all, or one for each order. */
+export function createsOf(target: PackFor & { kind: 'orders' }, draft: Pick<PackDraft, 'way' | 'warehouseId'>): NewShipmentBody[] {
+  const [first] = target.orders
+  if (!first) return []
+  const destination = draft.way === 'WAREHOUSE' && draft.warehouseId ? { kind: 'OUR_WAREHOUSE' as const, siteId: draft.warehouseId } : { kind: 'CUSTOMER' as const }
+  if (draft.way === 'EACH') return target.orders.map((order) => ({ salesOrderId: order.id, destination, lines: order.lines }))
+  return [{ salesOrderId: first.id, ...(target.orders.length > 1 ? { salesOrderIds: target.orders.map((order) => order.id) } : {}), destination, lines: target.orders.flatMap((order) => order.lines) }]
+}
+/** One by one: each order in one box of its own weight. */
+export const eachBody = (facts: PackFacts, draft: PackDraft, orderId: string): FinishInput => ({
+  boxes: [{ grossWeightKg: weightOf(draft.weights[orderId] ?? '') ?? '0' }],
+  ...transportOf(facts, { ...draft, number: '' }),
+  ...(leavesWith(facts, draft) ? { leaves: true } : {}),
+  ...passedOf(facts, draft),
+})
+
+/** The words of a refusal the window knows by its code; `detail`: the server's own sentence where the code says too little. */
+const KNOWN = ['NOTE_NOT_READY', 'INVOICED', 'PACKED_BY_OTHER', 'WEIGHT_NEEDED', 'NOTHING_TO_DO', 'LEFT', 'NOTE_RIGHT', 'LABEL_RIGHT'] as const
+const WITH_DETAIL = ['SERIALS_NEEDED', 'NOT_IN_A_BOX', 'TOO_MANY', 'EMPTY_BOX'] as const
+export interface PackProblem {
+  readonly key: string
+  readonly detail: string | null
+  /** Read it again: somebody changed it meanwhile. */
+  readonly reload: boolean
+}
+export function packProblem(error: unknown): PackProblem {
+  if (!isApiError(error)) return { key: 'problem.lost', detail: null, reload: false }
+  const paths = error.issues.map(issuePath)
+  if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.moved', detail: null, reload: true }
+  const code = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
+  if ((KNOWN as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: null, reload: code === 'NOTHING_TO_DO' || code === 'LEFT' }
+  if ((WITH_DETAIL as readonly string[]).includes(code)) return { key: `problem.${code}`, detail: error.message || null, reload: false }
+  if (error.kind === 'forbidden') return { key: 'problem.forbidden', detail: null, reload: false }
+  if (error.kind === 'not_found') return { key: 'problem.gone', detail: null, reload: true }
+  if (error.kind === 'conflict' || error.kind === 'invalid') return { key: 'problem.said', detail: error.message || error.issues[0]?.message || null, reload: false }
+  return { key: 'problem.lost', detail: null, reload: false }
+}
+
+/**
+ * What the message says of the papers after the press, never more than is true: what the printers took, what they did not take (then it says
+ * where to print it), or that the papers opened as a PDF. `opened`: null when they were to print by themselves.
+ */
+export function papersSaid(done: readonly Pick<Finished, 'labels' | 'note'>[], opened: 'yes' | 'notReady' | 'no' | null): string {
+  // Who may not make the note reads who does; a label that did not come out is said here too.
+  if (done.some((entry) => entry.note.state === 'OFFICE')) return done.some((entry) => entry.labels.due && !entry.labels.printed) ? 'done.packedNoLabel' : 'done.packed'
+  if (opened !== null) return opened === 'yes' ? 'done.opened' : opened === 'notReady' ? 'done.noteNotReady' : 'done.notOpened'
+  const label = { due: done.some((entry) => entry.labels.due), missing: done.some((entry) => entry.labels.due && !entry.labels.printed) }
+  const note = { due: done.some((entry) => entry.note.id !== null), missing: done.some((entry) => entry.note.id !== null && !entry.note.printed) }
+  if (note.missing && label.missing) return 'done.nothingPrinted'
+  if (note.missing) return 'done.noteNotPrinted'
+  if (label.missing) return 'done.labelNotPrinted'
+  return note.due && label.due ? 'done.printed' : note.due ? 'done.notePrinted' : label.due ? 'done.labelPrinted' : 'done.packedOnly'
+}
+
+/** Goods that were to leave with the press and wait: the customer is over the credit limit. */
+export const waitsSaid = (done: readonly Pick<Finished, 'waits'>[]): string | null => {
+  const waits = done.flatMap((entry) => (entry.waits ? [entry.waits] : []))
+  return waits.length === 0 ? null : waits.every((entry) => entry.asked) ? 'done.waitsAsked' : 'done.waitsToAsk'
+}
+
+/** "It leaves now" is offered only where it may: a paper of the law that is missing holds the goods here. The delivery note never does: this press makes it. */
+export const leavesNow = (facts: Pick<PackFacts, 'may' | 'note' | 'papers'>): boolean => facts.may.leave && facts.note.state !== 'OFFICE' && !(facts.papers?.papers ?? []).some((row) => row.stops && row.paper !== 'NOTE')
+/** It leaves with this press: ticked, and the tick still stands on the page (another way or address may have taken it away). */
+export const leavesWith = (facts: Pick<PackFacts, 'may' | 'note' | 'papers'>, draft: Pick<PackDraft, 'leaves' | 'kind'>): boolean => draft.leaves && draft.kind !== 'COURIER' && leavesNow(facts)
+
+/** The papers go to the site's printers by themselves; without one of them they open as one PDF to print. */
+export const printsItself = (facts: Pick<PackFacts, 'printers' | 'note'>): boolean => facts.printers.labels && (facts.printers.papers || facts.note.state === 'NOT_NEEDED' || facts.note.state === 'OFFICE')

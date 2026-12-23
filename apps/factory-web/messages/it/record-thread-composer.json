@@ -4,19 +4,21 @@
     "note": "Nota d'ufficio",
     "reply": "Rispondi a {party}",
     "replyProspect": "Rispondi a {party} (nuovo)",
-    "portal": "Nel portale"
+    "portal": "Nel portale",
+    "floor": "Al reparto"
   },
-  "placeholder": "Scrivi un messaggio",
+  "placeholder": {
+    "customer": "Scrivi a {party}…",
+    "office": "Scrivi all’ufficio…",
+    "floor": "Scrivi al reparto. Niente prezzi.",
+    "factory": "Scrivi alla fabbrica…",
+    "plain": "Scrivi…"
+  },
   "send": {
     "note": "Aggiungi la nota",
     "reply": "Invia a {party}",
     "portal": "Pubblica per {party}",
     "floor": "Invia al reparto"
-  },
-  "live": {
-    "note": "Nota d'ufficio — la leggono solo i tuoi colleghi",
-    "reply": "Rispondi a {party} — {party} la legge",
-    "portal": "Nel portale — {party} lo legge nel suo portale, nessuna email"
   },
   "held": {
     "offline": "Sei offline · il tuo testo resta su questo dispositivo",
@@ -26,9 +28,14 @@
     "tooLong": "Togli {count} caratteri per inviarlo",
     "amount": "Prima correggi l'importo: un numero, al massimo due decimali",
     "amountFloor": "Un importo resta in ufficio: togli la spunta “Per il reparto” o l'importo",
-    "floorPrice": "Trattenuta: “{found}” sembra un prezzo, e il reparto non vede mai importi. Toglilo, o scrivilo come importo di una nota d'ufficio",
+    "floorPrice": "“{found}” sembra un prezzo. Il reparto non legge mai i prezzi.",
     "floorOver": "Questo lavoro è finito: il reparto non legge più note nuove. Togli la risposta per scrivere al lavoro ancora in corso",
-    "namesOther": "Il testo nomina un altro cliente: cambialo, oppure spunta «Questo testo non nomina altri clienti»."
+    "namesOther": "Il testo nomina un altro cliente: cambialo, oppure spunta «Questo testo non nomina altri clienti».",
+    "crossed": {
+      "office": "L’hai scritto per l’ufficio. Lo invii a {party}?",
+      "floor": "L’hai scritto per il reparto. Lo invii a {party}?"
+    },
+    "floorPick": "Chi lo legge in reparto?"
   },
   "box": {
     "closed": "Chiuso da {who}, {date}",
@@ -53,12 +60,13 @@
     "replyFloor": "Il reparto legge solo i suoi messaggi: la risposta è tolta."
   },
   "floor": {
-    "label": "Per il reparto",
     "on": "I tablet di {record} la mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, nessun file, nessun nome. Nessuno registra chi l'ha letta.",
+    "onOrder": "I tablet lo mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, con le tue foto e i tuoi file, mai il tuo nome. Nessuno registra chi l’ha letto.",
     "long": "Il tablet mostra i primi {limit} caratteri.",
     "locked": "La nota che correggi è sui tablet: anche la correzione va lì.",
-    "pick": "Quale ordine di lavoro?",
-    "pickCancel": "Non inviare ora al reparto"
+    "toOffice": "All’ufficio",
+    "notStarted": "Inizia con “Stampa e avvia il lavoro”.",
+    "over": "Il lavoro di questo ordine è finito: il reparto non legge più note nuove."
   },
   "drop": {
     "note": "Rilascia i file per aggiungerli a questa nota d'ufficio (solo ufficio)",
@@ -87,6 +95,15 @@
   },
   "about": {
     "chip": "Riguardo: {thing}",
+    "kind": {
+      "SalesOrderLine": "una riga dell’ordine",
+      "Shipment": "una spedizione",
+      "Invoice": "una fattura",
+      "DepositRequest": "un acconto",
+      "OrderGate": "un passaggio dell’ordine",
+      "OrderChangeRequest": "una richiesta di modifica",
+      "WorkOrder": "un ordine di lavoro"
+    },
     "drop": "Togli il riferimento"
   },
   "modeMenu": {
@@ -94,8 +111,8 @@
     "portal": "Nel portale di {party}"
   },
   "photo": {
-    "office": "Invia una foto",
-    "portal": "Inviate una foto"
+    "office": "Scatta una foto",
+    "portal": "Scattate una foto"
   },
   "file": {
     "office": "Invia un file (PDF, Excel)",
@@ -117,9 +134,10 @@
     "recording": "Registrazione…"
   },
   "aud": {
-    "customer": "Lo vede il cliente",
-    "office": "Nota d'ufficio",
-    "floor": "Per il reparto"
+    "office": "Solo ufficio",
+    "floor": "Reparto",
+    "bridge": "{party} e il reparto",
+    "customerMail": "{party} · per email"
   },
   "hint": {
     "customer": "Il cliente legge questo messaggio.",
@@ -131,9 +149,12 @@
     "NO_WORK_ORDER": "Questo ordine non ha ancora un ordine di lavoro: al reparto non è arrivato nulla.",
     "WORK_ORDER_OVER": "Questo lavoro è finito: il reparto non legge più note nuove.",
     "FLOOR_PRICE": "Il reparto non legge mai un prezzo. Togli l'importo dal testo.",
+    "FLOOR_FILE_STAYS": "Un file con prezzi, con le misure di una persona o con una foto del suo corpo resta in ufficio. Toglilo per inviare il resto.",
     "VOICE_TOO_LONG": "Un messaggio vocale dura al massimo 2 minuti.",
     "TOO_MANY_VOICE": "Questa chat contiene già tutti i messaggi vocali possibili.",
     "GROUP_DELETED": "Questo gruppo è stato eliminato: non si può più scrivere.",
+    "ALREADY_WENT": "È già partito. Puoi eliminarlo per tutti.",
+    "undo": "Non è stato possibile riprenderlo. Riprova.",
     "other": "Non è stato possibile inviarlo. Riprova.",
     "SOLVED": "Qualcuno ha già risposto a questa domanda.",
     "CANCELLED": "L’operaio ha ritirato questa domanda.",
@@ -143,8 +164,23 @@
     "ANSWER_OTHER_SITE": "Questa foto è già nel reparto di un’altra sede. Aggiungila di nuovo."
   },
   "placeholderBridge": "Scrivi al cliente e al reparto…",
-  "placeholderFloor": "Scrivi al reparto…",
-  "placeholderBridgePortal": "Scrivete…",
+  "crossed": {
+    "yes": "Sì, invia",
+    "no": "No"
+  },
+  "floorTo": {
+    "label": "Chi lo legge in reparto",
+    "everybody": "Tutti su questo ordine",
+    "all_one": "Tutti su questo ordine · {count} cesto",
+    "all_other": "Tutti su questo ordine · {count} cesti",
+    "work_one": "{name} · {count} cesto",
+    "work_other": "{name} · tutti i {count} cesti",
+    "basket": "{basket} · {name}"
+  },
+  "plus": {
+    "label": "Altro: un file, un nome",
+    "mention": "Nomina qualcuno"
+  },
   "ask": {
     "label": "La domanda a cui rispondi",
     "who": "Risposta all’operaio",

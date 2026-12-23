@@ -108,6 +108,16 @@ export function redoMoveOf<Move extends MoveFact>(moves: readonly Move[]): Move 
 }
 
 /**
+ * The basket came back to be worked again, and that is what counts: the newest move that counts is a BACK for a REDO, and the basket does not
+ * stand at the quality step again (`atCheck`). `note`: what Quality wrote ("Not good"); null: the team leader's "Work again", which has no
+ * words. A later move on, or its Undo, ends it. Null: it did not come back.
+ */
+export function sentBackOf<Move extends MoveFact & { readonly note: string | null }>(moves: readonly Move[], atCheck: boolean): { readonly note: string | null } | null {
+  const newest = atCheck ? undefined : effectiveMoves(moves).at(-1)
+  return newest?.kind === 'BACK' && newest.reason === 'REDO' ? { note: newest.note?.trim() || null } : null
+}
+
+/**
  * Whether the REDO move reopens a standing report of `operationId` for a new round: it went back to this step or an earlier one (by the
  * work order's operation seq, as the database compares them) and the report is not newer than the move (basketPlace's rule: a report at
  * the move's moment is older).

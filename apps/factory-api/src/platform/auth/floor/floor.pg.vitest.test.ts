@@ -96,7 +96,7 @@ async function worker(site: Site, name: string, roles: string[] = ['operator'], 
   const badge = await by.post(`/auth/floor/workers/${made.body.id}/badges`)
   if (badge.status !== 200) throw new Error(`badge: ${badge.status} ${JSON.stringify(badge.body)}`)
   const pinHash = await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })
-  await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [made.body.id, pinHash])
+  await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [made.body.id, pinHash])
   return { id: made.body.id, badgeCode: badge.body.code, pin: PIN }
 }
 
@@ -114,7 +114,7 @@ beforeAll(async () => {
   b1 = await addSite(beta, 'B1')
   office = await signedIn(alpha, 'lead@example.com', 'floor_supervisor')
   betaOffice = await signedIn(beta, 'lead.beta@example.com', 'floor_supervisor')
-}, 60_000)
+}, 600_000) // the whole app is read here, as in the other files of the floor: minutes on a slow machine
 
 afterAll(async () => {
   await h?.close()
@@ -216,7 +216,7 @@ describe('badge + PIN, name + PIN, and the lockout (PLT-057, PLT-058)', () => {
     const before = (await admin('SELECT "floorLocales" FROM "Site" WHERE id = $1::uuid', [p1.id]))[0]!.floorLocales as string[]
     await admin(`UPDATE "Site" SET "floorLocales" = '{it,en,ro}' WHERE id = $1::uuid`, [p1.id])
     // owr-a-gh7 (pin moved; glitch hunt A3): + the site's clock (Site.timezone; a new site's default Europe/Rome).
-    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'], timeZone: 'Europe/Rome' })
+    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'], timeZone: 'Europe/Rome', emergencyNumber: '112' })
     expect((await device.browser.get('/floor/device')).body.site.timeZone).toBe('Europe/Rome')
     expect((await device.browser.get('/floor/device')).body.site.floorLocales).toEqual(['it', 'en', 'ro'])
     await admin('UPDATE "Site" SET "floorLocales" = $2::text[] WHERE id = $1::uuid', [p1.id, before])
@@ -361,7 +361,30 @@ describe('idle sign-out (PLT-060)', () => {
   it('checks the site settings', async () => {
     expect((await send(office, 'PUT', `/auth/floor/sites/${p1.id}/settings`, { idleMinutes: 0, shiftEnds: ['25:00'] })).status).toBe(400)
     // owr-s5-ov-c3b (pin moved; C23): the settings carry the site's crew size (4 by default).
-    expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', version: null })
+    expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', emergency: { siteId: p2.id, number: '112', start: '112', confirmed: false }, version: null })
+  })
+
+  it('the number to call when someone is badly hurt: the country’s until the office types another; "yes, right" is written with who and when', async () => {
+    const site = await addSite(alpha, 'EMERG')
+    const url = `/auth/floor/sites/${site.id}/emergency`
+    const device = await tablet(site)
+    const shown = async () => (await device.browser.get('/floor/device')).body.site.emergencyNumber
+    expect(await shown()).toBe('112')
+    // A factory in Pakistan starts with its own number.
+    await admin(`UPDATE "Site" SET address = '{"country":"PK"}'::jsonb WHERE id = $1`, [site.id])
+    expect(await shown()).toBe('1122')
+    // As it stands: said to be right, and it still follows the site's country.
+    expect((await send(office, 'PUT', url, { number: '1122' })).body).toEqual({ siteId: site.id, number: '1122', start: '1122', confirmed: true })
+    expect((await admin('SELECT "emergencyNumber" AS own, "emergencyConfirmedById" IS NOT NULL AS by, "emergencyConfirmedAt" IS NOT NULL AS at FROM "FloorSettings" WHERE id = $1', [site.id]))[0]).toEqual({ own: null, by: true, at: true })
+    // Another one, and back to the country's.
+    expect((await send(office, 'PUT', url, { number: ' 0300  1234567 ' })).body).toMatchObject({ number: '0300 1234567', confirmed: true })
+    expect(await shown()).toBe('0300 1234567')
+    const [audit] = await admin(`SELECT "before", "after" FROM "AuditLog" WHERE action = 'devices.setEmergencyNumber' AND "recordId" = $1::uuid ORDER BY "at" DESC, id DESC LIMIT 1`, [site.id])
+    expect(audit).toMatchObject({ before: { emergencyNumber: '1122', confirmed: true }, after: { emergencyNumber: '0300 1234567' } })
+    expect((await send(office, 'PUT', url, { number: null })).body).toMatchObject({ number: '1122', confirmed: true })
+    // A number no phone can call is refused; the floor times stay as they are.
+    for (const number of ['1', 'ask me', '112/118']) expect((await send(office, 'PUT', url, { number })).status, number).toBe(400)
+    expect((await office.get(`/auth/floor/sites/${site.id}/settings`)).body).toMatchObject({ idleMinutes: 10, emergency: { number: '1122', confirmed: true } })
   })
 })
 
@@ -684,6 +707,10 @@ describe('revocation ends sessions', () => {
     expect((await me(device)).status).toBe(401)
     expect((await signIn(device, max)).status).toBe(401)
     const fresh = { ...max, badgeCode: reprint.body.code }
+    // A new badge is a new PIN: the one of before opens nothing any more, also by name; the worker chooses the next with the new badge.
+    expect((await signIn(device, fresh)).status).toBe(401)
+    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: max.pin })).status).toBe(401)
+    expect((await device.browser.post('/floor/first-pin', { badgeCode: fresh.badgeCode, newPin: max.pin })).status).toBe(200)
     expect((await signIn(device, fresh)).status).toBe(200)
     const second = await currentSession(device.deviceId)
     await stepped(office)
@@ -691,8 +718,11 @@ describe('revocation ends sessions', () => {
     expect(revoked.body).toMatchObject({ status: 'LOST' })
     expect(await sessionRow(second!)).toMatchObject({ reason: 'BADGE_REVOKED' })
     expect((await me(device)).status).toBe(401)
-    // Name + PIN still works for the worker (the badge was lost, not the person).
-    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: max.pin })).status).toBe(200)
+    // The PIN went with the badge, also by name: who found one may have seen the other. The office tells a new one, and that works.
+    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: max.pin })).status).toBe(401)
+    await stepped(office)
+    const told = await office.post(`/auth/floor/workers/${max.id}/pin-reset`)
+    expect((await device.browser.post('/floor/sign-in', { workerId: max.id, pin: told.body.pin })).body).toMatchObject({ status: 'signed_in', pinMustChange: true })
   })
 
   it('a deactivated worker: sessions end, no sign-in until reactivated', async () => {
@@ -822,10 +852,11 @@ describe('Statuto dei Lavoratori art. 4 and GDPR art. 5(1)(c): minimal worker re
     expect(columns.filter((column) => FORBIDDEN.test(column.c)).map((column) => `${column.t}.${column.c}`)).toEqual([])
     // A floor session records who, where and when; nothing counts or scores the work.
     // owb-fl0 (S5 settle 2, on purpose): a phone's "where am I" — the department the worker picked and the station it took
-    // (both cleared with the session; scans never read them). A where, not a count or a score.
+    // (both cleared with the session; scans never read them). `atWarehouse` is the same answer for the one place that is no department: "I am at
+    // the warehouse", said by the person on their phone. A where, not a count or a score.
     const session = await admin(`SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'FloorSession' ORDER BY column_name`)
     expect(session.map((column) => column.c)).toEqual(
-      ['badgeId', 'departmentId', 'deviceId', 'endReason', 'endedAt', 'endsAt', 'id', 'idleExpiresAt', 'lastSeenAt', 'pinVerifiedAt', 'siteId', 'startedAt', 'stationId', 'tenantId', 'tokenHash', 'workerId'].sort(),
+      ['atWarehouse', 'badgeId', 'departmentId', 'deviceId', 'endReason', 'endedAt', 'endsAt', 'id', 'idleExpiresAt', 'lastSeenAt', 'pinVerifiedAt', 'siteId', 'startedAt', 'stationId', 'tenantId', 'tokenHash', 'workerId'].sort(),
     )
     const device = await tablet(p1)
     const una = await worker(p1, 'Una Test')

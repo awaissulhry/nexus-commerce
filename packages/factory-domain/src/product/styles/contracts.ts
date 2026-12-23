@@ -175,6 +175,8 @@ export const listStylesQuery = input({
    * gate has no blocker: "Ready for release"); false: the others ("Drafts", with things before release). Disjoint.
    */
   ready: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  /** true: "New from orders", the drafts that a customer's order or the portal made and nobody filled yet (product/new-product waiting.ts). */
+  fromOrders: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   /** Exactly this company's styles and the tenant-wide ones. */
   companyId: id().optional(),
   // B-OL-033 (order lines plan, 18 F1): the style search for an order ("Add a style").

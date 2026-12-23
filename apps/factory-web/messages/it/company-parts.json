@@ -1,0 +1,60 @@
+{
+  "title": "Parti che usiamo",
+  "of": "Parti che {name} usa",
+  "body": "Una parte spenta non compare nelle impostazioni e nelle regole. La ricerca la trova ancora, e non si cancella niente.",
+  "reading": "Leggo le parti…",
+  "failed": "Non è stato possibile leggere le parti.",
+  "retry": "Riprova",
+  "look": "Solo chi può cambiare la società può accendere o spegnere una parte.",
+  "why": {
+    "inUse": "Accesa, perché hai dati di questa parte",
+    "unused": "Spenta. Non hai dati di questa parte",
+    "on": "{name} l’ha accesa · {day}",
+    "off": "{name} l’ha spenta · {day}",
+    "onPlain": "Accesa",
+    "offPlain": "Spenta",
+    "stillHas": "i suoi dati restano",
+    "open_one": "{count} lavoro è ancora aperto: la ricerca lo trova",
+    "open_other": "{count} lavori sono ancora aperti: la ricerca li trova"
+  },
+  "said": {
+    "on": "«{part}» è accesa.",
+    "off": "«{part}» è spenta.",
+    "back": "«{part}» è come prima."
+  },
+  "undo": "Annulla",
+  "saving": "Si sta salvando",
+  "close": "Fatto",
+  "wrong": {
+    "changed": "Qualcun altro ha appena cambiato questa parte. La leggo di nuovo.",
+    "other": "Non è stato salvato. Riprova."
+  },
+  "part": {
+    "chains": "Linee di produzione",
+    "cuttingRoom": "Sala taglio",
+    "outsideWork": "Altri laboratori",
+    "piecePay": "Paga a pezzo",
+    "clock": "Timbratura, turni e competenze",
+    "workPapers": "Documenti di lavoro italiani",
+    "bookkeeper": "File per il commercialista",
+    "fullQuality": "Qualità completa",
+    "planAhead": "Pianificare settimane avanti",
+    "riders": "Schede dei piloti",
+    "giveOut": "Liste di prelievo e secondo stabilimento",
+    "samples": "Campioni e progetti"
+  },
+  "does": {
+    "chains": "Produci su linee. Mostra chi lavora dove oggi, il piano di ogni linea e i loro dati.",
+    "cuttingRoom": "Tagli molti strati insieme. Mostra gli ordini di taglio, le stese e il piano di taglio.",
+    "outsideWork": "Dai alcune fasi ad altri laboratori. Mostra gli ordini a loro e ciò che torna.",
+    "piecePay": "Paghi gli addetti a pezzo. Mostra il prezzo di ogni fase e i fogli.",
+    "clock": "Gli addetti timbrano, lavorano a turni o hanno bisogno di una competenza per una fase.",
+    "workPapers": "I documenti della legge italiana sul lavoro: rischi, guanti e scarpe, medico, sostanze chimiche, file per le paghe.",
+    "bookkeeper": "Prepara il file delle tue fatture e dei pagamenti per il commercialista.",
+    "fullQuality": "Piani dei controlli, azioni correttive, istruzioni di lavoro, modifiche formali e fascicoli tecnici.",
+    "planAhead": "Promette una data dal piano e guarda mesi avanti che cosa ti servirà.",
+    "riders": "Fai tute su misura. Conserva le misure e le prove di ogni pilota.",
+    "giveOut": "Liste per consegnare il materiale di un ordine, e spostamenti tra due stabilimenti.",
+    "samples": "Fai prima un campione, o lavori a un progetto per mesi."
+  }
+}

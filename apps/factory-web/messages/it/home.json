@@ -17,7 +17,7 @@
     },
     "new": {
       "menu": "Nuovo",
-      "notBuilt": "La sua pagina non è ancora pronta.",
+      "notBuilt": "Non c’è una pagina per questo.",
       "quote": "Nuovo preventivo",
       "purchaseOrder": "Nuovo ordine d'acquisto",
       "workOrder": "Nuovo ordine di lavoro",
@@ -115,7 +115,13 @@
       "SHIPMENT_AT_RISK": "Spedizioni a rischio di mancare la data promessa",
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
-      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare"
+      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
+      "PAPER_MISSING": "Documenti che i capi controllati aspettano",
+      "MACHINE_BROKEN": "Macchine che aspettano qualcuno",
+      "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
+      "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare",
+      "FLOOR_ASK": "Domande della produzione a cui rispondere",
+      "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -134,7 +140,12 @@
       "openRecord": "Apri {record} (⌘-clic: una nuova scheda)",
       "ageToday": "In attesa da oggi",
       "age_one": "In attesa da {count} giorno",
-      "age_other": "In attesa da {count} giorni"
+      "age_other": "In attesa da {count} giorni",
+      "mail": {
+        "SIGN_IN": "Ricollega…",
+        "LIMIT": "Guarda",
+        "NO_ANSWER": "Guarda"
+      }
     },
     "flow": {
       "title": "Dov'è il lavoro",
@@ -200,7 +211,7 @@
       "title": "I miei elenchi",
       "seeAll": "Vedi tutti i {count}",
       "seeAllMore": "Vedi tutti",
-      "moreNoList": "Altri nell'elenco (la sua pagina non è ancora pronta)",
+      "moreNoList": "Ce ne sono altri. Non hanno un elenco proprio.",
       "allShown": "{count} in tutto",
       "quotesToApprove": {
         "title": "Quali preventivi aspettano un'approvazione?",
@@ -284,7 +295,7 @@
       "openRecord": "Apri {record}",
       "openReview": "Apri la sua revisione",
       "ownReview": "Si decide nella sua revisione.",
-      "ownPage": "La sua revisione arriva con le schermate della sua area: apri il record.",
+      "ownPage": "Apri il record per guardarlo.",
       "approve": "Approva",
       "approved": "Approvato. Il preventivo può essere inviato.",
       "rejected": "Respinto. Il preventivo torna in bozza; chi lo ha chiesto vede il motivo.",
@@ -486,7 +497,7 @@
       "DELIVERY_ADDRESS.blocks": "Nessun ordine né spedizione va lì finché non lo approvi; accettare una richiesta del cliente che lo nomina lo approva anche.",
       "CHANGE_ORDER.SUBMITTED": "L'ordine di modifica {number} per {style} aspetta la tua approvazione: {title}.",
       "CHANGE_ORDER.blocks": "La nuova revisione non viene rilasciata finché ogni approvatore richiesto non dice sì.",
-      "SMV_CHANGE.PROPOSED": "Operazione {code}: una modifica del tempo standard a {minutes} minuti dal {effectiveDate} aspetta la tua approvazione.",
+      "SMV_CHANGE.PROPOSED": "Operazione {code}: il tempo per un pezzo cambia a {minutes} minuti dal {effectiveDate}. Aspetta il tuo sì.",
       "SMV_CHANGE.blocks": "Cicli, tariffe a cottimo e costi restano sui minuti attuali finché una seconda persona non la approva.",
       "PLAN_VERSION.SUBMITTED": "Il piano di ispezione {code} versione {number} aspetta la tua approvazione.",
       "PLAN_VERSION.blocks": "Le ispezioni usano la versione approvata finché una seconda persona non approva questa.",
@@ -572,7 +583,7 @@
           "SHIPPING": "la spedizione"
         },
         "heldReason": {
-          "DMARC_FAIL": "l'indirizzo del mittente non ha superato il controllo DMARC",
+          "DMARC_FAIL": "non abbiamo potuto verificare chi l’ha mandata",
           "SPAM": "sembra spam",
           "UNKNOWN_SENDER": "il mittente non è un contatto del record",
           "THREAD_CLOSED": "il thread a cui risponde è chiuso"
@@ -676,7 +687,42 @@
       "DESIGNER_WAITS.ASK": "{name} chiede di scrivere a {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente."
+      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
+      "PAPER_MISSING.DECLARATION": "Manca la dichiarazione UE di {style}.",
+      "PAPER_MISSING.USER_INFORMATION": "Manca il foglio per l’utilizzatore di {style}.",
+      "PAPER_MISSING.BOTH": "Mancano la dichiarazione UE e il foglio per l’utilizzatore di {style}.",
+      "PAPER_MISSING.CERTIFICATE": "Nessun certificato copre {style}.",
+      "PAPER_MISSING.blocks": "Controllati e in attesa: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "Aggiungi tu le dichiarazioni e i fogli per l’utilizzatore.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "Tieni tu i certificati.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
+      "MACHINE_BROKEN.blocks": "Il lavoro su questa macchina aspetta.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "Qui ripari tu le macchine.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine.",
+      "HURT_REPORT.WAITS": "{place}: il {calledAt} qualcuno ha chiamato per una persona ferita. Non c’è ancora una segnalazione.",
+      "HURT_REPORT.blocks": "La legge conta dall’infortunio: fai la segnalazione, o di’ perché non serve.",
+      "LEFT_SIGN_IN_OPEN.OPEN": "L’ultimo giorno di {name} è stato il {day}. L’accesso all’ufficio funziona ancora.",
+      "LEFT_SIGN_IN_OPEN.blocks": "Può ancora leggere quello che legge l’ufficio: chiudi l’accesso.",
+      "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "Tieni tu gli accessi.",
+      "FLOOR_ASK.ASK_LOGO": "La produzione chiede: manca il logo · {number} · {about}",
+      "FLOOR_ASK.ASK_PATCH": "La produzione chiede: manca la toppa · {number} · {about}",
+      "FLOOR_ASK.ASK_TO_PATCH": "La produzione chiede: va al reparto toppe · {number} · {about}",
+      "FLOOR_ASK.ASK_UNCLEAR": "La produzione chiede: la grafica non è chiara · {number} · {about}",
+      "FLOOR_ASK.ASK_OTHER": "La produzione fa una domanda · {number} · {about}",
+      "FLOOR_ASK.SAID": "La produzione chiede: «{said}» · {number} · {about}",
+      "FLOOR_ASK.blocks": "L’operaio aspetta la risposta.",
+      "why.FLOOR_ASK.orders_manage": "Nessun designer è su questo ordine: rispondi, o affidalo a uno.",
+      "why.FLOOR_ASK.production_calls_answer": "Sei il designer di questo ordine.",
+      "MAIL_STOPPED.SIGN_IN": "Da {address} non parte più nessuna email: il servizio di posta non fa entrare l’app.",
+      "MAIL_STOPPED.SIGN_IN.blocks": "I link per le nuove persone non partono, le risposte ai clienti aspettano. Ricollega la casella.",
+      "MAIL_STOPPED.NO_ANSWER": "Da {address} ora non parte nessuna email: il servizio di posta non risponde.",
+      "MAIL_STOPPED.NO_ANSWER.blocks": "Le email aspettano. L’app riprova ogni pochi minuti e le manda da sola.",
+      "MAIL_STOPPED.LIMIT": "Le email di oggi da {address} sono finite.",
+      "MAIL_STOPPED.LIMIT.blocks": "Le nuove email aspettano e partono da sole. Puoi alzare il limite in Connessioni.",
+      "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica."
     },
     "actions": {
       "menu": "Azioni su {record}",
@@ -809,7 +855,7 @@
       "doneReminder": "Fatto: il promemoria su {record}. Esce da Oggi."
     },
     "ruleAlert": {
-      "handled": "Una regola di eccezione ha sollevato questo avviso: prendine visione, assegnalo o risolvilo nell’avviso stesso (la sua pagina arriva con le schermate degli avvisi).",
+      "handled": "Una regola ha creato questo avviso. Di’ che l’hai visto, assegnalo a qualcuno o chiudilo qui.",
       "reading": "Sto leggendo dov’è il suo record…"
     },
     "coming": {
@@ -904,7 +950,7 @@
     "heldReason": {
       "DMARC_FAIL": {
         "short": "Mittente non confermato",
-        "body": "Il dominio del mittente non ha superato il controllo DMARC: l'email potrebbe non venire da chi dice. Sbloccala solo se sai che è autentica."
+        "body": "Non abbiamo potuto verificare chi ha mandato questa email: potrebbe non venire da chi dice. Sbloccala solo se sai che è autentica."
       },
       "SPAM": {
         "short": "Sembra spam",
@@ -1080,6 +1126,10 @@
       "forbidden": "Non puoi smistare la posta di questa azienda.",
       "notFound": "Questa email non c'è più.",
       "unavailable": "Il server della fabbrica non ha risposto. Controlla la connessione e riprova."
+    },
+    "putAway": {
+      "short": "Società messa via",
+      "body": "Risponde a una nostra conversazione, ma questa società è messa via: lì nessuno guarda. Assegnala a un record di un’altra società, riapri la società, o butta l’email."
     }
   },
   "myProjects": {

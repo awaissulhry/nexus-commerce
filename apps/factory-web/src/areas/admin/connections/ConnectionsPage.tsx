@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
@@ -16,19 +16,33 @@ import { identityState, type AddDomainDraft } from './mail/model'
 import type { BulkSwitch, CompanyChoice, ConnectionTile, PauseConfirm } from './model'
 import { ConnectionsView } from './view/ConnectionsView'
 import { useDelivery } from './delivery/use-delivery'
+import { ConnectionsHome } from './home/ConnectionsHome'
+import { opensTechnician, viewOf } from './home/model'
 import { useErrorQueue } from './errors/use-error-queue'
 import { ErrorQueueBand, ErrorQueueSection } from './errors/view/ErrorQueueSection'
 // B-W2b-397: the capture address card.
 import { useCaptureAdmin } from './mail-domain/capture/use-capture-admin'
 
 /**
- * `/w/<company>/admin/connections` (SCR-087 with SCR-015): the integration accounts (`GET /integrations/accounts`), the
+ * `/w/<company>/admin/connections`: the page Connections in plain words (home/), and behind "For a technician"
+ * (`?view=technician`) the page of SCR-087 with SCR-015: the integration accounts (`GET /integrations/accounts`), the
  * companies for their names and the "Not connected" rows (`GET /org/companies`, with companies.view), the sending
  * identities (`GET /email/identities`, with email.send). Pause and resume with the version read; add a sending domain and
- * check one (email.manage, a step-up right: the dialog asks for a fresh code when the API does). `#mail` scrolls to the
- * mail domain once it is drawn.
+ * check one (email.manage, a step-up right: the dialog asks for a fresh code when the API does). There `#mail`
+ * scrolls to the mail domain once it is drawn; without the view, `#mail` is the page in plain words.
  */
 export function ConnectionsPage() {
+  const view = viewOf(useSearchParams()?.get('view'))
+  const router = useRouter()
+  // A door of before (Mail to sort) names a part of the technician's page by its anchor.
+  useEffect(() => {
+    if (opensTechnician(view, window.location.hash)) router.replace(`${window.location.pathname}?view=technician${window.location.hash}`)
+  }, [view, router])
+  return view === 'technician' ? <TechnicianPage /> : <ConnectionsHome view={view} />
+}
+
+/** "For a technician": every service with its mode, calls, region and history (the page as it was). */
+function TechnicianPage() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
@@ -103,7 +117,7 @@ export function ConnectionsPage() {
     void load()
   }, [load])
 
-  // `/admin/connections#mail` (the set-up checklist's "Do it"): the section exists only once the reads are drawn.
+  // `?view=technician#mail` (a mail domain whose records are not found yet): the section exists only once the reads are drawn.
   useEffect(() => {
     if (identities.items === null && !identities.problem) return
     try {

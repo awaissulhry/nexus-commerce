@@ -12,7 +12,7 @@ import type { PolicyKey, ScopeDefinition } from '@nexus/db-kit'
  *   factory_platform           none                                        sign-in lookups before a tenant is known
  *
  * Only what the policies and guards read is a setting: the client keeps one Prisma client per role and settings
- * (client.ts), and each costs about 90 MB of heap. The actor (who acts) is named by every app scope but is not a
+ * (client.ts), all of them on one shared engine (shared-engine.ts). The actor (who acts) is named by every app scope but is not a
  * setting: no policy or guard reads it (B-W2b-F9; client.vitest.test.ts fails when the SQL starts to). A guard that
  * needs the actor adds it back here, and the cache goes back to one client per person.
  *

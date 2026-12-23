@@ -1,6 +1,7 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { JobsPage } from '../../../../../../areas/plant/jobs/JobsPage'
+import { MachineTabsOver } from '../../../../../../areas/plant/_tabs/MachineTabs'
 
 export const generateMetadata = officeTitle('shell:nav.plant.jobs')
 
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.plant.jobs')
 export default function PlantJobsPage() {
   return (
     <Suspense>
+      <MachineTabsOver on="repairs" />
       <JobsPage />
     </Suspense>
   )

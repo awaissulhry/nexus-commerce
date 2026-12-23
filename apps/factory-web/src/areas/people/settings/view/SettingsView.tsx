@@ -17,6 +17,7 @@ import { exampleOf, lawHours, LIMIT_ORDER, limitHeld, limitsChanged, ROUNDING_CH
 import { AbsenceCard, CodeDialog, type AbsenceState, type CodesActions } from './AbsenceCard'
 import { ConsultantDialog, PayrollCard, ReviewCard, type PayrollActions, type PayrollState, type ReviewActions, type ReviewState } from './PayrollCard'
 import { GateDialogs, PrivacyCard, type PrivacyActions, type PrivacyState } from './PrivacyCard'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 import '../settings.css'
 
@@ -150,6 +151,7 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
   const history = `${model.prefix}/people/settings/history`
   return (
     <div className="fw-pp">
+      <PageOnly>
       <div className="fw-pp-head">
         <LiveLine asOf={model.asOf} live={model.live} />
         <span className="fw-pp-actions">
@@ -162,6 +164,7 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
           />
         </span>
       </div>
+      </PageOnly>
       {model.changedElsewhere && (
         <Banner
           tone="warning"
@@ -185,17 +188,17 @@ function Page({ model, actions }: { model: SettingsModel; actions?: SettingsActi
         />
       )}
       <div className="fw-ps-grid">
-        {can.attendance && <RoundingCard model={model} actions={actions} />}
-        {can.limits && <LimitsCard model={model} actions={actions} />}
+        <RuleCard id="rounding">{can.attendance && <RoundingCard model={model} actions={actions} />}</RuleCard>
+        <PageOnly>{can.limits && <LimitsCard model={model} actions={actions} />}</PageOnly>
       </div>
       {(can.payroll || can.review) && (
         <div className="fw-ps-grid">
-          {can.payroll && <PayrollCard model={model} {...(actions?.payroll ? { actions: actions.payroll } : {})} />}
-          {can.review && <ReviewCard model={model} {...(actions?.review ? { actions: actions.review } : {})} />}
+          <PageOnly>{can.payroll && <PayrollCard model={model} {...(actions?.payroll ? { actions: actions.payroll } : {})} />}</PageOnly>
+          <RuleCard id="review">{can.review && <ReviewCard model={model} {...(actions?.review ? { actions: actions.review } : {})} />}</RuleCard>
         </div>
       )}
-      {can.attendance && <AbsenceCard model={model} {...(actions?.codes ? { actions: actions.codes } : {})} onRetry={() => actions?.onRetry?.('absence')} />}
-      {can.privacy && <PrivacyCard model={model} {...(actions?.privacy ? { actions: actions.privacy } : {})} onRetry={() => actions?.onRetry?.('privacy')} />}
+      <PageOnly>{can.attendance && <AbsenceCard model={model} {...(actions?.codes ? { actions: actions.codes } : {})} onRetry={() => actions?.onRetry?.('absence')} />}</PageOnly>
+      <RuleCard id="privacy">{can.privacy && <PrivacyCard model={model} {...(actions?.privacy ? { actions: actions.privacy } : {})} onRetry={() => actions?.onRetry?.('privacy')} />}</RuleCard>
       <CodeDialog model={model} {...(actions?.codes ? { actions: actions.codes } : {})} />
       <GateDialogs model={model} {...(actions?.privacy ? { actions: actions.privacy } : {})} />
       <ConsultantDialog model={model} {...(actions?.payroll ? { actions: actions.payroll } : {})} />

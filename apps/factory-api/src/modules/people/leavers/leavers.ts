@@ -13,6 +13,8 @@ import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf,
 import { caseViewOf, CASE_SELECT, type CaseRow } from '../employees/cases'
 import { userNames } from '../employees/employees'
 import { lockEmployee, nameOf, readEmployee } from '../employees/store'
+import { workerGatesFor } from '../privacy/worker-gate'
+import { openWorkOfWorkers } from '../../production/terminal/timing'
 import { settleCase } from './automatic'
 
 /**
@@ -94,11 +96,19 @@ export async function leaverRecord(caller: CommandCaller, caseId: string, now: D
 
 /** What a leaving needs to know of the person: floor sign-ins and badges, the account, open work, shifts and loans after. */
 async function factsOf(client: Client, employee: { readonly id: string; readonly userId: string | null }, lastWorkingDay: BusinessDate, now: Date) {
-  const workers = await client.worker.findMany({ where: { employeeId: employee.id, status: 'ACTIVE' }, select: { id: true, _count: { select: { badges: { where: { status: 'ACTIVE' } } } } } })
+  const workers = await client.worker.findMany({ where: { employeeId: employee.id, status: 'ACTIVE' }, select: { id: true, siteId: true, _count: { select: { badges: { where: { status: 'ACTIVE' } } } } } })
   const workerIds = workers.map((worker) => worker.id)
   const openTasks = employee.userId ? await client.task.count({ where: { assigneeId: employee.userId, status: 'OPEN' } }) : 0
   const openMaintenanceJobs = await client.maintenanceJob.count({ where: { status: { in: [...OPEN_JOB_STATUSES] }, OR: [...(employee.userId ? [{ assigneeId: employee.userId }] : []), ...(workerIds.length > 0 ? [{ assigneeWorkerId: { in: workerIds } }] : [])] } })
   const shiftsAfter = await client.rosterEntry.count({ where: { employeeId: employee.id, date: { gt: dateOf(lastWorkingDay) }, kind: 'WORK' } })
+  // The baskets in their hands, only where the site may show who works on what (people/privacy worker-gate); null: not said.
+  const gates = await workerGatesFor(client as CommandTx, workers.map((worker) => worker.siteId))
+  let openBaskets: number | null = null
+  for (const worker of workers) {
+    if (!gates.at(worker.siteId).open) continue
+    const open = (await openWorkOfWorkers(client as CommandTx, worker.siteId, [worker.id], now)).get(worker.id) ?? []
+    openBaskets = (openBaskets ?? 0) + new Set(open.flatMap((row) => (row.bundleId ? [row.bundleId] : []))).size
+  }
   const loansAfter = await client.lineLoan.count({ where: { employeeId: employee.id, endsAt: { gt: now } } })
   return {
     floorSignIns: workers.length,
@@ -108,15 +118,19 @@ async function factsOf(client: Client, employee: { readonly id: string; readonly
     openMaintenanceJobs: workerIds.length === 0 && !employee.userId ? 0 : openMaintenanceJobs,
     shiftsAfter,
     loansAfter,
+    openBaskets,
   }
 }
+
+/** "Leaves…" with only the last day: which steps a person still has to do, from what is there. */
+const onlyNeeded = (facts: { readonly openTasks: number; readonly openMaintenanceJobs: number }) => ({ openWork: facts.openTasks + facts.openMaintenanceJobs > 0 })
 
 const refusalOf = (refusal: LeaverRefusal | null): never | void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.code === 'BEFORE_START' || refusal.code === 'TOO_FAR' ? 'lastWorkingDay' : undefined)
 }
 
 /** GET /people/employees/:employeeId/leaving/preview: the steps and the consequences, and why it cannot start (if so). */
-export async function leavingPreview(caller: CommandCaller, employeeId: string, query: { readonly lastWorkingDay: BusinessDate; readonly exitVisit?: boolean | undefined; readonly ppeReturn?: boolean | undefined }, now: Date = new Date()) {
+export async function leavingPreview(caller: CommandCaller, employeeId: string, query: { readonly lastWorkingDay: BusinessDate; readonly exitVisit?: boolean | undefined; readonly ppeReturn?: boolean | undefined; readonly onlyNeeded?: boolean | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     const employee = isUuid(employeeId) ? await readEmployee(client, employeeId) : null
@@ -125,7 +139,7 @@ export async function leavingPreview(caller: CommandCaller, employeeId: string, 
     const consequences = await factsOf(client, employee, query.lastWorkingDay, now)
     const leaving = (await client.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0
     return {
-      steps: leaverStepsFor(consequences, { exitVisit: query.exitVisit ?? false, ppeReturn: query.ppeReturn ?? false }, query.lastWorkingDay),
+      steps: leaverStepsFor(consequences, { exitVisit: query.exitVisit ?? false, ppeReturn: query.ppeReturn ?? false, onlyNeeded: query.onlyNeeded ? onlyNeeded(consequences) : undefined }, query.lastWorkingDay),
       consequences,
       refusal: startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: query.lastWorkingDay, today: todayOf(now) }),
     }
@@ -138,7 +152,7 @@ const MANAGE_WORDS = 'Leaver steps of this site are kept by a role that keeps th
 // owr-s3-4 (R6 B7): "Take the person out" (People › Factory structure, the person's window) starts THESE leaver steps — the HR steps
 // of ending employment stay; the unit membership ends when the case closes (closeCase → endMembership). The window names no day: a
 // body without `lastWorkingDay` takes today (Europe/Rome, the command's clock).
-export async function startLeaving(caller: CommandCaller, employeeId: string, body: { readonly lastWorkingDay?: BusinessDate | undefined; readonly exitVisit?: boolean | undefined; readonly ppeReturn?: boolean | undefined }, idempotencyKey?: string) {
+export async function startLeaving(caller: CommandCaller, employeeId: string, body: { readonly lastWorkingDay?: BusinessDate | undefined; readonly exitVisit?: boolean | undefined; readonly ppeReturn?: boolean | undefined; readonly onlyNeeded?: boolean | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(employeeId) ? await caller.withClient((client) => readEmployee(client, employeeId)) : null
   if (!known) throw new NotFoundError('Employee not found.')
@@ -152,7 +166,7 @@ export async function startLeaving(caller: CommandCaller, employeeId: string, bo
     const leaving = (await tx.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0
     refusalOf(startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: lastWorkingDay, today: todayOf(now) }))
     const facts = await factsOf(tx, employee, lastWorkingDay, now)
-    const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false }, lastWorkingDay)
+    const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false, onlyNeeded: body.onlyNeeded ? onlyNeeded(facts) : undefined }, lastWorkingDay)
     const startedById = actorIdOf(tools.context)!
     await tx.leaverCase.create({ data: { id, employeeId, lastWorkingDay: dateOf(lastWorkingDay), status: 'OPEN', startedAt: now, startedById, createdAt: now, updatedAt: now, createdById: startedById }, select: { id: true } })
     await tx.leaverStep.createMany({ data: steps.map((step) => ({ id: newId(), caseId: id, kind: step.kind, seq: step.seq, automatic: step.automatic, dueOn: step.dueOn === null ? null : dateOf(step.dueOn), status: 'OPEN' as const, createdAt: now, updatedAt: now, createdById: startedById })) })

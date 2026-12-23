@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { priceFrom } from '../pricelists/pricelists'
 import {
+  agreedFactOf,
   agreedOrListPrice,
   agreedPriceOf,
+  countingFactsOf,
   pick,
   piecesByKey,
   priceKeyOf,
@@ -177,5 +179,34 @@ describe('the parts', () => {
     expect(pick({ unitPrice: '1', source: 'OFFER' }, list)).toEqual({ unitPrice: '1', source: 'OFFER', list: null })
     expect(pick(null, list)).toEqual({ unitPrice: '420', source: 'LIST', list })
     expect(pick(null, null)).toBeNull()
+  })
+})
+
+describe('a new year: its price is an offer until the customer says yes', () => {
+  const years = [
+    fact('JKT', COW, 2025, 1, '90', 'AGREED'),
+    fact('JKT', COW, 2026, 1, '100', 'AGREED'),
+    fact('JKT', COW, 2026, 51, '95', 'AGREED'),
+    fact('JKT', COW, 2027, 1, '130', 'OFFER'),
+    fact('JKT', COW, 2027, 31, '120', 'OFFER'),
+  ]
+  const priced = (facts: readonly AgreedPriceFact[], orderQuantity: number, day = '2027-01-01') => agreedPriceOf(ask('JKT', 'BLK', { materialValueId: COW, orderQuantity, day }), facts)
+
+  it('on 31 December and on 1 January the same agreed price counts, at the step of its own year', () => {
+    expect(priced(years, 12, '2026-12-31')).toEqual({ unitPrice: '100', source: 'AGREED' })
+    expect(priced(years, 12)).toEqual({ unitPrice: '100', source: 'AGREED' })
+    expect(priced(years, 40)).toEqual({ unitPrice: '100', source: 'AGREED' })
+    expect(priced(years, 60)).toEqual({ unitPrice: '95', source: 'AGREED' })
+    expect(agreedFactOf(ask('JKT', 'BLK', { materialValueId: COW, orderQuantity: 60, day: '2027-01-01' }), years)).toMatchObject({ year: 2026, fromQuantity: 51 })
+  })
+
+  it('their yes makes the new one count; another offer in between changes nothing; an offer prices what was never agreed', () => {
+    expect(priced(years.map((row) => (row.year === 2027 ? { ...row, state: 'AGREED' as const } : row)), 12)).toEqual({ unitPrice: '130', source: 'AGREED' })
+    expect(priced(years.map((row) => (row.year === 2026 ? { ...row, state: 'OFFER' as const } : row)), 12)).toEqual({ unitPrice: '90', source: 'AGREED' })
+    expect(priced(years.filter((row) => row.year === 2027), 12)).toEqual({ unitPrice: '130', source: 'OFFER' })
+  })
+
+  it('a range and a card read the same: one price per step of the newest year', () => {
+    expect(countingFactsOf(years, '2027-01-01').map((row) => [row.fromQuantity, row.unitPrice, row.state])).toEqual([[1, '100', 'AGREED'], [31, '100', 'AGREED']])
   })
 })

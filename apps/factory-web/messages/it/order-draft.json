@@ -365,7 +365,6 @@
     "doneQuote": "Confermata come preventivo {number}.",
     "fromDraft": "Come nella bozza",
     "go": "Conferma ordine…",
-    "goQuote": "Conferma come preventivo",
     "noRows": "Un ordine ha bisogno di almeno un prodotto: aggiungine prima uno.",
     "nothingAsked": "Niente: ogni riga è pronta.",
     "open": "Apri l’ordine",
@@ -375,8 +374,7 @@
     "title": "Conferma ordine",
     "travel": "Sulla riga d’ordine come parole: {words}",
     "travelQuote": "Sulla riga del preventivo come parole: {words}",
-    "window": "Conferma {title} come ordine",
-    "windowQuote": "Conferma {title} come preventivo"
+    "window": "Conferma {title} come ordine"
   },
   "dw": {
     "status": {

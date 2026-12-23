@@ -13,6 +13,7 @@ import { ItemsView, type ItemsModel, type SupplierChoices } from './view/ItemsVi
 // B-W2b-335: the planning rules per item (lot sizing, plan by, scrap, yield, delay days) and the site's size-run rule.
 import { SizeRunSection } from '../items/SizeRunSection'
 import { useRuleSave } from '../items/use-item-rules'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 
 const PAGE = 50
 const SEARCH_MS = 300
@@ -224,7 +225,10 @@ export function ItemsTab({ host }: { host: TabHost }) {
 
   return (
     <>
-    <SizeRunSection host={host} />
+    <RuleCard id="sizeRun">
+      <SizeRunSection host={host} />
+    </RuleCard>
+    <PageOnly>
     <ItemsView
       model={model}
       actions={{
@@ -298,6 +302,7 @@ export function ItemsTab({ host }: { host: TabHost }) {
         onDismissNotice: () => setNotice(null),
       }}
     />
+    </PageOnly>
     </>
   )
 }

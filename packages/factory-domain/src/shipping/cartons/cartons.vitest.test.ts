@@ -3,7 +3,7 @@ import { rowsOfFields, type MarkTemplate, type MarkTemplateRow } from '../packag
 import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, fewMarks, markGroups, type MarkFacts, type MarkRow } from './marks'
 import { databasePackingRefusal } from './refusals'
 import { sampleMarkFacts, sampleMarkValues } from './sample'
-import { benchProblems, cellsOfPiece, labelPrintable, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
+import { benchProblems, cellsOfPiece, countKnown, labelPrintable, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
 
 const line = (id: string, values: Partial<CartonLine> = {}): CartonLine => ({
   id,
@@ -39,6 +39,8 @@ const serial = (values: Partial<Extract<ScannedPiece, { kind: 'SERIAL' }>> = {})
   shipmentLineId: null,
   onThisShipment: false,
   parcelId: null,
+  bundleId: null,
+  workOrderId: 'wo1',
   ...values,
 })
 const noSeq = () => null
@@ -127,13 +129,34 @@ describe('the size grid, the cartons and what packing still needs', () => {
       { id: 'p1', seq: 1, cartonNumber: 1, cartonCount: 1, marksPrinted: true },
       { id: 'p2', seq: 2, cartonNumber: null, cartonCount: null, marksPrinted: false },
     ]
-    expect(renumbered(parcels)).toEqual([{ id: 'p1', cartonNumber: 1, cartonCount: 2 }])
+    expect(renumbered(parcels)).toEqual([{ id: 'p1', cartonNumber: 1, cartonCount: 2, labelStays: true }])
     expect(marksCurrent(parcels[0]!, 1)).toBe(true)
     expect(marksCurrent(parcels[0]!, 2)).toBe(false)
     const problems = (status: 'DRAFT' | 'SHIPPED') => benchProblems([line('a', { parcelId: 'p2', scanned: 1, serialIds: ['s'] })], parcels.map((entry) => ({ ...entry, hasContents: true })), status)
     expect(problems('DRAFT')).toEqual(['NOT_SCANNED', 'SERIALS_NOT_IN_CARTONS', 'CARTON_OPEN', 'MARKS_NOT_PRINTED'])
     // The goods left: nothing prints a numbered box's label there.
     expect(problems('SHIPPED')).not.toContain('MARKS_NOT_PRINTED')
+  })
+
+  it('a label that says only its own number stays true when boxes are added; one that says a count does not', () => {
+    const box = (labelCount: number | null, extra = {}) => ({ id: 'p1', seq: 1, cartonNumber: 1, cartonCount: 1, marksPrinted: true, labelCount, ...extra })
+    const second = { id: 'p2', seq: 2, cartonNumber: null, cartonCount: null, marksPrinted: false }
+    expect(renumbered([box(null), second])[0]).toMatchObject({ cartonCount: 2, labelStays: true })
+    expect(renumbered([box(1), second])[0]).toMatchObject({ cartonCount: 2, labelStays: false })
+    expect([marksCurrent(box(null, { cartonCount: 2 }), 2), marksCurrent(box(1, { cartonCount: 2 }), 2), marksCurrent(box(2, { cartonCount: 2 }), 2)]).toEqual([true, false, true])
+    // Another number is another label, whatever it says about the count.
+    expect(renumbered([box(null, { seq: 2 }), { ...second, seq: 1 }])[0]).toMatchObject({ cartonNumber: 2, labelStays: false })
+  })
+
+  it('how many boxes there are is known with the last one: every piece in a closed box, or the shipment packed', () => {
+    const closed = { id: 'p1', seq: 1, cartonNumber: 1, cartonCount: 1, marksPrinted: false, hasContents: true }
+    const all = [line('a', { parcelId: 'p1', quantity: 1, scanned: 1 })]
+    expect(countKnown(all, [closed], 'DRAFT')).toBe(true)
+    expect(countKnown([...all, line('b', { quantity: 1, scanned: 0 })], [closed], 'DRAFT')).toBe(false)
+    expect(countKnown(all, [closed, { ...closed, id: 'p2', seq: 2, cartonNumber: null, cartonCount: null }], 'DRAFT')).toBe(false)
+    // An empty open box is none.
+    expect(countKnown(all, [closed, { ...closed, id: 'p2', seq: 2, cartonNumber: null, cartonCount: null, hasContents: false }], 'DRAFT')).toBe(true)
+    expect(countKnown([line('b', { quantity: 1, scanned: 0 })], [], 'PACKED')).toBe(true)
   })
 
   it('a scan without a carton goes into the last open one without a label', () => {
@@ -198,7 +221,7 @@ describe("a carton's shipping marks (LOG-013)", () => {
       ['SIZES', 'Taglie', ['50 × 2 · 52 × 3']],
       ['QUANTITY', 'Pezzi', ['5']],
       ['GROSS_WEIGHT', 'Peso lordo', ['12,4 kg']],
-      ['SHIP_TO', 'Consegnare a', ['Demo Brand GmbH', 'Weg 2', '10115 Berlin', 'Germania']],
+      ['SHIP_TO', 'Consegnare a', ['Demo Brand GmbH', 'Weg 2', '10115 Berlin', 'GERMANIA']],
       // As recorded for customs, never a "Made in Italy" claim.
       ['ORIGIN', 'Paese di origine', ['Italia']],
     ])
@@ -251,6 +274,13 @@ describe("a carton's shipping marks (LOG-013)", () => {
     expect(words('en')).toEqual(['Deliver to', 'PO', 'Box size'])
     expect(words('it')).toEqual(['Consegnare a', 'PO', 'Misure del collo'])
     expect(words('en', 'Own')).toEqual(['Own', 'Own', 'Own'])
+  })
+
+  it('an address ends with its country, by name and in capitals, wherever it is', () => {
+    const last = (country: string, language: string) => cartonMarks(template(rowsOfFields(['SHIP_TO']), { language }), { ...facts, shipTo: { ...facts.shipTo, country } }).rows[0]!.lines.at(-1)
+    expect(['DE', 'PK', 'US', 'TR'].map((country) => last(country, 'en'))).toEqual(['GERMANY', 'PAKISTAN', 'UNITED STATES', expect.stringMatching(/^T[UÜ]RK/)])
+    expect(['PK', 'JP'].map((country) => last(country, 'it'))).toEqual(['PAKISTAN', 'GIAPPONE'])
+    expect(last('??', 'en')).toBe('??')
   })
 
   it('the link names the portal to sign in to, each part encoded', () => {

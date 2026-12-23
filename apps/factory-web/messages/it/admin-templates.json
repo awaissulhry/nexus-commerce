@@ -63,7 +63,7 @@
       "DRAFT_OPEN": "Una bozza di questo modello è già aperta: apri quella, oppure eliminala prima.",
       "ANOTHER_IN_USE": "Nello stesso momento è stata pubblicata un'altra versione: il modello è stato riletto.",
       "VERSION_TAKEN": "Nello stesso momento è stata scritta un'altra versione: il modello è stato riletto.",
-      "NOT_OFFERED": "Nexus non legge questo modello.",
+      "NOT_OFFERED": "L’app non legge questo modello.",
       "DATABASE": "Il modello non si può cambiare così: è stato riletto."
     },
     "problem": {
@@ -151,7 +151,7 @@
       "allWins": "Usata da ogni società che non ha una versione propria."
     },
     "code": {
-      "intro": "Ciò che Nexus invia quando nessuna versione è in uso, in questa lingua.",
+      "intro": "Ciò che parte quando nessuna versione è in uso, in questa lingua.",
       "none": "Nessuna parola standard in questa lingua.",
       "start": "Parti da queste parole"
     },
@@ -181,10 +181,10 @@
     "mail": {
       "allCompanies": "Tutte le società",
       "draftUnread": "Bozza — da leggere una volta",
-      "draftUnreadHint": "Queste parole in {language} le ha scritte Claude: una e-mail che Nexus manda da sola le usa solo dopo che il titolare o un contatto fidato del cliente le ha lette; fino ad allora parte in inglese. Una versione scritta qui da una persona non va letta."
+      "draftUnreadHint": "Scritto da una macchina, da leggere. Una e-mail che l’app manda da sola usa queste parole in {language} solo dopo che il titolare o un contatto fidato del cliente le ha lette; fino ad allora parte in inglese. Una versione scritta qui da una persona non va letta."
     },
     "mailList": {
-      "intro": "Le parole delle e-mail che Nexus invia da solo, per evento e lingua. La versione di questa società prevale su quella di tutte le società; senza nessuna delle due partono le parole standard.",
+      "intro": "Le parole delle e-mail che l’app invia da sola, per evento e lingua. La versione di questa società prevale su quella di tutte le società; senza nessuna delle due partono le parole standard.",
       "label": "Modelli e-mail",
       "count_one": "1 e-mail · {inUse} con un modello",
       "count_other": "{count} e-mail · {inUse} con un modello",
@@ -203,7 +203,7 @@
       "retireTitle_one": "Riportare 1 e-mail al predefinito?",
       "retireTitle_other": "Riportare {count} e-mail al predefinito?",
       "retireOne": "{name}: la versione {revision} di questa società viene ritirata",
-      "fallback": "Solo le e-mail elencate prendono un modello; ogni altra e-mail usa le parole standard di Nexus."
+      "fallback": "Solo le e-mail elencate prendono un modello; ogni altra e-mail usa le parole standard."
     },
     "bulk": {
       "publish_one": "Pubblica 1 bozza",
@@ -254,7 +254,7 @@
     },
     "partner": {
       "title": "Per contatto del partner",
-      "intro": "La lingua in cui ogni contatto di clienti e fornitori riceve documenti ed e-mail: la sua, altrimenti quella della sua organizzazione. Nexus scrive in italiano e in inglese; chi legge un'altra lingua riceve l'inglese.",
+      "intro": "La lingua in cui ogni contatto di clienti e fornitori riceve documenti ed e-mail: la sua, altrimenti quella della sua organizzazione. L’app scrive in italiano e in inglese; chi legge un'altra lingua riceve l'inglese.",
       "label": "Lingue dei contatti dei partner",
       "search": "Cerca contatti od organizzazioni",
       "count_one": "1 contatto",
@@ -355,7 +355,7 @@
       "edit": "Modifica",
       "part": {
         "label": "Quali e-mail",
-        "templates": "E-mail che invia Nexus",
+        "templates": "E-mail che invia l’app",
         "replies": "Risposte salvate"
       },
       "col": {

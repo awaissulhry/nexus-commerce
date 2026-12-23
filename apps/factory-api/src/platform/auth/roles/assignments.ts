@@ -1,13 +1,13 @@
-import { isAdminAssignment, isLive, ONLY_OWNER_GIVES_PRICES, OWNER_ONLY, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
+import { ACCOUNT_OUT_OF_REACH, isAdminAssignment, isLive, moneyNotHeld, ONLY_OWNER_GIVES_PRICES, ONLY_OWNER_SEES_MONEY, OWNER_ONLY, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant } from '@nexus/factory-domain/core/permissions'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
-import { activeAdmins, heldRoles, liveAssignment } from './access'
+import { activeAdmins, heldRoles, heldRolesToCome, liveAssignment } from './access'
 import type { AssignmentInput, AssignmentView } from './contract'
 
 /**
@@ -152,6 +152,31 @@ export async function assertOwnerActsOnOwner(tx: CommandTx, targetUserId: string
 }
 
 /**
+ * Refuses (403, `<path>/accountOutOfReach`) making a link into the account of a person who holds a role, now or from a day already set, over
+ * a place this right of the presser does not reach: an administrator of one company never comes into the account of a person of another.
+ * The whole of every role must be inside; a person who holds no role yet shows nothing.
+ */
+export async function assertReachesTheirRoles(tx: CommandTx, personId: string, grants: readonly Grant[], right: Permission, now: Date, path: string): Promise<void> {
+  const person = (await heldRolesToCome(tx, [personId], now)).get(personId) ?? []
+  const siteCompanies = await siteCompaniesOf(tx, person.flatMap((held) => held.scope.siteIds))
+  if (person.every((held) => uncoveredScope(grants, held.scope, siteCompanies, right).length === 0)) return
+  throw new DomainError('forbidden', ACCOUNT_OUT_OF_REACH.message, [{ path: `${path}/${ACCOUNT_OUT_OF_REACH.code}`, message: ACCOUNT_OUT_OF_REACH.message }])
+}
+
+/**
+ * Refuses (403, `<path>/onlyOwnerSeesMoney`) opening a login for a person whose roles see money the presser does not see over the same
+ * places, now or from a day already set, unless the presser is the Owner. A login that is opened again without its password and its code
+ * app can be entered by who opened it: it must never show more money than that person sees already.
+ */
+export async function assertSeesTheirMoney(tx: CommandTx, personId: string, actorId: string, now: Date, path: string): Promise<void> {
+  const person = (await heldRolesToCome(tx, [personId], now)).get(personId) ?? []
+  if (person.every((held) => held.role.grains.length === 0)) return
+  if (await holdsOwnerRole(tx, actorId, now)) return
+  const missing = moneyNotHeld(await heldRoles(tx, actorId, now), person, await siteCompaniesOf(tx, person.flatMap((held) => held.scope.siteIds)))
+  if (missing.length > 0) throw new DomainError('forbidden', ONLY_OWNER_SEES_MONEY.message, [{ path: `${path}/${ONLY_OWNER_SEES_MONEY.code}`, message: ONLY_OWNER_SEES_MONEY.message }])
+}
+
+/**
  * Ends the person's assignments that are live or still to start (a deactivation, a revoked or a new invitation), and
  * returns how many. No administrator check: the user-status machine guards the moves that remove one.
  */
@@ -164,7 +189,7 @@ export async function endAllAssignments(tx: CommandTx, userId: string, at: { now
 }
 
 /** The company of each of these sites of the tenant (a site of another tenant is not found). */
-async function siteCompaniesOf(tx: CommandTx, siteIds: readonly string[]): Promise<Map<string, string>> {
+export async function siteCompaniesOf(tx: CommandTx, siteIds: readonly string[]): Promise<Map<string, string>> {
   if (siteIds.length === 0) return new Map()
   const sites = await tx.site.findMany({ where: { id: { in: [...siteIds] } }, select: { id: true, companyId: true } })
   return new Map(sites.map((site) => [site.id, site.companyId]))

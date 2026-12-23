@@ -775,9 +775,9 @@ describe('owr-s4-20b — the Cost tab and the rates window, look round 4 (bugs f
     expect(topLineOf({ kept: { amount: '377.21', version: 2, keptAt: '2026-11-12T09:15:00Z' }, shownKept: 2, costNow: null, rows: null, targetPct: '20' }, euro)[0]).toEqual({ key: 'top.kept', params: { amount: '€377.21', version: 2 } })
     // ONE state, ONE sentence: the line's words are the card's (without the card's door to Settings › Types)
     expect(words('en')['top.notInForce']).toBe('No kept version counts today, and its kind has no rough standard.')
-    expect(words('en')['kept.notInForce']).toBe(words('en')['top.notInForce']!.replace(/\.$/, ' (Products › Settings › Types).'))
+    expect(words('en')['kept.notInForce']).toBe(words('en')['top.notInForce']!.replace(/\.$/, ' (Products › Product set-up › Kinds of product).'))
     expect(words('it')['top.notInForce']).toBe('Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo.')
-    expect(words('it')['kept.notInForce']).toBe(words('it')['top.notInForce']!.replace(/\.$/, ' (Prodotti › Impostazioni › Tipi).'))
+    expect(words('it')['kept.notInForce']).toBe(words('it')['top.notInForce']!.replace(/\.$/, ' (Prodotti › Impostazione prodotti › Tipi di prodotto).'))
     // the page: the line and the card read the SAME count of kept versions
     const page = read('../page/CostPage.tsx')
     expect(page).toContain('const keptCount = versionRows ? keptVersionsOf(versionRows).length : 0')

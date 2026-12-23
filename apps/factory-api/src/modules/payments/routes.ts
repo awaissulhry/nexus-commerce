@@ -25,6 +25,7 @@ import {
   releaseOverpaymentContract,
   reverseContract,
   sendDepositLinkContract,
+  takeBackContract,
   voidContract,
   undoPaymentContract, // B-OM-017
   voidRefundContract,
@@ -36,6 +37,7 @@ import { depositReceived } from './deposits'
 import { manifest } from './manifest'
 import { openItems } from './open-items'
 import { allocatePayment, getPayment, listPayments, recordPayment, reverseAllocation, voidPayment } from './payments'
+import { takeBackPayment } from './take-back'
 import { undoDepositPayment } from './undo' // B-OM-017
 import { cancelRefund, changeRefund, getRefund, listRefunds, openRefunds, payRefund, recordRefund, voidRefund } from './refunds'
 // B-W2b-185: paying online (card and SEPA through the payment provider; ./online).
@@ -53,8 +55,8 @@ import { acceptMany, acceptMatch, chooseMatch, reverseMatch } from './matching/a
 import { acceptManyContract, acceptMatchContract, chooseMatchContract, refreshSuggestionsContract, reverseMatchContract, unappliedContract } from './matching/contract'
 import { refreshRoute } from './matching/suggest'
 import { unappliedQueue } from './matching/unapplied'
-import { getToleranceContract, listWriteOffsContract, putToleranceContract, reverseWriteOffContract, writeOffContract } from './write-offs/contract'
-import { getTolerance, listWriteOffs, putTolerance, reverseWriteOff, writeOffPayment } from './write-offs/write-offs'
+import { getToleranceContract, listWriteOffsContract, monthWriteOffsContract, putToleranceContract, reverseWriteOffContract, writeOffContract } from './write-offs/contract'
+import { getTolerance, listWriteOffs, monthWriteOffs, putTolerance, reverseWriteOff, writeOffPayment } from './write-offs/write-offs'
 
 /**
  * Payments received (B-W1-28; FIN-121, FIN-066; Q12; A2 SCR-082): bank transfers typed by the office, what they pay
@@ -113,6 +115,8 @@ export default defineRoutes('payments', manifest, async (app) => {
   )
 
   app.post('/payments/:paymentId/void', { schema: voidContract }, async (request) => voidPayment(request, request.params.paymentId, request.body, idempotencyKeyFrom(request)))
+  // The whole payment taken back in one press.
+  app.post('/payments/:paymentId/take-back', { schema: takeBackContract }, async (request) => takeBackPayment(request, request.params.paymentId, request.body, idempotencyKeyFrom(request)))
   // B-OM-017 (order money tab): undo a payment on a deposit request.
   app.post('/payments/:paymentId/undo', { schema: undoPaymentContract }, async (request) => undoDepositPayment(request, request.params.paymentId, request.body, idempotencyKeyFrom(request)))
 
@@ -191,5 +195,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   app.get('/payments/write-offs/tolerance', { schema: getToleranceContract }, async (request) => getTolerance(request, request.query))
 
-  app.put('/payments/write-offs/tolerance', { schema: putToleranceContract }, async (request) => putTolerance(request, request.body, idempotencyKeyFrom(request)))
+  app.put('/payments/write-offs/tolerance', { schema: putToleranceContract }, async (request) => putTolerance(request, request.body, () => requireStepUp(officeAuthOf(app), request), idempotencyKeyFrom(request)))
+
+  app.get('/payments/write-offs/month', { schema: monthWriteOffsContract }, async (request) => monthWriteOffs(request, request.query))
 })

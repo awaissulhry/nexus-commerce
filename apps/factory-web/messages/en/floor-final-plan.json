@@ -37,7 +37,7 @@
   "busy": "Sending to the office…",
   "asOf": "From this tablet, as of {time}: what you record is saved here and sent when the network is back.",
   "kept": {
-    "saved": "Saved on this tablet: it goes to the office when the network is back.",
+    "saved": "Saved on this device: it goes to the office when the network is back.",
     "recorded": "Sent and saved.",
     "refused": "The office refused what this tablet kept: see Waiting to send."
   },

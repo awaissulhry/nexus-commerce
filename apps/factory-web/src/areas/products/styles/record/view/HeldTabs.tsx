@@ -1,8 +1,9 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
-import { revisionLinesOfStyle } from '../../versions/model'
+import { revisionLinesOfStyle, type RevisionLine } from '../../versions/model'
 import { AsksSection } from '../../versions/view/AsksSection'
 import { peopleOf } from '../../versions/history-model'
 import { HistorySection } from '../../versions/view/HistorySection'
@@ -31,13 +32,13 @@ export function HeldCompliance() {
   )
 }
 
-export function RevisionsOnly({ style, model, actions }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions }) {
+export function RevisionsOnly({ style, model, actions, again }: { style: StyleView; model: StyleRecordViewModel; actions?: StyleRecordActions; again?: (version: RevisionLine) => ReactNode }) {
   const me = model.asks?.me ?? model.personId ?? ''
   return (
     <div className="fw-pt fw-pd-vr">
       <VersionsAnswer style={style} />
       {/* owr-s4-14b (SP-23): the revision rows by name where the office reads names (the product history's people). */}
-      <RevisionsSection lines={{ status: 'ready', value: revisionLinesOfStyle(style.revisions, me, peopleOf(model.history?.part)) }} />
+      <RevisionsSection lines={{ status: 'ready', value: revisionLinesOfStyle(style.revisions, me, peopleOf(model.history?.part)) }} again={again} />
       <AsksSection model={model.asks} actions={actions?.asks} />
       {/* owr-s4-14b item 14 (SP-23; prod.js:110 — the office's Versions & changes ends with "What changed", sales too). */}
       <HistorySection model={model.history} actions={actions?.history} />

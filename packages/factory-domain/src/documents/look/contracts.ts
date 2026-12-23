@@ -68,10 +68,12 @@ export const looksPage = output({
   basics: paperBasics,
   /** The looks in use (everybody's first, then each customer's), with their designs. */
   inUse: z.array(lookWithDesign),
-  /** The open drafts, one per group of people at most. */
+  /** The versions begun and not in use. One that somebody only opened, and changed nothing on, is none. */
   drafts: z.array(lookView),
   /** The papers no look dresses for everybody: they print as before. */
   asBefore: papers,
+  /** The three ready looks as one press would use them for everybody: with the words these papers say today. */
+  ready: output({ CLEAR: paperDesign, BAND: paperDesign, LETTER: paperDesign }),
   /** The invoices issued so far: they stay as they are. */
   issuedInvoices: z.number().int(),
   may: output({ manage: z.boolean(), branding: z.boolean(), foot: z.boolean() }),

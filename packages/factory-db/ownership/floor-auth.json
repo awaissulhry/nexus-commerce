@@ -2,7 +2,7 @@
   "$comment": "Who may read and write each model of prisma/schema/floor-auth.prisma (rules: src/ownership.ts; roles: src/roles.ts). Office administrators keep devices, workers, badges, floor roles and floor settings as factory_runtime, inside their tenant (apps/factory-api platform/auth/floor, through command(); the API keeps them to the companies and sites their grants reach). Everything a tablet does runs as factory_floor_runtime in the device's site (tenant and site come from the device token): trading an enrolment code for the device token, signing a worker in and out, counting wrong PINs, sliding the idle end, reading the floor roles of the signed-in worker. So the floor role reads and writes only its own site's rows; it never inserts a device, a worker or a badge, and never sees a worker's office-user link. No role deletes: devices are revoked, workers deactivated, badges revoked, roles and sessions ended. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
   "models": {
     "Device": {
-      "about": "Office: the device registry (enrol, rename, move to a station, revoke). Floor: the device reads its own row by its token, takes its token at enrolment (status, tokenHash), points at its current session and records its last contact.",
+      "about": "Office: the device registry (enrol, rename, move to a station, revoke). Floor: the device reads its own row by its token, takes its token at enrolment (status, tokenHash), points at its current session, records its last contact and keeps its person's switch \"stay signed in\" (a PHONE).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {
@@ -56,7 +56,7 @@
       }
     },
     "FloorSettings": {
-      "about": "Office sets a site's idle minutes, shift ends, whether a badge alone signs a worker in and the crew size on one station tablet (owr-s5-ov-c3b, C23); floor reads its site's row at sign-in and when a crew grows.",
+      "about": "Office sets a site's idle minutes, shift ends, whether a badge alone signs a worker in, the crew size on one station tablet (owr-s5-ov-c3b, C23) and the number to call when someone is badly hurt, with who said that it is right; floor reads its site's row at sign-in and when a crew grows.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {

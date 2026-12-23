@@ -1,0 +1,61 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/shipping-warehouse-parts.prisma (rules: src/ownership.ts; roles: src/roles.ts).",
+  "models": {
+    "ShipmentWarehousePart": {
+      "about": "Some pieces of a shipment that left one of our warehouses on their own: the office sends them, names their delivery note and their tracking number, and takes one back once (the API scopes it by company, site and customer). A portal session reads its own party's (what left, to whom, with what courier), never who in the office acted nor why one was taken back. Never deleted; the floor reads none.",
+      "kind": "tenant",
+      "keyColumns": {
+        "tenant": "tenantId",
+        "site": "siteId",
+        "party": "partyId"
+      },
+      "access": {
+        "factory_runtime": {
+          "privileges": [
+            "select",
+            "insert",
+            "update"
+          ]
+        },
+        "factory_partner_runtime": {
+          "privileges": [
+            "select"
+          ],
+          "scopedBy": [
+            "party"
+          ],
+          "hiddenColumns": [
+            "sentById",
+            "takenBackById",
+            "takenBackWhy"
+          ]
+        }
+      }
+    },
+    "ShipmentWarehousePartLine": {
+      "about": "The garments of such a sending-out, by line of the shipment; written with it, never changed or deleted. A portal session reads its own party's; the floor reads none.",
+      "kind": "tenant",
+      "keyColumns": {
+        "tenant": "tenantId",
+        "site": "siteId",
+        "party": "partyId"
+      },
+      "access": {
+        "factory_runtime": {
+          "privileges": [
+            "select",
+            "insert"
+          ]
+        },
+        "factory_partner_runtime": {
+          "privileges": [
+            "select"
+          ],
+          "scopedBy": [
+            "party"
+          ]
+        }
+      }
+    }
+  }
+}

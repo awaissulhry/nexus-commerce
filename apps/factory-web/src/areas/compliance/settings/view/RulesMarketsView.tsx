@@ -20,6 +20,7 @@ import { TemplatesTab } from '../ppe-texts/view/TemplatesTab'
 import { KeysModal, NoTabAccess, NoticeBanner, RulesStepUp, SETTINGS_NAMESPACES, useWords } from './parts'
 
 export type { RulesMarketsActions, RulesMarketsModel } from '../view-model'
+import { PageOnly } from '../../../../lib/one-card/OneCard'
 
 /** Which tabs have an "Add …" (`c`) and the right it needs. */
 const ADDS: Readonly<Partial<Record<SettingsTab, 'requirementsManage' | 'rulesManage' | 'phrasesManage' | 'ppeTextsManage'>>> = { gates: 'requirementsManage', regulations: 'rulesManage', markets: 'rulesManage', phrases: 'phrasesManage', operators: 'rulesManage', /* B-W2b-288 */ templates: 'ppeTextsManage' }
@@ -81,6 +82,7 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
   const notice = model.notice
   return (
     <div className="fw-rm">
+      <PageOnly>
       <div className="fw-rm-band" role="group" aria-label={t('band.label')}>
         <span className="fw-rm-status" role="status">
           {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-rm-muted">{t('common.reading')}</span>}
@@ -98,10 +100,12 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
           />
         </span>
       </div>
+      </PageOnly>
       {model.live === 'offline' && <Banner tone="warning" title={t('held.offline')} />}
       {notice && <NoticeBanner tone={notice.tone} title={t(notice.key, notice.params)} onClose={() => actions?.onDismissNotice?.()} />}
       {/* owr-gh-s2-nl-compliance (V04-P19): seven tabs do not fit a phone — the strip scrolls with the fade and the "›" arrow
           (the record pages' strips), so Markets, Phrases & translations, Operators and Templates are not hidden off the edge. */}
+      <PageOnly>
       <Tabs
         ariaLabel={t('tabs.label')}
         size="lg"
@@ -109,6 +113,7 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
         active={tab}
         overflow="scroll"
       />
+      </PageOnly>
       <div className="fw-rm-panel-body">
         {tab === 'cr6' && <Cr6Tab model={model} state={model.cr6} actions={actions?.cr6} />}
         {tab === 'gates' && <GatesTab model={model} state={model.gates} actions={actions} onHelp={help} />}

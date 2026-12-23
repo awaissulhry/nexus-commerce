@@ -283,7 +283,8 @@ export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>, /*
 /** The facts the machine's guards read, from what followed the order (and the settlement when asked). */
 export function moveFactsOf(facts: OrderFacts, settlement?: SettlementAnswer): SalesOrderFacts {
   return {
-    releasedWorkOrders: facts.workOrders.filter((row) => row.releasedAt !== null).length,
+    // A cancelled one starts nothing: after a print taken back its late event must not move the order again.
+    releasedWorkOrders: facts.workOrders.filter((row) => row.releasedAt !== null && row.status !== 'CANCELLED').length,
     draftWorkOrders: facts.workOrders.filter((row) => row.status === 'DRAFT').map((row) => row.number),
     shipped: facts.progress.shipped,
     released: facts.progress.released,

@@ -16,7 +16,7 @@ import { officeContextOf } from '../quotes/store'
  *   GET /companies/:companyId/bank-details    companies.bank.view: the holder, IBAN, BIC and bank, and the row's version
  *   PUT /companies/:companyId/bank-details    companies.bank.manage + a fresh step-up: set, change or remove it (every
  *                                             field empty). ONE command on the Company (its version guards it): the
- *                                             domain's checks (factory-domain sales/deposits/bank: a SEPA country, its
+ *                                             domain's checks (factory-domain sales/deposits/bank: a country with IBANs, its
  *                                             length, the check digits), the audit row from → to, and the event
  *                                             company.bank_details_changed (the IBAN masked) that tells the owners and
  *                                             administrators (live: companies.bank.view). The …_company_bank_details_guards

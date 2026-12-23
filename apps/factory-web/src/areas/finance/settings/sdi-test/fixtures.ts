@@ -45,7 +45,7 @@ function SdiDesign({ model }: { model: SdiCase }) {
   if (!model.inPage) return inShell('/finance/settings', cards, model.role)
   const page = settingsScreen.cases.find((item) => item.id === 'finance')!.model.settings
   const company = model.cards.company.value
-  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: page, depth: { banner: createElement(TestModeBannerView, { model: bannerOf(company ? [company] : []) }), eInvoicing: cards } }), model.role)
+  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: { ...page, topic: 'taxOffice' }, depth: { banner: createElement(TestModeBannerView, { model: bannerOf(company ? [company] : []) }), eInvoicing: cards } }), model.role)
 }
 
 export const designScreen = defineDesignScreen<SdiCase>({

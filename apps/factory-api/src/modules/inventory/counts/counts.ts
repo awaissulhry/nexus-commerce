@@ -11,7 +11,9 @@ import {
 } from '@nexus/factory-domain/inventory/counts/permissions'
 import {
   // B-W2b-299: approveProblems now reads the warehouse rules' switch (counts-depth/variance.ts ownVarianceInCommand).
+  addsUpOver,
   COUNT_LIMITS,
+  COUNT_RULES,
   countMoveNote,
   createProblems,
   differenceValue,
@@ -89,7 +91,7 @@ export function useCountsClock(next: Clock | undefined): void {
 /** A start, an apply or a sign-off of a whole site touches thousands of rows: their command may take longer. */
 const LONG_COMMAND_MS = 120_000
 
-function countsCommand<Result>(caller: CommandCaller, spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>, long = false) {
+export function countsCommand<Result>(caller: CommandCaller, spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>, long = false) {
   return runCommand(caller, spec, work, { ...COMMAND_SETTINGS, clock, ...(long ? { timeoutMs: LONG_COMMAND_MS, maxWaitMs: 10_000 } : {}) })
 }
 
@@ -130,7 +132,7 @@ export async function countRecord(caller: CommandCaller, countId: string): Promi
 const dayOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null)
 const toDay = (value: string): Date => new Date(`${value}T00:00:00.000Z`)
 
-function changed(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'CREATED' | 'STARTED' | 'EDITED' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED', previousStatus: CountRow['status'] | null, lines: number): void {
+export function changed(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'CREATED' | 'STARTED' | 'EDITED' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED', previousStatus: CountRow['status'] | null, lines: number): void {
   tools.emit({
     type: 'inventory.count_changed',
     subject: row.id,
@@ -245,7 +247,7 @@ export async function createCount(caller: CommandCaller, body: CreateCountBody, 
  * (CNT-2026-… for 31 Dec 2026, also when made in January); when that year has no series (an inventory of a year before
  * the factory numbered counts), from the current one.
  */
-async function countNumber(tools: CommandTools, companyId: string, id: string, inventoryDate: string | null) {
+export async function countNumber(tools: CommandTools, companyId: string, id: string, inventoryDate: string | null) {
   const series = { companyId, kind: 'COUNT' as const }
   if (inventoryDate === null) return allocateNumber(tools, series, { type: 'StockCount', id })
   try {
@@ -297,7 +299,7 @@ export async function startCount(caller: CommandCaller, countId: string, body: {
  * then the count COUNTING with its start and snapshot (one UPDATE), then its lines (the trigger lets them in while it is
  * COUNTING).
  */
-async function startInCommand(tools: CommandTools, row: CountRow, onlyItems: ReadonlySet<string> | null = null): Promise<CountRow> {
+export async function startInCommand(tools: CommandTools, row: CountRow, onlyItems: ReadonlySet<string> | null = null, only: ((key: LocatedKey) => boolean) | null = null): Promise<CountRow> {
   const { tx, now, context } = tools
   if (context.audience !== 'office') throw new ForbiddenError()
   const snapshot = snapshotFor(row.kind, dayOf(row.inventoryDate), now)
@@ -306,8 +308,8 @@ async function startInCommand(tools: CommandTools, row: CountRow, onlyItems: Rea
   const locations = await siteLocations(tx, row.siteId)
   const scoped = row.locationId ? subtreeOf(locations, row.locationId) : null
   const balances = await balancesAt(tx, { siteId: row.siteId, locationIds: scoped, itemId: row.itemId, lotId: row.lotId, itemKind: row.itemKind }, snapshot.at)
-  // B-W2b-299: a class count holds only the class's materials.
-  const held = balances.filter((balance) => balance.onHand.greaterThan(0) && (onlyItems === null || onlyItems.has(balance.itemId)))
+  // B-W2b-299: a class count holds only the class's materials. `only`: what one press counts of a material (its one colour).
+  const held = balances.filter((balance) => balance.onHand.greaterThan(0) && (onlyItems === null || onlyItems.has(balance.itemId)) && (only === null || only(balance)))
   if (held.length > COUNT_LIMITS.maxLines) {
     throw refuse(`Count ${row.number} cannot start.`, 'TOO_MANY_LINES', `Its scope holds ${held.length} stock keys; a count holds at most ${COUNT_LIMITS.maxLines}. Count a location, an item or a kind of material at a time.`)
   }
@@ -358,7 +360,7 @@ async function startInCommand(tools: CommandTools, row: CountRow, onlyItems: Rea
 // ---- the lines --------------------------------------------------------------------------------------------------------------
 
 /** The active codes of the ADJUSTMENT reason list (the reasons a difference is given). */
-async function adjustmentCodes(tx: CommandTx): Promise<Set<string>> {
+export async function adjustmentCodes(tx: CommandTx): Promise<Set<string>> {
   return new Set((await tx.reasonCode.findMany({ where: { list: 'ADJUSTMENT', active: true }, select: { code: true } })).map((row) => row.code))
 }
 
@@ -598,6 +600,37 @@ async function recountInCommand(tools: CommandTools, count: CountRow, lineIds: r
 // ---- submit, approve, send back, cancel ------------------------------------------------------------------------------------
 
 /** The value of the count's differences now (each line at its unit cost) and whether it needs an approval. */
+/** Material without a lot counted away from a hold place (its place is its only hold): a second person says yes, whatever it is worth. */
+async function takesOffHold(tx: CommandTx, lines: readonly LineRow[]): Promise<boolean> {
+  const fewer = lines.filter((line) => line.lotId === null && differs(factsOf(line)) && plannedMoveOf({ ...factsOf(line), locationId: line.locationId })?.fromLocationId)
+  if (fewer.length === 0) return false
+  const held = new Set((await tx.location.findMany({ where: { id: { in: [...new Set(fewer.map((line) => line.locationId))] }, kind: 'QUARANTINE' }, select: { id: true } })).map((place) => place.id))
+  const there = fewer.filter((line) => held.has(line.locationId))
+  return there.length > 0 && (await tx.item.count({ where: { id: { in: [...new Set(there.map((line) => line.itemId))] }, kind: { not: 'FINISHED' } } })) > 0
+}
+
+/** This person's differences of one of these materials here in the last days, which nobody else said yes to, with this count's. */
+async function addsUp(tools: CommandTools, count: CountRow, lines: readonly LineRow[], actorId: string): Promise<boolean> {
+  const { tx, now } = tools
+  const differing = lines.filter((line) => differs(factsOf(line)))
+  if (differing.length === 0) return false
+  const before = await tx.stockCountLine.findMany({
+    where: {
+      siteId: count.siteId,
+      itemId: { in: [...new Set(differing.map((line) => line.itemId))] },
+      // What was taken back does not count.
+      move: { is: { reversals: { none: {} } } },
+      count: { is: { status: { in: ['APPLIED', 'SIGNED_OFF'] }, approvalRequired: false, submittedById: actorId, appliedAt: { gte: new Date(now.getTime() - COUNT_RULES.personDays * 86_400_000) } } },
+    },
+    select: LINE_COLUMNS,
+  })
+  if (before.length === 0) return false
+  const all = [...before, ...differing]
+  const company = await tx.company.findUnique({ where: { id: count.companyId }, select: { currency: true } })
+  const costs = await unitCostsOf(tx, count.siteId, all, null)
+  return addsUpOver(all.map((line) => ({ ...factsOf(line), itemId: line.itemId, unitCost: unitCostOf(costs, line).unitCost, currency: unitCostOf(costs, line).currency })), company?.currency ?? 'EUR')
+}
+
 async function valueOf(tx: CommandTx, count: CountRow, lines: readonly LineRow[]) {
   const company = await tx.company.findUnique({ where: { id: count.companyId }, select: { currency: true } })
   const costs = await unitCostsOf(tx, count.siteId, lines, null)
@@ -619,22 +652,29 @@ export async function submitCount(caller: CommandCaller, countId: string, body: 
     caller,
     { name: 'inventory.counts.submit', idempotencyKey, input: { countId, ...body } },
     async (tools) => {
-      const row = await lockCount(tools.tx, countId, body.version)
-      if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_COUNTING', 'Only a COUNTING count is submitted.')
-      const lines = await readLines(tools.tx, countId)
-      const problems = submitProblems(lines.map((line) => ({ ...factsOf(line), seq: line.seq, reasonCode: line.reasonCode })))
-      if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, problems)
-      const { value, required } = await valueOf(tools.tx, row, lines)
-      const written = await updateCount(tools, row, { status: 'SUBMITTED', submittedAt: tools.now, submittedById: context.actorId, differenceAmount: value.amount, approvalRequired: required })
-      await releaseForCount(tools, written)
-      changed(tools, written, 'SUBMITTED', row.status, lines.length)
-      // B-W2b-299 (SCM-229): an approval rule the Owner switched on asks its yes (kind COUNT_VARIANCE); none on: as before.
-      await askVarianceInCommand(tools, written, context.actorId)
+      await submitInCommand(tools, await lockCount(tools.tx, countId, body.version), context.actorId)
       return { countId }
     },
     true,
   )
   return countRecord(caller, countId)
+}
+
+/** The submit inside the caller's command, on a locked count (also "Count…" of the page Stock: one press starts, writes and submits). `asked`: a rule asks somebody's yes in Approvals. */
+/** `second`: a second person says yes whatever it is worth (the way back of a count that needed one). */
+export async function submitInCommand(tools: CommandTools, row: CountRow, actorId: string, options: { readonly second?: boolean } = {}): Promise<{ readonly row: CountRow; readonly asked: boolean }> {
+  if (row.status !== 'COUNTING') throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_COUNTING', 'Only a COUNTING count is submitted.')
+  const lines = await readLines(tools.tx, row.id)
+  const problems = submitProblems(lines.map((line) => ({ ...factsOf(line), seq: line.seq, reasonCode: line.reasonCode })))
+  if (problems.length > 0) throw new CountRefusedError(`Count ${row.number} is not ready to submit.`, problems)
+  const { value, required: worth } = await valueOf(tools.tx, row, lines)
+  const required = worth || options.second === true || (await takesOffHold(tools.tx, lines)) || (await addsUp(tools, row, lines, actorId))
+  const written = await updateCount(tools, row, { status: 'SUBMITTED', submittedAt: tools.now, submittedById: actorId, differenceAmount: value.amount, approvalRequired: required })
+  await releaseForCount(tools, written)
+  changed(tools, written, 'SUBMITTED', row.status, lines.length)
+  // B-W2b-299 (SCM-229): an approval rule the Owner switched on asks its yes (kind COUNT_VARIANCE); none on: as before.
+  const asked = await askVarianceInCommand(tools, written, actorId)
+  return { row: written, asked }
 }
 
 /** inventory.counts.approve: the differences approved; over the limit never by a person who counted one of them. */
@@ -689,7 +729,7 @@ export async function cancelCount(caller: CommandCaller, countId: string, body: 
   await countsCommand(caller, { name: 'inventory.counts.cancel', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
     if (!['DRAFT', 'COUNTING', 'SUBMITTED', 'APPROVED'].includes(row.status)) {
-      throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_CANCELLABLE', row.status === 'CANCELLED' ? 'It is cancelled already.' : 'Its differences are posted; reverse a move in Movements instead.')
+      throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_CANCELLABLE', row.status === 'CANCELLED' ? 'It is cancelled already.' : 'Its differences are posted; take the whole count back under Stock › History instead.')
     }
     const written = await updateCount(tools, row, { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason }, { reason: body.reason })
     if (row.status === 'COUNTING') await releaseForCount(tools, written)
@@ -724,71 +764,79 @@ export async function applyCount(caller: CommandCaller, countId: string, body: {
     caller,
     { name: 'inventory.counts.apply', idempotencyKey, input: { countId, ...body } },
     async (tools) => {
-      let row = await lockCount(tools.tx, countId, body.version)
-      // B-W2b-299 (SCM-229): while a yes is asked in Approvals, the differences wait for it.
-      await refuseWhileInApprovals(tools, row)
-      let approvedWithApply = false
-      if (row.status === 'SUBMITTED' && !row.approvalRequired) {
-        row = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId }, { action: 'inventory.counts.approve', reason: 'Under the approval limit: approved with the apply.' })
-        approvedWithApply = true
-      } else if (row.status === 'SUBMITTED') {
-        throw refuse(`Count ${row.number} waits for its approval.`, 'NOT_APPROVED', 'Its differences are over the approval limit: a person who did not count them approves them first.')
-      } else if (row.status !== 'APPROVED') {
-        throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_APPROVED', 'A count is applied once it is approved.')
-      }
-      const lines = await readLines(tools.tx, countId)
-      const differing = lines.filter((line) => differs(factsOf(line)))
-      const drafts: MoveDraft[] = differing.map((line) => {
-        const planned = plannedMoveOf({ ...factsOf(line), locationId: line.locationId })!
-        return {
-          siteId: row.siteId,
-          reason: 'COUNT',
-          itemId: line.itemId,
-          itemColourId: line.itemColourId,
-          lotId: line.lotId,
-          hideId: line.hideId,
-          fromLocationId: planned.fromLocationId,
-          toLocationId: planned.toLocationId,
-          quantity: planned.baseQuantity,
-          note: countMoveNote(row.number, line.seq, line.reasonCode, line.reasonNote),
-          // B-W2b-15: the difference's ADJUSTMENT code is the move's own column too.
-          reasonCode: line.reasonCode,
-          reference: row.number,
-          occurredAt: row.snapshotAt!,
-          idempotencyKey: `inventory.count:${countId}:${line.seq}`,
-        }
-      })
-      const posted: PostedMove[] = []
-      for (let start = 0; start < drafts.length; start += 500) {
-        const chunk = drafts.slice(start, start + 500)
-        posted.push(
-          ...(await postMoves(tools, chunk, {
-            issuePath: (index) => `lines/${differing[start + index]!.seq}`,
-            periodLockOverride: body.periodLockOverride,
-          })),
-        )
-      }
-      const moves: AppliedMove[] = []
-      for (const [index, line] of differing.entries()) {
-        const move = posted[index]!
-        await updateLine(tools, line, { moveId: move.id }, undefined, { action: 'inventory.counts.apply' })
-        moves.push({ id: move.id, lineId: line.id, seq: line.seq, direction: move.fromLocationId ? 'OUT' : 'IN', baseQuantity: move.baseQuantity })
-      }
-      const written = await updateCount(tools, row, { status: 'APPLIED', appliedAt: tools.now, appliedById: context.actorId })
-      // B-W2b-299 (SCM-227): the schedules this count covered move on (their next date, their open COUNT task done).
-      await closeSchedulesInCommand(tools, written)
-      tools.emit({
-        type: 'inventory.count_applied',
-        subject: written.id,
-        companyId: written.companyId,
-        siteId: written.siteId,
-        payload: { countId: written.id, number: written.number, kind: written.kind, approvedWithApply, moveIds: moves.map((move) => move.id), differences: moves.length, snapshotAt: toUtcIso(written.snapshotAt!) },
-      })
+      const { moves } = await applyInCommand(tools, await lockCount(tools.tx, countId, body.version), context.actorId, body.periodLockOverride)
       return { countId, moves }
     },
     true,
   )
   return { count: await countRecord(caller, countId), moves: result.moves }
+}
+
+/** The apply inside the caller's command, on a locked count (also "Count…" of the page Stock). */
+export async function applyInCommand(tools: CommandTools, count: CountRow, actorId: string, periodLockOverride?: PeriodLockOverride): Promise<{ readonly row: CountRow; readonly moves: AppliedMove[] }> {
+  let row = count
+  // B-W2b-299 (SCM-229): while a yes is asked in Approvals, the differences wait for it.
+  await refuseWhileInApprovals(tools, row)
+  let approvedWithApply = false
+  if (row.status === 'SUBMITTED' && !row.approvalRequired) {
+    row = await updateCount(tools, row, { status: 'APPROVED', approvedAt: tools.now, approvedById: actorId }, { action: 'inventory.counts.approve', reason: 'Under the approval limit: approved with the apply.' })
+    approvedWithApply = true
+  } else if (row.status === 'SUBMITTED') {
+    throw refuse(`Count ${row.number} waits for its approval.`, 'NOT_APPROVED', 'Its differences are over the approval limit: a person who did not count them approves them first.')
+  } else if (row.status !== 'APPROVED') {
+    throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_APPROVED', 'A count is applied once it is approved.')
+  }
+  const lines = await readLines(tools.tx, row.id)
+  const differing = lines.filter((line) => differs(factsOf(line)))
+  const drafts: MoveDraft[] = differing.map((line) => {
+    const planned = plannedMoveOf({ ...factsOf(line), locationId: line.locationId })!
+    return {
+      siteId: row.siteId,
+      reason: 'COUNT',
+      itemId: line.itemId,
+      itemColourId: line.itemColourId,
+      lotId: line.lotId,
+      hideId: line.hideId,
+      fromLocationId: planned.fromLocationId,
+      toLocationId: planned.toLocationId,
+      quantity: planned.baseQuantity,
+      note: countMoveNote(row.number, line.seq, line.reasonCode, line.reasonNote),
+      // B-W2b-15: the difference's ADJUSTMENT code is the move's own column too.
+      reasonCode: line.reasonCode,
+      reference: row.number,
+      occurredAt: row.snapshotAt!,
+      idempotencyKey: `inventory.count:${row.id}:${line.seq}`,
+    }
+  })
+  const posted: PostedMove[] = []
+  for (let start = 0; start < drafts.length; start += 500) {
+    const chunk = drafts.slice(start, start + 500)
+    posted.push(
+      ...(await postMoves(tools, chunk, {
+        issuePath: (index) => `lines/${differing[start + index]!.seq}`,
+        periodLockOverride: periodLockOverride,
+        // Approved by another person: a difference at a hold place was among what they said yes to.
+        holdSaid: row.approvalRequired,
+      })),
+    )
+  }
+  const moves: AppliedMove[] = []
+  for (const [index, line] of differing.entries()) {
+    const move = posted[index]!
+    await updateLine(tools, line, { moveId: move.id }, undefined, { action: 'inventory.counts.apply' })
+    moves.push({ id: move.id, lineId: line.id, seq: line.seq, direction: move.fromLocationId ? 'OUT' : 'IN', baseQuantity: move.baseQuantity })
+  }
+  const written = await updateCount(tools, row, { status: 'APPLIED', appliedAt: tools.now, appliedById: actorId })
+  // B-W2b-299 (SCM-227): the schedules this count covered move on (their next date, their open COUNT task done).
+  await closeSchedulesInCommand(tools, written)
+  tools.emit({
+    type: 'inventory.count_applied',
+    subject: written.id,
+    companyId: written.companyId,
+    siteId: written.siteId,
+    payload: { countId: written.id, number: written.number, kind: written.kind, approvedWithApply, moveIds: moves.map((move) => move.id), differences: moves.length, snapshotAt: toUtcIso(written.snapshotAt!) },
+  })
+  return { row: written, moves }
 }
 
 // ---- the year-end sign-off --------------------------------------------------------------------------------------------------

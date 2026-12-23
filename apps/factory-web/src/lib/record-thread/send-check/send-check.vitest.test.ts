@@ -41,8 +41,8 @@ const check = (more: Partial<SendCheck> = {}): SendCheck => ({ party: { id: 'a',
 describe('the codes are the API’s (the mis-send read)', () => {
   // B-TH-280: the old record panels' guard (shell/panels/mis-send) went; the codes are compared with the API's own list
   // (apps/factory-api platform/email-out/mis-send/rules.ts MIS_SEND_WARNINGS, RECIPIENT_KINDS) as written there.
-  it('the same six warnings and four recipient kinds as the API', () => {
-    expect([...CHECK_WARNINGS]).toEqual(['OTHER_ORGANISATION', 'UNKNOWN_RECIPIENT', 'MENTIONS_COST', 'NAMES_OTHER_CUSTOMER', 'INTERNAL_MENTION', 'OFFICE_FILE'])
+  it('the same seven warnings and four recipient kinds as the API', () => {
+    expect([...CHECK_WARNINGS]).toEqual(['OTHER_ORGANISATION', 'UNKNOWN_RECIPIENT', 'MENTIONS_COST', 'NAMES_OTHER_CUSTOMER', 'INTERNAL_MENTION', 'OFFICE_FILE', 'PHOTO_PLACE'])
     expect([...RECIPIENT_KINDS]).toEqual(['PARTY', 'OTHER_PARTY', 'OURS', 'UNKNOWN'])
   })
 })
@@ -110,10 +110,12 @@ describe('the send check', () => {
     expect(confirmHeld({ status: 'ready', check: check({ warnings: [{ code: 'MENTIONS_COST', items: ['price'] }] }) }, { outside: false }, false)).toBeNull()
   })
 
-  it('all six warnings in the picture’s order, with words in both languages', () => {
+  it('all warnings in the picture’s order, with words in both languages', () => {
     const all = check({ warnings: [...CHECK_WARNINGS].reverse().map((code) => ({ code, items: ['x'] })) })
     expect(warningLines(all).map((line) => line.code)).toEqual([...CHECK_WARNINGS])
-    expect(warningLines(all).filter((line) => line.blocking).map((line) => line.code)).toEqual(['OFFICE_FILE'])
+    expect(warningLines(all).filter((line) => line.blocking).map((line) => line.code)).toEqual(['OFFICE_FILE', 'PHOTO_PLACE'])
+    // A photo that keeps where it was taken holds the press, with the reason.
+    expect(confirmHeld({ status: 'ready', check: check({ warnings: [{ code: 'PHOTO_PLACE', items: ['collar.heic'] }] }) }, { outside: false }, false)).toBe('check.held.photoPlace')
   })
 
   it('the tick goes with the send only when given (the API records it); To and Cc apart', () => {

@@ -5,11 +5,13 @@ import { BUSINESS_TIME_ZONE, businessDate } from '../../core/time'
  * How long a floor session lives (plan A1 §3.10 "Floor"; feature PLT-060: shared tablets sign out, so work books to
  * the right person). One operator per device; a session ends at the first of:
  *
- *   idle        no request for `idleMinutes` (a site setting, 10 by default) and one idle step more (the slack, below);
+ *   idle        (a shared device; a person's own phone below) no request for `idleMinutes` (a site setting, 10 by default) and one idle step more (the slack, below);
  *               the idle end slides forward with use, at most every half step (bookkeeping, like office sessions),
  *               never past the shift end;
  *   shift end   the first of the site's shift ends (`HH:MM`, the site's time zone) at least 30 minutes after sign-in,
  *               so signing in just before a change of shift lasts the next shift; never more than 12 hours;
+ *   own phone   a phone that only one person may use keeps them signed in until the shift end (12 hours at most): nobody else can sign in
+ *               on it, so nothing books to the wrong person. They can switch that off on the phone; then it is as any other device;
  *   an end      sign-out, switch of operator, a revoked device or badge, a deactivated worker, a PIN reset.
  * Pure: the settings and the time come in.
  */
@@ -39,6 +41,20 @@ export interface FloorTiming {
 }
 
 export const defaultTiming = (timeZone: string = BUSINESS_TIME_ZONE): FloorTiming => ({ idleMinutes: FLOOR_SESSION.defaultIdleMinutes, shiftEnds: [], timeZone })
+
+/** What decides how long a device keeps its person signed in. */
+export interface SignInDevice {
+  readonly mode: string
+  readonly personalWorkerId: string | null
+  /** The person's own switch on their phone. */
+  readonly staySignedIn: boolean
+}
+
+/** One person's own phone that keeps them signed in until the shift ends. */
+export const staysSignedIn = (device: SignInDevice): boolean => device.mode === 'PHONE' && device.personalWorkerId !== null && device.staySignedIn
+
+/** The minutes without a touch after which this device signs its person out: the site's, or the longest session on an own phone. */
+export const idleMinutesOn = (device: SignInDevice, siteMinutes: number): number => (staysSignedIn(device) ? FLOOR_SESSION.maxMs / 60_000 : siteMinutes)
 
 /** What is wrong with a site's floor settings (paths name the body fields). */
 export function timingProblems(settings: { readonly idleMinutes: number; readonly shiftEnds: readonly string[] }): Issue[] {
@@ -162,6 +178,9 @@ const IDLE_WORDS = 'Your sign-in ended after a time without use. Sign in again.'
 
 /** FR-8: the 401 of a request whose floor session ran out by idle time (the authenticator throws it). */
 export const floorIdleEnded = (): DomainError => new DomainError('unauthenticated', IDLE_WORDS, [{ path: FLOOR_IDLE_ISSUE, message: IDLE_WORDS }])
+
+/** The issue of a 403 on an own phone: this act passes a stop, so the PIN comes first; the app asks it and sends the act again. */
+export const OWN_PHONE_PIN_ISSUE = 'phone/PIN'
 
 export type FloorSessionState = 'live' | 'ended' | 'idle' | 'shift_end'
 

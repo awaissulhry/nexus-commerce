@@ -6,7 +6,7 @@ import { ORDER_IMPORT_KEY } from '@nexus/factory-domain/sales/order-import/impor
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import type { Layout } from '../../../platform/imports/jobs'
+import { getImport, type Layout } from '../../../platform/imports/jobs'
 
 /**
  * B-TH-101 (threads plan TH-9, SHEET-G13; feature SHEET.brand-view-F09 "Import orders for this customer"): order import remembers
@@ -55,6 +55,7 @@ export async function rememberedMapping(caller: CommandCaller, importId: string,
   if (!context) throw new UnauthenticatedError()
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
+  await getImport(caller, importId) // an import they do not see is one nobody knows
   return caller.withClient(async (client) => {
     const job = await client.importJob.findUnique({ where: { id: importId }, select: { id: true, importerKey: true, companyId: true, layout: true } })
     const companyId = job?.companyId ?? null

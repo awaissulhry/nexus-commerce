@@ -11,7 +11,7 @@ import { approvalOfficeNotice, noticeRequestIds, type OfficeNotice } from '../..
  *
  *   approval_request.answered     the answers production's own notices leave out (production-brand/office-notices
  *                                 approvalOfficeNotice is null: the two never tell one answer twice): a design (ARTWORK, PROOF), a
- *                                 changed order (REVISED_ORDER), a sample that is no production round, a colour, a leather
+ *                                 changed order (REVISED_ORDER), a price for one order (ORDER_PRICE), a sample that is no production round, a colour, a leather
  *   payment_notice.sent           "I paid": it waits for our answer
  *   partner_task.closed           the customer marked done what an office person asked it by hand
  *   customer_file_ask.asked       the customer asks us for a file, or asks again for one
@@ -31,6 +31,8 @@ export const ANSWER_OFFICE_KEYS = Object.freeze({
   ARTWORK: DESIGN,
   PROOF: DESIGN,
   REVISED_ORDER: { APPROVED: 'notifications.orders.customerAcceptedChange', APPROVED_WITH_CHANGES: 'notifications.orders.customerAcceptedChange', REFUSED: 'notifications.orders.customerRefusedChange' },
+  // A price for one order is accepted or found too high (never "with changes").
+  ORDER_PRICE: { APPROVED: 'notifications.orders.customerAcceptedPrice', APPROVED_WITH_CHANGES: 'notifications.orders.customerAcceptedPrice', REFUSED: 'notifications.orders.customerRefusedPrice' },
   SAMPLE: { APPROVED: 'notifications.orders.customerApprovedSample', APPROVED_WITH_CHANGES: 'notifications.orders.customerApprovedSampleChanges', REFUSED: 'notifications.orders.customerRefusedSample' },
   COLOUR: { APPROVED: 'notifications.orders.customerApprovedColour', APPROVED_WITH_CHANGES: 'notifications.orders.customerApprovedColourChanges', REFUSED: 'notifications.orders.customerRefusedColour' },
   LEATHER: { APPROVED: 'notifications.orders.customerApprovedLeather', APPROVED_WITH_CHANGES: 'notifications.orders.customerApprovedLeatherChanges', REFUSED: 'notifications.orders.customerRefusedLeather' },

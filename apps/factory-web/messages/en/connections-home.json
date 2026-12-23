@@ -1,0 +1,600 @@
+{
+  "intro": "What the factory needs from outside, what works, and what to do until it does.",
+  "checkAll": "Check all now",
+  "checking": "Checking…",
+  "checked_one": "Checked: 1 connection answers.",
+  "checked_other": "Checked: {count} connections answer.",
+  "checkedBad_one": "1 connection does not answer. Look at its line.",
+  "checkedBad_other": "{count} connections do not answer. Look at their lines.",
+  "again": "Try again",
+  "practice": {
+    "FAKE": "Practice: nothing leaves",
+    "SANDBOX": "Test server: mails go only to the mailbox itself"
+  },
+  "tab": {
+    "label": "Connections",
+    "connections": "Connections",
+    "notSent": "Mails that did not go",
+    "blocked": "Blocked addresses"
+  },
+  "col": {
+    "service": "Service",
+    "state": "State",
+    "what": "What does not work now",
+    "until": "Until then",
+    "act": "What you can do"
+  },
+  "technician": {
+    "open": "For a technician",
+    "hint": "Every service with its mode, calls and history.",
+    "title": "Server and daily limit",
+    "server": "Server {host}, port {port}, encrypted. {mode}",
+    "mode": {
+      "LIVE": "Mails really leave.",
+      "SANDBOX": "Test server: mails go only to the mailbox itself.",
+      "FAKE": "Practice: no mail leaves."
+    },
+    "limit": "Most mails in 24 hours",
+    "limitHint": "Every person a mail goes to counts. Your mail service lets at most {most} go. Raise it step by step.",
+    "limitWrong": "A number from {min} to {max}.",
+    "save": "Save",
+    "saved": "Saved: at most {limit} mails in 24 hours."
+  },
+  "line": {
+    "everyCompany": "All companies",
+    "mail": {
+      "title": "Mail",
+      "state": {
+        "notConnected": "Not connected",
+        "works": "Works",
+        "worksDomain": "Works",
+        "paused": "Paused",
+        "stopped": "Does not work",
+        "silent": "Does not answer",
+        "refuses": "Takes no mail",
+        "rests": "Full for today"
+      },
+      "what": {
+        "none": "Links for new people, sign-in codes of customers, order papers, quotes and reminders do not leave",
+        "nothing": "Nothing. Mails leave from {address}",
+        "nothingLast": "Nothing. Last mail {at}, from {address}",
+        "nothingDomain": "Nothing. Mails leave from your own web address",
+        "stopped": "{service} says: {why}. No mail leaves",
+        "silentNone": "{service} does not answer. Mails cannot leave",
+        "silent_one": "{service} does not answer. 1 mail waits",
+        "silent_other": "{service} does not answer. {count} mails wait",
+        "refuses": "{service} took none of the last mails",
+        "pausedNone": "No mail leaves",
+        "paused_one": "No mail leaves. 1 mail waits",
+        "paused_other": "No mail leaves. {count} mails wait",
+        "restsNone": "{service} takes no more mails today",
+        "rests_one": "{service} takes no more mails today. 1 mail waits",
+        "rests_other": "{service} takes no more mails today. {count} mails wait",
+        "waits_one": "1 mail waits: today’s mails are used up. Invitations and sign-in links still go",
+        "waits_other": "{count} mails wait: today’s mails are used up. Invitations and sign-in links still go",
+        "waitsSoon_one": "1 mail waits for some minutes",
+        "waitsSoon_other": "{count} mails wait for some minutes"
+      },
+      "until": {
+        "copy": "You copy each link and paper, and send it yourself",
+        "reconnect": "You copy each link and paper. Connect the mailbox again",
+        "goOn": "They leave when you press “Go on”",
+        "triesAgain": "The app tries again every 5 minutes. Then they go by themselves",
+        "lookThere": "Open the mailbox in your browser: a message there often says why",
+        "byItself": "They go by themselves from {at}",
+        "byItselfSoon": "They go by themselves"
+      },
+      "askOwner": "Ask the Owner or an administrator"
+    },
+    "tax": {
+      "title": "Tax office (SDI)",
+      "state": {
+        "notConnected": "Not connected",
+        "works": "Works"
+      },
+      "what": {
+        "off": "E-invoices do not go to the tax office from here",
+        "nothing": "Nothing"
+      },
+      "until": {
+        "byHand": "Your bookkeeper sends them"
+      }
+    },
+    "carrier": {
+      "title": "Carrier labels",
+      "state": {
+        "notConnected": "Not connected",
+        "works": "Works"
+      },
+      "what": {
+        "off": "No label is bought from the app",
+        "nothing": "Nothing"
+      },
+      "until": {
+        "byHand": "You type or scan the tracking number"
+      }
+    },
+    "own": {
+      "title": "The app looks after these",
+      "whose": "You never set them",
+      "state": {
+        "work_one": "1 works",
+        "work_other": "{count} work",
+        "broken_one": "1 does not work",
+        "broken_other": "{count} do not work"
+      },
+      "what": {
+        "nothing": "Nothing. These work: {names}",
+        "broken": "{names}"
+      },
+      "until": {
+        "look": "Look, or tell your technician"
+      }
+    }
+  },
+  "own": {
+    "R2": "File store",
+    "ECB": "Exchange rates",
+    "VIES": "VAT number check"
+  },
+  "act": {
+    "connect": "Connect your mailbox…",
+    "reconnect": "Connect again…",
+    "goOn": "Go on",
+    "pause": "Pause",
+    "howTax": "How to…",
+    "howCarrier": "How to…",
+    "look": "Look",
+    "more": "More for the mailbox",
+    "test": "Send a test mail",
+    "newKey": "New password…",
+    "newKeyHint": "Same mailbox. Mails that wait go on",
+    "other": "Another mailbox…",
+    "otherHint": "Another address. Mails that wait do not go from there",
+    "disconnect": "Disconnect…",
+    "disconnectHint": "The password is thrown away"
+  },
+  "service": {
+    "google": "Google",
+    "microsoft": "Microsoft",
+    "other": "The mail service"
+  },
+  "connect": {
+    "title": "Connect your mailbox",
+    "titleAgain": "Connect your mailbox again",
+    "titleKey": "New password for your mailbox",
+    "keyKeeps_one": "Your address and your limit stay. 1 mail waits: it goes with the new password.",
+    "keyKeeps_other": "Your address and your limit stay. {count} mails wait: they go with the new password.",
+    "keyStays": "Your address and your limit stay. Until the new password works, the old one is used.",
+    "other": {
+      "title_one": "1 mail waits for {address}",
+      "title_other": "{count} mails wait for {address}",
+      "body": "What waits does not go from another mailbox. You find it under “Mails that did not go”, to send it again."
+    },
+    "subtitle": "Mails leave from your own address",
+    "locked": "Kept locked. Nobody can read it again.",
+    "go": "Connect and test",
+    "which": "Which mailbox?",
+    "service": {
+      "GMAIL": {
+        "title": "Gmail",
+        "line": "or Google at work"
+      },
+      "OUTLOOK": {
+        "title": "Outlook",
+        "line": "or Microsoft"
+      },
+      "OTHER": {
+        "title": "Another",
+        "line": "We ask 2 more things"
+      }
+    },
+    "outlook": {
+      "title": "Often this does not work",
+      "body": "Microsoft stops passwords for apps. A company mailbox works only while its administrator keeps “SMTP AUTH” on; a private Outlook address does not work."
+    },
+    "address": "Your mail address",
+    "onlyYou": "Use a mailbox that only you open. Who can read it can sign in as your people and customers.",
+    "host": "Mail server for sending (SMTP)",
+    "hostHint": "Your mail provider tells you. Example: smtp.example.com",
+    "port": "Port",
+    "password": "App password",
+    "passwordOther": "Password of the mailbox",
+    "passwordHint": "This is not your normal password. Google makes it for one app.",
+    "passwordHintOutlook": "The password of the mailbox, or an app password if your company uses them.",
+    "passwordHintOther": "Some providers want a password made for apps.",
+    "passwordLength": "Google’s app password has 16 letters. You typed {count}.",
+    "where": "Where do I find the app password?",
+    "whereLine": "Three pictures, one minute",
+    "show": "Show me",
+    "hide": "Hide",
+    "practice": {
+      "FAKE": "This is the practice factory: no mail leaves. Every password of 16 letters works here.",
+      "SANDBOX": "This is a test server: mails go only to this mailbox itself, never to a customer."
+    },
+    "wrong": {
+      "address": "Type your whole mail address.",
+      "password": "Type the app password.",
+      "host": "Type the server’s name, like smtp.example.com."
+    }
+  },
+  "steps": {
+    "company": "Google at work: whoever manages it must allow 2-Step Verification.",
+    "later": "If you change your Google password one day, make a new app password and connect again.",
+    "twoStep": "2-Step Verification",
+    "on": "On",
+    "name": "Factory",
+    "make": "Create",
+    "1": {
+      "title": "1. Switch 2-Step on",
+      "body": "Your phone asks you when you sign in. Without it Google makes no app password.",
+      "open": "Open it at Google"
+    },
+    "2": {
+      "title": "2. Make the password",
+      "body": "Type a name, for example Factory, and press Create.",
+      "open": "Open it at Google"
+    },
+    "3": {
+      "title": "3. Copy the 16 letters",
+      "body": "Google shows them once. Paste them here."
+    }
+  },
+  "code": {
+    "title": "Your 6-digit code",
+    "hint": "From the authenticator app on your phone."
+  },
+  "done": {
+    "title": "Mail works",
+    "test": "A test mail is in your mailbox: {to}",
+    "testPractice": "The test mail to {to} stays here",
+    "testAt": "Sent {at}. Look also in spam.",
+    "practice": "This is the practice factory: you read it in the test mailbox.",
+    "from": "From now on mails leave from {address}. Answers come to the same mailbox.",
+    "gone_one": "1 mail waited. It leaves now.",
+    "gone_other": "{count} mails waited. They leave now.",
+    "oldKey": "Now delete the old password at {service}: until then it still opens your mailbox.",
+    "waited_one": "1 thing was made while there was no mail. Look at it, then send it.",
+    "waited_other": "{count} things were made while there was no mail. Look at them, then send them.",
+    "sendWaited_one": "Look at it…",
+    "sendWaited_other": "Look at the {count}…"
+  },
+  "problem": {
+    "WRONG_PASSWORD": {
+      "title": "{service} says: the password is wrong",
+      "do": "Did you type your normal password? You need the app password: 16 letters. Copy it again, all of it. If 2-Step Verification is off, switch it on first.",
+      "short": "the password is wrong"
+    },
+    "KEY_LOST": {
+      "title": "The app lost the key of the mailbox",
+      "do": "Type the app password again, or make a new one.",
+      "short": "the key is lost, connect again"
+    },
+    "NEEDS_APP_PASSWORD": {
+      "title": "{service} says: this is your normal password",
+      "do": "An app needs its own password. Press “Show me” and make one.",
+      "short": "it wants an app password"
+    },
+    "SIGN_IN_BLOCKED": {
+      "title": "{service} stopped the sign-in",
+      "do": "Open the mailbox once in your browser and say “Yes, it was me”. Then try again here.",
+      "short": "it stopped the sign-in"
+    },
+    "PASSWORDS_OFF": {
+      "title": "{service} lets no app in with a password",
+      "do": "The administrator of the mailbox must allow it, or use a Gmail address.",
+      "short": "no app gets in with a password"
+    },
+    "TOO_MANY_TRIES": {
+      "title": "{service} says: too many tries",
+      "do": "Wait some minutes, then try again.",
+      "short": "too many tries, wait a little"
+    },
+    "DAILY_LIMIT": {
+      "title": "{service} says: enough mails for today",
+      "do": "This mailbox sent its mails of 24 hours. Try again tomorrow.",
+      "short": "enough mails for today"
+    },
+    "NO_SUCH_SERVER": {
+      "title": "This mail server does not exist",
+      "do": "Look at the name again: one wrong letter is enough.",
+      "short": "the server was not found"
+    },
+    "NOT_REACHED": {
+      "title": "{service} does not answer",
+      "do": "Try again. If it stays so, your internet does not let mail out: ask your internet provider to open port 465 or 587.",
+      "short": "no answer"
+    },
+    "NOT_SAFE": {
+      "title": "This mail server is not safe",
+      "do": "Its certificate is not good, so nothing was said to it. Look at the name, or ask your mail provider.",
+      "short": "its certificate is not good"
+    },
+    "NOT_NOW": {
+      "title": "{service} does not take the mail now",
+      "do": "It said “later”. Wait a quarter of an hour, then try again.",
+      "short": "not now, try later"
+    },
+    "ADDRESS_REFUSED": {
+      "title": "{service} does not take your own address",
+      "do": "The test mail goes to the address you sign in with. Look at it in your profile.",
+      "short": "an address was refused"
+    },
+    "TOO_BIG": {
+      "title": "{service} says: the mail is too big",
+      "do": "Try again.",
+      "short": "the mail is too big"
+    },
+    "MAIL_REFUSED": {
+      "title": "{service} did not take the mail",
+      "do": "Open the mailbox in your browser: a message of the service often says why.",
+      "short": "it did not take a mail"
+    },
+    "NOT_SURE": {
+      "title": "{service} gave no answer to the test mail",
+      "do": "Look in your mailbox, then try again.",
+      "short": "no answer to a mail"
+    },
+    "OTHER": {
+      "title": "{service} did not let us in",
+      "do": "Try again. The exact words stand under “For a technician”.",
+      "short": "it did not let us in"
+    }
+  },
+  "disconnect": {
+    "title": "Disconnect the mailbox?",
+    "go": "Disconnect",
+    "key": "The password is thrown away. Nobody can bring it back.",
+    "stops": "No mail leaves any more. You copy each link and paper again.",
+    "waiting_one": "1 mail still waits. It will not go: you find it under “Mails that did not go”.",
+    "waiting_other": "{count} mails still wait. They will not go: you find them under “Mails that did not go”.",
+    "back": "You can connect again at any time, with a new app password."
+  },
+  "pause": {
+    "title": "Pause mail?",
+    "body": "No mail leaves until somebody presses “Go on”. A mail waits at most 3 days."
+  },
+  "stop": {
+    "title": "Do not send this mail?",
+    "body": "It never leaves. You can write a new one at any time.",
+    "go": "Do not send"
+  },
+  "moved": {
+    "title": "Send it to the new address?",
+    "line": "The address changed from {from} to {to}.",
+    "go": "Send to the new one"
+  },
+  "said": {
+    "paused": "Mail is paused. No mail leaves.",
+    "goesOn": "Mail goes again.",
+    "disconnected": "The mailbox is disconnected. The password is gone.",
+    "tested": "A test mail is on its way to {to}.",
+    "testBad": "{service} says: {why}.",
+    "again": "The mail is in the queue again. It leaves from {from}.",
+    "stopped": "This mail does not go.",
+    "newLink": "A new link is on its way.",
+    "newLinkNot": "The new link did not go. Look at the list.",
+    "let": "Mail may go to {address} again.",
+    "sent_one": "1 is on its way.",
+    "sent_other": "{count} are on their way.",
+    "sentSome": "{gone} of {count} are on their way. The others did not go: they stay in the list."
+  },
+  "card": {
+    "title": "Mail from {address}",
+    "waited_one": "1 waits since you were without mail",
+    "waited_other": "{count} wait since you were without mail",
+    "namesMore_one": "{names} and 1 more",
+    "namesMore_other": "{names} and {count} more",
+    "sendThem": "Send them…",
+    "heldPaused": "Mail is paused. Press “Go on” first.",
+    "heldStopped": "No mail can go. Connect the mailbox again first.",
+    "heldSilent": "The mail service does not answer. Wait some minutes.",
+    "last": "Last mail {at}",
+    "noneYet": "No mail left yet",
+    "tested": "Test mail {at}",
+    "notTested": "Never tested",
+    "day": "{used} of {limit} mails in 24 hours",
+    "dayLine": "{kept} of them are kept for invitations, links and codes.",
+    "nearlyFull": "Your day of mails is nearly full: raise it",
+    "nearlyFullLine": "Then papers wait until tomorrow. Codes and invitations still go.",
+    "raise": "Raise to {limit}",
+    "waitsUntil_one": "1 mail waits. It goes by itself from {at}.",
+    "waitsUntil_other": "{count} mails wait. They go by themselves from {at}.",
+    "waitsSoon_one": "1 mail waits. It goes by itself.",
+    "waitsSoon_other": "{count} mails wait. They go by themselves.",
+    "waits": {
+      "PAUSED_one": "1 mail waits until you press “Go on”.",
+      "PAUSED_other": "{count} mails wait until you press “Go on”.",
+      "SIGN_IN_one": "1 mail waits until you connect again. After 3 days it does not go.",
+      "SIGN_IN_other": "{count} mails wait until you connect again. After 3 days they do not go.",
+      "NO_ANSWER_one": "1 mail waits. The app tries again every 5 minutes.",
+      "NO_ANSWER_other": "{count} mails wait. The app tries again every 5 minutes.",
+      "NOT_NOW_one": "1 mail waits: the mail service does not take it now. The app tries again.",
+      "NOT_NOW_other": "{count} mails wait: the mail service does not take them now. The app tries again."
+    },
+    "answers": "Answers come to the same mailbox",
+    "answersLine": "A customer who answers writes to {address}. Read it there: the app does not read it.",
+    "cameBackLine": "We cannot see mails that come back; look into this mailbox."
+  },
+  "waited": {
+    "title": "Made while there was no mail",
+    "subtitle": "Look at the list. Nothing goes by itself.",
+    "goNone": "Send",
+    "go_one": "Send 1",
+    "go_other": "Send {count}",
+    "going": "{gone} of {count}…",
+    "none": "Tick what should go.",
+    "links": "Links for new people",
+    "paperKind": {
+      "CONFIRMATION": "Order confirmations",
+      "QUOTE": "Quotes",
+      "INVOICE": "Invoices",
+      "PURCHASE_ORDER": "Orders to suppliers"
+    },
+    "papersLine": "Tick only what you did not give by hand.",
+    "person": "{name} · {party}",
+    "paper": "{number} · {customer}",
+    "since": "{email} · made {date}",
+    "blocked": "{email}: no mail goes there, it is blocked. See “Blocked addresses”.",
+    "noAddress": "Nobody there with a mail address",
+    "oldLink": "A new link goes. One you gave by hand stops.",
+    "ended_one": "1 invitation ended meanwhile. Invite that person again on their page.",
+    "ended_other": "{count} invitations ended meanwhile. Invite those persons again on their page."
+  },
+  "notSent": {
+    "to": "To",
+    "about": "About",
+    "why": "Why it did not arrive",
+    "when": "When",
+    "again": "Send again",
+    "againAsk": "Send again…",
+    "newAddress": "Send to the new address…",
+    "anew": "A newer one with the same went.",
+    "stop": "Do not send…",
+    "newLink": "Send a new link",
+    "blocked": "See blocked addresses",
+    "open": "Open",
+    "more": "Show more",
+    "waits": "Waits",
+    "empty": "Every mail left",
+    "emptyLine": "A mail that does not go stands here, with the reason. We cannot see mails that come back; look into your mailbox."
+  },
+  "why": {
+    "cameBack": "It came back: the address does not work. It is blocked now.",
+    "complained": "The person said it is spam. The address is blocked now.",
+    "unknown": "The mail service did not take it.",
+    "waits": {
+      "DAILY_LIMIT": "Today’s mails are used up. It goes by itself.",
+      "PAUSED": "Mail is paused.",
+      "SIGN_IN": "The mailbox must be connected again.",
+      "NO_ANSWER": "The mail service does not answer. The app tries again.",
+      "NOT_NOW": "The mail service does not take this mail now. The app tries again."
+    },
+    "code": {
+      "WRONG_PASSWORD": "The mail service did not take the password.",
+      "KEY_LOST": "The key of the mailbox was lost.",
+      "NEEDS_APP_PASSWORD": "The mail service wants an app password.",
+      "SIGN_IN_BLOCKED": "The mail service stopped the sign-in.",
+      "PASSWORDS_OFF": "The mail service lets no app in with a password.",
+      "TOO_MANY_TRIES": "The mail service was busy.",
+      "DAILY_LIMIT": "Today’s mails were used up.",
+      "NO_SUCH_SERVER": "The mail server was not found.",
+      "NOT_REACHED": "The mail service did not answer.",
+      "NOT_SAFE": "The mail server is not safe.",
+      "NOT_NOW": "The mail service did not take this mail at that moment.",
+      "ADDRESS_REFUSED": "The mail service did not take an address. Look for a wrong letter.",
+      "TOO_BIG": "The mail is too big. Send the files as a link.",
+      "MAIL_REFUSED": "The mail service did not take this mail.",
+      "NOT_SURE": "No answer came: it may have arrived.",
+      "OTHER": "The mail service did not take it.",
+      "BLOCKED_ADDRESS": "An address is blocked.",
+      "NO_MAILBOX": "No mailbox was connected.",
+      "DISCONNECTED": "The mailbox was disconnected.",
+      "PAUSED": "Mail was paused.",
+      "WAITED_TOO_LONG": "It waited three days.",
+      "TOO_MANY_CODES": "This person asked for too many codes today.",
+      "CONTACT_GONE": "This person is no contact of the customer any more.",
+      "ADDRESS_CHANGED": "This person has another address now.",
+      "OTHER_CUSTOMER": "This address belongs to another customer now.",
+      "NOT_DUE": "It was paid meanwhile, or less is due.",
+      "OLD_PAPER": "A newer version of the paper was made.",
+      "SENT_ANEW": "The same was sent anew meanwhile.",
+      "RECORD_OVER": "The order was cancelled meanwhile.",
+      "PHOTO_PLACE": "A photo or a film in it keeps where it was taken and cannot be cleaned. Attach a photo as a JPEG, then send the mail new."
+    }
+  },
+  "twice": {
+    "title": "It may have arrived already",
+    "body": "The mail service took the mail and gave no answer. Ask the person first, or send it again: then it may arrive twice.",
+    "go": "Send again"
+  },
+  "blocked": {
+    "address": "Address",
+    "why": "Why no mail goes there",
+    "since": "Since",
+    "let": "Let mail go…",
+    "empty": "No address is blocked",
+    "emptyLine": "No mail goes to an address that stands here. We cannot see mails that come back; look into your mailbox.",
+    "reason": {
+      "BOUNCE": "A mail came back: the address did not work",
+      "COMPLAINT": "The person said our mail is spam",
+      "MANUAL": "Somebody of us stopped it"
+    }
+  },
+  "let": {
+    "title": "Let mail go there again?",
+    "go": "Let mail go",
+    "complaint": "This person asked for no mail. Ask them first.",
+    "body": {
+      "BOUNCE": "If the address works again, mail can go. If a mail comes back, it is blocked again.",
+      "COMPLAINT": "Mail goes to this address again.",
+      "MANUAL": "Mail goes to this address again."
+    },
+    "reason": "Let go again on the page Connections"
+  },
+  "how": {
+    "now": "What you do now",
+    "later": "Later",
+    "tax": {
+      "title": "E-invoices to the tax office",
+      "line": "The app cannot connect the tax office yet",
+      "1": "Make the invoice in the app, as always.",
+      "2": "Give it to your bookkeeper: they send it to the tax office (SDI).",
+      "3": "The app never says “sent to the tax office” for it.",
+      "later": "A company that passes invoices on to the SDI is needed, with a contract. Ask your bookkeeper which one they use, then tell your technician."
+    },
+    "carrier": {
+      "title": "Labels of the carrier",
+      "line": "The app cannot connect a carrier yet",
+      "1": "Make the label on the carrier’s own page.",
+      "2": "Type or scan its tracking number in the shipment.",
+      "3": "The customer sees the number as soon as the box leaves.",
+      "later": "Your contract with the carrier and its customer number are needed. Keep them ready."
+    }
+  },
+  "refusal": {
+    "TEXT_NOT_KEPT": "This mail had a link that is kept nowhere. Open its page and send a new link.",
+    "NO_LOGIN_ADDRESS": "Your login has no mail address. The test mail has nowhere to go.",
+    "NO_COMPANY": "Make your company first. Mails go out in its name.",
+    "PAUSED": "Mail is paused. Press “Go on” first.",
+    "CHANGED": "Somebody changed the mailbox meanwhile. Look at it again.",
+    "SOMEBODY_ELSE": "Somebody else connects a mailbox at this moment. Look again.",
+    "NOT_CONNECTED": "No mailbox is connected.",
+    "NO_MAIL": "No mail can go now. Connect your mailbox first.",
+    "BLOCKED_ADDRESS": "No mail goes to this address: it is blocked. Let it go first, under “Blocked addresses”.",
+    "MAY_ARRIVE_TWICE": "This mail may have arrived. Send it again only if it did not.",
+    "WENT_ALREADY": "This mail went meanwhile. It is not sent twice.",
+    "TOO_OLD": "This mail is older than 30 days. Write a new one.",
+    "NOT_WAITING": "This mail does not wait any more. Look at the list again.",
+    "CONTACT_GONE": "This person is no contact of the customer any more. Write to somebody else.",
+    "ADDRESS_CHANGED": "This person has another address now. Look at the list again: it shows both.",
+    "OTHER_CUSTOMER": "This address belongs to another customer now. Nothing was sent.",
+    "NOT_DUE": "It was paid meanwhile, or less is due. Look at the invoices first.",
+    "OLD_PAPER": "A newer version of the paper was made. Send that one from its own page.",
+    "SENT_ANEW": "The same was sent anew meanwhile. This one would arrive a second time.",
+    "RECORD_OVER": "The order was cancelled meanwhile. Nothing was sent.",
+    "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped."
+  },
+  "refused": "This did not work: {why}",
+  "failed": "This did not work. Try again.",
+  "changed": "Somebody changed it meanwhile. Look again.",
+  "noRight": "You may not do this. Ask the Owner.",
+  "back": "Connections",
+  "paper": {
+    "WAITS": "The mail with {paper} waits",
+    "NOT_GONE": "The mail with {paper} did not go",
+    "NOT_SURE": "The mail with {paper} may not have arrived",
+    "CAME_BACK": "The mail with {paper} came back",
+    "STOPPED": "The mail with {paper} was stopped",
+    "stoppedWhy": "Somebody of us pressed “Do not send”.",
+    "look": "Mails that did not go",
+    "of": {
+      "SalesOrder": "the confirmation",
+      "Quote": "the quote",
+      "PurchaseOrder": "the order",
+      "PaymentReminder": "the reminder",
+      "Invoice": "the invoice",
+      "other": "the paper"
+    }
+  }
+}

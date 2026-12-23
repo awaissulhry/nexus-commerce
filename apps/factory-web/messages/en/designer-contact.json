@@ -75,11 +75,15 @@
     "asked": "The office reads that you ask.",
     "design": "{customer} is asked to approve the design.",
     "stopped_one": "{count} contact is stopped.",
-    "stopped_other": "{count} contacts are stopped."
+    "stopped_other": "{count} contacts are stopped.",
+    "putAway": "Put away."
   },
   "cards": {
     "label": "What waits between the designer and the customer",
-    "words": "The words for the customer"
+    "words": "The words for the customer",
+    "more_one": "+ {count} more",
+    "more_other": "+ {count} more",
+    "less": "Show one"
   },
   "card": {
     "CHANGE": "{customer} asks to change the design",
@@ -99,7 +103,8 @@
     "ask": "Ask to write",
     "takeBack": "Take it back",
     "passTo": "Pass to {name}",
-    "undoShown": "Take back"
+    "undoShown": "Take back",
+    "putAway": "Put away"
   },
   "held": {
     "busy": "One moment…",
@@ -165,7 +170,10 @@
   },
   "look": {
     "title": "The design for {customer}",
-    "says": "{customer} gets this design and says yes, or asks a change.",
+    "count_one": "{count} design",
+    "count_other": "{count} designs",
+    "says_one": "{customer} gets this design and says yes, or asks a change.",
+    "says_other": "{customer} gets these {count} designs in one question and says yes, or asks a change.",
     "send": "Send to {customer}",
     "sendInstead": "Send in its place",
     "replaces": "{customer} did not answer the last design yet. This one takes its place.",

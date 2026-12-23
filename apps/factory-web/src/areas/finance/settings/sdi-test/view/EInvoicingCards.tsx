@@ -1,8 +1,10 @@
 'use client'
 
+import { useState } from 'react'
 import { FlaskConical, Send } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { Button, Pill, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
+import { SEND_WITHIN_DAYS } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import { ActionConfirm } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
@@ -32,6 +34,7 @@ export interface EInvoicingActions {
   onBackToTest?: () => void
   onSimulate?: (outcome: SimulatedOutcome) => void
   onMakeCopies?: () => void
+  onDays?: (days: number) => void
   onRetry?: () => void
   onDismissNotice?: () => void
 }
@@ -79,8 +82,47 @@ function Cards({ model, actions }: { model: EInvoicingModel; actions?: EInvoicin
   return (
     <>
       <TestModeCard model={model} company={company} actions={actions} />
+      <DaysCard key={company.sendWithinDays} company={company} busy={model.busy} actions={actions} />
       <SwapCard model={model} actions={actions} />
     </>
+  )
+}
+
+/** By how many days an issued invoice is at the tax office: To do names the day of each one that is not there. The adviser's word. */
+function DaysCard({ company, busy, actions }: { company: CompanyEInvoicing; busy: boolean; actions?: EInvoicingActions }) {
+  const w = useT(DEPTH)
+  const [text, setText] = useState(String(company.sendWithinDays))
+  const days = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) : null
+  const wrong = days === null || days < SEND_WITHIN_DAYS.least || days > SEND_WITHIN_DAYS.most
+  const held = !company.can.switchRules ? w('sdi.days.ask') : busy ? w('held.busy') : wrong ? w('sdi.days.wrong') : days === company.sendWithinDays ? w('sdi.days.same') : null
+  return (
+    <Card padded className="fw-fin-card">
+      <h2 className="fw-fin-h2">{w('sdi.days.title')}</h2>
+      <p className="fw-fin-hint">{w('sdi.days.explain')}</p>
+      {company.can.switchRules ? (
+        <form
+          className="fw-fin-stack-tight"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!held && days !== null) actions?.onDays?.(days)
+          }}
+        >
+          <Field label={w('sdi.days.label')} hint={w('sdi.days.hint')} error={wrong ? w('sdi.days.wrong') : undefined}>
+            <Input value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
+          </Field>
+          <span>
+            <Button size="sm" type="submit" variant="primary" heldReason={held}>
+              {w('sdi.days.save')}
+            </Button>
+          </span>
+        </form>
+      ) : (
+        <>
+          <p>{w('sdi.days.now', { count: company.sendWithinDays })}</p>
+          <p className="fw-fin-hint">{w('sdi.days.ask')}</p>
+        </>
+      )}
+    </Card>
   )
 }
 

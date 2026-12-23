@@ -17,11 +17,13 @@ import {
   answerStop,
   fetchFull,
   fetchPieces,
+  fetchRules,
   fetchToDo,
   keepAgreed,
   makePackage,
   openAgain,
   sayNo,
+  saveRules,
   sayYes,
   sendChange,
   takeBack,
@@ -31,10 +33,12 @@ import {
   type OfficeLine,
   type OfficePackage,
   type OfficePieces,
+  type PackageRules,
 } from './api'
-import { addPiece, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
+import { addPiece, allPacked, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
 import { NewPackageWindow, type Customer, type Known } from './view/NewPackageWindow'
 import { PackageCard, type CardActions } from './view/PackageCard'
+import { PackagesOff } from './view/PackagesOff'
 import { ChangeWindow, NoWindow, OtherPieceWindow, TakeBackWindow } from './view/windows'
 import { useOfficeWords } from './words'
 import './packages.css'
@@ -46,13 +50,15 @@ import './packages.css'
  * It is its own part, so another page shows it with one line. `customers`: who has pieces to send (for "New package…"); `onPackages` hears
  * what is asked, so the page can say on its rows that pieces are promised; `onMoved`: a shipment was made or cancelled, read yours again.
  * `?package=<id>` (a notice) shows that package first, also when it is over. `order`: on an order's page, only packages with a piece of it,
- * and nothing at all while there is none.
+ * and nothing at all while there is none. Off for the company's customers: one line says so, with its switch (never on an order's page).
  */
 export interface PackagesOnTopProps {
   readonly customers: readonly Customer[]
   readonly onPackages?: (packs: readonly OfficePackage[]) => void
   readonly onMoved?: () => void
   readonly order?: { readonly id: string; readonly companyId: string }
+  /** "Pack…" opens the page's window; without it the card links to the shipment. */
+  readonly onPack?: (shipmentId: string, name: string) => void
 }
 export function PackagesOnTop(props: PackagesOnTopProps) {
   return (
@@ -72,7 +78,7 @@ type Todo = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'
 type Window = { readonly kind: 'change' | 'no' | 'back'; readonly id: string } | { readonly kind: 'new' }
 const LIVE = new Set(['package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
 
-function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps) {
+function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOnTopProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const words = useOfficeWords()
@@ -98,6 +104,31 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
   /** The words that were held because they look like a price: the same words go when they are sent again. */
   const [priced, setPriced] = useState<string | null>(null)
 
+  // The switch that lets customers ask at all: read only for who may see it, and only on the page that sends.
+  const readsRules = sees && !order && companyId !== null && session.permissions.includes('shipping.settings.view')
+  const [rules, setRules] = useState<PackageRules | null>(null)
+  useEffect(() => {
+    setRules(null)
+    if (!readsRules || !companyId) return
+    const stop = new AbortController()
+    fetchRules(api, companyId, stop.signal).then(setRules, () => undefined)
+    return () => stop.abort()
+  }, [api, companyId, readsRules])
+  const switchOn = async () => {
+    if (!rules || !companyId) return
+    setBusy('switch')
+    try {
+      const after = await saveRules(api, companyId, rules, { portalOn: true })
+      setRules(after)
+      doneWithUndo({ message: t('settings.turnedOn'), undo: async () => setRules(await saveRules(api, companyId, after, { portalOn: false })) })
+    } catch {
+      toast(t('error.any'), 'danger')
+      fetchRules(api, companyId).then(setRules, () => undefined)
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const turn = useRef(0)
   const told = useRef(onPackages)
   told.current = onPackages
@@ -108,7 +139,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
       (value) => {
         if (mine !== turn.current) return
         setTodo({ state: 'ready', ...value })
-        told.current?.([...value.answer, ...value.pack])
+        told.current?.([...value.answer, ...value.pack.filter((entry) => !allPacked(entry))])
       },
       () => (mine === turn.current ? setTodo((now) => (now.state === 'ready' ? now : { state: 'failed' })) : undefined),
     )
@@ -118,7 +149,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
   useLive((change) => (LIVE.has(change.type) ? load() : undefined), load)
 
   const answer = todo.state === 'ready' ? inOrder(todo.answer) : []
-  const pack = todo.state === 'ready' ? todo.pack : []
+  const pack = todo.state === 'ready' ? todo.pack.filter((entry) => !allPacked(entry)) : []
   const over = asked && ![...answer, ...pack].some((entry) => entry.id === asked.id) ? asked : null
   const find = (id: string): OfficePackage | null => [...answer, ...pack, ...(over ? [over] : [])].find((entry) => entry.id === id) ?? null
 
@@ -234,7 +265,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
   if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
-  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} />
+  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} />
   const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {
@@ -263,6 +294,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
         )}
         {newButton}
       </div>
+      {rules && !rules.company.portalOn ? <PackagesOff words={words} busy={busy === 'switch'} onSwitch={session.permissions.includes('shipping.settings.manage') ? () => void switchOn() : null} /> : null}
       {todo.state === 'failed' ? (
         <Banner tone="danger" title={t('group.failed')} action={<Button size="sm" onClick={load}>{t('group.retry')}</Button>} />
       ) : null}

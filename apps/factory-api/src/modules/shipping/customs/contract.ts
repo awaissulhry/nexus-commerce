@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { COMMERCIAL_INVOICE_NOTES_MAX } from '@nexus/factory-domain/shipping/customs/commercial-invoice'
@@ -14,7 +15,7 @@ import { SPECIAL_TERRITORIES } from '@nexus/factory-domain/tax/special-territori
 const shipmentParams = input({ shipmentId: id() })
 const version = z.number().int().min(1)
 
-const documentView = output({
+export const documentView = output({
   documentId: id(),
   kind: z.enum(['COMMERCIAL_INVOICE', 'CN22', 'CN23']),
   version: z.number().int(),
@@ -76,6 +77,8 @@ export const exportContract = defineContract({
           versions: z.array(documentView),
         }),
       }),
+      from: z.string(),
+      papersBy: z.enum(CUSTOMS_PAPERS_BY),
       declaration: declarationView.nullable(),
       declarationHeld: z.enum(CUSTOMS_REFUSALS).nullable(),
       brokerPackOn: z.boolean(),
@@ -147,7 +150,7 @@ export const removeDeclarationContract = defineContract({
 
 const settingsView = output({
   company: output({ id: id(), name: z.string(), eori: z.string().nullable(), version: z.number().int(), mayManage: z.boolean() }),
-  sites: z.array(output({ siteId: id(), code: z.string(), name: z.string(), hasSettings: z.boolean(), brokerPackOn: z.boolean(), version: z.number().int().nullable(), mayManage: z.boolean() })),
+  sites: z.array(output({ siteId: id(), code: z.string(), name: z.string(), hasSettings: z.boolean(), brokerPackOn: z.boolean(), /** The country its boxes leave from, and who makes their customs papers. */ from: z.string(), papersBy: z.enum(CUSTOMS_PAPERS_BY), version: z.number().int().nullable(), mayManage: z.boolean() })),
 })
 
 export const customsSettingsContract = defineContract({ params: input({ companyId: id() }), response: { 200: settingsView } })
@@ -162,5 +165,12 @@ export const brokerPackSwitchContract = defineContract({
   params: input({ siteId: id() }),
   /** on true = send the broker's pack by link from then on (a fresh step-up); false = downloads only. `version`: the settings'. */
   body: input({ on: z.boolean(), version }),
+  response: { 200: output({ changed: z.boolean(), settings: settingsView }) },
+})
+
+export const papersByContract = defineContract({
+  params: input({ siteId: id() }),
+  /** `version`: the settings'. */
+  body: input({ by: z.enum(CUSTOMS_PAPERS_BY), version }),
   response: { 200: output({ changed: z.boolean(), settings: settingsView }) },
 })

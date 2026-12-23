@@ -245,9 +245,10 @@ export const LISTED_REQUEST = { status: 'SENT' } as const
 /**
  * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts, ui.js:137 the menu's Orders count too): the requests a reader who
  * keeps drafts (./access isDraftKeeper) is shown and counted besides LISTED_REQUEST — GET /portal/sales-orders with drafts=true and the
- * catalogue card's count (portal-ordering/catalogue-pictures ordersWith): the DRAFT ones.
+ * catalogue card's count (portal-ordering/catalogue-pictures ordersWith): the DRAFT ones, never one its person deleted (`discardAt`: gone for
+ * them at once, though Undo may still bring it back).
  */
-export const DRAFT_REQUEST = { status: 'DRAFT' } as const
+export const DRAFT_REQUEST = { status: 'DRAFT', discardAt: null } as const
 
 export async function sentRequests(db: Reader, companyId: string) {
   const requests = await db.portalOrderRequest.findMany({

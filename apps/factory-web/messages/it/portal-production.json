@@ -157,12 +157,13 @@
     "failed": "Impossibile salvare l'ordine. Riprovate tra un momento."
   },
   "problem": {
-    "title": "Segnalate un problema",
+    "title": "C’è un problema",
     "aboutOne": "Per {name}",
     "aboutMany": "Per {count} dei vostri ordini",
     "ordersLabel": "Gli ordini di questa segnalazione",
     "what": "Che cosa non va?",
     "whatHint": "Scrivetelo come lo scrivereste a noi: la conversazione di ogni ordine riceve questo messaggio.",
+    "pictures": "Foto (facoltative)",
     "pointer": {
       "label": "Riguarda (facoltativo)",
       "hint": "Un file che vi abbiamo condiviso su questo ordine, o un messaggio della sua conversazione.",
@@ -199,7 +200,9 @@
       "sending": "Invio…",
       "offline": "Nessuna connessione: riprovate quando siete di nuovo online.",
       "empty": "Scrivete prima che cosa non va.",
-      "long": "Al massimo {max} caratteri."
+      "long": "Al massimo {max} caratteri.",
+      "uploading": "Una foto sta ancora arrivando. Un momento.",
+      "scanning": "Controlliamo che la foto non abbia virus. Un momento."
     },
     "failed": {
       "unavailable": "Il messaggio non è stato inviato: non siamo raggiungibili.",
@@ -258,8 +261,7 @@
       "tooMany": "Ne avete scelti {count}. Al massimo {max} alla volta.",
       "allUrgent": "Gli ordini che avete scelto sono già urgenti.",
       "allRegular": "Gli ordini che avete scelto sono già normali.",
-      "markFirst": "Segnateli prima come urgenti: Sposta in cima cambia solo l'ordine dei vostri ordini urgenti.",
-      "nothingWaits": "Sugli ordini che avete scelto non c'è nulla che aspetta la vostra risposta."
+      "markFirst": "Segnateli prima come urgenti: Sposta in cima cambia solo l'ordine dei vostri ordini urgenti."
     },
     "review": {
       "titleUrgent_one": "Segnate {count} ordine come urgente",
@@ -335,31 +337,6 @@
       "withdrawn_one": "{count} richiesta fatta a noi è ritirata.",
       "withdrawn_other": "{count} richieste fatte a noi sono ritirate.",
       "withdrawnLeft": "{count} ritirate; {left} lasciate come sono: vi avevamo già risposto."
-    },
-    "approve": {
-      "action_one": "Approvate {count}",
-      "action_other": "Approvate {count}",
-      "actionNone": "Approvate",
-      "heldRole": "Il vostro accesso vi permette di vedere le approvazioni, non di rispondere: chiedete al vostro amministratore il diritto di approvare.",
-      "heldNone": "Spuntate prima almeno un'approvazione.",
-      "heldOther": "Apritela per rispondere: si risponde nella sua pagina.",
-      "notFound": "Non è tra ciò che aspetta la vostra risposta.",
-      "unavailable": "Non inviato: non siamo raggiungibili. Approvate di nuovo: nulla riceve due risposte.",
-      "invalid": "La vostra approvazione non è completa: scrivete il vostro nome e riprovate.",
-      "readNotFound": "Non troviamo gli ordini che avete scelto.",
-      "readFailed": "Non è stato possibile leggere ciò che aspetta su questi ordini. Riprovate.",
-      "code": {
-        "OWN_ANSWER": "Apritela per rispondere: si risponde nella sua pagina.",
-        "NOT_YOURS": "A questa risponde un'altra persona.",
-        "HELD": "Prima aspetta altro: apritela per vedere cosa.",
-        "CHANGED": "È cambiata da quando avete aperto l'elenco: rileggetela.",
-        "NOT_DONE": "Non approvata."
-      },
-      "doneOk_one": "{count} approvata",
-      "doneOk_other": "{count} approvate",
-      "doneNot_one": "{count} non approvata",
-      "doneNot_other": "{count} non approvate",
-      "doneNone": "Non è stato approvato nulla."
     },
     "ask": {
       "menu": "Chiedete",

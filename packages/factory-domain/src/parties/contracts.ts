@@ -61,7 +61,8 @@ const addressShape = {
   name: optionalText(80),
   line1: text(60),
   line2: optionalText(60),
-  postalCode: text(12),
+  /** Empty only where the country has no postal codes (./postal-codes.ts; the rules of the address say so). */
+  postalCode: z.string().trim().max(12),
   city: text(60),
   province: optionalText(40),
   country: country(),

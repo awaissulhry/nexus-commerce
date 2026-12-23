@@ -15,6 +15,7 @@ import { definePartnerView, equalsTyped, idsOf } from '../view'
 export default definePartnerView({
   recordType: 'SampleRound',
   group: 'samples',
+  rights: ['portal.samples.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids) {
     const rows = await client.sampleRound.findMany({

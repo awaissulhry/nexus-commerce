@@ -1,3 +1,4 @@
+import { zoneOf } from './store'
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -20,6 +21,8 @@ import {
 import type { CommandTx } from '../../../core/command'
 import { TAX_COLUMNS, taxFieldsOf } from '../../parties/store'
 import { hiddenLinksOf } from '../../sales/service/store' // FR-1i (review F-H1)
+import { orderRefsOfShipment } from '../shipments/orders-of'
+import { partNumber } from '../warehouse-parts/store'
 import { printedOf, type AnyDdtRow } from './store'
 
 /**
@@ -82,6 +85,11 @@ export async function readSource(db: CommandTx, source: SourceRef): Promise<Sour
       const row = await db.returnAuthorisation.findUnique({ where: { id: source.id }, select: { ...HEADER, status: true } })
       return row ? headerOf(source.type, row, row.status) : null
     }
+    // Pieces that left our warehouse on their own: the note starts at the warehouse, so that is its site.
+    case 'ShipmentWarehousePart': {
+      const row = await db.shipmentWarehousePart.findUnique({ where: { id: source.id }, select: { id: true, companyId: true, warehouseSiteId: true, partyId: true, version: true, seq: true, takenBackAt: true, shipment: { select: { number: true } } } })
+      return row ? headerOf(source.type, { ...row, siteId: row.warehouseSiteId, number: partNumber(row) }, row.takenBackAt === null ? 'SENT' : 'TAKEN_BACK') : null
+    }
   }
 }
 
@@ -103,6 +111,8 @@ export async function lockSource(tx: CommandTx, source: SourceRef): Promise<Sour
         ? await tx.$queryRaw<{ id: string }[]>`SELECT s."id"::text AS "id" FROM "SupplierClaim" s WHERE s."id" = ${id}::uuid FOR UPDATE`
         : source.type === 'RepairOrder'
           ? await tx.$queryRaw<{ id: string }[]>`SELECT s."id"::text AS "id" FROM "RepairOrder" s WHERE s."id" = ${id}::uuid FOR UPDATE`
+          : source.type === 'ShipmentWarehousePart'
+            ? await tx.$queryRaw<{ id: string }[]>`SELECT s."id"::text AS "id" FROM "ShipmentWarehousePart" s WHERE s."id" = ${id}::uuid FOR UPDATE`
           : await tx.$queryRaw<{ id: string }[]>`SELECT s."id"::text AS "id" FROM "ReturnAuthorisation" s WHERE s."id" = ${id}::uuid FOR UPDATE`
   return rows.length === 0 ? null : readSource(tx, source)
 }
@@ -261,6 +271,44 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
         references: repair?.inboundDdtNumber ? [{ kind: 'DDT', number: repair.inboundDdtNumber, date: dayOf(repair.inboundDdtDate) }] : [],
       }
     }
+    case 'ShipmentWarehousePart': {
+      const part = await db.shipmentWarehousePart.findUnique({ where: { id: header.id }, select: { shipment: { select: { id: true, salesOrderId: true } } } })
+      const lines = await db.shipmentWarehousePartLine.findMany({
+        where: { partId: header.id },
+        select: {
+          id: true,
+          quantity: true,
+          serials: true,
+          shipmentLine: { select: { size: true, salesOrderLine: { select: { orderId: true } }, workOrderSize: { select: { colourway: { select: { name: true } }, workOrder: { select: { batchNumber: true, style: { select: { code: true, name: true, nameI18n: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } } } } } },
+        },
+        orderBy: { id: 'asc' },
+      })
+      // The brand wall: the customer's own order numbers only, as on the note of a whole shipment.
+      const carried = new Set(lines.map((line) => line.shipmentLine.salesOrderLine.orderId))
+      const refs = part ? (await orderRefsOfShipment(db, part.shipment)).filter((order) => carried.has(order.id)) : []
+      const orders = refs.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: refs.map((order) => order.id) } }, select: { customerRef: true, customerSeq: true, orderDate: true }, orderBy: [{ orderDate: 'asc' }, { id: 'asc' }] })
+      return {
+        source: base,
+        goods: lines.map((line, index) => {
+          const { style, batchNumber } = line.shipmentLine.workOrderSize.workOrder
+          return {
+            sourceLineId: line.id,
+            seq: (index + 1) * 10,
+            code: style.code,
+            description: garmentDescription({ styleName: localised(style.name, style.nameI18n, language), colourway: line.shipmentLine.workOrderSize.colourway.name, size: line.shipmentLine.size, batchNumber, serial: line.serials.length > 0 ? [...line.serials].sort().join(', ') : null, ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass } }, language),
+            quantity: String(line.quantity),
+            uom: 'PCS',
+            batchNumber,
+            serials: [...line.serials].sort(),
+            held: null,
+          }
+        }),
+        references: orders.flatMap((order) => {
+          const number = customerOrderRefOf(order)
+          return number ? [{ kind: 'CUSTOMER_ORDER' as const, number, date: dayOf(order.orderDate) }] : []
+        }),
+      }
+    }
     case 'ReturnAuthorisation': {
       const rma = await db.returnAuthorisation.findUnique({ where: { id: header.id }, select: { customerSeq: true, salesOrder: { select: { customerRef: true, customerSeq: true, orderDate: true } } } })
       // The brand wall: the customer's own numbers only, left out when there is none; never the office's.
@@ -332,6 +380,8 @@ export async function sourceDdtsOf(db: CommandTx, source: SourceRef): Promise<{ 
 /** Everything a DDT of the source says, read now (inside the issuing command: under the source's row lock). */
 export async function readSourceFacts(db: CommandTx, header: SourceHeader, company: CompanyLegal, now: Date): Promise<SourceDdtFacts> {
   const party = await partyOf(db, header.type, header.partyId, businessDate(now))
+  // Pieces from our warehouse go to the address they were sent to.
+  const sentTo = header.type === 'ShipmentWarehousePart' ? ((await db.shipmentWarehousePart.findUnique({ where: { id: header.id }, select: { shipTo: true } }))?.shipTo as unknown as DdtDestination | undefined) : undefined
   const settings = await db.shippingSettings.findUnique({ where: { id: header.siteId }, select: { defaultGoodsAppearance: true } })
   const { source, goods, references } = await sourceGoodsOf(db, header, party.language)
   const ddts = await sourceDdtsOf(db, header)
@@ -339,13 +389,14 @@ export async function readSourceFacts(db: CommandTx, header: SourceHeader, compa
     source,
     company,
     recipient: party.recipient,
-    defaultDestination: party.destination,
+    defaultDestination: sentTo ?? party.destination,
     defaultAppearance: settings?.defaultGoodsAppearance ?? null,
     goods,
     liveDdts: ddts.live,
     cancelledDdts: ddts.cancelled,
     references,
     language: party.language,
+    timeZone: await zoneOf(db, header.siteId),
   }
 }
 
@@ -362,6 +413,8 @@ export async function sourceNumbersOf(db: CommandTx, sources: readonly SourceRef
   if (repairs.length > 0) put('RepairOrder', await db.repairOrder.findMany({ where: { id: { in: repairs } }, select: { id: true, number: true } }))
   const returns = ids('ReturnAuthorisation')
   if (returns.length > 0) put('ReturnAuthorisation', await db.returnAuthorisation.findMany({ where: { id: { in: returns } }, select: { id: true, number: true } }))
+  const parts = ids('ShipmentWarehousePart')
+  if (parts.length > 0) put('ShipmentWarehousePart', (await db.shipmentWarehousePart.findMany({ where: { id: { in: parts } }, select: { id: true, seq: true, shipment: { select: { number: true } } } })).map((row) => ({ id: row.id, number: partNumber(row) })))
   return numbers
 }
 

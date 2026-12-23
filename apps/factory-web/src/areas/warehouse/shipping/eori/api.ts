@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CUSTOMS_PAPERS_BY, type CustomsPapersBy } from '@nexus/factory-domain/shipping/customs/makers'
 import type { ApiClient } from '../../../../lib/api/client'
 
 /**
@@ -8,7 +9,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 
 export const customsSettingsSchema = z.object({
   company: z.object({ id: z.string(), name: z.string(), eori: z.string().nullable(), version: z.number(), mayManage: z.boolean() }),
-  sites: z.array(z.object({ siteId: z.string(), code: z.string(), name: z.string(), hasSettings: z.boolean(), brokerPackOn: z.boolean(), version: z.number().nullable(), mayManage: z.boolean() })),
+  sites: z.array(z.object({ siteId: z.string(), code: z.string(), name: z.string(), hasSettings: z.boolean(), brokerPackOn: z.boolean(), /** The country its boxes leave from, and who makes their customs papers. */ from: z.string().optional(), papersBy: z.enum(CUSTOMS_PAPERS_BY).optional(), version: z.number().nullable(), mayManage: z.boolean() })),
 })
 export type CustomsSettings = z.infer<typeof customsSettingsSchema>
 
@@ -26,3 +27,7 @@ export const setEori = (api: ApiClient, companyId: string, body: { eori: string 
 /** PUT /shipping/sites/:siteId/broker-pack (shipping.settings.manage; on asks a fresh code). */
 export const switchBrokerPack = (api: ApiClient, siteId: string, body: { on: boolean; version: number }, idempotencyKey: string) =>
   api.request('PUT', `/shipping/sites/${encodeURIComponent(siteId)}/broker-pack`, { body, schema: changed, idempotencyKey })
+
+/** PUT /shipping/sites/:siteId/customs-papers-by (shipping.settings.manage): our agent, or we here. */
+export const setPapersBy = (api: ApiClient, siteId: string, body: { by: CustomsPapersBy; version: number }, idempotencyKey: string) =>
+  api.request('PUT', `/shipping/sites/${encodeURIComponent(siteId)}/customs-papers-by`, { body, schema: changed, idempotencyKey })

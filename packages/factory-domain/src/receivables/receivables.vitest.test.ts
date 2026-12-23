@@ -4,11 +4,11 @@ import { EVENT_CATALOGUE } from '../events/catalogue'
 import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { templateOf } from '../auth/roles/templates'
 import { letterDocument, movementLabel, statementDocument } from './documents'
-import { effectiveSettings, interestProblems, ladderOf, ladderProblems, numberedLadder, stepWords, switchBlockers, switchWords, type LadderStep } from './ladder'
+import { effectiveSettings, interestProblems, ladderJson, ladderOf, ladderProblems, numberedLadder, READY_STEPS, stepWords, switchBlockers, switchWords, type LadderStep } from './ladder'
 import { addToAgeing, bucketOf, emptyAgeing, firstOpenDueDate, instalmentsOf, openInstalments, statementOf, type Movement } from './ledger'
 import { RECEIVABLES_PERMISSIONS } from './permissions'
 import { halfYearStartOf, missingHalfYears, rateProblems, statutoryInterest, statutoryRateOf, statutoryRateWords, type ReferenceRate } from './interest'
-import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice } from './reminders'
+import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, mayLeave, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice } from './reminders'
 import { reminderLanguageOf, reminderText } from './wording'
 
 const LADDER: LadderStep[] = [
@@ -173,8 +173,11 @@ describe('the reminder ladder', () => {
     const paid = planLadder({ ladder: LADDER, today: '2026-10-30', invoices: [], reminders: [reminder('r1', 2, 'PREPARED', ['a'], 600)], minimumAmount: null, interest: NONE, prepare: true })
     expect(paid.cancel[0]!.reason).toContain('nothing it names is open')
     expect(claimNow(reminder('r1', 2, 'PREPARED', ['a'], 600, { preparedOn: '2026-10-28' }), new Map([['a', invoice('a', '2026-10-20', 600)]]), LADDER)).toBe(600)
-    // Prepared by hand: all that is open, whatever the step.
-    expect(claimNow(reminder('r2', 2, 'PREPARED', ['a'], 600, { byHand: true }), new Map([['a', invoice('a', '2026-12-20', 600)]]), LADDER)).toBe(600)
+    // Prepared by hand: all that was late that day, whatever the step; nothing of what was not due.
+    expect(claimNow(reminder('r2', 2, 'PREPARED', ['a'], 600, { byHand: true, preparedOn: '2026-10-28' }), new Map([['a', invoice('a', '2026-10-27', 600)]]), LADDER)).toBe(600)
+    expect(claimNow(reminder('r2', 2, 'PREPARED', ['a'], 600, { byHand: true, preparedOn: '2026-10-28' }), new Map([['a', invoice('a', '2026-12-20', 600)]]), LADDER)).toBe(0)
+    // A friendly note from before the day (they were written so once) still asks what it asked.
+    expect(claimNow(reminder('r3', 1, 'PREPARED', ['a'], 600, { byHand: true, preparedOn: '2026-10-28', oldestDueDate: '2026-12-20' }), new Map([['a', invoice('a', '2026-12-20', 600)]]), LADDER)).toBe(600)
   })
 
   it('adds agreed late-payment interest per instalment late; none before the due date', () => {
@@ -185,11 +188,22 @@ describe('the reminder ladder', () => {
     expect(plan.prepare[0]).toMatchObject({ amountDue: 100_000, interestAmount: 219 })
   })
 
-  it('a reminder by hand: the next level of the chosen invoices, all that is open on them', () => {
+  it('a reminder by hand: the next level of the chosen invoices, and only what is late on them', () => {
     const planned = reminderByHand(LADDER, [invoice('a', '2026-12-31', 300), invoice('b', '2026-10-20', 200)], [reminder('r1', 1, 'SENT', ['b'], 200)], '2026-10-30', NONE)
-    expect(planned).toMatchObject({ level: 2, action: 'EMAIL', invoiceIds: ['a', 'b'], amountDue: 500, offsetDays: null })
-    expect(reminderByHand([], [invoice('a', '2026-12-31', 300)], [], '2026-10-30', NONE)).toBeNull()
-    expect(reminderByHand(LADDER, [invoice('a', '2026-12-31', 300)], [reminder('r1', 3, 'SENT', ['a'], 300)], '2026-10-30', NONE)?.level).toBe(3)
+    expect(planned).toMatchObject({ level: 2, action: 'EMAIL', invoiceIds: ['b'], amountDue: 200, offsetDays: null })
+    // 30 / 60 / 90 days: 100.00 of 300.00 is late, so 100.00 is asked, with the days of that part; the rest starts its own steps later.
+    const parts = { ...invoice('c', '2026-09-28', 0), instalments: [{ dueDate: '2026-09-28', open: 10_000 }, { dueDate: '2026-10-30', open: 10_000 }, { dueDate: '2026-11-28', open: 10_000 }] } as never
+    const late = reminderByHand(LADDER, [parts], [], '2026-10-30', NONE)!
+    expect(late).toMatchObject({ amountDue: 10_000, oldestDueDate: '2026-09-28', lines: [expect.objectContaining({ claimed: 10_000, daysLate: 32 })] })
+    const sent = { ...reminder('r2', late.level, 'SENT', ['c'], late.amountDue), byHand: true, preparedOn: '2026-10-30' }
+    expect(claimNow(sent, new Map([['c', parts]]), LADDER)).toBe(10_000)
+    expect([instalmentCoveredLevel('c', '2026-09-28', [sent], LADDER), instalmentCoveredLevel('c', '2026-10-30', [sent], LADDER)]).toEqual([late.level, 0])
+    expect(reminderByHand(LADDER, [invoice('a', '2026-12-31', 300)], [], '2026-10-30', NONE)).toBeNull()
+    // Without steps a person still reminds: a mail, the second time in the firmer words.
+    expect(reminderByHand([], [invoice('a', '2026-10-20', 300)], [], '2026-10-30', NONE)).toMatchObject({ level: 1, action: 'EMAIL', template: null, amountDue: 300 })
+    expect(reminderByHand([], [invoice('a', '2026-10-20', 300)], [reminder('r1', 1, 'SENT', ['a'], 300)], '2026-10-30', NONE)).toMatchObject({ level: 2, action: 'EMAIL', template: 'LATE_30' })
+    expect(reminderByHand([], [], [], '2026-10-30', NONE)).toBeNull()
+    expect(reminderByHand(LADDER, [invoice('a', '2026-10-20', 300)], [reminder('r1', 3, 'SENT', ['a'], 300)], '2026-10-30', NONE)?.level).toBe(3)
   })
 })
 
@@ -237,7 +251,9 @@ describe('the ladder per instalment (B-W2b-21)', () => {
   it('a reminder covers the instalments it claimed; the first instalment climbs to level 2 alone', () => {
     expect(instalmentCoveredLevel('x', '2026-09-30', [first], LADDER)).toBe(1)
     expect(instalmentCoveredLevel('x', '2026-11-30', [first, second], LADDER)).toBe(0)
-    expect(instalmentCoveredLevel('x', '2026-11-30', [reminder('h', 2, 'SENT', ['x'], 1000, { byHand: true })], LADDER)).toBe(2)
+    // By hand on 8 October: only the late one was asked, so the other starts its own steps on its own day.
+    const hand = reminder('h', 2, 'SENT', ['x'], 500, { byHand: true, preparedOn: '2026-10-08' })
+    expect([instalmentCoveredLevel('x', '2026-09-30', [hand], LADDER), instalmentCoveredLevel('x', '2026-11-30', [hand], LADDER)]).toEqual([2, 0])
     const plan = planLadder({ ladder: LADDER, today: '2026-10-08', invoices: [twoInstalments()], reminders: [first], minimumAmount: null, interest: NONE, prepare: true })
     expect(plan.prepare.map((entry) => [entry.level, entry.invoiceIds, entry.amountDue, entry.oldestDueDate])).toEqual([[2, ['x'], 500, '2026-09-30']])
   })
@@ -342,5 +358,40 @@ describe('catalogues', () => {
     for (const type of ['payment_reminder.prepared', 'payment_reminder.approved', 'payment_reminder.sent', 'payment_reminder.skipped', 'payment_reminder.cancelled', 'payment_reminder.changed', 'receivables_settings.changed', 'customer_statement.sent', 'interest_rate.recorded', 'interest_rate.changed']) {
       expect(EVENT_CATALOGUE.find(type, 1)?.context).toBe('receivables')
     }
+  })
+})
+
+describe('own words for a step, the ready steps, and who the switch holds back', () => {
+  const facts = { customerName: 'Seed Customer', companyName: 'Seed Company', currency: 'EUR', action: 'EMAIL' as const, offsetDays: 7, lines: [{ number: 'FT-1', issueDate: '2026-10-01', dueDate: '2026-10-20', claimed: 200, daysLate: 10 }], amountDue: 200, interestAmount: null, interestMode: 'NONE' as const, recoveryChargeAmount: null, iban: null }
+
+  it('the ready steps are a valid ladder: 7 and 21 days by mail, 45 days a call', () => {
+    expect(ladderProblems(READY_STEPS)).toEqual([])
+    expect(READY_STEPS.map((step) => [step.offsetDays, step.action])).toEqual([[7, 'EMAIL'], [21, 'EMAIL'], [45, 'CALL']])
+    expect(switchBlockers({ ladder: numberedLadder(READY_STEPS), lateInterestMode: 'NONE' })).toEqual([])
+  })
+
+  it('own words take the place of the opening sentence in their own language only; the invoices, the sum and the names stay', () => {
+    const own = reminderText('LATE_7', { ...facts, language: 'en', ownText: { en: 'Maybe you forgot it?', it: null } })
+    expect(own.body).toContain('Dear Seed Customer,\n\nMaybe you forgot it?\n\n- Invoice FT-1')
+    expect(own.body).not.toContain('according to our records')
+    expect(own.body).toContain('Total:')
+    expect(reminderText('LATE_7', { ...facts, language: 'it', ownText: { en: 'Maybe you forgot it?', it: null } }).body).toContain('dai nostri registri')
+  })
+
+  it('are kept with the step and read back; empty words are none; too long ones are refused with their place', () => {
+    const stored = ladderJson(numberedLadder([{ offsetDays: 7, action: 'EMAIL', ownText: { en: '  Hello  ', it: ' ' } }, { offsetDays: 21, action: 'EMAIL', ownText: { en: '', it: null } }]))
+    expect(stored).toEqual([{ level: 1, offsetDays: 7, action: 'EMAIL', ownText: { en: 'Hello', it: null } }, { level: 2, offsetDays: 21, action: 'EMAIL' }])
+    expect(ladderOf(stored)[0]!.ownText).toEqual({ en: 'Hello', it: null })
+    expect(ladderProblems([{ offsetDays: 7, action: 'EMAIL', ownText: { it: 'x'.repeat(1001) } }]).map((issue) => issue.path)).toEqual(['body/ladder/0/ownText/it'])
+  })
+
+  it('the ladder carries the own words of the step that is due', () => {
+    const ladder = numberedLadder([{ offsetDays: 7, action: 'EMAIL', ownText: { en: 'Hello', it: null } }])
+    const plan = planLadder({ ladder, today: '2026-10-30', invoices: [invoice('b', '2026-10-20', 200)], reminders: [], minimumAmount: null, interest: NONE, prepare: true })
+    expect(plan.prepare[0]!.ownText).toEqual({ en: 'Hello', it: null })
+  })
+
+  it('the switch holds back the ladder, never what a person wrote by hand', () => {
+    expect([mayLeave(false, false), mayLeave(false, true), mayLeave(true, false), mayLeave(true, true)]).toEqual([false, true, true, true])
   })
 })

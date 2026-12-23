@@ -164,8 +164,14 @@ export function findMarkers(value: unknown, markers: readonly Marker[]): string[
   return markers.filter((marker) => new RegExp(`(?<![A-Za-z0-9])${escape(marker.text)}(?![A-Za-z0-9])`, 'i').test(text)).map((marker) => `${marker.label}: ${marker.text}`)
 }
 
-/** The words of a raw mail a brand gets: its headers (subject, attachment names) and its text, for the scan. */
-export const mailText = (raw: string): string => `${raw.split('\r\n\r\n', 1)[0] ?? ''}\n${textOf(raw)}\n${raw.match(/filename="?[^"\r\n;]+/g)?.join('\n') ?? ''}`
+/** What stands inside the files of a raw mail (the made-up files of the flows hold their own name in clear text). */
+const attachedText = (raw: string): string => [...raw.matchAll(/Content-Disposition: attachment[^]*?\r\n\r\n([A-Za-z0-9+/=\r\n]+)/gi)].map((part) => Buffer.from(part[1]!, 'base64').toString('latin1')).join('\n')
+
+/**
+ * The words of a raw mail a brand gets, for the scan: its headers (subject, attachment names), its text and what its files hold. A file leaves
+ * by a neutral name ("File 1.pdf"), so a wrong one is known by its content alone.
+ */
+export const mailText = (raw: string): string => `${raw.split('\r\n\r\n', 1)[0] ?? ''}\n${textOf(raw)}\n${raw.match(/filename="?[^"\r\n;]+/g)?.join('\n') ?? ''}\n${attachedText(raw)}`
 
 // ---- a brand in the world --------------------------------------------------------------------------------------------------
 

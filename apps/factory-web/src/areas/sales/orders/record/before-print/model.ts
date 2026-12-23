@@ -1,0 +1,95 @@
+import type { Order } from '../../api'
+import type { MaterialsRead, PrintPreview } from '../print/api'
+import { isMeasured } from '../print/model'
+
+/**
+ * "Before it can print", pure: what an order still lacks for the floor and who solves it, said on the order's page before anybody opens the print
+ * window. The checks are the print's own (one rule); here each gets the people whose job it is. A price that comes later never stops the print:
+ * it stands last, as a thing to know.
+ */
+export const SOLVERS = ['WAREHOUSE', 'COMPLIANCE', 'PRODUCTS', 'PRODUCTION', 'FINANCE', 'QUALITY', 'OFFICE', 'DECIDER'] as const
+export type Solver = (typeof SOLVERS)[number]
+
+export interface MissingRow {
+  readonly code: string
+  readonly solver: Solver
+  /** It stops the print; false: the print warns, or it can come later. */
+  readonly stops: boolean
+  readonly problem: PrintPreview['problems'][number] | null
+  /** What is meant, by name, once a read says it (the materials that are short, the certificates that are missing). */
+  readonly names: readonly string[]
+  readonly count: number
+  /** The products it is about, each once: the same thing of several products is one row. */
+  readonly products: readonly NonNullable<PrintPreview['problems'][number]['product']>[]
+}
+
+const SOLVER: Readonly<Record<string, Solver>> = {
+  MATERIAL: 'WAREHOUSE',
+  CERTIFICATE: 'COMPLIANCE', COMPLIANCE_GATE: 'COMPLIANCE', LABEL_TEMPLATE: 'COMPLIANCE', NO_LABEL: 'COMPLIANCE', LABEL_RETIRED: 'COMPLIANCE',
+  CREDIT_HOLD: 'FINANCE', CREDIT_WARN: 'FINANCE',
+  HOLDS: 'QUALITY',
+  PRICE_YES_WAITS: 'DECIDER', PRICE_YES_NO: 'FINANCE',
+  WORK_CENTRES: 'PRODUCTION', NO_WORK_CENTRE: 'PRODUCTION', MAKING_SITE: 'PRODUCTION', MAKING_SITE_INACTIVE: 'PRODUCTION', BASKETS: 'PRODUCTION',
+  CUSTOMER_ASKS: 'OFFICE', SIZES_TO_FOLLOW: 'OFFICE', MEASUREMENTS: 'OFFICE', SAME_SIZE_TWICE: 'OFFICE', BATCH_NUMBER: 'OFFICE', WORK_ORDER_SERIES: 'OFFICE',
+}
+export const solverOf = (code: string): Solver => SOLVER[code] ?? 'PRODUCTS'
+/** A made-to-measure piece is no size of the product: its measures are looked for on the order. */
+export const solverOfProblem = (problem: { readonly code: string; readonly params?: Readonly<Record<string, string | number>> | undefined }): Solver => (isMeasured(problem) ? 'OFFICE' : solverOf(problem.code))
+
+/** Names that other reads bring: materials that are short, certificates that are missing. Absent: not read (yet), the count alone is said. */
+export interface MissingNames {
+  readonly materials?: readonly string[]
+  readonly certificates?: readonly string[]
+  /** false: the products have no released list of materials — nobody can say what is short, so never "nothing is missing". */
+  readonly planned?: boolean
+}
+
+/** The products have no released list of materials, and no check says that some is short: then nobody can say, and that is said. */
+export const saysNoList = (problems: readonly { readonly code: string }[], materials: { readonly planned?: boolean | undefined } | null): boolean => materials?.planned === false && !problems.some((problem) => problem.code === 'MATERIAL')
+
+export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> | null, lines: Pick<Order, 'lines'>['lines'], names: MissingNames = {}): MissingRow[] {
+  const problems = preview && preview.state === 'READY' ? preview.problems : []
+  const byCode = new Map<string, MissingRow>()
+  for (const problem of problems) {
+    // One row for a thing that is missing for several work orders or products; a problem with its own values (a line, a size) stays its own row.
+    const key = problem.params ? `${problem.code}|${JSON.stringify(problem.params)}` : `${problem.code}|`
+    const now = byCode.get(key)
+    const named = problem.code === 'MATERIAL' ? names.materials : problem.code === 'CERTIFICATE' ? names.certificates : undefined
+    const product = problem.code === 'MATERIAL' ? undefined : problem.product
+    const products = [...(now?.products ?? []), ...(product && !now?.products.some((one) => one.id === product.id) ? [product] : [])]
+    byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: problem.class !== 'WARN', problem, names: named ?? [], count: 1, products })
+  }
+  if (saysNoList(problems, { planned: names.planned })) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
+  const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
+  const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
+  // The customer's wish passes with words only: the print waits for its answer, and it is read first.
+  const rows = [...byCode.values()].map((row) => (row.code === 'CUSTOMER_ASKS' ? { ...row, stops: true } : row))
+  const place = (row: MissingRow): number => (row.code === 'CUSTOMER_ASKS' ? 0 : row.stops ? 1 : 2)
+  return [...rows.sort((a, b) => place(a) - place(b)), ...price]
+}
+
+/** The page's one answer to "can it print": the list, whether it is whole, and how many of its points stop the print. */
+export interface BeforePrint {
+  readonly rows: readonly MissingRow[]
+  readonly materials: MaterialsRead | null
+  /** The checks are still read, or could not be: said, so a short list is never taken for the whole one. */
+  readonly checks: 'reading' | 'failed' | 'read'
+  readonly stops: number
+}
+/** The print is this person's next step: nothing stops it, as far as the checks say. */
+export const printIsNext = (before: Pick<BeforePrint, 'checks' | 'stops'> | null | undefined): boolean => !before || (before.stops === 0 && before.checks !== 'reading')
+
+/** Only before the first print of a confirmed order. */
+export const saysWhatIsMissing = (order: Pick<Order, 'status' | 'chain'>): boolean => order.status === 'CONFIRMED' && !order.chain.printedAt
+
+/** Where the solver works, under the company's prefix; null: on this page. */
+export const SOLVER_HREF: Readonly<Record<Solver, string | null>> = { WAREHOUSE: '/warehouse', COMPLIANCE: '/compliance', PRODUCTS: '/products', PRODUCTION: '/production', FINANCE: '/finance', QUALITY: '/quality/holds', DECIDER: '/home/approvals', OFFICE: null }
+
+/** The very page where a point is solved: the product's own tab for what a product lacks (its certificate, its list, its way), else the solver's pages. */
+export function solverHrefOf(problem: { readonly code: string; readonly product?: { readonly id: string } | undefined; readonly params?: Readonly<Record<string, string | number>> | undefined }): string | null {
+  if (problem.code === 'CUSTOMER_ASKS') return problem.params?.orderId === undefined ? null : `/sales/orders/${encodeURIComponent(String(problem.params.orderId))}?tab=changes&open=${encodeURIComponent(String(problem.params.requestId ?? ''))}`
+  const solver = solverOfProblem(problem)
+  if (problem.product && (solver === 'COMPLIANCE' || solver === 'PRODUCTS')) return `/products/styles/${encodeURIComponent(problem.product.id)}?tab=${solver === 'COMPLIANCE' ? 'compliance' : (PRODUCT_TAB[problem.code] ?? 'overview')}`
+  return SOLVER_HREF[solver]
+}
+const PRODUCT_TAB: Readonly<Record<string, string>> = { BOM: 'bom', BOM_GAP: 'bom', NO_LINES: 'bom', NO_LEATHER: 'bom', COLOUR_MISSING: 'bom', QUANTITY_NOT_POSITIVE: 'bom', SIZE_QUANTITY_MISSING: 'bom', NO_STEPS: 'routing', MINUTES_NOT_POSITIVE: 'routing', REVISION: 'versions', REVISION_DRAFT: 'versions', PRODUCT_RELEASE: 'versions', SIZE_RANGE: 'sizes', RELEASE_SCOPE: 'versions' }

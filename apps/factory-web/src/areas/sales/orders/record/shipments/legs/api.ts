@@ -1,3 +1,4 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import type { ApiClient } from '../../../../../../lib/api/client'
@@ -16,6 +17,9 @@ const enc = encodeURIComponent
 export const LEG_STATES = ['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON'] as const
 export type LegState = (typeof LEG_STATES)[number]
 
+const borderSchema = z.object({ from: z.string(), to: z.string(), destination: z.enum(['EXPORT', 'EU']) }).nullable()
+export type Border = NonNullable<z.infer<typeof borderSchema>>
+
 export const legSchema = z.object({
   shipmentId: z.string(),
   version: z.number(),
@@ -33,6 +37,8 @@ export const legSchema = z.object({
    * BEFORE Send on (absent on an older answer: no line; the 409 still says it).
    */
   paymentDue: z.boolean().default(false),
+  /** What it meets on its way to the customer: a customs border, or another state of the EU (absent on an older answer). */
+  border: borderSchema.optional(),
 })
 export type Leg = z.infer<typeof legSchema>
 
@@ -56,7 +62,10 @@ export const ourWarehouseSchema = z.object({
       customer: customerSchema,
       salesOrders: z.array(z.object({ id: z.string(), number: z.string() })),
       pieces: z.number(),
+      /** Pieces that left it on their own (absent on an older answer). */
+      gone: z.number().optional(),
       arrivedAt: z.string(),
+      border: borderSchema.optional(),
       labelSentAt: z.string().nullable(),
     }),
   ),
@@ -93,12 +102,14 @@ export interface ForwardBody {
   readonly trackingNumber: string | null
   /** The warnings the person saw and goes on with (none: the first warning answers 409). */
   readonly overrides?: readonly OrderWarningKind[]
+  /** The papers of the law that are not on file, passed with a reason where that may be. */
+  readonly override?: OverrideInput
 }
 
 /** Send on to the customer (shipping.manage): after it arrived, once; without the customer's label it goes on with a logged warning. */
 export function forwardShipment(api: ApiClient, shipmentId: string, body: ForwardBody): Promise<{ shipmentId: string; forwardedAt: string; forwardedWithoutLabel: boolean; version: number }> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/forward`, {
-    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
+    body: { version: body.version, carrier: body.carrier, trackingNumber: body.trackingNumber, ...(body.override ? { override: body.override } : {}), ...(body.overrides && body.overrides.length > 0 ? { overrides: [...body.overrides] } : {}) },
     schema: z.object({ shipmentId: z.string(), forwardedAt: z.string(), forwardedWithoutLabel: z.boolean(), version: z.number() }),
   })
 }

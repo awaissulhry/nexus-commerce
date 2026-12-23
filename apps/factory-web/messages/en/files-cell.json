@@ -22,7 +22,10 @@
     "downloadAll_one": "Download all ({count})",
     "downloadAll_other": "Download all ({count})",
     "done": "Done",
-    "sheets": "Measurement sheets are personal data: at the factory only the people who handle measurements open them."
+    "sheets": "Measurement sheets are personal data: at the factory only the people who handle measurements open them.",
+    "design": "The design",
+    "designHint": "What the piece looks like: a picture, a mockup, a logo.",
+    "measures": "The measurements"
   },
   "file": {
     "view": "View",

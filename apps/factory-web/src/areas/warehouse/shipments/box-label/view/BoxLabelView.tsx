@@ -8,7 +8,7 @@ import { MARK_VALUE_MAX } from '@nexus/factory-domain/shipping/packaging/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useKeptFocus } from '../../../box-labels/use-kept-focus'
 import { DEPTH_NS, type Words } from '../../queue/shared/depth'
-import { allOutdated, dueKind, nothingToPrint, pdfHeld, printHeld, saveHeld, shownValue, type BoxLabelActions, type BoxLabelModel } from '../model'
+import { againOf, allOutdated, dueKind, nothingToPrint, pdfHeld, printHeld, saveHeld, shownValue, type BoxLabelActions, type BoxLabelModel } from '../model'
 import '../../shipments.css'
 import '../box-label.css'
 
@@ -65,6 +65,7 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
   const listed = (numbers: readonly number[]): string => new Intl.ListFormat(locale, { type: 'conjunction' }).format(numbers.map(String))
   const boxes = listed(label.due.map((box) => box.number))
   const nothing = nothingToPrint(model)
+  const again = label.due.length === 0 ? againOf(model) : []
   // A printed label takes its button away: the focus goes to the message, or without one to the panel's title.
   const kept = useKeptFocus([PRINT_ID, DONE_ID, TITLE_ID])
   const submit = (event: FormEvent) => {
@@ -90,6 +91,16 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
         {label.values.length > 0 && <p className="fw-sh-hint">{label.editable ? t('hint') : t('held.left')}</p>}
         {label.due.length > 0 && <Banner tone={dueKind(model) === 'draft' ? 'info' : 'warning'} title={t(`due.${dueKind(model)}`, { count: label.due.length, boxes })} />}
         {nothing && <p className="fw-sh-hint">{t(`nothing.${nothing.key}`, { count: nothing.boxes.length, boxes: listed(nothing.boxes) })}</p>}
+        {again.length > 1 && (
+          <div className="fw-sbl-again" role="group" aria-label={t('onlyOne')}>
+            <span className="fw-sh-hint">{t('onlyOne')}</span>
+            {again.map((box) => (
+              <Button key={box.parcelId} size="sm" variant="quiet" heldReason={say(printHeld(model))} onClick={() => actions?.onPrintAgain?.([box.parcelId])} aria-label={t('printOneAgain', { box: box.number })}>
+                <Printer size={14} aria-hidden /> {t('box', { box: box.number })}
+              </Button>
+            ))}
+          </div>
+        )}
         {model.noPrinter && (
           <Banner
             tone="warning"
@@ -109,6 +120,11 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
           {label.due.length > 0 && (
             <Button id={PRINT_ID} heldReason={say(printHeld(model))} onClick={() => actions?.onPrint?.()}>
               {model.busy === 'print' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t(allOutdated(model) ? 'printAgain' : 'print')}
+            </Button>
+          )}
+          {again.length > 0 && (
+            <Button id={PRINT_ID} heldReason={say(printHeld(model))} onClick={() => actions?.onPrintAgain?.(again.map((box) => box.parcelId))}>
+              {model.busy === 'print' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t(again.length === 1 ? 'printAgain' : 'printAllAgain', { count: again.length })}
             </Button>
           )}
           {label.values.length > 0 && (

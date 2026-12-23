@@ -39,10 +39,12 @@ export type AuthMessage =
       readonly to: string
       readonly link: string
       readonly expiresAt: Date
+      /** The administrator who sends it ("New sign-in link"); left out: the person asked for it themselves, without a login. */
+      readonly sentById?: string
     }
 
 export interface AuthMailer {
   deliver(message: AuthMessage): Promise<void>
-  /** owr-b-95: whether a sign-in mail of this tenant can go now (a ready sending identity). Absent: it always can. */
-  canDeliver?(tenantId: string): Promise<boolean>
+  /** owr-b-95: whether a sign-in mail of this tenant can go now (a ready sending identity) and, with `to`, reach that address (not blocked). Absent: it always can. */
+  canDeliver?(tenantId: string, to?: string): Promise<boolean>
 }

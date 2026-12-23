@@ -101,8 +101,8 @@
       "unsaved_one": "{count} modifica non salvata",
       "unsaved_other": "{count} modifiche non salvate",
       "discard": "Annulla modifiche",
-      "apply": "Applica",
-      "applyCode": "Applica (chiede un codice)",
+      "apply": "Salva",
+      "applyCode": "Salva (chiede un codice)",
       "lastChange": "Ultima modifica {when}",
       "default": "Non ancora impostata: la sede segue l’impostazione predefinita."
     },
@@ -115,7 +115,7 @@
     "stepUp": {
       "title": "Conferma la tua identità",
       "sentence": "Nominare chi lavora registra di più sulle persone: inserisci il codice a 6 cifre dell’app di autenticazione.",
-      "confirm": "Conferma e applica",
+      "confirm": "Conferma e salva",
       "wrong": "Il codice non è stato accettato. Inserisci quello mostrato ora.",
       "locked": "Troppi codici provati. Attendi qualche minuto.",
       "unavailable": "Non è stato possibile verificare il codice. Riprova."
@@ -141,7 +141,7 @@
     "problem": {
       "read": "Il server non ha risposto come previsto. Riprova.",
       "write": "Non è stato salvato. Riprova.",
-      "changed": "Le regole sono cambiate nel frattempo: ricaricale e applica di nuovo.",
+      "changed": "Qualcuno ha cambiato le regole nel frattempo. Ricaricale, poi salva di nuovo.",
       "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
       "forbidden": "Il tuo ruolo non può farlo in questa sede.",
       "gone": "Questa sede non esiste più, o appartiene a un’altra azienda.",
@@ -198,32 +198,32 @@
         "offHint": "I cesti li crea il taglio. Stampa e avvia il lavoro non ne crea."
       },
       "sequence": {
-        "title": "Sequenza delle operazioni",
+        "title": "E se si salta una fase?",
         "FREE": {
-          "label": "Libera",
+          "label": "Niente",
           "body": "Le operazioni si possono registrare in qualsiasi ordine; una saltata non viene segnalata."
         },
         "WARN": {
-          "label": "Avvisa",
+          "label": "Lo dice",
           "body": "Un'operazione saltata è mostrata sul tablet; la scansione conta comunque."
         },
         "STRICT": {
-          "label": "Rigida",
+          "label": "Ferma",
           "body": "Un'operazione obbligatoria saltata ferma la scansione finché il capo squadra non la lascia passare."
         }
       },
       "quantity": {
-        "title": "Controllo delle quantità",
+        "title": "E se si contano più pezzi di quelli dell’ordine?",
         "FREE": {
-          "label": "Spento",
+          "label": "Niente",
           "body": "Non si controlla se passano più pezzi dell'operazione precedente."
         },
         "WARN": {
-          "label": "Avvisa",
+          "label": "Lo dice",
           "body": "Più pezzi dell'operazione precedente vengono mostrati; la scansione conta comunque."
         },
         "STRICT": {
-          "label": "Rigido",
+          "label": "Ferma",
           "body": "Più pezzi dell'operazione precedente fermano la scansione finché il capo squadra non la lascia passare."
         }
       },
@@ -241,17 +241,17 @@
         "noValue": "Un limite per valore (costo) non è ancora gestito: il limite è in pezzi."
       },
       "qualification": {
-        "title": "Competenza mancante",
+        "title": "E se un addetto non ha la competenza per la fase?",
         "FREE": {
-          "label": "Spento",
+          "label": "Niente",
           "body": "In questo sito le competenze non si controllano. Una classe di macchine soggetta ad autorizzazione la richiede comunque."
         },
         "WARN": {
-          "label": "Avvisa",
+          "label": "Lo dice",
           "body": "Una competenza mancante viene mostrata e il capo squadra è avvisato; il lavoro prosegue. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
         },
         "STRICT": {
-          "label": "Rigido",
+          "label": "Ferma",
           "body": "Una competenza mancante ferma l'avvio finché il capo squadra non lo lascia passare con il suo PIN e un motivo. Una classe di macchine soggetta ad autorizzazione la richiede sempre."
         }
       },
@@ -260,22 +260,22 @@
       "limitRange": "Usa un numero intero di pezzi da 1 a 500, o spegni il limite.",
       "reasonLong": "Il motivo al massimo 2000 caratteri.",
       "read": {
-        "sequence": "Sequenza delle operazioni: {mode}",
-        "quantity": "Controllo delle quantità: {mode}",
+        "sequence": "E se si salta una fase? {mode}",
+        "quantity": "E se si contano più pezzi di quelli dell’ordine? {mode}",
         "noLimit": "Gli scarti non attendono mai l'approvazione.",
         "limit_one": "Gli scarti oltre {count} pezzo in una scansione attendono il capo squadra.",
         "limit_other": "Gli scarti oltre {count} pezzi in una scansione attendono il capo squadra.",
-        "qualification": "Competenza mancante: {mode}",
+        "qualification": "E se un addetto non ha la competenza per la fase? {mode}",
         "baskets": "Cesti creati alla stampa: {state}"
       },
       "same": {
-        "title": "Uguali in ogni sito, per ora",
+        "title": "Uguali in ogni sito",
         "undo": "Annulla sul tablet: {seconds} secondi dopo una registrazione, o fino alla scansione successiva.",
         "idle": "Uscita dopo {minutes} minuti senza uso (impostazioni dei tablet di questo sito).",
         "clock": "Un orologio del tablet sfasato di oltre {minutes} minuti viene mostrato; oltre {hours} ore viene segnalato sulla registrazione.",
         "offlineNone": "Offline: un tablet conserva ogni azione finché torna la rete; ricevimenti, controlli, rilasci ed etichette dei capi richiedono la rete. Ancora nessun limite in ore o azioni.",
         "offline": "Offline: al massimo {hours} ore o {actions} azioni attendono su un tablet.",
-        "where": "L'uscita per inattività si cambia nella scheda Calendari del sito (Sistema › Società e stabilimenti); le altre regole per sito arrivano con una versione successiva."
+        "where": "L’uscita per inattività si cambia nella scheda Calendari del sito (Sistema › Società e stabilimenti). Le altre sono fisse."
       }
     },
     "coupons": {
@@ -440,7 +440,7 @@
       "title": "Instradamento chiamate",
       "titleAt": "Instradamento chiamate · {site}",
       "intro": "Ogni tipo di chiamata va a un gruppo del sito: notifiche e tablet la ricevono subito. L'attesa può andare su un codice fuori standard, così non pesa mai su chi lavora.",
-      "hint": "I minuti di sollecito si salvano ora; il sollecito automatico arriva con una versione successiva.",
+      "hint": "Se nessuno arriva entro questi minuti, l’app avvisa da sola l’ufficio.",
       "noAccess": {
         "title": "Il tuo ruolo non può vedere l'instradamento delle chiamate",
         "body": "Il tuo ruolo non può leggere l'instradamento delle chiamate di aiuto."

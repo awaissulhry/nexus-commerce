@@ -1520,7 +1520,7 @@ describe('F-CO-K1: the Overview is drawn by the shared overview kit — the same
     // owr-s2-16 (pin moved; look round 2 S2-12): on the real page Order facts' head is the design's (its mark, Restrict, the band's former
     // doors, its ⓘ); a design case keeps the bare title.
     const facts = read('../view/overview/FactsCard.tsx')
-    expect(facts).toContain("<OverviewCard\n        title={t('overview.facts.title')}\n        icon={<FileText aria-hidden />}\n        tone=\"slate\"")
+    expect(facts).toContain("<OverviewCard\n        title={links ? f('tb.facts.title') : t('overview.facts.title')}\n        icon={<FileText aria-hidden />}\n        tone=\"slate\"")
     expect(facts).toContain("return <OverviewCard title={t('overview.facts.title')}>{today}</OverviewCard>")
   })
 

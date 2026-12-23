@@ -20,6 +20,9 @@ import { Dec, HUNDRED, ZERO } from '../../tax/decimal'
  *                both see the same facts.
  */
 
+/** The history row of an order made by a split: the order it came from, and each line it got with the line that was. */
+export const SPLIT_OFF_ACTION = 'orders.splitOff'
+
 export const SALES_ORDER_PRIORITY_LEVELS = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
 export type SalesOrderPriorityLevel = (typeof SALES_ORDER_PRIORITY_LEVELS)[number]
 export const isPriorityLevel = (value: unknown): value is SalesOrderPriorityLevel => typeof value === 'string' && (SALES_ORDER_PRIORITY_LEVELS as readonly string[]).includes(value)
@@ -270,5 +273,7 @@ export const WAIT_WORDS = Object.freeze({
   CREDIT_HOLD: { en: "It waits for the customer's credit: a credit override or a new check lets it go on.", it: 'Attende il fido del cliente: una deroga o un nuovo controllo lo lasciano proseguire.' },
   // B-W2b-368 (XF1:02): a made-to-measure unit's measures wait for the factory review (B-W2b-358's rule; not a database value).
   MEASUREMENTS: { en: "It waits for the factory review: a made-to-measure unit's measures are not confirmed yet. The review confirms them (the order then goes on) or asks the rider for more.", it: 'Attende il controllo della fabbrica: le misure di un capo su misura non sono ancora confermate. Il controllo le conferma (poi l\'ordine prosegue) o chiede altre misure al pilota.' },
+  // The review asked for more, of every unit that is not confirmed: nobody here can go on, the customer has to send them.
+  MORE_MEASURES: { en: 'It waits for the customer: we asked for more measures of a made-to-measure unit.', it: 'Attende il cliente: abbiamo chiesto altre misure di un capo su misura.' },
 } satisfies Record<string, Words>)
 export type WaitReason = keyof typeof WAIT_WORDS

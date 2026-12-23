@@ -29,6 +29,9 @@ export const refundAbilitiesOf = (permissions: readonly string[]): RefundAbiliti
 export const REFUND_TONE: Record<RefundStatus, Tone> = { DUE: 'warning', PAID: 'success', CANCELLED: 'neutral', VOIDED: 'neutral' }
 
 /** The tile: refunds due plus credit notes with money left to refund (unknown: "—"). */
+/** How many wait to be given back: refunds that are due and credit notes with money left; null: not read. */
+export const refundCount = (open: OpenRefunds | null): number | null => (open ? open.counts.refundsDue + open.counts.creditNotesToRefund : null)
+
 export function refundsTile(open: OpenRefunds | null): { value: string; hint: Phrase | null } {
   if (!open) return { value: '—', hint: null }
   const { refundsDue, creditNotesToRefund } = open.counts

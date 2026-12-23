@@ -109,6 +109,11 @@ describe('where a mail goes (A1 §3.7 "Matching")', () => {
     expect(sortMail(facts({ senderParty }))).toEqual({ status: 'MATCHED', by: 'SENDER', threadId: null })
     expect(sortMail(facts({ senderParty, verdicts: { ...PASS, dmarc: 'GRAY' } }))).toEqual({ status: 'TRIAGE', threadId: null })
     expect(sortMail(facts({ senderParty: { partyId: 'p1', thread: null } }))).toEqual({ status: 'TRIAGE', threadId: null })
+    // Its company was put away: nobody looks there, so a person sorts it; an unknown sender is still that first.
+    const away = { id: 't1', status: 'OPEN' as const, partyId: 'p1', by: 'HEADERS' as const, putAway: true }
+    expect(sortMail(facts({ thread: away, senderKnown: 'CONTACT' }))).toEqual({ status: 'TRIAGE', threadId: 't1' })
+    expect(sortMail(facts({ thread: away }))).toMatchObject({ status: 'HELD', reason: 'UNKNOWN_SENDER' })
+    expect(sortMail(facts({ senderParty: { partyId: 'p1', thread: { id: 't9', status: 'OPEN', putAway: true } } }))).toEqual({ status: 'TRIAGE', threadId: 't9' })
     expect(sortMail(facts({ senderParty: { partyId: 'p1', thread: { id: 't9', status: 'CLOSED' } } }))).toEqual({ status: 'HELD', reason: 'THREAD_CLOSED', threadId: 't9' })
     expect(sortMail(facts())).toEqual({ status: 'TRIAGE', threadId: null })
   })

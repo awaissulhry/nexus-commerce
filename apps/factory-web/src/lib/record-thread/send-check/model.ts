@@ -10,7 +10,7 @@
  * Not built until the back end has it: Undo send (thread-G08, B-TH-048, TH-3).
  */
 
-export const CHECK_WARNINGS = ['OTHER_ORGANISATION', 'UNKNOWN_RECIPIENT', 'MENTIONS_COST', 'NAMES_OTHER_CUSTOMER', 'INTERNAL_MENTION', 'OFFICE_FILE'] as const
+export const CHECK_WARNINGS = ['OTHER_ORGANISATION', 'UNKNOWN_RECIPIENT', 'MENTIONS_COST', 'NAMES_OTHER_CUSTOMER', 'INTERNAL_MENTION', 'OFFICE_FILE', 'PHOTO_PLACE'] as const
 export type CheckWarning = (typeof CHECK_WARNINGS)[number]
 export const RECIPIENT_KINDS = ['PARTY', 'OTHER_PARTY', 'OURS', 'UNKNOWN'] as const
 export type RecipientKind = (typeof RECIPIENT_KINDS)[number]
@@ -92,8 +92,8 @@ export function recipientsHeld(to: readonly Recipient[], cc: readonly Recipient[
   return null
 }
 
-/** Warnings that refuse the send as it is (danger): another customer's address without the tick, an office-only file. */
-export const BLOCKING: ReadonlySet<CheckWarning> = new Set(['OFFICE_FILE'])
+/** Warnings that refuse the send as it is (danger): another customer's address without the tick, an office-only file, a photo that keeps its place. */
+export const BLOCKING: ReadonlySet<CheckWarning> = new Set(['OFFICE_FILE', 'PHOTO_PLACE'])
 
 /**
  * Why "Send to <customer>" waits in the check (a key of record-thread-send), or null. A check that could not run does not hold the
@@ -104,6 +104,7 @@ export function confirmHeld(state: CheckState, ticks: { outside: boolean }, send
   if (state.status === 'checking') return 'check.held.checking'
   if (state.status === 'error') return state.retry ? null : 'check.held.refused'
   if (state.check.warnings.some((warning) => warning.code === 'OFFICE_FILE')) return 'check.held.officeFile'
+  if (state.check.warnings.some((warning) => warning.code === 'PHOTO_PLACE')) return 'check.held.photoPlace'
   if (state.check.outsideCustomer.length > 0 && !ticks.outside) return 'check.held.outside'
   return null
 }

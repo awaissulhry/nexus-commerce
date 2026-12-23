@@ -16,6 +16,7 @@ import type { OfficeShellViewModel } from './view/OfficeShellView'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { permissionCheck } from '../../lib/session/session'
 import { officeNavFor, officePlacesFor, personMenuPages } from '../nav/office-nav'
+import { BELL_NUMBER } from './bell/number'
 
 /**
  * owr-b-3 step 3.2 — the office top bar (plan § 1 group 2 "Office top bar"; R2 A1–A6; prototype ui.js `officeShell`, chat.js
@@ -96,10 +97,12 @@ describe('A1 — Chat in the top bar, with its word and a red count (S1\'s slots
 
 describe('A2 — a plain bell', () => {
   it('no number on the bell in any state; its name keeps the count in words; it still opens Today › Notifications', () => {
+    expect(BELL_NUMBER).toBe(false)
     for (const id of ['bell', 'bell-many', 'bell-none', 'bell-unknown']) expect(topBar(draw(id)), id).not.toContain('nds-tbtn-badge')
+    // The other look, for the Owner to choose: one switch.
+    expect(topBar(draw('bell-number'))).toMatch(/nds-tbtn-badge"[^>]*>4/)
     expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
     expect(view).toContain("const notificationsHref = toHref('/home/notifications')")
-    expect(view).not.toContain('badge={bell.badge')
   })
 })
 
@@ -211,7 +214,7 @@ describe('N18 (the Owner, 2026-12-17) — the eye that hides every amount: befor
   it('a window page: the eye after the live notice, beside the theme button (it has no person menu)', () => {
     const bar = topBar(draw('window'))
     expect(bar).toContain('fw-topbar-money')
-    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('theme. Switch'))
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('Press for'))
     expect(view.indexOf('{moneyEye}')).toBeGreaterThan(view.indexOf('{liveStatus}'))
   })
 
@@ -288,7 +291,7 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
     expect(current('/warehouse/stock')).toEqual(['Warehouse'])
     expect(current('/home/design-desk')).toEqual(['Design'])
     expect(current('/home/approvals')).toEqual(['Today'])
-    expect(view).toContain('pathname={place ? toHref(place.area.href) : fullPath}')
+    expect(view).toContain('pathname={lit ? toHref(lit.area.href) : fullPath}')
   })
 
   it('the designer: her rail is Design + Products; Approvals (from the person menu) keeps its head and Today\'s pages, and lights no rail row', () => {

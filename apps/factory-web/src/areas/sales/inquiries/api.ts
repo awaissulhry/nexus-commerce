@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AddressRead as AddressSeen } from '@nexus/factory-domain/parties/address-approval'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1b
 import {
   assigneesView,
@@ -489,6 +490,8 @@ const catalogueRecord = z.object({
     shipTo: z.object({ id: z.string(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.string().nullable() }).nullable(),
     /** N22 (session 6): the brand does not share its addresses with the designers: `shipTo` is null and this says why. */
     shipToHidden: z.boolean().optional(),
+    /** The delivery addresses the customer added that a yes to it is the yes to. */
+    newAddresses: z.array(z.object({ id: z.string(), version: z.number().int(), words: z.string() })).optional(),
     sentAt: z.string().nullable(),
     sentBy: z.string().nullable(),
     decidedAt: z.string().nullable(),
@@ -540,7 +543,7 @@ export interface AcceptMapBody {
   readonly into: ReadonlyArray<{ readonly styleId: string; readonly colourwayId: string; readonly sizes?: ReadonlyArray<{ readonly size: string; readonly quantity: number }>; readonly unitPrice?: string }>
 }
 
-export function acceptCatalogueOrder(api: ApiClient, requestId: string, body: { version: number; as: 'ORDER' | 'QUOTE'; promiseDate?: string | null; lines?: Array<{ lineId: string; unitPrice: string }>; map?: readonly AcceptMapBody[] /* F-CP-157 */ }, idempotencyKey?: string): Promise<CatalogueAccepted> {
+export function acceptCatalogueOrder(api: ApiClient, requestId: string, body: { version: number; as: 'ORDER' | 'QUOTE'; promiseDate?: string | null; lines?: Array<{ lineId: string; unitPrice: string }>; addressesRead?: readonly AddressSeen[]; map?: readonly AcceptMapBody[] /* F-CP-157 */ }, idempotencyKey?: string): Promise<CatalogueAccepted> {
   return api.post(`${catalogueOne(requestId)}/accept`, { body, schema: acceptAnswer, ...key(idempotencyKey) })
 }
 

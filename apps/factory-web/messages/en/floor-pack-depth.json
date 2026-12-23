@@ -22,7 +22,7 @@
     "inNew": "{cell} in carton {seq}, a new carton · {packed} of {ordered}",
     "out": "{cell} out of carton {seq}",
     "outReopened": "{cell} out of carton {seq}: the carton is open again",
-    "kept": "Saved on this tablet: it goes into the open carton when the network is back.",
+    "kept": "Saved on this device: it goes into the open carton when the network is back.",
     "chooseSize": "This batch label names no size: tap the size on the grid.",
     "chooseNone": "This batch label names no size, and nothing of its batch is left to pack.",
     "cartonLabel": "That is the marks of carton {seq}: scan the garments themselves.",
@@ -68,7 +68,7 @@
   "carton": {
     "type": "Carton",
     "current": "Scans go here",
-    "numbered": "Carton {n} of {of}",
+    "numbered": "Box {n} of {of}",
     "open": "Carton {seq} · open",
     "garments_one": "garment",
     "garments_other": "garments",
@@ -76,8 +76,8 @@
       "open": "Open",
       "closed": "Closed",
       "labelled": "Carrier label on it",
-      "marksFirst": "Marks to print",
-      "marksDue": "Marks to print again"
+      "marksFirst": "Label to print",
+      "marksDue": "Label to print again"
     },
     "line": "{cell} × {count}",
     "lineBatch": "{cell} × {count} · batch {batch}",
@@ -189,8 +189,8 @@
     "retry": "Print again"
   },
   "kept": {
-    "title_one": "{count} scan saved on this tablet",
-    "title_other": "{count} scans saved on this tablet",
+    "title_one": "{count} scan saved on this device",
+    "title_other": "{count} scans saved on this device",
     "lead": "They go into the open carton when the network is back; the grid counts them then.",
     "refusedTitle_one": "{count} scan refused when it was sent",
     "refusedTitle_other": "{count} scans refused when they were sent",
@@ -217,7 +217,7 @@
       "marks": "Carton marks",
       "labels": "Carrier labels",
       "test": "Test mode",
-      "documents": "DDT and packing list"
+      "documents": "Delivery note and packing list"
     },
     "marks": {
       "printed_one": "Printed on the carton",
@@ -245,13 +245,13 @@
       "printing": "Sent to the printer",
       "failed": "Not printed: Retry is on the documents",
       "ready": "Not printed yet",
-      "office": "The office issues the DDT",
+      "office": "The office issues the delivery note",
       "noPrinter": "The office prints them (no document printer here)",
-      "pdfMissing": "The office prints the DDT again"
+      "pdfMissing": "The office prints the delivery note again"
     },
     "next": "Next shipment"
   },
-  "offline": "No network: scans are saved on this tablet. Closing a carton, taking a garment out, printing and Packed wait for the network.",
+  "offline": "No network: scans are saved on this device. Closing a carton, taking a garment out, printing and Packed wait for the network.",
   "pad": {
     "minus": "Less",
     "plus": "More",
@@ -259,21 +259,21 @@
     "back": "Delete a digit"
   },
   "scanCard": {
-    "hold": "On hold ({reason}): nothing goes into its cartons until the office releases the shipment.",
+    "hold": "On hold ({reason}): nothing goes into its boxes until the office releases the shipment.",
     "shipment": "Shipment",
-    "carton": "Carton",
-    "open": "Carton {seq} · open ({count} cartons now)",
+    "carton": "Box",
+    "open": "Box {seq} · open ({count} boxes now)",
     "garments": "Garments",
     "contents": "In it",
-    "marks": "Marks",
+    "marks": "Label",
     "marksState": {
-      "open": "Not yet: they print when the carton is closed",
-      "closed": "Printed, current",
+      "open": "Not yet: it prints when the box is closed",
+      "closed": "Good",
       "marksFirst": "Not printed yet",
-      "marksDue": "To print again: the printed ones are out of date",
-      "labelled": "Printed; a carrier label is on it"
+      "marksDue": "Print it again: the old one is not good any more",
+      "labelled": "Printed; a courier's label is on it"
     },
-    "openInPack": "Open its shipment in Pack",
+    "openInPack": "Open this box",
     "shipped": "This shipment has left the bench."
   }
 }

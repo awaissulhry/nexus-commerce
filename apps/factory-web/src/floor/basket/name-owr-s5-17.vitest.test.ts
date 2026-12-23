@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -74,6 +75,18 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
     expect(html).not.toContain(`>${CODE}<`)
   })
 
+  it('a size in words has its own line and leaves the number its room; a short size stays in the box at the end', () => {
+    const card = (size: string): string => {
+      const row: BasketRow = { bundleId: 'bnd-1', code: CODE, picture: null, customerCode: 'SEED-C1', step: { operationId: 'op-4', department: STITCHING }, state: 'WAITING', flags: { first: false, late: false, problem: false }, size }
+      return draw(createElement(BasketCard, { row, locale: 'en', now: 0, newDesign: false, onOpen: () => undefined }))
+    }
+    expect(card('Made to measure')).toContain('<bdi class="fw-bkc-size">Made to measure</bdi>')
+    expect(card('Made to measure')).not.toContain('fw-ck-size')
+    for (const size of ['52', 'XXL', '38/32']) expect(card(size)).toContain('fw-ck-size')
+    const id = readFileSync(join(process.cwd(), 'src/floor/basket/home/view/home.css'), 'utf8').match(/\.fw-bkc-id \{[^}]*\}/)![0]
+    expect(id).not.toMatch(/ellipsis|nowrap|hidden/)
+  })
+
   it('the basket page\'s head: the name, not cut on a phone (8 letters: no "long" look)', () => {
     const html = draw(createElement(BasketPageView, { model: pageModel(read()), onAction: () => undefined }))
     expect(html).toMatch(/<h1 class="fw-bk-id"><bdi>B-0001J1<\/bdi><\/h1>/)
@@ -106,7 +119,7 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
   it('the card code stays what is sent and what opens the page', () => {
     const page = source('./page/BasketPage.tsx')
     // owr-s5-ov-c2a (pin moved; C35): the Done's body is made first (a refused Done is sent again with it, under the same client id).
-    expect(page).toContain("const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity, ...kindReasonFor(operationId, 'report') }")
+    expect(page).toContain("const body = { code: view.basket.code, workOrderOperationId: operationId, ...(counts ?? { good: garmentsHere(view.basket) }), ...kindReasonFor(operationId, 'report') }")
     expect(page).toContain('reportDone(api, queue, online, body,')
     expect(page).toContain("tb('page.title', { code: basketNameOf(view?.basket.code ?? code) })")
     expect(source('./home/view/BasketCard.tsx')).toContain('<BasketPic id={row.bundleId} code={row.code}')

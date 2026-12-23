@@ -6,6 +6,7 @@ import { PairPicture } from '../../../../../lib/orders-sheet/view/PairPicture' /
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // N16
 import Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'
 import type { SheetColumnId } from '../../../../../lib/orders-sheet/model'
@@ -62,6 +63,7 @@ function Page() {
   const { model, actions } = useOfficeSheet()
   const t = useT(NS)
   // owr-s2-7 step 2 (prototype sheet.js:165): "Prices ›" → Finance › Prices by customer, for pricelists.view WITH the price grain only.
+  const router = useRouter()
   const session = useOfficeSession()
   const pricesHref = session.permissions.includes('money.price') && session.permissions.includes('pricelists.view') ? `${model.prefix}/finance/prices-by-customer` : null
   const say = useT('department') // N33: the departments' names, as the sheet's cells say them
@@ -108,7 +110,7 @@ function Page() {
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
-  const filters = { items: filtersOf(model.counts, t), active: model.filter, onPick: (id: string) => isSheetFilter(id) && actions.onFilter(id) }
+  const filters = { items: filtersOf(model.counts, t, model.withdrawnShown), active: model.filter, onPick: (id: string) => isSheetFilter(id) && actions.onFilter(id) }
   const viewSwitch = (
     <SegmentedControl
       size="sm"
@@ -273,14 +275,14 @@ function Page() {
         </span>
       )}
 
-      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} companyId={model.companyId} onClose={close} onDone={done} />}
+      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} product={shown.product} onStarted={(id) => router.push(`${model.prefix}/sales/orders/new?draft=${encodeURIComponent(id)}`)} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
       {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}
       {shown?.kind === 'picture' && <SheetPictureWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'designer' && <GiveDesignerWindow rows={shown.rows} skipped={shown.skipped} onClose={close} onDone={done} />}
       {shown?.kind === 'mockup' && <LineMockupWindow key={`${shown.orderId}/${shown.lineId}`} orderId={shown.orderId} lineId={shown.lineId} onClose={close} onFallback={() => actions.onMockupFallback(shown.orderKey)} />}
-      {model.confirmWindow && <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={actions.onConfirmClose} onConfirmed={() => actions.onConfirmed()} />}
+      {model.confirmWindow && <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={actions.onConfirmClose} onConfirmed={() => actions.onConfirmed()} onUndone={actions.onUndone} />}
       {shown?.kind === 'print' && <PrintStartWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'printAgain' && <PrintAgainWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'ship' && <ShipWholeOrderWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}

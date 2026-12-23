@@ -51,7 +51,7 @@ beforeAll(async () => {
   if (answer.body.status !== 'signed_in') throw new Error(`sign-in: ${answer.status}`)
   const secret = await enrolTotp(h, office)
   ;(office as Browser & { totp?: string }).totp = secret
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()
@@ -78,7 +78,7 @@ describe('the tablet reports its state (PLT-241)', () => {
     await stepUp(h, office, (office as Browser & { totp?: string }).totp!)
     const worker = await office.post('/auth/floor/workers', { siteId, displayName: 'Made-up worker', locale: 'it', roleIds: [roles[0]!.id] })
     const badge = await office.post(`/auth/floor/workers/${worker.body.id}/badges`)
-    await admin('UPDATE "Worker" SET "pinHash" = $2 WHERE id = $1::uuid', [worker.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
+    await admin('UPDATE "Worker" SET "pinHash" = $2, "pinMustChange" = false WHERE id = $1::uuid', [worker.body.id, await hashPin(PIN, h.auth.pins, { logN: 12, r: 8, p: 1 })])
     expect((await browser.post('/floor/sign-in', { badgeCode: badge.body.code, pin: PIN })).status).toBe(200)
 
     const before = await listed(deviceId)

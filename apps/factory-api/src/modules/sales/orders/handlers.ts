@@ -1,3 +1,4 @@
+import { deliveryFollowWaitMs } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { askHandlers } from './asks-follow' // owr-s3-asks
@@ -17,7 +18,8 @@ import { orderOfCell } from '../../production/brand/facts'
  *   sales.ordersFollowWorkOrders   workorder.released: the work order's orders start production (the release itself
  *                                  never moves an order: B-W1-38 leaves it to sales)
  *   sales.ordersFollowShipments    shipment.status_changed to SHIPPED, DELIVERED or RETURNED: the shipped quantities
- *                                  (PARTLY_SHIPPED, SHIPPED; back to PARTLY_SHIPPED when a shipment came back)
+ *                                  (PARTLY_SHIPPED, SHIPPED; back to PARTLY_SHIPPED when a shipment came back). Its undo ("Undo shipped",
+ *                                  "Undo delivered") takes the order back the same way (factory-domain `undoneMoves`)
  *   sales.ordersFollowQuality      B-OO-001 (order overview N4, Owner D2): quality.garments_released — the order of the
  *                                  cell's line goes READY once quality released every piece and nothing shipped (READY
  *                                  is skipped once anything shipped); quality.release_reversed — the ONE cause that moves
@@ -41,6 +43,8 @@ import { orderOfCell } from '../../production/brand/facts'
  */
 
 const SHIPPED_MOVES = new Set(['SHIPPED', 'DELIVERED', 'RETURNED'])
+/** "Undo shipped" (back to packed) and "Undo delivered" (back to shipped): the orders it carries go back with it. */
+const isUndone = (move: { readonly from?: string | null; readonly to: string }): boolean => (move.from === 'SHIPPED' && move.to === 'PACKED') || ((move.from === 'DELIVERED' || move.from === 'RETURNED') && move.to === 'SHIPPED')
 
 export function orderHandlers(): EventHandler[] {
   return [
@@ -70,14 +74,17 @@ export function orderHandlers(): EventHandler[] {
       name: 'sales.ordersFollowShipments',
       events: ['shipment.status_changed'],
       attempts: 10,
+      // A delivery can be taken back for a minute by who received the last box: the order and its payment days follow after that.
+      delayMs: deliveryFollowWaitMs,
       async handle(event, { caller }) {
-        const payload = event.payload as { shipmentId: string; number?: string; to: string }
-        if (!SHIPPED_MOVES.has(payload.to)) return
+        const payload = event.payload as { shipmentId: string; number?: string; from?: string | null; to: string }
+        const undone = isUndone(payload)
+        if (!undone && !SHIPPED_MOVES.has(payload.to)) return
         const shipment = await caller.withClient((client) => client.shipment.findUnique({ where: { id: payload.shipmentId }, select: { id: true, salesOrderId: true } }))
         if (!shipment) return
         // B-OP-043 (order page N6): every order the shipment carries follows (its lines' orders, the first first).
         const orderIds = await caller.withClient((client) => ordersOfShipment(client, shipment))
-        for (const orderId of orderIds) await followOrder(caller, orderId, { what: `shipment ${payload.number ?? payload.shipmentId} ${payload.to.toLowerCase()}`, causationId: event.eventId })
+        for (const orderId of orderIds) await followOrder(caller, orderId, { what: `shipment ${payload.number ?? payload.shipmentId} ${undone ? `taken back, it is ${payload.to.toLowerCase()} again` : payload.to.toLowerCase()}`, causationId: event.eventId, undone })
       },
     }),
     // ── B-OO-001 (order overview N4, Owner D2): the order follows quality ──────────────────────────────────────────────

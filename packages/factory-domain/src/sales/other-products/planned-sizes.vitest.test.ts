@@ -69,3 +69,53 @@ describe('a size in own words on a catalogue line, at the office’s Confirm', (
     expect(quoted).not.toHaveProperty('sizeText')
   })
 })
+
+describe('a size in words that names none is picked by the office, never guessed', () => {
+  const plan = (sizes: readonly { size: string; quantity: number }[]) => {
+    const made = acceptPlanOf({ number: 'REQ-1', as: 'ORDER', lines: [row({ sizes: [...sizes] })], map: [], prices: [] })
+    if (made.kind !== 'PLAN') throw new Error(made.words)
+    return made.lines[0]!
+  }
+  const M = plan([{ size: 'M', quantity: 2 }])
+
+  it('asks one question with the sizes of the product and the customer’s own words', () => {
+    expect(plannedOnScale(M, FACTS, 'ORDER').questions).toEqual([{ lineId: 'line-1', seq: 1, words: 'M', sizes: RANGE }])
+    expect(plannedOnScale(plan([{ size: '52', quantity: 1 }]), FACTS, 'ORDER').questions).toEqual([])
+    // Words that name a size are no question.
+    expect(plannedOnScale(plan([{ size: '54 long', quantity: 1 }]), FACTS, 'ORDER').questions).toEqual([])
+  })
+  it('a size: the line is made in it, keeps the customer’s words, and says nothing more', () => {
+    const made = plannedOnScale(M, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'm', pick: { size: '50' } }])
+    expect(made).toMatchObject({ line: { sizes: [{ size: '50', quantity: 2 }], sizeText: 'M' }, warnings: [], notNamed: [], questions: [] })
+    expect(made.line.note).toContain('M')
+  })
+  it('"comes later": the pieces stay, that size follows; a size already known stays', () => {
+    const made = plannedOnScale(plan([{ size: '52', quantity: 1 }, { size: 'M', quantity: 2 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'LATER' }])
+    expect(made).toMatchObject({ line: { sizes: [{ size: '52', quantity: 1 }], pieces: 3, sizeText: '52 × 1, M × 2' }, questions: [] })
+  })
+  it('one of several sizes is picked: the words stay as they were asked, each with its pieces', () => {
+    const made = plannedOnScale(plan([{ size: '50', quantity: 1 }, { size: '54 long', quantity: 1 }, { size: 'as the sample', quantity: 1 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'as the sample', pick: { size: '50' } }])
+    expect(made).toMatchObject({ line: { sizes: [{ size: '50', quantity: 2 }, { size: '54', quantity: 1 }], sizeText: '50 × 1, 54 long × 1, as the sample × 1' }, questions: [] })
+    expect(made.line.note).toContain('Size asked: 50 × 1, 54 long × 1, as the sample × 1')
+  })
+  it('made to measure: the line asks no size of the product, its base size stays as it was said', () => {
+    expect(plannedOnScale(M, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'MADE_TO_MEASURE' }])).toMatchObject({ line: { madeToMeasure: true, sizes: [{ size: 'M', quantity: 2 }] }, questions: [], notNamed: [] })
+  })
+  it('the customer wrote "made to measure" itself: that is the answer, in every language they write; a size picked by the office goes before it', () => {
+    for (const words of ['made to measure', 'Made-to-measure', 'su misura', 'MTM', 'nach Maß', 'sur mesure']) expect(plannedOnScale(plan([{ size: words, quantity: 1 }]), FACTS, 'ORDER'), words).toMatchObject({ line: { madeToMeasure: true }, questions: [], notNamed: [] })
+    expect(plannedOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'made to measure', pick: { size: '50' } }])).toMatchObject({ line: { sizes: [{ size: '50', quantity: 1 }] }, questions: [] })
+    // Other words with "measure" in them are asked, and a quote needs its size.
+    expect(plannedOnScale(plan([{ size: 'measure it yourself', quantity: 1 }]), FACTS, 'ORDER').questions).toHaveLength(1)
+    expect(plannedOnScale(plan([{ size: 'made to measure', quantity: 1 }]), FACTS, 'QUOTE').line.madeToMeasure).toBeUndefined()
+  })
+  it('a pick for another line, for other words, or for a size the product does not have answers nothing; a quote takes only a size', () => {
+    for (const pick of [
+      { lineId: 'line-2', words: 'M', pick: { size: '50' } },
+      { lineId: 'line-1', words: 'L', pick: { size: '50' } },
+      { lineId: 'line-1', words: 'M', pick: { size: '99' } },
+    ])
+      expect(plannedOnScale(M, FACTS, 'ORDER', [pick]).questions).toHaveLength(1)
+    expect(plannedOnScale(M, FACTS, 'QUOTE', [{ lineId: 'line-1', words: 'M', pick: 'LATER' }]).questions).toHaveLength(1)
+    expect(plannedOnScale(M, FACTS, 'QUOTE', [{ lineId: 'line-1', words: 'M', pick: { size: '54' } }])).toMatchObject({ line: { sizes: [{ size: '54', quantity: 2 }] }, questions: [] })
+  })
+})

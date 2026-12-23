@@ -18,6 +18,7 @@ import type { PartnerDraft, PartnerRule } from './types'
  *                                       · less goes: one of its shipments was cancelled
  *   package.reminded                    a change that waits for two days
  *   shipment.status_changed SHIPPED     it is on its way — INSTEAD of the shipment's own notice (records.ts leaves a package's shipment out)
+ *   shipment.status_changed PACKED      it did not leave after all: only when it was told that it left
  *   shipment.forwarded                  the same for goods sent on from our warehouse
  *   shipment.status_changed DELIVERED   it arrived, once every box of it did; not when the customer marked its last box itself
  *
@@ -144,6 +145,19 @@ export const PACKAGE_RULES: readonly PartnerRule[] = Object.freeze([
       if (!shipment?.packageId || !leavingStands(shipment, context.event)) return []
       const draft = await leftDraft(context.tx, shipment.packageId, shipment)
       return draft ? [draft] : []
+    },
+  },
+  {
+    name: 'portalNews.packageNotLeft',
+    events: ['shipment.status_changed'],
+    async drafts(context, raw) {
+      const event = raw as { shipmentId: string; from: string; to: string }
+      if (event.from !== 'SHIPPED' || event.to !== 'PACKED') return []
+      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { packageId: true, shippedAt: true } })
+      if (!shipment?.packageId || shipment.shippedAt !== null) return []
+      const last = await context.tx.notification.findFirst({ where: { recordType: 'Package', recordId: shipment.packageId, partyId: { not: null }, messageKey: { in: ['portal.package.left', 'portal.package.box_left', 'portal.package.not_left'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { messageKey: true } })
+      const pack = last && last.messageKey !== 'portal.package.not_left' ? await readPackage(context.tx, shipment.packageId) : null
+      return pack ? [told(pack, 'portal.package.not_left')] : []
     },
   },
   {

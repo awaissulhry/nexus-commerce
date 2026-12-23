@@ -19,7 +19,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 // owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max); vid PR-17:
 // and the names in them (SIZE_RANGE: line, size, range; MAKING_SITE: style; SAME_SIZE_TWICE: style, lines, size; WORK_ORDERS: style, cause);
 // FR-2: MAKING_SITE_INACTIVE: style; REVISION_OBSOLETE: style, revision.
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional() })
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), /** The product it is about. */ product: z.object({ id: z.string(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number(), z.string()])).optional(), /** The words in both languages, where the server has them: they win. */ said: z.object({ en: z.string(), it: z.string() }).optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({
@@ -44,6 +44,8 @@ export const previewSchema = z.object({
   pages: z.array(
     z.object({
       salesOrderLineId: z.string(),
+      /** The line's place in the order. */
+      seq: z.number().optional(),
       label: z.string(),
       fileId: z.string().nullable(),
       pageCount: z.number().nullable(),
@@ -65,6 +67,8 @@ export const previewSchema = z.object({
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
+  /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
+  teams: z.array(z.object({ name: z.string(), inCharge: z.boolean() })).optional(),
   /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
@@ -79,12 +83,50 @@ export function printStartPreview(api: ApiClient, orderId: string, signal?: Abor
   return api.get(`/production/orders/${enc(orderId)}/print-start`, { schema: previewSchema, signal })
 }
 
+/** What of the material is missing for the order, by name (read apart: the window opens without waiting for it). */
+export const materialsSchema = z.object({
+  orderId: z.string(),
+  /** false: the products have no released list of materials — nobody can say what is short. */
+  planned: z.boolean(),
+  missing: z.array(
+    z.object({
+      itemId: z.string(),
+      itemColourId: z.string().nullable(),
+      name: z.string(),
+      colour: z.string().nullable(),
+      uom: z.string(),
+      needed: z.string(),
+      there: z.string(),
+      missing: z.string(),
+      toOrder: z.string(),
+      comesOn: z.string().nullable(),
+      /** false: nobody ever counted it at this site, so nobody knows whether it lies there. */
+      counted: z.boolean(),
+      lines: z.array(z.number()),
+    }),
+  ),
+})
+export type MaterialsRead = z.infer<typeof materialsSchema>
+export const readPrintMaterials = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<MaterialsRead> => api.get(`/production/orders/${enc(orderId)}/print-start/materials`, { schema: materialsSchema, signal })
+
+const firstPieceSchema = z.object({ piece: z.object({ step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']).nullable(), label: z.string(), size: z.string(), note: z.string().nullable() }).nullable() })
+export interface FirstPiece {
+  readonly step: 'MAKING' | 'WAITS' | 'YES' | 'CHANGE'
+  readonly label: string
+  readonly size: string
+  /** What the customer wants changed, as the office heard it. */
+  readonly note: string | null
+}
+/** The one piece of the order that is made first (Production's own read), while the rest waits; null: none, or the rest is started. */
+export const readFirstPiece = async (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<FirstPiece | null> => {
+  const { piece } = await api.get(`/production/orders/${enc(orderId)}/one-first`, { schema: firstPieceSchema, signal })
+  return piece && piece.step ? { step: piece.step, label: piece.label, size: piece.size, note: piece.note } : null
+}
+
 export interface StartBody {
   readonly version: number
-  /** MATERIAL goes on with a reason (today's materialOverride.reason); absent when no MATERIAL warning. */
-  readonly materialReason?: string
-  /** owr-ov-b1 (the override kit): the preview's `overrideCodes` with the same reason; absent when there are none. */
-  readonly override?: { readonly reason: string; readonly codes: readonly string[] }
+  /** Every stop the person goes past: `ticked` those with a tick, the others with the words. */
+  readonly override?: { readonly reason: string; readonly codes: readonly string[]; readonly ticked?: readonly string[] }
   /** Not to the preview's `onlyTeam`: the order stays without a team. */
   readonly noTeam?: true
 }
@@ -181,8 +223,9 @@ export type SheetCard = PrintSheetAnswer['cards'][number]
  * The print sheet of a print. Without `printId` (Print again's list of cards): the order's first print, as the server picks it — an
  * ask to the server (the Shape names `printId` only).
  */
-export function printSheet(api: ApiClient, orderId: string, printId: string | null, signal?: AbortSignal): Promise<PrintSheetAnswer> {
-  return api.get(`/production/orders/${enc(orderId)}/print-sheet`, { query: { printId: printId ?? undefined }, schema: sheetSchema, signal })
+/** `firstPieceId`: the papers of the one piece that is made first (its order is not printed yet). */
+export function printSheet(api: ApiClient, orderId: string, printId: string | null, signal?: AbortSignal, firstPieceId?: string | null): Promise<PrintSheetAnswer> {
+  return api.get(`/production/orders/${enc(orderId)}/print-sheet`, { query: { printId: printId ?? undefined, firstPieceId: firstPieceId ?? undefined }, schema: sheetSchema, signal })
 }
 
 /** A stored file's bytes (a mockup PDF): the generic files route (files.read), then the store. */

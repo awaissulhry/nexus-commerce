@@ -71,7 +71,7 @@
     "NO_CALCULATION": "No calculation yet",
     "NO_ACCESS": "Reads lists outside your role",
     "NEEDS_GRAIN": "Needs {grain} rights",
-    "NOT_BUILT": "Not built yet: the figures come with the next rebuild",
+    "NOT_BUILT": "Not counted yet: the app counts every hour",
     "MIXED_CURRENCIES": "Money in several currencies without a rate",
     "NO_VALUE": "No value for this period"
   },
@@ -114,7 +114,7 @@
     "exportSelected_one": "Export {count} definition",
     "exportSelected_other": "Export {count} definitions",
     "stale": "The list may be out of date",
-    "foot": "Values are read from the metric layer, rebuilt every hour; a value older than 3 hours says so. Targets per site come later.",
+    "foot": "The app counts the numbers every hour. A number older than 3 hours says so.",
     "fileName": "kpi-definitions"
   },
   "held": {
@@ -252,7 +252,7 @@
     "records": "Computed from",
     "facts": "Facts it reads",
     "none": "None",
-    "notBuilt": "not built yet",
+    "notBuilt": "not counted yet",
     "periodRules": "Weeks run Monday to Sunday (ISO); months, quarters and years follow the calendar; fiscal quarters and years follow each company’s fiscal year. A day is the site’s own clock, else the company’s; a shift belongs to the day it began.",
     "version": "Version {version}, {state}",
     "since": "since {day}"
@@ -262,13 +262,13 @@
     "periodKind": "Read the value",
     "current": "This period",
     "asOf": "As of",
-    "neverBuilt": "Not built yet",
+    "neverBuilt": "Not counted yet",
     "vsBefore": "{change} on {period}",
     "sameAs": "Same as {period}",
     "stale": "The facts are more than 3 hours old: the hourly rebuild is late.",
     "live": "Counted live from your own records (your role reaches some customers only).",
-    "missingDays_one": "{count} day of the period is not built yet.",
-    "missingDays_other": "{count} days of the period are not built yet.",
+    "missingDays_one": "{count} day of the period is not counted yet.",
+    "missingDays_other": "{count} days of the period are not counted yet.",
     "converted": "Includes amounts in {currencies}, at each day’s rate.",
     "sparkLabel": "{kind}, last {count}",
     "sparkEmpty": "No values yet",

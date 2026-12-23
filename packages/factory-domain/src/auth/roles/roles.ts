@@ -94,6 +94,18 @@ export const OWNER_ONLY = Object.freeze({
   message: 'Only an Owner changes the access of an Owner.',
 } as const)
 
+/** Who opens somebody's account ends up inside it (a link in the hand): so only over people who work where one's own right reaches, whole. */
+export const ACCOUNT_OUT_OF_REACH = Object.freeze({
+  code: 'accountOutOfReach',
+  message: 'This person also works where you do not look after the accounts: whoever looks after that company does it, or the Owner.',
+})
+
+/** A login that sees money is opened again only by who sees the same money, or the Owner (moneyNotHeld). */
+export const ONLY_OWNER_SEES_MONEY = Object.freeze({
+  code: 'onlyOwnerSeesMoney',
+  message: 'This person sees money that you do not see: only the Owner gives them a new phone.',
+} as const)
+
 /** The grain only the Owner gives. */
 export const OWNER_GIVEN_GRAIN: Grain = 'price'
 
@@ -220,10 +232,29 @@ export function sessionGrants(user: { readonly requireMfa: boolean }, held: read
  *   some companies, no site limit      per company, a grant that reaches it with every site
  *   some companies, some sites         per company a grant that reaches it; per site a grant that reaches its company
  *                                      and the site
- * `siteCompanies` maps each site of the new scope to its company. Empty: the assigner may give it.
+ * `siteCompanies` maps each site of the new scope to its company. Empty: the assigner may give it. `right`: another right than giving roles
+ * whose reach is asked (who makes a link into somebody's account: users.resetPassword).
  */
-export function uncoveredScope(assignerGrants: readonly Grant[], scope: AssignmentScope, siteCompanies: ReadonlyMap<string, string>): Issue[] {
-  const grants = assignerGrants.filter((grant) => grant.permissions.includes(ADMIN_PERMISSION))
+export function uncoveredScope(assignerGrants: readonly Grant[], scope: AssignmentScope, siteCompanies: ReadonlyMap<string, string>, right: Permission = ADMIN_PERMISSION): Issue[] {
+  return notReached(assignerGrants.filter((grant) => grant.permissions.includes(right)), scope, siteCompanies)
+}
+
+/**
+ * The money rights of a person that another person does not hold over the same companies, sites and customers. Who opens a login for
+ * somebody else (a new phone) can end up inside it: so only who sees all of that money already, or the Owner. Each grain once, sorted.
+ */
+export function moneyNotHeld(actor: readonly HeldRole[], person: readonly HeldRole[], siteCompanies: ReadonlyMap<string, string>): Grain[] {
+  const missing = new Set<Grain>()
+  for (const { role, scope } of person)
+    for (const grain of role.grains) {
+      const holding = actor.filter((held) => held.role.grains.includes(grain)).map((held) => grantOf(held.role, held.scope))
+      if (notReached(holding, scope, siteCompanies).length > 0) missing.add(grain)
+    }
+  return [...missing].sort()
+}
+
+/** What of a scope none of these grants reaches; each part needs ONE grant that reaches it whole. */
+function notReached(grants: readonly Grant[], scope: AssignmentScope, siteCompanies: ReadonlyMap<string, string>): Issue[] {
   const reaches = (set: ScopeSet, id: string): boolean => set === 'all' || set.includes(id)
   const parties = (grant: Grant): boolean =>
     grant.parties === 'all' || (scope.partyIds.length > 0 && scope.partyIds.every((party) => reaches(grant.parties, party)))

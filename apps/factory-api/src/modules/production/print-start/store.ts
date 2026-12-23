@@ -14,8 +14,10 @@ import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
-import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
+import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 
 /**
@@ -265,10 +267,42 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
   })
 }
 
-/** The order's prints, oldest first. */
+/** The second person's yes to a price that came after the Confirm, while it is not there: whoever starts the work writes why. */
+export async function priceYesProblems(db: Reader, orderId: string): Promise<ExtraProblem[]> {
+  const open = await priceYesOpen(db, orderId)
+  return open === null ? [] : [{ ...PRICE_YES_WORDS[open], workOrderNumber: null, override: PRICE_YES_WORDS[open].code }]
+}
+
+/** The wishes of the customer that would change what these orders make and that nobody settled: asked, or answered with another offer. */
+export async function openAsksOf(db: Reader, orderIds: readonly string[]): Promise<Map<string, (OpenAsk & { readonly id: string })[]>> {
+  const found = new Map<string, (OpenAsk & { readonly id: string })[]>()
+  if (orderIds.length === 0) return found
+  const asked = await db.orderChangeRequest.findMany({ where: { orderId: { in: [...orderIds] }, status: { in: ['OPEN', 'COUNTERED'] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, orderId: true, kind: true, status: true } })
+  const cells = asked.length === 0 ? [] : await db.orderChangeRequestLine.findMany({ where: { requestId: { in: asked.map((row) => row.id) } }, select: { requestId: true, orderLineId: true, size: true } })
+  for (const row of asked) {
+    const own = cells.filter((cell) => cell.requestId === row.id)
+    const ask = { id: row.id, kind: row.kind, sizes: own.filter((cell) => cell.size !== null).length, lines: new Set(own.map((cell) => cell.orderLineId)).size, countered: row.status === 'COUNTERED' }
+    if (askStopsPrint(ask)) found.set(row.orderId, [...(found.get(row.orderId) ?? []), ask])
+  }
+  return found
+}
+
+/** What the customer asked and nobody settled: the print waits for the answer; whoever goes on all the same writes why. */
+export async function customerAsksProblems(db: Reader, orderId: string): Promise<ExtraProblem[]> {
+  return ((await openAsksOf(db, [orderId])).get(orderId) ?? []).map((ask) => {
+    const said = askWords(ask)
+    return { code: 'CUSTOMER_ASKS', override: 'CUSTOMER_ASKS', workOrderNumber: null, words: said.en, said, params: { orderId, requestId: ask.id } }
+  })
+}
+
+/** "Is it printed?": the first print of an order that STANDS (none took it back). Every read asks it with this, never `kind: 'FIRST'` alone. */
+export const STANDING_PRINT = Object.freeze({ kind: 'FIRST' as const, takenBackBy: { is: null } })
+
+/** The order's prints that stand, oldest first: a print taken back and what was printed again of it are left out (their pages say "not valid"). */
 export async function printsOf(db: Reader, orderId: string) {
   const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  return rows.map((row) => ({
+  const back = rows.findLastIndex((row) => row.kind === 'TAKEN_BACK')
+  return rows.slice(back + 1).map((row) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',
     // owr-s3-6: a page may name its kind (MEASUREMENTS); none: a design page.

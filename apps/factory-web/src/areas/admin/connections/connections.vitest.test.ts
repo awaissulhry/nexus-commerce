@@ -16,7 +16,7 @@ import { checkIdentity, INBOUND_STATUSES, INTEGRATION_MODES, INTEGRATION_PROVIDE
 import { ACCOUNTS, CALLS, CHOICES, designScreen as connectionsScreen, OWN_FILES, SCANNER, IDENTITY_FAILED, IDENTITY_READY, IDENTITY_WAITING } from './fixtures'
 import { designScreen as mailScreen } from './mail/fixtures'
 import { dnsRows, draftProblems, emptyDraft, fromAddressOf, identityState, recordStateOf, recordsText } from './mail/model'
-import { accountState, AWAITING_SPEND, CONNECTION_TILES, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, LATER_SERVICES, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch } from './model'
+import { accountState, AWAITING_SPEND, CONNECTION_TILES, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch } from './model'
 // B-TH-269: the connection on RecordFrame (tabs 5 → 4, the docked thread behind integrations.view).
 import { CONNECTION_MERGED_TABS, CONNECTION_TABS, connectionTabOf, mayReadConnectionThread } from './model'
 import { textOf } from '../../../lib/record-thread/parts/testing'
@@ -270,7 +270,6 @@ describe('every Connections string exists in it and en', () => {
       'conn.modeBanner.FAKE',
       ...['working', 'failing', 'notCalled', 'paused', 'disabled'].map((state) => `conn.state.${state}`),
       ...CONNECTION_TILES.flatMap((tile) => [`conn.tile.${tile}`, `conn.tileHint.${tile}`]),
-      ...LATER_SERVICES.map((service) => `conn.laterService.${service}`),
       // B-TH-269: Activity went (the thread docks beside every tab).
       ...['overview', 'settings', 'calls', 'inbound'].map((tab) => `conn.tab.${tab}`),
       ...['pause', 'resume'].flatMap((verb) => ['action', 'title', 'go', 'body', 'undo'].map((part) => `conn.${verb}.${part}`)),
@@ -335,9 +334,9 @@ describe('every Connections design case draws in both languages with no key left
     expect(draw(CONNECTIONS, 'live-only')).not.toContain('Test mode:')
   })
 
-  it('connecting a service opens the catalogue (a dialog: drawn in the browser); its Continue is held in words', () => {
+  it('connecting a service opens the catalogue (a dialog: drawn in the browser), which says that the server is where services are connected', () => {
     expect(draw(CONNECTIONS, 'services')).toContain('Connect a service')
-    for (const locale of LOCALES) expect(own(locale)['conn.connect.held']).toMatch(/Nexus/)
+    for (const locale of LOCALES) expect(own(locale)['conn.connect.heldTitle']).toMatch(/server/)
   })
 
   it('the services list is the list frame: the count and the keys in the footer icon, never a key hint above it', () => {
@@ -362,7 +361,7 @@ describe('every Connections design case draws in both languages with no key left
     expect(Object.keys(ACCOUNTS[3]!.credentials).sort()).toEqual(['rotatedAt', 'saved', 'savedAt'])
     const html = draw(CONNECTIONS, 'record-settings')
     expect(html).toContain('sealed, never shown')
-    expect(html).toMatch(/aria-description="Not available yet: replacing a key/)
+    expect(html).toMatch(/aria-description="A key is changed on the server/)
     expect(html).not.toMatch(/ciphertext|wrappedKey|secretKey|publicKey|password/i)
     expect(draw(CONNECTIONS, 'record-settings-none')).toContain('Not saved')
   })
@@ -371,7 +370,7 @@ describe('every Connections design case draws in both languages with no key left
   // `more` line in admin/record-bands.vitest.test.ts ("a reader: Pause is a held ⋯ line …"); Test, the band's main, stays held here.
   it('a reader sees Test held with its reason (the held Pause line: admin/record-bands.vitest.test.ts)', () => {
     const html = draw(CONNECTIONS, 'record-viewer')
-    expect(html).toContain('the service’s adapter has no harmless test call (ping) yet')
+    expect(html).toContain('This service has no test call.')
   })
 
   it('the mail domain: DKIM with Copy, SPF/DMARC/MX not checked, Check held without email.manage', () => {
