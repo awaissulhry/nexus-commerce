@@ -17,9 +17,29 @@ export interface AlterationSheet {
   readonly number: string
   readonly garment: { readonly serial: string | null; readonly style: string | null; readonly colour: string | null; readonly size: string | null }
   readonly fittedOn: BusinessDate
-  readonly points: readonly { readonly name: string; readonly change: string }[]
+  readonly points: readonly SheetPoint[]
   /** Written for whoever sews; null: the changes say it all. */
   readonly words: string | null
+  /** The fitter noted something about the whole that is not in `words`. */
+  readonly noted: boolean
+  /** A protective garment: it is checked after the work. */
+  readonly safetyCheck: boolean
+}
+
+export interface SheetPoint {
+  readonly code: string
+  readonly name: string
+  readonly change: string
+  /** The fitter noted something at this point ("left side only") that is not in `words`: whoever sews has to ask, for the note itself is private. */
+  readonly noted: boolean
+}
+
+const AROUND = new Set(['neck', 'chest', 'bust', 'underbust', 'waist', 'belly', 'hip', 'hips', 'seat', 'bicep', 'biceps', 'upper_arm', 'elbow', 'forearm', 'wrist', 'hand', 'thigh', 'knee', 'calf', 'ankle'])
+const ALONG = new Set(['shoulder', 'shoulders', 'shoulder_width', 'back_width', 'back_length', 'front_length', 'torso', 'torso_length', 'jacket_length', 'nape_to_waist', 'sleeve', 'sleeve_length', 'arm', 'arm_length', 'inside_leg', 'inseam', 'outside_leg', 'outseam', 'rise', 'leg_length', 'reach', 'arm_reach'])
+/** Which measure of the body a point is, from its code: all around it, a length, or not known. The change is of that measure, never of half of it. */
+export function measureKind(code: string): 'AROUND' | 'LENGTH' | 'BODY' {
+  const normal = code.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  return AROUND.has(normal) ? 'AROUND' : ALONG.has(normal) || normal.startsWith('riding_') ? 'LENGTH' : 'BODY'
 }
 
 const WORDS = {
@@ -28,7 +48,7 @@ const WORDS = {
     file: 'scheda-modifica',
     number: 'Riparazione',
     serial: 'Numero del capo',
-    noSerial: 'senza numero',
+    noSerial: (number: string) => `nessuno: scrivi ${number} sul capo`,
     style: 'Modello',
     colour: 'Colore',
     size: 'Taglia',
@@ -36,7 +56,14 @@ const WORDS = {
     printed: 'Stampata il',
     change: 'Cosa modificare',
     point: 'Punto',
+    kind: 'Quale misura',
+    AROUND: 'misura del corpo, giro completo',
+    LENGTH: 'misura del corpo, lunghezza',
+    BODY: 'misura del corpo',
     by: 'Modifica',
+    noted: (point: string) => `${point}: qui chi ha fatto la prova ha annotato qualcosa. Chiedi all’ufficio prima di tagliare.`,
+    notedAll: 'Chi ha fatto la prova ha annotato qualcosa per l’ufficio: chiedi prima di tagliare.',
+    safety: 'Capo protettivo: finito il lavoro va al controllo di sicurezza.',
     done: 'Fatto',
     also: 'Da sapere',
     goes: 'Questa scheda resta con il capo. A lavoro finito va distrutta.',
@@ -47,7 +74,7 @@ const WORDS = {
     file: 'alteration-sheet',
     number: 'Repair',
     serial: "The garment's number",
-    noSerial: 'no number',
+    noSerial: (number: string) => `none: write ${number} on the garment`,
     style: 'Style',
     colour: 'Colour',
     size: 'Size',
@@ -55,7 +82,14 @@ const WORDS = {
     printed: 'Printed on',
     change: 'What to change',
     point: 'Point',
+    kind: 'Which measure',
+    AROUND: 'body measure, all around',
+    LENGTH: 'body measure, length',
+    BODY: 'body measure',
     by: 'Change',
+    noted: (point: string) => `${point}: the fitter noted something here. Ask the office before you cut.`,
+    notedAll: 'The fitter noted something for the office: ask before you cut.',
+    safety: 'Protective garment: after the work it goes to the safety check.',
     done: 'Done',
     also: 'Good to know',
     goes: 'This sheet stays with the garment. When the work is done, destroy it.',
@@ -72,10 +106,24 @@ export function alterationSheet(input: AlterationSheet): EightDReport {
   const lines = (input.words ?? '').split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '')
   const sections: EightDSection[] = [
     ...(input.points.length > 0
-      ? [{ heading: w.change, lines: [], table: { columns: [{ label: w.point, width: 0.5, align: 'left' as const }, { label: w.by, width: 0.3, align: 'right' as const }, { label: w.done, width: 0.2, align: 'left' as const }], rows: input.points.map((point) => [point.name, point.change, '[   ]']) } }]
+      ? [
+          {
+            heading: w.change,
+            lines: [],
+            table: {
+              columns: [
+                { label: w.point, width: 0.42, align: 'left' as const },
+                { label: w.kind, width: 0.28, align: 'left' as const },
+                { label: w.by, width: 0.18, align: 'right' as const },
+                { label: w.done, width: 0.12, align: 'left' as const },
+              ],
+              rows: input.points.flatMap((point) => [[point.name, w[measureKind(point.code)], point.change, '[   ]'], ...(point.noted ? [[w.noted(point.name), '', '', '']] : [])]),
+            },
+          },
+        ]
       : []),
     ...(lines.length > 0 ? [{ heading: input.points.length > 0 ? w.also : w.change, lines, table: null }] : []),
-    { heading: '', lines: [w.goes], table: null },
+    { heading: '', lines: [...(input.noted ? [w.notedAll] : []), ...(input.safetyCheck ? [w.safety] : []), w.goes], table: null },
   ]
   return {
     language: input.language,
@@ -85,7 +133,7 @@ export function alterationSheet(input: AlterationSheet): EightDReport {
     company: { name: input.company, lines: [], legal: '' },
     facts: [
       { label: w.number, value: input.number },
-      { label: w.serial, value: input.garment.serial ?? w.noSerial },
+      { label: w.serial, value: input.garment.serial ?? w.noSerial(input.number) },
       { label: w.style, value: input.garment.style ?? '-' },
       { label: w.colour, value: input.garment.colour ?? '-' },
       { label: w.size, value: input.garment.size ? sizeOnPaper(input.garment.size, input.language) : '-' },

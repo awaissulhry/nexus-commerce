@@ -272,8 +272,8 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
               <div>
                 <h3 className="fw-q-hint">{t('intake.fitting', { day: dayWords(repair.fitting.fittedAt.slice(0, 10)) })}</h3>
                 <p className="fw-rr-said-lines">{repair.fitting.words ?? t('intake.fittingHeld')}</p>
-                {repair.fitting.words !== null && (
-                  <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'sheet', words: '', language: 'it' })}>
+                {repair.fitting.words !== null && repair.stage !== 'SHIPPED' && repair.stage !== 'CANCELLED' && (
+                  <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'sheet', words: '', language: repair.fitting!.sheetLanguage })}>
                     <Printer size={14} aria-hidden /> {t('sheet.print')}
                   </Button>
                 )}

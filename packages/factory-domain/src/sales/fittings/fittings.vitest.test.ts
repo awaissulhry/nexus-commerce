@@ -114,6 +114,12 @@ describe('a fitting’s result (SAL-297)', () => {
     expect(paths(bad.problems)).toEqual(['body/pointChanges/chest/change', 'body/pointChanges/sleeve/unit', 'body/pointChanges/waist', 'body/pointChanges/bad code'])
     expect(paths(pointChangesOf({ chest: { change: '+12345' } }, measured).problems)).toEqual(['body/pointChanges/chest/change'])
     expect(paths(pointChangesOf({ chest: { change: '+1', note: 'two\nlines' } }, measured).problems)).toEqual(['body/pointChanges/chest/note'])
+    // The new measure typed for the change ("102" for a chest of 100) is asked back; so is more than a quarter, more than half when it is made again.
+    expect(paths(pointChangesOf({ chest: { change: '102' } }, measured).problems)).toEqual(['body/pointChanges/chest/change'])
+    expect(paths(pointChangesOf({ chest: { change: '-26' } }, measured, 'ALTER').problems)).toEqual(['body/pointChanges/chest/change'])
+    expect(pointChangesOf({ chest: { change: '+25' }, sleeve: { change: '-160' } }, measured, 'ALTER').problems).toEqual([])
+    expect(pointChangesOf({ chest: { change: '-26' } }, measured, 'REMAKE').problems).toEqual([])
+    expect(paths(pointChangesOf({ chest: { change: '98' } }, measured, 'REMAKE').problems)).toEqual(['body/pointChanges/chest/change'])
   })
 
   it('holds each verdict to its rules', () => {

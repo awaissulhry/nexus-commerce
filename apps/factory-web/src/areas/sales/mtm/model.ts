@@ -4,7 +4,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { decimalOf, hundredthsOf, zoneOf, type BodyZone } from '@nexus/factory-domain/sales/measure-link/rules'
 import { MTM_LINE_CODES } from '@nexus/factory-domain/sales/mtm/codes'
 import { BASIC_MEASURES, MTM_OFFICE_LIMITS, REVIEW_STATUSES, type ReviewDecision, type ReviewStatus } from '@nexus/factory-domain/sales/mtm/rules'
-import { APPOINTMENT_KINDS, APPOINTMENT_STATUSES, FITTING_LIMITS, FITTING_VERDICTS, type FittingVerdict } from '@nexus/factory-domain/sales/fittings/rules'
+import { APPOINTMENT_KINDS, APPOINTMENT_STATUSES, FITTING_LIMITS, FITTING_VERDICTS, tooMuchChange, type FittingVerdict } from '@nexus/factory-domain/sales/fittings/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Appointment, AppointmentRow, FittingResult, FittingsTab, MtmCheck, ProfileRecord, ProfilesQuery, QuoteProofs, RepeatFacts, Revision, SentRevision, TemplatePoint, Tiles, Unit } from './api'
 import type { TemplateOption } from './api' // F-SA-222
@@ -786,17 +786,18 @@ export const resultDraftFor = (appointmentId: string, orderLineId: string): Resu
 const SIGNED = /^[+-−]?\d{1,4}([.,]\d{1,2})?$/
 
 /** A point's change as typed: a signed decimal (≤ 4 digits, 2 decimals), not zero. */
-export function changeProblem(text: string): Phrase | null {
+export function changeProblem(text: string, measure?: string | null, verdict: FittingVerdict = 'ALTER'): Phrase | null {
   const value = text.trim()
   if (value === '') return null
   if (!SIGNED.test(value)) return phrase('result.problem.change')
   if (Number(value.replace('−', '-').replace(',', '.')) === 0) return phrase('result.problem.zero')
+  if (measure && tooMuchChange(value.replace('−', '-').replace(',', '.'), measure, verdict)) return phrase('result.problem.tooMuch', { measure })
   return null
 }
 
-export function resultHeld(draft: ResultDraft): Phrase | null {
+export function resultHeld(draft: ResultDraft, measures: Readonly<Record<string, { readonly value: string }>> = {}): Phrase | null {
   if (!draft.appointmentId && !draft.orderLineId) return phrase('result.held.what')
-  for (const entry of Object.values(draft.changes)) if (changeProblem(entry.change)) return phrase('result.held.changes')
+  for (const [code, entry] of Object.entries(draft.changes)) if (changeProblem(entry.change, measures[code]?.value, draft.verdict)) return phrase('result.held.changes')
   if (draft.verdict === 'ALTER' && draft.days.trim() && !/^\d{1,3}$/.test(draft.days.trim())) return phrase('result.held.days')
   if (draft.notes.length > FITTING_LIMITS.notes) return phrase('form.problem.tooLong', { max: FITTING_LIMITS.notes })
   return null
