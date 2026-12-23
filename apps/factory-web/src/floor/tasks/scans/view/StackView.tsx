@@ -6,6 +6,7 @@ import { formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { HeldLine, TaskLine } from '../../shared/view/TaskParts'
+import { useNamedShort } from '../../shared/view/OnlyNamed'
 import { isOverridable } from '../checks'
 import { goodOf } from '../model'
 import { ALL_SIZES, expectedOf, MAX_STACK, rowsOfSize, sizesOf, stackTotals, type StackRow } from '../stack'
@@ -34,6 +35,7 @@ export type StackAction =
 
 export function StackBody({ rows, size, line, online, refusalText, t, camera, send }: { rows: readonly StackRow[]; size: string | null; line: StackLine | null; online: boolean; refusalText: (refusal: NonNullable<StackRow['refusal']>) => string; t: Translate; camera?: CameraScanner; send: (action: StackAction) => void }) {
   const floor = useT('floor')
+  const named = useNamedShort()
   const locale = useLocale()
   const totals = stackTotals(rows)
   const sizes = sizesOf(rows)
@@ -92,7 +94,7 @@ export function StackBody({ rows, size, line, online, refusalText, t, camera, se
                         <span className="fw-floor-code">{row.card.bundle.code}</span> · {t('opShort', { seq: row.operation.seq })} · {t('stack.size', { size: row.card.bundle.size })}
                       </span>
                     }
-                    meta={row.refusal ? refusalText(row.refusal) : `${row.card.workOrder.style.name} · ${row.card.bundle.colourwayName || row.card.bundle.colourwayCode}`}
+                    meta={row.refusal ? refusalText(row.refusal) : [named(row.card.workOrder.style.name), row.card.bundle.colourwayName || row.card.bundle.colourwayCode].filter(Boolean).join(' · ')}
                     count={good}
                     countLabel={t('stack.of', { count: expectedOf(row) })}
                   />

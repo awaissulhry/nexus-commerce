@@ -12,13 +12,13 @@ import type { DockedHost } from '../record-thread/DockedOfficeThread'
  * "Reply to <party>"), its company (uploads; owr-b-33: the address of "Open the order", chatPrefixOf). A chat the list does not hold (a
  * profile's chat, the page's record after the page left): its key and words only.
  */
-export function hostOf(row: ConversationRow | null, target: ChatTarget, title: string, prefix: string, companies: readonly CompanyCode[]): DockedHost {
+export function hostOf(row: ConversationRow | null, target: ChatTarget, title: string, prefix: string, companies: readonly CompanyCode[], /** Its customer when the list does not hold it (./unlisted.ts). */ party: ConversationRow['party'] = null): DockedHost {
   const href = openHrefOf(target, chatPrefixOf(row, companies, prefix))
   return {
     record: { type: target.type, id: target.id, companyId: row?.companyId ?? null },
     title,
     recordLabel: row?.title.ref ?? title,
-    party: row?.party ?? null,
+    party: row?.party ?? party ?? null,
     partyRole: 'customer',
     ...(href ? { recordHref: href } : {}),
   }

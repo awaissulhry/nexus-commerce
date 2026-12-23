@@ -173,6 +173,7 @@ function classify(tokens: Token[]): StatementKind {
 /**
  * Throws `TenantScopeError('statement_refused')` unless the statement is one plain query or the bare COMMIT or ROLLBACK
  * that Prisma's engine sends to end a transaction; returns which of the three it is.
+ * The answer hangs on the text alone (it is remembered by it): this takes no options; who adds one must add it to the key.
  */
 export function checkStatement(sql: string): StatementKind {
   if (typeof sql !== 'string') return refuse('no statement text')

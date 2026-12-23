@@ -142,10 +142,10 @@ export const countNow = (api: ApiClient, siteId: string, idempotencyKey: string)
 
 // ---- asking the person who may --------------------------------------------------------------------------------------------------------
 
-export type WhoAct = 'BUY' | 'SALES'
+export type WhoAct = 'BUY' | 'SALES' | 'REPAIR_PRICE' | 'REPAIR_SEND'
 export const whoMay = async (api: ApiClient, query: { readonly act: WhoAct; readonly companyId: string; readonly siteId?: string | undefined }, signal?: AbortSignal) =>
   (await api.get('/purchasing/who-may', { query, schema: z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) }), signal })).people
 
 const taskSchema = z.object({ task: z.object({ id: z.string(), version: z.number() }) })
-export const askWithTask = async (api: ApiClient, body: { readonly title: string; readonly description: string | null; readonly companyId: string; readonly assigneeId: string }, idempotencyKey: string) => (await api.post('/tasks', { body, schema: taskSchema, idempotencyKey })).task
+export const askWithTask = async (api: ApiClient, body: { readonly title: string; readonly description: string | null; readonly companyId?: string | undefined; readonly assigneeId: string; /** The record it is about: the task opens it. */ readonly record?: { readonly type: string; readonly id: string } | undefined }, idempotencyKey: string) => (await api.post('/tasks', { body, schema: taskSchema, idempotencyKey })).task
 export const takeTaskBack = (api: ApiClient, task: { readonly id: string; readonly version: number }, idempotencyKey: string): Promise<unknown> => api.post(`/tasks/${encodeURIComponent(task.id)}/status`, { body: { version: task.version, status: 'CANCELLED' }, schema: taskSchema, idempotencyKey })

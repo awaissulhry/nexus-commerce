@@ -353,6 +353,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       const design = orderFacts.design.get(row.id) ?? null
       // owr-s5-f1011 (row 40, the lead's Q4): the problem flag behind the work orders' wall (the same wall as `openIssues`): false without it.
       const seesProblems = mayOn(context, WORKORDERS_VIEW, scope)
+      // Ready, and every piece is on a shipment already: how it goes was chosen, and the warehouse packs it.
+      const shipChosen = (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' && facts.production?.readyNow === 0
       return {
         kind: 'ORDER',
         id: row.id,
@@ -386,7 +388,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           label: facts.label,
           // N16: the next real act follows the facts' life, never a hand step's.
           // An order whose confirm was taken back waits for our yes: "Confirm" is its next act, unless somebody else has to say yes first.
-          next: mayManage && yesIsOurs.has(row.id) ? 'CONFIRM' : (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
+          next: mayManage && yesIsOurs.has(row.id) ? 'CONFIRM' : (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' && !shipChosen ? 'SHIP' : null,
+          shipChosen,
           paymentNotices: 0, // next round A3: the waits' own PAYMENT_NOTICE rows, set from the page's waits in orderSheet
           fileChangedAfterPrint: filesChanged.has(row.id), // s3-after-print (N11)
         },
@@ -438,6 +441,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         late: false,
         label: null,
         next: row.status === 'SENT' && mayManage ? 'CONFIRM' : null,
+        shipChosen: false,
         paymentNotices: 0,
         fileChangedAfterPrint: false, // a Draft or Sent order is on no print
       },

@@ -44,7 +44,8 @@ export async function orderChecksOf(db: Reader, workOrderIds: readonly string[])
   }
   const rest = workOrderIds.filter((id) => !found.has(id))
   if (rest.length === 0) return found
-  const orders = await db.workOrder.findMany({ where: { id: { in: rest } }, select: { id: true, styleId: true, companyId: true } })
+  // A repair waits for no plan: its garment was inspected when it was made, and has its own safety check now.
+  const orders = await db.workOrder.findMany({ where: { id: { in: rest }, kind: { not: 'REPAIR' } }, select: { id: true, styleId: true, companyId: true } })
   for (const companyId of new Set(orders.map((order) => order.companyId))) {
     const plans = await finalPlans(db, companyId)
     if (plans.length === 0) continue

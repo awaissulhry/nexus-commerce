@@ -104,7 +104,8 @@ beforeAll(async () => {
   seeded.drafts = (await admin<{ id: string }>(`SELECT id FROM "PortalOrderRequest" WHERE "tenantId" = $1 AND status = 'DRAFT'`, [tenant])).map((row) => row.id)
   await planted([
     ...Object.entries(PEOPLE).map(([name, userId]) => ({
-      sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, $3, $4, 'ACTIVE', 'OFFICE')`,
+      // They have worked here for a year: what this file writes in the past is new to them (../first-day.ts).
+      sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience, "createdAt") VALUES ($1, $2, $3, $4, 'ACTIVE', 'OFFICE', now() - interval '1 year')`,
       values: [userId, tenant, `cv.${name}@example.com`, `Made-up ${name}`],
     })),
     // The designer is ON SEED-SO-0001 only (a follow), and holds orders.view.own (the owb- R20 wall).

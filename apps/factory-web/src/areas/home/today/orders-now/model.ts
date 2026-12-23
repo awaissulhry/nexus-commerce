@@ -197,7 +197,10 @@ export function needsOf(rows: readonly SheetRowRead[], baskets: readonly BasketP
       if (kind) out.push({ kind, row })
       if (row.measuresToReview) out.push({ kind: 'measures', row })
     } else if (row.life === 'CONFIRMED') out.push({ kind: 'print', row })
-    else if (row.life === 'READY_TO_SHIP') out.push({ kind: 'ship', row })
+    else if (row.life === 'READY_TO_SHIP') {
+      // On a shipment already: how it goes was chosen, and the warehouse has it.
+      if (!row.news.shipChosen) out.push({ kind: 'ship', row })
+    }
     else if (row.life === 'AT_OUR_WAREHOUSE') out.push({ kind: row.news.label === 'RECEIVED' ? 'labelHere' : 'labelWaits', row })
     const design = row.news.design === null ? null : DESIGN_NEED[row.news.design]
     if (DESIGN_STILL.has(row.life) && design) out.push({ kind: design, row })

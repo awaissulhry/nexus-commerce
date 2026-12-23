@@ -81,6 +81,8 @@ export const noteContract = defineContract({ params: workOrderParams, body: note
  */
 export const floorAskView = output({
   askId: id(),
+  /** On the floor: its order is only for named people, and this person is not named: what the garment is and whose it is are left out (quality/final/named-answer.ts). */
+  onlyNamed: z.boolean().optional(),
   words: z.string(),
   fileKind: z.enum(FILE_ASK_KINDS),
   dueOn: businessDate(),

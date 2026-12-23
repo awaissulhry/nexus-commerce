@@ -107,6 +107,7 @@ import { issueSubstitute } from '../../modules/inventory/substitutions/issue-sub
 import { SubstitutionRefusedError } from '../../modules/inventory/substitutions/store'
 // B-W2b-384: a garment scanned into a carton at the packing bench from the floor's queue.
 import { scanContract } from '../../modules/shipping/cartons/contract'
+import { refusalWithoutNames } from '../../modules/quality/final/named-answer'
 import type { PackCallers } from '../../modules/shipping/cells'
 import { scanIntoCarton } from '../../modules/shipping/packing/scan'
 import { databasePackingRefusal } from '@nexus/factory-domain/shipping/cartons/refusals'
@@ -630,7 +631,8 @@ async function applyCartonScan(callers: PackCallers, event: QueuedEvent, key: st
     const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
     const words = cause?.originalCode === '23514' && typeof cause.originalMessage === 'string' ? databasePackingRefusal(cause.originalMessage) : null
     if (words) return refusedBy(moduleRefusal({ code: words.path.slice(words.path.indexOf('/') + 1), message: words.message }))
-    throw error
+    // These words are kept and read again: what a piece of an order for named people is does not stand in them.
+    throw await refusalWithoutNames(callers.caller, { shipmentId, said: [rest.code] }, error)
   }
 }
 

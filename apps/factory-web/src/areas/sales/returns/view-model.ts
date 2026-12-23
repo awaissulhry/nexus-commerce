@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { contradictsItself } from '@nexus/factory-domain/sales/returns/rules'
 import type { ColumnId, ReturnsActs, SheetCase, SheetRead } from '../../../lib/returns-grid'
 import type { Tone } from '../../quality/_shared/model'
 import type { StepUpState } from '../../quality/_shared/hooks'
@@ -163,13 +164,14 @@ export type RmaTab = (typeof RMA_TABS)[number]
 export const MERGED_RMA_TABS: Readonly<Record<string, RmaTab>> = Object.freeze({ activity: 'lines' })
 // ---- end B-TH-259
 
-/** The look at one line that came back, as typed; `was`: what the line said when the window opened. */
+/** The look at one line that came back, as typed; `was`: what the line said when the window opened; `sure`: "No fault found" stands beside the note. */
 export interface GradeDraft {
   readonly id: string
   readonly grade: string
   readonly cause: string
   readonly note: string
   readonly was: string
+  readonly sure?: boolean
 }
 type GradedLine = Pick<ReturnLine, 'id' | 'grade' | 'cause' | 'conditionNote'>
 const looked = (grade: string | null, cause: string | null, note: string | null): string => JSON.stringify([grade ?? '', cause ?? '', (note ?? '').trim()])
@@ -177,7 +179,9 @@ const looked = (grade: string | null, cause: string | null, note: string | null)
 export const gradeDraftOf = (line: GradedLine): GradeDraft => ({ id: line.id, grade: line.grade ?? '', cause: line.cause ?? '', note: line.conditionNote ?? '', was: looked(line.grade, line.cause, line.conditionNote) })
 /** What is sent: the lines with a grade that say something new, each with its own. */
 export const gradesOf = (lines: readonly GradeDraft[]) =>
-  lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null }))
+  lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null, ...(line.sure ? { noFaultStands: true } : {}) }))
+/** The first line whose "No fault found" and note do not agree, until somebody says which is right. */
+export const unsureOf = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => !line.sure && looked(line.grade, line.cause, line.note) !== line.was && contradictsItself({ cause: line.cause, conditionNote: line.note })) ?? null
 /** A cause or a note without a grade would be lost with the press: the first such line. */
 export const withoutGrade = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => line.grade === '' && (line.cause !== '' || line.note.trim() !== '')) ?? null
 /** After a refused press: a line that somebody graded or decided since the window opened goes out of it, never written over. */
@@ -301,6 +305,8 @@ export type RepairDialog =
   | { readonly kind: 'sheet'; readonly words: string; readonly language: 'it' | 'en' }
   // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
   | { readonly kind: 'scrap'; readonly reason: string }
+  /** It did not leave after all: why. */
+  | { readonly kind: 'takeBack'; readonly reason: string }
 
 export interface PhotoView {
   readonly id: string
@@ -336,6 +342,8 @@ export interface RepairModel {
 }
 
 export interface RepairActions extends EstimateActions {
+  /** The next act is somebody else's: ask them. */
+  readonly onAsk?: (act: 'REPAIR_PRICE' | 'REPAIR_SEND') => void
   onReload?: () => void
   onDismissReceipt?: () => void
   onEdit?: () => void
@@ -353,5 +361,13 @@ export interface RepairActions extends EstimateActions {
   onCopy?: (text: string) => void
 }
 
-/** Behind an open window: is what the server has newer than what the page read last? Its own press is in the page already. */
+/**
+ * News while a window is open: did somebody ELSE change it? The news of one's own press comes some moments later, often into the next window; by then
+ * the page has read what that press made. While a press runs, its answer reads the page again anyway.
+ */
+export async function changedByOthers<Page extends { readonly version: number }>(now: { readonly busy: () => boolean; readonly page: () => Page | null; readonly read: () => Promise<Page | null> }): Promise<boolean> {
+  if (now.busy()) return false
+  const next = await now.read().catch(() => null)
+  return !now.busy() && isNewer(next, now.page())
+}
 export const isNewer = (server: Pick<Rma, 'version'> | null, page: Pick<Rma, 'version'> | null): boolean => server !== null && page !== null && server.version !== page.version

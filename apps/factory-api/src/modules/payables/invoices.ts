@@ -1,3 +1,4 @@
+import { heldByKept } from './to-pay/claims'
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -493,6 +494,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
         const days = [...new Set([dayOf(before.receivedOn)!, receivedOn])]
         await honourPeriodLocks(tools, days.map((day) => ({ companyId: before.companyId, day, refused: `supplier invoice ${before.number} received on ${dayWords(day)} is not changed`, path: 'body/receivedOn', record: { type: RECORD, id: invoiceId } })), input.periodLockOverride)
       }
+      if (input.creditOfId !== undefined && input.creditOfId !== before.creditOfId) await heldByKept(tx, before)
       const creditOfId = input.creditOfId === undefined ? undefined : input.creditOfId ? await creditedOf(tx, input.creditOfId, before) : null
       const data: Prisma.SupplierInvoiceUncheckedUpdateInput = {
         ...(input.docType !== undefined ? { docType: blank(input.docType) } : {}),

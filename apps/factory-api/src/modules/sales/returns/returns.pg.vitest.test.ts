@@ -318,6 +318,9 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     const record = await recordOf(rma1.id)
     const decided = await ok('sales', 'POST', `/sales/returns/${rma1.id}/decisions`, { version: record.version, lines: [{ lineId: record.lines[0].id, disposition: 'REPLACE', goodsOutcome: 'QUARANTINE' }] })
     expect(decided.return).toMatchObject({ status: 'INSPECTED', lines: [{ disposition: 'REPLACE', goodsOutcome: 'QUARANTINE', followUp: 'REPLACEMENT_ORDER', stock: [{ locationCode: 'A1-QUA', quantity: '1' }] }] })
+    // Whoever says that stock is good has it on Today, with the return it came from.
+    const held = ((await ok('owner', 'GET', '/home/today', undefined, 200)).items as Json[]).filter((item) => item.kind === 'GARMENT_ON_HOLD')
+    expect(held).toMatchObject([{ record: { type: 'Item' }, words: { sentence: { key: 'GARMENT_ON_HOLD.RETURNED', params: { count: 1, place: 'A1-QUA', returns: record.number } } } }])
     // B-CP-011: no credit, read as the Owner (Sales' answer holds no amount).
     expect(decided.return.lines[0]).not.toHaveProperty('creditAmount')
     expect((await recordOf(rma1.id, 'owner')).lines[0].creditAmount).toBe(0)
@@ -345,6 +348,7 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     expect((await refused('sales', 'POST', `/sales/returns/${rma1.id}/replacement-order`, { version: made.return.version }, 409)).message).toBe(`Return ${rma1.number} has its replacement order already.`)
 
     expect(made.return.closeWarnings).toEqual([])
+    expect(made.return.stillRuns).toContain('REPLACEMENT')
     const closed = await ok('sales', 'POST', `/sales/returns/${rma1.id}/close`, { version: made.return.version, reason: 'Replaced; the torn jacket waits in quarantine for the NCR.' })
     expect(closed).toMatchObject({ return: { status: 'CLOSED', statusReason: 'Replaced; the torn jacket waits in quarantine for the NCR.' }, warnings: [] })
     expect(closed.return.tracking.at(-1)).toMatchObject({ step: 'OUTCOME', state: 'DONE' })

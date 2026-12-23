@@ -177,7 +177,7 @@ describe('the W2b-0 golden flow: the W2a follow-ups through the HTTP routes', { 
 
   it('T03 the DDT is issued and the shipment leaves: ONE SHIPMENT move out of finished goods naming the shipment line, the freight by the rule; the move is never reversed on its own', async () => {
     const s = S()
-    const left = await ok(P.warehouse, 'POST', `/shipping/shipments/${G.shipment.id}/ddt`, { ship: true }, 201)
+    const left = await ok(P.warehouse, 'POST', `/shipping/shipments/${G.shipment.id}/ddt`, { ship: true, override: { reason: 'They have their own', codes: ['COURIER_LABEL_MISSING'] } }, 201)
     expect(left).toMatchObject({ ddt: { status: 'LIVE', documentDate: today(), shipmentId: G.shipment.id }, shipment: { status: 'SHIPPED' } })
     G.ddt = left.ddt
     keep(left.ddt.id)

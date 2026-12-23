@@ -103,6 +103,7 @@
       "labels": "The labels of the garments",
       "box": "The label of a box",
       "note": "The delivery note",
+      "courier": "The label of the courier",
       "pack": "The tag, the paper and the bag"
     },
     "labels": {
@@ -130,6 +131,10 @@
       "opened": "The PDF is open. Print it and put it on the box.",
       "notOut": "The label of {number} did not come out of the printer. In the row’s menu: “Paper and label again (PDF)”.",
       "nothing": "There is no label to print here now. Go on: the app looks at it again."
+    },
+    "courier": {
+      "buy": "Buy it now… {number}",
+      "own": "They have their own"
     },
     "note": {
       "withGoods": "The delivery note is with the goods",

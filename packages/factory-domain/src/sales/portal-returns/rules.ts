@@ -212,7 +212,7 @@ export function sentBackWords({ pieces, days }: SentBack): Words | null {
   const last = [...days].sort().at(-1)
   if (!last) return null
   const [en, it] = [dayWords(last, 'en'), dayWords(last, 'it')]
-  if (days.length < pieces) return { en: `${days.length} of ${pieces} sent back to you, the last one on ${en}`, it: `Rispediti a voi ${days.length} di ${pieces}, l’ultimo il ${it}` }
+  if (days.length < pieces) return { en: `${days.length} of ${pieces} sent back to you, the last one on ${en}`, it: `${days.length === 1 ? 'Rispedito' : 'Rispediti'} a voi ${days.length} di ${pieces}, l’ultimo il ${it}` }
   return pieces > 1 ? { en: `All ${pieces} sent back to you, the last one on ${en}`, it: `Rispediti a voi tutti e ${pieces}, l’ultimo il ${it}` } : { en: `Sent back to you on ${en}`, it: `Rispedito a voi il ${it}` }
 }
 

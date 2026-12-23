@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, HeartHandshake, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, MapPin, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, ShieldCheck, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck, Wrench } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -192,6 +192,8 @@ export type BasketPageAction =
   | { readonly type: 'takeAnyway'; readonly reason: string }
   /** "Help this team today", and "Stop helping". */
   | { readonly type: 'helpTeam'; readonly on: boolean }
+  // Another team's basket, and no department said yet: the head's window "Which department?".
+  | { readonly type: 'pickDepartment' }
   | { readonly type: 'takeAnywayClose' }
   // owr-s5-15: the ONE tap "Ask the team leader" on a locked basket (P/floor.js:53).
   | { readonly type: 'askAccess' }
@@ -531,13 +533,23 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           <TeamChip team={{ name: team.name, ...teamPictureOf(team) }} />
         </span>
       ) : null}
-      {other && takesToHelp(read) ? (
+      {/* No department said yet: the two buttons would only say no, so the one thing to do first stands in their place. A tablet that stands nowhere has
+          no such window: there nobody takes another team's basket, and nothing is offered. */}
+      {other && takesToHelp(read) && heldWhy === 'noDepartment' && model.frame.phone ? (
+        <>
+          <p className="fw-bk-lock-first">{held}</p>
+          <FloorButton size="lg" variant="primary" className="fw-bk-big" icon={<MapPin />} onClick={() => onAction({ type: 'pickDepartment' })}>
+            {fw('dept.none')}
+          </FloorButton>
+        </>
+      ) : null}
+      {other && takesToHelp(read) && heldWhy !== 'noDepartment' ? (
         <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<Hand />} heldReason={held} onClick={() => onAction({ type: 'helpTake' })}>
           {fw('lock.helpTake')}
           {here ? <DockChip dept={here} /> : null}
         </FloorButton>
       ) : null}
-      {other && takesToHelp(read) ? (
+      {other && takesToHelp(read) && heldWhy !== 'noDepartment' ? (
         <FloorButton size="lg" variant="secondary" className="fw-bk-big" icon={<HeartHandshake />} heldReason={held} onClick={() => onAction({ type: 'helpTeam', on: true })}>
           {fw('lock.helpTeam')}
         </FloorButton>

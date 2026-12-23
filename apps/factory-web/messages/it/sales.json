@@ -829,7 +829,7 @@
       "orderWaits": {
         "NO_SALES_ORDER_SERIES": "Manca la numerazione degli ordini",
         "ACCOUNT_ON_HOLD": "Cliente bloccato",
-        "PO_NUMBER_REQUIRED": "Serve il suo numero d’ordine",
+        "PO_NUMBER_REQUIRED": "Serve il numero d’ordine del cliente",
         "NOT_MADE": "Non ancora creato"
       },
       "styles_one": "{count} modello",

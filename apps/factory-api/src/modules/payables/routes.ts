@@ -1,6 +1,6 @@
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
-import { invoiceClaims } from './to-pay/claims'
+import { invoiceClaims, keptBackDone } from './to-pay/claims'
 import { acceptDifference, approveInvoice, approveMany, payFromBank, payInvoice, sendToBuyer, settleClaim, withdrawApproval } from './approval'
 import {
   acceptContract,
@@ -49,7 +49,7 @@ import { approveProposalContract, candidatesContract as proposalCandidatesContra
 import { moneyControls } from './proposal/controls'
 import { approveProposal, cancelProposal, createProposal, getProposal, listProposals, proposalCandidates, putProposalLines, recordProposalPaid, sendBackProposal } from './proposal/proposals'
 import { getRemittanceSettings, putRemittanceSettings } from './proposal/remittance'
-import { payManyContract, takeBackPaidContract, toPayContract } from './to-pay/contract'
+import { keptBackContract, payManyContract, takeBackPaidContract, toPayContract } from './to-pay/contract'
 import { payMany, takeBackPaid } from './to-pay/pay'
 import { toPay } from './to-pay/to-pay'
 import { bookFeeContract, subcontractMatchContract } from './subcontract-match/contract'
@@ -93,6 +93,7 @@ export default defineRoutes('payables', manifest, async (app) => {
   // To pay: the list, several paid with one press, a wrong "paid" taken back.
   app.get('/payables/to-pay', { schema: toPayContract }, async (request) => toPay(request, request.query))
   app.post('/payables/invoices/pay', { schema: payManyContract }, async (request) => payMany(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/payables/claims/:claimId/kept-back', { schema: keptBackContract }, async (request) => keptBackDone(request, request.params.claimId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/take-back', { schema: takeBackPaidContract }, async (request) => takeBackPaid(request, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/pay-from-bank', { schema: payFromBankContract }, async (request) => payFromBank(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/pay', { schema: payContract }, async (request) => payInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))

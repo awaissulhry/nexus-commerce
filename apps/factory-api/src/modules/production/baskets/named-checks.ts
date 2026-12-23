@@ -1,10 +1,13 @@
+import type { Prisma } from '@nexus/factory-db'
 import { holds, type Grant } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { QUALITY_INPROCESS_RECORD } from '@nexus/factory-domain/quality/inprocess/permissions'
+import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { floorGrantsOf, isLiveSession } from '../../../platform/auth/floor/store'
 import { identityOf, makerCheck } from '../../quality/final/facts'
 import { makersOf } from '../../quality/final/store'
 import type { givesToday } from '../dispatch/gives'
+import { WAITING_STATUSES } from '../order-teams/no-team'
 import { workerNames, type Reader } from '../scans/store'
 
 /**
@@ -18,6 +21,7 @@ import { workerNames, type Reader } from '../scans/store'
  *   CHECK    a basket waits at its quality step (or its release does), and nobody who may check and release may open it
  *   IN_LINE  nothing of the customer's order waits there yet, and nobody who does the checks on the line is named for it: one row, only while somebody of Quality is here to be named.
  *            It stands before the first basket too (uncutOf): the cutting is checked before there are tickets; the row has the work order's number then
+ *   away     who was named is not signed in now, and somebody else of Quality is: the row comes back, to name them too
  *   people   who may do it, signed in now, and made none of the garments (they could not sign them). Never at a site that names no workers (a give to a
  *            person is refused there, and the checks ask for no name)
  */
@@ -32,13 +36,18 @@ export interface NamedCheckBasket {
   readonly uncut?: true
 }
 
+/** A restricted order in work that no team has: any leader of the site may name who checks it. */
+export const RESTRICTED_WITHOUT_TEAM = { floorRestricted: true, status: { in: [...WAITING_STATUSES] }, orderTeams: { none: { endedAt: null } } } satisfies Prisma.SalesOrderWhereInput
+
 interface Checks {
   /** Checks and releases garments. */
   readonly final: boolean
   /** Does the checks on the line, and leads no team (a leader has their own orders). */
   readonly inLine: boolean
+  /** Packs, and leads no team. */
+  readonly packs: boolean
 }
-const NONE: Checks = { final: false, inLine: false }
+const NONE: Checks = { final: false, inLine: false, packs: false }
 
 /** What this worker may check at the site. */
 export async function checksOf(db: Reader, place: { readonly tenantId: string; readonly companyId: string; readonly siteId: string }, workerId: string): Promise<Checks> {
@@ -49,6 +58,7 @@ export async function checksOf(db: Reader, place: { readonly tenantId: string; r
   return {
     final: holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE),
     inLine: holds(actor, QUALITY_INPROCESS_RECORD) && !holds(actor, 'floor.lead'),
+    packs: holds(actor, SHIPPING_PACK) && !holds(actor, 'floor.lead'),
   }
 }
 
@@ -67,7 +77,7 @@ export async function qualitySteps(db: Reader, operationIds: readonly string[]):
 /** The team's restricted orders that nothing is cut of yet, each work order in the place of a basket. */
 export async function uncutOf(db: Reader, team: { readonly siteId: string; readonly teamId: string }): Promise<NamedCheckBasket[]> {
   const has = (await db.orderTeam.findMany({ where: { siteId: team.siteId, teamId: team.teamId, endedAt: null }, select: { salesOrderId: true } })).map((row) => row.salesOrderId)
-  const orders = has.length === 0 ? [] : (await db.salesOrder.findMany({ where: { id: { in: has }, floorRestricted: true }, select: { id: true } })).map((order) => order.id)
+  const orders = (await db.salesOrder.findMany({ where: { OR: [{ id: { in: has }, floorRestricted: true }, RESTRICTED_WITHOUT_TEAM] }, select: { id: true } })).map((order) => order.id)
   if (orders.length === 0) return []
   const cells = await db.workOrderSize.findMany({ where: { salesOrderLine: { is: { orderId: { in: orders } } }, workOrder: { is: { siteId: team.siteId, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] } } } }, select: { workOrderId: true, workOrder: { select: { number: true } }, salesOrderLine: { select: { orderId: true } } }, orderBy: { workOrderId: 'asc' } })
   const cut = new Set(cells.length === 0 ? [] : (await db.bundle.findMany({ where: { workOrderId: { in: [...new Set(cells.map((cell) => cell.workOrderId))] }, status: 'ACTIVE' }, distinct: ['workOrderId'], select: { workOrderId: true } })).map((bundle) => bundle.workOrderId))
@@ -102,7 +112,7 @@ export async function namedChecks(
   const sessions = (await db.floorSession.findMany({ where: { siteId, endedAt: null }, select: { workerId: true, endedAt: true, idleExpiresAt: true, endsAt: true } })).filter((session) => isLiveSession(session, now))
   const signedIn = [...new Set(sessions.map((session) => session.workerId))]
   const names = await workerNames(db, signedIn)
-  const waiting: { kind: 'CHECK' | 'IN_LINE'; bundleId: string; code: string; uncut?: true; operationId: string; people: { key: string; name: string }[] }[] = []
+  const waiting: { kind: 'CHECK' | 'IN_LINE'; bundleId: string; code: string; uncut?: true; away?: true; operationId: string; people: { key: string; name: string }[] }[] = []
   const peopleOf = async (order: (typeof orders)[number], right: keyof Checks) => {
     const makers = await makersOf(db, order.id)
     const people: { key: string; name: string }[] = []
@@ -113,7 +123,7 @@ export async function namedChecks(
     return people
   }
   // A customer's order can be made in several work orders: a name for one of them covers the checks on the line of all.
-  const inLine = new Map<string, { named: boolean; readonly order: (typeof orders)[number]; readonly basket: NamedCheckBasket; readonly step: string }>()
+  const inLine = new Map<string, { named: boolean; here: boolean; readonly order: (typeof orders)[number]; readonly basket: NamedCheckBasket; readonly step: string }>()
   for (const order of orders) {
     const baskets = input.baskets.filter((basket) => basket.workOrderId === order.id)
     const own = steps.filter((step) => step.workOrderId === order.id).map((step) => step.id)
@@ -122,34 +132,49 @@ export async function namedChecks(
     // A basket of another order in the same work order names nobody for this one.
     const rows = input.gives.filter((row) => row.workerId !== null && row.workOrderId === order.id && (row.bundleIds.length === 0 || baskets.some((basket) => row.bundleIds.includes(basket.bundleId))))
     let first: NamedCheckBasket | undefined
+    let gone: NamedCheckBasket | undefined
     for (const basket of baskets.filter((one) => input.checkHere.has(one.bundleId))) {
-      let named = false
+      let [named, here] = [false, false]
       // As the basket's own page asks (./read.ts): of two quality steps, the give of the other one does not open it.
       const at = basket.operationId !== null && own.includes(basket.operationId) ? basket.operationId : last
       for (const row of rows) {
         const opens = row.bundleIds.length === 0 ? row.workOrderOperationId === at : row.bundleIds.includes(basket.bundleId)
-        named ||= opens && (await checks(row.workerId!, order.companyId)).final
+        if (!opens || !(await checks(row.workerId!, order.companyId)).final) continue
+        named = true
+        here ||= signedIn.includes(row.workerId!)
       }
       if (!named) first ??= basket
+      else if (!here) gone ??= basket
     }
     // The step it stands at when that is a quality step, else the work order's last one.
-    if (first) waiting.push({ kind: 'CHECK', bundleId: first.bundleId, code: first.code, operationId: first.operationId && own.includes(first.operationId) ? first.operationId : last, people: await peopleOf(order, 'final') })
-    let named = first !== undefined // its own row asks
+    const asked = first ?? gone
+    let asks = first !== undefined // its own row asks
+    if (asked) {
+      const people = await peopleOf(order, 'final')
+      // Who was named is not signed in any more: asked again only while somebody else is here to be named. A name stays a name: they still open it.
+      if (first || people.length > 0) {
+        waiting.push({ kind: 'CHECK', bundleId: asked.bundleId, code: asked.code, ...(first ? {} : { away: true as const }), operationId: asked.operationId && own.includes(asked.operationId) ? asked.operationId : last, people })
+        asks = true
+      }
+    }
+    let [named, here] = [false, asks]
     for (const row of rows) {
       const does = await checks(row.workerId!, order.companyId)
-      named ||= does.inLine || does.final
+      if (!does.inLine && !does.final) continue
+      named = true
+      here ||= signedIn.includes(row.workerId!)
     }
     for (const basket of baskets) {
       if (basket.salesOrderId === null) continue // a restriction is an order's
       const known = inLine.get(basket.salesOrderId)
-      if (known) known.named ||= named
-      else inLine.set(basket.salesOrderId, { named, order, basket, step: last })
+      if (known) [known.named, known.here] = [known.named || named, known.here || here]
+      else inLine.set(basket.salesOrderId, { named, here, order, basket, step: last })
     }
   }
-  for (const { named, order, basket, step } of inLine.values()) {
-    if (named) continue
+  for (const { named, here, order, basket, step } of inLine.values()) {
+    if (here) continue
     const people = await peopleOf(order, 'inLine')
-    if (people.length > 0) waiting.push({ kind: 'IN_LINE', bundleId: basket.bundleId, code: basket.code, ...(basket.uncut ? { uncut: true as const } : {}), operationId: step, people })
+    if (people.length > 0) waiting.push({ kind: 'IN_LINE', bundleId: basket.bundleId, code: basket.code, ...(basket.uncut ? { uncut: true as const } : {}), ...(named ? { away: true as const } : {}), operationId: step, people })
   }
   return waiting.sort((a, b) => Number(a.kind === 'IN_LINE') - Number(b.kind === 'IN_LINE'))
 }
