@@ -17,7 +17,7 @@ import { LEAVING_NS } from './model'
 
 /**
  * The door's line about a delivery note that never came out of the paper printer: print it now, open it as a PDF, or say that it is with the goods. It
- * is green when the printer says "printed", never because it was sent there.
+ * is green when the printer says "printed"; at a printer that never says anything the person is told to look.
  */
 export interface NoteLineProps {
   readonly words: ReactNode
@@ -36,6 +36,8 @@ export function NoteLine({ words, done, said, items, onSolved, onSay }: NoteLine
   const { toast } = useToast()
   const [at, setAt] = useState<'no' | 'sends' | 'waits' | 'late'>('no')
   const [opened, setOpened] = useState(false)
+  /** It went to a printer that never says "printed". */
+  const [silent, setSilent] = useState(false)
   // Each wait has a number: the PDF, an answer or the closed window ends the one before.
   const turns = useRef(0)
   useEffect(() => () => void (turns.current = -1), [])
@@ -53,11 +55,12 @@ export function NoteLine({ words, done, said, items, onSolved, onSay }: NoteLine
     const answers = await Promise.all(
       items.map(async (item) => {
         const answer = await noteSays(api, item.id, () => turns.current !== turn)
-        if (answer === 'PRINTED') onSolved(item)
+        if (answer === 'SILENT') setSilent(true)
+        if (answer === 'CAME' || answer === 'SILENT') onSolved(item)
         return answer
       }),
     )
-    if (turns.current === turn) setAt(answers.includes('LATE') ? 'late' : 'no')
+    if (turns.current === turn) setAt(answers.includes('LATE') || answers.includes('UNREAD') ? 'late' : 'no')
   }
   const pdf = async () => {
     turns.current++
@@ -84,7 +87,7 @@ export function NoteLine({ words, done, said, items, onSolved, onSay }: NoteLine
     </Button>
   )
   return (
-    <StopAnswer done={done} words={!done ? words : said !== null ? t('door.said', { words: said }) : t(opened ? 'door.note.opened' : 'door.note.done')}>
+    <StopAnswer done={done} words={!done ? words : said !== null ? t('door.said', { words: said }) : t(opened ? 'door.note.opened' : silent ? 'door.box.sent' : 'door.note.done')}>
       {done ? null : (
         <>
           {at === 'no' ? null : (

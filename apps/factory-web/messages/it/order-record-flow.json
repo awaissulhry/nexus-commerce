@@ -278,7 +278,7 @@
     "becomesMeasured": {
       "title_one": "Riga {seqs}: un capo si fa su misura",
       "title_other": "Righe {seqs}: dei capi si fanno su misura",
-      "words": "Abbiamo il foglio di misure della persona. Ogni capo ha una riga propria e si taglia secondo quel foglio."
+      "words": "Abbiamo la scheda misure della persona. Ogni capo ha una riga propria e si taglia secondo quella scheda."
     },
     "yesWhenPriced": {
       "title": "Quando c’è il prezzo si chiede a una seconda persona",
@@ -530,7 +530,7 @@
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
       "CHANGE": "Grafica: il cliente chiede una modifica",
-      "BEFORE": "Il sì era per l’immagine precedente"
+      "BEFORE": "La domanda era per l’immagine precedente"
     },
     "again": "Chiedi di nuovo…"
   },
@@ -1015,7 +1015,7 @@
         "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
         "CHANGE": "Il cliente chiede una modifica",
-        "BEFORE": "Il sì era per l’immagine precedente"
+        "BEFORE": "La domanda era per l’immagine precedente"
       },
       "chat": "Modifica della grafica: apri la chat"
     },
@@ -1173,6 +1173,7 @@
       "FINANCE": "Amministrazione",
       "QUALITY": "Qualità",
       "OFFICE": "Tu, su questo ordine",
+      "SALES": "Vendite",
       "DECIDER": "La seconda persona, nelle Approvazioni"
     },
     "noList": "Non c’è ancora una distinta dei materiali: nessuno può dire cosa manca. Scrivila nella pagina del prodotto.",

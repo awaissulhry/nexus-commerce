@@ -128,6 +128,23 @@ describe('a question from outside reaches who answers it', () => {
     expect((await rowsOf('bob')).map((row) => row[1])).toEqual([supplier, purchaseOrder.id])
   })
 
+  it('answered, or read in the conversation itself, the next question rings again; the bell row was never pressed', async () => {
+    const open = async () => (await admin(`SELECT "userId" FROM "Notification" WHERE "recordId" = $1 AND "userId" = $2 AND "messageKey" = 'notifications.outsideAsks' AND "readAt" IS NULL`, [workshop, PEOPLE.bob])).length
+    const before = (await bells(workshop)).bob
+    // The answer above settled what was open.
+    expect(await open()).toBe(0)
+    await wrote({ type: 'Party', id: workshop }, 'INBOUND', 'Made-up: a second question.')
+    expect([(await bells(workshop)).bob, await open()]).toEqual([before + 1, 1])
+    // Not read yet: the same bell stands for one more word of theirs.
+    await wrote({ type: 'Party', id: workshop }, 'INBOUND', 'Made-up: and one word more.')
+    expect((await bells(workshop)).bob).toBe(before + 1)
+    // Read from the chats, not answered: a later question rings, and one notice is open, not two.
+    const [last] = await admin(`SELECT m.id FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 ORDER BY m.at DESC, m.id DESC LIMIT 1`, [workshop])
+    await ok('bob', 'POST', `/threads/Party/${workshop}/read`, { messageId: last!.id })
+    await wrote({ type: 'Party', id: workshop }, 'INBOUND', 'Made-up: a third question.')
+    expect([(await bells(workshop)).bob, await open()]).toEqual([before + 2, 1])
+  })
+
   it('a customer’s question is not asked here: the chats have it', async () => {
     await wrote({ type: 'Party', id: customer }, 'INBOUND')
     expect(await bells(customer)).toEqual({ bob: 0, sara: 0, fia: 0 })

@@ -221,7 +221,7 @@ export function AttachmentLines({ files, mode, partyName, canShare, overMailLimi
           </Button>
         </p>
       ))}
-      {overMailLimit && mode === 'reply' && (
+      {overMailLimit && (mode === 'reply' || mode === 'mail') && (
         <p className="fw-rt-attach-warn" role="note">
           {t('mailLimit')}
         </p>

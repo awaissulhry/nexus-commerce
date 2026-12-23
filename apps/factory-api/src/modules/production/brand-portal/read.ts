@@ -1,3 +1,4 @@
+import { everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -381,8 +382,11 @@ export async function listRows(read: ProductionRead, query: ListQuery, now: Date
     if (order) rows.push(await listRowOf(read, styles, order, now))
   }
   const q = query.q?.trim().toLowerCase() ?? ''
+  // Found by any name the product has: the factory's stands on the papers.
+  const everyName = q === '' ? null : await read.reader.inTenant((client) => everyNameOf(client, goodsOf(read.lines).map((line) => line.styleId)))
+  const namesOfOrder = (orderId: string): readonly string[] => (everyName ? goodsOf(read.lines.filter((line) => line.orderId === orderId)).flatMap((line) => everyName.get(line.styleId) ?? []) : [])
   // owr-s3-11: the office's number is matched (it is printed on the order confirmation), never answered.
-  const found = (row: ListRow) => q === '' || [row.customerRef, orderOf.get(row.id)?.number ?? null, ...row.styles.flatMap((style) => [style.code, style.name])].some((value) => value !== null && value.toLowerCase().includes(q))
+  const found = (row: ListRow) => q === '' || [row.customerRef, orderOf.get(row.id)?.number ?? null, ...row.styles.flatMap((style) => [style.code, style.name]), ...namesOfOrder(row.id)].some((value) => value !== null && value.toLowerCase().includes(q))
   // N33: the bar keeps its rows first (./bar.ts); the search and the chips read only those.
   const keeps = productionKeeps(productionAsks(read.reader.actor, query.f), read.today)
   const productsOf = (orderId: string): string[] => [...new Set(goodsOf(read.lines.filter((line) => line.orderId === orderId)).map((line) => line.styleId))]

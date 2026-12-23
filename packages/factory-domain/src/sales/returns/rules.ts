@@ -277,7 +277,7 @@ const FAULT_WORDS = WORD(FAULT, 'iu')
 /** "The zip does not close." */
 const DOES_NOT = /(?<!\p{L})(?:(?:does|do|did|will|can|could|wo|ca)\s*n(?:o|['’])t|cannot|doesnt|wont|cant)\s+(?:close|shut|zip|open|work|hold|fasten)|(?<!\p{L})non\s+(?:si\s+)?(?:chiud|apr|funzion|tien)\p{L}*/iu
 /** "No damage, no tears": said that there is none. */
-const DENIED = WORD(`(?:no|not|without|any|senza|nessun[oa]?|non è|non sono|né|nor)\\s+(?:(?:visible|other|signs? of|trace of|visibil[ei]|altr[aoie]|segni di)\\s+)?(?:${FAULT})(?:\\s*(?:,|or|nor|o|né)\\s+(?:${FAULT}))*`, 'giu')
+const DENIED = WORD(`(?:no|not|without|any|senza|nessun[oa]?|non è|non sono|né|nor)\\s+(?:(?:visible|open|loose|other|signs? of|trace of|visibil[ei]|apert[aoei]|altr[aoie]|segni di)\\s+)?(?:${FAULT})(?:\\s*(?:,|or|nor|o|né)\\s+(?:${FAULT}))*`, 'giu')
 export const saysFault = (words: string | null | undefined): boolean => DOES_NOT.test(words ?? '') || FAULT_WORDS.test((words ?? '').replace(DENIED, ' '))
 
 /**
@@ -292,14 +292,16 @@ export function wordsBeside(description: string | null | undefined, names: reado
 
 /**
  * Whether anybody named a fault: what the inspection found (its cause, its words), else what the customer said (the reason, their
- * words, and a description of their own). "No fault found" ends what the customer said; the inspector's own words still count.
+ * words, and a description of their own). "No fault found" ends it: the inspector's own words beside it only ask (mentionsFault).
  */
 export function namesFault(line: Pick<GradedLine, 'cause' | 'reasonCode' | 'reasonNote' | 'conditionNote' | 'ownWords'>): boolean {
   if (line.cause !== null && FAULT_CAUSES.includes(line.cause)) return true
-  if (saysFault(line.conditionNote)) return true
   if (line.cause === 'NO_FAULT') return false
-  return FAULT_REASON_CODES.includes(line.reasonCode) || saysFault(line.reasonNote) || saysFault(line.ownWords)
+  return FAULT_REASON_CODES.includes(line.reasonCode) || saysFault(line.conditionNote) || saysFault(line.reasonNote) || saysFault(line.ownWords)
 }
+
+/** The same, and an inspector who chose "No fault found" and wrote of one ("No fault, one small hole"): never refused for it, but asked. */
+export const mentionsFault = (line: Parameters<typeof namesFault>[0]): boolean => namesFault(line) || (line.cause === 'NO_FAULT' && saysFault(line.conditionNote))
 
 // ---- grading --------------------------------------------------------------------------------------------------------
 
@@ -327,6 +329,13 @@ const usedProtective = (line: GradedLine): boolean => line.ppe && (line.grade !=
 export const heldForSafety = (line: Omit<GradedLine, 'grade'> & { readonly grade: ReturnGrade | null }): boolean =>
   line.ppe && (isSafetyReturn(line) || namesFault(line) || line.grade === 'DAMAGED' || line.grade === 'UNUSABLE')
 
+/**
+ * Second quality and the way back to the customer are the market too: before a protective garment goes there, somebody chose what was found at
+ * the look ("No fault found", "Normal wear", …). A cause needs no language: words that nobody here knows never let one through.
+ */
+export const asksCause = (line: Pick<GradedLine, 'ppe' | 'cause'>, outcome: GoodsOutcome): boolean => line.ppe && line.cause === null && (outcome === 'SECOND_QUALITY' || outcome === 'BACK_TO_CUSTOMER')
+export const CAUSE_FIRST_WORDS = 'A protective garment: say first what was found at the look ("No fault found", "Normal wear" or another cause).'
+
 /** Where a garment held for its safety may go. */
 export const SAFETY_OUTCOMES: readonly GoodsOutcome[] = Object.freeze(['REPAIR', 'QUARANTINE', 'SCRAP'])
 export const SAFETY_HELD_WORDS = 'A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
@@ -340,9 +349,9 @@ export function suggestedOutcome(line: GradedLine): GoodsOutcome {
   switch (line.grade) {
     case 'NEW':
     case 'LIKE_NEW':
-      return heldForSafety(line) ? 'QUARANTINE' : namesFault(line) ? 'REPAIR' : usedProtective(line) ? 'SECOND_QUALITY' : 'RESTOCK'
+      return heldForSafety(line) ? 'QUARANTINE' : mentionsFault(line) ? (line.ppe ? 'QUARANTINE' : 'REPAIR') : usedProtective(line) ? 'SECOND_QUALITY' : 'RESTOCK'
     case 'GOOD':
-      return heldForSafety(line) ? 'QUARANTINE' : namesFault(line) ? 'REPAIR' : 'SECOND_QUALITY'
+      return heldForSafety(line) ? 'QUARANTINE' : mentionsFault(line) ? (line.ppe ? 'QUARANTINE' : 'REPAIR') : 'SECOND_QUALITY'
     case 'DAMAGED':
       return 'REPAIR'
     case 'UNUSABLE':
@@ -361,17 +370,22 @@ export function restockHeldWords(line: GradedLine): string | null {
  * Back into stock is allowed, but not without a word: a fault was named, or nobody found at the look that a protective garment has none.
  * Whoever decides it all the same says why, and it is kept.
  */
-export const restockAsksWhy = (line: GradedLine): boolean => restockHeldWords(line) === null && (line.ppe ? line.cause !== 'NO_FAULT' : namesFault(line))
+export const restockAsksWhy = (line: GradedLine): boolean => restockHeldWords(line) === null && ((line.ppe && line.cause !== 'NO_FAULT') || mentionsFault(line))
+
+/** A protective garment of which nobody found that it has no fault. */
+export const notLooked = (line: Pick<GradedLine, 'ppe' | 'cause'>): boolean => line.ppe && line.cause !== 'NO_FAULT'
+/** Held for its safety, and "No fault found" would open it: the page says so. */
+export const noFaultOpens = (line: Pick<GradedLine, 'ppe' | 'reasonCode' | 'cause'> & { readonly grade: ReturnGrade | null }): boolean => line.ppe && line.cause !== 'NO_FAULT' && !heldForSafety({ ppe: true, reasonCode: line.reasonCode, grade: line.grade, cause: 'NO_FAULT' })
 
 /** What Decide asks then. */
 export const RESTOCK_WHY_WORDS: Words = Object.freeze({
   en: 'A fault was named: say why it goes back into stock all the same.',
-  it: 'È stato indicato un difetto: dire perché torna comunque a magazzino.',
+  it: 'È stato indicato un difetto: di’ perché torna comunque a magazzino.',
 })
 /** The same for a protective garment of which nobody said "No fault found". */
 export const RESTOCK_LOOK_WORDS: Words = Object.freeze({
   en: 'Nobody found yet that this protective garment has no fault: grade it "No fault found", or say why it goes back into stock.',
-  it: 'Nessuno ha ancora accertato che questo capo di protezione non ha difetti: valutarlo "Nessun difetto", o dire perché torna a magazzino.',
+  it: 'Nessuno ha ancora accertato che questo capo di protezione non ha difetti: valutalo "Nessun difetto", o di’ perché torna a magazzino.',
 })
 
 // ---- deciding -------------------------------------------------------------------------------------------------------
@@ -400,7 +414,7 @@ export const STOCK_OUTCOMES: readonly GoodsOutcome[] = Object.freeze(['RESTOCK',
 export function suggestionFor(kind: ReturnLineKind, line: GradedLine): GoodsOutcome | null {
   const outcome = suggestedOutcome(line)
   if (kind === 'SOLD' || !STOCK_OUTCOMES.includes(outcome)) return outcome
-  return heldForSafety(line) || namesFault(line) ? 'REPAIR' : null
+  return heldForSafety(line) || mentionsFault(line) ? 'REPAIR' : null
 }
 
 /** What a decision starts next (the work part of its effect). */
@@ -488,10 +502,12 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
     const held = restockHeldWords(line)
     const why = (draft.outcomeReason ?? '').trim()
     if (held) problems.push({ path: 'goodsOutcome', message: held })
-    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', message: (line.ppe ? RESTOCK_LOOK_WORDS : RESTOCK_WHY_WORDS).en })
+    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', message: (notLooked(line) ? RESTOCK_LOOK_WORDS : RESTOCK_WHY_WORDS).en })
     else if (why.length > RETURN_LIMITS.outcomeReason) problems.push({ path: 'outcomeReason', message: `At most ${RETURN_LIMITS.outcomeReason} characters.` })
   } else if (!SAFETY_OUTCOMES.includes(draft.goodsOutcome) && heldForSafety(line)) {
     problems.push({ path: 'goodsOutcome', message: SAFETY_HELD_WORDS })
+  } else if (asksCause(line, draft.goodsOutcome)) {
+    problems.push({ path: 'cause', message: CAUSE_FIRST_WORDS })
   }
   if (draft.creditAmount !== undefined) {
     if (!Number.isInteger(draft.creditAmount) || draft.creditAmount < 0) problems.push({ path: 'creditAmount', message: 'A credit of 0 or more, in cents.' })

@@ -1,3 +1,4 @@
+import { boxesNamedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -29,7 +30,7 @@ export const portalBoxReader = (reader: PortalReader): BoxReader => {
   return { door: 'portal', partyId: session.partyId, personId: session.userId, mayReceive: () => may }
 }
 
-const viewOf = async (reader: PortalReader, shipment: BoxShipment, now: Date): Promise<BoxesView> => (await reader.inTenant(async (client) => boxesOf(client, [(await readShipment(client, shipment.id)) ?? shipment], portalBoxReader(reader), now))).get(shipment.id)!
+const viewOf = async (reader: PortalReader, shipment: BoxShipment, now: Date): Promise<BoxesView> => (await reader.inTenant(async (client) => boxesNamedFor(client, await boxesOf(client, [(await readShipment(client, shipment.id)) ?? shipment], portalBoxReader(reader), now), reader.locale))).get(shipment.id)!
 
 /** GET /portal/boxes/by-code. */
 export async function portalBoxByCode(app: FastifyInstance, request: FastifyRequest, code: string) {

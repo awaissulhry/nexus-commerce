@@ -1,3 +1,4 @@
+import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
@@ -358,11 +359,13 @@ export function quietLineIdOf(row: Pick<MessageRow, 'eventKey' | 'eventArgs'>): 
  * words). The words as the office sheet reads a line (modules/sales/orders/sheet.ts): its own description, else its product's name and
  * its colourway's; the pieces its quantity. Never a price.
  */
-export async function quietLineWordsOf(client: FactoryClient | CommandTx, thread: Pick<SeenThread, 'recordType' | 'recordId'>, rows: readonly Pick<MessageRow, 'eventKey' | 'eventArgs'>[]): Promise<Map<string, QuietLineWords>> {
+export async function quietLineWordsOf(client: FactoryClient | CommandTx, thread: Pick<SeenThread, 'recordType' | 'recordId'>, rows: readonly Pick<MessageRow, 'eventKey' | 'eventArgs'>[], /** the customer reads them: its product's name in its language */ locale?: ReaderLocale): Promise<Map<string, QuietLineWords>> {
   const ids = [...new Set(rows.flatMap((row) => quietLineIdOf(row) ?? []))]
   if (thread.recordType !== 'SalesOrder' || ids.length === 0) return new Map()
-  const lines = await client.salesOrderLine.findMany({ where: { id: { in: ids }, orderId: thread.recordId }, select: { id: true, description: true, quantity: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })
-  return new Map(lines.map((line) => [line.id, { words: line.description?.trim() || [line.style.name, line.colourway.name].filter((part) => part && part.trim() !== '').join(' '), pieces: line.quantity }] as const))
+  const lines = await client.salesOrderLine.findMany({ where: { id: { in: ids }, orderId: thread.recordId }, select: { id: true, description: true, quantity: true, styleId: true, colourwayId: true, style: { select: { name: true } }, colourway: { select: { name: true } } } })
+  const names = locale ? await productNamesIn(client, lines.map((line) => line.styleId), locale) : null
+  const typed = await wordsSaidFor(client, lines, locale)
+  return new Map(lines.map((line) => [line.id, { words: typed(line)?.trim() || [names?.get(line.styleId) ?? line.style.name, line.colourway.name].filter((part) => part && part.trim() !== '').join(' '), pieces: line.quantity }] as const))
 }
 // ---- end owr-s1-1 step 5
 

@@ -113,6 +113,8 @@
     "on": "Yes {when}",
     "toPlace": "place the scan code",
     "placed": "the scan code is placed",
+    "notOnPaper": "Ready · not on paper yet",
+    "whichPage": "which page is which product?",
     "ready": "Ready",
     "place": "Place it…",
     "others": "Other orders before the print"

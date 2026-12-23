@@ -1,5 +1,6 @@
 'use client'
 
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useBeforePrint } from './before-print/use-before-print'
@@ -658,7 +659,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const pack = depth.model.techPack
   const madeFrom: { id: string; number: string } | null | undefined = !straight || !readsRequests || !pack ? null : pack.value ? (pack.value.inquiry ? { id: pack.value.inquiry.id, number: pack.value.inquiry.number } : null) : undefined
   // What the first print waits for: read once, said by the list on top, the next step, the band's button and what waits.
-  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'), can.price)
+  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'), hearsMoneyWaits(can))
   // ---- end B-TH-228
   // ---- F-OO-133 (B-OO-008: the owner change emits no event): the dock changed who answers This order's conversation — People only is
   // read again (Answers the customer and why); the other parts keep their figures.

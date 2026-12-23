@@ -568,6 +568,12 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
       inSizes(async () => {
         const draft = await counted('MADE_TO_MEASURE', { Hal: null })
         const { orderId } = await confirmed(draft)
+        // Before the press the window says so: the line, and nothing of the file or of whose it is.
+        const kept = async (session: string) => ((await ok(session, 'GET', `/production/orders/${orderId}/print-start`)).problems as Json[]).filter((problem) => problem.code === 'SHEET_KEPT_BACK')
+        const [said, ...more] = await kept('manager')
+        expect(said).toMatchObject({ class: 'WARN', params: { line: expect.any(Number) }, said: { en: expect.stringMatching(/^Line \d+ has a sheet of measures\. You may not print it\. Ask .+\.$/) } })
+        expect([more, await kept('sales')]).toEqual([[], []])
+        expect(JSON.stringify(said)).not.toMatch(/Hal/)
         expect(await floorOf(orderId, 'manager')).toEqual([['MTM', 'Hal', 'no paper']])
         expect(await admin(`SELECT pages FROM "OrderPrint" WHERE "salesOrderId" = $1`, [orderId])).toEqual([{ pages: [] }])
       }))
@@ -632,7 +638,7 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         await ok('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 201)
         await sheetOn('SalesOrderLine', again.lineId, 'Lou')
         const held = await refused('measures', 'POST', `/production/orders/${again.orderId}/prints`, page, 409)
-        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 fogli di misure')]])
+        expect((held.issues as Json[]).map((issue) => [issue.path, issue.words?.it])).toEqual([['refusal/SEVERAL_SHEETS', expect.stringContaining('2 schede misure')]])
       }))
 
     it('THE NET: a sheet laid on a line by hand: with several pieces, or beside another sheet, the print stops, whatever is ticked', () =>

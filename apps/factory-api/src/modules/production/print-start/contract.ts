@@ -17,6 +17,10 @@ const orderParams = input({ orderId: id() })
 // vid PR-17: and the names in them (a size, a range, a style code, the lines, a refusal's own words — factory-domain print-start/checks).
 const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional(), /** Of a line made to one person's measures: for whom, by name; only for a reader of measurements. */ who: z.string().optional() })
 
+/** `name`: only for who may open the order's files. */
+const drawing = output({ files: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string() })), printedAt: instant().nullable() })
+export const printDrawingContract = defineContract({ params: orderParams, body: z.strictObject({ fileIds: z.array(id()).min(1).max(100).optional() }), response: { 200: drawing } })
+
 export const printStartPreviewContract = defineContract({
   params: orderParams,
   response: {
@@ -66,6 +70,8 @@ export const printStartPreviewContract = defineContract({
       teams: z.array(output({ name: z.string(), inCharge: z.boolean() })),
       /** The files the floor gets with this print, and what stays in the office (`stays`: why). `name`: only for who may open the order's files. */
       floorFiles: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(id()), stays: z.enum(['PRICES', 'OTHER']).nullable() })),
+      /** The approved drawing of the whole order, when a product has no page of its own: one press prints it (./drawing.ts). */
+      drawing: drawing.nullable(),
       designWaits: z.boolean(),
       /** The customer said yes to the picture before this one. */
       designBefore: z.boolean(),

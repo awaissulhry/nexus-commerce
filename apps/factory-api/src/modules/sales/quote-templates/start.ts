@@ -148,7 +148,7 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
     for (const line of plan.lines) {
       let target: Awaited<ReturnType<typeof lineTarget>>
       try {
-        target = await lineTarget(tx, company.id, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, 'body')
+        target = await lineTarget(tx, company.id, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, 'body', language)
       } catch (error) {
         if (!(error instanceof ValidationError)) throw error
         leftOut.push({ seq: line.seq, size: null, reason: error.message })

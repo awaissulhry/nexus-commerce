@@ -1,3 +1,9 @@
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
+import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
+import { readsPeople } from '../portal-ordering/people'
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { STANDING_PRINT } from '../../production/print-start/store'
@@ -672,8 +678,11 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
   const mockups = await mockupLinesOf(db, order, facts.lines, viewer) // owr-s2-f3b: a yes / no, not by the reader's files.read
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
-  // For whom each line is, as the customer typed it: the same right as the rider's name.
-  const whose = viewer && can(viewer, SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? await whoseLinesOf(db, order.partyId, facts.lines) : new Map<string, LineWithPeople>()
+  // That a price is missing and that a payment is open: only to who hears of it (a job reads all).
+  const scope = { companyId: order.companyId, partyId: order.partyId }
+  const hearsWaits = viewer === null || hearsMoneyWaits({ price: can(viewer, grainPermission('price'), scope), manage: can(viewer, ORDERS_MANAGE, scope), printStart: can(viewer, PRODUCTION_PRINT_START, scope), viewPayments: can(viewer, PAYMENTS_VIEW, scope) })
+  // For whom each line is, as the customer typed it: for who reads the people of a request (one rule).
+  const whose = viewer && readsPeople(viewer, { companyId: order.companyId, partyId: order.partyId }) ? await whoseLinesOf(db, order.partyId, facts.lines) : new Map<string, LineWithPeople>()
   // owr-s2-2 (prototype rec.js:118 Order facts › Material, leatherWord): each line's leather by name — owr-b-83 (F16, S1): the ONE reader's
   // own name read (pricing/agreed-or-list orderLineLeatherNames, moved there from here); absent: not decided yet. A name, never a price.
   const materials = await orderLineLeatherNames(db, facts.lines.map((line) => line.id))
@@ -816,7 +825,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         quantity: line.quantity,
         unitPrice: asMoney('price', text(line.unitPrice)!),
         priceSource: asMoney('price', priceSources.get(line.id) ?? null), // owr-s2-16b: AGREED · HAND; null: the list price
-        priceToFollow: line.priceToFollow, // owr-s4-ov4c (A19; S2's yes): its price is still to come (not a price: everybody reads it)
+        priceToFollow: line.priceToFollow && hearsWaits, // its price is still to come: said to who hears of it (hearsMoneyWaits)
         netAmount: asMoney('price', line.netAmount),
         vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
         vatNature: line.vatNature,
@@ -854,7 +863,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     chain: {
       quote: quote && version ? { id: quote.id, number: quote.number, versionId: version.id, revision: version.revision } : null,
       portalOrder, // B-OC-016
-      depositRequests: deposits.map((row) => {
+      depositRequests: (hearsWaits ? deposits : []).map((row) => {
         const view = depositViewOf(row)
         // The percentage as the database holds it ("30.0000" → "30"; deposits.ts's own text turns a whole "30" into "3").
         const depositPct = row.depositPct === null ? null : decimalText(row.depositPct.toString())

@@ -253,7 +253,7 @@ function NoticeRecord({ model, actions, notice, onClose }: { model: DepthModel; 
             </div>
             {draft ? (
               <>
-                <Field label={d('notice.words', { language: shown.toUpperCase() })} hint={d('notice.wordsHint')}>
+                <Field label={d('notice.words', { language: shown.toUpperCase() })} hint={notice.customerSpoke ? `${d('notice.wordsHint')} ${d('notice.customerSpoke')}` : d('notice.wordsHint')}>
                   <Textarea value={words[shown] ?? ''} onChange={(event) => setWords((current) => ({ ...current, [shown]: event.target.value }))} rows={10} limit={20000} />
                 </Field>
                 <div className="fw-q-cell-row">

@@ -45,4 +45,6 @@ export interface PartnerRule {
   readonly name: string
   readonly events: readonly string[]
   drafts(context: PartnerRuleContext, payload: unknown): Promise<readonly PartnerDraft[]>
+  /** The ids of this rule's own notices that the event ends for good: marked done in the same command (never in tomorrow's summary). */
+  settles?(context: PartnerRuleContext, payload: unknown): Promise<readonly string[]>
 }
