@@ -191,7 +191,7 @@
     "was": "Scadenza {date}",
     "today": "Scade oggi",
     "on": "Scade il {date}",
-    "onIssue": "A vista ({date})"
+    "onIssue": "Nessun giorno concordato"
   },
   "pay": {
     "title": "Da pagare",
@@ -305,6 +305,7 @@
     "notYours": "Le fatture non fanno parte del vostro accesso: chiedete al vostro amministratore.",
     "notYoursAsk": "Le fatture non fanno parte del vostro accesso: chiedete a {names}.",
     "nothingOpen": "Su questa fattura non resta nulla da pagare. Resta in Tutti i documenti.",
+    "depositPaid": "Su questo acconto non resta nulla da pagare.",
     "unread": "Non è stato possibile leggere cosa c’è da pagare: riprovate tra un momento."
   },
   "conformity": {

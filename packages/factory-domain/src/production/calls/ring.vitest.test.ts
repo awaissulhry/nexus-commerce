@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { givesWay, hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, type Comer, type HurtCall } from './ring'
+import { hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, ringsBeside, type Comer, type HurtCall } from './ring'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
 const call = (extra: Partial<HurtCall> = {}): HurtCall => ({ status: 'SENT', sentAt: at(0), createdAt: at(0), seenAt: null, pressedAgainAt: null, rungAt: null, ...extra })
@@ -62,9 +62,10 @@ describe('an old call never answers the press of today', () => {
     expect(isOldCall(call(), [comes(3)], new Date(at(0).getTime() + 4 * 86_400_000))).toBe(true)
   })
 
-  it('one that names nobody may be another person\'s: today\'s press closes it only after a shift', () => {
-    expect([givesWay(call(), [], at(31), true), givesWay(call(), [], at(31), false), givesWay(call(), [], at(480), false), givesWay(call(), [], at(480, 1), false)]).toEqual([true, false, false, true])
-    expect(givesWay(call(), [], at(29), true)).toBe(false)
+  it('it rings again beside the new call of today\'s press, for a shift; it is never closed by it', () => {
+    expect([ringsBeside(call(), [], at(29)), ringsBeside(call(), [], at(31)), ringsBeside(call(), [], at(480)), ringsBeside(call(), [], at(480, 1))]).toEqual([false, true, true, false])
+    // It rang a moment ago: once is enough.
+    expect(ringsBeside(call({ rungAt: at(39, 50) }), [], at(40))).toBe(false)
   })
 
   it('a press rings everybody again; the second tap of one press, and the next ones of half a minute, do not', () => {

@@ -10,7 +10,7 @@ import { reviewIssue } from '../facts'
 import { refusal } from '../issue'
 import { makeInvoiceFiles } from '../invoice-files'
 import { filesPending, officeInvoice, readInvoice, readLines, type InvoiceRow, type Reader } from '../store'
-import { depositsUnsentOf } from '../tax-office'
+import { depositsUnsentOf, taxOfficeOf } from '../tax-office'
 import { correctInCommand, resendProblems } from './correct'
 import { prepareCorrectedFiles, readXml, type PreparedSendFiles } from './files'
 import { recordPoll } from './poll'
@@ -195,6 +195,7 @@ export async function sendToSdi(
   let invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
   stepUp()
   if (isAbroadSeller(invoice.seller)) throw new ConflictError('This invoice is of a company outside Italy: it is never sent to the Italian tax office. Its PDF is the invoice.')
+  if ((await caller.withClient((client) => taxOfficeOf(client, invoice.companyId))) === 'accountant') throw new DomainError('conflict', 'The accountant of this company gives its invoices to the tax office: change that in the settings first.', [{ path: 'sdi/ACCOUNTANT', message: 'The accountant gives it in.' }])
   let prepared: PreparedSendFiles | null = null
   let builtFrom: number | undefined
   if (!(await startedBefore(caller, idempotencyKey))) {

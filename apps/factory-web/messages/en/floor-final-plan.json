@@ -210,7 +210,8 @@
       "open": "{matched} of {target} garments checked.",
       "done": "All {target} garments checked.",
       "wrong": "The check fails: {matched} of {target} checked, {unknown} not this work order's, {noNumber} without a number, {missing} missing."
-    }
+    },
+    "later": "The labels come after this inspection. A person looks at each one when it is sewn in."
   },
   "pad": {
     "less": "Less",

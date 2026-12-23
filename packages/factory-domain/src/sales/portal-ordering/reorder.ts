@@ -30,8 +30,8 @@ export interface ReorderNotice {
 
 export interface PastLine {
   readonly kind: 'SIZE_GRID' | 'MADE_TO_MEASURE'
-  /** The unit price on the order (price grain). */
-  readonly unitPrice: string
+  /** The unit price on the order as the customer knows it (price grain); null: it was still to come. */
+  readonly unitPrice: string | null
   /** The revision number the order line was made to (null: none named). */
   readonly revision: number | null
   readonly sizes: readonly SizeAsk[]
@@ -75,7 +75,7 @@ export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPric
     const code = facts?.styleCode ?? 'This style'
     return { addable: false, needsColour: false, sizes: [], notices: [{ code: 'STYLE_NOT_SOLD', words: { it: `${code} non è più in vendita.`, en: `${code} is no longer sold.` } }] }
   }
-  if (seesPrices && facts.priceNow !== null && !samePrice(facts.priceNow, past.unitPrice)) {
+  if (seesPrices && facts.priceNow !== null && past.unitPrice !== null && !samePrice(facts.priceNow, past.unitPrice)) {
     notices.push({ code: 'PRICE_CHANGED', words: { it: `Prezzo ora ${priceShown(facts.priceNow)} (era ${priceShown(past.unitPrice)})`, en: `Price now ${priceShown(facts.priceNow)} (was ${priceShown(past.unitPrice)})` } })
   }
   if (facts.revisionNow !== null && past.revision !== null && facts.revisionNow !== past.revision) {

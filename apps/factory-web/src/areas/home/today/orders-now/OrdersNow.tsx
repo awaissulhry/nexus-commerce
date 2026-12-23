@@ -33,7 +33,7 @@ import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
-import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
+import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point, urgentRows } from './one-order'
 import { Behind } from './Behind'
 import { OneOrder } from './OneOrder'
 import { pressOf } from './press'
@@ -176,6 +176,7 @@ function Now() {
   const toInvoice = useToInvoice()
   const orderRows = onePerOrder(pointsOf({ invoices: toInvoice.rows, prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
   const { now: rowsNow, later, others } = inReadingOrder(orderRows, asked?.first)
+  const redBehind = urgentRows(others)
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
@@ -202,7 +203,12 @@ function Now() {
   const needTitle = (need: Need): string => {
     if (need.kind === 'waitsYes') {
       const who = need.row ? whoseYesText(need.row, (role) => roleNameOf(role, t)) : null
-      return who ? t('orders.need.waitsYesOf', { who }) : t(need.row?.waitsFor?.what === 'MEASUREMENTS' ? 'orders.need.waitsMeasures' : 'orders.need.waitsYes')
+      return who ? t('orders.need.waitsYesOf', { who }) : t(`orders.need.${need.row?.waitsFor?.what === 'MEASUREMENTS' ? 'waitsMeasures' : need.row?.waitsFor?.what === 'MORE_MEASURES' ? 'waitsMoreMeasures' : 'waitsYes'}`)
+    }
+    if (need.kind === 'yesAgain') {
+      const changed = need.row?.waitsFor?.changed
+      if (!changed || changed.mine) return t('orders.need.yesAgain')
+      return t(changed.takeBack ? 'orders.need.yesAgainOrBack' : 'orders.need.yesAgainOf', { who: changed.by ?? t('orders.need.whoAsked') })
     }
     if (need.kind !== 'problem') return t(`orders.need.${need.kind}`)
     if (!need.basket) return t('orders.need.problem', { count: need.problems ?? 1 })
@@ -341,7 +347,7 @@ function Now() {
               </RowCard>
             </RowCards>
           ) : waiting === 0 ? (
-            <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t('orders.needsNone')}</OfficeEmpty>
+            <OfficeEmpty>{needsFailed ? t('orders.needsFailed') : t(others.length + later.length > 0 ? 'orders.needsNoneNow' : 'orders.needsNone')}</OfficeEmpty>
           ) : (
             <RowCards>
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
@@ -349,7 +355,7 @@ function Now() {
               {rowsNow.map(rowOf)}
             </RowCards>
           )}
-          {ready ? <Behind words={t('orders.waitsOthers', { count: others.length })} rows={others.map(rowOf)} /> : null}
+          {ready ? <Behind words={[t('orders.waitsOthers', { count: others.length }), ...(redBehind > 0 ? [t('orders.moreUrgent', { count: redBehind })] : [])].join(', ')} rows={others.map(rowOf)} /> : null}
           {ready ? <Behind words={t('orders.whenYouCan', { count: later.length })} rows={later.map(rowOf)} /> : null}
           {mine.status === 'ready' && (mine.value.more || mine.value.alerts > 0) ? (
             <p className="fw-onow-quiet">

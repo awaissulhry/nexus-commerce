@@ -5,7 +5,7 @@ import type { PriceCheck } from '../../../../sales/orders/price-check/api'
 import { isStop } from '../../desk/model'
 
 /** The front of one invoice, pure: what is right and what is not before it goes, what happened after, its money in lines. */
-export type TaxOffice = 'none' | 'practice' | 'linked' | null
+export type TaxOffice = 'accountant' | 'none' | 'practice' | 'linked' | null
 
 export interface CheckRow {
   readonly key: string

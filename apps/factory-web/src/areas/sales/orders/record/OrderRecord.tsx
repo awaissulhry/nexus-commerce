@@ -1108,8 +1108,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // Money that came in for a deposit: Finance's one window, on this deposit (never a second one with other words). Once booked, the order and
   // all that hangs on it is read again; the customer's "I paid" is answered by the money itself.
   const cameIn = useCameIn({
-    onBooked: () => {
-      void load()
+    onBooked: async () => {
+      const id = current.current?.id
+      // The order and its money plan first: the message says "booked", and the plan under it no longer asks.
+      await Promise.all([load(), id && reads.schedule ? getSchedule(api, id).then((answer) => setSchedule(part(answer))).catch(() => undefined) : undefined])
       afterWriteRef.current()
     },
   })

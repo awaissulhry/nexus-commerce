@@ -163,6 +163,19 @@ describe('a call for help goes first, whoever pressed and whatever waits or fail
   })
 })
 
+describe('the report that somebody was hurt waits for nobody either', () => {
+  const report = (seq: number, who: string): QueueItem => ({ ...item(seq, who), kind: 'safety.incident.report' })
+  const step = (seq: number, who: string): QueueItem => ({ ...item(seq, who), kind: 'andon.call.answer', payload: { callId: 'c', step: 'SOLVED' } })
+  const call = (seq: number, who: string): QueueItem => ({ ...item(seq, who), kind: 'andon.call.send', payload: { typeId: 'safety' } })
+
+  it('goes before everything of anybody, behind the calls; the steps of calls go only with a call', () => {
+    expect(nextSend([item(1, BEA), report(2, ADA), step(3, BEA), item(4, BEA)], DEVICE, 50, BEA).map((entry) => entry.seq)).toEqual([2])
+    expect(nextSend([report(1, ADA), step(2, BEA), item(3, BEA), call(4, ADA)], DEVICE, 50, BEA).map((entry) => entry.seq)).toEqual([1, 2, 4])
+    // More than one send holds: the calls take the places first.
+    expect(nextSend([report(1, ADA), call(2, BEA), call(3, BEA)], DEVICE, 2, BEA).map((entry) => entry.seq)).toEqual([2, 3])
+  })
+})
+
 describe('A7 — two tabs of the floor app on one device', () => {
   const META = { ...EMPTY_META, numbers: { scanTag: '7K', blocks: [{ id: 'b1', kind: 'BUNDLE' as const, fromRef: 1, toRef: 200, highestUsedRef: null, status: 'ACTIVE' as const }], taken: {} } }
   const make = { workOrderId: 'wo', cells: [{ workOrderSizeId: 'c', quantities: [10] }] }

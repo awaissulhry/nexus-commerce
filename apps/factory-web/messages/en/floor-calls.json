@@ -62,7 +62,9 @@
     "noMistake": "No, help must come",
     "yesMistake": "Yes, by mistake",
     "another": "Another person is hurt: call for them too",
-    "rests": "One moment: the last call has only just gone out."
+    "rests": "One moment: the last call has only just gone out.",
+    "closed": "The call was closed",
+    "where": "Help is called. Where?"
   },
   "notSent": {
     "title": "NOT SENT YET",
@@ -113,5 +115,23 @@
     "comesSomeone": "Somebody is coming.",
     "unanswered": "Nobody has answered yet. Shout for help now, and call {number}.",
     "unansweredAmbulance": "Nobody has answered yet. Shout for help now, and call the ambulance."
+  },
+  "otherCall": "Another call: {place}, {ago}. Perhaps the same person.",
+  "same": {
+    "from": "You called before, from {place}: {ago}.",
+    "before": "You called before: {ago}.",
+    "fromHere": "You called from here before: {ago}.",
+    "where": "Where is the hurt person?",
+    "one": "Is it the same person?",
+    "hereNow": "They are here now",
+    "stillThere": "They are still at {place}",
+    "stillBefore": "They are where I called before",
+    "yes": "Yes, the same person",
+    "another": "It is another person",
+    "somebody": "Somebody is with a hurt person at {place}. Both calls stay.",
+    "again": "Not right: call again for {place}",
+    "againBefore": "Not right: call again for the first place",
+    "offline": "No network: say it when the network is back. Both calls stay.",
+    "busy": "One moment."
   }
 }

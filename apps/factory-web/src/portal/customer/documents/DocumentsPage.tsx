@@ -353,10 +353,11 @@ function DocumentsContainer() {
     readOpenItems()
   }
 
-  // ── an invoice's record opens here (`?invoice=<id>`): its Pay pop-up, or why not; `tab=messages`: its conversation ──
+  // ── one paper opens here (`?invoice=<id>`, `?deposit=<id>`): ticked alone, or why not; `tab=messages`: an invoice's conversation ──
   const handled = useRef<string | null>(null)
   useEffect(() => {
-    const id = address.invoice
+    const kind = address.invoice ? 'invoice' : 'deposit'
+    const id = address.invoice ?? address.deposit
     if (!id || handled.current === id) return
     // ---- B-TH-276 (P-CUS-DOCS [P10]): an old address of the invoice's conversation goes to the conversation's own page (the portal's
     // generic page: its summary and its thread as the main column), replacing this address — no pop-up, Back does not bounce.
@@ -374,9 +375,9 @@ function DocumentsContainer() {
     }
     if (openItems.state === 'loading') return
     handled.current = id
-    const row = payRows.find((entry) => entry.target.kind === 'invoice' && entry.target.id === id)
+    const row = payRows.find((entry) => entry.target.kind === kind && entry.target.id === id)
     if (row) desk.only(row.key)
-    else setNotice({ key: openItems.state === 'error' ? 'invoice.unread' : 'invoice.nothingOpen', tone: 'info' })
+    else setNotice({ key: openItems.state === 'error' ? 'invoice.unread' : kind === 'deposit' ? 'invoice.depositPaid' : 'invoice.nothingOpen', tone: 'info' })
   })
 
   // ── the address ──

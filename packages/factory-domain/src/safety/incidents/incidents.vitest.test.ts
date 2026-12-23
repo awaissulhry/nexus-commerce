@@ -8,6 +8,7 @@ import {
   certificateRefusal,
   cancelRefusal,
   closeRefusal,
+  severityOfKind,
   countdownOf,
   dueAtOf,
   FATAL_LAW,
@@ -172,6 +173,13 @@ describe('closing, the certificate, the filing and the photos', () => {
     expect(cancelRefusal({ ...open, severity: 'NONE', filed: 1 })?.code).toBe('CANCEL_INAIL_HAS_IT')
     for (const severity of ['NONE', 'FIRST_AID', null] as const) expect(cancelRefusal({ ...open, severity, filed: 0 })).toBeNull()
     expect(cancelRefusal({ ...open, severity: null, filed: 0, actionsOpen: 1 })?.code).toBe('ACTIONS_OPEN')
+  })
+
+  it('lost days and "fatal" are words of an injury alone', () => {
+    for (const severity of [null, 'NONE', 'FIRST_AID', 'LOST_DAYS', 'FATAL'] as const) expect(severityOfKind('INJURY', severity)).toBeNull()
+    for (const kind of ['NEAR_MISS', 'HAZARD'] as const) {
+      expect([null, 'NONE', 'FIRST_AID', 'LOST_DAYS', 'FATAL'].map((severity) => severityOfKind(kind, severity as never))).toEqual([null, null, null, 'LOST_DAYS_IS_INJURY', 'FATAL_IS_INJURY'])
+    }
   })
 
   it('takes a certificate after the event and at the latest now; a filing after the certificate, with the certificate first', () => {

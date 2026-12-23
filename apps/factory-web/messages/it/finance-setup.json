@@ -54,6 +54,7 @@
         "toConfirm_other": "{count} codici IVA aspettano il commercialista"
       },
       "taxOffice": {
+        "accountant": "le manda il commercialista",
         "linked": "le fatture elettroniche partono da sole",
         "practice": "prova: nulla esce dall’app",
         "none": "le fatture elettroniche le invia il commercialista"

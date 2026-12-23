@@ -337,7 +337,9 @@
         "fatalOpenLate": "L’infortunio {record} è mortale, o c’è pericolo di vita, e l’INAIL non ha la denuncia: scadeva il {title}",
         "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
         "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}",
-        "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione"
+        "reportRefused": "{record}: una segnalazione di infortunio non è arrivata ({title}). Leggila e fai la segnalazione",
+        "reportRefusedDue": "{record}: una segnalazione di infortunio non arrivata aspetta ancora. Leggila, e fai la segnalazione o mettila via, entro {title}",
+        "reportRefusedLate": "{record}: una segnalazione di infortunio non arrivata è in ritardo: era da leggere entro {title}"
       },
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"
@@ -487,6 +489,7 @@
         "customerRefusedPrice": "{customer} trova troppo alto il prezzo di {record}: ora tocca a noi",
         "cameIn": "{customer} ha inviato un ordine: {record}",
         "priceNotAsked": "{record}: il tuo prezzo ha il suo sì, ma qui da {customer} non si può chiedere a nessuno. Chiedi tu",
+        "depositNotAsked": "{record}: la tua modifica ha il suo sì. La caparra non è stata chiesta: questo tipo ora è disattivato",
         "cameWithoutPrice": "{customer} ha inviato {record}: manca il prezzo, lo indichi tu",
         "remindPrice": "{record} di {customer} aspetta il prezzo",
         "remindDesign": "{record} di {customer} aspetta il design"

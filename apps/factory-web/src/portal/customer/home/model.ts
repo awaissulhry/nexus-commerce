@@ -6,6 +6,7 @@ import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14 (owner round 2026-12-17, Session 3)
 import { rowNameOf, rowTitleOf } from '../orders/sheet/model' // owr-s2-31 (look S2-23b): the Sheet's and the List's ONE name rule
 import { isLook, type Ask } from '../answers/model'
+import { payDepositHref } from '../documents/model'
 import type { ApprovalRead, HomeLine, HomeOrder, HomeOrdersRead } from './api'
 
 // The document pop-up's rules are the documents' own (lifted by B-W2b-195); the Waiting for you page reads them from here.
@@ -372,7 +373,7 @@ export function homeWaitsOf<T extends WaitingTask>(input: HomeWaitsInput<T>): { 
   const deposits = (input.deposits ?? []).flatMap((deposit): WaitingRow<T>[] => {
     const row = deposit.orderId ? rowOf(deposit.orderId) : undefined
     return row || deposit.orderId
-      ? [{ kind: 'deposit', key: `deposit:${deposit.depositRequestId}`, href: `${pageHrefOf(prefix, row ? pageOfRow(row) : { kind: 'order', id: deposit.orderId! })}?tab=money`, picture: row ? pictureOfRow(row) : null, number: row ? numberOfRow(row, locale) : null, late: deposit.daysLate > 0, dueDate: deposit.dueDate }]
+      ? [{ kind: 'deposit', key: `deposit:${deposit.depositRequestId}`, href: payDepositHref(prefix, deposit.depositRequestId), picture: row ? pictureOfRow(row) : null, number: row ? numberOfRow(row, locale) : null, late: deposit.daysLate > 0, dueDate: deposit.dueDate }]
       : []
   })
   const prices: WaitingRow<T>[] = input.prices ? [{ kind: 'prices', key: 'prices', href: `${prefix}/agreed-prices?year=${input.prices.year}`, count: input.prices.count, year: input.prices.year }] : []

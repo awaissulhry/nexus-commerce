@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { CallForMe } from '../calls/api'
@@ -136,4 +136,11 @@ describe('how big a call stands', () => {
     // The one place where something is said to the office is the card's own press.
     expect(here.match(/strip\.onPress\(/g)).toHaveLength(1)
   })
+})
+
+it('the card of a call is drawn at ONE place of the floor, on the page or in the open window: a second one would say the same call twice', () => {
+  const floor = fileURLToPath(new URL('../', import.meta.url))
+  const files = readdirSync(floor, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.tsx'))
+  expect(files.length).toBeGreaterThan(100)
+  expect(files.filter((file) => readFileSync(`${floor}${file}`, 'utf8').includes('<CallsStrip'))).toEqual(['frame/CallsHere.tsx'])
 })

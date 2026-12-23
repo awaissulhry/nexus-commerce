@@ -5,7 +5,7 @@ import { legalFooter, legalLines, legalName, legalProblems } from '@nexus/factor
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { fieldRuleOf, fieldWords, targetKey, valueWords, currentValue, standing, storedValue, correctionsOf, type AmendedRow } from '@nexus/factory-domain/quality/amendments/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { IDENTITY_ENTRY, isSystemEntry } from '@nexus/factory-domain/quality/final/plan'
+import { IDENTITY_ENTRY, isSystemEntry, signedBeforeLabels } from '@nexus/factory-domain/quality/final/plan'
 import { CHECKLIST_ITEMS, defectCounts } from '@nexus/factory-domain/quality/final/rules'
 import { QUALITY_DOCUMENTS_MAKE } from '@nexus/factory-domain/quality/inspection-docs/permissions'
 import { fingerprintText, inspectionReport, type DocumentPhoto, type ReportInput } from '@nexus/factory-domain/quality/inspection-docs/documents'
@@ -194,7 +194,7 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
           return { code: entry.code as string, label: words.get(entry.code as string) ?? (entry.code as string), ok: typeof entry.ok === 'boolean' ? entry.ok : null, note: value(typeof entry.note === 'string' ? entry.note : null, field, null), amended: amendedRefs(targetKey(field, null)) }
         })
   const identityEntry = entries.find((entry) => entry?.code === IDENTITY_ENTRY)
-  const identity = identityEntry ? { mode: identityEntry.mode === 'SERIAL' ? ('SERIAL' as const) : ('BATCH' as const), ok: typeof identityEntry.ok === 'boolean' ? identityEntry.ok : null, words: typeof identityEntry.note === 'string' ? identityEntry.note : '' } : null
+  const identity = identityEntry ? { mode: identityEntry.mode === 'SERIAL' ? ('SERIAL' as const) : ('BATCH' as const), ok: typeof identityEntry.ok === 'boolean' ? identityEntry.ok : null, words: typeof identityEntry.note === 'string' ? identityEntry.note : '', ...(signedBeforeLabels(inspection.checklist) ? { later: true } : {}) } : null
 
   const causes = (await causesOf(db, language)).words
   const defectRows = await readDefects(db, [inspection.id])

@@ -137,7 +137,7 @@ describe('the money topics: one short fact each, by right and by country', () =>
     expect(all).toMatchObject({ companyId: ids.companyA, currency: 'EUR', inItaly: true })
     expect(all.topics).toMatchObject({ reminders: { on: false, steps: 3, ready: false, maySwitch: false, mayManage: true }, differences: { amount: null }, suppliers: { currency: 'EUR', twoPeopleAbove: expect.any(Number) } })
     expect(all.topics.bank).not.toBeNull()
-    expect(all.topics.taxOffice).toEqual({ linked: expect.any(Boolean), practice: expect.any(Boolean) })
+    expect(all.topics.taxOffice).toEqual({ linked: expect.any(Boolean), practice: expect.any(Boolean), accountant: false })
     const sales = (await ok(topics('sales'))).topics
     expect(sales.bank).toBeNull()
     expect(sales.suppliers).toBeNull()

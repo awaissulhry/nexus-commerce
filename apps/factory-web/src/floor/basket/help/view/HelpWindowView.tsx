@@ -85,6 +85,8 @@ export interface HelpWindowModel {
   readonly none: string | null
   readonly departments: readonly Department[]
   readonly online: boolean
+  /** The office answers, beside the network: left out, it does. */
+  readonly unreachable?: boolean
   /** The one help window over a basket: its pictures, the calls' names, what is open on this basket already, and its size. */
   readonly all?: { readonly offer: HelpOffer<CallType>; readonly names: Readonly<Record<string, string>>; readonly open: readonly string[]; readonly size: string | null }
 }
@@ -119,6 +121,9 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   // owr-s5-n1 (look17b L17b-2 (2)): the Problem / Ask window's x says the floor's Close in Urdu
   const labels = useFloorWindowLabels()
   const { group, step } = model
+  // Said on the red button: a press calls at once only while the office answers, also where one read or one call just did not get through.
+  const unanswered = (step.kind === 'problem' && (step.problem.kind === 'offline' || step.problem.kind === 'unavailable')) || (step.kind === 'saved' && step.ticks === 'saved')
+  const reached = model.online && !model.unreachable && !unanswered
   const ask = group === 'ASK'
   const wordOf = (code: string) => model.all?.names[code] ?? t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
   // owr-s5-40: a tile's word as the floor's two lines (Urdu above its small English word); `wordOf` stays the one word of a title or a line
@@ -205,6 +210,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
             <SixPictures
               six={offer.six}
               more={offer.more.map((type) => ({ typeId: type.id, name: names[type.code] ?? type.code, icon: isAskCode(type.code) ? askIcon(type.code) : problemIcon(type.code), state: stateOf(type.id) }))}
+              online={reached}
               stateOf={stateOf}
               onHurt={() => onAction({ type: 'hurt' })}
               onDanger={() => onAction({ type: 'danger' })}
@@ -339,7 +345,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
           ) : step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{fw(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
         </div>
         {/* Whatever this window waits for, a person hurt waits for nothing (the pictures bring their own). */}
-        {model.all && step.kind !== 'tiles' ? <HurtButton onPress={() => onAction({ type: 'hurt' })} /> : null}
+        {model.all && step.kind !== 'tiles' ? <HurtButton online={reached} onPress={() => onAction({ type: 'hurt' })} /> : null}
         {body}
         <EmergencyLine />
       </div>

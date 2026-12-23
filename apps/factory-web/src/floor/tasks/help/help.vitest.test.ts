@@ -168,11 +168,14 @@ describe('a call for help never waits for a question', () => {
     expect(asksPlace(call({ saidPlace: { name: 'Stitching' } }))).toBe(false)
     expect(asksPlace(call())).toBe(false)
     const asked = drawn('call-where')
-    expect(asked).toContain('Where are you?')
+    expect(asked).toContain('Where is the hurt person?')
     expect(asked).toContain('Your call is sent.')
     expect(asked).toContain('Stitching')
-    expect(drawn('call-where-said')).not.toContain('Where are you?')
-    expect(drawn('call-sent')).not.toContain('Where are you?')
+    expect(drawn('call-where-said')).not.toContain('Where is the hurt person?')
+    // Any other call asks where who called is.
+    expect(drawn('call-where-other')).toMatch(/Still at Cutting\?[^]*Yes, Cutting/)
+    expect(drawn('call-where-other')).not.toContain('hurt person?')
+    expect(drawn('call-sent')).not.toContain('Where is the hurt person?')
   })
 
   it('with no network and nothing kept it says to call out loud; what was kept brings the buttons back, with no call and no person', () => {

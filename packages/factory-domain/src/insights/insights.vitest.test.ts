@@ -406,7 +406,8 @@ describe('the catalogue', () => {
     // B-W2b-F13b: a delivery address a customer added is approved or refused on the customer's record.
     // B-W2b-307: a change order and an SMV change are decided in Products › Changes & versions, a plan version on the plan.
     // B-SA-044: a work-order change is applied or left as is on the work order (its band notice).
-    const OPEN_APPROVALS: readonly string[] = ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK']
+    // A yes that must be asked again is its asker's own, never an alert for everybody; it is asked on the record's page.
+    const OPEN_APPROVALS: readonly string[] = ['YES_AGAIN', 'NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', /* answered in the order's chat */ 'DESIGNER_WAITS', /* answered or given to a designer on its row */ 'FLOOR_ASK']
     for (const kind of recordKinds) expect(KIND_RULES[kind].category, kind).toBe(KIND_RULES[kind].decide === 'REVIEW' || OPEN_APPROVALS.includes(kind) ? 'APPROVAL' : 'ALERT')
     // B-W2b-388: a reminder that came back is one of my own rows, as a task is.
     expect(PERSONAL_KINDS.map((kind) => KIND_RULES[kind].category)).toEqual(['TASK', 'MENTION', 'ALERT', 'TASK'])
