@@ -337,7 +337,9 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
               <Input value={bankName} onChange={(event) => setBankName(event.target.value)} maxLength={200} autoComplete="off" />
             </Field>
           </div>
-          <p className="fw-fin-hint">{t('bank.stepUp')}</p>
+          <p className="fw-fin-hint" role={held && !model.busy ? 'status' : undefined}>
+            {held && !model.busy ? held : t('bank.stepUp')}
+          </p>
           <span className="fw-fin-actions">
             <Button size="sm" type="submit" variant="primary" heldReason={held}>
               {model.busy ? t('common.working') : t('bank.save')}

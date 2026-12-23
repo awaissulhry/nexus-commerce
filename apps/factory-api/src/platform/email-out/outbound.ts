@@ -69,6 +69,7 @@ import { clearDraftInCommand } from '../threads/draft-keys'
 // Session 5 N23 (the money wall): no email goes out of a chat with the floor.
 import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
+import { madePapersOf } from '../files/made'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
@@ -928,7 +929,8 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
   const { papers, customerSeq, shown } = await caller.withClient(async (client) => ({
     // A customer reads ours by the name its portal says, a maker a customer's by our product (files/shown-names); every other one is neutral.
     shown: await shownNamesIn(client, fileIds, { partyId: thread.partyId!, locale }),
-    papers: new Set((await client.generatedDocument.findMany({ where: { fileId: { in: files.map((file) => file.id) } }, select: { fileId: true } })).map((paper) => paper.fileId)),
+    // The papers the app made (an invoice's too) keep their name.
+    papers: new Set([...(await madePapersOf(client, files.map((file) => file.id)))].flatMap(([id, paper]) => (paper.made === 'GENERATED' || paper.made === 'INVOICE' ? [id] : []))),
     customerSeq: await customerSeqOf(client, thread.recordType, thread.recordId),
   }))
   const neutral = namesInMail(files.map((file) => ({ name: file.originalName, contentType: file.contentType, ownPaper: papers.has(file.id) })), locale, { recordType: thread.recordType, customerSeq })

@@ -38,8 +38,8 @@
         "off": "late customers hear nothing by themselves"
       },
       "deposits": {
-        "share": "a new quote asks {share} % before the work",
-        "none": "asked only when you type it on the quote"
+        "share": "a new quote or order asks {share} % before the work",
+        "none": "asked only when you type it on the quote or the order"
       },
       "differences": {
         "upTo": "up to {amount}: closed with one press",
