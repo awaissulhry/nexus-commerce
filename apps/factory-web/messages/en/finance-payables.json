@@ -376,6 +376,7 @@
     "alone": "It comes off no payment: the supplier sent the money back. Is that not true?"
   },
   "payment": {
+    "gaveMore": "The credit note gave more than you kept back",
     "kept": "Kept back for broken goods",
     "unpay": "It was not paid…",
     "less": "Less credit note {number}",
@@ -458,6 +459,11 @@
       "confirm": "Void"
     },
     "pay": {
+      "goesAll": "{amount} goes to the bank.",
+      "waits_one": "Credit note {numbers} has no yes yet: it does not come off",
+      "waits_other": "Credit notes {numbers} have no yes yet: they do not come off",
+      "whole": "I pay all of it. No credit note comes off, and they stay open.",
+      "waitsFirst": "Say yes to the credit note first, or tick that you pay all of it.",
       "goes": "{amount} goes to the bank: {whole} less credit note {numbers}.",
       "title": "Mark {number} paid",
       "body": "Record the day the transfer left the bank and its reference.",
@@ -531,6 +537,16 @@
     "namedNone": "It is for no invoice now."
   },
   "claims": {
+    "hasCredit": "Another credit note settles this claim already. Say first that that one is not for it.",
+    "restDone": "What was kept back for this claim was said settled. Take that back first, in what we must pay.",
+    "askNobody": "Nobody here may say it: the owner gives the right for claims and supplier invoices.",
+    "mayBe": "This credit note may be for claim {number}: broken goods",
+    "no": "No",
+    "saidNo": "It is not for claim {number}, somebody said",
+    "untied": "It is for no claim now. Claim {number} is open again.",
+    "notThis": "It is not for this claim",
+    "byItself": "The app said it by itself: supplier, order and sum are the same.",
+    "tied": "This credit note is for claim {number}",
     "kept": "You kept back {amount} for it when you paid invoice {invoice}. This credit note is settled with that payment.",
     "keptPlain": "Its sum was kept back when invoice {invoice} was paid. This credit note is settled with that payment.",
     "keptRest": "It gives {amount} less than you kept back: that is still to pay.",
@@ -553,8 +569,8 @@
     "fits": "The sum fits: {amount}.",
     "differs": "The claim asks {amount}, another sum than this credit note.",
     "sameOrder": "It is of the same order.",
-    "closes": "With a yes the claim closes, and who bought the goods hears it. It cannot be taken back.",
-    "askWho": "Somebody who looks after claims says it.",
+    "closes": "With a yes the claim closes, and who bought the goods hears it. You can take it back.",
+    "askWho": "{names} can say so.",
     "yes": "Yes, for {number}",
     "which": "Which claim",
     "done": "Claim {number} is closed with this credit note.",
@@ -562,6 +578,7 @@
     "failed": "It did not work. Look again: the claim or the credit note changed meanwhile."
   },
   "refusal": {
+    "CREDIT_CHANGED": "The credit note changed meanwhile. Look again.",
     "CREDIT_NOTE_NOT_PAID": "A credit note is not paid: it comes off what we pay.",
     "WITH_ITS_INVOICE": "It was taken off when its invoice was paid: take that payment back, and it is open again.",
     "NOT_PAID": "It is not paid: there is nothing to take back.",

@@ -1,28 +1,25 @@
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ForbiddenError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { actionProblems, approvalProblems, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
-import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { answeredBefore, command, type CommandCaller, type CommandTools } from '../../core/command'
-import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { acceptMoneyOut } from '../payments/matching/accept'
-import { closeClaimInCommand } from '../purchasing/claims/claims'
 import { followInCommand } from '../../platform/threads/followers'
 import { ensureThread, mentionProblems, writeMessage } from '../../platform/threads/threads'
 import { detailInCommand, RefusedError } from './invoices'
 import { rematchInCommand } from './matching'
 // B-W2b-299 (SCM-293): the receiver of the goods never approves their invoice nor accepts its differences.
 import { receiverRefusals } from './matching'
-import { keptByApprovedList, openCreditsOf, outOfDraftLists, takeCreditsOff, transferOf, refreshDraftLines } from './pay-with'
+import { keptByApprovedList, openCreditsOf, outOfDraftLists, takeCreditsOff, transferOf, refreshDraftLines, lockCredits } from './pay-with'
+import { tieByItself } from './to-pay/claim-tie'
 import { lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
@@ -57,11 +54,13 @@ export async function approveInvoice(caller: CommandCaller, invoiceId: string, i
     if (dualApproval.step === 'FIRST') return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
     const note = input.note?.trim() || null
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: note }, select: { id: true } })
-    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', matchStatus: invoice.matchStatus, ...(input.knowsSupplier ? { knowsSupplier: true } : {}), note } })
     tools.emit({ type: 'supplier_invoice.approved', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })
+    // Supplier, order and sum are those of one claim: it is for that one, and nobody has to say so.
+    await tieByItself(tools, invoiceId)
     // The sum of its claim was kept back when the invoice was paid: it is settled with that payment, and comes off no other.
     await settleWithKept(tools, invoiceId)
+    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
   })
   return result
@@ -127,6 +126,9 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   // Every door that says "paid" comes through here. A credit note is no debt: said paid, it would come off nothing any more, and we would pay too much.
   if (invoice.kind === 'CREDIT_NOTE' && input.moneyBack !== true) throw new RefusedError([{ code: 'CREDIT_NOTE_NOT_PAID', message: `${invoice.number} is a credit note. A credit note is not paid: it comes off what we pay.` }])
   if (invoice.kind !== 'CREDIT_NOTE' && input.moneyBack === true) throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: `${invoice.number} is an invoice: a supplier sends money back for a credit note.` }])
+  // Its credit notes, then the claims, then the lists: nobody settles, ties or takes back one of them until this press is through.
+  if (invoice.kind === 'INVOICE') await lockCredits(tools, invoice.id)
+  await lockClaims(tools, (input.lessClaims ?? []).filter(isUuid))
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: RECORD, id: invoice.id } }], input.periodLockOverride)
   await keptByApprovedList(tools.tx, invoice)
   await outOfDraftLists(tools, invoice)
@@ -137,7 +139,7 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
   if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
-  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef: input.paymentRef, ...(claims.length > 0 ? { keptBackFor: claims.map((claim) => claim.number) } : {}), ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}), ...(input.moneyBack ? { moneyBack: true } : {}), ...(bankLineId ? { bankLineId } : {}) } })
+  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { step: invoice.version, status: 'PAID', paidOn: input.paidOn, paymentRef: input.paymentRef, ...(claims.length > 0 ? { keptBackFor: claims.map((claim) => claim.number) } : {}), ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}), ...(input.moneyBack ? { moneyBack: true } : {}), ...(bankLineId ? { bankLineId } : {}) } })
   tools.emit({ type: 'supplier_invoice.paid', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'PAID', matchStatus: invoice.matchStatus, paidOn: input.paidOn } })
 }
 
@@ -251,42 +253,6 @@ export async function sendToBuyer(caller: CommandCaller, invoiceId: string, inpu
     tools.audit({ action: 'payables.sendToBuyer', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, after: { differences: outside.length, mentioned: mentions, notReached: [...unreachable] } })
     tools.emit({ type: 'supplier_invoice.sent_to_buyer', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: invoice.status, matchStatus: invoice.matchStatus, mentioned: mentions.length } })
     return { invoice: await detailInCommand(tools, invoiceId), mentioned: mentions, notReached: [...unreachable] }
-  })
-  return result
-}
-
-/**
- * payables.manage + purchasing.claims.manage: the supplier's credit note settles a supplier claim (B-W2a-44's hook
- * closeClaimInCommand): the claim of the same supplier and company, accepted for a credit, is closed in the same command
- * with the credit note named in its note. A CREDIT_NOTE only, not voided.
- *
- * B-W2b-21 (Z8:07): the credit note names the claim it settles (SupplierInvoice.claimId + claimSiteId, set once; the claim's
- * `credit.matched` reads them). A claim for a credit closed before the credit note arrived (closed by hand) is matched
- * only: it stays closed (supplier_invoice.claim_matched). A credit note that names a claim already is refused in words.
- */
-export async function settleClaim(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly claimId: string }, idempotencyKey?: string) {
-  const { context, invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
-  if (seen.kind !== 'CREDIT_NOTE') throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: 'A claim is settled by the supplier’s credit note: this is an invoice.' }])
-  if (seen.status === 'VOIDED') throw new RefusedError([{ code: 'VOIDED', message: 'A voided credit note settles nothing.' }])
-  const claim = isUuid(input.claimId) ? await caller.withClient((client) => client.supplierClaim.findUnique({ where: { id: input.claimId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, remedy: true } })) : null
-  if (!claim || !can(actorOf(context), 'purchasing.view', { companyId: claim.companyId, siteId: claim.siteId, partyId: claim.partyId })) throw new NotFoundError('Supplier claim not found.')
-  if (!can(actorOf(context), PURCHASING_CLAIMS_MANAGE, { companyId: claim.companyId, siteId: claim.siteId, partyId: claim.partyId })) throw new ForbiddenError()
-  if (claim.partyId !== seen.partyId || claim.companyId !== seen.companyId) throw new RefusedError([{ code: 'OTHER_SUPPLIER', message: `Claim ${claim.number} is of another supplier or company.` }])
-  if (seen.claimId !== null) throw new RefusedError([{ code: 'CLAIM_NAMED', message: seen.claimId === claim.id ? `This credit note settles claim ${claim.number} already.` : 'This credit note settles another claim already: a credit note names the claim it settles once.' }])
-  const closedBefore = claim.status === 'CLOSED' && claim.remedy === 'CREDIT'
-  if (!closedBefore && (claim.status !== 'ACCEPTED' || claim.remedy !== 'CREDIT')) throw new RefusedError([{ code: 'NOT_ACCEPTED_FOR_CREDIT', message: `Claim ${claim.number} is ${claim.status.toLowerCase()}${claim.remedy ? ` for a ${claim.remedy.toLowerCase()}` : ''}: a credit note settles a claim the supplier accepted for a credit.` }])
-  const { result } = await command(caller, { name: 'payables.settleClaim', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
-    const invoice = await invoiceInCommand(tools.tx, invoiceId)
-    if (invoice.claimId !== null) throw new RefusedError([{ code: 'CLAIM_NAMED', message: 'This credit note settles a claim already: a credit note names the claim it settles once.' }])
-    await lockClaims(tools, [claim.id])
-    if (!closedBefore) await closeClaimInCommand(tools, claim.id, `Credit note ${invoice.number} of ${dayWords(invoice.issueDate.toISOString().slice(0, 10))} settles it.`)
-    await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { claimId: claim.id, claimSiteId: claim.siteId }, select: { id: true } })
-    tools.audit({ action: 'payables.settleClaim', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, after: { supplierClaimId: claim.id, claimNumber: claim.number, claimClosed: !closedBefore } })
-    const payload = { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: invoice.status, matchStatus: invoice.matchStatus, supplierClaimId: claim.id }
-    if (closedBefore) tools.emit({ type: 'supplier_invoice.claim_matched', subject: invoiceId, companyId: invoice.companyId, payload })
-    else tools.emit({ type: 'supplier_invoice.claim_settled', subject: invoiceId, companyId: invoice.companyId, payload })
-    await settleWithKept(tools, invoiceId)
-    return { invoice: await detailInCommand(tools, invoiceId), claim: { id: claim.id, number: claim.number, status: 'CLOSED' as const }, claimClosed: !closedBefore }
   })
   return result
 }

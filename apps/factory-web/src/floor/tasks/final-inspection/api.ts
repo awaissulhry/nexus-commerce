@@ -70,6 +70,8 @@ export const finalStateSchema = z.object({
   cells: z.array(
     z.object({
       workOrderSizeId: z.string(),
+      /** The check this size is read against (each size in a basket of its own can have its own); absent: an older server. */
+      inspectionId: z.string().nullable().optional(),
       colourwayCode: z.string(),
       size: z.string(),
       pieces: z.number(),

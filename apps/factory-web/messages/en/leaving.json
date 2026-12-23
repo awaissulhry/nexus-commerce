@@ -134,6 +134,7 @@
     },
     "courier": {
       "buy": "Buy it now… {number}",
+      "packFirst": "Pack it first, without “It leaves now”. Then the label can be bought.",
       "own": "They have their own"
     },
     "note": {

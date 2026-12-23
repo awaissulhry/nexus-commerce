@@ -188,12 +188,14 @@ export const workOrderFinalContract = defineContract({
       cells: z.array(
         output({
           workOrderSizeId: id(),
+          /** The check this cell is read against, and its release names; the order's own `inspectionId` when that one looked at it. */
+          inspectionId: id().nullable(),
           colourwayCode: z.string(),
           size: z.string(),
           pieces: z.number().int(),
           released: z.number().int(),
           labelsPrinted: z.number().int(),
-          /** Garments of the check answered for (`inspectionId`) this cell can still release. */
+          /** Garments of that check this cell can still release. */
           releasable: z.number().int(),
           /** `looked`: the inspection looked at its garment; false: nobody wrote in which basket it lies now, so a person reads it on the garment. */
           readySerials: z.array(output({ id: id(), serial: z.string(), looked: z.boolean() })),

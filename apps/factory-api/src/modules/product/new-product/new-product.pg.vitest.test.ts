@@ -124,6 +124,15 @@ describe('like one we make', () => {
     expect(await styleRow(jacket)).toEqual(source)
   })
 
+  it('in use without a label of its own (the other product’s is that one’s): the standard one, made after, closes the point', async () => {
+    const made = (await ok('manager', 'POST', URL_NEW, like('Jacket to label', { brandPartyId: A.p1 }), 201)).product.id as string
+    expect(await styleRow(made)).toMatchObject({ status: 'ACTIVE' })
+    const labelOpen = async () => ((await ok('owner', 'GET', `${URL_NEW}/${made}/open`)).things as Json[]).some((thing) => thing.code === 'LABEL')
+    expect(await labelOpen()).toBe(true)
+    await ok('owner', 'POST', '/compliance/labels/standard', { styleId: made }, 201)
+    expect(await labelOpen()).toBe(false)
+  })
+
   it('a lost answer sent again is the same product', async () => {
     const [before, key] = [await products(), freshKey()]
     const first = await ok('manager', 'POST', URL_NEW, like('Twice pressed'), 201, key)

@@ -37,6 +37,7 @@ import {
   type Part,
   type Words,
 } from '../model'
+import { ClaimCreditNotes } from '../credits/ClaimCreditNotes'
 import { ClaimRecordView } from './view/ClaimRecordView'
 // ---- B-TH-263: the docked thread on the claim (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -325,6 +326,7 @@ function Container({ claimId }: { claimId: string }) {
     <ClaimRecordView
       model={model}
       thread={value && record ? <OfficeRecordThread docked record={record} title={title} recordLabel={value.number} party={{ id: value.supplier.id, name: value.supplier.name }} partyRole="supplier" /> : null}
+      credits={value && value.remedy === 'CREDIT' && (value.status === 'ACCEPTED' || value.status === 'CLOSED') && can.payables ? <ClaimCreditNotes claim={value} prefix={prefix} onSaid={() => void load()} /> : null}
       actions={{
         onRetry: () => void load(),
         onReload: () => {

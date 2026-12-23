@@ -191,7 +191,7 @@ export function useInvoiceFront({
         }) })
     else {
       const why = pressProblemOf(problems[0] ?? { code: 'OTHER', path: '', message: '' })
-      setProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key })
+      setProblem({ key: why.from === 'finance' ? `finance:${why.key}` : why.key, params: why.params })
     }
     return false
   }

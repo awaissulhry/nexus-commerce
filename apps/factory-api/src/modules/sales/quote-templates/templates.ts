@@ -16,6 +16,7 @@ import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { blindPriceHeld } from '@nexus/factory-domain/sales/blind-price'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { refuseStrangeAccount } from '../../../platform/documents/accounts'
 import { officeContextOf, officeQuote, readCurrentVersion, readQuote, type Reader } from '../quotes/store'
 import { assertMayManage, databaseRefusal, invalid, officeTemplate, readTemplate, sizesOf, TEMPLATE_COLUMNS, TEMPLATE_LINE_COLUMNS, templateBrandWhere, templateView, type TemplateRow } from './store'
 
@@ -262,6 +263,7 @@ export async function createTemplate(caller: CommandCaller, body: CreateTemplate
     incotermPlace: blank(body.incotermPlace),
     shipComplete: body.shipComplete ?? false,
   }
+  await caller.withClient((db) => refuseStrangeAccount(db, body.companyId ?? null, 'body/termsText', [header.termsText]))
   const { result } = await command(caller, { name: 'quotes.templates.create', idempotencyKey, input: body }, (tools) => insertTemplate(tools, context, body.companyId, header, body.lines.map(lineInputOf), 'quotes.templates.create', null))
   return result
 }
@@ -303,6 +305,7 @@ export async function updateTemplate(caller: CommandCaller, templateId: string, 
     const cleared = body.incoterm === null && body.incotermPlace === undefined ? { ...next, incotermPlace: null } : next
     const issues = [...templateHeaderProblems(cleared), ...(await termsProblems(tx, cleared.paymentTermsId, current.companyId))]
     if (issues.length > 0) throw invalid(issues)
+    await refuseStrangeAccount(tx, current.companyId, 'body/termsText', [cleared.termsText])
     await tx.quoteTemplate
       .update({
         where: { id: current.id },

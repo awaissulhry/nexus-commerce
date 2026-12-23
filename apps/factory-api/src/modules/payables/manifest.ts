@@ -27,6 +27,8 @@ export const manifest = defineManifest({
   'POST /payables/invoices/:invoiceId/names': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'GET /payables/invoices/:invoiceId/claims': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/:invoiceId/settle-claim': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  'POST /payables/invoices/:invoiceId/not-for-claim': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'GET /payables/claims/:claimId/credit-notes': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/invoices/:invoiceId/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/approve': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },
   'POST /payables/invoices/:invoiceId/withdraw-approval': { audiences: ['office'], permission: 'payables.approve', scope: 'record' },

@@ -54,7 +54,9 @@ export async function namedPackers(
     const basket = baskets.find((one) => places.has(one.id) && (places.get(one.id)!.past || places.get(one.id)!.operationId === null))
     if (!basket) continue
     const packingSteps = await packingStepsOf(db, basket.workOrderId)
-    const rows = input.gives.filter((row) => row.workerId !== null && row.workOrderId !== null && workOrderIds.has(row.workOrderId))
+    // Of this order: a work order can make for two, and a basket of the other one names nobody here (quality/final/named-only).
+    const own = new Set(baskets.map((one) => one.id))
+    const rows = input.gives.filter((row) => row.workerId !== null && row.workOrderId !== null && workOrderIds.has(row.workOrderId) && (row.bundleIds.length === 0 || row.bundleIds.some((id) => own.has(id))))
     let named = false
     for (const row of rows) {
       if (row.workOrderOperationId === null || !packingSteps.includes(row.workOrderOperationId) || !row.bundleIds.includes(basket.id) || !signedIn.includes(row.workerId!)) continue

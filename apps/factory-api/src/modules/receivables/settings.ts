@@ -21,6 +21,7 @@ import { RECEIVABLES_REMINDERS_SWITCH, RECEIVABLES_SETTINGS_MANAGE, RECEIVABLES_
 import { REMINDER_TEMPLATES, TEMPLATE_WORDS, WORDING_TO_CONFIRM } from '@nexus/factory-domain/receivables/wording'
 import type { CommandCaller, CommandTools } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
+import { refuseStrangeAccount } from '../../platform/documents/accounts'
 import { statutoryToday } from './interest-rates'
 import { mayEveryCompany, officeContextOf, receivablesCommand, SETTINGS_COLUMNS, settingsRowOf, settingsRows, tenantIdOf, type SettingsRecord } from './store'
 
@@ -149,6 +150,7 @@ export async function putSettings(caller: CommandCaller, body: SettingsBody, ide
   const problems = [...ladderProblems(body.ladder), ...interestProblems(body.lateInterestMode as LateInterestMode, body.lateInterestAgreedPct ?? null)]
   if (problems.length > 0) throw new ValidationError('The receivables settings are not valid.', problems)
   const ladder = ladderJson(numberedLadder(body.ladder))
+  await caller.withClient((db) => refuseStrangeAccount(db, body.companyId ?? null, 'body/ladder', body.ladder.flatMap((step) => [step.ownText?.en, step.ownText?.it])))
   await receivablesCommand(caller, { name: 'receivables.settings', idempotencyKey, input: body }, async (tools) => {
     const { row, created } = await rowToChange(tools, body.companyId, body.version)
     const data = {

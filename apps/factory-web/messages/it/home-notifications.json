@@ -382,6 +382,8 @@
       },
       "payables": {
         "yesAsked": "La fattura {record} di {title} aspetta il tuo sì",
+        "claimUntied": "Reclamo {record}: la nota di credito di {title} non era per questo. Il reclamo è di nuovo aperto",
+        "claimAsked": "Nota di credito {record} di {title}: è per uno dei tuoi reclami?",
         "claimSettled": "Reclamo {record}: la nota di credito di {title} è arrivata e il reclamo è chiuso",
         "yesSaid": "{actor} ha detto sì alla fattura {record} di {title}: si può pagare",
         "noSaid": "{actor} ha detto no alla fattura {record} di {title}: il motivo è lì"

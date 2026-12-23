@@ -15,6 +15,7 @@ export const papersInItalian = (papers: ReleaseFacts['documents']): string =>
 function leftOf(why: QuantityWhy, label: string): string {
   if (why.kind === 'BEFORE') return `Capi di ${label} guardati: ${why.garments}; già rilasciati: ${why.released}${why.release ? ` (${why.release})` : ''}. Ne possono uscire ancora: ${why.left}. Se un cesto è stato riparato e riguardato, prima si annulla il suo vecchio rilascio.`
   if (why.kind === 'NOTHING') return 'Questo collaudo non dice quali cesti ha guardato: non rilascia nessun capo. Apri un nuovo collaudo e scegli i cesti.'
+  if (why.kind === 'BACK') return `${label} è stato rimandato indietro dopo questo collaudo: controllalo di nuovo, con un collaudo nuovo.`
   if (why.kind === 'LOOKED') return `Questo collaudo ha guardato ${why.garments} di ${label}. Ne restano da rilasciare: ${why.left}.`
   if (why.kind === 'OVER') return `Di ${label} restano da rilasciare: ${why.left}. In più del previsto: ${why.above}.`
   if (why.kind === 'LOT') return `Il collaudo vale per un lotto di ${why.lot}. Ne restano da rilasciare: ${why.left}.`

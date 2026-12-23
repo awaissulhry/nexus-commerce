@@ -116,3 +116,9 @@ export function networkError(cause: unknown): ApiError {
   ;(error as { cause?: unknown }).cause = cause
   return error
 }
+
+/** A refusal of words that name a bank account which is not the company's own (its issue's path ends with `account`). */
+export const namesAnotherAccount = (error: unknown): boolean => isApiError(error) && error.kind === 'invalid' && error.issues.some((issue) => /[./]account$/.test(issuePath(issue)))
+
+/** The account a check found, as people read it ("DE89 3704 0044 …"): it stands in brackets in the server's message. */
+export const accountSaid = (message: string | null | undefined): string => /\(([A-Z]{2}\d{2}[A-Z0-9]{8,30})\)/.exec(message ?? '')?.[1]?.replace(/(.{4})(?=.)/g, '$1 ') ?? '…'

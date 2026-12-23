@@ -253,7 +253,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'sheets' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked'
+type Orders = 'whole' | 'refilled' | 'twice' | 'stored' | 'theirs' | 'counted' | 'sampled' | 'numbered' | 'tagged' | 'mistake' | 'suit' | 'doors' | 'worded' | 'ahead' | 'parted' | 'start' | 'sheets' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'plan' | 'measured' | 'recorded' | 'sizeless' | 'refused' | 'held' | 'lots' | 'round' | 'once' | 'quick' | 'apart' | 'off' | 'taken' | 'looked' | 'reworked' | 'sizes' | 'mixed'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1470,9 +1470,9 @@ describe('an order that was started without a garment label: every release has a
     expect(theirs.inspectionId).toBe(await checkOf(first))
     expect(theirs.cells.map((cell: Json) => [cell.size, cell.releasable])).toEqual([['50', 1]])
     expect((await finalOf(await checkOf(second))).cells.map((cell: Json) => [cell.size, cell.releasable])).toEqual([['52', 1]])
-    // Asked for no check, the newest one is the answer; it releases garments of its own basket only.
+    // Asked for no check, the newest one is the answer; it releases garments of its own basket only, so the other size is read against its own check.
     const open = await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.bare.id}`)
-    expect([open.inspectionId, open.cells.map((cell: Json) => [cell.size, cell.releasable])]).toEqual([await checkOf(second), [['50', 0], ['52', 1]]])
+    expect([open.inspectionId, open.cells.map((cell: Json) => [cell.size, cell.releasable, cell.inspectionId === open.inspectionId])]).toEqual([await checkOf(second), [['50', 1, false], ['52', 1, true]]])
     await stepped(inspector2)
     const released = await inspector2.browser.post('/quality/releases', { inspectionId: await checkOf(first), workOrderSizeId: cellOf('bare'), quantity: 1, ...WITHOUT })
     expect(released.status, JSON.stringify(released.body)).toBe(201)
@@ -2294,6 +2294,66 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
     await leaderMoves('lots', two, 30, 'BACK')
     expect(await stateOf(two)).toEqual(['QUALITY', 'WAITS'])
     expect(await toRelease(inspection)).toBe(0)
+    const quantity = ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
+    expect([quantity.message, quantity.messageIt]).toEqual([expect.stringContaining('was sent back after this inspection'), expect.stringContaining('rimandato indietro')])
+  })
+})
+
+// ---- two sizes, each in a basket of its own ----------------------------------------------------------------------------------------------
+
+describe('two sizes in two baskets, each with a check of its own: the page of the order reads each size against its own', () => {
+  const LOT = { sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }
+  const checks: Json[] = []
+  const read = async (more = '') => as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.sizes.id}${more}`)
+  const cellIn = (answer: Json, size: string) => (answer.cells as Json[]).find((cell) => cell.size === size)!
+
+  beforeAll(async () => {
+    await addLot('SIZES', ['H90'])
+    await sewnOrder('sizes', await salesOrderLine(14, 'SO-SIZES'), 1, 'H90', { size52: 1 })
+    for (const size of ['50', '52']) {
+      const basket = BASKETS.sizes.find((one) => one.size === size)!
+      await stepped(inspector1)
+      const { inspection } = await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.sizes.id, ...LOT, lotSize: 1, basketIds: [basket.id] }, 201)
+      await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+      checks.push(inspection)
+    }
+  })
+
+  it('after the second check the first size can still be released, and both say which check they are read against', async () => {
+    const answer = await read()
+    expect(answer.inspectionId).toBe(checks[1]!.id)
+    expect(cellIn(answer, '50')).toMatchObject({ inspectionId: checks[0]!.id, releasable: 1 })
+    expect(cellIn(answer, '52')).toMatchObject({ inspectionId: checks[1]!.id, releasable: 1 })
+    expect(JSON.stringify(cellIn(answer, '50').checks)).not.toContain('looked at 0')
+    // The office opens one check: it is answered for that one alone, as before.
+    const first = await read(`?inspectionId=${checks[0]!.id}`)
+    expect([cellIn(first, '50').releasable, cellIn(first, '52').releasable]).toEqual([1, 0])
+    expect(cellIn(first, '52').inspectionId).toBe(checks[0]!.id)
+  })
+
+  it('the newest looked at some baskets of a size: once those are released, the one that an older check looked at still can be', async () => {
+    await addLot('MIXED', ['H91'])
+    await sewnOrder('mixed', await salesOrderLine(14, 'SO-MIXED'), 2, 'H91', { size52: 1 })
+    const [a, b] = BASKETS.mixed.filter((one) => one.size === '50')
+    const c = BASKETS.mixed.find((one) => one.size === '52')!
+    const made: Json[] = []
+    for (const baskets of [[a!], [b!, c]]) {
+      await stepped(inspector1)
+      const { inspection } = await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.mixed.id, ...LOT, sampleSize: baskets.length, lotSize: baskets.length, basketIds: baskets.map((one) => one.id) }, 201)
+      await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+      made.push(inspection)
+    }
+    const of50 = async () => cellIn(await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.mixed.id}`), '50')
+    expect(await of50()).toMatchObject({ inspectionId: made[1]!.id, releasable: 1 })
+    const release = async (inspectionId: string) => {
+      await stepped(inspector2)
+      const answer = await inspector2.browser.post('/quality/releases', { inspectionId, workOrderSizeId: cellOf('mixed'), quantity: 1, override: { reason: 'The label is on the garment already (made up).', codes: ['GARMENT_LABELS_OUTSIDE'] } })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    }
+    await release(made[1]!.id)
+    expect(await of50()).toMatchObject({ inspectionId: made[0]!.id, releasable: 1 })
+    await release(made[0]!.id)
+    expect(await of50()).toMatchObject({ releasable: 0, released: 2 })
   })
 })
 

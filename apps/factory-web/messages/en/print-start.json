@@ -59,8 +59,8 @@
     "reasonAnyway": "Why do you start anyway?",
     "reasonHint": "The history keeps these words with the start.",
     "problem": {
-      "REVISION": "No released version yet: release it on the product’s page, under Versions.",
-      "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
+      "REVISION": "It is not in use yet: put it into use on the product’s page.",
+      "LABEL_TEMPLATE": "The garment label is missing or not in use: make it on the product’s page.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new version is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",

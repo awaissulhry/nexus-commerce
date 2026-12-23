@@ -926,9 +926,12 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     prefix,
     companyId: value?.companyId ?? session.company?.id ?? null,
     mayFill: can.manage || can.draftsEdit,
+    hasVersion: (value?.revisions.length ?? 0) > 0,
     brands: can.brands,
     onRelease: () => {
       const draft = value?.revisions.find((row) => row.status === 'DRAFT')
+      // Nothing to put into use yet: version 1 begins first.
+      if (value && !draft) return setDialog({ kind: 'startRevision' })
       if (draft && draft.id !== revisionId) router.replace(hrefFor('overview', draft.id))
       setDialog({ kind: 'release' })
     },

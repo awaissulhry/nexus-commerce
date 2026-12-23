@@ -21,7 +21,7 @@ export function checkRows(invoice: Pick<Invoice, 'lines'>, checks: Pick<Checks, 
   if (!checks) return []
   const rows = checks.problems.map((problem, index): CheckRow => {
     const said = checkOf(problem)
-    return { key: `${problem.code}|${problem.path}|${index}`, state: isStop(problem) ? 'stop' : 'warning', words: { key: said.key, from: 'finance' }, fix: said.fix }
+    return { key: `${problem.code}|${problem.path}|${index}`, state: isStop(problem) ? 'stop' : 'warning', words: { key: said.key, ...(said.params ? { params: said.params } : {}), from: 'finance' }, fix: said.fix }
   })
   const pieces = invoice.lines.filter((line) => line.kind === 'GOODS').reduce((sum, line) => sum + Number(line.quantity), 0)
   const party = rows.some((row) => row.fix === 'party')

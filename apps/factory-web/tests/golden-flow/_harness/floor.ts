@@ -251,7 +251,7 @@ export async function scan(page: Page, code: string, options: { burst?: boolean;
  * A scan that must take the screen somewhere (`until` shows): sent again while it does not, as a worker scans again when
  * a freshly opened screen was not listening yet.
  */
-export async function scanUntil(page: Page, code: string, until: Locator, options: { field?: string; orWedge?: boolean } = {}): Promise<void> {
+export async function scanUntil(page: Page, code: string, until: Locator, options: { burst?: boolean; field?: string; orWedge?: boolean } = {}): Promise<void> {
   let tries = 0
   await expect(async () => {
     // Not at the first try: what `until` names can still be of the card before. Later, a card that came late (a slow machine) stands open, and the
@@ -304,8 +304,9 @@ export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Prom
     await page.getByRole('menuitem', { name: 'Sign out' }).or(page.getByRole('button', { name: 'Sign out', exact: true })).first().click()
     await expect(badgeStep).toBeVisible()
   }
-  await scan(page, who.badge, { burst: true })
-  await expect(page.getByText('Type your PIN').first()).toBeVisible()
+  // The badge field takes a scanner's burst only: on a slow machine a burst can come like a hand's, and the worker scans again. The words
+  // exactly: the badge step itself says "Then type your PIN."
+  await scanUntil(page, who.badge, page.getByText('Type your PIN', { exact: true }), { burst: true })
   const first = !state.signedOnce.includes(who.key)
   await typePin(page, first ? who.tempPin : who.pin)
   if (first) {

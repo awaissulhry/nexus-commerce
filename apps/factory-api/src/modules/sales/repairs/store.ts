@@ -24,6 +24,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { partyReaders } from '../../../platform/portal/tasks/people'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
+import { wipForWorkOrders } from '../../production/scans/progress'
 import { fittingOfRepair } from '../fittings/of-repair'
 import { ownWordsOf } from '../repairs-depth/own-words'
 import { garmentFor, OWNER_WORK_ORDER, ownersOf, type GarmentOwners } from '../service/store'
@@ -251,6 +252,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     earlierWorkOrders: await earlierWorkOrdersOf(db, repair),
     /** B-W2b-16: back into repair after it was repaired: a new work order may follow a done one. */
     reworkRound,
+    /** The floor finished every piece of its work order, and nobody completed it. */
+    workFinished: repair.stage === 'IN_REPAIR' && workOrder.any?.status === 'IN_PROGRESS' ? (await wipForWorkOrders(db, [{ id: workOrder.any.id, siteId: repair.siteId }])).get(workOrder.any.id)?.allFinished === true : false,
     /** Back in repair, and its work order is still the one of the work before (factory-domain sales/repairs/turn). */
     reworkWaits: reworkWaitsFor(reworkRound, repair.workOrderId ? ((await db.workOrder.findUnique({ where: { id: repair.workOrderId }, select: { createdAt: true } }))?.createdAt ?? null) : null, events.at(-1)?.at ?? null),
     repairedAt: iso(repair.repairedAt),

@@ -64,6 +64,7 @@
     "state": "Not possible as it is now (for example, it already ended or they have not joined yet). It was read again: check it.",
     "inUse": "Still in use: archive or move what uses it first.",
     "invalid": "Something in it is not valid. Check the fields and try again.",
+    "account": "This names a bank account that is not ours. Take it out. Is it ours? Bring in a statement file of that bank first (Finance, Bank).",
     "rateLimited": "Too many tries. Wait a few minutes, then try again.",
     "unavailable": "The factory server did not answer. Try again in a moment.",
     "contract": "The server answered in a way this page does not know. Reload the page.",

@@ -1,7 +1,7 @@
 import type { StillShows } from './api'
 import { MONEY_REACHES_FURTHER } from '@nexus/factory-domain/auth/roles/money-reach'
 import type { ApiError } from '../../../lib/api/errors'
-import { isApiError } from '../../../lib/api/errors'
+import { isApiError, namesAnotherAccount } from '../../../lib/api/errors'
 
 /**
  * What every Admin page shares (B-W0-27), pure: the money grains, how a read is loaded, the step-up dialog's state,
@@ -93,6 +93,7 @@ function issueEnds(error: ApiError, code: string): boolean {
 /** A failed read or write as a message key of `admin` (step-up is the dialog's, not a problem). */
 export function problemKey(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
+  if (namesAnotherAccount(error)) return 'problem.account'
   if (issueEnds(error, MONEY_REACHES_FURTHER.code)) return 'user.held.moneyFurther'
   switch (error.kind) {
     case 'signed_out':
