@@ -132,7 +132,7 @@ async function defaultFor(tx: CommandTx, siteId: string, itemId: string, purpose
 const defaultIssuePlace = (tx: CommandTx, siteId: string, itemId: string) => defaultFor(tx, siteId, itemId, 'ISSUE')
 
 /** The stock a request names, at the work order's site (another site's stock is not found). */
-async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef, path: string): Promise<Resolved> {
+async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef, path: string, from: 'SHELF' | 'WORK'): Promise<Resolved> {
   const notFound = () => new ValidationError('This is not stock of the work order\'s site.', [{ path, message: 'Not a hide, lot or material of this site.' }])
   const named = [ref.code, ref.hideId, ref.lotId, ref.itemId].filter((value) => value !== undefined).length
   if (named !== 1) throw new ValidationError('Name the stock once: a scanned code, a hide, a lot or a material.', [{ path, message: 'Exactly one of code, hideId, lotId, itemId.' }])
@@ -179,7 +179,24 @@ async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef,
     const planned = await tx.workOrderMaterial.groupBy({ by: ['itemColourId'], where: { workOrderId: workOrder.id, itemId: item.id } })
     itemColourId = planned.length === 1 ? planned[0]!.itemColourId : null
   }
+  if (!lot) lot = await theirLot(tx, workOrder, item.id, itemColourId, from)
   return { item, itemColourId, lot, hide }
+}
+
+/**
+ * A thing kept without lots, named without one: what the work's own customer gave of it is a lot of theirs, and it goes first, the oldest that
+ * lies here (or, to bring something back, the one the work holds). Null: ours, which has no lot.
+ */
+async function theirLot(tx: CommandTx, workOrder: PickHeader, itemId: string, itemColourId: string | null, from: 'SHELF' | 'WORK'): Promise<LotRow | null> {
+  if (!workOrder.partyId) return null
+  const theirs = await tx.lot.findMany({ where: { siteId: workOrder.siteId, itemId, itemColourId, ownerPartyId: workOrder.partyId, qualityStatus: 'RELEASED' }, select: LOT_COLUMNS, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
+  if (theirs.length === 0) return null
+  const here = new Set(
+    from === 'SHELF'
+      ? (await readSiteStock(tx, workOrder.siteId, { itemIds: [itemId], itemColourId })).filter((row) => dec(row.onHand).gt(0)).map((row) => row.lotId)
+      : (await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId, itemColourId })).filter((row) => new Dec(row.quantity).gt(0)).map((row) => row.lotId),
+  )
+  return theirs.find((lot) => here.has(lot.id)) ?? null
 }
 
 /** The work order, read and locked for issuing (another site's, or one the caller may not reach: not found). */
@@ -268,7 +285,7 @@ export async function issueInCommand(
   const { tx } = tools
   const reason = body.overIssueReason?.trim() || null
   if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.")
-  const stock = await resolveStock(tx, workOrder, body, path)
+  const stock = await resolveStock(tx, workOrder, body, path, 'SHELF')
   const { item, itemColourId, lot, hide } = stock
   // owr-ov-f: what this person may pass with a reason (the issue route, each with its right), as warnings. owr-ov-ffloor: the
   // floor too, on its sheet (FloorDoItAnyway) — the person doing the act holding the right (the team leader's narrow pass rights).
@@ -539,7 +556,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
     async (tools) => {
       const workOrder = await lockedWorkOrder(tools, workOrderId)
       const { tx } = tools
-      const { item, itemColourId, lot, hide } = await resolveStock(tx, workOrder, body, 'body')
+      const { item, itemColourId, lot, hide } = await resolveStock(tx, workOrder, body, 'body', 'WORK')
       const measured = quantityOf(item, body, 'body')!
       // B-W2b-289 (SCM-179): where it goes back to: the place named, else the site's default return place.
       const toLocationId = body.toLocationId ?? (await defaultFor(tx, workOrder.siteId, item.id, 'RETURN'))

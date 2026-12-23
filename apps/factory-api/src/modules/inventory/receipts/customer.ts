@@ -163,7 +163,7 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
     body.lines.forEach((line, index) => {
       const item = items.find((entry) => entry.id === line.itemId)
       if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, message: 'Material not found.' })
-      else if (item.tracking !== 'LOT') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'not tracked by lot'}: a customer's own material is received as lots (the lot carries its owner).` })
+      else if (item.tracking !== 'LOT' && item.tracking !== 'NONE') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'tracked piece by piece'}: a customer's own material is received as lots (the lot carries its owner).` })
     })
     if (lineIssues.length > 0) throw invalid(lineIssues)
     const receiptId = newId()
