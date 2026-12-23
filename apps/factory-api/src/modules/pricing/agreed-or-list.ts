@@ -1,3 +1,4 @@
+import { LEATHER_NAME, type ReaderLocale, leatherNameIn } from '../../platform/portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
 import { countingPrice } from '@nexus/factory-domain/pricing/standing'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -150,13 +151,13 @@ export async function orderLineLeathers(db: Reader, lineIds: readonly string[]):
  * name only). The names are OptionValue rows (the office's and the floor's): a portal caller reads them with its tenant-level reader, for
  * the party's own line ids only (the ones its partner read found).
  */
-export async function orderLineLeatherNames(db: Reader, lineIds: readonly string[]): Promise<Map<string, { valueId: string; name: string }>> {
+export async function orderLineLeatherNames(db: Reader, lineIds: readonly string[], /** a customer reads them: in their language */ locale?: ReaderLocale): Promise<Map<string, { valueId: string; name: string }>> {
   const out = new Map<string, { valueId: string; name: string }>()
   if (lineIds.length === 0) return out
   const leathers = await orderLineLeathers(db, lineIds)
   const valueIds = [...new Set([...leathers.values()].filter((id): id is string => id !== null))]
   if (valueIds.length === 0) return out
-  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: LEATHER_NAME })).map((value) => [value.id, leatherNameIn(value, locale)]))
   for (const [lineId, valueId] of leathers) if (valueId !== null && names.has(valueId)) out.set(lineId, { valueId, name: names.get(valueId)! })
   return out
 }

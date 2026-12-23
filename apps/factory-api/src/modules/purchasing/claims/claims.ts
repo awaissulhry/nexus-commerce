@@ -37,6 +37,7 @@ import { CLAIM_COLUMNS, CLAIM_RECORD, claimInCommand, LINE_COLUMNS, officeClaim,
 // N33: the filter bar above the list.
 import { SUPPLIER_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { closeClaimTasks } from './tasks'
 import { claimDetailOf, claimSummaries, type ClaimDetailView, type ClaimSummaryView } from './views'
 
 /**
@@ -684,6 +685,8 @@ export async function answerClaim(caller: CommandCaller, claimId: string, input:
         select: { id: true },
       })
       const agreed = input.outcome === 'ACCEPTED' ? await followDiscrepancies(tools, claim, 'AGREED') : 0
+      // The supplier told us another way: nobody asks it again in its portal.
+      await closeClaimTasks(tools, claimId, 'DONE')
       tools.audit({
         action: 'purchasing.claims.answer',
         recordType: CLAIM_RECORD,
@@ -710,6 +713,7 @@ export async function closeClaimInCommand(tools: CommandTools, claimId: string, 
   if (problems.length > 0) throw conflict(problems)
   await tools.tx.supplierClaim.update({ where: { id: claimId }, data: { status: 'CLOSED', closedAt: tools.now, closeNote: note.trim() }, select: { id: true } })
   const closed = await followDiscrepancies(tools, claim, 'CLOSED', note)
+  await closeClaimTasks(tools, claimId, 'CANCELLED')
   tools.audit({ action: 'purchasing.claims.close', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, before: { status: claim.status }, after: { status: 'CLOSED', closeNote: note.trim(), discrepanciesClosed: closed } })
   tools.emit({ type: 'supplier_claim.closed', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CLOSED', discrepanciesClosed: closed } })
 }

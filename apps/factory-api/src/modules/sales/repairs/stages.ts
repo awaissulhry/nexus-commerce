@@ -22,6 +22,7 @@ import { officeRepair } from './access'
 import { estimateHoldInCommand } from '../repairs-depth/hold'
 import { blank, garmentAudit, openRepairWords, planGarment, recordOf, refuse, WALLED_STYLE_WORDS } from './create'
 import { actorOf } from '../../../core/context'
+import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import { asDay, dayOrNull, liveDdtOf, readRepair, REPAIR_COLUMNS, workOrderOf, type RepairRow, type RepairView } from './store'
 
@@ -207,6 +208,8 @@ export interface HeaderBody {
   readonly internalNote?: string | null | undefined
   /** B-W2b-342: the work the customer asks for. */
   readonly workWanted?: string | null | undefined
+  /** Which of these texts were written for the customer to read; the others are the office's. */
+  readonly customerReads?: readonly (typeof CUSTOMER_TEXTS)[number][] | undefined
   readonly inboundDdtNumber?: string | null | undefined
   readonly inboundDdtDate?: BusinessDate | null | undefined
 }
@@ -328,9 +331,12 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
       }
     }
     if (problems.length > 0) refuse(problems, 'The repair cannot be changed like this.')
+    // Written for the customer, as the window said (../repairs-depth/own-words.ts); the same words as before too: then only their reader is new.
+    const typed = (body.customerReads ?? []).filter((field) => blank(body[field]))
+    for (const field of typed) after[field] ??= blank(body[field])
     const fields = Object.keys(after)
     await touchRepair(tools, repair, data)
-    tools.audit({ recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, before, after: { ...after, ...(GARMENT_FIELDS.some((field) => field in after) ? { garment: garmentAudit({ ...repair, ...(data as object) } as RepairRow) } : {}) } })
+    tools.audit({ recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, before, after: { ...after, ...(typed.length > 0 ? { customerReads: typed } : {}), ...(GARMENT_FIELDS.some((field) => field in after) ? { garment: garmentAudit({ ...repair, ...(data as object) } as RepairRow) } : {}) } })
     if (fields.length > 0) tools.emit({ type: 'repair.changed', subject: repair.id, companyId: repair.companyId, siteId: repair.siteId, payload: { repairId: repair.id, number: repair.number, fields, partyId: repair.partyId /* B-SA-004b */ } })
     return { warnings }
   })

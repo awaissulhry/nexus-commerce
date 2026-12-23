@@ -1,3 +1,4 @@
+import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -93,7 +94,7 @@ export async function orderPictures(app: FastifyInstance, request: FastifyReques
   const tenant = await reader.inTenant(async (client) => {
     if (firstLines.length === 0 && chosen.size === 0) return { files: new Map<string, LinePictureFile>(), styles: new Map<string, { readonly code: string; readonly name: string }>(), chosenFiles: new Map<string, PresignFile>() }
     const files = await portalLinePictureFiles(client, partyId, firstLines)
-    const styles = await client.style.findMany({ where: { id: { in: [...new Set(firstLines.map((line) => line.styleId))] }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true } })
+    const styles = await namedFor(client, await client.style.findMany({ where: { id: { in: [...new Set(firstLines.map((line) => line.styleId))] }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true } }), reader.locale)
     // owb- (b3.2): the chosen pictures the customer may see — shared with its party, AVAILABLE, past the content wall.
     const chosenIds = [...new Set(chosen.values())]
     const shared = chosenIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: chosenIds }, status: 'AVAILABLE', partyId, visibility: { has: 'PARTNER' } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }) : []

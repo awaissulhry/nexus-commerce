@@ -49,6 +49,7 @@
   },
   "refused": {
     "forbidden": "Only the owner and an admin change this.",
+    "moneyFurther": "Not given: this person sees money for some customers, companies or sites only, and this right reaches all of them. Give it on their own page, limited in the same way.",
     "stale": "Someone changed this meanwhile. Read the page again.",
     "gone": "This person or customer is no longer here.",
     "offline": "The factory could not be reached. Try again.",

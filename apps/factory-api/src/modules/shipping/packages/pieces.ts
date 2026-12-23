@@ -1,3 +1,5 @@
+import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
+import { productNamesIn, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import { JOIN_ORDER_STATUSES } from '@nexus/factory-domain/shipping/shipments'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -33,6 +35,8 @@ export interface PieceOf extends PieceRef {
   readonly lineSeq: number
   readonly styleId: string
   readonly styleName: string
+  /** What the delivery's papers call it, where its reader knows it by another name. */
+  readonly paperName: string | null
   readonly styleCode: string
   /** What kind of garment it is; null: nobody said (only the same product is of its kind). */
   readonly kind: string | null
@@ -103,19 +107,24 @@ const LINE = {
   styleId: true,
   colourwayId: true,
   sizeText: true,
-  style: { select: { code: true, name: true, productType: true, productTypeProfileId: true, sizes: true } },
+  style: { select: { code: true, name: true, nameI18n: true, productType: true, productTypeProfileId: true, sizes: true } },
   colourway: { select: { name: true } },
 } as const
 
 /** What these order lines are, whatever state their order is in (a package's lines keep their names when the order ends). */
-export async function pieceNames(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, Omit<PieceOf, 'size'>>> {
+export async function pieceNames(db: Reader, partyId: string, lineIds: readonly string[], /** a customer reads it: the product in their language */ locale?: ReaderLocale): Promise<Map<string, Omit<PieceOf, 'size'>>> {
   const ids = [...new Set(lineIds)]
   if (ids.length === 0) return new Map()
   const lines = await db.salesOrderLine.findMany({ where: { id: { in: ids }, partyId }, select: LINE })
   const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { id: true, number: true, customerSeq: true, customerRef: true } })).map((order) => [order.id, order]))
+  const names = locale ? await productNamesIn(db, [...new Set(lines.map((line) => line.styleId))], locale) : null
+  // The delivery note names it in the language of the customer's papers (shipping/ddt), which this reader may not read.
+  const papers = locale ? paperLanguageOf((await db.party.findUnique({ where: { id: partyId }, select: { language: true } }))?.language) : null
   return new Map(
     lines.map((line) => {
       const order = orders.get(line.orderId)
+      const styleName = names?.get(line.styleId) ?? line.style.name
+      const onPapers = ((line.style.nameI18n ?? {}) as Record<string, string | undefined>)[papers ?? '']?.trim() || line.style.name
       return [
         line.id,
         {
@@ -126,7 +135,8 @@ export async function pieceNames(db: Reader, partyId: string, lineIds: readonly 
           orderRef: order?.customerRef?.trim() || null,
           lineSeq: line.seq,
           styleId: line.styleId,
-          styleName: line.style.name,
+          styleName,
+          paperName: papers === null || onPapers === styleName ? null : onPapers,
           styleCode: line.style.code,
           kind: kindOfGarment(line.style),
           colourwayId: line.colourwayId,

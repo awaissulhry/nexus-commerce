@@ -98,6 +98,7 @@ export const askedRow = (extra: Partial<BuyRequest> = {}): BuyRequest =>
       uom: 'PCS',
       orderedSince: null,
       forOrders: null,
+      here: { usable: '1.0000', waiting: '0.0000' },
       workOrder: null,
       shortage: null,
       approvalTaskId: null,
@@ -146,8 +147,8 @@ export const windowFacts = (extra: Partial<OrderWindowFacts> = {}): OrderWindowF
   neededOn: '2026-12-28',
   usualDays: 5,
   lines: [
-    { request: { kind: 'PLAN', id: 'r-1', version: 1 }, item: { id: 'it-zip', code: 'SEED-ZIP-60', name: 'Zip black, 60 cm', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: 'Z-60', unitPrice: '1.200000', priceFrom: 'LAST', quantity: '200.0000', needDate: '2026-12-28', orders: ['SEED-SO-0112'], always: null, askedBy: null },
-    { request: { kind: 'REORDER', id: 'p-1', version: 3 }, item: { id: 'it-red', code: 'SEED-ZIP-40', name: 'Zip red, 40 cm', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: null, unitPrice: '0.950000', priceFrom: 'LAST', quantity: '60.0000', needDate: '2026-12-29', orders: [], always: '20.0000', askedBy: null },
+    { request: { kind: 'PLAN', id: 'r-1', version: 1 }, item: { id: 'it-zip', code: 'SEED-ZIP-60', name: 'Zip black, 60 cm', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: 'Z-60', unitPrice: '1.200000', priceFrom: 'LAST', quantity: '200.0000', needDate: '2026-12-28', orders: ['SEED-SO-0112'], always: null, askedBy: null, replacement: null },
+    { request: { kind: 'REORDER', id: 'p-1', version: 3 }, item: { id: 'it-red', code: 'SEED-ZIP-40', name: 'Zip red, 40 cm', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: null, unitPrice: '0.950000', priceFrom: 'LAST', quantity: '60.0000', needDate: '2026-12-29', orders: [], always: '20.0000', askedBy: null, replacement: null },
   ],
   held: [],
   ...extra,

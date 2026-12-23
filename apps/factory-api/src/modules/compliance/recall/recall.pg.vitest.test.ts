@@ -200,6 +200,8 @@ describe('the recall and withdrawal workflow (PRD-388)', () => {
     expect(recall).toMatchObject({ kind: 'WITHDRAWAL', status: 'DRAFT', scope: { wholeStyle: false, batchNumbers: ['SEED-BT-0001'] }, style: { code: 'SEED-JKT-02' } })
     expect(recall.number).toMatch(/^RCL-\d{4}-\d{4}$/)
     expect(Object.keys(recall.publicNotice).sort()).toEqual(['en', 'it'])
+    // What is wrong stands empty until a person writes it: everybody reads this notice, and the entry's words are the office's.
+    expect(recall.publicNotice).toMatchObject({ it: { problem: '' }, en: { problem: '' } })
     expect(recall.trace.customers.map((customer: Json) => customer.code)).toEqual(['SEED-C1'])
     // SEED-WO-0001 is in progress (garments still here); SEED-SH-0002, the draft shipment, carries another style's batch.
     expect(recall.holdable).toEqual({ workOrders: 1, serials: 0, shipments: 0 })
@@ -235,6 +237,11 @@ describe('the recall and withdrawal workflow (PRD-388)', () => {
 
   it('publishes its public notice with a fresh code: first on the public DoC page of the batch, then taken down', async () => {
     await stepUp(h, quality.browser, quality.secret)
+    const unwritten = await asPerson('POST', `/compliance/recalls/${recall.id}/notice/publish`, { version: recall.version }, 400)
+    expect(unwritten.error.issues.map((issue: Json) => issue.path).sort()).toEqual(['body/publicNotice/en/problem', 'body/publicNotice/it/problem'])
+    const words = { it: { ...recall.publicNotice.it, problem: 'Una cucitura può aprirsi.' }, en: { ...recall.publicNotice.en, problem: 'A seam can open.' } }
+    recall = (await ok('keeper', 'PATCH', `/compliance/recalls/${recall.id}`, { version: recall.version, publicNotice: words })).recall
+    expect(recall.publicNotice).toEqual(words)
     const published = (await asPerson('POST', `/compliance/recalls/${recall.id}/notice/publish`, { version: recall.version }, 200)).recall
     expect(published.notice.live).toBe(true)
     expect([...published.notice.languages].sort()).toEqual(['en', 'it'])

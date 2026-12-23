@@ -176,7 +176,7 @@ export async function orderProgressView(app: FastifyInstance, request: FastifyRe
   if (!shares(await reader.inTenant((client) => shareLevelOf(client, reader.session.partyId)), 'progress')) throw new NotFoundError('Production progress is not shared for this account.')
   const lines = await request.withClient((client) => readLines(client, [order.id]))
   const answer = await progressFor(reader, order.id, lines, now)
-  const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))]))
+  const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))], reader.locale))
   const lineOf = new Map(lines.map((line) => [line.id, line]))
   return {
     asOf: toUtcIso(answer.computedAt),

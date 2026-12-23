@@ -196,8 +196,8 @@ describe('B-TH-045: portal message news everywhere and at once', { timeout: SLOW
     expect(JSON.stringify(listed.body)).not.toMatch(/SEED-SR-/)
   })
 
-  it('no false door: a claim on a supplier has no page in the portal, so a message about it tells nobody there', async () => {
-    const [claim] = await admin<{ id: string }>('SELECT id FROM "SupplierClaim" WHERE "tenantId" = $1 LIMIT 1', [T])
+  it('no false door: a claim we did not send yet does not exist for the supplier, so a message about it tells nobody there', async () => {
+    const [claim] = await admin<{ id: string }>(`SELECT id FROM "SupplierClaim" WHERE "tenantId" = $1 AND status = 'DRAFT' LIMIT 1`, [T])
     expect(claim, 'the seeds hold a claim').toBeDefined()
     await partnerNews(await write([{ record: { type: 'SupplierClaim', id: claim!.id }, input: ours('Made-up: two rolls came torn.') }]))
     expect(await admin('SELECT id FROM "Notification" WHERE "recordType" = \'SupplierClaim\' AND "recordId" = $1 AND "messageKey" LIKE \'portal.%\'', [claim!.id])).toEqual([])

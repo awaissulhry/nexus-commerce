@@ -213,3 +213,21 @@ a.fw-rr-policy {
 .fw-rr-lines-head > .grow {
   flex: 1 1 auto;
 }
+
+/* The look at each garment that came back: its own part of the window. */
+.fw-rr-look {
+  display: grid;
+  gap: var(--nds-space-2);
+  padding-block-end: var(--nds-space-4);
+  border-block-end: 1px solid var(--nds-border-default);
+}
+.fw-rr-look:last-child {
+  border-block-end: 0;
+}
+.fw-rr-look-name {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+}
+.fw-rr-said {
+  margin: 0;
+}

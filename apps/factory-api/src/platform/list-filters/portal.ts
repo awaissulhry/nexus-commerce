@@ -1,3 +1,4 @@
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -42,6 +43,8 @@ export interface PortalChoicesCaller {
   readonly actor: Actor
   /** The session's company and party. */
   readonly place: { readonly companyId: string; readonly partyId: string }
+  /** The language this person reads the portal in. */
+  readonly locale: 'it' | 'en'
   /** A read in the tenant's office scope as the person (the reads of returns and production do the same): its wheres name the place. */
   inTenant<T>(work: (db: FactoryClient) => Promise<T>): Promise<T>
 }
@@ -70,7 +73,7 @@ export function listedChoices(rows: readonly FilterChoice[], ask: ChoicesAsk): C
   return { choices: [...shown, ...picked], more: found.length > ask.take }
 }
 
-const returnFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => returnChoiceFacts(db, portal.place))
+const returnFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => returnChoiceFacts(db, portal.place, portal.locale))
 
 /** N33 F1: a line or a row without a leather (`material: NONE`), in the reader's words. */
 export const NO_MATERIAL: FilterChoice = { value: 'NONE', label: 'No material', names: { en: 'No material', it: 'Nessun materiale' } }
@@ -84,7 +87,7 @@ export function noneFirst(none: FilterChoice, rows: readonly FilterChoice[], ask
 }
 
 /** N33 F1: the Prices bar's values, of the session's party only (the page's own wheres), read in the tenant's scope as the person. */
-const priceFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => portalPriceChoiceFacts(db, portal.place))
+const priceFacts = (portal: PortalChoicesCaller) => portal.inTenant((db) => portalPriceChoiceFacts(db, portal.place, portal.locale))
 
 /** The library's values, read as the list reads it (every wall first): one read per ask, as the list is read whole. */
 const documentFacts = (portal: PortalChoicesCaller) => documentChoiceFacts(portal.app, portal.request, appClock(portal.app).now())
@@ -92,7 +95,7 @@ const documentFacts = (portal: PortalChoicesCaller) => documentChoiceFacts(porta
 const SOURCES: ReadonlyMap<string, PortalFilterSource> = new Map(
   [
     portalSource(PORTAL_RETURNS_FILTERS, PORTAL_RETURNS_VIEW, {
-      reason: (portal, ask) => portal.inTenant(async (db) => reasonChoices(RETURN_REASON_LIST, async () => (await returnChoiceFacts(db, portal.place)).reasons)({ db, actor: portal.actor }, ask)),
+      reason: (portal, ask) => portal.inTenant(async (db) => reasonChoices(RETURN_REASON_LIST, async () => (await returnChoiceFacts(db, portal.place, portal.locale)).reasons)({ db, actor: portal.actor }, ask)),
       order: async (portal, ask) => listedChoices((await returnFacts(portal)).orders, ask),
       product: async (portal, ask) => listedChoices((await returnFacts(portal)).products, ask),
     }),
@@ -154,5 +157,5 @@ export async function readPortalChoices(app: FastifyInstance, request: FastifyRe
   if (!can(actor, source.permission, place) || !mayFilter(described, (permission) => holds(actor, permission))) throw new ForbiddenError()
   const picked = described.codes ? query.picked : query.picked.filter(isUuid)
   const auth = portalOf(app).auth
-  return read({ app, request, actor, place, inTenant: (work) => auth.inTenant(session.tenantId, session.userId, work) }, { q: query.q || undefined, picked, take: query.limit })
+  return read({ app, request, actor, place, locale: partnerLocaleOf(session.person.locale), inTenant: (work) => auth.inTenant(session.tenantId, session.userId, work) }, { q: query.q || undefined, picked, take: query.limit })
 }

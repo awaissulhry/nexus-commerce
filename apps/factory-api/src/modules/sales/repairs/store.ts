@@ -19,6 +19,8 @@ import {
 import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
+import { fittingOfRepair } from '../fittings/of-repair'
+import { ownWordsOf } from '../repairs-depth/own-words'
 import { garmentFor, OWNER_WORK_ORDER, ownersOf, type GarmentOwners } from '../service/store'
 
 /**
@@ -169,6 +171,7 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     await db.site.findUniqueOrThrow({ where: { id: repair.siteId }, select: { id: true, code: true, name: true } }),
     await db.party.findUniqueOrThrow({ where: { id: repair.partyId }, select: { id: true, code: true, legalName: true } }),
   ]
+  const texts = await db.repairOrder.findUniqueOrThrow({ where: { id: repair.id }, select: { channel: true, workWanted: true } })
   const style = await styleOf(db, repair.styleId)
   const colourway = repair.colourwayId ? await db.colourway.findUnique({ where: { id: repair.colourwayId }, select: { id: true, code: true, name: true } }) : null
   // FR-1: our garment's facts and the serial's other repairs only of customers the reader reaches (never another one's problem).
@@ -238,6 +241,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     cancelReason: repair.cancelReason,
     ownerId: repair.ownerId,
     internalNote: repair.internalNote,
+    customerReads: { ...(await ownWordsOf(db, { ...repair, ...texts })), asSent: texts.channel !== 'OFFICE' },
+    fitting: await fittingOfRepair(db, context, repair.id),
     createdAt: toUtcIso(repair.createdAt),
     createdById: repair.createdById,
     version: repair.version,
