@@ -9,7 +9,7 @@ import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { usePhoneHead } from '../frame/phone-head'
-import { modeOf } from '../model'
+import { modeOf, noticeHeldKey } from '../model'
 import { warehouseOpen } from '../warehouse/scan-open'
 import { lookupMachine } from '../tasks/machine/api'
 import { lookupCarton } from '../tasks/scan/result/carton/api'
@@ -166,11 +166,11 @@ export function FloorScan() {
           asking.current = false
         })
     }
-    return <BasketScanView model={{ frame, held: me.notice.blocksScans ? t('tile.held.notice') : null }} camera={zxingCamera} onCode={phoneScan} onFrame={onFrame} />
+    return <BasketScanView model={{ frame, held: me.notice.blocksScans ? t(noticeHeldKey(me.notice)) : null }} camera={zxingCamera} onCode={phoneScan} onFrame={onFrame} />
   }
   return (
     <ScanView
-      model={{ frame, result, loading, recent, held: me.notice.blocksScans, canCut: me.permissions.includes('production.cut') && !me.notice.blocksScans, canReport: me.permissions.includes('plant.report'), canPack: me.permissions.includes('shipping.pack') && !me.notice.blocksScans }}
+      model={{ frame, result, loading, recent, held: me.notice.blocksScans ? t(noticeHeldKey(me.notice)) : null, canCut: me.permissions.includes('production.cut') && !me.notice.blocksScans, canReport: me.permissions.includes('plant.report'), canPack: me.permissions.includes('shipping.pack') && !me.notice.blocksScans }}
       onFrame={onFrame}
       onAction={(action) => {
         if (action.type === 'scan') return void look(action.code)
