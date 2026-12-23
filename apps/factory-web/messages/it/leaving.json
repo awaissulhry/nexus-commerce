@@ -134,6 +134,7 @@
     },
     "courier": {
       "buy": "Comprala adesso… {number}",
+      "packFirst": "Prima imballa, senza “Parte adesso”. Poi l’etichetta si può comprare.",
       "own": "Ne hanno una loro"
     },
     "note": {
