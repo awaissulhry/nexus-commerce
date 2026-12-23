@@ -5,7 +5,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
@@ -160,6 +160,9 @@ describe('what the message says after the press is what became of the papers', (
   it('as a PDF: it opened, it did not, or the note is not ready', () => {
     const one = [entry({ due: true, printed: false }, { id: 'ddt', printed: false })]
     expect([papersSaid(one, 'yes'), papersSaid(one, 'no'), papersSaid(one, 'notReady')]).toEqual(['done.opened', 'done.notOpened', 'done.noteNotReady'])
+    // The message carries "Print" only while a paper that is there still has to be printed.
+    expect(['done.opened', 'done.notOpened', 'done.labelNotPrinted', 'done.nothingPrinted'].every(printsNext)).toBe(true)
+    expect(['done.printed', 'done.packed', 'done.noteNotReady', 'done.packedOnly', 'done.left'].some(printsNext)).toBe(false)
   })
   it('goods that wait for the yes say whether it is asked', () => {
     const note = { id: 'ddt', printed: true }
