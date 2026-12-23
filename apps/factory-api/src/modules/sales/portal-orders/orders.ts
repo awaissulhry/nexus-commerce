@@ -52,6 +52,7 @@ import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): th
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
+import { orderFirstPiece } from './first-piece'
 import { designApprovedOf, designerHelpsOf } from '../orders/designer-helps'
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { linePairsFor } from './line-pictures'
@@ -646,6 +647,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       requestId: read.requestId, // owr-s2-2 (web C's ask, P3)
       designApproval: more.designApproval, // owr-s2-2 (web C's ask, P5)
       designApproved: more.designApproved,
+      firstPiece: more.firstPiece,
       designWaitsFor: more.designWaitsFor,
       // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
       design: more.design,
@@ -753,6 +755,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : asked ? ('ASKED' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       designApproved,
+      firstPiece: await orderFirstPiece(client, order.id),
       designWaitsFor,
       mockupOf,
       remakeOf: remake,

@@ -69,7 +69,7 @@ function Rows({ onCount }: { readonly onCount?: ((count: number) => void) | unde
               <strong>
                 <Link href={hrefOf(prefix)}>{t('home.ready', { count: ready.reduce((sum, row) => sum + row.quantity, 0) })}</Link>
               </strong>
-              <span>{t('home.from', { orders: ordersName(t, orders) })}</span>
+              <span>{t('home.from', { count: orders.length, orders: ordersName(t, orders) })}</span>
             </span>
             <Button asChild size="sm">
               <Link href={hrefOf(prefix)}>

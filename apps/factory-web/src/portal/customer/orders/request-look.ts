@@ -1,3 +1,4 @@
+import { reviewDraftOf } from '../../../lib/order-draft/review-send'
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
@@ -149,6 +150,13 @@ export function requestWaitingLinesOf(record: DraftRecord, lines: readonly Order
     const wait = waits.get(line.id)
     return wait ? [{ line, noMockup: wait.noMockup, sizesLater: wait.sizesLater }] : []
   })
+}
+
+/** What the order makes at the prices agreed today, as the send window said it (lib/order-draft/review-send), until the factory answers; null: no price is agreed, or they see none. */
+export function requestAgreedOf(record: DraftRecord): { readonly kind: 'AGREED' | 'PART'; readonly cents: number } | null {
+  if (record.request.status !== 'DRAFT' && record.request.status !== 'SENT') return null
+  const { price } = reviewDraftOf(record, '')
+  return price === null || price.kind === 'FACTORY' ? null : { kind: price.kind, cents: Math.round(Number(price.amount) * 100) }
 }
 
 /** "The factory still sets a price" (P/rec.js:517): a line that names a product (not one in the customer's own words) with no price yet. */

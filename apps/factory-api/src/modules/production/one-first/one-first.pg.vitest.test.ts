@@ -17,6 +17,7 @@ import { actorOf, completeContext, testAuthenticator, type SessionContext } from
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
+import { orderFirstPiece } from '../../sales/portal-orders/first-piece'
 import { FIRST_PIECE_RULES } from './notices'
 
 /**
@@ -219,6 +220,35 @@ describe('the customer’s answer, then the rest', () => {
     const sheet = await ok('sales', 'GET', `/production/orders/${id}/print-sheet?printId=${made.json().printId}`)
     expect((sheet.cards as Json[]).map((card) => card.bundleId)).not.toContain(basket.bundleId)
     expect(await paths('sales', `/production/one-first/${piece.id}/answer`, { version: again.piece.version, answer: 'MAKING' })).toEqual(['refusal/STARTED'])
+  })
+
+  it('its customer reads on their order that one is made first and that their word is asked, never the words written down of it; nothing once the rest is started', async () => {
+    const told = (id: string) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => orderFirstPiece(client, id))
+    const id = await order()
+    expect(await told(id)).toBeNull()
+    const { piece, basket } = await started(id)
+    const { salesOrderLineId: lineId } = (await ok('sales', 'GET', door(id))).piece as Json
+    expect(await told(id)).toEqual({ step: 'MAKING', lineId, whole: true })
+    await finish(basket.bundleId)
+    expect(await told(id)).toEqual({ step: 'WAITS', lineId, whole: true })
+    const change = await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'CHANGE', note: 'The logo two centimetres higher.' })
+    expect(await told(id)).toEqual({ step: 'CHANGE', lineId, whole: true })
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: change.piece.version, answer: 'SAID_YES' })
+    expect(await told(id)).toEqual({ step: 'YES', lineId, whole: true })
+    const made = await call('manager', 'POST', `/production/orders/${id}/make-the-rest`, { materialReason: 'Made-up: it comes tomorrow' })
+    expect(made.statusCode, made.body).toBe(200)
+    expect(await told(id)).toBeNull()
+    // Of one colour of the order only; the piece that waits for their word is said before the one that has it.
+    const two = await order('CONFIRMED', { whole: true })
+    const first = await started(two)
+    expect(await told(two)).toMatchObject({ step: 'MAKING', whole: false })
+    const second = await started(two)
+    await finish(second.basket.bundleId)
+    const lineOf = ((await ok('sales', 'GET', door(two))).pieces as Json[]).find((one) => one.id === second.piece.id)!.salesOrderLineId
+    expect(await told(two)).toEqual({ step: 'WAITS', lineId: lineOf, whole: false })
+    // Its work was cancelled: nobody makes it any more, and nothing is said of it.
+    for (const one of [first, second]) await force(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up' WHERE id = $1`, [one.workOrder.id])
+    expect(await told(two)).toBeNull()
   })
 
   it('a change says what, in words; the rest without the yes asks a reason, and the history keeps it', async () => {

@@ -394,6 +394,8 @@ export const orderRecordSchema = z.object({
     // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
     design: z.enum(['WAITING_YOU', 'HELP', 'ASKED' /* the customer asked for help with the graphics: the office has it */]).nullable().optional().catch(undefined),
     designApproved: z.boolean().optional().catch(undefined),
+    /** The factory makes one piece first and asks for the customer's word before it makes the rest; null or absent: nothing of the kind. */
+    firstPiece: z.object({ step: z.enum(['MAKING', 'WAITS', 'YES', 'CHANGE']), lineId: z.string(), whole: z.boolean() }).nullable().optional().catch(undefined),
     // owr-s1-p1 (FINISH PORTAL H4; the server's owr-s2-2 field): the design approval that waits for this person — the design window
     // answers it. Absent or null: none (the notice keeps its link to Waiting).
     designApproval: z.object({ requestId: z.string() }).nullable().optional().catch(undefined),

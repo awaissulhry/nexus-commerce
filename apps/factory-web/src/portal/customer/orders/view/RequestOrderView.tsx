@@ -125,7 +125,7 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
       ) : null}
       {model.tab === 'overview' && look ? <RequestOverview frame={frame} look={look} href={model.href} prefix={model.prefix} page={model.page ?? null} actions={actions} /> : null}
       {model.tab === 'lines' ? model.lines : null}
-      {model.tab === 'money' && frame.seesPrices ? <RequestMoney offer={frame.offer?.state ?? null} pricesHref={look?.pricesHref ?? null} /> : null}
+      {model.tab === 'money' && frame.seesPrices ? <RequestMoney offer={frame.offer?.state ?? null} agreed={look?.agreed ?? null} {...(look ? { currency: look.currency } : {})} pricesHref={look?.pricesHref ?? null} /> : null}
       {model.tab === 'shipments' && look ? <RequestShipments lines={look.lines} moneyHref={frame.seesPrices ? tabHref('money') : null} /> : null}
       {model.tab === 'files' && look ? (
         <FilesToasts>

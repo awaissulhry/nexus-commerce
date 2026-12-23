@@ -5,7 +5,7 @@ import { waitActOf } from '../../../lib/order-waits/model'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { orderWords, PREFIX } from './design-data'
 import { draftOf } from './request/fixtures'
-import { offerAskOf, quoteHrefOf, requestDeliveryOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { offerAskOf, quoteHrefOf, requestAgreedOf, requestDeliveryOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
 import { requestFrameOf } from './request-record'
 import { portalWaitDoorsOf, type PortalOrderPageModel } from './use-order-page'
 import { RequestMoney, RequestOverview, type RequestLook } from './view/RequestTabs'
@@ -86,5 +86,25 @@ describe('a sent order that the factory answered with an offer', () => {
     const made = frameOf(record(offerOf('ACCEPTED'), { id: 'order-1', number: 'PO-1' }))
     expect([made.orderId, made.offer]).toEqual(['order-1', null])
     expect(frameOf(record(offerOf('ACCEPTED'))).orderId).toBeNull()
+  })
+})
+
+describe('a sent order whose prices are agreed', () => {
+  const priced = (prices: readonly (string | null)[], status: 'SENT' | 'ACCEPTED' = 'SENT'): DraftRecord => {
+    const base = draftOf({ lines: true })
+    return { ...base, seesPrices: true, request: { ...base.request, status, lines: base.request.lines.map((line, index) => ({ ...line, priceNow: prices[index % prices.length] ?? null })), customLines: [] } }
+  }
+  it('its page says what they make, as the window it was sent with; with no price it says that the factory sets it', () => {
+    const one = priced(['100.00'])
+    const pieces = one.request.lines.reduce((sum, line) => sum + line.pieces, 0)
+    expect(requestAgreedOf(one)).toEqual({ kind: 'AGREED', cents: pieces * 10_000 })
+    expect(requestAgreedOf(priced([null]))).toBeNull()
+    expect(requestAgreedOf({ ...one, seesPrices: false })).toBeNull()
+    expect(requestAgreedOf(priced(['100.00'], 'ACCEPTED'))).toBeNull()
+    const text = textOf(render(createElement(RequestMoney, { pricesHref: null, agreed: { kind: 'AGREED', cents: 123_000 }, currency: 'EUR' })))
+    expect(text).toMatch(/At your agreed prices: €\s?1,230 without VAT\. The payment plan starts when the factory confirms the order\./)
+    expect(text).not.toContain('did not set its price')
+    expect(textOf(render(createElement(RequestMoney, { pricesHref: null, agreed: { kind: 'PART', cents: 5_000 } }), 'it'))).toContain('La fabbrica fissa il resto.')
+    expect(textOf(render(createElement(RequestMoney, { pricesHref: null })))).toContain('The factory did not set its price yet.')
   })
 })

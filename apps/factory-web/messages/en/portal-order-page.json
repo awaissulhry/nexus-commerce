@@ -183,6 +183,11 @@
     "notAsked_other": "{count} lines were not asked: their cells say why."
   },
   "money": {
+    "agreed": {
+      "AGREED": "At your agreed prices: {amount} without VAT.",
+      "PART": "Agreed for a part: {amount} without VAT. The factory sets the rest.",
+      "plan": "The payment plan starts when the factory confirms the order."
+    },
     "offer": {
       "waits": {
         "price": "The price stands in the quote.",

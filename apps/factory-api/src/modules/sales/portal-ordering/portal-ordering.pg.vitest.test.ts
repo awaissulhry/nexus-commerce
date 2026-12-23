@@ -433,7 +433,10 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     // It is only made: the order keeps its row and its number, "Sent · A quote"; nothing waits for them, and it is not taken back any more.
     expect(await list(browsers.buyer)).toEqual([expect.objectContaining({ kind: 'REQUEST', id: sent.id, yourNumber: asSent!.yourNumber, status: 'REQUESTED', needsYou: false })])
     const quote = { life: 'SENT', lifeNote: { kind: 'QUOTE' } }
-    expect(await sheet(browsers.buyer)).toEqual([expect.objectContaining({ id: sent.id, ...quote, waitCounts: { forYou: 0, onOther: 0 }, may: expect.objectContaining({ takeBack: false, edit: false }) })])
+    const [made] = await sheet(browsers.buyer)
+    expect(made).toMatchObject({ id: sent.id, ...quote, waitCounts: { forYou: 0, onOther: 0 }, may: { takeBack: false, edit: false } })
+    expect(made!.lines.map((line: Json) => line.toTell)).toEqual([[]]) // its lines are asked nothing they cannot change
+    expect((await call(browsers.buyer, 'POST', `/portal/order-requests/${sent.id}/again`)).status).toBe(409) // it stands
     expect(await followOffer(system(), id)).toBeNull()
     expect(await used()).toBe(before + 1)
 
@@ -473,6 +476,10 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
       expect(kept, status).toMatchObject(listed ? quote : { life: 'WITHDRAWN', lifeNote: { kind: 'QUOTE_OVER' }, words: { it: 'Offerta chiusa', en: 'Quote closed' }, waitCounts: { forYou: 0, onOther: 0 } })
       expect(kept!.waitCounts.forYou, status).toBe(status === 'SENT' ? 1 : 0)
     }
+    // Over: they may change it and send it again, as a new draft.
+    const again = await ok(browsers.buyer, 'POST', `/portal/order-requests/${sent.id}/again`, {}, 201)
+    expect(again.request).toMatchObject({ status: 'DRAFT', subject: TAG })
+    expect(again.request.id).not.toBe(sent.id)
   })
 })
 
