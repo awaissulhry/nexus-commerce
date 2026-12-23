@@ -54,7 +54,7 @@ describe('back, weight and words', () => {
   })
   it('every refusal has words in both languages; the paper says where it starts', () => {
     for (const code of PART_REFUSALS) for (const locale of ['en', 'it'] as const) expect(PART_WORDS[code][locale].length, code).toBeGreaterThan(10)
-    expect(partRemark({ name: 'Seedport warehouse', city: 'Seedport' }, 'en')).toBe('It leaves from our warehouse Seedport warehouse, Seedport')
+    expect(partRemark({ name: 'Seedport warehouse', city: 'Seedport' }, 'en')).toBe('It leaves from Seedport warehouse, Seedport')
   })
 })
 

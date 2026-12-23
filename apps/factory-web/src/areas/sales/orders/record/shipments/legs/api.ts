@@ -29,6 +29,8 @@ export const legSchema = z.object({
   arrivedAt: z.string().nullable(),
   forwardedAt: z.string().nullable(),
   forwardedWithoutLabel: z.boolean(),
+  /** The customer fetched the box there: who took it, and the plate. */
+  takenBy: z.object({ name: z.string(), plate: z.string().nullable() }).nullable().optional(),
   label: z.object({ sentAt: z.string(), byCustomer: z.boolean(), fileId: z.string() }).nullable(),
   /** arrived / sendOn: shipping.manage · label: shipping.plan OR shipping.manage (the server's own answer per row). */
   may: z.object({ arrived: z.boolean(), sendOn: z.boolean(), label: z.boolean() }),
@@ -118,7 +120,7 @@ const forwardedSchema = z.object({
   forwardedAt: z.string(),
   forwardedWithoutLabel: z.boolean(),
   version: z.number(),
-  newLabels: z.object({ boxes: z.number(), missing: z.array(z.object({ seq: z.number() })), problem: z.string().nullable() }).nullable().optional(),
+  newLabels: z.object({ boxes: z.number(), missing: z.array(z.object({ seq: z.number() })), problem: z.string().nullable(), why: z.enum(['RIGHT', 'PRINTER']).nullable().optional() }).nullable().optional(),
 })
 export type Forwarded = z.infer<typeof forwardedSchema>
 
