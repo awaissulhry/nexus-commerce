@@ -9,6 +9,7 @@ import { ANSWER_FILES, outcomeOf, PORTAL_CLAIM_STATUSES, portalAnswerProblems, p
 import { CLAIM_REASON_LIST, claimReasonOf, expectedCredit, type ClaimStatus } from '@nexus/factory-domain/purchasing/claims/rules'
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../../../platform/auth/portal/authenticator'
+import { contentWalledFor } from '../../../platform/files/content-wall'
 import { systemCallerOf } from '../../../platform/files/files'
 import { asPerson } from '../../../platform/portal/tasks/as-person'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
@@ -31,7 +32,8 @@ import { closeClaimTasks } from './tasks'
 const LIST_MAX = 200
 const COLUMNS = { id: true, companyId: true, siteId: true, partyId: true, number: true, kind: true, status: true, remedy: true, reason: true, reasonCode: true, sentAt: true, answeredAt: true, supplierAnswer: true, purchaseOrderId: true, goodsReceiptId: true, version: true } as const
 type OwnClaim = Pick<ClaimRow, keyof typeof COLUMNS>
-export const PORTAL_CLAIM_EVENTS = ['supplier_claim.sent', 'supplier_claim.answered', 'supplier_claim.goods_returned', 'supplier_claim.closed', 'partner_task.opened', 'partner_task.closed'] as const
+/** What reaches the page while it is open: the request opens with a send and closes with an answer or the end (portal/notifications/live). */
+export const PORTAL_CLAIM_EVENTS = ['partner_task.opened', 'partner_task.closed'] as const
 
 const languageOf = (session: PortalSession): DocumentLanguage => (session.person.locale === 'en' ? 'en' : 'it')
 const own = (session: PortalSession, statuses: readonly ClaimStatus[] = PORTAL_CLAIM_STATUSES) => ({ partyId: session.partyId, companyId: session.company.id, status: { in: [...statuses] } })
@@ -120,19 +122,40 @@ async function answerOf(db: Reader, claim: OwnClaim) {
   return said ? { said, by: last?.by ?? null, words: last?.inPortal ? claim.supplierAnswer : null, at: toUtcIso(claim.answeredAt) } : null
 }
 
+/**
+ * What the supplier SENT us of the files it put on a claim: named in an answer, or in a message of the conversation. A file it chose and never sent (it
+ * closed the page, or took the press back) is nobody's yet: not the office's, not a colleague's.
+ */
+export async function sentOf(db: Reader, claimId: string, fileIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (fileIds.length === 0) return new Set()
+  const answers = await db.auditLog.findMany({ where: { recordType: CLAIM_RECORD, recordId: claimId, action: 'purchasing.claims.portalAnswer' }, select: { after: true } })
+  const messages = await db.message.findMany({ where: { thread: { is: { recordType: CLAIM_RECORD, recordId: claimId } }, attachmentFileIds: { hasSome: [...fileIds] } }, select: { attachmentFileIds: true } })
+  const named = [...answers.flatMap((row) => (row.after as { fileIds?: string[] } | null)?.fileIds ?? []), ...messages.flatMap((row) => row.attachmentFileIds)]
+  return new Set(fileIds.filter((id) => named.includes(id)))
+}
+
 /** The files of the claim that this supplier has: our letter of today, the photos a person shared with it, what it sent itself. */
 async function filesOf(db: Reader, claim: OwnClaim) {
   const letter = await db.generatedDocument.findFirst({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'CLAIM_LETTER' }, orderBy: { version: 'desc' }, select: { fileId: true } })
   const letters = new Set((await db.generatedDocument.findMany({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'CLAIM_LETTER' }, select: { fileId: true } })).map((row) => row.fileId))
   const files = await db.storedFile.findMany({
     where: { recordType: CLAIM_RECORD, recordId: claim.id, partyId: claim.partyId, visibility: { has: 'PARTNER' }, status: { in: ['AVAILABLE', 'QUARANTINED'] } },
-    select: { id: true, originalName: true, kind: true, contentType: true, sizeBytes: true, status: true, createdById: true },
+    select: { id: true, originalName: true, kind: true, contentType: true, sizeBytes: true, status: true, createdById: true, sha256: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
+  const theirs = (file: (typeof files)[number]): boolean => !letters.has(file.id) && file.kind !== 'PHOTO' && file.createdById === null
+  const sent = await sentOf(db, claim.id, files.filter(theirs).map((file) => file.id))
+  // A copy whose content is a customer's stays out, as at the download (platform/files/content-wall).
+  const walled = await contentWalledFor(db, claim.partyId, files.map((file) => file.id))
+  const seen = new Set<string>()
   return files.flatMap((file) => {
+    if (walled.has(file.id) || (theirs(file) && !sent.has(file.id))) return []
     if (letters.has(file.id) && file.id !== letter?.fileId) return []
     // What the supplier sends is kept as an attachment nobody of the office made (platform/threads/partner).
-    const kind = letters.has(file.id) ? ('LETTER' as const) : file.kind === 'PHOTO' ? ('PHOTO' as const) : file.createdById === null ? ('YOURS' as const) : ('OURS' as const)
+    const kind = letters.has(file.id) ? ('LETTER' as const) : theirs(file) ? ('YOURS' as const) : file.contentType.startsWith('image/') ? ('PHOTO' as const) : ('OURS' as const)
+    // The same picture goes again when we ask again: it stands here once.
+    if (kind === 'PHOTO' && seen.has(file.sha256)) return []
+    if (kind === 'PHOTO') seen.add(file.sha256)
     if (kind !== 'YOURS' && file.status !== 'AVAILABLE') return []
     return [{ id: file.id, name: file.originalName, kind, contentType: file.contentType, sizeBytes: file.sizeBytes, ready: file.status === 'AVAILABLE' }]
   })

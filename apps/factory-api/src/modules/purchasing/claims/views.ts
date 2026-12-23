@@ -4,7 +4,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { ageDays, claimActions, CLAIM_REASON_LIST, claimReasonOf, linesValue } from '@nexus/factory-domain/purchasing/claims/rules'
 import { dayOf, quantityText, type Reader } from '../store'
 import { nameOf } from '../subcontracting/store'
-import { lastAnswerOf } from './portal'
+import { lastAnswerOf, sentOf } from './portal'
 import { factsOf, readLines, type ClaimRow, type LineRow } from './store'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
 
@@ -198,7 +198,9 @@ async function evidenceOf(db: Reader, claim: ClaimRow, lines: readonly LineRow[]
   const photos = await db.storedFile.findMany({ where: { recordType: 'SupplierClaim', recordId: claim.id, kind: 'PHOTO', status: { not: 'DELETED' } }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const discrepancyIds = unique(lines.map((line) => line.discrepancyId))
   // What the supplier sent in its portal with its answer: attachments of the claim that nobody of the office made (platform/threads/partner).
-  const theirs = await db.storedFile.findMany({ where: { recordType: 'SupplierClaim', recordId: claim.id, kind: 'ATTACHMENT', partyId: claim.partyId, createdById: null, status: 'AVAILABLE' }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const uploaded = await db.storedFile.findMany({ where: { recordType: 'SupplierClaim', recordId: claim.id, kind: 'ATTACHMENT', partyId: claim.partyId, createdById: null, status: 'AVAILABLE' }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const sent = await sentOf(db, claim.id, uploaded.map((row) => row.id))
+  const theirs = uploaded.filter((row) => sent.has(row.id))
   const seqs = discrepancyIds.length === 0 ? new Map<string, number>() : new Map((await db.receiptDiscrepancy.findMany({ where: { id: { in: discrepancyIds } }, select: { id: true, seq: true } })).map((row) => [row.id, row.seq]))
   const discrepancyPhotos =
     discrepancyIds.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ReceiptDiscrepancy', recordId: { in: discrepancyIds }, kind: 'PHOTO', status: { not: 'DELETED' } }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })

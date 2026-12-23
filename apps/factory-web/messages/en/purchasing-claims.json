@@ -601,6 +601,7 @@
       "message": "The text is empty.",
       "noContact": "Tick who gets the e-mail.",
       "noContacts": "No contact of the supplier has an e-mail: send without e-mail.",
+      "photos": "At most {count} photos go to the supplier: untick some.",
       "remedy": "Choose what the claim asks for: a credit note or a replacement."
     },
     "mailTitle": "The e-mail",
@@ -609,8 +610,12 @@
     "noContacts": "{supplier} has no active contact with an e-mail: add one on the supplier, or send without e-mail.",
     "noMail": "Marked as sent without an e-mail (you told the supplier another way).",
     "noPrice": "No price travels with the claim (the credit asked stays in the office).",
+    "photo": "Photo {n}",
+    "photosHint": "The supplier sees the ticked photos in the mail and on its page. Untick one that shows a name or a price.",
+    "photosTitle": "Photos for the supplier",
     "recipients": "Recipients",
     "refused": {
+      "photos": "One of the photos cannot go to the supplier: it does not open, or together they are too big. Untick one.",
       "mail": "A recipient was not accepted (no e-mail, or not the supplier’s): check the recipients."
     },
     "remedyHint": "A sent claim asks for a credit note or a replacement.",
