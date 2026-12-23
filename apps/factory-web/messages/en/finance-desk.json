@@ -334,6 +334,7 @@
   },
   "tax": {
     "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
+    "depositsRefused": "The tax office refused the invoice of the deposit {numbers}. Repair that one first: until then this invoice stays here.",
     "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",
     "file": "the e-invoice file",
     "name": "Tax office",

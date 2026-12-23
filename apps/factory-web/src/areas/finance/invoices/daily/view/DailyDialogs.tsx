@@ -8,7 +8,7 @@ import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Invoice } from '../../../_shared/api'
-import { dayInstant, DEADLINE_TONE, deadlineWords, money, STATUS_TONE, type FinanceAbilities, type Phrase } from '../../../_shared/model'
+import { dayInstant, DEADLINE_TONE, deadlineWords, knownName, money, STATUS_TONE, type FinanceAbilities, type Phrase } from '../../../_shared/model'
 import { DialogFrame } from '../../../_shared/parts'
 import type { DeferredGroup, ReturnCredit } from '../api'
 import { TYPED_CHARGE_KINDS, chargeProblems, ddtsOf, monthWords, returnCreditHeld, skipKey, type ChargeDraft, type ChargeKind } from '../model'
@@ -125,10 +125,10 @@ export function DeferredDialog({ group, busy, problem, can, held: outerHeld, onC
   const held = busy ? t('held.busy') : outerHeld ? d(outerHeld.key, outerHeld.params) : null
   return (
     <DialogFrame
-      title={d('deferred.dialogTitle', { month: monthWords(group.month, locale), customer: group.legalName })}
+      title={d('deferred.dialogTitle', { month: monthWords(group.month, locale), customer: knownName(group) })}
       held={held}
       go={onCreate}
-      goLabel={busy ? t('common.working') : d('deferred.go', { count: group.ddts.length, customer: group.legalName })}
+      goLabel={busy ? t('common.working') : d('deferred.go', { count: group.ddts.length, customer: knownName(group) })}
       onClose={onClose}
       problem={problem}
     >
@@ -138,7 +138,7 @@ export function DeferredDialog({ group, busy, problem, can, held: outerHeld, onC
         labelCase="sentence"
         columns={2}
         items={[
-          { label: d('deferred.customer'), value: `${group.legalName} · ${group.code}` },
+          { label: d('deferred.customer'), value: `${knownName(group)} · ${group.code}` },
           { label: d('deferred.month'), value: monthWords(group.month, locale) },
           { label: d('deferred.ddts'), value: group.ddts.map((ddt) => `${ddt.number} (${day(ddt.date)})`).join(', ') },
           ...(can.price ? [{ label: d('deferred.value'), value: money(group.valueAmount, 'EUR', locale) }] : []),

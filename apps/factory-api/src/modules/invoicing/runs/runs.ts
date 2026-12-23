@@ -7,6 +7,7 @@ import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { INVOICES_ISSUE, INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { monthOfDay, monthStartOf, pickProblems, runIssuePlan, runMonthProblem, runWords, type RunStatus } from '@nexus/factory-domain/invoicing/runs/runs'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -99,7 +100,7 @@ async function pickedElsewhere(db: Reader, run: { readonly id: string | null; re
 
 async function runViewOf(caller: CommandCaller, context: OfficeContext, run: RunRow) {
   const { parties, invoices } = await caller.withClient(async (client) => ({
-    parties: await client.party.findMany({ where: { id: { in: run.partyIds } }, select: { id: true, code: true, legalName: true } }),
+    parties: await client.party.findMany({ where: { id: { in: run.partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } }),
     invoices: await client.invoice.findMany({ where: { invoiceRunId: run.id }, select: { id: true, version: true, buyerPartyId: true, docType: true, status: true, number: true, currency: true, netTotal: true, grossTotal: true, lines: { where: { ddtId: { not: null } }, select: { ddtId: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
   }))
   const checked = new Map<string, IssueProblem[]>()
@@ -111,6 +112,7 @@ async function runViewOf(caller: CommandCaller, context: OfficeContext, run: Run
     return {
       partyId,
       code: party?.code ?? '',
+      name: party ? partyNameOf(party) : '',
       legalName: party?.legalName ?? '',
       invoice: invoice
         ? {
@@ -194,6 +196,7 @@ export async function runCandidates(caller: CommandCaller, query: { companyId: s
     customers: groups.map((group) => ({
       partyId: group.partyId,
       code: group.code,
+      name: group.name,
       legalName: group.legalName,
       invoiceTiming: group.invoiceTiming,
       ddts: group.ddts.length,
@@ -379,8 +382,9 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
       let sendProblem: string | null = null
       if (body.send !== false) {
         try {
-          await sendToSdi(files, sdi(), caller, ready.invoiceId, {}, undefined, () => undefined)
-          sent = true
+          const answer = await sendToSdi(files, sdi(), caller, ready.invoiceId, {}, undefined, () => undefined)
+          sent = answer.sdi.sends.at(-1)?.status !== 'FAILED'
+          if (!sent) sendProblem = 'It did not reach the tax office: send it from the invoice.'
         } catch (error) {
           sendProblem = error instanceof DomainError ? error.message : 'The send to SDI did not start: send it from the invoice.'
         }

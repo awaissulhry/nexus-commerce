@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { findCustomers, openItemsRead, recordPayment, takePaymentBack, type OpenItem, type Payment } from '../../_shared/api'
-import { abilitiesOf, amountText, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
+import { abilitiesOf, amountText, knownName, money, readProblem, romeToday, writeProblem } from '../../_shared/model'
 import { bookOf, cameInHeld, depositGoes, placedOf, sameMoney, softLocked, takeBackProblem, wordsOf, type CameInCustomer, type CameInDraft, type CameInStart } from './model'
 import { CameInWindow, type CameInModel } from './view/CameInWindow'
 
@@ -64,7 +64,7 @@ function CameIn({ start, onClose, onBooked }: { readonly start: CameInStart; rea
       setCustomers((current) => ({ ...current, q }))
       try {
         const found = await findCustomers(api, q, companyId)
-        if (id === readId.current) setCustomers({ q, found: found.slice(0, 8).map((row) => ({ id: row.id, name: row.legalName, companyId: row.companyId ?? companyId ?? '', sub: [row.code, row.vatNumber].filter(Boolean).join(' · ') })), problem: null })
+        if (id === readId.current) setCustomers({ q, found: found.slice(0, 8).map((row) => ({ id: row.id, name: knownName(row), companyId: row.companyId ?? companyId ?? '', sub: [row.code, row.vatNumber].filter(Boolean).join(' · ') })), problem: null })
       } catch (error) {
         if (id === readId.current) setCustomers({ q, found: null, problem: readProblem(error) })
       }

@@ -7,7 +7,7 @@ import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { CustomerRow, OpenItem } from '../../_shared/api'
-import { allocationsOf, dayInstant, leftToPlace, money, placementProblems } from '../../_shared/model'
+import { allocationsOf, dayInstant, knownName, leftToPlace, money, placementProblems } from '../../_shared/model'
 import { DialogFrame } from '../../_shared/parts'
 import { Placement, planOf } from '../../_shared/placement'
 import { WRITE_OFF_REASONS, type BankLine, type WriteOffReason } from '../api'
@@ -137,10 +137,10 @@ export function ChooseDialog({ model, can, actions }: { model: ChooseModel; can:
               model.customers.slice(0, 8).map((customer) => (
                 <li key={customer.id} className="fw-bank-row">
                   <span className="fw-bank-cell">
-                    <span>{customer.legalName}</span>
+                    <span>{knownName(customer)}</span>
                     <span className="fw-bank-sub">{[customer.code, customer.vatNumber].filter(Boolean).join(' · ')}</span>
                   </span>
-                  <Button size="sm" onClick={() => actions?.onCustomer?.({ id: customer.id, name: customer.legalName })}>
+                  <Button size="sm" onClick={() => actions?.onCustomer?.({ id: customer.id, name: knownName(customer) })}>
                     {t('choose.pick')}
                   </Button>
                 </li>

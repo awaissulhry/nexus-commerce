@@ -8,7 +8,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { balancesOf } from '../credit-balance'
-import { officeContextOf } from '../store'
+import { officeContextOf, partyRef } from '../store'
 import { toleranceOf } from '../write-offs/sums'
 import { openItemsOf } from './facts'
 // N33: the filter bar.
@@ -67,7 +67,7 @@ export async function unappliedQueue(caller: CommandCaller, query: { readonly co
     const start = query.cursor ?? 0
     const page = queue.slice(start, start + query.limit)
     const partyIds = [...new Set(page.map((row) => row.partyId))]
-    const parties = partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true } })
+    const parties = partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })
     const lines = page.length === 0 ? [] : await db.bankMatch.findMany({ where: { paymentId: { in: page.map((row) => row.id) }, acceptedAt: { not: null }, reversedAt: null }, select: { paymentId: true, bankLineId: true, bankLine: { select: { bookedOn: true } } } })
     const open = partyIds.length === 0 ? [] : await openItemsOf(db, query.companyId)
     return {
@@ -81,7 +81,7 @@ export async function unappliedQueue(caller: CommandCaller, query: { readonly co
         return {
           id: row.id,
           partyId: row.partyId,
-          party: parties.find((party) => party.id === row.partyId) ?? { id: row.partyId, code: '', legalName: '' },
+          party: { id: row.partyId, ...partyRef(parties.find((party) => party.id === row.partyId)) },
           receivedOn: received,
           externalRef: row.externalRef,
           currency: row.currency,

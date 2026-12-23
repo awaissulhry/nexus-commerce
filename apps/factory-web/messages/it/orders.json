@@ -1014,6 +1014,8 @@
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
       "softLocked": "Questo giorno è in un mese chiuso in modo leggero nella contabilità: non è stato scritto nulla. Apri di nuovo la finestra e scrivi perché va dentro lo stesso.",
+      "sdiDepositNotSent": "La fattura dell’acconto non è arrivata al fisco, quindi anche questa resta qui. Riprova tra qualche minuto.",
+      "sdiDepositRefused": "Il fisco ha rifiutato la fattura dell’acconto. Prima ripara quella, poi manda questa.",
       "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "issue": {
