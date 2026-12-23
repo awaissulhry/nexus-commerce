@@ -371,6 +371,8 @@ export interface FloorReportOptions {
   readonly pressedBy?: string | null
   /** The device's tenant acting as the system: it reads the people a floor session may not (one who works at another site now). */
   readonly system?: CommandCaller | undefined
+  /** Asked first inside the command: it throws when the report may not be made any more. */
+  readonly stillOpen?: ((tx: CommandTx) => Promise<void>) | undefined
 }
 
 /** POST /safety/floor/incidents, and the queue's `safety.incident.report` (queued: true). */
@@ -405,6 +407,7 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
   const spec = { name: REPORT_INCIDENT, idempotencyKey: key, input: body, ...(tapped && !anonymous ? { deviceTime: tapped } : {}) }
   const { result, replayed } = await command(caller, spec, async (tools) => {
     const { tx, now } = tools
+    await options.stillOpen?.(tx)
     const site = await tx.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
     if (!site) throw new ValidationError('The tablet’s site is not found.', [{ path: 'site', message: 'Not found.' }])
     let stationId = body.stationId
