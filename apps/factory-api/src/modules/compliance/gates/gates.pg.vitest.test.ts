@@ -263,6 +263,18 @@ describe('the one gate (PRD-272)', () => {
     expect(await line('FINAL_RELEASE')).toBeUndefined()
     const workOrder = (await admin<{ version: number }>(`SELECT version FROM "WorkOrder" WHERE id = $1`, [draftWorkOrder]))[0]!
     expect((await refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)).message).toContain('Nobody said yet if')
+    // It is asked by itself: no row of the company switches it off, and nobody passes it.
+    const blocks = await admin<{ id: string; blocks: string }>(`SELECT id, blocks::text AS blocks FROM "ComplianceRequirement" WHERE "tenantId" = $1`, [ids.tenant])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ComplianceRequirement" SET blocks = '{}'; END $$`)
+    try {
+      const asked = await refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)
+      expect(asked.message).toContain('Who may edit the product says it')
+      expect(asked.issues[0].path).toBe('gate/PROTECTION-SAID')
+    } finally {
+      await admin('SET session_replication_role = replica')
+      for (const row of blocks) await admin(`UPDATE "ComplianceRequirement" SET blocks = $2::text::"ComplianceGate"[] WHERE id = $1`, [row.id, row.blocks])
+      await admin('SET session_replication_role = DEFAULT')
+    }
     // Said: it protects nobody, so nothing of it is asked any more.
     await past('"protectionSaid" = true')
     expect(await line('WORK_ORDER_RELEASE')).toBeUndefined()

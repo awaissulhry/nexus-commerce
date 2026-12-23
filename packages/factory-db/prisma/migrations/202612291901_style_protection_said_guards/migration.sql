@@ -3,11 +3,19 @@
 --
 -- 1. The rows of before. "Not protective" was also written by silence: by the import from the shop, by a draft from a customer's request, by an
 --    order's new article. So every product that says it becomes "not said", unless somebody chose it: its history shows the change to it, or the
---    factory's own product type says it.
+--    factory's own product type says it. A type of jackets, trousers, suits, gloves or vests began with "not protective" chosen too, so its
+--    word counts only when its history shows that somebody changed it to that; else it says nothing from now on.
 --      nothing ordered or made of it yet   Category II, not said: closed until somebody says it;
 --      ordered, in work, in stock or sold  NOT_PPE stays, not said: its running work goes on as it began; a new print, a new version and the
 --                                          safety walls ask (factory-domain product/styles/rules `protects`).
 --    What says a category was said: silence never wrote one. No history row for this step: a migration has no person behind it.
+
+UPDATE "ProductTypeProfile" AS type
+   SET "defaultPpeCategory" = NULL, "version" = type."version" + 1, "updatedAt" = now()
+ WHERE type."defaultPpeCategory" = 'NOT_PPE' AND type."productType" <> 'OTHER'
+   AND NOT EXISTS (SELECT 1 FROM "AuditLog" a
+                    WHERE a."tenantId" = type."tenantId" AND a."recordType" = 'ProductTypeProfile' AND a."recordId" = type."id"
+                      AND a."before" ? 'defaultPpeCategory' AND a."after" ->> 'defaultPpeCategory' = 'NOT_PPE');
 
 UPDATE "Style" AS style
    SET "protectionSaid" = false,

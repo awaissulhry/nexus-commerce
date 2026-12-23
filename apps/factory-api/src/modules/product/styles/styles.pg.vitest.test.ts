@@ -714,4 +714,21 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     await planted(`DELETE FROM "PpeRegisterEntry" WHERE id = $1`, [entry])
     expect((await ok('editor', 'PATCH', `/product/styles/${fresh.id}`, { version: fresh.version, ...none })).style.ppeCategory).toBe('NOT_PPE')
   })
+
+  it('a product in work that nobody spoke about yet: a new name is a new name; the answer asks the right and the reason, and no change order', async () => {
+    const tenantId = (SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>).tenantId
+    const [{ id }] = (await admin(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-03'`, [tenantId])) as [{ id: string }]
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL, "protectionSaid" = false WHERE id = '${id}'; END $$`)
+    const numbered = SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>
+    SESSIONS.plainDeclarer = { ...numbered, grants: [{ permissions: [VIEW, MANAGE, 'compliance.declarations.manage'], companies: 'all', sites: 'all', parties: 'all' }] } as SessionContext
+    const now = async () => (await ok('editor', 'GET', `/product/styles/${id}`)).style as Json
+    const named = (await ok('editor', 'PATCH', `/product/styles/${id}`, { version: (await now()).version, name: 'Another name (made up)' })).style
+    expect(named).toMatchObject({ name: 'Another name (made up)', ppeCategory: 'NOT_PPE', protectionSaid: false })
+    const paths = (error: Json): string[] => (error.issues as Json[]).map((issue) => issue.path)
+    const none = { version: named.version, ppeCategory: 'NOT_PPE' }
+    expect(paths(await refused('editor', 'PATCH', `/product/styles/${id}`, none, 409))).toEqual(['check/PROTECTION_GOES'])
+    expect(paths(await refused('plainDeclarer', 'PATCH', `/product/styles/${id}`, none, 409))).toEqual(['override/PROTECTION_GOES'])
+    const said = (await ok('plainDeclarer', 'PATCH', `/product/styles/${id}`, { ...none, override: { reason: 'Cotton only (made up).', codes: ['PROTECTION_GOES'] } })).style
+    expect(said).toMatchObject({ ppeCategory: 'NOT_PPE', protectionSaid: true })
+  })
 })

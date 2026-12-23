@@ -54,6 +54,7 @@
       "CATEGORY_III": "Certificato e controlli di produzione dell’organismo notificato."
     },
     "short": {
+      "NOT_SAID": "Non ancora detto",
       "NOT_PPE": "Non DPI",
       "CATEGORY_I": "Cat. I",
       "CATEGORY_II": "Cat. II",
