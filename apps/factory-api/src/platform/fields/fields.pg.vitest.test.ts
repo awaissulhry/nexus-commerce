@@ -9,7 +9,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../core/app'
 import { callerFor, command } from '../../core/command'
-import { testAuthenticator, type RequestContext, type SessionContext } from '../../core/context'
+import { actorOf, testAuthenticator, type RequestContext, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { exportSourceOf } from '../exports/registry'
@@ -343,6 +343,11 @@ describe('B-OO-014: a sales order’s values move its version; a closed or cance
   it('another customer’s order: not found, as an unknown one', async () => {
     const answer = await refused('otherCustomer', 'PUT', `/fields/values/ORDER/${order.id}`, { values: [{ code: FIELD, value: 'Made-up: x', version: null }] }, 404)
     expect(answer.message).toBe((await refused('otherCustomer', 'PUT', `/fields/values/ORDER/${newId()}`, { values: [{ code: FIELD, value: 'Made-up: x', version: null }] }, 404)).message)
+    // And in a sheet.
+    const { number } = (await admin<{ number: string }>('SELECT number FROM "SalesOrder" WHERE id = $1', [order.id]))[0]!
+    const rows = [number, 'SEED-SO-NONE'].map((record, index) => ({ rowNumber: index + 1, key: { record, field: FIELD }, values: { value: 'Made-up: x' } })) as unknown as CheckRow[]
+    const told = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => processImporters().get('fields.orders')!.check!(client as never, rows, { companyId: closed.companyId }, actorOf(SESSIONS.otherCustomer as never)))
+    expect(told[0]!.map((issue) => issue.message)).toEqual(told[1]!.map((issue) => issue.message.replaceAll('SEED-SO-NONE', number)))
   })
 
   it('the import: a closed order’s row is refused in words (a NEW refusal); a value imported into an open order moves its version', async () => {

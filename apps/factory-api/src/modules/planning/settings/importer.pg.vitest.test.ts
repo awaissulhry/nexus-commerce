@@ -241,6 +241,29 @@ describe('the item parameters import (B-W2b-20)', () => {
     const told = async (session: string) => (await rowsOf(session, (await upload(session, sheet(30))).id)).map((row) => [row.action, row.before, row.errors])
     expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'item', message: 'No item SEED-FG-BRAND.' }]]])
     expect(await told('planner')).toEqual([['UPDATE', { buyLeadTimeDays: 21 }, null]])
+    // By the row, by the item, and among the reorder rules: the same.
+    const [stored] = await admin<{ id: string; itemId: string; version: number }>('SELECT p.id, p."itemId", p.version FROM "ItemPlanning" p JOIN "Item" i ON i.id = p."itemId" WHERE i.code = $1', ['SEED-FG-BRAND'])
+    const ways = (rowId: string, itemId: string) => [
+      ['GET', `/planning/item-parameters/${rowId}`],
+      ['GET', `/planning/always?siteId=${siteA1}&itemId=${itemId}`],
+      ['POST', '/planning/item-parameters', { siteId: siteA1, itemId, method: 'ORDERS' }],
+      ['POST', '/planning/item-parameters/bulk', { siteId: siteA1, changes: [{ itemPlanningId: rowId, version: stored!.version, note: 'made up' }] }],
+      ['POST', '/planning/item-parameters/bulk', { siteId: siteA1, remove: [{ itemPlanningId: rowId, version: stored!.version }] }],
+    ] as const
+    const answers = async (rowId: string, itemId: string) => {
+      const out: unknown[] = []
+      for (const [method, url, body] of ways(rowId, itemId)) {
+        const { statusCode, json } = await call('oneCustomer', method, url, body)
+        out.push([statusCode, json().error?.message, json().error?.issues])
+      }
+      return out
+    }
+    const theirs = await answers(stored!.id, stored!.itemId)
+    expect(theirs).toEqual(await answers(newId(), newId()))
+    expect(theirs.map((answer) => (answer as [number])[0]).every((status) => status >= 400)).toBe(true)
+    const reorder = async (session: string) => (await call(session, 'GET', `/planning/reorder-rules?siteId=${siteA1}`)).json().rules.map((rule: Json) => rule.item.code)
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ItemPlanning" SET method = 'REORDER_POINT', "reorderPoint" = 1, "lotSize" = 1 WHERE id = '${stored!.id}'; END $$`)
+    expect([(await reorder('planner')).includes('SEED-FG-BRAND'), (await reorder('oneCustomer')).includes('SEED-FG-BRAND')]).toEqual([true, false])
     // A material is of nobody: theirs to plan, as on the page.
     expect((await rowsOf('oneCustomer', (await upload('oneCustomer', csv([HEADER, 'A1;SEED-PRO-300;*;;;;;11;;;']))).id))[0]!.action).toBe('UPDATE')
   })
