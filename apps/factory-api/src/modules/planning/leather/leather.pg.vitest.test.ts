@@ -179,6 +179,33 @@ describe('certified protectors (PLN-114)', () => {
     if (row.certificate === null) expect(row.state).toBe('NO_CERTIFICATE')
     expect(row.substitutes.map((other: Json) => other.code)).not.toContain('SEED-PRO-300')
   })
+
+  it('what somebody put aside does not count as there, though its lot is released; put back, it does', async () => {
+    const lots = async () => ((await ok('viewer', 'GET', `/planning/leather/protectors?siteId=${siteA1}`)).rows as Json[]).find((entry) => entry.style.code === 'SEED-JKT-02' && entry.item.code === 'SEED-PRO-300')!.lots as Json
+    const [item] = await admin<{ id: string; companyId: string; bin: string }>(`SELECT i.id, s."companyId", (SELECT id FROM "Location" WHERE "siteId" = s.id AND kind = 'BIN' ORDER BY code LIMIT 1) AS bin FROM "Item" i, "Site" s WHERE i."tenantId" = $1 AND i.code = 'SEED-PRO-300' AND s.id = $2`, [T, siteA1])
+    const before = await lots()
+    const [lot, move, hold] = [newId(), newId(), newId()]
+    const past = async (sql: string, values: unknown[]) => {
+      await admin(`SET session_replication_role = 'replica'`)
+      try {
+        await admin(sql, values)
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+    await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", code, "qualityStatus", "qualityDecidedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, 'T-PRO-ASIDE', 'RELEASED', now(), now())`, [lot, T, item!.companyId, siteA1, item!.id])
+    try {
+      await past(`INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "lotId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, 40, 'PCS', 40, $8, now())`, [move, T, item!.companyId, siteA1, item!.id, lot, item!.bin, `aside-${move}`])
+      const there = await lots()
+      expect([there.count - before.count, Number(there.available) - Number(before.available)]).toEqual([1, 40])
+      await past(`INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "reasonNote", "placedAt", "placedById", "createdById", "number") VALUES ($1, $2, $3, $4, 'Lot', ARRAY[$5]::uuid[], 'QUALITY_CHECK', 'A crack (made up).', now(), $6, $6, $7)`, [hold, T, item!.companyId, siteA1, lot, newId(), `HLD-T-${hold.slice(-8)}`])
+      expect(await lots()).toEqual(before)
+    } finally {
+      await past(`DELETE FROM "QualityHold" WHERE id = $1`, [hold])
+      await past(`DELETE FROM "StockMove" WHERE id = $1`, [move])
+      await past(`DELETE FROM "Lot" WHERE id = $1`, [lot])
+    }
+  })
 })
 
 describe('planned against actual yield and the cutting loss (PLN-109)', () => {

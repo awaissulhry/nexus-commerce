@@ -350,6 +350,8 @@
     "wordsBuyer_one": "Per favore chiedi a {supplier} dell’ordine {order}: è in ritardo di {count} giorno.",
     "wordsBuyer_other": "Per favore chiedi a {supplier} dell’ordine {order}: è in ritardo di {count} giorni.",
     "lately": {
+      "newest": "Mostra gli ultimi {count} ordini",
+      "only": "Questi sono gli ultimi {count}. I più vecchi sono nella lista lunga degli ordini.",
       "title": "Arrivati da poco",
       "show_one": "Mostra {count} ordine",
       "show_other": "Mostra {count} ordini",

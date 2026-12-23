@@ -171,6 +171,8 @@ export const orderedContract = defineContract({
       /** More orders than the page shows. */
       more: z.boolean(),
       /** Came whole in the last two weeks: what it waits for now. */
+      /** More came in these two weeks than `came` holds: it is the newest ones. */
+      cameMore: z.boolean(),
       came: z.array(
         output({
           id: id(),

@@ -9,12 +9,14 @@ import { waitingOf } from './cover'
 export interface There {
   readonly itemId: string
   readonly itemColourId: string | null
+  /** Its lot; null: goods without a lot, or a sum of what waits. */
+  readonly lotId: string | null
   readonly quantity: Decimal
   readonly waits: boolean
 }
 
 /**
- * What is THERE of these materials, for every page that asks "do we have enough" (what to buy, low stock, consumables): the good and what
+ * What is THERE of these materials, for every page that asks "do we have enough" (what to buy, low stock, consumables, certified protectors): the good and what
  * waits for its check. What was put aside, what is bad and what lies on the hold shelf is not there, as the plan counts it (../inputs).
  */
 export async function thereAt(db: Reader, siteId: string, itemIds: readonly string[]): Promise<There[]> {
@@ -26,11 +28,11 @@ export async function thereAt(db: Reader, siteId: string, itemIds: readonly stri
   const good = stock.flatMap((entry): There[] => {
     const lot = entry.lotId ? lots.get(entry.lotId) : null
     // A lot without facts stands for goods on hold (../inputs withQualityHolds).
-    return lot === undefined || !usabilityOf(lot).usable ? [] : [{ itemId: entry.itemId, itemColourId: entry.itemColourId, quantity: new Dec(String(entry.quantity)), waits: false }]
+    return lot === undefined || !usabilityOf(lot).usable ? [] : [{ itemId: entry.itemId, itemColourId: entry.itemColourId, lotId: entry.lotId, quantity: new Dec(String(entry.quantity)), waits: false }]
   })
   const waiting = [...waitingOf(await lyingAt(db, siteId, { itemId: { in: [...itemIds] } }))].map(([key, quantity]): There => {
     const [itemId, colour] = key.split('|')
-    return { itemId: itemId!, itemColourId: colour ? colour : null, quantity, waits: true }
+    return { itemId: itemId!, itemColourId: colour ? colour : null, lotId: null, quantity, waits: true }
   })
   return [...good, ...waiting]
 }
