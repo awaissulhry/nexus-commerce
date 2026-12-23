@@ -667,6 +667,22 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
       expect(no.status).toBe(400)
     }
 
+    // A paper of the office that was made and stays: the factory's own copy names the supplier, so it stays shut; the workshop's names none.
+    const manager = await addUser(h, { id: world.tenantId, slug: NS, companies: [{ id: world.companyA, code: world.companyCode }] }, { email: `mara.manager.${NS}@seed-a.example.com`, role: 'production_manager' })
+    const office = new Browser(h.app)
+    expect((await office.signIn(NS, manager.email, manager.password)).status).toBe(200)
+    await enrolTotp(h, office)
+    const packs = `/product/styles/${style}/revisions/${revision}/tech-pack`
+    const copy = async (audience: string): Promise<string> => {
+      const made = await office.post(`${packs}/pdf`, { audience, companyId: world.companyA }, key())
+      expect(made.status, said(made.body)).toBe(201)
+      return (made.body as Json).pdf.version.id
+    }
+    const [ours, workshops] = [await copy('INTERNAL'), await copy('SUBCONTRACTOR')]
+    expect((await office.get(`${packs}/versions/${ours}/pdf`)).status).toBe(200)
+    expect((await designer.get(`${packs}/versions/${ours}/pdf`)).status).toBe(403)
+    expect((await designer.get(`${packs}/versions/${workshops}/pdf`)).status).toBe(200)
+
     // Every read of a product.
     for (const [param, id] of Object.entries({ styleId: style, revisionId: revision, lineId: line, materialId: item, itemId: item })) named(param, id)
     const leaks: string[] = []
