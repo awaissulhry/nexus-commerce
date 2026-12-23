@@ -210,6 +210,8 @@
     "sent": "Sent",
     "site": "Site",
     "supplier": "Supplier",
+    "supplierBy": "New goods come by",
+    "supplierFiles": "What the supplier sent",
     "supplierAnswer": "The supplier’s words",
     "supplierDdt": "supplier DDT {number} of {date}"
   },

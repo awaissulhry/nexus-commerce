@@ -22,6 +22,7 @@ import { followDiscrepancies } from './follow'
 import { keepLetterInCommand, prepareLetter, type PreparedLetter } from './letter'
 import { plainPhoto } from './plain-photo'
 import { CLAIM_RECORD, claimInCommand, factsOf, officeClaim, readLines, type ClaimRow } from './store'
+import { openClaimTask } from './tasks'
 import type { ClaimDetailView } from './views'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
 
@@ -196,6 +197,7 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
   const reported = await followDiscrepancies(tools, claim, 'SENT')
   let outboundId: string | null = null
   let letterId: string | null = null
+  let messageId: string | null = null
   if (input.mail) {
     // B-W2b-14: the claim letter, kept as the claim's current version, goes with the mail.
     const kept = letter ? await keepLetterInCommand(tools, claimId, letter) : null
@@ -215,7 +217,11 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
       locale: language,
     })
     outboundId = sent.outbound.id
+    messageId = sent.messageId
   }
+  // The request to answer it, in the supplier's portal (./tasks).
+  const sender = await tx.user.findUnique({ where: { id: context.actorId }, select: { id: true, displayName: true } })
+  await openClaimTask(tools, claim, { messageId, askedBy: sender ? { id: sender.id, name: sender.displayName } : null })
   const recipients = to.length + (input.mail?.cc?.length ?? 0)
   tools.audit({
     action: 'purchasing.claims.send',

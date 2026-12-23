@@ -69,6 +69,7 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
     },
     { label: t('fact.sent'), value: claim.sentAt ? formatDateTime(claim.sentAt, place) : t('fact.notSent'), hint: person(claim.sentById) ? t('fact.by', { name: person(claim.sentById)! }) : undefined },
     { label: t('fact.answered'), value: claim.answeredAt ? formatDateTime(claim.answeredAt, place) : '—' },
+    ...(claim.supplierBy ? [{ label: t('fact.supplierBy'), value: formatDate(dayAt(claim.supplierBy), { locale }) }] : []),
     ...(claim.closedAt ? [{ label: t('fact.closed'), value: formatDateTime(claim.closedAt, place) }] : []),
     { label: t('fact.created'), value: formatDateTime(claim.createdAt, place), hint: person(claim.createdById) ? t('fact.by', { name: person(claim.createdById)! }) : undefined },
   ]
@@ -143,6 +144,20 @@ export function ClaimTab({ claim, model, actions }: { claim: Claim; model: Claim
               <div className="fw-cl-readfield">
                 <span className="fw-cl-readfield-label">{t('fact.supplierAnswer')}</span>
                 <p className="fw-cl-said">{claim.supplierAnswer}</p>
+              </div>
+            )}
+            {claim.supplierFiles.length > 0 && (
+              <div className="fw-cl-readfield">
+                <span className="fw-cl-readfield-label">{t('fact.supplierFiles')}</span>
+                <ul className="fw-by-list" aria-label={t('fact.supplierFiles')}>
+                  {claim.supplierFiles.map((file) => (
+                    <li key={file.id}>
+                      <Button size="sm" variant="quiet" heldReason={fileOpenHeld(model.can) ? say(t, fileOpenHeld(model.can)!) : null} onClick={() => actions?.onOpenFile?.(file.id)}>
+                        <ExternalLink size={13} aria-hidden /> {file.originalName}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {claim.closeNote && (

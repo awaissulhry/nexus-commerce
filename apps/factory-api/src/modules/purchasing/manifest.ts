@@ -190,6 +190,11 @@ export const manifest = defineManifest({
   'GET /portal/purchase-orders/:purchaseOrderId/copy': { audiences: ['partner'], permission: 'portal.purchaseOrders.view', scope: 'party' },
   'POST /portal/purchase-orders/:purchaseOrderId/confirm': { audiences: ['partner'], permission: 'portal.purchaseOrders.view', scope: 'party' },
   'POST /portal/purchase-orders/:purchaseOrderId/decline': { audiences: ['partner'], permission: 'portal.purchaseOrders.view', scope: 'party' },
+  // Our claims on the supplier, the session's party, no grain. The handler asks one of two rights to read (portal.purchaseOrders.view or
+  // portal.supplierDocuments.view: factory-domain purchasing/claims/portal) and portal.approve to answer; a preview never answers.
+  'GET /portal/claims': { audiences: ['partner'], permission: 'portal.home.view', scope: 'party' },
+  'GET /portal/claims/:claimId': { audiences: ['partner'], permission: 'portal.home.view', scope: 'party' },
+  'POST /portal/claims/:claimId/answer': { audiences: ['partner'], permission: 'portal.home.view', scope: 'party' },
   // B-W2b-182 (SCM-106, SCM-107): the supplier's ship notices, the session's party, no grain. Announcing, the packing list,
   // sending and cancelling also need the person's capability portal.upload (checked in the handler; an office preview never).
   'GET /portal/ship-notices': { audiences: ['partner'], permission: 'portal.shipNotices.view', scope: 'party' },

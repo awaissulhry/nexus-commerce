@@ -210,6 +210,8 @@
     "sent": "Inviato",
     "site": "Sito",
     "supplier": "Fornitore",
+    "supplierBy": "La merce nuova arriva entro",
+    "supplierFiles": "Che cosa ha mandato il fornitore",
     "supplierAnswer": "Le parole del fornitore",
     "supplierDdt": "DDT fornitore {number} del {date}"
   },
