@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CHAT_SWITCHES, CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, mayOwnFileGo, OWN_FILE_FOR_MS } from './waiting'
+import { CHAT_SWITCHES, CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, mayOwnFileGo, OWN_FILE_FOR_MS, twinHolds } from './waiting'
 
 /** Ten seconds before a message goes to the other side: when it goes, until when it is taken back, and what a refusal is called. */
 describe('a message in its ten seconds', () => {
@@ -35,15 +35,14 @@ describe('a message in its ten seconds', () => {
 describe('the writer’s own new file', () => {
   const now = new Date('2026-12-22T10:00:00.000Z')
   const file = { createdById: 'me', createdAt: new Date(now.getTime() - 60_000), kind: 'PHOTO', category: null, documentTypeCode: null, priced: false, sourceFileId: null, seriesId: null, onAMessage: false }
-  afterEach(() => void (CHAT_SWITCHES.writerSendsOwnFiles = false))
-  it('is off until the factory allows it; then it goes', () => {
-    expect(CHAT_SWITCHES.writerSendsOwnFiles).toBe(false)
+  afterEach(() => void (CHAT_SWITCHES.writerSendsOwnFiles = true))
+  it('goes; one place turns it off', () => {
+    CHAT_SWITCHES.writerSendsOwnFiles = false
     expect(mayOwnFileGo(file, 'me', now)).toBe(false)
     CHAT_SWITCHES.writerSendsOwnFiles = true
     for (const kind of ['PHOTO', 'ATTACHMENT', 'DOCUMENT', 'AUDIO']) expect(mayOwnFileGo({ ...file, kind }, 'me', now), kind).toBe(true)
   })
   it('never another person’s, an old one, one with prices, a body’s measures or any filed paper, a copy, a version, or one that another message carries', () => {
-    CHAT_SWITCHES.writerSendsOwnFiles = true
     const never = [
       { createdById: 'someone else' },
       { createdById: null },
@@ -59,5 +58,14 @@ describe('the writer’s own new file', () => {
       { onAMessage: true },
     ]
     for (const over of never) expect(mayOwnFileGo({ ...file, ...over }, 'me', now), JSON.stringify(over)).toBe(false)
+  })
+  it('the same content lies in the factory: held, whatever it is called now — but not what this customer has, nor the same photo put in twice', () => {
+    const twin = { ...file, createdById: 'someone else', measures: false, withThisCustomer: false }
+    expect(twinHolds(twin, 'me')).toBe(true)
+    expect(twinHolds({ ...twin, createdById: 'me', onAMessage: true }, 'me')).toBe(true) // it stands on a note of the office
+    expect(twinHolds({ ...twin, withThisCustomer: true }, 'me')).toBe(false)
+    expect(twinHolds({ ...twin, createdById: 'me' }, 'me')).toBe(false)
+    // Prices and a body's measures: also when somebody at the customer may open the paper itself, the chat is read by everybody there.
+    for (const over of [{ priced: true }, { measures: true }]) expect(twinHolds({ ...twin, createdById: 'me', withThisCustomer: true, ...over }, 'me'), JSON.stringify(over)).toBe(true)
   })
 })

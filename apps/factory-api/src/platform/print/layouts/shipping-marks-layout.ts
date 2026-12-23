@@ -36,6 +36,7 @@ const WORDS = Object.freeze({
     deliverTo: 'Consegnare a',
     scan: "Inquadra il codice per vedere cosa c'è dentro e segnarlo come ricevuto.",
     moreProducts: (n: number) => (n === 1 ? '+ 1 altro prodotto' : `+ altri ${n} prodotti`),
+    moreColours: (n: number) => (n === 1 ? '+ 1 altro colore' : `+ altri ${n} colori`),
     moreSizes: (n: number) => (n === 1 ? '+ 1 altra taglia' : `+ altre ${n} taglie`),
   },
   en: {
@@ -45,6 +46,7 @@ const WORDS = Object.freeze({
     deliverTo: 'Deliver to',
     scan: 'Scan to see what is inside and to mark it received.',
     moreProducts: (n: number) => `+ ${n} more ${n === 1 ? 'product' : 'products'}`,
+    moreColours: (n: number) => `+ ${n} more ${n === 1 ? 'colour' : 'colours'}`,
     moreSizes: (n: number) => `+ ${n} more ${n === 1 ? 'size' : 'sizes'}`,
   },
 } as const)
@@ -287,7 +289,7 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       )
     }
     const hidden = marks.groups.length - cut.products
-    if (hidden > 0) push(19.5 * k, (top) => [text(words.moreProducts(hidden), LEFT, top + baselineIn(19.5 * k, 13 * k), 13 * k, true, inner)], { keep: true, tail: 4 * k })
+    if (hidden > 0) push(19.5 * k, (top) => [text(styleRow ? words.moreProducts(hidden) : words.moreColours(hidden), LEFT, top + baselineIn(19.5 * k, 13 * k), 13 * k, true, inner)], { keep: true, tail: 4 * k })
   }
 
   /**

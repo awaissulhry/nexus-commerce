@@ -6,6 +6,9 @@ import { nodeKey, TRACE_OTHER_CUSTOMERS, type TraceReach, type TraceSide } from 
 import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { seesEveryCustomer } from '../../quality/wall'
 import type { StartRecord } from './load'
+import { cellCustomerOf } from './customer'
+
+export { cellCustomerOf }
 
 /**
  * FR-1c (fix round 2026-12-21, P2 hard review § 1a row 15; the brand wall, Owner rule 2026-11-16: "One brand must not be able
@@ -101,12 +104,6 @@ export async function otherCustomersLotIds(db: FactoryClient | CommandTx, workOr
   if (owned.length === 0) return new Set()
   const customer = await cellCustomerOf(db, workOrder)
   return new Set(owned.filter((lot) => lot.ownerPartyId !== customer).map((lot) => lot.id))
-}
-
-/** FR-1j: the one customer every cell of the work order names (factory_work_order_only_for_party), or null (none, several, no cell). */
-export async function cellCustomerOf(db: FactoryClient | CommandTx, workOrder: { readonly id: string }): Promise<string | null> {
-  const cells = await db.workOrderSize.findMany({ where: { workOrderId: workOrder.id }, select: { partyId: true }, distinct: ['partyId'] })
-  return cells.length === 1 ? (cells[0]!.partyId ?? null) : null
 }
 
 /** FR-1g: these balances of a site without another customer's own lots for this work order (otherCustomersLotIds), as read. */

@@ -458,6 +458,8 @@ model ShipmentWarehouseLeg {
   /// The customer fetched the whole box there: who took it, and the plate; written with the press that sent it on.
   collectedByName       String?
   vehiclePlate          String?
+  /// The address it was sent on to, as it was at that press (SalesOrder.shipTo's shape): what is printed later says this one.
+  sentTo                Json?
   /// The customer's own label: a CUSTOMER_LABEL file of the shipment (G9), when it came and who gave it (a person of the
   /// customer or of the office); null: none yet.
   customerLabelFileId   String?   @db.Uuid

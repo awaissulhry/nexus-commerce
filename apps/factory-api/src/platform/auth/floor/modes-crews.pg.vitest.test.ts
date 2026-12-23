@@ -209,35 +209,42 @@ describe("a person's own phone stays signed in until the shift ends", { timeout:
     expect((await me(phone)).body).toMatchObject({ phone: { staySignedIn: false }, session: { idleMinutes: 10 } })
     // A second later, so the audit has the two in their order.
     h.clock.advance(1_000)
+    // Somebody else has the phone in the hand some minutes later: off needs nobody, on again needs its person.
+    await admin(`UPDATE "FloorSession" SET "pinVerifiedAt" = "pinVerifiedAt" - interval '3 minutes' WHERE "deviceId" = $1::uuid AND "endedAt" IS NULL`, [phone.deviceId])
+    const asked = await stay(phone, true)
+    expect([asked.status, asked.body.error.issues.map((issue: { path: string }) => issue.path)]).toEqual([403, ['stepUp', 'phone/PIN']])
+    expect((await me(phone)).body).toMatchObject({ phone: { staySignedIn: false } })
+    expect((await phone.browser.post('/floor/step-up', { pin: owner.pin })).status).toBe(200)
     expect((await stay(phone, true)).body).toEqual({ staySignedIn: true })
     const on = await sessionTimes(phone.deviceId)
     expect(on.idleExpiresAt).toEqual(on.endsAt)
-    expect(await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1::uuid AND action = 'floor.staySignedIn' ORDER BY at`, [phone.deviceId])).toEqual([{ after: { staySignedIn: false } }, { after: { staySignedIn: true } }])
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1::uuid AND action = 'floor.staySignedIn' ORDER BY at, id`, [phone.deviceId])).toEqual([{ after: { staySignedIn: false } }, { after: { staySignedIn: true } }])
     const shared = await tablet({ stationId: site.loneStationId })
     await signIn(shared, owner)
     expect((await stay(shared, false)).status).toBe(409)
     await expect(admin('UPDATE "Device" SET "staySignedIn" = false WHERE id = $1::uuid', [shared.deviceId])).rejects.toThrow(/Device_stay_signed_in/)
   })
 
+  // It is where they stood, not where they say they stand: `told` is false until they say it today, and no call for help names it before.
   it('the next sign-in starts where the person stood last: the department, and its station while it is one; a closed department and a shared tablet start with none', async () => {
     const owner = await worker('Made-up Morning Owner')
     const phone = await tablet({ mode: 'PHONE', kind: 'HANDHELD', personalWorkerId: owner.id })
     const [station] = await admin('SELECT s."companyId", s."siteId", c.kind::text AS kind FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s.id = $1::uuid', [site.loneStationId])
     const department = newId()
     await admin(`INSERT INTO "Department" (id, "tenantId", number, name, "shortName", "workCentreKind", tone, icon, seq, "updatedAt") VALUES ($1, $2, 77, 'Made-up bench', 'Bench', $3::"WorkCentreKind", 'blue', 'ruler', 770, now())`, [department, alpha.id, station!.kind])
-    const stood = async (deviceId: string) => (await admin('SELECT s."departmentId", s."stationId" FROM "FloorSession" s JOIN "Device" d ON d."currentSessionId" = s.id WHERE d.id = $1::uuid', [deviceId]))[0]
-    const standAt = (deviceId: string, stationId: string | null) => admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3 WHERE "deviceId" = $1::uuid AND "endedAt" IS NULL', [deviceId, department, stationId])
+    const stood = async (deviceId: string) => (await admin('SELECT s."departmentId", s."stationId", s."placeToldAt" IS NOT NULL AS told FROM "FloorSession" s JOIN "Device" d ON d."currentSessionId" = s.id WHERE d.id = $1::uuid', [deviceId]))[0]
+    const standAt = (deviceId: string, stationId: string | null) => admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3, "placeToldAt" = now() WHERE "deviceId" = $1::uuid AND "endedAt" IS NULL', [deviceId, department, stationId])
     // The first morning: nobody knows yet.
     await signIn(phone, owner)
-    expect(await stood(phone.deviceId)).toEqual({ departmentId: null, stationId: null })
+    expect(await stood(phone.deviceId)).toEqual({ departmentId: null, stationId: null, told: false })
     await standAt(phone.deviceId, site.loneStationId)
     await phone.browser.post('/floor/sign-out')
     expect((await signIn(phone, owner)).status).toBe(200)
-    expect(await stood(phone.deviceId)).toEqual({ departmentId: department, stationId: site.loneStationId })
+    expect(await stood(phone.deviceId)).toEqual({ departmentId: department, stationId: site.loneStationId, told: false })
     // The station is gone since: the department stays.
     await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1::uuid`, [site.loneStationId])
     await signIn(phone, owner)
-    expect(await stood(phone.deviceId)).toEqual({ departmentId: department, stationId: null })
+    expect(await stood(phone.deviceId)).toEqual({ departmentId: department, stationId: null, told: false })
     await admin(`UPDATE "Station" SET status = 'ACTIVE' WHERE id = $1::uuid`, [site.loneStationId])
     // A shared tablet: who comes next stands somewhere else.
     const shared = await tablet({ stationId: site.loneStationId })
@@ -245,11 +252,11 @@ describe("a person's own phone stays signed in until the shift ends", { timeout:
     await standAt(shared.deviceId, null)
     await shared.browser.post('/floor/sign-out')
     await signIn(shared, owner)
-    expect(await stood(shared.deviceId)).toEqual({ departmentId: null, stationId: null })
+    expect(await stood(shared.deviceId)).toEqual({ departmentId: null, stationId: null, told: false })
     // The department is closed.
     await admin(`UPDATE "Department" SET status = 'CLOSED' WHERE id = $1::uuid`, [department])
     await signIn(phone, owner)
-    expect(await stood(phone.deviceId)).toEqual({ departmentId: null, stationId: null })
+    expect(await stood(phone.deviceId)).toEqual({ departmentId: null, stationId: null, told: false })
   })
 
   it('who stood at the warehouse last starts with none, never at the table of before; the warehouse then says that they were there', async () => {

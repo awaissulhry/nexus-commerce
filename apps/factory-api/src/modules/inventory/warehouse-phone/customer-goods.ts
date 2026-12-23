@@ -22,8 +22,9 @@ import { withUndoLeft } from './undo-left'
  * valued, never used for another order. The floor reads neither the customers' materials nor the parties, so the system reads and writes them
  * and the record names the worker. NO ANSWER HERE NAMES THE CUSTOMER: the order's number is what the paper in the box says too.
  *
- *   what          what is still to come of an order that is made at this plant (or at no plant yet). Whose a thing is stands on its lot, so only
- *                 what is kept by lots can be taken in; the rest is named (`forOffice`), and the phone tells the office that it came
+ *   what          what is still to come of an order that is made at this plant (or at no plant yet). It comes in as a lot
+ *                 of the customer's own, also a thing we keep without lots; leather kept hide by hide cannot, so it is named (`forOffice`),
+ *                 and the phone tells the office that it came
  *   where         at the door, with its label, until its two scans put it away
  *   two at once   the order's row first, then what is open is read again: whoever comes second reads that it changed
  *   the way back  ./delivery takeDeliveryBack, by who took it in
@@ -61,7 +62,7 @@ async function goodsOf(db: Reader, site: { readonly id: string; readonly company
     const id = `${row.itemId}|${row.itemColourId ?? ''}|${row.uom}`
     const same = before.lines.find((line) => line.id === id)
     // The same thing for two lines of the order is one thing in the box.
-    const line = { id, itemId: row.itemId, itemColourId: row.itemColourId, name: row.item.name, colour: row.itemColour?.name ?? null, uom: row.uom as string, expected: new Dec(row.expectedQuantity.toString()).plus(same?.expected ?? 0), open: open.plus(same?.open ?? 0), byLot: row.item.tracking === 'LOT' }
+    const line = { id, itemId: row.itemId, itemColourId: row.itemColourId, name: row.item.name, colour: row.itemColour?.name ?? null, uom: row.uom as string, expected: new Dec(row.expectedQuantity.toString()).plus(same?.expected ?? 0), open: open.plus(same?.open ?? 0), byLot: row.item.tracking !== 'HIDE' }
     orders.set(row.orderId, { ...before, version: before.version + row.version, lines: same ? before.lines.map((entry) => (entry === same ? line : entry)) : [...before.lines, line] })
   }
   return [...orders.values()].map((order) => ({ ...order, lines: order.lines.filter((line) => line.open.gt(0)) })).filter((order) => orderId !== undefined || order.lines.length > 0)

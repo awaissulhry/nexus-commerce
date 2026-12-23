@@ -136,7 +136,7 @@ export function aqlResult(ask: ResultAsk): AqlResult {
   const blockers = checks.mandatoryMissing.length > 0 ? [`Mandatory checks without a result: ${checks.mandatoryMissing.join(', ')}.`] : []
   const overrideWords =
     resultNow === 'PASS'
-      ? 'The rules say PASS: signing FAIL over it is an override with your written reason (QHS-013).'
+      ? 'The rules say PASS: signing FAIL over it is an override with your written reason.'
       : byCountsOnly
         ? 'The rules say FAIL on the acceptance numbers alone: a PASS over it is an override with your written reason, and its release needs a second person.'
         : `A PASS over this FAIL is never signed: ${hard.join(' ')}`

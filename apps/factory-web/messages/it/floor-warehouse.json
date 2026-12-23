@@ -142,7 +142,7 @@
     "bad": "Non va: {thing}, {quantity}, bloccato in {place}.",
     "delivery": "Consegna {order} di {supplier} ({number}): {trouble}",
     "back": "La consegna {order} ({number}) è stata ripresa alla porta: quello che ho scritto non vale più.",
-    "customer": "È arrivato materiale di un cliente per l’ordine {order}: {things}. Non è gestito a lotti, quindi non è stato preso in carico. È all’ingresso.",
+    "customer": "È arrivato materiale di un cliente per l’ordine {order}: {things}. È pelle che gestiamo pelle per pelle, quindi non è stata presa in carico. È all’ingresso.",
     "pallet": "Trasferimento {number} da {plant}: questo non è arrivato: {things}. Resta in viaggio finché non dite perché.",
     "palletBack": "Trasferimento {number} da {plant}: ho annullato il mio “È arrivato”. Quello che ho scritto non vale più."
   },
@@ -274,7 +274,7 @@
     "note": "È del cliente ed è solo per questo ordine. I numeri sono quelli concordati. Cambia solo ciò che è diverso.",
     "office": {
       "title": "È arrivato questo?",
-      "what": "Deve prenderlo in carico l’ufficio: non è gestito a lotti, quindi dopo non si vede di chi è. Lascialo all’ingresso.",
+      "what": "Deve dire l’ufficio che cosa fare: è pelle che gestiamo pelle per pelle. Lasciala all’ingresso.",
       "press": "Sì, dillo all’ufficio"
     },
     "asAgreed": "Come concordato",

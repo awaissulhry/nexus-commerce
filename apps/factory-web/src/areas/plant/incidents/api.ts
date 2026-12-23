@@ -173,7 +173,8 @@ export const incidentSchema = z.object({
   seen: by.nullable(),
   closed: by.nullable(),
   cancelled: by.extend({ reason: z.string().nullable() }).nullable(),
-  people: z.object({ count: z.number().int(), injured: z.number().int(), canOpen: z.boolean() }),
+  /** `unnamed`: hurt, and still "a colleague, not named yet": they hold the closing. */
+  people: z.object({ count: z.number().int(), injured: z.number().int(), unnamed: z.number().int().default(0), canOpen: z.boolean() }),
   actions: z.array(actionSchema),
   inail: z.object({ deadlines: z.array(deadlineSchema), canOpen: z.boolean(), law: z.string(), rule: ruleSchema }),
   photos: z.array(photoSchema),

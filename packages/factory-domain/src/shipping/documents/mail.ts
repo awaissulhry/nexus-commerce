@@ -49,6 +49,10 @@ const DAY = 86_400_000
 /** The last day it opens on every clock of the world: nobody has to know which one the hour is of. */
 const lastDay = (expiresAt: Date, locale: Locale): string => new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(expiresAt.getTime() - DAY))
 
+/** A title as the mail lists it: a note that was annulled and a paper that was replaced say so. */
+export const countsNoMore = (title: string, entry: { readonly annulled: boolean; readonly replacedOn: string | null }, locale: Locale): string =>
+  entry.annulled ? `${title} (${locale === 'it' ? 'annullato, non vale più' : 'annulled, not valid any more'})` : entry.replacedOn ? `${title} (${locale === 'it' ? 'sostituita il' : 'replaced on'} ${new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${entry.replacedOn}T00:00:00Z`))})` : title
+
 /** The subject and text; `url` null gives the text the thread keeps (no link). */
 export function documentsLinkMail(input: DocumentsLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]

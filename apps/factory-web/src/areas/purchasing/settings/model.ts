@@ -310,7 +310,7 @@ export const movable = (rows: readonly Tolerance[], selected: readonly string[],
 /** The newest change of the tolerances shown: the audit trail's (with the name), else the rows' own times. */
 export function tolerancesChangedOf(rows: readonly Tolerance[], audit: readonly AuditEntry[] | null): ChangedBy | null {
   const ids = new Set(rows.map((row) => row.id))
-  const entry = audit?.find((row) => ids.has(row.recordId))
+  const entry = audit?.find((row) => row.recordId !== null && ids.has(row.recordId))
   if (entry) return { at: entry.at, by: entry.actorName }
   const newest = [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
   return newest ? { at: newest.updatedAt, by: null } : null

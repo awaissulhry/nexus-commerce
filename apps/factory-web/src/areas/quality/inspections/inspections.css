@@ -90,3 +90,12 @@
     grid-column: 1 / -1;
   }
 }
+
+/* the baskets of a new inspection: one tick each, a long list scrolls in its own box */
+.fw-q-lot-ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr));
+  gap: var(--nds-space-8);
+  max-height: 14em;
+  overflow-y: auto;
+}

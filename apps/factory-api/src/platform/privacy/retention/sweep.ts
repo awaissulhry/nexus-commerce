@@ -68,8 +68,8 @@ async function failedSweep(caller: CommandCaller, ruleId: string, code: SweepFai
   return result
 }
 
-/** Sweeps one rule now (the cron's and the route's): the sweep's id. A rule switched off answers 409 in words. */
-export async function sweepRule(caller: CommandCaller, ruleId: string, options: { readonly requestedById: string | null; readonly log?: Log }): Promise<string> {
+/** Sweeps one rule now (the cron's and the route's): the sweep, and whether it failed. A rule switched off answers 409 in words. */
+export async function sweepRule(caller: CommandCaller, ruleId: string, options: { readonly requestedById: string | null; readonly log?: Log }): Promise<{ readonly sweepId: string; readonly failed: boolean }> {
   try {
     const { result } = await command(caller, { name: 'privacy.retentionSweep', input: { ruleId, requestedById: options.requestedById } }, async (tools) => {
       const { tx, now } = tools
@@ -94,13 +94,13 @@ export async function sweepRule(caller: CommandCaller, ruleId: string, options: 
       const status = type ? 'DONE' : 'FAILED'
       tools.audit({ recordType: 'RetentionSweep', recordId: id, companyId: rule.companyId, after: { ruleId, recordType: rule.recordType, mode, cutoffOn: cutoff, status, ...counts } })
       tools.emit({ type: 'privacy.retention_swept', subject: ruleId, companyId: rule.companyId, payload: { sweepId: id, ruleId, recordType: rule.recordType, mode, status, due: counts.due, applied: counts.applied, held: counts.held, failed: 0 } })
-      return id
+      return { sweepId: id, failed: !type }
     })
     return result
   } catch (error) {
     if (error instanceof InvalidStateError || error instanceof NotFoundError) throw error
     options.log?.warn({ err: error, ruleId }, 'a retention sweep was refused; recorded as FAILED')
-    return failedSweep(caller, ruleId, 'DB_REFUSED', options.requestedById)
+    return { sweepId: await failedSweep(caller, ruleId, 'DB_REFUSED', options.requestedById), failed: true }
   }
 }
 
@@ -118,8 +118,14 @@ export async function runRetentionSweeps(options: SweepCronOptions): Promise<{ s
     const rules = await caller.withClient((client) => client.retentionRule.findMany({ where: { active: true }, select: { id: true }, orderBy: [{ recordType: 'asc' }, { id: 'asc' }] }))
     for (const rule of rules) {
       try {
-        await sweepRule(caller, rule.id, { requestedById: null, log: options.log })
-        totals.swept += 1
+        const { failed } = await sweepRule(caller, rule.id, { requestedById: null, log: options.log })
+        if (!failed) {
+          totals.swept += 1
+          continue
+        }
+        // Written down as FAILED, and nothing of it was done: a rule that fails every night must not look like a good night.
+        totals.failed += 1
+        options.log.error({ tenantId, ruleId: rule.id }, 'a retention sweep was refused and changed nothing; tried again next night')
       } catch (error) {
         totals.failed += 1
         options.log.error({ err: error, tenantId, ruleId: rule.id }, 'a retention sweep failed; tried again next night')

@@ -232,22 +232,22 @@ export interface BuyerFacts {
 }
 
 /** What a business customer of a company outside Italy still lacks, and where it is typed. */
-export const NO_TAX_NUMBER = "The customer's tax number is missing: the invoice names it. Type it with the customer (in Italy the VAT number, IT and 11 digits)."
+export const NO_TAX_NUMBER = "The customer's tax number is missing: the invoice names it. Type it with the customer (in Italy the VAT number, IT and 11 digits), or say that they have none."
 
 /** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
 export const NO_TAX_DETAILS =
   'The customer has no tax details yet, so no invoice can be made. Open the customer, then Terms & requirements, and add them under Tax identity & e-invoice (country, kind of customer, VAT number or fiscal code). Then make the invoice again.'
 
 /** The buyer as FatturaPA names it, or the problems (paths `party/...`) the customer's record must fix first. */
-export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; readonly issues: Issue[] } {
+export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; readonly issues: Issue[]; /** A business without a tax number: a small shop may have none, a person says so. */ readonly noNumber?: boolean } {
   const issues: Issue[] = []
   const identity = facts.identity
   if (facts.abroad) {
     const vatNumber = text(identity?.vatNumber)
     const taxNumber = vatNumber ?? text(identity?.fiscalCode)
-    if (facts.abroad.business && !taxNumber) issues.push({ path: 'party/taxIdentity/vatNumber', message: NO_TAX_NUMBER })
+    const noNumber = facts.abroad.business && !taxNumber ? { noNumber: true } : {}
     if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no address for the invoice yet: type its registered office." })
-    return { billTo: issues.length > 0 ? null : { kind: 'PLAIN', name: facts.legalName.trim(), address: addressOf(facts.address!), taxNumber, ...(taxNumber ? { taxNumberField: vatNumber ? 'vatNumber' : 'fiscalCode' } : {}) }, issues }
+    return { billTo: issues.length > 0 ? null : { kind: 'PLAIN', name: facts.legalName.trim(), address: addressOf(facts.address!), taxNumber, ...(taxNumber ? { taxNumberField: vatNumber ? 'vatNumber' : 'fiscalCode' } : {}) }, issues, ...noNumber }
   }
   if (identity === null) issues.push({ path: 'party/taxIdentity', message: NO_TAX_DETAILS })
   if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no registered office: the invoice names the buyer's seat (sede legale)." })

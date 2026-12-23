@@ -209,19 +209,35 @@ export function lineStageFactsOf(rows: readonly LineSizeRow[], reached: OrderFre
 
 const sizeKey = (lineId: string, size: string | null): string => `${lineId}|${size ?? ''}`
 
+/**
+ * The most pieces of each cell that quality had let go at one time: THE one answer of a customer's stage, its counts and its quality. A release
+ * its own inspector undid at once never was one.
+ */
+export async function mostReleasedOfCells(db: Reader, cellIds: readonly string[]): Promise<Map<string, number>> {
+  const inCells = { workOrderSizeId: { in: [...cellIds] } }
+  const given = cellIds.length === 0 ? [] : await db.qualityRelease.findMany({ where: inCells, select: { id: true, workOrderSizeId: true, quantity: true, createdAt: true } })
+  const back = given.length === 0 ? [] : await db.qualityReleaseReversal.findMany({ where: inCells, select: { releaseId: true, workOrderSizeId: true, quantity: true, quiet: true, createdAt: true } })
+  const undone = new Map<string, number>()
+  for (const row of back) if (row.quiet) undone.set(row.releaseId, (undone.get(row.releaseId) ?? 0) + row.quantity)
+  return new Map(
+    cellIds.map((cellId) => [
+      cellId,
+      mostAtOnce([
+        ...given.filter((row) => row.workOrderSizeId === cellId).map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity - (undone.get(row.id) ?? 0) })),
+        ...back.filter((row) => row.workOrderSizeId === cellId && !row.quiet).map((row) => ({ at: row.createdAt.getTime(), quantity: -row.quantity })),
+      ]),
+    ]),
+  )
+}
+
 /** Per line and size, the most pieces quality had let go at one time; empty: it never took a release back. */
 async function mostReleasedOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, number>> {
   const cells = lineIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { id: true, salesOrderLineId: true, size: true } })
   const cellIds = cells.map((cell) => cell.id)
-  const back = cellIds.length === 0 ? [] : await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
-  if (back.length === 0) return new Map()
-  const given = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } })
+  if (cellIds.length === 0 || (await db.qualityReleaseReversal.count({ where: { workOrderSizeId: { in: cellIds } } })) === 0) return new Map()
+  const most = await mostReleasedOfCells(db, cellIds)
   const out = new Map<string, number>()
-  for (const cell of cells) {
-    const of = <Row extends { readonly workOrderSizeId: string }>(rows: readonly Row[]) => rows.filter((row) => row.workOrderSizeId === cell.id)
-    const most = mostAtOnce([...of(given).map((row) => ({ at: row.createdAt.getTime(), quantity: row.quantity })), ...of(back).map((row) => ({ at: row.createdAt.getTime(), quantity: -row.quantity }))])
-    for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + most)
-  }
+  for (const cell of cells) for (const key of new Set([sizeKey(cell.salesOrderLineId!, cell.size), sizeKey(cell.salesOrderLineId!, null)])) out.set(key, (out.get(key) ?? 0) + (most.get(cell.id) ?? 0))
   return out
 }
 

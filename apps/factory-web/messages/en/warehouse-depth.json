@@ -5,6 +5,7 @@
       "open": "{quantity}: why is it this number?",
       "title": "Why is it {quantity} {unit}?",
       "loading": "Adding up the moves…",
+      "ofCustomers": "{quantity} {unit} of it belong to customers: only for their own orders, and in no value of ours.",
       "formula": "Receipts + returns − issues − scrap ± adjustments ± counts ± transfers.",
       "tableLabel": "The moves by reason",
       "col": {

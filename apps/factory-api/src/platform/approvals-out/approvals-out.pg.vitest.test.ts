@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -401,11 +403,67 @@ describe('withdrawn and expired requests open nothing', () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up colour card.png')
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the red.', fileIds: [photo], send: false }, 201)
     const token = tokenOf(made.url)
+    const sent = made.request.files[0].id as string
+    await as(quality, 'GET', `/files/${sent}`)
     await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version + 1 }, 409)
     const done = await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version, reason: 'The customer chose by phone.' })
     expect(done.request).toMatchObject({ status: 'WITHDRAWN', withdrawn: { reason: 'The customer chose by phone.' } })
     expect((await taskOf(made.request.id)).status).toBe('CANCELLED')
     await viaLink(token, 'GET', '/link/approval', undefined, 404)
+    // A wall: what was sent by mistake opens for the customer no more, by its id, its look or its download, and no page of theirs names it.
+    for (const path of [`/files/${sent}`, `/files/${sent}/preview`, `/files/${sent}/download`]) await as(quality, 'GET', path, undefined, 404)
+    const theirs = (await as(quality, 'GET', '/portal/approvals?state=DONE')).items.find((item: Json) => item.id === made.request.id)
+    expect(theirs?.files ?? []).toEqual([])
+    // The office keeps it, for its history.
+    expect(done.request.files.map((file: Json) => file.id)).toEqual([sent])
+  })
+
+  it('an answered question: its files are taken back by one press, or when the office asks anew after a no; the answer stays, and the customer opens nothing of it', async () => {
+    const orderId = pricing.money.sales.orderId
+    const asks = async (name: string) => (await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: orderId, question: `Made-up: ${name}?`, fileIds: [await photoOf('SalesOrder', orderId, `Made-up ${name}.png`)], send: false }, 201)).request as Json
+    const says = (ask: Json, decision: string) => as(quality, 'POST', `/portal/approvals/${ask.id}/answer`, { decision, typedName: 'Made-up Person', version: ask.version, ...(decision === 'REFUSED' ? { answer: 'Made-up: this is not ours.' } : {}) })
+    const opens = async (ask: Json) => (await quality.send('GET', `/files/${ask.files[0].id}`)).status
+    const now = async (ask: Json) => (await as(owner, 'GET', `/approvals-out/${ask.id}`)).request as Json
+
+    const yes = await asks('orange')
+    expect(yes.may.takeFilesBack).toBe(false) // it waits: the whole question is taken back
+    await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: yes.version }, 409)
+    await says(yes, 'APPROVED')
+    expect(await opens(yes)).toBe(200)
+    const answered = await now(yes)
+    expect(answered.may.takeFilesBack).toBe(true)
+    await as(quality, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version }, 401) // a door of the office
+    const taken = (await as(owner, 'POST', `/approvals-out/${yes.id}/take-files-back`, { version: answered.version })).request
+    expect(taken).toMatchObject({ status: 'APPROVED', answer: { typedName: 'Made-up Person' }, files: [{ id: yes.files[0].id }], may: { takeFilesBack: false } })
+    expect(await opens(yes)).toBe(404)
+    expect(await one(`SELECT "after" FROM "AuditLog" WHERE action = 'partners.approvals.takeFilesBack' AND "recordId" = $1`, [yes.id])).toEqual({ after: { filesTakenBack: 1 } })
+
+    const no = await asks('purple')
+    await says(no, 'REFUSED')
+    expect(await opens(no)).toBe(200)
+    const anew = await asks('white')
+    expect([await opens(no), await opens(anew)]).toEqual([404, 200])
+    expect(await now(no)).toMatchObject({ status: 'REFUSED', answer: { words: 'Made-up: this is not ours.' } })
+    await as(owner, 'POST', `/approvals-out/${anew.id}/withdraw`, { version: anew.version })
+  })
+
+  it('a deleted file of a question changes no more: the question is taken back all the same, and the step for the questions taken back before goes over it', async () => {
+    const photos = [await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up blue card.png'), await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up green card.png')]
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Made-up: blue or green?', fileIds: photos, send: false }, 201)
+    const [kept, deleted] = made.request.files.map((file: Json) => file.id as string) as [string, string]
+    /** Planted: no door deletes a file of a question today; one could before. */
+    const planted = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    const shared = () => admin<{ id: string; seen: string; party: string | null }>(`SELECT id::text AS id, array_to_string(visibility, ',') AS seen, "partyId"::text AS party FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[kept, deleted]]).then((rows) => Object.fromEntries(rows.map((row) => [row.id, [row.seen, row.party === null]])))
+    await planted(`UPDATE "StoredFile" SET status = 'DELETED', "deletedAt" = now() WHERE id = '${deleted}'`)
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version })
+    const after = await shared()
+    expect(after[kept]).toEqual(['OFFICE', true])
+    expect(after[deleted]![1]).toBe(false)
+    // As a question that was taken back before the app did this: its file still the customer's, beside the deleted one.
+    await planted(`UPDATE "StoredFile" SET visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = (SELECT "partyId" FROM "ApprovalRequest" WHERE id = '${made.request.id}') WHERE id = '${kept}'`)
+    expect((await shared())[kept]).toEqual(['OFFICE,PARTNER', false])
+    await admin(readFileSync(fileURLToPath(new URL('../../../../../packages/factory-db/prisma/migrations/202612250710_taken_back_questions_files_guards/migration.sql', import.meta.url)), 'utf8'))
+    expect(await shared()).toEqual(after)
   })
 
   it('owr-ov-a7 (BLOCKS A47): another request while one waits — 409 override/REPLACES_WAITING; with the reason the waiting one is withdrawn in the same step', async () => {

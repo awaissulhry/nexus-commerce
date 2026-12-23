@@ -317,7 +317,7 @@
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
     "place": "Goes to",
-    "noLot": "This material is not kept by lot: a customer’s own material can not be told apart. Ask the production manager.",
+    "noLot": "This leather is kept hide by hide: a customer’s own hides can not be taken in here. Ask the production manager.",
     "done": "In stock for {customer}: {number}.",
     "problem": "It could not be put in stock. Look at the numbers and the place and try again.",
     "thatIsAll": "That is all: nothing more comes for this order",

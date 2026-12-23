@@ -271,7 +271,9 @@
         "BRAND": "È fatto per un solo marchio: lo vede solo quel marchio.",
         "DRAFT": "È una bozza: prima rendilo attivo.",
         "ARCHIVED": "È archiviato: non è offerto a nessuno."
-      }
+      },
+      "only": "Finora ce l'ha solo {name}. È il suo? Allora dagli il suo marchio, non questa spunta.",
+      "onlyOne": "Finora ce l'ha un solo cliente. È il suo? Allora dagli il suo marchio, non questa spunta."
     },
     "soldUnder": "Venduto con il nostro nome",
     "soldToggle": "Venduto con il nostro nome",

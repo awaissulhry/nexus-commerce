@@ -105,6 +105,7 @@
     "reservations_one": "{count} riserva",
     "reservations_other": "{count} riserve",
     "overReserved": "sovra-riservata: è riservato più di quanto c'è",
+    "ofCustomer": "di un cliente: solo per i suoi ordini",
     "onHold": "Blocco qualità",
     "heldBy": "In blocco: {reason} · dal {day}",
     "holdRow": "Metti in blocco…",

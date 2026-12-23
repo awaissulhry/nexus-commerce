@@ -9,11 +9,14 @@ import { isAddress, normalizeAddress } from './rules'
  * Of a letter nothing is kept but: which of our mails, which of its addresses, the code, and when it was seen.
  */
 
-/** Where a mailbox can be read with the key it has. Microsoft takes no password for reading; another service's reading server is not known. */
-export const RETURN_SERVERS: Readonly<Partial<Record<MailboxService, { readonly host: string; readonly port: 993; /** Its own mail server's address, and the name under which it writes down what it checked. */ readonly own: { readonly domain: string; readonly checks: string } }>>> = Object.freeze({
-  GMAIL: { host: 'imap.gmail.com', port: 993, own: { domain: 'googlemail.com', checks: 'mx.google.com' } },
+/**
+ * The mail services whose mailbox can be read with the key it has, and how a letter of their own is known: its writer's domain, and the name
+ * under which the service writes down what it checked. Microsoft takes no password for reading; another service's reading server is not known.
+ */
+export const RETURN_SERVICES: Readonly<Partial<Record<MailboxService, { readonly domain: string; readonly checks: string }>>> = Object.freeze({
+  GMAIL: { domain: 'googlemail.com', checks: 'mx.google.com' },
 })
-export const canLookForReturned = (service: MailboxService): boolean => RETURN_SERVERS[service] !== undefined
+export const canLookForReturned = (service: MailboxService): boolean => RETURN_SERVICES[service] !== undefined
 
 /** Who writes such letters: the mail server itself, by one of its two old names. Never a person. */
 export const RETURN_WRITERS = ['mailer-daemon', 'postmaster'] as const
@@ -25,15 +28,51 @@ export function isReturnWriter(from: string): boolean {
 }
 
 /**
- * Did the mail service itself write this letter? Its own address stands in From, and its own check (the first Authentication-Results, which it
- * writes on top of whatever came with the letter) says that this is true. Everybody can write "mailer-daemon@…": such a letter blocks nobody.
+ * A head's value without its quoted texts and its comments (a comment may stand in a comment): whoever wrote the letter can put any words
+ * there, also ones that look like the mail service's own. Null: a quote or a comment that never ends.
+ */
+function bareOf(value: string): string | null {
+  let out = ''
+  let deep = 0
+  let quoted = false
+  for (let at = 0; at < value.length; at++) {
+    const sign = value[at]!
+    if (sign === '\\') {
+      // One that hides the next sign, outside of both: nobody writes that here.
+      if (!quoted && deep === 0) return null
+      at++
+    } else if (quoted) quoted = sign !== '"'
+    else if (sign === '(') {
+      deep++
+      out += ' '
+    } else if (sign === ')') {
+      if (deep-- === 0) return null
+    } else if (deep > 0) continue
+    else if (sign === '"') {
+      quoted = true
+      out += ' '
+    } else out += sign
+  }
+  return quoted || deep > 0 ? null : out
+}
+
+/**
+ * Did the mail service itself write this letter? One From with one address, of its own domain; and its own check (the FIRST
+ * Authentication-Results: it writes it on top of whatever came with the letter) says once, whole word for whole word, that this is true.
+ * Everybody can write "mailer-daemon@…", and can put words into the check through the addresses of a letter: whatever is not exactly so is a no,
+ * and then a person decides.
  */
 export function isOwnWriter(head: string, own: { readonly domain: string; readonly checks: string }): boolean {
-  const from = fieldOf(head, 'from')
-  const checked = fieldOf(head, 'authentication-results').toLowerCase()
-  const domain = (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).split('@').at(-1)!.trim().toLowerCase()
-  const passed = checked.split(';').some((part) => /(?:^|\s)dmarc=pass\b/.test(part) && part.includes(`header.from=${own.domain}`))
-  return isReturnWriter(from) && domain === own.domain && checked.startsWith(`${own.checks};`) && passed
+  const fields = fieldsOf(head)
+  const from = fields.get('from') ?? []
+  const writer = from.length === 1 ? bareOf(from[0]!)?.trim() : undefined
+  const address = writer === undefined ? null : (/^[^<>@,;:]*<([^<>@,;:\s]+)@([^<>@,;:\s]+)>$/.exec(writer) ?? /^([^<>@,;:\s]+)@([^<>@,;:\s]+)$/.exec(writer))
+  if (!address || !(RETURN_WRITERS as readonly string[]).includes(address[1]!.toLowerCase()) || address[2]!.toLowerCase() !== own.domain) return false
+  const [by, ...parts] = bareOf(fields.get('authentication-results')?.[0] ?? '')?.toLowerCase().split(';').map((part) => part.trim()) ?? []
+  const said = parts.filter((part) => /^dmarc\b/.test(part))
+  if (by !== own.checks || said.length !== 1 || !/^dmarc=pass(?:\s|$)/.test(said[0]!)) return false
+  const about = said[0]!.split(/\s+/).filter((word) => word.startsWith('header.from'))
+  return about.length === 1 && about[0] === `header.from=${own.domain}`
 }
 
 /** The oldest letter asked for. */

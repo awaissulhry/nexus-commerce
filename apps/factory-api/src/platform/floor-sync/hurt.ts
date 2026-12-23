@@ -34,7 +34,7 @@ const textOf = (payload: unknown, key: string): string | null => {
 }
 
 /** Somebody was hurt, or somebody is named in it. */
-const saysWhoWasHurt = (payload: unknown): boolean => {
+export const saysWhoWasHurt = (payload: unknown): boolean => {
   const people = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>).people : null
   return textOf(payload, 'kind') === 'INJURY' || (Array.isArray(people) && people.length > 0)
 }

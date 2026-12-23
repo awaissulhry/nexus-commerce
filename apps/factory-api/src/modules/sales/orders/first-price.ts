@@ -5,6 +5,7 @@ import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { BY_HAND_NOTES } from '@nexus/factory-domain/sales/orders/money-plan'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
+import { FIRST_PRICE_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { depositDueDaysOf, quoteDefaultsOf } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTools } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
@@ -33,7 +34,6 @@ import { dayOrNull, lockOrder, readLines, readOrder } from './store'
  *   the rules      a rule for a second person is asked; one still waiting for a yes on a part of the order is taken back first, the credit's too. The order goes on meanwhile; a no is told to who set the price
  * An order that still waits for our yes asks the credit and the rules with that yes, not here.
  */
-export const FIRST_PRICE_ACTION = 'orders.firstPrice'
 export const NOT_TO_FOLLOW = 'This line has a price already: change it as an amendment of the order.'
 
 const HERE: readonly string[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY']
@@ -79,12 +79,37 @@ export async function firstPriceInCommand(tools: CommandTools, orderId: string, 
   return { depositRequestId: deposit, asked }
 }
 
-/** The second person said yes to the price: now the deposit and the payment steps, as the first price would have asked them. */
+/**
+ * The second person said yes to the price: now the deposit and the payment steps, as the first price would have asked them. Only when they waited
+ * for this yes: an order that never asked a deposit asks none now, and one that is asked already stays as it is.
+ */
 export async function depositAfterYesInCommand(tools: CommandTools, orderId: string): Promise<string | null> {
   await lockStepRequests(tools, orderId)
   await lockOrder(tools.tx, orderId)
   const order = await readOrder(tools.tx, orderId)
-  return order === null || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED' || order.status === 'CLOSED' ? null : moneyPlanInCommand(tools, order)
+  if (order === null || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED' || order.status === 'CLOSED' || !(await depositWaits(tools.tx, orderId))) return null
+  const depositRequestId = await moneyPlanInCommand(tools, order)
+  tools.audit({ action: AFTER_YES_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { depositRequestId } })
+  return depositRequestId
+}
+const AFTER_YES_ACTION = 'orders.depositAfterYes'
+const SPLITS_FOLLOWED = 10
+
+/** The newest first price of the order (or of the one it was split from, before the split) asked a second person, and nothing went out since. */
+async function depositWaits(tx: CommandTools['tx'], orderId: string): Promise<boolean> {
+  let id = orderId
+  let until: Date | undefined
+  for (let step = 0; step <= SPLITS_FOLLOWED; step += 1) {
+    const row = await tx.auditLog.findFirst({ where: { action: { in: [FIRST_PRICE_ACTION, AFTER_YES_ACTION] }, recordType: 'SalesOrder', recordId: id, ...(until ? { at: { lte: until } } : {}) }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true } })
+    const after = (row?.after ?? {}) as { readonly asked?: unknown; readonly depositRequestId?: unknown }
+    if (row) return row.action === FIRST_PRICE_ACTION && Array.isArray(after.asked) && after.asked.includes('YES') && after.depositRequestId === null
+    const split = await tx.auditLog.findFirst({ where: { action: SPLIT_OFF_ACTION, recordType: 'SalesOrder', recordId: id }, select: { at: true, after: true } })
+    const from = ((split?.after ?? {}) as { readonly splitFrom?: unknown }).splitFrom
+    if (!split || typeof from !== 'string') return false
+    until = split.at
+    id = from
+  }
+  return false
 }
 
 type Priced = NonNullable<Awaited<ReturnType<typeof readOrder>>>

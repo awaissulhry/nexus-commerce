@@ -6,6 +6,7 @@ import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/call
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 import type { ApiClient } from '../../../lib/api/client'
 import { boardSchema, type LineBoard } from '../../../lib/line-board/schema'
+import { doneAnswerSchema, type DoneAnswer } from '../scans/api'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 
 /**
@@ -209,10 +210,11 @@ const behalfOptions = z.object({
 })
 export type BehalfOptions = z.infer<typeof behalfOptions>
 
-const scanAnswer = z.object({ scan: z.object({ id: z.string() }), replayed: z.boolean() })
-export type EnteredScan = z.infer<typeof scanAnswer>
+export type EnteredScan = DoneAnswer
+/** The report an entry wrote, for its Undo; null: none (a basket that had come back was moved on), and the page says it without one. */
+export const enteredOf = (answer: EnteredScan, clientScanId: string): { readonly scanId: string; readonly clientScanId: string } | null => (answer.scan ? { scanId: answer.scan.id, clientScanId } : null)
 
 export const readBehalfOptions = (api: ApiClient): Promise<TaskOutcome<BehalfOptions>> => floorRead(api, '/production/on-behalf/options', { schema: behalfOptions })
-export const reportOnBehalf = (api: ApiClient, body: Readonly<Record<string, unknown>>, key: string): Promise<TaskOutcome<EnteredScan>> => floorWrite(api, 'POST', '/production/on-behalf/report', { body, schema: scanAnswer, idempotencyKey: key })
-export const overrideOnBehalf = (api: ApiClient, body: Readonly<Record<string, unknown>>, key: string): Promise<TaskOutcome<EnteredScan>> => floorWrite(api, 'POST', '/production/on-behalf/override', { body, schema: scanAnswer, idempotencyKey: key })
+export const reportOnBehalf = (api: ApiClient, body: Readonly<Record<string, unknown>>, key: string): Promise<TaskOutcome<EnteredScan>> => floorWrite(api, 'POST', '/production/on-behalf/report', { body, schema: doneAnswerSchema, idempotencyKey: key })
+export const overrideOnBehalf = (api: ApiClient, body: Readonly<Record<string, unknown>>, key: string): Promise<TaskOutcome<EnteredScan>> => floorWrite(api, 'POST', '/production/on-behalf/override', { body, schema: doneAnswerSchema, idempotencyKey: key })
 export const undoEntry = (api: ApiClient, scanId: string, clientScanId: string, key: string) => floorWrite(api, 'POST', `/production/scans/${seg(scanId)}/undo`, { body: { clientScanId }, schema: anything, idempotencyKey: key })

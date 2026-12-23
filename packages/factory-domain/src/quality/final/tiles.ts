@@ -235,9 +235,11 @@ export interface CheckedBasket {
   readonly since: Date | null
 }
 
-/** One basket, its own route and its moves, as its check is judged. EVERY reader and writer of a basket's check asks with this. */
-export function checkedBasketOf(bundleId: string, route: readonly ScanOperation[], moves: readonly MoveFact[]): CheckedBasket {
-  const step = passStepOf(route)
+/**
+ * One basket, its own route and its moves, as its check is judged. EVERY reader and writer of a basket's check asks with this. `step`: an inspection of
+ * a lot looks at garments that are good at the checked step of any routing (production/scans/rules checkedOperationOf), also one with no quality step.
+ */
+export function checkedBasketOf(bundleId: string, route: readonly ScanOperation[], moves: readonly MoveFact[], step: ScanOperation | null = passStepOf(route)): CheckedBasket {
   if (!step) return { bundleId, passStepId: null, upTo: [], since: null }
   return { bundleId, passStepId: step.id, upTo: route.filter((entry) => entry.seq <= step.seq).map((entry) => entry.id), since: sentBackAt(moves, route, step.id) }
 }

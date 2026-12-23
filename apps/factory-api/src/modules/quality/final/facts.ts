@@ -22,6 +22,7 @@ import { labelsAfter } from '../../production/serials/label-log'
 import { readCells, readSerials, readStyle, type CellRow, type LabelHeader } from '../../production/serials/store'
 import type { Signer } from './access'
 import { outdatedCheckOf } from './basket-check'
+import { looksOfCell } from './lot-baskets'
 import {
   fourEyesRows,
   labelsOfCell,
@@ -216,10 +217,11 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const rule = await ruleInForce(db, input.tenantId, header.companyId)
   // owr-ov-d (BLOCKS D9): a release from an inspection that did not pass always needs a second person (the database: OVERRIDE).
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
+  const looks = inspection ? await looksOfCell(db, inspection, cell.id) : null
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
-    cell: { label: cellText(cell), pieces: cell.quantity, netReleased },
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, looked: looks?.looked, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
+    cell: { label: cellText(cell), pieces: cell.quantity, netReleased, looked: looks?.once },
     quantity: input.quantity,
     tracking,
     serials: { named: input.serialIds.length, problems: serialProblems, available: ready.length },

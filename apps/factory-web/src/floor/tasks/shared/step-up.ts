@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
+import { checkPinTyped } from '../../basket/check/check-pin'
 import { floorWrite } from './task-api'
 import type { PinProblem } from './view/TaskParts'
 
@@ -11,13 +12,16 @@ import type { PinProblem } from './view/TaskParts'
  * The PIN goes only in the body and never into an outcome.
  */
 
-const answer = z.object({ stepUpUntil: z.string() })
+const answer = z.object({ stepUpUntil: z.string(), checkUntil: z.string().optional() })
 
 export type StepUpOutcome = { readonly ok: true; readonly until: string } | { readonly ok: false; readonly problem: Exclude<PinProblem, null> | 'signedOut' }
 
 export async function floorStepUp(api: ApiClient, pin: string): Promise<StepUpOutcome> {
   const result = await floorWrite(api, 'POST', '/floor/step-up', { body: { pin }, schema: answer })
-  if (result.ok) return { ok: true, until: result.value.stepUpUntil }
+  if (result.ok) {
+    checkPinTyped(result.value.checkUntil)
+    return { ok: true, until: result.value.stepUpUntil }
+  }
   switch (result.problem.kind) {
     case 'invalid':
       return { ok: false, problem: 'wrong' }

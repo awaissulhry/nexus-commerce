@@ -23,7 +23,7 @@ import { paidOnDeposit } from '../paid-on-deposit'
 import { mayTellPaid, payFactsOf } from './paid-notices'
 import { invoiceKindOf, toPayAsks, toPayKeeps } from './bar' // N33
 import { cardOffer, depositLabelOf, INTENT_COLUMNS, intentView, paymentAccountFor, readIntent, type IntentRow, type Reader } from './store'
-import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
+import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s3-11
 
 /**
  * Invoices and payment in the customer portal (B-W2b-185; FIN-118, FIN-123; design portal.customer.documents "To pay" with
@@ -152,7 +152,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
       depositRequestId: row.id,
       label: depositLabelOf(row.order, row.quote),
       // owr-s3-11: the customer's own reference of the order ("#12"; its PO when it has none), never the office series.
-      orderNumber: row.order ? (customerRefOf('ORDER', row.order.customerSeq) ?? row.order.customerRef) : null,
+      orderNumber: row.order ? customerOrderRefOf(row.order) : null,
       quoteDocument: row.quote ? customerRefOf('QUOTE', row.quote.customerSeq) : null,
       orderId: seesOrders ? row.orderId : null, // N14 (owner round 2026-12-17, Session 3): Waiting for you opens the order
       dueDate,

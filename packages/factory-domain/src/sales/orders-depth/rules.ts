@@ -22,6 +22,8 @@ import { Dec, HUNDRED, ZERO } from '../../tax/decimal'
 
 /** The history row of an order made by a split: the order it came from, and each line it got with the line that was. */
 export const SPLIT_OFF_ACTION = 'orders.splitOff'
+/** The history row of a line's first price, when it was still to come at the Confirm. */
+export const FIRST_PRICE_ACTION = 'orders.firstPrice'
 
 export const SALES_ORDER_PRIORITY_LEVELS = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const
 export type SalesOrderPriorityLevel = (typeof SALES_ORDER_PRIORITY_LEVELS)[number]
@@ -264,6 +266,18 @@ export function salesOrderFacts(shape: OrderShape): Facts {
     priorityLevel: shape.priorityLevel,
     fromQuote: shape.fromQuote,
   }
+}
+
+const NUMBERS: readonly string[] = SALES_ORDER_FIELDS.filter((field) => field.kind === 'number').map((field) => field.id)
+/** What one rule that holds looks at, by the facts it names. One that names no number ("every order", "of this customer", "urgent") looks at the order's sum. */
+export const watchedBy = (fields: readonly string[]): readonly string[] => (fields.some((field) => NUMBERS.includes(field)) ? fields : [...fields, 'orderValue'])
+
+/**
+ * Is what the second person looks at more than it was: of the facts the rules ask about, a higher sum, a bigger discount, more pieces. A yes to
+ * less is no yes to more. A fact that is a word (the customer, the priority) is never "more".
+ */
+export function asksMoreThan(fields: readonly string[], before: Facts, after: Facts): boolean {
+  return NUMBERS.filter((id) => fields.includes(id)).some((id) => new Dec(String(after[id] ?? 0)).gt(new Dec(String(before[id] ?? 0))))
 }
 
 /** Why a waiting order waits, in words (the record's banner): a yes asked on it, a credit hold, or nobody asked yet. */

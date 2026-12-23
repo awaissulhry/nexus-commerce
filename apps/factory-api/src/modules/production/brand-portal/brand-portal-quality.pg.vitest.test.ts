@@ -43,7 +43,7 @@ import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessi
  * for the office, and a shared document (no photo).
  *
  *   PW-P04  Quality & photos: results only of B's single-brand work order (never the mixed one's, never A's); per cell released and
- *           reversed pieces of B's own cells (the mixed work order's B cell counted, A's never); holds by reason code (never the
+ *           pieces of B's own cells (the mixed work order's B cell counted, A's never); holds by reason code (never the
  *           office's note, never words meant for A, never A's hold); a photo is drawn only when shared with B AND its source is B's
  *           record or one of no customer; A's photo id → 404; the PDF route only for B's single-brand work order's decided
  *           inspection (the mixed one, A's, an open one, a wrong id: 404 as unknown); below QUALITY the section is not drawn (404)
@@ -385,19 +385,20 @@ afterAll(async () => {
 }, 60_000)
 
 describe('B-PR-19 Quality & photos (GET /portal/production/:orderId/quality) — PW-P04', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('per cell: released and taken-back pieces of B’s own cells only (the mixed work order’s B cell counted, A’s never), never above what B ordered', async () => {
+  it('per cell: what quality let go of B’s own cells only (the mixed work order’s B cell counted, A’s never), never above what B ordered', async () => {
     const read = await get('beta', quality(w.b.salesOrderId))
     // owr-s3-11 (plan § 5 walls): the order is named by its PO and own number; the office's number is null, nowhere in the answer.
     expect(read).toMatchObject({ level: 'QUALITY', order: { id: w.b.salesOrderId, number: null } })
     expect(JSON.stringify(read.order)).not.toContain('SEED-SO-B001')
     const line = read.lines.find((row: Json) => row.lineId === w.b.salesOrderLineId)
-    // Size 50: the release that was taken back at once is neither released nor taken back.
+    // Size 50: the release that was undone at once never was one. Size 52: one was taken back to be looked at again; that is seen in the office only.
     expect(line.sizes).toEqual([
-      { size: '50', ordered: 4, released: 2, reversed: 0 },
-      { size: '52', ordered: 4, released: 3, reversed: 1 },
-      { size: '54', ordered: 2, released: 0, reversed: 0 },
+      { size: '50', ordered: 4, released: 2 },
+      { size: '52', ordered: 4, released: 3 },
+      { size: '54', ordered: 2, released: 0 },
     ])
-    expect(line).toMatchObject({ ordered: 10, released: 5, reversed: 1, style: { code: 'T-OWN-JKT-02' } })
+    expect(line).toMatchObject({ ordered: 10, released: 5, style: { code: 'T-OWN-JKT-02' } })
+    expect(JSON.stringify(read)).not.toMatch(/revers|taken.?back/i)
     // Part of the line is made on the mixed work order: its results stay ours, in words that name nobody.
     expect(line).toMatchObject({ sharedWork: true, sharedWorkWords: SHARED_WORK_WORDS })
     // Only its own order's lines.

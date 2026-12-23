@@ -60,6 +60,8 @@ import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
 import { opensSheetOf } from '../imports/jobs'
+import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
+import { opensPriceListVersion } from '../../modules/sales/pricelists/store'
 import { fileRecordScope, reachesFileRecord } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
@@ -71,7 +73,7 @@ import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMI
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
 import { unsentPortalFiles } from '../threads/chat/unsent-files'
-import { questionFileStays } from './question-files'
+import { questionFileOnlyNarrows, questionFileStays } from './question-files'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
@@ -276,6 +278,11 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   if (isMeasurementSheet(row) && !(await opensMeasurementSheets(caller, row))) throw new NotFoundError('File not found.')
   // fix-wall-1: by id (the file, its download, preview and versions) the same 404 as a wrong id for a walled file outside the office.
   if (!office && (await walledForOutside(caller, [row.id])).has(row.id)) throw new NotFoundError('File not found.')
+  // What somebody of the customer has not sent yet opens for its writer alone, by its id too (the same 404).
+  if ((office || context.audience === 'partner') && row.visibility.includes('PARTNER')) {
+    const tenant = office ? caller : tenantSystemOf(caller, context.tenantId)
+    if (!tenant || (await tenant.withClient((client) => unsentPortalFiles(client, [row.id], office ? null : context.actorId))).size > 0) throw new NotFoundError('File not found.')
+  }
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
   if (!mayOpenPriced(row, seesPricesOf(context))) throw new NotFoundError('File not found.')
@@ -315,6 +322,8 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
   // The sheet of an import says what the import says: it opens to who sees that import.
   if (record.recordType === 'ImportJob' && (await opensSheetOf(caller, record.recordId)) === false) return false
+  // The PDF of a price list: for who sees that list.
+  if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId))) return false
   // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
   // the factory reads files too).
   if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false
@@ -1154,7 +1163,7 @@ export async function setVisibility(
   })
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
-  questionFileStays(before, { recordType: before.recordType, visibility: sharing.visibility })
+  questionFileOnlyNarrows(before, sharing.visibility)
   return writeSharing(caller, before, sharing, { name: 'files.setVisibility', input: { fileId, ...input }, version: input.version, idempotencyKey })
 }
 

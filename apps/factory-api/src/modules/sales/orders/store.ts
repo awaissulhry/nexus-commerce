@@ -313,6 +313,7 @@ const SHIPMENT_DETAIL = {
   carrierName: true,
   manualTrackingNumber: true,
   /* F-OP-135 */ manualTrackingUrl: true,
+  integrationAccountId: true,
   expectedDeliveryAt: true,
   // ── B-OS-001 (order shipments tab; 13-backend §1): its customer (for the rights), why it was cancelled, the shipment it was split
   // from, whether a DDT travels with it, when it was packed. No value, no freight (the price grain's columns are never read here).

@@ -11,7 +11,7 @@ import { REMINDER_REFUSALS, type InterestRule, type KnownReminder, type OpenInvo
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
-import { depositsToCarry } from '../payments/deposit-carry'
+import { depositsToCarry } from '../payments/deposit-money'
 
 /**
  * The receivables module's reads and seams (B-W2a-55; factory-db money.prisma Invoice, Payment, PaymentAllocation;

@@ -69,7 +69,9 @@ export type CountRow = z.infer<typeof countSchema>
 
 const person = z.string().nullable()
 const countRecordSchema = countSchema.extend({
-  people: z.object({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person }),
+  people: z.object({ createdBy: person, submittedBy: person, approvedBy: person, rejectedBy: person, appliedBy: person, signedOffBy: person, takenBackBy: person.optional() }),
+  /** Written and taken back again: the stock is as before it. */
+  takenBackAt: z.string().nullable().optional(),
   summary: z.object({
     lines: z.number(),
     counted: z.number(),

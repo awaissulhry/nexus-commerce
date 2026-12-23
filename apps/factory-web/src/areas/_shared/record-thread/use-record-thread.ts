@@ -708,8 +708,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
-    // A designer's own files go by the office's look, or with their own words; everybody else needs the right to share files, or the factory's word for it.
-    ...(can.share || isDesigner(session.permissions) || CHAT_SWITCHES.writerSendsOwnFiles ? {} : { showsFiles: false }),
+    // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
+    // other file of the record, and everybody else's, needs the right to share files.
+    ...(can.share || isDesigner(session.permissions) ? {} : { showsFiles: CHAT_SWITCHES.writerSendsOwnFiles && held.has('orders.manage') ? ('OWN' as const) : false }),
     // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
     ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }
@@ -1481,7 +1482,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         }
         const files = text.attachments.flatMap((id) => {
           const known = recordFiles.find((file) => file.id === id)
-          return known ? [draftOfRecordFile(known, `record-${id}`)] : []
+          return known ? [{ ...draftOfRecordFile(known, `record-${id}`), source: 'device' as const }] : [] // it stood in the box before: the server says whose it is
         })
         setWork((now) => ({ ...now, draft: { mode: 'reply', body: text.body, forFloor: false, ...(link ? { link } : {}) }, notes: [], to: text.to.map(asRecipient), cc: text.cc.map(asRecipient), subject: text.subject, files }))
         setUndoable((known) => {

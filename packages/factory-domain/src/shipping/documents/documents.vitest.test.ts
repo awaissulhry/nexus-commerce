@@ -19,7 +19,7 @@ import {
   type ShipmentDocumentsFacts,
   type StyleOnShipment,
 } from './documents'
-import { documentsLinkMail } from './mail'
+import { countsNoMore, documentsLinkMail } from './mail'
 
 const sha = (seed: string) => seed.padEnd(64, '0')
 const file = (seed: string) => ({ id: `0195f5d0-0000-7000-8000-${seed.padStart(12, '0')}`, originalName: `${seed}.pdf`, sha256: sha(seed), sizeBytes: 100 })
@@ -229,6 +229,12 @@ describe('the link mail', () => {
     expect(kept.body).not.toContain('token')
     expect(kept.body).toContain('[A personal link, sent by e-mail only: it is not kept here.]')
     expect(kept.body.replace('[A personal link, sent by e-mail only: it is not kept here.]', url)).toBe(sent.body)
+  })
+
+  it('marks what counts no more', () => {
+    expect(countsNoMore('Delivery note 1/2026', { annulled: true, replacedOn: null }, 'en')).toBe('Delivery note 1/2026 (annulled, not valid any more)')
+    expect(countsNoMore('Dichiarazione', { annulled: false, replacedOn: '2026-12-23' }, 'it')).toBe('Dichiarazione (sostituita il 23 dicembre 2026)')
+    expect(countsNoMore('Delivery note 2/2026', { annulled: false, replacedOn: null }, 'en')).toBe('Delivery note 2/2026')
   })
 
   it('writes Italian, and says a renewal is one', () => {

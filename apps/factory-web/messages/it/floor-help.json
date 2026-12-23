@@ -150,6 +150,9 @@
   },
   "place": {
     "title": "Dove sei?",
+    "still": "Sei ancora in {name}?",
+    "yes": "Sì, {name}",
+    "other": "Oppure altrove:",
     "lead": "La chiamata è partita. Tocca il tuo posto, così ti trovano.",
     "notSaid": "Non ancora detto",
     "done": "Il tuo posto è sulla chiamata.",
@@ -171,6 +174,7 @@
     "material": "Manca il materiale",
     "piece": "Un pezzo è difettoso",
     "design": "Il disegno non è chiaro",
+    "basket": "Riguarda un cesto: scansionalo",
     "leader": "Mi serve il capo squadra",
     "other": "Altro: dillo a voce",
     "more": "Altro ancora",
@@ -187,6 +191,7 @@
       "known": "La manutenzione lo sa"
     },
     "told": "{machine} è segnalata",
+    "notYet": "{machine}: non ancora segnalata",
     "toldBody": "La manutenzione ha la segnalazione. La macchina risulta ferma.",
     "savedBody": "Nessuna rete: la segnalazione aspetta qui e parte quando torna la rete.",
     "sending": "Invio della segnalazione…",

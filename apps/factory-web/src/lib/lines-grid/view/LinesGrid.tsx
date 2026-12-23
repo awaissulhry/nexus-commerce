@@ -55,6 +55,7 @@ import { choicesOf } from '../choices'
 import { plainNumber } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
+import { controlBeside } from '../leave-grid'
 import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { quickStepsOf } from '../quick'
@@ -189,6 +190,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // ---- the columns --------------------------------------------------------------------------------------------------------------
   const allowed = useMemo(() => allowedColumns(columns, prices), [columns, prices])
   const shown = useMemo(() => shownColumns(columns, layout, prices), [columns, layout, prices])
+  const shownRef = useRef(shown)
+  shownRef.current = shown
   const byId = useMemo(() => new Map(allowed.map((column) => [column.colId, column])), [allowed])
   const byIdRef = useRef(byId)
   byIdRef.current = byId
@@ -241,6 +244,44 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     },
     [cellsOf, openCell, writer],
   )
+  /** Tab on a row with nothing on it, and nothing typed in it, leaves the grid (../leave-grid.ts); true: it did. Asked as the key is pressed. */
+  const passOn = useCallback(
+    (key: string | undefined, backwards: boolean): boolean => {
+      const row = rowsRef.current.find((entry) => entry.key === key)
+      if (!row || row.line !== null || Object.keys(cellsOf(row.key)).length > 0) return false
+      const grid = ref.current?.querySelector('.ag-root-wrapper')
+      const beside = grid ? controlBeside(grid, backwards) : null
+      if (!beside) return false
+      const api = apiRef.current
+      if (api && !api.isDestroyed()) api.stopEditing(true)
+      beside.focus()
+      return true
+    },
+    [cellsOf],
+  )
+  const suppressKeyboardEvent = useCallback(
+    (event: { data?: GridRow<R>; editing: boolean; event: KeyboardEvent }) => {
+      if (event.event.key !== 'Tab' || event.event.type !== 'keydown') return false
+      if (event.editing && ((event.event.target as HTMLInputElement | null)?.value ?? '').trim() !== '') return false
+      if (!passOn(event.data?.key, event.event.shiftKey)) return false
+      event.event.preventDefault()
+      return true
+    },
+    [passOn],
+  )
+  /** Tab into the grid lands on its first cell, not on its heads, which take no key here; from below on the last row that has something. */
+  const focusGridInnerElement = useCallback(
+    ({ fromBottom }: { fromBottom: boolean }): boolean => {
+      const api = apiRef.current
+      const first = shownRef.current.find((column) => column.edit)?.colId
+      if (!api || api.isDestroyed() || !first || api.getDisplayedRowCount() === 0) return false
+      const last = rowsRef.current.reduce((at, row, index) => (row.line !== null || Object.keys(cellsOf(row.key)).length > 0 ? index : at), 0)
+      api.setFocusedCell(fromBottom ? last : 0, first)
+      return true
+    },
+    [cellsOf],
+  )
+  const defaultColumn = useMemo<ColDef<GridRow<R>>>(() => ({ ...(DEFAULT_COLUMN as ColDef<GridRow<R>>), suppressKeyboardEvent }), [suppressKeyboardEvent])
   const onCellClicked = useCallback(
     (event: { data?: GridRow<R>; column?: { getColId(): string } }) => {
       const row = event.data
@@ -343,6 +384,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       takeWords: t('list.takeWords'),
       backToList: t('list.backToList'),
       reading: t('list.reading'),
+      spoken: t('list.spoken'),
+      spokenSheet: t('list.spokenSheet'),
     }),
     [t],
   )
@@ -434,7 +477,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
                 const edit = newest?.kind === 'list' ? newest : listAtFirst
                 return edit.chips
                   ? { component: ChipsCellEditor, params: { options: edit.options(line, cells), more: edit.chips.more(line), title: edit.chips.title(line, cells), ownWords: edit.chips.ownWords, ownWordsHint: edit.chips.ownWordsHint, foot: edit.chips.foot, label }, popup: true, popupPosition: 'under' as const }
-                  : { component: ListCellEditor, params: { options: edit.options(line, cells), ...(edit.loading ? { live: liveOf(params.data) } : {}), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
+                  : { component: ListCellEditor, params: { options: edit.options(line, cells), ...(edit.loading ? { live: liveOf(params.data) } : {}), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label, onPass: (backwards: boolean) => passOn(params.data?.key, backwards) }, popup: true, popupPosition: 'under' as const }
               },
             }
           : edit?.kind === 'number' && edit.keep
@@ -485,7 +528,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return bands
     // The cells read the typed words and the refusals from the grid's context (set above): a write never rebuilds the columns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, hasRowActs, writes, editorWords, cellsOf, t, room])
+  }, [shape, hasRowActs, writes, editorWords, cellsOf, t, room, passOn])
 
   const rowSelection = useMemo(
     () =>
@@ -696,7 +739,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
             readOnlyEdit
             rowData={rows}
             columnDefs={columnDefs}
-            defaultColDef={DEFAULT_COLUMN as ColDef<GridRow<R>>}
+            defaultColDef={defaultColumn}
+            focusGridInnerElement={focusGridInnerElement}
             getRowId={getRowId}
             getRowClass={getRowClass}
             rowClassRules={rowClassRules}

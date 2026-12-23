@@ -525,6 +525,37 @@ describe('an invoice that is not at the tax office', () => {
     expect(await waits(other.id)).toBeUndefined()
   })
 
+  it('the invoice of a deposit that nobody sent goes with the invoice that takes it off, and before it', async () => {
+    const orderId = moneyA.shipping.quality.production.salesOrderId
+    const requestId = newId()
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") SELECT $1, "tenantId", "companyId", "partyId", id, 'ACCONTO', 10, 'EUR', 12200, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT' FROM "SalesOrder" WHERE id = $2`, [requestId, orderId])
+    await code()
+    const paid = await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 12_200, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    const deposit = paid.depositInvoice.invoice as Json
+    expect(deposit).toMatchObject({ docType: 'TD02', status: 'ISSUED' })
+    expect(await waits(deposit.id)).toMatchObject({ why: 'NOT_ASKED' })
+    // An invoice of goods that takes it off (its line written by hand), and its press after the number: only the sending is left.
+    const goodsInvoice = await issued({})
+    const pattern = await draft()
+    const [first] = await ask([{ invoiceId: pattern.id, version: pattern.version }], { mail: false, taxOffice: true })
+    await as('POST', `/invoicing/presses/${first!.press.id}/undo`)
+    const pressId = newId()
+    const row = (table: string, from: string, over: Json) => admin(`INSERT INTO "${table}" SELECT (jsonb_populate_record(NULL::"${table}", to_jsonb(t) || $2::jsonb)).* FROM "${table}" t WHERE id = $1`, [from, JSON.stringify(over)])
+    const [line] = await admin(`SELECT id FROM "InvoiceLine" WHERE "invoiceId" = $1`, [goodsInvoice.id])
+    await admin(`SET session_replication_role = 'replica'`)
+    try {
+      await row('InvoiceLine', line!.id, { id: newId(), seq: 99, kind: 'DEPOSIT_DEDUCTION', depositInvoiceId: deposit.id, netAmount: 0, grossAmount: 0 })
+      await row('MoneyPress', first!.press.id, { id: pressId, recordId: goodsInvoice.id, status: 'ACTED', takenBackAt: null, takenBackById: null, actedAt: new Date().toISOString(), outcome: { number: goodsInvoice.number } })
+    } finally {
+      await admin(`SET session_replication_role = 'origin'`)
+    }
+    expect(await go(pressId)).toBe('done')
+    expect(await press(pressId)).toMatchObject({ status: 'DONE', outcome: { taxOffice: { state: 'SENT' } } })
+    const sent = await admin(`SELECT "invoiceId" FROM "SdiSubmission" WHERE "invoiceId" = ANY($1::uuid[]) ORDER BY "createdAt", id`, [[deposit.id, goodsInvoice.id]])
+    expect(sent.map((entry) => entry.invoiceId)).toEqual([deposit.id, goodsInvoice.id])
+    expect(await waits(deposit.id)).toBeUndefined()
+  })
+
   it('"It went another way" takes one or several away, and gives them back; not by who does not make invoices, not for a draft', async () => {
     const [one, two] = [await issued({}), await issued({})]
     const say = (body: Json, status = 200) => as('POST', '/invoicing/invoices/sent-elsewhere', body, status)
@@ -687,7 +718,7 @@ describe('a reminder waits the same way', () => {
     beforeAll(async () => {
       vi.setSystemTime(new Date(Date.now() + 20 * 86_400_000))
       invoiceId = (await admin(`SELECT "invoiceIds"[1] AS id FROM "PaymentReminder" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id
-      orderId = moneyA.shipping.quality.serialSalesOrderId
+      orderId = moneyA.shipping.quality.production.salesOrderId
     })
 
     it('money of the customer that is on no invoice holds it; so does a dispute, and no reason passes that one', async () => {

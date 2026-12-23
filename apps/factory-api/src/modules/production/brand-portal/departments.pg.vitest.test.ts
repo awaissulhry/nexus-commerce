@@ -307,6 +307,7 @@ describe('a piece that goes back to be mended', () => {
       still(await get('alpha', '/portal/production/board')),
       still(await get('alpha', '/portal/sales-orders/sheet?chip=ALL')),
       still(await get('alpha', `/portal/sales-orders/${A.order}`)),
+      still(await get('alpha', '/portal/pricing/prices')),
     ]
   }
   const steps = () => admin<{ id: string; seq: number }>('SELECT id::text, seq FROM "WorkOrderOperation" WHERE "workOrderId" = $1 AND "scanRequired" ORDER BY seq', [A.workOrder.id])
@@ -316,7 +317,7 @@ describe('a piece that goes back to be mended', () => {
     const id = newId()
     reported.push(id)
     return {
-      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now()))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
+      sql: `INSERT INTO "OperationScan" SELECT (jsonb_populate_record(NULL::"OperationScan", to_jsonb(s) || jsonb_build_object('id', $1::text, 'bundleId', $2::text, 'workOrderOperationId', $3::text, 'kind', 'REPORT', 'correctsId', NULL, 'clientScanId', $1::text, 'serverTime', now(), 'goodQuantity', (SELECT quantity FROM "Bundle" WHERE id = $2::uuid), 'scrapQuantity', 0, 'reworkQuantity', 0))).* FROM (SELECT * FROM "OperationScan" WHERE "tenantId" = $4 AND kind = 'REPORT' LIMIT 1) s`,
       values: [id, bundleId, operationId, T],
     }
   }
@@ -340,6 +341,8 @@ describe('a piece that goes back to be mended', () => {
     try {
       await replica([move(basket, 'FORWARD', null, last)])
       const before = await pages()
+      const lineIn = async () => ((await get('alpha', '/portal/pricing/prices')).orders as Json[]).find((order) => order.id === A.order)!.lines.find((line: Json) => line.lineId === A.line).where.department
+      expect(await lineIn(), 'its Prices page says where the line is').not.toBeNull()
       // Back to the first step: the floor and the office read it there, the customer reads the same letters.
       await replica([move(basket, 'BACK', last, first)])
       expect((await where()).operationId, 'the floor knows where it is').toBe(first)
@@ -455,6 +458,29 @@ describe('N20 — My production as a board', () => {
     expect(forbiddenKeysIn(board)).toEqual([])
     const text = JSON.stringify(board)
     for (const secret of [...A.bundles.flatMap((bundle) => [bundle.id, bundle.code]), A.workOrder.id, A.workOrder.number, A.site]) expect(text, secret).not.toContain(secret)
+  })
+
+  it('a garment counted bad on the way is in no count any more: the board and the order\'s tiles say one less, not the number printed on the basket', async () => {
+    const sum = (cards: readonly { readonly pieces: number }[]) => cards.reduce((total, card) => total + card.pieces, 0)
+    const read = async () => ({
+      board: sum(cardsOf(await get('alpha', '/portal/production/board')).filter((card) => card.orderId === A.order) as { pieces: number }[]),
+      tiles: sum((await get('alpha', `/portal/production/${A.order}`)).departments),
+    })
+    const before = await read()
+    // The bigger basket, at the step after its last count.
+    const bundle = await one<{ id: string; quantity: number }>('SELECT id, quantity FROM "Bundle" WHERE id = ANY($1::uuid[]) ORDER BY quantity DESC, id LIMIT 1', [A.bundles.map((row) => row.id)])
+    const { quantity } = bundle
+    const step = await one<{ id: string }>(`SELECT o.id FROM "WorkOrderOperation" o WHERE o."workOrderId" = $1 AND o."scanRequired" AND o.seq > coalesce((SELECT max(p.seq) FROM "OperationScan" s JOIN "WorkOrderOperation" p ON p.id = s."workOrderOperationId" WHERE s."bundleId" = $2 AND s.kind = 'REPORT'), 0) ORDER BY o.seq LIMIT 1`, [A.workOrder.id, bundle.id])
+    const scan = newId()
+    await replica([{ sql: `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "scrapQuantity", "reworkQuantity", "clientScanId", "serverTime") SELECT $1, b."tenantId", b."siteId", b."workOrderId", $2, b.id, 'REPORT', $3, 1, 0, $4, now() FROM "Bundle" b WHERE b.id = $5`, values: [scan, step.id, quantity - 1, `made-up-${scan}`, bundle.id] }])
+    try {
+      forgetProgress()
+      expect(await read()).toEqual({ board: before.board - 1, tiles: before.tiles - 1 })
+    } finally {
+      await replica([{ sql: 'DELETE FROM "OperationScan" WHERE id = $1', values: [scan] }])
+      forgetProgress()
+    }
+    expect(await read()).toEqual(before)
   })
 
   it('(3) at Status: the five plain stages, no department and no count', async () => {

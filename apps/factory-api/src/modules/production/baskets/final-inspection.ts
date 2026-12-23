@@ -1,21 +1,19 @@
 import type { OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
 import { waitForInspection } from '../../quality/final/waits-inspection'
 import type { Reader } from '../scans/store'
-import { orderChecksOf, unreleasedBasketsOf } from './order-check'
 
 /**
- * The baskets of these work orders that no release names yet and that are checked with their whole order, each with that check: the ones that WAIT
- * at the quality step (quality/final/waits-inspection: the one question), the ones that went past it unchecked, and the ones whose check passed
- * and whose release is still to come.
+ * The baskets of these work orders that are checked with a final inspection on its own page and are not through it, each with that check: the ones that
+ * WAIT for it (at the quality step, past it unchecked, or carried past it by hand), and the ones whose inspection passed and whose release is still to
+ * come. The one question is quality/final/waits-inspection; this only says it by basket, for a card, a list and a row on Today.
  */
 export async function finalChecksOf(db: Reader, workOrderIds: Iterable<string>): Promise<Map<string, OrderCheck>> {
-  const ids = [...new Set(workOrderIds)]
-  const waits = await waitForInspection(db, ids)
-  const checks = await orderChecksOf(db, ids)
   const out = new Map<string, OrderCheck>()
-  for (const order of waits) for (const basket of order.baskets) out.set(basket.bundleId, checks.get(order.workOrderId) ?? { why: 'PLAN', inspectionId: null })
-  const wentPast = new Set(waits.filter((order) => order.past > 0).map((order) => order.workOrderId))
-  const rest = ids.filter((id) => wentPast.has(id) || checks.get(id)?.why === 'PASSED_CHECK')
-  for (const row of rest.length === 0 ? [] : await unreleasedBasketsOf(db, rest)) if (row.past || row.check.why === 'PASSED_CHECK') out.set(row.bundleId, row.check)
+  for (const order of await waitForInspection(db, [...new Set(workOrderIds)])) {
+    // Another basket of the order passed: this one waits for an inspection that nobody opened yet.
+    const waits: OrderCheck = order.check.why === 'PASSED_CHECK' ? { why: 'PLAN', inspectionId: null } : order.check
+    for (const basket of [...order.baskets, ...order.gone, ...order.carried]) out.set(basket.bundleId, waits)
+    for (const basket of order.toRelease) out.set(basket.bundleId, { why: 'PASSED_CHECK', inspectionId: basket.inspectionId })
+  }
   return out
 }

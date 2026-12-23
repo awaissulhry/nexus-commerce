@@ -227,7 +227,8 @@ export function nextOf(row: ShipmentRow): NextStep | null {
   // A carrier's labels still to buy: a parcel without its number, the carrier not booked by hand (no typed number on it).
   const parcels = row.parcels ?? null
   const typedHere = row.tracking?.source === 'TYPED' || (parcels ?? []).some((parcel) => parcel.source === 'TYPED')
-  if (row.transportBy === 'CARRIER' && parcels && !typedHere && parcels.some((parcel) => parcel.number === null)) return { kind: 'step', step: 'labels', tab: 'carrier' }
+  // Without a connection to a carrier nobody can buy one here: it leaves, and the carrier's own number is typed or scanned.
+  if (row.transportBy === 'CARRIER' && row.buysLabels !== false && parcels && !typedHere && parcels.some((parcel) => parcel.number === null)) return { kind: 'step', step: 'labels', tab: 'carrier' }
   return { kind: 'step', step: 'hand', tab: 'carrier' }
 }
 

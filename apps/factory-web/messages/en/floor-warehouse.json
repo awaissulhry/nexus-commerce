@@ -142,7 +142,7 @@
     "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
     "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
     "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more.",
-    "customer": "A customer's material came for order {order}: {things}. It is not kept by lots, so it is not taken in. It lies at the door.",
+    "customer": "A customer's material came for order {order}: {things}. It is leather that we keep hide by hide, so it is not taken in. It lies at the door.",
     "pallet": "Transfer {number} from {plant}: this did not come: {things}. It stays on its way until you say why.",
     "palletBack": "Transfer {number} from {plant}: I took my “It came” back. What I wrote about it does not count any more."
   },
@@ -274,7 +274,7 @@
     "note": "It belongs to the customer and is only for this order. The numbers are what was agreed. Change only what is different.",
     "office": {
       "title": "Did this come?",
-      "what": "The office has to take it in: it is not kept by lots, so nobody can see later whose it is. Leave it at the door.",
+      "what": "The office has to say what to do: it is leather that we keep hide by hide. Leave it at the door.",
       "press": "Yes, tell the office"
     },
     "asAgreed": "As agreed",

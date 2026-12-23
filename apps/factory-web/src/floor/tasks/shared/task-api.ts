@@ -112,12 +112,26 @@ export const gatewayDown = (code: string): boolean => code === 'network' || code
 export interface ReadOptions<T> {
   readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>
   readonly schema: ZodType<T>
+  /** Given up after this (weak Wi-Fi can hold a request for minutes): then it counts as no network. Absent: it waits. */
+  readonly limitMs?: number
+}
+
+/** The request with its time limit: one that is given up fails as a network that does not answer. */
+async function within<T>(limitMs: number | undefined, run: (limit: { readonly signal?: AbortSignal }) => Promise<T>): Promise<T> {
+  if (limitMs === undefined) return run({})
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
+  try {
+    return await run({ signal: limit.signal })
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** A floor read: its answer, or the problem. */
 export async function floorRead<T>(api: ApiClient, path: string, options: ReadOptions<T>): Promise<TaskOutcome<T>> {
   try {
-    return { ok: true, value: await api.get(path, { query: options.query, schema: options.schema }) }
+    return { ok: true, value: await within(options.limitMs, (limit) => api.get(path, { query: options.query, schema: options.schema, ...limit })) }
   } catch (error) {
     return { ok: false, problem: taskProblemOf(error) }
   }
@@ -128,13 +142,17 @@ export interface WriteOptions<T> {
   readonly schema: ZodType<T>
   /** The action's key: keep it to send the same action again (a retry after a PIN, a lost answer). Default: a fresh one. */
   readonly idempotencyKey?: string
+  /** As a read's: a write given up counts as no network, so an act that can wait is kept under the same key. */
+  readonly limitMs?: number
 }
 
 /** A floor write (CSRF cookie first, an Idempotency-Key always): its answer, or the problem. */
 export async function floorWrite<T>(api: ApiClient, method: Exclude<HttpMethod, 'GET'>, path: string, options: WriteOptions<T>): Promise<TaskOutcome<T>> {
   try {
-    await api.get('/auth/csrf')
-    const value = await api.request(method, path, { body: options.body ?? {}, schema: options.schema, idempotencyKey: options.idempotencyKey ?? newIdempotencyKey() })
+    const value = await within(options.limitMs, async (limit) => {
+      await api.get('/auth/csrf', limit)
+      return api.request(method, path, { body: options.body ?? {}, schema: options.schema, idempotencyKey: options.idempotencyKey ?? newIdempotencyKey(), ...limit })
+    })
     return { ok: true, value }
   } catch (error) {
     return { ok: false, problem: taskProblemOf(error) }

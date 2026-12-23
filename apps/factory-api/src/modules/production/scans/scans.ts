@@ -6,9 +6,12 @@ import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { PRODUCTION_SCAN, PRODUCTION_SCAN_CORRECT } from '@nexus/factory-domain/production/scans/permissions'
 import type { ScanReason } from '@nexus/factory-domain/production/scans/reasons'
 import {
+  CAME_BACK_REASON,
   chargedOperationRefusal,
   clockCheck,
   correctionAskRefusal,
+  countStandsRefusal,
+  countWaitsRefusal,
   isOpenFor,
   isOwn,
   normaliseDefects,
@@ -18,6 +21,7 @@ import {
   reportDecision,
   scansReadyRefusal,
   scrapReasonColumn,
+  standingKey,
   standingScans,
   subjectRefusal,
   undoRefusal,
@@ -39,8 +43,10 @@ import { bundleFlowOf } from '../bundles/flow'
 import { lockBundleForScan, readBundle, readBundleByCode, type BundleRow } from '../bundles/store'
 // W2b B-W2b-41: coupons per operation (MES-067).
 import { couponForScan } from '../bundles/coupons'
+import { newCountCall } from '../calls/new-count'
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 // W2b B-W2b-29: a bundle scanned ends the running off-standard block (MES-156).
+import { cameBackCounts, newCountNote } from '@nexus/factory-domain/production/baskets/garments'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { endRunningBlock } from '../offstandard/writes'
 import { startOnFirstWork } from '../work-orders/moves'
@@ -48,6 +54,7 @@ import { stationBlock } from '../../plant/checks'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 import { checkStopsParting, releasedBaskets } from '../../quality/final/basket-check'
 // owr-s5-c15-fold (BLOCKS.md C12, C13, C19): an act of work on a passed basket declares the pass (the override kit).
+import { newCountWaits } from '../baskets/new-count-waits'
 import { declarePasses } from '../baskets/pass-declare'
 import { firstPieceAt } from '../terminal/first-piece'
 import { floorOf, mayScan, officeOf, ScanRefusedError, refuse, systemView } from './access'
@@ -469,6 +476,8 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   // S5 N26: an entry on behalf writes its history row; what the floor role cannot read of it is read now (history/track.ts).
   const track = input.onBehalf ? await prefetchTrack(caller, { workOrderIds: [bundle.workOrderId], bundleIds: [bundle.id] }) : undefined
   const { ownTeam: _checked, handOverride: _reason, ...same } = input
+  // Something is bad: if the basket came back, its count is asked anew and the team leader called to it in the same command.
+  const callToCount = counts.scrap + counts.rework > 0 && !input.onBehalf && context.deviceId !== null ? await callToNewCount(caller, session, bundle, { clientScanId: input.clientScanId, workerId: context.actorId }) : null
 
   const outcome = await judged(
     async () => {
@@ -480,8 +489,9 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
           input: { ...same, bundleId: bundle.id, lines: normal.lines },
           ...(deviceTime ? { deviceTime } : {}),
         },
-        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone, track }),
+        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone, track, callToCount }),
       )
+      if ('asked' in result) return { status: replayed ? 'duplicate' : 'accepted', request: result.asked } as Outcome
       // owb-fl2: a second Done answers the move, not a scan.
       if ('moved' in result) return { status: replayed ? 'duplicate' : 'accepted', moved: result } as Outcome
       return { status: replayed ? 'duplicate' : 'accepted', scan: result } as Outcome
@@ -491,6 +501,21 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   )
   if (outcome.status === 'accepted' && outcome.scan) await startsWorkOrder(caller, workOrder, outcome.scan.id)
   return outcome
+}
+
+/** The call to a basket's new count, ready for the command that asks it: the reasons in English and in the language of who counted. */
+async function callToNewCount(caller: CommandCaller, session: ReportSession, bundle: Pick<BundleRow, 'id' | 'workOrderId'>, sent: { readonly clientScanId: string; readonly workerId: string }): Promise<ReportWork['callToCount']> {
+  const raise = await newCountCall(caller, bundle)
+  if (!raise) return null
+  const reasons = await reasonsOf(caller, session)
+  const reader = await caller.withClient((client) => client.worker.findUnique({ where: { id: sent.workerId }, select: { locale: true } }))
+  const labelsOf = (line: DefectLine): string[] => {
+    const reason = reasons.find((entry) => entry.kind === line.kind && entry.code === line.reason)
+    if (!reason) return [line.reason]
+    const own = reader?.locale === 'it' ? reason.label.it : reader?.locale ? reason.labelI18n?.[reader.locale] : undefined
+    return [reason.label.en, ...(own ? [own] : [])]
+  }
+  return (tools, good, found) => raise(tools, { clientEventId: `${sent.clientScanId}.call`, note: newCountNote({ good }, found, labelsOf) })
 }
 
 export interface ReportWork {
@@ -512,10 +537,19 @@ export interface ReportWork {
    * factory_production_office_check says the same).
    */
   readonly officeCheck?: boolean | undefined
+  /** The final inspection of its lot passed and writes this Done (baskets/passed-lot.ts). */
+  readonly inspected?: boolean | undefined
+  /** Calls the team leader to the new count of a basket that came back (calls/new-count.ts); null: this site has no such call. */
+  readonly callToCount?: ((tools: CommandTools, good: number, found: readonly DefectLine[]) => Promise<void>) | null | undefined
 }
 
 /** The report INSIDE its command: the locks, the facts read again, the rules, the row, its lines, audits and event. */
-export async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<ScanView | MovedOn> {
+/** The Done of a basket that came back, with garments found bad: the ask to correct the count that stands. */
+export interface CountAsked {
+  readonly asked: RequestView
+}
+
+export async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<ScanView | MovedOn | CountAsked> {
   // owb-fl-lm16: the session's sender (a floor device's own context, or the office's on someone's behalf).
   const context = work.sender
   const { tx } = tools
@@ -557,10 +591,31 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   // The second Done (where today's rule would refuse ALREADY_REPORTED): the step's report is older than the hand move that put
   // the basket back here → a FORWARD move to the next step of its route; no second scan, no pay, no cost (both triggers stay).
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
+  // A new count of this basket waits for the team leader: it leaves the step with the answer, by no Done of this step or of another.
+  const waiting = await newCountWaits(tx, standing)
+  if (waiting && waiting.workOrderOperationId === basket.place.operationId) refuse(countWaitsRefusal(locked.bundle.code))
   if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
+    // The second Done writes no count: a garment found bad now would be lost with it. It becomes an ask to correct the count that stands, and the
+    // basket waits here for the yes; the corrected count is newer than the move back, so it moves the basket on by itself.
+    const counted = standing.get(standingKey(locked.bundle.id, doneAt!)) ?? null
+    const bad = work.counts.scrap + work.counts.rework > 0
+    // Another ask of the same count (the first round's, the office's) holds only a second ask of it.
+    if (bad && counted && (await readCorrectionRequests(tx, { scanIds: [counted.id], status: 'PENDING' })).length > 0) refuse(countWaitsRefusal(locked.bundle.code))
+    if (bad) {
+      if (!counted || onBehalf || context.deviceId === null) return refuse(countStandsRefusal(locked.bundle.code))
+      // Behind the final check no count gets worse: the release is taken back first (as at the first Done), or nobody could say yes.
+      const checked = await checkStopsParting(tx, { id: locked.bundle.id, code: locked.bundle.code, workOrderId: workOrder.id })
+      if (checked) return refuse(checked)
+      const found = cameBackCounts({ basket: locked.bundle, route: basket.route, stepId: doneAt!, flow, standing: counted, standingLines: (await readDefects(tx, [counted.id])).get(counted.id) ?? [], found: work.lines })
+      const counts = { good: found.good, scrap: found.scrap, rework: found.rework }
+      const no = correctionAskRefusal({ workOrder, bundle: { code: locked.bundle.code, quantity: flow.quantity }, standing: flow.standing, target: counted, operations, scans, counts, lines: found.lines, targetLines: [], viewer: { scanSubject, workerId: person, stationId: work.stationId }, pending: false, forOther: true, guarded: true })
+      if (no) refuse(no)
+      await work.callToCount?.(tools, found.left, work.lines)
+      return { asked: await writeAsk(tools, { workOrder, target: counted, counts, lines: found.lines, reason: CAME_BACK_REASON, askedById: scanSubject === 'WORKER' ? context.actorId : null, stationId: work.stationId, deviceId: context.deviceId, clientRequestId: work.input.clientScanId, deviceTime: work.deviceTime, note: { cameBack: true } }) }
+    }
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
     // Its steps are asked as at the first Done: at packing the hang tag, the paper for the user and the bag of a basket that came again.
-    await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: doneAt!, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null })
+    await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: doneAt!, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null, inspected: work.inspected })
     if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override) // S5 N25 (G8)
     const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId, userId: work.officeCheck ? context.actorId : null }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
     // S5 N26: a second Done entered for a person is a hand act: DONE_FOR, its source the move it wrote.
@@ -606,7 +661,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   // owb-fl2: the guards read the basket's route; a basket moved INTO this step by hand is capped by its own garments.
   const guard = await guardReportInCommand(tools, { workOrder, bundle: { id: locked.bundle.id, code: locked.bundle.code, workOrderSizeId: work.bundle.workOrderSizeId }, quantity: flow.quantity, operations: basket.route, operation: decision.operation, standing: flow.standing, counts: work.counts, stationId: work.stationId, components: work.input.components, override: work.input.override, movedInto: movedHere === decision.operation.id })
   // B-W2b-47 hook (hooks/checklist.ts; MES-102): Finish waits for the operation's required steps.
-  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null })
+  await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id, workOrder, route: basket.route, moves: basket.moves, hand: onBehalf ? { override: work.input.handOverride } : null, inspected: work.inspected })
   // S5 N25 (G8): a team leader's entry for another team's basket or person, passed with a reason (after every hard stop above).
   if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override)
   // Who it names: the site's floor rules (the trigger checks the same).
@@ -862,6 +917,67 @@ interface AskWork {
   readonly override: OverrideInput | undefined
 }
 
+interface AskRow {
+  readonly workOrder: ScanHeader
+  /** The scan whose counts it asks to correct. */
+  readonly target: Pick<ScanRow, 'id' | 'bundleId' | 'workOrderOperationId'>
+  readonly counts: { readonly good: number; readonly scrap: number; readonly rework: number }
+  readonly lines: readonly DefectLine[]
+  readonly reason: string
+  /** The person on the floor who asks, where the site's floor rules name people. */
+  readonly askedById: string | null
+  /** The office user of an office ask; absent: the asker. */
+  readonly createdById?: string | null | undefined
+  readonly stationId: string | null
+  readonly deviceId: string | null
+  readonly clientRequestId: string
+  readonly deviceTime: Date | null
+  /** What the audit says besides. */
+  readonly note: Readonly<Record<string, unknown>>
+}
+
+/** Writes a PENDING ask of a correction inside its command, tells the team leaders and closes the device's refused send of it. */
+async function writeAsk(tools: CommandTools, ask: AskRow): Promise<RequestView> {
+  const { workOrder, target } = ask
+  const request: CorrectionRequest = {
+    id: newId(),
+    companyId: workOrder.companyId,
+    siteId: workOrder.siteId,
+    workOrderId: workOrder.id,
+    bundleId: target.bundleId,
+    workOrderOperationId: target.workOrderOperationId,
+    scanId: target.id,
+    goodQuantity: ask.counts.good,
+    scrapQuantity: ask.counts.scrap,
+    reworkQuantity: ask.counts.rework,
+    defects: [...ask.lines],
+    reason: ask.reason,
+    status: 'PENDING',
+    askedById: ask.askedById,
+    stationId: ask.stationId,
+    deviceId: ask.deviceId,
+    clientRequestId: ask.clientRequestId,
+    deviceTime: at(ask.deviceTime),
+    serverTime: toUtcIso(tools.now),
+    decidedById: null,
+    decidedAt: null,
+    decisionNote: null,
+    correctionScanId: null,
+    version: 1,
+  }
+  await insertCorrectionRequest(tools, request, ask.createdById === undefined ? request.askedById : ask.createdById)
+  if (ask.deviceId !== null) await resolveRefusals(tools.tx, tools.now, { deviceId: ask.deviceId, clientScanId: ask.clientRequestId, requestId: request.id })
+  tools.audit({ action: 'production.askScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { requestId: request.id, scanId: target.id, bundleId: target.bundleId, ...ask.note }, reason: request.reason })
+  tools.emit({
+    type: 'production.scan_correction_requested',
+    subject: workOrder.id,
+    companyId: workOrder.companyId,
+    siteId: workOrder.siteId,
+    payload: { workOrderId: workOrder.id, number: workOrder.number, requestId: request.id, scanId: target.id, bundleId: target.bundleId, operationId: target.workOrderOperationId },
+  })
+  return requestView(request)
+}
+
 /** The ask's command (the floor's and the office's): the rules read again under the bundle's scan lock, then the request. */
 async function askInCommand(caller: CommandCaller, work: AskWork): Promise<{ result: RequestView; replayed: boolean }> {
   const { asker, target, normal } = work
@@ -913,44 +1029,21 @@ async function askInCommand(caller: CommandCaller, work: AskWork): Promise<{ res
     // owr-s5-ov-c3 (C37): another person's report — the warning, passed with a reason, after every other check.
     const onBehalf = office || (standingTarget !== null && !isOwn(standingTarget, viewer))
     if (onBehalf) await passChecks(tools, [notYoursCheck(viewer)], work.override)
-    const request: CorrectionRequest = {
-      id: newId(),
-      companyId: current.companyId,
-      siteId: current.siteId,
-      workOrderId: current.id,
-      bundleId: target.bundleId,
-      workOrderOperationId: target.workOrderOperationId,
-      scanId: target.id,
-      goodQuantity: counts.good,
-      scrapQuantity: counts.scrap,
-      reworkQuantity: counts.rework,
-      defects: normal.lines,
+    return writeAsk(tools, {
+      workOrder: current,
+      target,
+      counts,
+      lines: normal.lines,
       reason: work.input.reason.trim(),
-      status: 'PENDING',
       askedById: !office && scanSubject === 'WORKER' ? asker.actorId : null,
+      // owr-s5-ov-c3b (C37): the office ask's creator is the office user (four eyes: the asker never decides it).
+      createdById: office ? asker.actorId : undefined,
       stationId: work.stationId,
       deviceId: asker.deviceId,
       clientRequestId: work.clientRequestId,
-      deviceTime: at(work.deviceTime),
-      serverTime: toUtcIso(tools.now),
-      decidedById: null,
-      decidedAt: null,
-      decisionNote: null,
-      correctionScanId: null,
-      version: 1,
-    }
-    // owr-s5-ov-c3b (C37): the office ask's creator is the office user (four eyes: the asker never decides it).
-    await insertCorrectionRequest(tools, request, office ? asker.actorId : request.askedById)
-    if (asker.deviceId !== null) await resolveRefusals(tx, tools.now, { deviceId: asker.deviceId, clientScanId: work.clientRequestId, requestId: request.id })
-    tools.audit({ action: 'production.askScanCorrection', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { requestId: request.id, scanId: target.id, bundleId: target.bundleId, ...(onBehalf ? { onBehalf: true } : {}), ...(office ? { askedOn: 'OFFICE' } : {}) }, reason: request.reason })
-    tools.emit({
-      type: 'production.scan_correction_requested',
-      subject: current.id,
-      companyId: current.companyId,
-      siteId: current.siteId,
-      payload: { workOrderId: current.id, number: current.number, requestId: request.id, scanId: target.id, bundleId: target.bundleId, operationId: target.workOrderOperationId },
+      deviceTime: work.deviceTime,
+      note: { ...(onBehalf ? { onBehalf: true } : {}), ...(office ? { askedOn: 'OFFICE' } : {}) },
     })
-    return requestView(request)
   })
 }
 
@@ -1072,8 +1165,9 @@ function reportAnswer(outcome: Outcome) {
   // owb-fl2: a second Done moved the basket on (200/201 with no scan; `to`: the next step, null for Ready to ship). `movedGroupId`
   // names the move (the floor queue's on-behalf entry reads it); owr-s5-11: the route answers it too (null: no move), so the phone's
   // Undo takes a second Done back as a move.
-  if (outcome.status !== 'refused' && outcome.moved) return { scan: null, replayed: outcome.status === 'duplicate', moved: true, to: outcome.moved.to, movedGroupId: outcome.moved.groupId }
-  return { ...scanAnswer(outcome), moved: false, to: null, movedGroupId: null }
+  if (outcome.status !== 'refused' && outcome.moved) return { scan: null, replayed: outcome.status === 'duplicate', moved: true, to: outcome.moved.to, movedGroupId: outcome.moved.groupId, countAsked: false, countRequestId: null }
+  if (outcome.status !== 'refused' && outcome.request) return { scan: null, replayed: outcome.status === 'duplicate', moved: false, to: null, movedGroupId: null, countAsked: true, countRequestId: outcome.request.id }
+  return { ...scanAnswer(outcome), moved: false, to: null, movedGroupId: null, countAsked: false, countRequestId: null }
 }
 
 export async function undoScan(caller: CommandCaller, input: UndoInput) {

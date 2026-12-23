@@ -7,6 +7,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { LEG_ARRIVED_ACTION, LEG_FORWARDED_ACTION, LEG_LABEL_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
+import { noteGoesTo } from '@nexus/factory-domain/shipping/ddt'
 import { SHIPPING_MANAGE, SHIPPING_PLAN, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { PART_WORDS, wholeHeld } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -34,7 +35,7 @@ import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { printNewLabels } from './print-new-labels'
 import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
-import { addressMark, customerAddressOf } from './way'
+import { customerAddressOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 
 /**
@@ -129,6 +130,9 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     // The same question as at the factory's door (../leaving/door.ts), asked again here: a paper may have been taken back since, and the
     // market is the customer's now, not our warehouse's. The label on the box says our warehouse: a new one goes over it, printed by this press.
     const to = await customerAddressOf(tools.tx, current)
+    // The note was made for the address of that moment: the paper in the van and the label on the box say the same place.
+    const printed = live ? await tools.tx.ddt.findUnique({ where: { id: live.id }, select: { recipient: true, destination: true } }) : null
+    if (printed && !noteGoesTo(printed, to)) refusedLeg('NOTE_ELSEWHERE')
     const { warnings: passed } = await askAtTheDoor(tools, current, {
       toOurWarehouse: false,
       law: { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) },
@@ -141,7 +145,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     const withoutLabel = leg.customerLabelFileId === null
     await tools.tx.shipmentWarehouseLeg.update({
       where: { id: leg.id },
-      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, collectedByName: taker?.name || null, vehiclePlate: taker?.name ? taker.plate : null, version: { increment: 1 } },
+      data: { forwardedAt: tools.now, forwardedById: actorIdOf(tools), forwardedWithoutLabel: withoutLabel, collectedByName: taker?.name || null, vehiclePlate: taker?.name ? taker.plate : null, ...(to !== null && typeof to === 'object' ? { sentTo: to as Prisma.InputJsonObject } : {}), version: { increment: 1 } },
       select: { id: true },
     })
     tools.audit({
@@ -156,8 +160,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
         forwardedWithoutLabel: withoutLabel,
         customerLabelFileId: leg.customerLabelFileId,
         ddt: live?.number ?? null,
-        // Which address, as a mark only: the new label is measured against it (./new-labels.ts). Who took it stands on the leg, here only that a name was kept.
-        to: addressMark(to),
+        // Who took it stands on the leg, here only that a name was kept.
         ...(taker?.name ? { collectedByName: true, vehiclePlate: taker.plate !== null } : {}),
         carrier,
         trackingNumber,
