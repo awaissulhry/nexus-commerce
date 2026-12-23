@@ -171,6 +171,8 @@ export const stepDone = (steps: readonly QualityStep[], code: string): QualitySt
 export type Dock =
   /** Nothing to do here (ready to ship, another worker's basket, a lock). */
   | { readonly kind: 'none' }
+  /** This phone sent it on with no network: the act is kept, and nothing is left to press here. */
+  | { readonly kind: 'kept'; readonly name: string }
   /** A hold refuses the scan (pick B): why, and "Ask your team leader" instead of Start. */
   | { readonly kind: 'hold'; readonly hold: NonNullable<BasketRead['hold']>['kind']; readonly words: string }
   /**

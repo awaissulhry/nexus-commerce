@@ -119,6 +119,9 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
     case 'none':
       if (!problem) return null
       break
+    case 'kept':
+      note = { words: tb('homePage.flash.saved', { code: dock.name }) }
+      break
     case 'hold':
       // The page says the hold's words; the dock says what it is, where Start would be.
       note = { words: tb(`needs.hold.${dock.hold}`), tone: 'warning' }

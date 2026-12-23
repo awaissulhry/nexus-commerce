@@ -92,6 +92,16 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
     expect(refused).toContain('Someone of the team has this basket now.')
   })
 
+  it('sent on with no network: nothing is left to press, and it says when it goes', () => {
+    for (const [locale, words] of [['en', 'B-0431: saved here. It goes when the network is back.'], ['it', 'B-0431: salvato qui. Parte quando torna la rete.']] as const) {
+      const base = pageModel(basketRead())
+      const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(BasketPageView, { model: { ...base, dock: { ...base.dock, dock: { kind: 'kept', name: 'B-0431' } } }, onAction: () => undefined })))
+      expect(html).toContain(words)
+      const foot = html.slice(html.indexOf('fw-bk-dock-note'))
+      expect(foot).not.toMatch(/fw-bk-big|fw-bk-dept-fill/)
+    }
+  })
+
   it('no department said yet: one live button to say it, never two that only say no; a tablet that stands nowhere offers nothing', () => {
     const nowhere = { ...other, here: { ...other.here!, departmentId: null } }
     const at = (phone: boolean) => draw(createElement(BasketPageView, { model: pageModel(nowhere, { frame: phone ? phoneFrame({}) : { ...FRAME, title: 'Basket B-0431' } }), onAction: () => undefined }))
