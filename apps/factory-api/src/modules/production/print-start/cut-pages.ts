@@ -8,6 +8,8 @@ export interface CutPage {
   readonly page: number
   readonly of: number
   readonly nr: number
+  /** How many files that yes was about. */
+  readonly files: number
 }
 
 /** Of these files: the ones that are such a page. Kept in the history of the file itself: the database lets only a copy with the same bytes name its source. */
@@ -16,8 +18,8 @@ export async function cutPagesOf(db: FactoryClient | CommandTx, fileIds: readonl
   const rows = await db.auditLog.findMany({ where: { action: DRAWING_PAGES_ACTION, recordType: 'StoredFile', recordId: { in: [...new Set(fileIds)] } }, select: { recordId: true, after: true } })
   return new Map(
     rows.flatMap((row) => {
-      const { cutFrom, page, of, nr } = (row.after ?? {}) as { cutFrom?: unknown; page?: unknown; of?: unknown; nr?: unknown }
-      return row.recordId && typeof cutFrom === 'string' && typeof page === 'number' && typeof of === 'number' && typeof nr === 'number' ? [[row.recordId, { from: cutFrom, page, of, nr }] as const] : []
+      const { cutFrom, page, of, nr, files } = (row.after ?? {}) as { cutFrom?: unknown; page?: unknown; of?: unknown; nr?: unknown; files?: unknown }
+      return row.recordId && typeof cutFrom === 'string' && typeof page === 'number' && typeof of === 'number' && typeof nr === 'number' && typeof files === 'number' ? [[row.recordId, { from: cutFrom, page, of, nr, files }] as const] : []
     }),
   )
 }

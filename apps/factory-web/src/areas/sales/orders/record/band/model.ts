@@ -343,12 +343,13 @@ export const readsDesignState = (permissions: readonly string[]): boolean => per
 
 /**
  * What "Send the design…" asks the customer about: the order's picture when one is chosen, and every line's design, each once. An order of four
- * suits is asked with its four designs, not with the one that happens to be its picture. Of a drawing with versions only the newest. None: there is
+ * suits is asked with its four designs, not with the one that happens to be its picture. Of a drawing with versions only the newest. A page that was cut out of the approved drawing is that drawing, and goes with
+ * it: beside a new one it would be the old design again. None: there is
  * nothing to send yet.
  */
-export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string; readonly current?: boolean | undefined }[] | undefined }[] } | null): string[] {
+export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string; readonly current?: boolean | undefined; readonly cutPage?: boolean | undefined }[] | undefined }[] } | null): string[] {
   if (!order) return []
-  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).filter((file) => file.current !== false).map((file) => file.fileId))])]
+  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).filter((file) => file.current !== false && !file.cutPage).map((file) => file.fileId))])]
 }
 /** One question holds so many designs; the others are said in the window. */
 export const DESIGNS_IN_ONE = APPROVAL_LIMITS.files

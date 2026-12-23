@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import { PDFDocument } from 'pdf-lib'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
@@ -32,6 +32,13 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { pagesFollowHandler } from './pages'
+
+/** What happens while a page is being cut (a case sets it): the cut itself is the real one. */
+const between = vi.hoisted(() => ({ run: null as (() => Promise<void>) | null }))
+vi.mock('./cut-page', async (original) => {
+  const real = await original<typeof import('./cut-page')>()
+  return { cutPage: async (...args: Parameters<typeof real.cutPage>) => { await between.run?.(); return real.cutPage(...args) } }
+})
 
 /**
  * "Print and start the work" and "Print again" (owb- order workflow, S3 ss2 steps 2.2 + 2.3; settles L1, L6, L7, L8) on the local
@@ -913,19 +920,26 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
   // ---- which page is which product: a drawing with real pages, each of its own width ------------------------------------------------------------
 
   const system = () => callerFor(database, systemContext(A.tenant, newId()))
-  /** A PDF whose pages have these widths (points): a cut page is known by its width. */
-  async function pdfOf(widths: readonly number[]): Promise<Uint8Array> {
+  /** A PDF whose pages have these widths (points): a cut page is known by its width. `locked`: it says that a password holds it. */
+  async function pdfOf(widths: readonly number[], locked = false): Promise<Uint8Array> {
     const pdf = await PDFDocument.create()
     for (const width of widths) pdf.addPage([width, 400]).drawText(`Test page ${width}`, { size: 12 })
+    if (locked) pdf.context.trailerInfo.Encrypt = pdf.context.register(pdf.context.obj({ Filter: 'Standard' }))
     return pdf.save()
   }
   /** The customer said yes to this PDF for the whole order; the worker hears it. */
-  async function yesTo(order: string, companyId: string, widths: readonly number[]): Promise<string> {
+  async function yesTo(order: string, companyId: string, widths: readonly number[], more: { readonly locked?: boolean; readonly along?: string; readonly unheard?: boolean } = {}): Promise<string> {
     const id = newId()
     const [so] = await admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [order])
     await force(`INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`, [id, A.tenant, companyId, order, so!.partyId])
-    const file = await storeGeneratedFile(processFiles(), system(), { companyId, recordType: 'ApprovalRequest', recordId: id, kind: 'DOCUMENT', originalName: 'suit-and-jacket.pdf', contentType: 'application/pdf', body: await pdfOf(widths), visibility: ['OFFICE', 'PARTNER'], partyId: so!.partyId })
+    const file = await storeGeneratedFile(processFiles(), system(), { companyId, recordType: 'ApprovalRequest', recordId: id, kind: 'DOCUMENT', originalName: 'suit-and-jacket.pdf', contentType: 'application/pdf', body: await pdfOf(widths, more.locked), visibility: ['OFFICE', 'PARTNER'], partyId: so!.partyId })
     await force(`UPDATE "ApprovalRequest" SET status = 'APPROVED', "answeredAt" = now(), "typedName" = 'Made-up Buyer' WHERE id = $1`, [id])
+    // A page of the drawing before that went along with this question.
+    if (more.along) {
+      const copy = await storeGeneratedFile(processFiles(), system(), { companyId, recordType: 'ApprovalRequest', recordId: id, kind: 'DOCUMENT', originalName: 'old-page.pdf', contentType: 'application/pdf', body: await pdfOf([999]), visibility: ['OFFICE', 'PARTNER'], partyId: so!.partyId })
+      await force(`UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, [copy.id, more.along])
+    }
+    if (more.unheard) return file.id
     const event = { eventId: newId(), type: 'approval_request.answered', tenantId: A.tenant, payload: { requestId: id, kind: 'ARTWORK', recordType: 'SalesOrder', recordId: order } }
     for (let time = 0; time < 2; time += 1) await pagesFollowHandler().handle(event as never, { caller: system(), attempt: 1 } as never)
     return file.id
@@ -982,30 +996,57 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     expect(await pagesOnLines(order)).toEqual({ [lines[0]!]: [[500]], [lines[1]!]: [[500]] })
     await ok('sales', 'PUT' as never, url, { pages: both })
 
-    // A new drawing gets its yes: the same pages of the new one, once, and the yes is not one for the picture before.
-    const next = await yesTo(order, companyId, [310, 510, 710])
+    // The next question to the customer leaves these pages out: they go with their drawing.
+    const record = (await ok('sales', 'GET', `/sales/orders/${order}`)).order as Json
+    const listed = (record.lines as Json[]).flatMap((line) => line.artwork as Json[])
+    expect(listed.map((file) => file.cutPage)).toEqual([true, true])
+
+    // A new drawing gets its yes: the same pages of the new one, once, and the yes is not one for the picture before. An old page that went along is no drawing.
+    const next = await yesTo(order, companyId, [310, 510], { along: String(listed[0]!.fileId) })
+    expect((await ok('sales', 'GET', url)).files).toMatchObject([{ fileId: next }])
     expect(await pagesOnLines(order)).toEqual({ [lines[0]!]: [[310]], [lines[1]!]: [[510]] })
     expect(await printOf(order)).toMatchObject({ drawing: null, designBefore: false })
     expect(((await ok('sales', 'GET', url)).lines as Json[]).map((line) => line.page)).toEqual([{ fileId: next, page: 1 }, { fileId: next, page: 2 }])
-    // One page only shows every product.
-    await yesTo(order, companyId, [320])
-    expect(await pagesOnLines(order)).toEqual({ [lines[0]!]: [[320]], [lines[1]!]: [[320]] })
+    // One page only, and it shows every product: said once, a new one of one page takes its place.
+    const single = await yesTo(order, companyId, [320])
+    expect(await pagesOnLines(order)).toEqual({})
+    await ok('sales', 'PUT' as never, url, { pages: both.map((page) => ({ ...page, fileId: single, page: 1 })) })
+    await yesTo(order, companyId, [325])
+    expect(await pagesOnLines(order)).toEqual({ [lines[0]!]: [[325]], [lines[1]!]: [[325]] })
   })
 
-  it('a page that the new drawing does not have goes away, and the print asks again; a design put on by hand is never touched', async () => {
+  it('a new drawing with another number of pages, or a locked one: its pages are not guessed, and the print asks; a design put on by hand is never touched', async () => {
     const { order, companyId } = await orderWithPicture('SO-PAGES-FEWER', 'COMPANY')
     const url = `/production/orders/${order}/drawing-pages`
     const drawing = await yesTo(order, companyId, [300, 500, 700])
     const [first, second] = (await ok('sales', 'GET', url)).lines as Json[]
     await ok('sales', 'PUT' as never, url, { pages: [{ salesOrderLineId: first!.salesOrderLineId, fileId: drawing, page: 1 }, { salesOrderLineId: second!.salesOrderLineId, fileId: drawing, page: 3 }] })
-    await yesTo(order, companyId, [330, 530])
-    expect(Object.values(await pagesOnLines(order))).toEqual([[[330]]])
-    expect(codesOf(await printOf(order))).toContain('DRAWING_NOT_PRINTED')
+    // A cover in front: page 1 is no product any more. A page less: nobody knows which one is missing. A locked file gives no page at all.
+    const say = async (fileId: string) => ok('sales', 'PUT' as never, url, { pages: [{ salesOrderLineId: first!.salesOrderLineId, fileId, page: 1 }, { salesOrderLineId: second!.salesOrderLineId, fileId, page: 2 }] })
+    for (const [widths, more] of [[[900, 330, 530, 730], {}], [[330, 530], {}], [[330, 530], { locked: true }]] as const) {
+      expect(Object.keys(await pagesOnLines(order))).toHaveLength(2)
+      const next = await yesTo(order, companyId, widths, more)
+      expect(await pagesOnLines(order), JSON.stringify([widths, more])).toEqual({})
+      expect(codesOf(await printOf(order))).toContain('DRAWING_NOT_PRINTED')
+      if (!('locked' in more)) await say(next)
+      else expect((await refused('sales', 'PUT' as never, url, { pages: [{ salesOrderLineId: first!.salesOrderLineId, fileId: next, page: 1 }] }, 400)).message).toContain('locked or damaged')
+    }
 
     const hand = await pictureFile(order, companyId, 'By hand (made up).png')
     await force(`UPDATE "StoredFile" SET "recordType" = 'SalesOrderLine', "recordId" = $2, category = 'ARTWORK', sha256 = repeat('9', 64) WHERE id = $1`, [hand, second!.salesOrderLineId])
     expect(((await ok('sales', 'GET', url)).lines as Json[]).map((line) => line.own)).toEqual([false, true])
-    await yesTo(order, companyId, [340, 540])
+    const last = await yesTo(order, companyId, [340, 540])
+    expect((await refused('sales', 'PUT' as never, url, { pages: [{ salesOrderLineId: second!.salesOrderLineId, fileId: last, page: 2 }] }, 409)).issues).toMatchObject([{ path: 'refusal/OWN_DESIGN' }])
+    // The customer says yes to another drawing while the pages are being cut: nothing of the old one is filed.
+    let meanwhile = ''
+    between.run = async () => {
+      between.run = null
+      meanwhile = await yesTo(order, companyId, [350, 550], { unheard: true })
+    }
+    expect((await refused('sales', 'PUT' as never, url, { pages: [{ salesOrderLineId: first!.salesOrderLineId, fileId: last, page: 1 }] }, 409)).issues).toMatchObject([{ path: 'refusal/DRAWING_MOVED' }])
+    expect(meanwhile).toBeTruthy()
+    expect((await ok('sales', 'GET', url)).files).toMatchObject([{ fileId: meanwhile }])
+    expect(((await ok('sales', 'GET', url)).lines as Json[]).map((line) => [line.own, line.page])).toEqual([[false, null], [true, null]])
     expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [hand])).toEqual([{ status: 'AVAILABLE' }])
   })
 

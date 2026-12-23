@@ -38,11 +38,14 @@ export async function approvedFilesOf(db: Reader, orderId: string) {
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   if (newest?.status !== 'APPROVED' || newest.reversedAt !== null || (await yesesForBefore(db, [newest])).size > 0) return []
-  return db.storedFile.findMany({
+  const files = await db.storedFile.findMany({
     where: { recordType: 'ApprovalRequest', recordId: newest.id, status: 'AVAILABLE', supersededAt: null, visibility: { hasSome: ['PARTNER', 'LINK'] }, ...(newest.markupFileId ? { id: { not: newest.markupFileId } } : {}) },
     select: { id: true, originalName: true, contentType: true, sha256: true, sourceFileId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
+  // A page that was cut out of the drawing before, and went along with the new question: it is no drawing of the order.
+  const cut = await cutPagesOf(db, files.flatMap((file) => (file.sourceFileId ? [file.sourceFileId] : [])))
+  return files.filter((file) => !cut.has(file.sourceFileId ?? ''))
 }
 
 /** A PDF or a picture: what a printer and the floor can show. */

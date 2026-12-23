@@ -66,6 +66,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect([designFilesOf({ lines: [{}] }), designFilesOf(null)]).toEqual([[], []])
     // Of a drawing with versions only the newest: an older one can not go to the customer any more.
     expect(designFilesOf({ lines: [{ artwork: [{ fileId: 'v2', current: true }, { fileId: 'v1', current: false }, { fileId: 'back', current: true }] }] })).toEqual(['v2', 'back'])
+    // A page that was cut out of the approved drawing goes with that drawing: beside a new one it would be the old design again.
+    expect(designFilesOf({ pictureFileId: 'new', lines: [{ artwork: [{ fileId: 'page-1', cutPage: true }] }, { artwork: [{ fileId: 'by-hand', cutPage: false }] }] })).toEqual(['new', 'by-hand'])
     // All of them: what one question cannot hold is counted, never dropped here in silence.
     expect(designFilesOf({ lines: Array.from({ length: DESIGNS_IN_ONE + 3 }, (_, place) => ({ artwork: [{ fileId: `f-${place}` }] })) })).toHaveLength(DESIGNS_IN_ONE + 3)
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', others: ['f-1', 'f-2'], language: 'en', today: '2026-12-08', question: (n) => n }).fileIds).toEqual(['f-pic', 'f-1', 'f-2'])

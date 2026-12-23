@@ -20,7 +20,8 @@ import { designFilesOf, goodsLinesOf } from './store'
  *                                                   it is one like any other: its page prints with its scan code, its baskets show it, the customer sees it
  *
  * Who: the people who place the scan code (../prints/placements placingOrder). A yes to a NEW drawing takes the same pages out of the new one by itself
- * (`production.drawingPagesFollow`); a page that the new one does not have goes away, and the print asks again. A design put on by hand is never touched.
+ * (`production.drawingPagesFollow`), when it has as many pages as the one before. Another number (a cover in front, a product less) says nothing about which page is
+ * which: then the pages go away, and the print asks again. So with a file that cannot be read. A design put on by hand is never touched.
  */
 export interface DrawingPages {
   readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string }[]
@@ -60,6 +61,9 @@ export async function drawingPages(caller: CommandCaller, orderId: string): Prom
   })
 }
 
+const OWN = { en: 'A product has a design of its own now: it keeps it. Close this window and open it again.', it: 'Un prodotto ora ha un disegno suo: lo tiene. Chiudete questa finestra e riapritela.' }
+const refusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
+
 const MOVED = { en: 'Another drawing was approved since this window opened. Look at it, then say it again.', it: 'Nel frattempo è stato approvato un altro disegno. Guardatelo, poi ditelo di nuovo.' }
 
 interface ToCut {
@@ -67,6 +71,8 @@ interface ToCut {
   readonly file: { readonly id: string; readonly originalName: string; readonly contentType: string }
   readonly nr: number
   readonly page: number
+  /** The page follows a new yes: how many pages the drawing before had. */
+  readonly was?: number
 }
 
 /** The pages of these files, each in the store and not named by any row yet. `system`: reads and stores as the tenant's system, after the walls were asked. */
@@ -79,14 +85,26 @@ async function cutAll(system: CommandCaller, order: { readonly companyId: string
     // One page only: it shows every product, also one whose page was another before.
     const whole = async (): Promise<void> => void out.push({ one: { ...one, page: 1 }, of: 1, prepared: await prepareFileCopy(runtime, system, one.file.id, target) })
     if (one.file.contentType !== 'application/pdf') {
-      if (one.page !== 1 && !lost) refusePage(1)
+      if (lost && one.was !== 1) {
+        lost(one)
+        continue
+      }
+      if (one.page !== 1) refusePage(1)
       await whole()
       continue
     }
     const bytes = await runtime.storage.read(system, source.storeAccountId, source.storageKey, source.sizeBytes)
     if (!bytes) throw new ConflictError('The drawing is missing from the file store; nothing was changed.')
-    const { body, of } = await cutPage(bytes, one.page)
-    if (of === 1 && (body || lost)) {
+    const { body, of } = await cutPage(bytes, one.page).catch((error: unknown) => {
+      // The worker asks nobody: a file that is locked or damaged gives no page, and the print asks.
+      if (lost && error instanceof ValidationError) return { body: null, of: 0 }
+      throw error
+    })
+    if (lost && of !== one.was) {
+      lost(one)
+      continue
+    }
+    if (of === 1 && body) {
       await whole()
       continue
     }
@@ -114,7 +132,8 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   const problems: Issue[] = pages.flatMap((page, index) => (now.lines.some((line) => line.salesOrderLineId === page.salesOrderLineId) ? [] : [{ path: `body/pages/${index}/salesOrderLineId`, message: 'Not a product of this order.' }]))
   if (new Set(pages.map((page) => page.salesOrderLineId)).size !== pages.length) problems.push({ path: 'body/pages', message: 'A product has one page.' })
   if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems)
-  if (pages.some((page) => !files.some((file) => file.id === page.fileId))) throw new DomainError('conflict', MOVED.en, [{ path: 'refusal/DRAWING_MOVED', message: MOVED.en, words: MOVED }])
+  if (pages.some((page) => !files.some((file) => file.id === page.fileId))) throw refusal('DRAWING_MOVED', MOVED)
+  if (pages.some((page) => now.lines.some((line) => line.salesOrderLineId === page.salesOrderLineId && line.own))) throw refusal('OWN_DESIGN', OWN)
   // What stands already is not cut again.
   const wanted = pages.flatMap((page): ToCut[] => {
     const line = now.lines.find((one) => one.salesOrderLineId === page.salesOrderLineId)!
@@ -128,11 +147,16 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
     const current = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { number: true, status: true } })
     if (current.status === 'CANCELLED' || current.status === 'CLOSED') throw new InvalidStateError(`Order ${current.number} is ${current.status}: its drawing changes no more.`)
     const said: { lineId: string; fileId: string; from: string; page: number }[] = []
+    // Read again: a yes or a design can have come while the pages were cut.
+    const approved = await approvedFilesOf(tools.tx, order.id)
+    if (pages.some((page) => !approved.some((file) => file.id === page.fileId))) throw refusal('DRAWING_MOVED', MOVED)
     const before = await cutNow(tools.tx, order.id)
+    const designs = await designFilesOf(tools.tx, await goodsLinesOf(tools.tx, order.id))
+    if (cut.some(({ one }) => designs.has(one.lineId) && !before.has(one.lineId))) throw refusal('OWN_DESIGN', OWN)
     for (const { one, of, prepared } of cut) {
       const old = before.get(one.lineId)
       if (old) await takeOff(tools, old.fileId, order.partyId, 'Another page of the drawing took its place.')
-      const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, nr: one.nr } })
+      const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, nr: one.nr, files: files.length } })
       said.push({ lineId: one.lineId, fileId: id, from: one.file.id, page: one.page })
     }
     tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { pages: said } })
@@ -155,14 +179,14 @@ export async function pagesFollowTheYes(system: CommandCaller, orderId: string, 
   })
   if (!facts) return 0
   const { order, files, old } = facts
-  const gone = new Set(old.filter((one) => !files[one.page.nr]).map((one) => one.lineId))
-  const wanted = old.flatMap((one): ToCut[] => (gone.has(one.lineId) ? [] : [{ lineId: one.lineId, file: files[one.page.nr]!, nr: one.page.nr, page: one.page.page }]))
+  const gone = new Set(old.filter((one) => one.page.files !== files.length).map((one) => one.lineId))
+  const wanted = old.flatMap((one): ToCut[] => (gone.has(one.lineId) ? [] : [{ lineId: one.lineId, file: files[one.page.nr]!, nr: one.page.nr, page: one.page.page, was: one.page.of }]))
   const cut = await cutAll(system, order, wanted, (one) => gone.add(one.lineId))
   await command(system, { name: DRAWING_PAGES_ACTION, idempotencyKey: `drawing-pages:${cause}`, input: { orderId }, causationId: cause }, async (tools) => {
     const said: { lineId: string; fileId: string | null; from: string | null; page: number }[] = []
     for (const one of old) await takeOff(tools, one.fileId, order.partyId, 'The customer said yes to a new drawing.')
     for (const { one, of, prepared } of cut) {
-      const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, nr: one.nr } })
+      const { id } = await recordGeneratedFile(tools, prepared, { category: 'ARTWORK', details: { cutFrom: one.file.id, page: one.page, of, nr: one.nr, files: files.length } })
       said.push({ lineId: one.lineId, fileId: id, from: one.file.id, page: one.page })
     }
     for (const one of old.filter((entry) => gone.has(entry.lineId))) {
