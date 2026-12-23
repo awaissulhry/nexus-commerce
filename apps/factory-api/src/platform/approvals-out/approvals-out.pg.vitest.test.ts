@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -414,6 +416,25 @@ describe('withdrawn and expired requests open nothing', () => {
     expect(theirs?.files ?? []).toEqual([])
     // The office keeps it, for its history.
     expect(done.request.files.map((file: Json) => file.id)).toEqual([sent])
+  })
+
+  it('a deleted file of a question changes no more: the question is taken back all the same, and the step for the questions taken back before goes over it', async () => {
+    const photos = [await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up blue card.png'), await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up green card.png')]
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Made-up: blue or green?', fileIds: photos, send: false }, 201)
+    const [kept, deleted] = made.request.files.map((file: Json) => file.id as string) as [string, string]
+    /** Planted: no door deletes a file of a question today; one could before. */
+    const planted = (sql: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${sql}; COMMIT`)
+    const shared = () => admin<{ id: string; seen: string; party: string | null }>(`SELECT id::text AS id, array_to_string(visibility, ',') AS seen, "partyId"::text AS party FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[kept, deleted]]).then((rows) => Object.fromEntries(rows.map((row) => [row.id, [row.seen, row.party === null]])))
+    await planted(`UPDATE "StoredFile" SET status = 'DELETED', "deletedAt" = now() WHERE id = '${deleted}'`)
+    await as(owner, 'POST', `/approvals-out/${made.request.id}/withdraw`, { version: made.request.version })
+    const after = await shared()
+    expect(after[kept]).toEqual(['OFFICE', true])
+    expect(after[deleted]![1]).toBe(false)
+    // As a question that was taken back before the app did this: its file still the customer's, beside the deleted one.
+    await planted(`UPDATE "StoredFile" SET visibility = ARRAY['OFFICE', 'PARTNER']::"FileAudience"[], "partyId" = (SELECT "partyId" FROM "ApprovalRequest" WHERE id = '${made.request.id}') WHERE id = '${kept}'`)
+    expect((await shared())[kept]).toEqual(['OFFICE,PARTNER', false])
+    await admin(readFileSync(fileURLToPath(new URL('../../../../../packages/factory-db/prisma/migrations/202612250710_taken_back_questions_files_guards/migration.sql', import.meta.url)), 'utf8'))
+    expect(await shared()).toEqual(after)
   })
 
   it('owr-ov-a7 (BLOCKS A47): another request while one waits — 409 override/REPLACES_WAITING; with the reason the waiting one is withdrawn in the same step', async () => {
