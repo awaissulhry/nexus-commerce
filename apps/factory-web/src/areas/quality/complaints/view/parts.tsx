@@ -8,6 +8,7 @@ import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { QualityMessages } from '../../_shared/parts'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
@@ -169,11 +170,8 @@ export function AcknowledgeDialog({
   onClose: () => void
 }) {
   const t = useWords()
-  const [note, setNote] = useState('')
+  const [note, setNote] = useStateOf([open], '')
   const id = useId()
-  useEffect(() => {
-    if (open) setNote('')
-  }, [open])
   if (!open) return null
   return (
     <Modal

@@ -7,6 +7,7 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import type { OfficeSession } from '../../../../lib/session/session'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { getParty, getQuote } from '../../quotes/api'
 import type { Order } from '../api'
 import type { RecordTab } from '../model'
@@ -183,13 +184,14 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
   const newestFile = confirmation?.value?.versions[0]?.fileId ?? null
   const [confirmationPdf, againPdf] = usePart(tab === 'changes' && newestFile && can.files ? newestFile : null, async () => storeUrl((await downloadLink(api, newestFile!)).download.url))
 
-  const [dialog, setDialog] = useState<DepthDialog | null>(null)
+  // A window belongs to the order it was opened on: another order (a reload to a new id) starts with none, while it is drawn.
+  const [dialog, setDialog] = useStateOf<DepthDialog | null>([id], null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Phrase | null>(null)
   const [withdrawAnyway, setWithdrawAnyway] = useState<{ readonly warnings: readonly OverrideWarning[] } | null>(null) // owr-ov-a5 (A29)
   const [notice, setNotice] = useState<OrderDepthModel['notice']>(null)
   const [seasons, setSeasons] = useState<Season[] | null>(null)
-  const [send, setSend] = useState<SendState | null>(null)
+  const [send, setSend] = useStateOf<SendState | null>([id], null)
   const keyRef = useRef<string | null>(null)
   const orderRef = useRef(order)
   orderRef.current = order
@@ -201,7 +203,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
     keyRef.current = next ? newIdempotencyKey() : null
     setDialog(next)
     if (!next || next.kind !== 'send') setSend(null)
-  }, [])
+  }, [id])
 
   // The season picker reads the company's open seasons when it opens.
   useEffect(() => {
@@ -231,7 +233,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
   }, [sendOpen, id])
 
   // ---- F-OC-203 (L5): "Ask {customer}…" — who it goes to, read when the window opens (the confirmation's own rule) ----
-  const [askRevision, setAskRevision] = useState<AskRevisionState | null>(null)
+  const [askRevision, setAskRevision] = useStateOf<AskRevisionState | null>([id], null)
   const readsQuotes = session.permissions.includes('quotes.view')
   const askingRevision = dialog?.kind === 'askRevision' ? dialog.amendmentId : null
   useEffect(() => {
@@ -269,7 +271,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
         setBusy(false)
       }
     },
-    [busy, input],
+    [busy, id, input],
   )
 
   const version = () => orderRef.current?.version ?? 1
@@ -413,13 +415,6 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
     },
     // F-PT-402 (B-PT-013): the tech pack's files open through the order's own open route (the ONE viewer), never a bare download.
   }
-
-  // A dialog left open over another order (a reload to a new id) closes.
-  useEffect(() => {
-    setDialog(null)
-    setSend(null)
-    setAskRevision(null) // F-OC-203
-  }, [id])
 
   return {
     model: {

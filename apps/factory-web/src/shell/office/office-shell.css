@@ -299,6 +299,31 @@ body:has(.fw-office) > .fw-skip {
   z-index: var(--nds-z-sticky);
 }
 
+/* The button of the area's pages: its sign alone said nothing, so the area's name stands beside it (its accessible name is the button's own). */
+@media (min-width: 720px) {
+  .fw-office-subheader .nds-workspace-subheader-toggle {
+    flex: 0 0 auto;
+    padding-inline: var(--nds-space-8);
+  }
+  .fw-office-subheader .nds-workspace-subheader-toggle .nds-tbtn {
+    width: auto;
+    gap: var(--nds-space-6);
+    padding-inline: var(--nds-space-8);
+  }
+  .fw-office-subheader .nds-workspace-subheader-toggle .nds-tbtn::after {
+    content: var(--fw-area-name);
+    font-size: var(--nds-font-size-sm);
+    font-weight: var(--nds-font-weight-medium);
+    white-space: nowrap;
+  }
+  /* The button has its own name for a screen reader: the drawn one is not read twice, where the browser knows how to say so. */
+  @supports (content: 'a' / '') {
+    .fw-office-subheader .nds-workspace-subheader-toggle .nds-tbtn::after {
+      content: var(--fw-area-name) / '';
+    }
+  }
+}
+
 /* The foot of the pages list: every other page by its name (the search). */
 .fw-nav-another {
   display: flex;

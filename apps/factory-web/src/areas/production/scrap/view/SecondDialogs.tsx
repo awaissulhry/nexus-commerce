@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Recycle, RotateCcw } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
@@ -12,6 +11,7 @@ import { downgradeHeld, SCRAP_NAMESPACE, type DowngradeDraft, type Phrase } from
 import type { ScrapActions, ScrapModel } from './ScrapView'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import { useStateOf } from '../../../../lib/use-state-of'
 
 /**
  * B-W2b-126 — second quality and the repair station on Scrap & rework (SCR-140; design production.scrap pop:sc-downgrade
@@ -141,12 +141,8 @@ export function SecondSection({ model, row, actions }: { model: ScrapModel; row:
   const t = useT(SCRAP_NAMESPACE)
   const locale = useLocale()
   const target = row.downgrade
-  const [withdrawing, setWithdrawing] = useState(false)
-  const [reason, setReason] = useState('')
-  useEffect(() => {
-    setWithdrawing(false)
-    setReason('')
-  }, [row.id])
+  const [withdrawing, setWithdrawing] = useStateOf([row.id], false)
+  const [reason, setReason] = useStateOf([row.id], '')
   if (!target) return null
   const held = !model.can.downgrade ? t('held.permission', { right: rightRef('production.downgrade') }) : target.withdrawn ? t('second.refusal.ALREADY_WITHDRAWN') : model.busy ? t('held.busy') : null
   return (

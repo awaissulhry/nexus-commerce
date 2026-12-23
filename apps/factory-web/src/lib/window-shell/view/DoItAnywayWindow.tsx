@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -11,6 +10,7 @@ import { anywayHeld, anywayOf, needsWords, stopSaid, stopsOf, tickKeyOf, type Ov
 import { useWindowWords } from '../words'
 import { StopAnswer } from './StopAnswer'
 import { WindowShell } from './WindowShell'
+import { useStateOf } from '../../use-state-of'
 
 /**
  * owr-b-61 — THE "Do it anyway…" window (the override kit; the Owner 2026-12-04: "in manufacturing, everything should be able to be
@@ -35,14 +35,10 @@ export interface DoItAnywayWindowProps {
 export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known = '', problem = null }: DoItAnywayWindowProps) {
   const t = useWindowWords()
   const locale = useLocale()
-  const [reason, setReason] = useState(known)
+  // Both belong to one opening of the window: the next act never finds the words or the yes of the one before.
+  const [reason, setReason] = useStateOf([open, known], known)
   // The person's own ticks. A stop whose reason the page knows starts with its yes (one press goes on, as when the words stood in the box).
-  const [ticks, setTicks] = useState<StopTicks>({})
-  useEffect(() => {
-    if (!open) return
-    setReason(known)
-    setTicks({})
-  }, [open, known])
+  const [ticks, setTicks] = useStateOf<StopTicks>([open, known], {})
   const stops = stopsOf(warnings, locale)
   const knownYes: StopTicks = known === '' ? {} : Object.fromEntries(stops.filter((stop) => !needsWords(stop)).map((stop) => [stop.code, true]))
   const said: StopTicks = { ...knownYes, ...ticks }

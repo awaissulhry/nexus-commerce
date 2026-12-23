@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeftRight, ArrowUpToLine, Check, CircleAlert, Clock, CloudOff, Hand, Hourglass, List, Moon, Sun, TriangleAlert, UserX } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpToLine, Check, ChevronRight, CircleAlert, Clock, CloudOff, Hand, Hourglass, List, Moon, Sun, TriangleAlert, UserX } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
@@ -70,6 +70,8 @@ export type DayAction =
   | { readonly type: 'openBasket'; readonly code: string }
   | { readonly type: 'dayHandover' }
   | { readonly type: 'allBaskets' }
+  /** The number of missing people was tapped: the Team part, at its − and +. */
+  | { readonly type: 'missingOpen' }
 
 type Act = (action: DayAction) => void
 
@@ -119,7 +121,7 @@ function DayCard({ model, onAction }: { readonly model: DayModel; readonly onAct
         <>
           <div className="fw-dy-stats">
             <Stat tone="emerald" n={day.here} words={t('card.here', { count: day.here })} />
-            <Stat tone={day.missing > 0 ? 'red' : 'slate'} n={day.missing} words={t('card.missing', { count: day.missing })} />
+            <Stat tone={day.missing > 0 ? 'red' : 'slate'} n={day.missing} words={t('card.missing', { count: day.missing })} onPress={() => onAction({ type: 'missingOpen' })} />
             <Stat tone="blue" n={planned} words={t('card.forToday')} />
           </div>
           <ShareButton model={model} onAction={onAction} primary />
@@ -174,12 +176,23 @@ function DayCard({ model, onAction }: { readonly model: DayModel; readonly onAct
   )
 }
 
-const Stat = ({ tone, n, words }: { readonly tone: DepartmentTone; readonly n: number; readonly words: string }) => (
-  <span className={`fw-dy-stat ${departmentToneClass(tone)}`}>
-    <b>{n}</b>
-    <span>{words}</span>
-  </span>
-)
+/** A number of the day. With `onPress` it is a button that leads to where the number is set: how many are missing, never who (baskets/team.ts). */
+const Stat = ({ tone, n, words, onPress }: { readonly tone: DepartmentTone; readonly n: number; readonly words: string; readonly onPress?: () => void }) => {
+  const look = `fw-dy-stat ${departmentToneClass(tone)}`
+  const inside = (
+    <>
+      <b>{n}</b>
+      <span>{words}</span>
+    </>
+  )
+  if (!onPress) return <span className={look}>{inside}</span>
+  return (
+    <button type="button" className={look} onClick={onPress}>
+      {inside}
+      <ChevronRight aria-hidden="true" className="fw-dy-stat-go" />
+    </button>
+  )
+}
 
 function ShareButton({ model, onAction, primary = false }: { readonly model: DayModel; readonly onAction: Act; readonly primary?: boolean }) {
   const t = useT(DAY_NS)

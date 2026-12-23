@@ -134,6 +134,9 @@ export interface BulkSwitch {
   ids: readonly string[]
 }
 
+/** The account the phones ring through when a person is hurt (factory-api notifications/push): the API refuses to pause it, so nothing here offers it. */
+export const neverPaused = (account: Pick<IntegrationAccount, 'provider' | 'code'>): boolean => account.provider === 'WEB_PUSH' && account.code === 'web-push-alarm'
+
 /**
  * Which selected rows "Pause N" (pause: true) or "Resume N" applies to: connected services that are running, or paused;
  * a "Not connected" row is left out (nothing to pause), and so is one already in the asked state. Each is one
@@ -142,7 +145,7 @@ export interface BulkSwitch {
 export function switchReach(rows: readonly ServiceRow[], pause: boolean): Reach<ServiceRow & { kind: 'account' }> {
   const reach = reachOf(rows, (row) => {
     if (row.kind === 'missing') return 'conn.bulk.left.notConnected'
-    if (pause) return row.account.status === 'ACTIVE' ? null : 'conn.bulk.left.paused'
+    if (pause) return row.account.status !== 'ACTIVE' ? 'conn.bulk.left.paused' : neverPaused(row.account) ? 'conn.bulk.left.alarm' : null
     return row.account.status === 'PAUSED' ? null : 'conn.bulk.left.running'
   })
   return reach as Reach<ServiceRow & { kind: 'account' }>

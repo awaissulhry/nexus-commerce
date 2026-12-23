@@ -184,3 +184,6 @@ export function orderDayOf(due: string | null, locale: string): string {
   if (!due || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return ''
   return floorDate(`${due}T00:00:00.000Z`, { locale, timeZone: 'UTC' })
 }
+
+/** The line "People missing today" with its − and +: the day's number leads to it. */
+export const MISSING_ID = 'fw-ld-missing'

@@ -44,6 +44,10 @@
   border-radius: var(--nds-density-radius);
   background: var(--nds-bg);
 }
+/* What takes the focus, or is brought into view, comes to stand under the card, not behind it. */
+.nds-floor-frame-main:has(.fw-calls-page[data-waits='true']) {
+  scroll-padding-block-start: calc(var(--fw-calls-page-h, 0px) + var(--nds-space-16));
+}
 /* A long card scrolls by itself; its buttons stay in sight at its foot, and "Make it small" stands under it. */
 :is(.fw-calls-over-card, .fw-calls-page[data-waits='true']) .fw-calls-whole {
   max-block-size: 45dvh;
@@ -120,4 +124,23 @@
   border-radius: var(--nds-density-radius);
   box-shadow: var(--nds-focus-ring);
   color: var(--nds-text);
+}
+/* A window that asks for a PIN on a low phone: its keys are lower, so that all four rows stand under the line of the calls (as on the sign-in page). */
+@media (max-height: 660px) {
+  .fw-floor-dialog .nds-floor-pin {
+    gap: var(--nds-space-8);
+  }
+  .fw-floor-dialog .nds-floor-pin-dots {
+    padding: 0;
+  }
+  .fw-floor-dialog .nds-floor-pin-keys {
+    grid-template-rows: repeat(4, calc(var(--nds-density-target-min) * 1.2));
+    row-gap: var(--nds-space-8);
+  }
+  .fw-floor-dialog .nds-floor-pin-key {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+    line-height: 1;
+  }
 }

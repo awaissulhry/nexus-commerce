@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { usePortalT } from './parts'
 
 export interface ConfirmBoxProps {
@@ -25,10 +25,7 @@ export interface ConfirmBoxProps {
 /** One confirm for an action over one or many partner people (DS Modal): what happens, to whom, an optional reason. */
 export function ConfirmBox({ open, title, lines, confirmLabel, tone = 'danger', reason: askReason = false, busy = false, problem, onConfirm, onClose }: ConfirmBoxProps) {
   const t = usePortalT()
-  const [reason, setReason] = useState('')
-  useEffect(() => {
-    if (open) setReason('')
-  }, [open])
+  const [reason, setReason] = useStateOf([open], '')
   return (
     <Modal
       open={open}

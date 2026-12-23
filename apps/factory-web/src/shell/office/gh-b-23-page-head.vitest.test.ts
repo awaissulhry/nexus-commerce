@@ -115,7 +115,7 @@ describe('VS10 — an area\'s own address that opens none of its pages says so (
 
   it('the server entries send the term; the live shell reads it and Dismiss drops only it', () => {
     const entry = readFileSync(new URL('./office-entry.ts', import.meta.url), 'utf8')
-    expect(entry).toContain('redirect(`${prefix}${officeEntryHref(officeEntryOf(nav, { areaId }))}`)')
+    expect(entry).toContain('redirect(`${prefix}${officeEntryHref(officeEntryOf(nav, { areaId, doors: areaDoorsOf(can) }))}`)')
     const admin = readFileSync(new URL('../../app/(office)/w/[company]/admin/page.tsx', import.meta.url), 'utf8')
     expect(admin).toContain("const target = officeEntryOf(officeNavFor(permissionCheck(load.session.permissions)), { areaId: 'admin' })")
     expect(admin).toContain('${officeEntryHref(target)}')

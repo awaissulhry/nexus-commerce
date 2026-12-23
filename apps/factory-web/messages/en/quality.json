@@ -177,7 +177,9 @@
   "registerKind": {
     "COMPLAINT": "Complaint",
     "NON_CONFORMITY": "Non-conformity",
-    "RECALL": "Recall"
+    "RECALL": "Recall",
+    "WITHDRAWAL": "Withdrawal",
+    "AUTHORITY_REQUEST": "Authority request"
   },
   "registerStatus": {
     "OPEN": "open",

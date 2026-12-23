@@ -25,6 +25,7 @@ import {
   isTestMode,
   MODE_TONE,
   modeShown,
+  neverPaused,
   PROVIDER_ORDER,
   residencyRows,
   sameDay,
@@ -204,6 +205,7 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
         items: (row) => {
           if (row.kind === 'missing') return []
           const account = row.account
+          const never = account.status === 'ACTIVE' && neverPaused(account)
           return [
             { id: 'open', label: t('conn.open'), href: href(`/connections/${account.id}`) },
             { id: 'calls', label: t('conn.tab.calls'), href: `${href(`/connections/${account.id}`)}?tab=calls` },
@@ -212,8 +214,8 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
                   {
                     id: 'switch',
                     label: account.status === 'ACTIVE' ? t('conn.pause.action') : t('conn.resume.action'),
-                    disabled: !can.manage,
-                    description: manageHeld ?? undefined,
+                    disabled: !can.manage || never,
+                    description: never ? t('conn.pause.never') : (manageHeld ?? undefined),
                     onSelect: () => onConfirm({ accountId: account.id, pause: account.status === 'ACTIVE' }),
                   },
                 ]

@@ -177,7 +177,9 @@
   "registerKind": {
     "COMPLAINT": "Reclamo",
     "NON_CONFORMITY": "Non conformità",
-    "RECALL": "Richiamo"
+    "RECALL": "Richiamo",
+    "WITHDRAWAL": "Ritiro dal mercato",
+    "AUTHORITY_REQUEST": "Richiesta dell'autorità"
   },
   "registerStatus": {
     "OPEN": "aperta",

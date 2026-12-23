@@ -5,7 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { saysOwnCall } from '../../frame/view/FloorFrameView'
-import { useSamePerson } from '../../calls/same'
+import { rangElsewhere, useSamePerson } from '../../calls/same'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { useDepartments } from '../../../lib/department/use-departments'
@@ -403,7 +403,10 @@ export function FloorIncident() {
   const openHurt = () => hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
 
   // Two open calls: the newer one asks if it is the same person (calls/same.ts). After an answer the page speaks of the one that stays.
-  const same = useSamePerson({ api, open: help?.open ?? NO_CALLS, shownId: helpButton.kind === 'open' ? (openHurt()?.id ?? null) : null, online, reread: readAll, onShow: () => setHelpSent(null) })
+  const shownHurt = helpButton.kind === 'open' ? openHurt() : null
+  const lastPress = helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item ?? null) : null
+  const rang = shownHurt !== null && lastPress?.state === 'recorded' && lastPress.result ? rangElsewhere(shownHurt, { callId: lastPress.result.id, another: lastPress.payload.another === true }, help) : false
+  const same = useSamePerson({ api, open: help?.open ?? NO_CALLS, shownId: shownHurt?.id ?? null, online, rang, onAnother: () => void callHelp(true), reread: readAll, onShow: () => setHelpSent(null) })
 
   /** Where the person is, told on the call that is out already: a failure only says to tap again. */
   const sayPlace = async (departmentId: string) => {

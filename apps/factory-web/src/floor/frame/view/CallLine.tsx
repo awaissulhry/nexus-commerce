@@ -13,7 +13,7 @@ import '../../calls/calls.css'
 import '../calls-over.css'
 
 /** An open call as ONE line: who, where, and "Open" (../call-size.ts); of a call that is no person hurt also what is wrong. It says the truth about who comes: "is coming, since 4 min. Not there yet." The whole line is the press. View only. */
-export function CallLine({ call, sent, onOpen }: { readonly call: CallForMe; readonly sent?: SentAnswer | undefined; readonly onOpen: () => void }) {
+export function CallLine({ call, sent, more = 0, onOpen }: { readonly call: CallForMe; readonly sent?: SentAnswer | undefined; /** The line stands for so many other calls too (a window that asks for a PIN). */ readonly more?: number; readonly onOpen: () => void }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
@@ -30,6 +30,7 @@ export function CallLine({ call, sent, onOpen }: { readonly call: CallForMe; rea
         <span>{t(placeKey(call), { name: placeName(call) })}</span>
         {comer ? <span>{t(comer.here ? 'comer.here' : 'comer.coming', { name: comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), count: comer.minutes })}</span> : null}
         {waits ? <span>{fw('notKnownYet')}</span> : null}
+        {more > 0 ? <span>{t('more', { count: more })}</span> : null}
       </span>
       <span className="fw-call-line-open">
         {fw('open')}
