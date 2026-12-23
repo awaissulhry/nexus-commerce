@@ -20,6 +20,7 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
+import { setsPrices } from '../sales/order-price/read'
 import { giveLinePrice, priceIsAsked } from '../sales/order-price/write'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
@@ -207,6 +208,7 @@ async function requestLineFor(caller: CommandCaller, orderId: string, lineId: st
   if (!request) return null
   const { context } = officePriceHolder(caller)
   await caller.withClient((client) => assertSees(client, context, ORDERS_MANAGE, { companyId: request.companyId, partyId: request.partyId }, { requestId: request.id }, 'Order request'))
+  if (!setsPrices(request)(actorOf(context))) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
   if (request.status !== 'DRAFT' && request.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
   const line = isUuid(lineId) ? await caller.withClient((client) => client.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: request.id, removedAt: null }, select: { id: true, version: true, handUnitPrice: true } })) : null
   if (!line) throw new NotFoundError(AGREED_WORDS.gone.en)
@@ -248,6 +250,8 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
 /** The goods lines of an order as an amendment keeps them. */
 async function orderLineFor(caller: CommandCaller, orderId: string, lineId: string) {
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
+  // The price right over THIS customer, as the order's own price window asks it.
+  if (!setsPrices(order)(actorOf(officeContextOf(caller)))) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
   const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true /* owr-s4-ov4c */, version: true, sizes: { select: { unitPrice: true } } /* s2-lines-tabs */ }, orderBy: { seq: 'asc' } }))
   const goods = lines.filter(isGoodsLine)
   const line = goods.find((entry) => entry.id === lineId)
@@ -371,12 +375,14 @@ export async function backToAgreedPrice(caller: CommandCaller, lineId: string, b
   const live = await liveAgreedOf(caller, found)
   if (live === null) throw new ConflictError(PRICES_WRITE_WORDS.noAgreed.en)
   const agreed = live.price
+  // Agreed at 0: why it is free is that agreement; the history says so, and nobody is asked to write it again.
+  const freeWhy = samePrice(agreed, '0') ? PRICES_WRITE_WORDS.back : undefined
   if (samePrice(found.line.unitPrice.toString(), agreed)) {
     // Our offer is no price they agreed to: the line does not say so.
     if (live.offer) return { line: await officeLineView(caller, body.orderId, lineId) }
     if (found.line.priceSource !== 'AGREED' || !samePrice(found.line.agreedUnitPrice?.toString() ?? null, agreed)) await setLineSource(caller, found, { version: body.version, priceSource: 'AGREED', agreedUnitPrice: agreed }, idempotencyKey)
-  } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, undefined, idempotencyKey, live.offer ? 'HAND' : 'AGREED')
-  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back }, idempotencyKey)
+  } else if (await priceIsAsked(caller, found.order.id)) await giveLinePrice(caller, found.order.id, { lineId: found.line.id, version: body.version, price: agreed, agreed }, freeWhy, idempotencyKey, live.offer ? 'HAND' : 'AGREED')
+  else await amendLinePrice(caller, found, { price: agreed, priceSource: live.offer ? 'HAND' : 'AGREED', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.back, freeReason: freeWhy }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }
 
