@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useMemo, useState } from 'react'
 import { Ban, CheckCheck, Layers, Printer, Undo2, X } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -79,8 +80,8 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
     const LeftCell = ({ data }: ICellRendererParams<RollCandidate>) =>
       data ? (
         <span className="fw-ct-cell">
-          <span className="fw-ct-num">{`${decimalText(data.lengthLeft, locale)} ${data.uom.toLowerCase()}`}</span>
-          <span className="fw-ct-sub">{Number(data.planned) > 0 ? t('rolls.plannedElsewhere', { length: decimalText(data.planned, locale), uom: data.uom.toLowerCase() }) : t('rolls.free')}</span>
+          <span className="fw-ct-num">{`${decimalText(data.lengthLeft, locale)} ${unitShort(data.uom, locale)}`}</span>
+          <span className="fw-ct-sub">{Number(data.planned) > 0 ? t('rolls.plannedElsewhere', { length: decimalText(data.planned, locale), uom: unitShort(data.uom, locale) }) : t('rolls.free')}</span>
         </span>
       ) : null
     return [

@@ -270,7 +270,7 @@ describe('the sheet of a look', () => {
     const lines = [{ code: 'A', description: 'Leather', quantity: '2.5', uom: 'M2', unitPrice: '40', discountPercent: '10', amountMinor: 9000, vatRate: '22' }]
     const table = sheet({}, { lines, totals: { netMinor: 9000, vat: [{ rate: '22', taxableMinor: 9000, vatMinor: 1980 }], grossMinor: 10980 }, payment: null })
     expect(table.columns.find((column) => column.key === 'quantity')!.label).toBe('Quantity')
-    expect(table.rows[0]).toEqual(['Leather', '–', '2.5 M2', '40.00 -10%', '22%', '€90.00'])
+    expect(table.rows[0]).toEqual(['Leather', '–', '2.5 m²', '40.00 -10%', '22%', '€90.00'])
   })
 
   it('sums each order and each delivery note after its last line, and counts the goods, not the charges', () => {

@@ -1,5 +1,7 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
+import { useLocale } from '../../../../../../lib/i18n/provider'
 import { useId, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
@@ -20,6 +22,7 @@ import type { RulesEditActions, RulesEditModel } from '../use-rules'
  * when the rules are made. Fetches nothing.
  */
 export function RulesEditor({ rules, model, actions, offline = false }: { rules: TemplateRules; model: RulesEditModel; actions?: RulesEditActions; offline?: boolean }) {
+  const locale = useLocale()
   const { t, say } = useExtras()
   const draft = model.draft
   if (!draft) return null
@@ -62,7 +65,7 @@ export function RulesEditor({ rules, model, actions, offline = false }: { rules:
               <Checkbox
                 key={point.code}
                 checked={draft.basePoints.includes(point.code)}
-                label={pointLabel(point)}
+                label={pointLabel(point, locale)}
                 onChange={(event) => actions?.onBasePoints?.(event.target.checked ? active.map((each) => each.code).filter((code) => code === point.code || draft.basePoints.includes(code)) : draft.basePoints.filter((code) => code !== point.code))}
               />
             ))}
@@ -89,7 +92,7 @@ export function RulesEditor({ rules, model, actions, offline = false }: { rules:
             const point = rules.points.find((entry) => entry.code === limit.code)
             return (
               <div key={limit.code} className="fw-mtx-rule">
-                <strong className="fw-mtx-rule-words">{point ? pointLabel(point) : limit.code}</strong>
+                <strong className="fw-mtx-rule-words">{point ? pointLabel(point, locale) : limit.code}</strong>
                 {(['tolerance', 'alterationMinus', 'alterationPlus'] as const).map((field) => (
                   <Field key={field} label={t(`rules.limits.${field}`, { unit: point?.uom.toLowerCase() ?? '' })} error={say(problems[`limit/${limit.code}/${field}`]) ?? undefined}>
                     <Input size="sm" inputMode="decimal" value={limit[field]} onChange={(event) => actions?.onLimit?.(limit.code, { [field]: event.target.value })} />
@@ -115,17 +118,18 @@ export function RulesEditor({ rules, model, actions, offline = false }: { rules:
   )
 }
 
-const pointLabel = (point: Pick<RulesPoint, 'code' | 'name' | 'uom'>): string => `${point.name} (${point.code}, ${point.uom.toLowerCase()})`
+const pointLabel = (point: Pick<RulesPoint, 'code' | 'name' | 'uom'>, locale: string): string => `${point.name} (${point.code}, ${unitShort(point.uom, locale)})`
 
 function RuleRow({ rule, index, points, problems, actions }: { rule: RuleDraft; index: number; points: readonly RulesPoint[]; problems: Readonly<Record<string, { key: string; params?: Readonly<Record<string, string | number>> }>>; actions?: RulesEditActions }) {
+  const locale = useLocale()
   const { t, say } = useExtras()
   const { t: tt } = useWords()
   const ids = { code: useId(), kind: useId(), point: useId(), other: useId(), min: useId(), max: useId(), severity: useId(), it: useId(), en: useId() }
   const problem = (field: string) => say(problems[`${rule.key}/${field}`]) ?? undefined
-  const unit = points.find((point) => point.code === rule.pointCode)?.uom.toLowerCase() ?? ''
+  const unit = unitShort(points.find((point) => point.code === rule.pointCode)?.uom, locale)
   const pointOptions = points.map((point) => (
     <option key={point.code} value={point.code}>
-      {pointLabel(point)}
+      {pointLabel(point, locale)}
       {point.status === 'ACTIVE' ? '' : ` · ${t('rules.archivedPoint')}`}
     </option>
   ))

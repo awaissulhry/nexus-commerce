@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import { Download, Eye, FileCheck2, FileStack, FileText, Link2, Lock, Paperclip, Printer, Send } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -254,7 +255,7 @@ function DdtFacts({ printed, number }: { printed: DdtDraft | Ddt; number: string
         <ul className="fw-sh-list">
           {printed.lines.map((line) => (
             <li key={line.seq}>
-              {line.quantity} {line.uom} · {line.description}
+              {line.quantity} {unitShort(line.uom, locale)} · {line.description}
               {line.batchNumber ? ` · ${t('docs.ddt.batch', { batch: line.batchNumber })}` : ''}
               {line.serials.length > 0 ? ` · ${line.serials.join(', ')}` : ''}
             </li>

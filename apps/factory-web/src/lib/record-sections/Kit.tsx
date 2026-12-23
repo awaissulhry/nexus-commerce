@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { Children, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { Banner, Card, DetailPopover } from '@nexus/ui/components'
@@ -185,16 +186,8 @@ export function Quiet({ children }: { children: ReactNode }) {
   return <p className="fw-pt-quiet">{children}</p>
 }
 
-/**
- * fx5 #12: a unit in words — "pcs", "m", "ft²" — the catalogue's own (stock `uom.*`, the stock pages' words), never the code; a unit the
- * catalogue does not know: the code in small letters.
- */
+/** A unit as a person reads it — "pcs", "m", "ft²" — in the page's language, never its code (factory-domain product/units/words: one table for pages and papers). */
 export function useUnitWords(): (uom: string | null | undefined) => string {
-  const s = useT('stock')
-  return (uom) => {
-    if (!uom) return ''
-    const key = `uom.${uom}`
-    const words = s(key)
-    return words === key ? uom.toLowerCase() : words
-  }
+  const locale = useLocale()
+  return (uom) => unitShort(uom, locale)
 }

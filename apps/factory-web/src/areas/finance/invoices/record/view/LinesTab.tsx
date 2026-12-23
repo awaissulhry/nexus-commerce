@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import Link from 'next/link'
 import { Info } from 'lucide-react'
 import { Banner, Card, DetailPopover, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -183,7 +184,7 @@ function LinesCard({ invoice, model, actions }: { invoice: Invoice; model: Invoi
               )}
             </span>
           </span>,
-          `${decimal(line.quantity, locale)}${line.uom ? ` ${line.uom}` : ''}`,
+          `${decimal(line.quantity, locale)}${line.uom ? ` ${unitShort(line.uom, locale)}` : ''}`,
           ...(price ? [unitPrice(line.unitPrice, invoice.currency, locale), line.discountPct ? `${decimal(line.discountPct, locale)} %` : '—', money(line.netAmount, invoice.currency, locale)] : []),
           <VatCell key="v" line={line} invoice={invoice} />,
         ],

@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import type { ReactNode } from 'react'
 import { ArrowLeft, Check, CircleAlert, CircleCheckBig, CircleHelp, ClipboardCheck, CloudOff, Gauge, House, Layers, Lock, RotateCcw, Ruler, ScanLine, Scissors, Send, ShieldCheck, ShieldX, TrafficCone, Undo2, Workflow } from 'lucide-react'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, ScanInput, type CameraScanner, type FloorAction, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -866,7 +867,7 @@ function FirstPieceChecks({ record, busy, online, t, locale, lang, send }: { rec
                   tone={result ? (result.outcome === 'PASS' ? 'success' : result.outcome === 'FAIL' ? 'danger' : 'neutral') : check.mandatory ? 'warning' : 'neutral'}
                   title={checkWords(check, lang)}
                   meta={[
-                    check.nominal !== null ? t('fp.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: check.uom ?? '' }) : null,
+                    check.nominal !== null ? t('fp.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: unitShort(check.uom, locale) }) : null,
                     result ? t(`fp.result.${result.outcome}`, { value: result.value ?? '' }) : check.mandatory ? t('fp.toMeasure') : t('fp.optional'),
                   ]
                     .filter(Boolean)
