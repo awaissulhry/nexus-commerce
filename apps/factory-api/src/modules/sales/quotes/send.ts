@@ -15,7 +15,7 @@ import { pricedDocumentHeld, seesPrices } from '@nexus/factory-domain/files/pric
 import { actorOf } from '../../../core/context'
 import { QUOTES_MANAGE, QUOTES_SEND } from '@nexus/factory-domain/sales/quotes/permissions'
 import { OVERRIDE_REASON, OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a
-import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-ov4a
+import { can, type Actor } from '@nexus/factory-domain/core/permissions' // owr-s4-ov4a
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions' // owr-s4-ov4a (A41)
 import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions' // owr-s4-ov6a (A33)
@@ -184,8 +184,8 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
     depositAsked: version.depositAmount !== null && version.depositAmount > 0,
     bankDetailsKnown: bank !== null,
   })
-  const proofChecks = await proofSendChecks(db, version.id)
-  if (proofChecks.length > 0) checks = { ready: false, checks: [...checks.checks, ...proofChecks] }
+  const proofChecks = await proofSendChecks(db, version.id, anyway ? { ...anyway.sender, partyId: quote.partyId, override: anyway.override } : undefined)
+  if (proofChecks.length > 0) checks = { ready: checks.ready && proofChecks.every((check) => check.severity !== 'BLOCKS'), checks: [...checks.checks, ...proofChecks] }
   // B-W2b-325 (SAL-178): the line rules of sales/line-checks (minimum order quantities): a BLOCKS finding stops the send.
   // owr-s4-ov4a (BLOCKS A21, A41): a stop this sender may pass says so; one the override passes is said, not blocking (a WARNING).
   const lineChecks = await quoteLineChecks(db, quote, version, facts.lines, party, now, anyway?.mayPass)
@@ -222,11 +222,14 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
 /** owr-s4-ov4a: who may pass which line rule's stop (the minimum: the sender; the options' rules: product.styles.manage), and the override. */
 export interface SendAnyway {
   readonly mayPass: (code: string) => boolean
+  /** Who sends it: what its proofs show is asked of them. */
+  readonly sender: { readonly actor: Actor; readonly writerId: string }
   readonly override?: OverrideInput | null | undefined
 }
 
 /** owr-s4-ov4a (BLOCKS A21, A41): the minimum is the sender's to pass; the options' rules need product.styles.manage over the company. */
 export const sendAnywayOf = (context: OfficeContext, companyId: string, override?: OverrideInput | null): SendAnyway => ({
+  sender: { actor: actorOf(context), writerId: context.actorId },
   // owr-s4-ov6a: a made-to-measure unit not started is product.mtm.switch's (A32); outside the certified range compliance.gates.override's (A33).
   mayPass: (code) =>
     code === 'BELOW_MINIMUM' ||
@@ -389,7 +392,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       await tx.quote.update({ where: { id: current.id }, data: { status: 'SENT' }, select: { id: true } })
       // B-W2b-304: one credit check of the version sent (PASS or WARN; none without a limit).
       await quoteCreditInCommand(tools, version.id)
-      await freezeProofsInCommand(tools, { companyId: current.companyId, partyId: current.partyId, number: current.number, versionId: version.id, revision: version.revision })
+      await freezeProofsInCommand(tools, { companyId: current.companyId, partyId: current.partyId, number: current.number, versionId: version.id, revision: version.revision }, body.override)
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
       // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the quote is sent all the same, no mail; the link is
       // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the whole send back.

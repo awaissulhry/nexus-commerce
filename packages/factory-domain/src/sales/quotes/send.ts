@@ -29,7 +29,7 @@ import { CONFIGURATOR_LINE_CODES } from '../configurator/rules'
 // B-W2b-325 (SAL-178): BELOW_MINIMUM, a minimum order quantity the version does not reach (api sales/line-checks).
 // B-W2b-294 (SAL-147; QT1:01, QT1:02): the customer and product rules of api sales/line-checks (sales/quote-warnings LINE_RULE_CODES).
 // B-W2b-358 (MM1:01): the made-to-measure units' rule of api sales/line-checks (sales/mtm MTM_LINE_CODES).
-export const SEND_CHECK_CODES = ['COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION', 'NO_BANK_DETAILS', 'PROOF_NOT_READY', 'BELOW_MINIMUM', ...LINE_RULE_CODES, ...MTM_LINE_CODES, /* B-W2b-340 */ ...CONFIGURATOR_LINE_CODES] as const
+export const SEND_CHECK_CODES = ['COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION', 'NO_BANK_DETAILS', 'PROOF_NOT_READY', 'SAME_FILE_KNOWN', 'SAME_FILE_HERE', 'BELOW_MINIMUM', ...LINE_RULE_CODES, ...MTM_LINE_CODES, /* B-W2b-340 */ ...CONFIGURATOR_LINE_CODES] as const
 export type SendCheckCode = (typeof SEND_CHECK_CODES)[number]
 
 export interface SendCheck {

@@ -290,7 +290,7 @@ export async function listVersions(caller: CommandCaller, fileId: string): Promi
  * POST /files/:fileId/restore: the earlier version `fileId` copied as the series' next version (born AVAILABLE, naming it
  * as its source), the current version superseded in the same command.
  */
-export async function restoreVersion(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string): Promise<FileView> {
+export async function restoreVersion(runtime: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string, override?: OverrideInput | null): Promise<FileView> {
   const context = contextOf(caller)
   if (context.audience !== 'office' && context.audience !== 'system') throw new NotFoundError('File not found.')
   const old = await readOfficeReached(caller, fileId) // B-PR-44
@@ -326,6 +326,8 @@ export async function restoreVersion(runtime: FilesRuntime, caller: CommandCalle
     if (!again) throw new NotFoundError('File not found.')
     conflict(restoreRefusal(again, fresh))
     await checkSite(tx, sharing)
+    // An earlier version that was the office's alone may reach the customer now: asked as a new one is.
+    if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id: root, sha256: prepared.sha256, companyId: old.companyId }], sharing.partyId, override)
     const id = newId()
     const versionNo = nextVersionNo(fresh)
     const row = await tx.storedFile.create({
