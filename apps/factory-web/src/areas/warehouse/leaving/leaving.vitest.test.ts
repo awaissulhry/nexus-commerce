@@ -359,4 +359,11 @@ describe('a delivery note that never came out of the paper printer', () => {
     expect([await last(['WAITS']), await last(['WAITS', 'WAITS', 'PRINTED']), await last(['PRINTED']), await last([null]), await last(['WAITS'], ['NOTE_NOT_OUT'])]).toEqual(['LATE', 'CAME', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN'])
     expect(await noteCame({ get: () => Promise.reject(new Error('offline')) } as unknown as ApiClient, 'sh-1', no, clock())).toBe('UNKNOWN')
   })
+  it('"It left" right after "Make paper…" watches the same print: a silent printer is said once, for the note and for the label', async () => {
+    const silent = { get: () => Promise.resolve({ prints: [{ parcelId: 'b1', state: 'WAITS' }], note: { number: '7', state: 'WAITS' } }) } as unknown as ApiClient
+    const step = () => new Promise<void>((resolve) => setTimeout(resolve, 1))
+    const clock = () => { let at = 0; return () => (at += 3_000) }
+    expect(await Promise.all([noteCame(silent, 'sh-1', step, clock()), lastNoteCame(silent, 'sh-1', [], step, clock()), noteCame(silent, 'sh-2', step, clock())])).toEqual(['UNKNOWN', 'LATE', 'LATE'])
+    expect(await Promise.all([newLabelsCame(silent, 'sh-1', ['b1'], step, clock()), lastLabelCame(silent, 'sh-1', [], step, clock())])).toEqual(['UNKNOWN', 'LATE'])
+  })
 })
