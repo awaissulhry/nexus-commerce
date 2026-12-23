@@ -64,6 +64,7 @@ import { basketPhotoCount } from './photo-count'
 import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
 // owr-s5-41: the take over's two teams — the basket's (basketTeamOf, the one rule) and the one the reader leads (./team.ts leaderTeam).
+import { leadsOf } from './need-to-know'
 import { leaderTeam } from './team'
 import { asUnknownBasket, basketTeamOf, basketTeamsOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
@@ -371,7 +372,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const atCheck = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION'
   const signed = facts.standingCheck !== null && (facts.standingCheck.release === null || (floor !== null && facts.standingCheck.inspectorWorkerId === floor.actorId))
   const checksIt = (atCheck || signed) && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
-  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
+  const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !facts.given && !(await leadsOf(caller, floor))(order.teams) ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
   // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
   const access: BasketView['access'] = !floor || !hidden ? null : await caller.withClient(async (db: Reader) => accessOf(db, floor, card.workOrder.siteId, facts.calls))
@@ -602,9 +603,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       // quality step — the quality card's "Not good: send back" (it sends REDO: moves.ts takes it as the inspector's send back).
       moveBack: (holds(actor, PRODUCTION_BASKETS_ROUTE) || (atQuality && holds(actor, QUALITY_INSPECTIONS_RECORD))) && hold === null && restricted === null && stepStates(facts.route, facts.place).some((step) => step.state === 'DONE'),
       route: holds(actor, PRODUCTION_BASKETS_ROUTE) && restricted === null,
-      give: floor !== null && lead,
-      flag: floor !== null && lead,
-      late: floor !== null && lead,
+      give: floor !== null && lead && !hidden,
+      flag: floor !== null && lead && !hidden,
+      late: floor !== null && lead && !hidden,
       // owr-a-ns5 (no-stops S5; BLOCKS C33): "No photo possible" on a photo step — the team leader's reason and own PIN, online
       // (checklists/tick.ts: production.scan.override at the work order's company and site, the same check as its signer).
       noPhoto: canScan && open && header !== null && can(actor, PRODUCTION_SCAN_OVERRIDE, { companyId: header.companyId, siteId: header.siteId }),

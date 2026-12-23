@@ -18,6 +18,8 @@ import { workOrderWhere } from '../work-orders/scope'
 import { handsNow } from '../now/hands'
 import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
+import { leadsOf } from './need-to-know'
+import { orderTeamsOf } from './store'
 import { leaderTeam } from './team'
 
 /**
@@ -138,6 +140,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
   const now = serverClock.now()
   const asks = boardAsks(context, query.f) // N33: read before anything else (a filter of a person who may not use it: 403)
   const keeps = keepsBasket(asks)
+  const leads = context.audience === 'floor' ? await leadsOf(caller, context) : null
   return systemView(caller).withClient(async (db) => {
     const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhere(asks, businessDate(now))]
     if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId))
@@ -162,8 +165,12 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     // the team's OWN baskets only — a basket another team's row names (a split) leaves it, though this team's row of the whole order
     // reached it. "Whole floor" (scope floor) is unchanged.
     const all = teamScope ? await onlyTeamBaskets(db, teamScope.id, teamScope.rows, reached) : reached
-    const facts = all.filter((fact) => (!query.departmentId || fact.department?.id === query.departmentId) && (!keeps || keeps(fact)))
-    const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), context.audience)
+    const asked = all.filter((fact) => (!query.departmentId || fact.department?.id === query.departmentId) && (!keeps || keeps(fact)))
+    // Need to know: a card of another team's restricted order says where it stands, not what it is or whose (its page is closed to this leader too).
+    const teamsOf = await orderTeamsOf(db, leads === null ? [] : asked.flatMap((fact) => (fact.restricted ? (fact.salesOrderId ?? []) : [])))
+    const isClosed = (fact: BasketFact): boolean => leads !== null && fact.restricted && !leads(teamsOf.get(fact.salesOrderId ?? '') ?? [])
+    const facts = asked.map((fact) => (isClosed(fact) ? { ...fact, customerCode: null, label: null, material: null } : fact))
+    const pictures = await shownPictures(systemView(caller), db, asked.filter((fact) => !isClosed(fact)).map((fact) => fact.workOrderSizeId), context.audience)
     const namer = await namerOf(db, context, facts)
     // The customer's name: the office only, and only for the customers it reaches (the scope above already left the others out).
     const partyIds = context.audience === 'office' ? [...new Set(facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : [])))] : []
