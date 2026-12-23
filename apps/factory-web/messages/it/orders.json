@@ -343,7 +343,7 @@
     "closed": "Chiuso il {date}: non cambia più nulla.",
     "closedNoDate": "Chiuso: non cambia più nulla.",
     "readOnly": "Sola lettura: il tuo ruolo segue gli ordini e non ne cambia nessuno.",
-    "amended": "Modificato · rev. {revision}",
+    "amended": "Modificato · versione {revision}",
     "reapproval": "In attesa che il cliente accetti la modifica",
     "typed": "Inserito dall'ufficio",
     "madeFrom": "Creato da {number} — Apri",
@@ -459,7 +459,7 @@
     "totals": "Totali",
     "units": "Capi",
     "note": "Nota: {note}",
-    "rider": "Pilota: {rider} · {garment}, revisione {revision}",
+    "rider": "Pilota: {rider} · {garment}, versione {revision}",
     "head": {
       "pieces_one": "{count} capo",
       "pieces_other": "{count} capi"
@@ -1428,7 +1428,7 @@
     }
   },
   "compare": {
-    "title": "Revisione {revision} di {number}: prima → dopo",
+    "title": "Versione {revision} di {number}: prima → dopo",
     "tableLabel": "Le righe dell'ordine prima e dopo",
     "noSnapshot": "L'istantanea non è disponibile: le taglie vengono dal cambiamento stesso."
   },
@@ -1946,7 +1946,7 @@
     "request": "richiesta: {kind}",
     "hold": "sospensione su {number}",
     "quality": "qualità su {number}",
-    "revision": "revisione {revision}",
+    "revision": "versione {revision}",
     "yourOrderSeq": "il vostro ordine {seq}"
   },
   "people": {
@@ -2850,7 +2850,7 @@
       "asOf": "Alle {when}",
       "reading": "Lettura di cosa è in attesa…",
       "nothing": "Niente in attesa.",
-      "lastRevision": "Ultima modifica: revisione {revision}, {date}.",
+      "lastRevision": "Ultima modifica: versione {revision}, {date}.",
       "total_one": "{count} cosa in attesa: {parts}.",
       "total_other": "{count} cose in attesa: {parts}.",
       "partUs": "{count} da noi",
@@ -2886,7 +2886,7 @@
       "roleDecides": "Decide il ruolo {who}"
     },
     "still": {
-      "revision": "Revisione {revision} · {when}",
+      "revision": "Versione {revision} · {when}",
       "newDates": "Vedi le nuove date ›",
       "seeYes": "Vedi il sì ›",
       "waitsPlanner": "Aspetta un pianificatore · dal {when}",
@@ -2902,7 +2902,7 @@
         "partlyShipped": "Una parte è partita: ciò che è partito non cambia più (un reso). Per il resto: chiudila a saldo nella scheda Righe e riordinala (Copia come nuovo preventivo…).",
         "goodsLeft": "Della merce è partita: le righe non cambiano più. Un cambio successivo è un reso.",
         "firstYes": "Attende il primo sì: cambia le righe nella scheda Righe.",
-        "blocked": "Bloccato: la revisione {revision} attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
+        "blocked": "Bloccato: la versione {revision} attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
         "blockedAny": "Bloccato: una modifica attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
         "nothingOnFloor": "Niente è ancora in reparto: si può cambiare tutto.",
         "needsYes": "Ora serve il sì del cliente (può avere un costo): {parts}.",
@@ -2911,7 +2911,7 @@
       },
       "seeIt": "Vedi ↑",
       "lines": "Cambia le righe ›",
-      "heldRevision": "Si apre quando la revisione {revision} è decisa.",
+      "heldRevision": "Si apre quando la versione {revision} è decisa.",
       "heldAny": "Si apre quando la modifica in attesa di approvazione è decisa.",
       "portal": "Il cliente può anche chiedere una modifica dal portale.",
       "changesUnread": "Impossibile leggere se una modifica attende l'approvazione.",
@@ -2960,11 +2960,11 @@
       "answer": {
         "cancelled": "Per un ordine annullato non si invia nulla.",
         "afterApproval": "La conferma si crea quando approviamo l'ordine.",
-        "saidNo": "{customer} ha detto no alla revisione {revision} il {date}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
-        "saidNoNoDate": "{customer} ha detto no alla revisione {revision}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
-        "waiting": "La revisione {revision} attende il loro sì dal {date}: è elencata in Tocca a {customer}.",
-        "notAsked": "La revisione {revision} richiede il loro sì, ma non è mai stato chiesto: chiedilo a {customer} ora.",
-        "expired": "La revisione {revision} richiede il loro sì, e la richiesta è scaduta: chiedilo di nuovo a {customer}.",
+        "saidNo": "{customer} ha detto no alla versione {revision} il {date}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
+        "saidNoNoDate": "{customer} ha detto no alla versione {revision}: decidi in In attesa — ripristinala com'era, o cambiala di nuovo.",
+        "waiting": "La versione {revision} attende il loro sì dal {date}: è elencata in Tocca a {customer}.",
+        "notAsked": "La versione {revision} richiede il loro sì, ma non è mai stato chiesto: chiedilo a {customer} ora.",
+        "expired": "La versione {revision} richiede il loro sì, e la richiesta è scaduta: chiedilo di nuovo a {customer}.",
         "sendNew": "L'ordine è cambiato dopo l'invio della v{version}.",
         "notSent": "Creala e inviala qui sotto, in La nostra conferma.",
         "agreed": "Accordato e confermato: v{version} inviata il {date}.",
@@ -2986,10 +2986,10 @@
       "portal": "Inviato dal portale come {number} il {date}",
       "portalBy": "Inviato dal portale da {name} come {number} il {date}",
       "revision": {
-        "waiting": "Revisione {revision}: chiesto, in attesa del loro sì dal {date}",
-        "saidNo": "Revisione {revision}: hanno detto no",
-        "notAsked": "Revisione {revision}: il loro sì non è mai stato chiesto",
-        "expired": "Revisione {revision}: la richiesta è scaduta senza risposta"
+        "waiting": "Versione {revision}: chiesto, in attesa del loro sì dal {date}",
+        "saidNo": "Versione {revision}: hanno detto no",
+        "notAsked": "Versione {revision}: il loro sì non è mai stato chiesto",
+        "expired": "Versione {revision}: la richiesta è scaduta senza risposta"
       },
       "ask": "Chiedi a {customer}…",
       "state": {
@@ -3015,7 +3015,7 @@
       "version": "v{version}"
     },
     "ask": {
-      "title": "Chiedere a {customer} di riconfermare la revisione {revision}?",
+      "title": "Chiedere a {customer} di riconfermare la versione {revision}?",
       "body": "{customer} riceve un compito nel suo portale e, con un indirizzo e-mail in archivio, un'e-mail: “Riconfermate l'ordine modificato {number}”. Rispondono scrivendo il proprio nome.",
       "dueLabel": "Risposta entro",
       "toLabel": "A",
@@ -3041,19 +3041,19 @@
       "count_other": "{count} modifiche",
       "empty": "Nessuna modifica dalla conferma dell'ordine.",
       "emptyFinal": "Nessuna modifica prima della chiusura dell'ordine.",
-      "revisionsPart": "le revisioni dell'ordine",
+      "revisionsPart": "le versioni dell'ordine",
       "chipsLabel": "Mostra in Cosa è cambiato",
       "chips": {
         "all": "Tutto",
         "requests": "Richieste del cliente",
-        "revisions": "Revisioni",
+        "revisions": "Versioni",
         "workOrders": "Ordini di lavoro",
         "confirmations": "Conferme"
       },
       "emptyChip": {
         "all": "Nessuna modifica dalla conferma dell'ordine.",
         "requests": "Nessuna richiesta del cliente in questo ordine.",
-        "revisions": "Nessuna revisione in questo ordine.",
+        "revisions": "Nessuna versione in questo ordine.",
         "workOrders": "Nessuna modifica agli ordini di lavoro in questo ordine.",
         "confirmations": "Nessuna conferma ancora creata."
       },
@@ -3062,16 +3062,16 @@
       "dates_one": "Cambi di data: {count}",
       "dates_other": "Cambi di data: {count}",
       "request": "Il cliente ha chiesto: {what}",
-      "doneAs": "Fatta come revisione {revision}",
+      "doneAs": "Fatta come versione {revision}",
       "ourAnswer": "Il cliente legge la nostra risposta: “{answer}”",
-      "revision": "Abbiamo modificato l'ordine · Revisione {revision}",
-      "restoreRow": "Ripristinato com'era prima della revisione {restores} · Revisione {revision}",
-      "restoredBy": "Ripristinata com'era nella revisione {revision}",
+      "revision": "Abbiamo modificato l'ordine · Versione {revision}",
+      "restoreRow": "Ripristinato com'era prima della versione {restores} · Versione {revision}",
+      "restoredBy": "Ripristinata com'era nella versione {revision}",
       "why": "Perché: {reason}",
       "noWhy": "Nessun motivo indicato",
       "whyRequest": "Fatta per la richiesta del cliente",
-      "whyPutBack": "Ripristina com'era la revisione {revision}",
-      "whyPutBackAny": "Ripristina com'era una revisione precedente",
+      "whyPutBack": "Ripristina com'era la versione {revision}",
+      "whyPutBackAny": "Ripristina com'era una versione precedente",
       "saidYes": "Il cliente ha detto sì · {when}",
       "saidNo": "Il cliente ha detto no · {when}",
       "via": {
@@ -3094,9 +3094,9 @@
       "styleReleased": "Modifica dello stile rilasciata ({number})",
       "styleReleasedAny": "Modifica dello stile rilasciata",
       "compare": "Prima → dopo",
-      "compareOf": "Prima → dopo della revisione {revision}",
+      "compareOf": "Prima → dopo della versione {revision}",
       "restore": "Ripristina com'era…",
-      "restoreOf": "Ripristina com'era la revisione {revision}…",
+      "restoreOf": "Ripristina com'era la versione {revision}…",
       "tag": {
         "yesWaiting": "Attende l'approvazione",
         "yesRefused": "Approvazione respinta",
@@ -3170,9 +3170,9 @@
       "depositPaid": "acconto pagato",
       "depositWaived": "acconto abbuonato",
       "extraOpen": "acconto aggiuntivo di {amount} aperto",
-      "extraOpenFrom": "acconto aggiuntivo di {amount} aperto (modifica rev {revision})",
+      "extraOpenFrom": "acconto aggiuntivo di {amount} aperto (modifica versione {revision})",
       "extraOpenWords": "è aperto un acconto aggiuntivo",
-      "extraOpenFromWords": "è aperto un acconto aggiuntivo (modifica rev {revision})",
+      "extraOpenFromWords": "è aperto un acconto aggiuntivo (modifica versione {revision})",
       "depositShort": "all'acconto mancano {amount} — probabilmente spese bancarie",
       "depositPartPaid": "l'acconto è pagato in parte",
       "depositOpen": "acconto di {amount} aperto, scade il {date}",
@@ -3367,7 +3367,7 @@
         "when": "{what} · {date}"
       },
       "setByHand": "Impostata a mano",
-      "fromChange": "dalla modifica rev {revision} ›",
+      "fromChange": "dalla modifica versione {revision} ›",
       "fold": "Nascondi i suoi passi e pagamenti",
       "unfold": "Mostra i suoi passi e pagamenti",
       "more": "Altro per {row}",
@@ -3376,7 +3376,7 @@
       },
       "step": {
         "page": "Pagina inviata",
-        "byChange": "{date} · dalla modifica a pagamento rev {revision}",
+        "byChange": "{date} · dalla modifica a pagamento versione {revision}",
         "issued": "Emessa",
         "paid": "Pagato",
         "byHand": "{date} · richiesto a mano",

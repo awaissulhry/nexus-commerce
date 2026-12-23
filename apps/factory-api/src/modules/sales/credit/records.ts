@@ -51,7 +51,7 @@ async function resolve(db: Reader, recordType: CreditRecordType, recordId: strin
       const row = await db.quoteVersion.findUnique({ where: { id: version.id }, select: { id: true, partyId: true, revision: true, status: true, grossAmount: true, currency: true, quote: { select: { number: true, companyId: true } } } })
       if (!row) return null
       const ordered = row.status === 'ACCEPTED' ? await db.salesOrder.findFirst({ where: { quoteVersionId: row.id }, select: { id: true } }) : null
-      return { recordType: 'QuoteVersion', recordId: row.id, label: `${row.quote.number} rev. ${row.revision}`, companyId: row.quote.companyId, step: 'QUOTE', parties: [row.partyId], subject: ordered ? null : { amount: row.grossAmount, currency: row.currency }, exclude: [] }
+      return { recordType: 'QuoteVersion', recordId: row.id, label: `${row.quote.number} v${row.revision}`, companyId: row.quote.companyId, step: 'QUOTE', parties: [row.partyId], subject: ordered ? null : { amount: row.grossAmount, currency: row.currency }, exclude: [] }
     }
     case 'SalesOrder': {
       const order = await db.salesOrder.findUnique({ where: { id: recordId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, grossAmount: true, currency: true } })

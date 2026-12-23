@@ -160,8 +160,8 @@ describe('a style revised, compared and released (PRD-166, PRD-168, PRD-085, VS1
     await admin(`UPDATE "PatternPiece" SET quantity = 2 WHERE "revisionId" = $1 AND name = 'Front left'`, [rev2])
 
     const { compare } = await ok('developer', 'GET', `/product/styles/${jacket}/versions/compare?from=${rev1}&to=${rev2}`)
-    expect(compare.before).toMatchObject({ id: rev1, revision: 1, status: 'RELEASED', label: 'Rev 1' })
-    expect(compare.after).toMatchObject({ id: rev2, revision: 2, status: 'DRAFT', label: 'Rev 2', note: 'DRAFT', changeNote: 'Longer sleeves, faster sewing.' })
+    expect(compare.before).toMatchObject({ id: rev1, revision: 1, status: 'RELEASED', label: 'v1' })
+    expect(compare.after).toMatchObject({ id: rev2, revision: 2, status: 'DRAFT', label: 'v2', note: 'DRAFT', changeNote: 'Longer sleeves, faster sewing.' })
     expect(compare.sections.map((entry: Json) => entry.id)).toEqual(['revision', 'bom', 'routing', 'measurements', 'protectors', 'pieces'])
     // VersionCompare's input as it is: fields with their words, lines matched across, sizes, totals.
     const bom = section(compare, 'bom')

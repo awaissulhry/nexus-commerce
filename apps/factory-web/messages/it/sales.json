@@ -40,7 +40,7 @@
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
     "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
-    "COST_ESTIMATE": "Il costo di un modello viene da una revisione in bozza: è una stima.",
+    "COST_ESTIMATE": "Il costo di un modello viene da una versione in bozza: è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
     "VAT_UNDECIDED": "Ancora nessun dato fiscale: il preventivo mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
@@ -60,7 +60,7 @@
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
     "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
-    "COST_ESTIMATE": "Il costo di un modello viene da una revisione in bozza: è una stima.",
+    "COST_ESTIMATE": "Il costo di un modello viene da una versione in bozza: è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
     "VAT_UNDECIDED": "Ancora nessun dato fiscale: il preventivo mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
@@ -77,7 +77,7 @@
     "SHIP_TO_INCOMPLETE": "All'indirizzo di consegna mancano via, CAP, città o paese.",
     "SDI_IDENTITY": "Un'azienda italiana si fattura tramite SDI: aggiungi al cliente il codice SDI o la PEC.",
     "VAT_CHANGED": "Il trattamento IVA del cliente è cambiato dal calcolo dei prezzi: ricalcola dalla scheda Righe.",
-    "FIRM_OFFER_STANDS": "Una revisione precedente è un'offerta irrevocabile ancora valida: non si può ancora sostituire.",
+    "FIRM_OFFER_STANDS": "Una versione precedente è un'offerta irrevocabile ancora valida: non si può ancora sostituire.",
     "TERMS_VERSION": "Dai una versione alle condizioni, così l'accettazione registra quali sono state accettate.",
     "NO_BANK_DETAILS": "La società non ha ancora coordinate bancarie: le istruzioni per l'acconto seguiranno a parte.",
     "PROOF_NOT_READY": "Una prova è ancora in caricamento, in verifica o è stata rifiutata (Approvazione e invio › Prove): completala o toglila.",
@@ -92,7 +92,7 @@
     "MTM_NOT_STARTED": "Il modello di un capo su misura non è su misura, o il su misura non è ancora partito per il suo modello di misure.",
     "MTM_OUTSIDE_RANGE": "Un capo su misura è fuori dalla gamma certificata del modello base: lo rivede un modellista.",
     "MTM_NOT_CONFIRMED": "La fabbrica non ha ancora confermato le misure di un pilota: l'ordine aspetta la revisione.",
-    "MTM_NOT_LATEST": "Un capo su misura usa una revisione vecchia: il pilota ha misure più recenti.",
+    "MTM_NOT_LATEST": "Un capo su misura usa una versione vecchia: il pilota ha misure più recenti.",
     "MTM_OLD_MEASURES": "Le misure di un pilota hanno più di 12 mesi: chiedi una nuova misurazione.",
     "OPTIONS_REFUSED": "Le opzioni di una riga non rispettano più le loro regole (un'opzione o una regola è cambiata): sceglile di nuovo nella riga.",
     "OPTIONS_MISSING": "L'articolo chiede opzioni che nessuno ha scelto su una riga: sceglile nella riga.",
@@ -211,7 +211,7 @@
     "noRight": "Sola lettura: il tuo ruolo può vedere i preventivi, non modificarli.",
     "pending": "Sola lettura in attesa di approvazione: ritira la richiesta per modificarlo.",
     "approved": "Approvato: riaprilo per modificarlo (l'approvazione andrà richiesta di nuovo).",
-    "sent": "La revisione {revision} è stata inviata e non può cambiare. Crea la revisione {next} per modificarla.",
+    "sent": "La versione {revision} è stata inviata e non può cambiare. Crea la versione {next} per modificarla.",
     "accepted": "Accettato dal cliente: non può cambiare.",
     "closed": "Chiuso: non può cambiare."
   },
@@ -221,7 +221,7 @@
     "approve": "Approva",
     "reject": "Rifiuta",
     "withdraw": "Ritira la richiesta",
-    "revise": "Crea la revisione {next}",
+    "revise": "Crea la versione {next}",
     "previewPdf": "Anteprima PDF (nuova scheda)",
     "reopen": "Riapri per modificare",
     "newLink": "Invia un nuovo link",
@@ -233,7 +233,7 @@
     "lines": "Righe",
     "price": "Prezzo e margine",
     "terms": "Condizioni e consegna",
-    "versions": "Revisioni",
+    "versions": "Versioni",
     "approval": "Approvazione e invio",
     "problems_one": "{count} problema",
     "problems_other": "{count} problemi"
@@ -257,7 +257,7 @@
         "body": "Riprova."
       }
     },
-    "versionChip": "r{revision}",
+    "versionChip": "v{revision}",
     "validLeft_one": "Valido ancora {count} giorno",
     "validLeft_other": "Valido ancora {count} giorni",
     "validEnded": "Offerta scaduta",
@@ -305,7 +305,7 @@
     "found_other": "{count} modelli",
     "change": "Scegli un altro modello",
     "colours": "Colori da quotare",
-    "estimate": "Il suo costo viene da una revisione in bozza: è una stima finché il modello non è rilasciato.",
+    "estimate": "Il suo costo viene da una versione in bozza: è una stima finché il modello non è rilasciato.",
     "noCost": "Questo modello non ha ancora una scheda costo: costo e margine restano ignoti.",
     "add_one": "Aggiungi il modello con {count} colore",
     "add_other": "Aggiungi il modello con {count} colori",
@@ -340,13 +340,13 @@
     "empty": {
       "title": "Ancora nessuna riga",
       "body": "Scrivi sopra codice o nome di un modello per aggiungere la prima riga.",
-      "bodyReadOnly": "Questa revisione non ha righe."
+      "bodyReadOnly": "Questa versione non ha righe."
     },
     "certificate": "Taglia {size}: nessun certificato valido la copre.",
     "certificateCount_one": "{count} taglia senza certificato",
     "certificateCount_other": "{count} taglie senza certificato",
-    "revReleased": "Costo: rev {revision} rilasciata",
-    "revEstimate": "Costo: rev {revision} in bozza — stima",
+    "revReleased": "Costo: versione {revision} rilasciata",
+    "revEstimate": "Costo: versione {revision} in bozza — stima",
     "noCostSheet": "Nessuna scheda costo",
     "styleUnread": "Dettagli del modello non letti",
     "blockMenu": "Azioni del modello",
@@ -533,11 +533,11 @@
     "belowMinimum": "Sotto l'ordine minimo del cliente di {minimum}: mancano {short}."
   },
   "versions": {
-    "loading": "Lettura delle revisioni…",
-    "empty": "Esiste solo la revisione 1.",
-    "tableLabel": "Revisioni del preventivo",
+    "loading": "Lettura delle versioni…",
+    "empty": "Esiste solo la versione 1.",
+    "tableLabel": "Versioni del preventivo",
     "col": {
-      "version": "Revisione",
+      "version": "Versione",
       "status": "Stato",
       "made": "Creata",
       "sent": "Inviata",
@@ -549,10 +549,10 @@
     "byAt": "{who} · {at}",
     "acceptedBy": "Accettata da {name} · {at}",
     "declined": "Rifiutata: {note}",
-    "superseded": "Sostituita da una revisione più nuova",
+    "superseded": "Sostituita da una versione più nuova",
     "openUntil": "Aperta fino al {date}",
     "download": "Scarica",
-    "reviseNote": "La revisione {revision} resta valida finché non invii la revisione {next}. Poi il suo link dirà che è stata sostituita."
+    "reviseNote": "La versione {revision} resta valida finché non invii la versione {next}. Poi il suo link dirà che è stata sostituita."
   },
   "approval": {
     "rules": {
@@ -584,12 +584,12 @@
     },
     "language": "Lingua dell'anteprima",
     "newTab": "Apri in una nuova scheda",
-    "previewNote": "Creato dal server da questa revisione, con la dicitura \"esempio\"; il cliente lo riceve senza dicitura quando viene inviato.",
+    "previewNote": "Creato dal server da questa versione, con la dicitura \"esempio\"; il cliente lo riceve senza dicitura quando viene inviato.",
     "sentLine": "Inviato {at} · codice documento {sha}…",
     "loading": "Creazione del PDF…",
     "problem": {
       "needs": "Per il PDF servono gli indirizzi di fatturazione e consegna e una validità: compilali in Condizioni e consegna.",
-      "frozen": "Impossibile aprire il PDF inviato. Riprova, o scaricalo da Revisioni."
+      "frozen": "Impossibile aprire il PDF inviato. Riprova, o scaricalo da Versioni."
     },
     "link": {
       "title": "Link di accettazione",
@@ -680,11 +680,11 @@
       "go": "Annulla preventivo"
     },
     "revise": {
-      "title": "Creare la revisione {next}?",
-      "body": "La revisione {revision} resta valida finché non invii la revisione {next}. Poi il suo link dirà che è stata sostituita.",
+      "title": "Creare la versione {next}?",
+      "body": "La versione {revision} resta valida finché non invii la versione {next}. Poi il suo link dirà che è stata sostituita.",
       "note": "Cosa cambia",
-      "noteHint": "Con parole per il cliente, stampate sulla nuova revisione (facoltativo).",
-      "go": "Crea la revisione {next}"
+      "noteHint": "Con parole per il cliente, stampate sulla nuova versione (facoltativo).",
+      "go": "Crea la versione {next}"
     },
     "newLink": {
       "title": "Inviare un nuovo link?",
@@ -703,7 +703,7 @@
     "approved": "Approvato. Il preventivo si può inviare.",
     "rejected": "Rifiutato con il tuo motivo. Il preventivo è tornato in Bozza.",
     "cancelled": "Preventivo annullato.",
-    "revised": "Revisione {next} creata in bozza: modificala, poi inviala.",
+    "revised": "Versione {next} creata in bozza: modificala, poi inviala.",
     "linkSent": "È stato inviato un nuovo link.",
     "linkFailed": "Il nuovo link è stato creato ma la mail non è partita: riprova.",
     "linkNoMail": "Nuovo link creato — nessuna e-mail è partita",
@@ -711,7 +711,7 @@
   },
   "send": {
     "title": "Invia il preventivo {number} v{revision} al cliente",
-    "freeze": "Dopo l'invio la revisione {revision} non può cambiare. Una modifica crea la revisione {next}.",
+    "freeze": "Dopo l'invio la versione {revision} non può cambiare. Una modifica crea la versione {next}.",
     "can": {
       "accept": "Leggere il preventivo e accettarlo scrivendo il proprio nome, o rifiutarlo.",
       "deposit": "Vedere l'acconto richiesto e come pagarlo con bonifico.",
@@ -820,7 +820,7 @@
       "acceptedOrder": "Accettato · {order}",
       "declined": "Rifiutato da {customer}",
       "approvalRejected": "Approvazione rifiutata",
-      "holdsSent": "Il cliente ha ancora la revisione inviata",
+      "holdsSent": "Il cliente ha ancora la versione inviata",
       "endsIn_one": "Scade tra {count} giorno",
       "endsIn_other": "Scade tra {count} giorni",
       "endsToday": "Scade oggi",
@@ -901,15 +901,15 @@
     "pastNone": "Nessun preventivo trovato",
     "pastFound_one": "{count} preventivo",
     "pastFound_other": "{count} preventivi",
-    "pastLine": "Revisione {revision} · {lines} righe · {units} pezzi",
+    "pastLine": "Versione {revision} · {lines} righe · {units} pezzi",
     "pastOther": "Altro cliente"
   },
   "dup": {
     "title": "Duplica {number}",
     "body": "Un nuovo preventivo in bozza con un numero suo, da oggi, con le righe copiate. Invii, link e approvazioni non vengono copiati.",
-    "version": "Revisione da copiare",
-    "versionCurrent": "Revisione {revision} (attuale)",
-    "versionOther": "Revisione {revision} · {status}",
+    "version": "Versione da copiare",
+    "versionCurrent": "Versione {revision} (attuale)",
+    "versionOther": "Versione {revision} · {status}",
     "for": "Per",
     "same": "Lo stesso cliente · {name}",
     "sameBody": "Tiene condizioni, acconto, indirizzi, contatto e lingua.",

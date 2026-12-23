@@ -144,7 +144,7 @@
     "NO_SIZES_RECORDED": "Su quell'ordine le taglie non sono indicate: aggiungete il prodotto e scrivete le taglie",
     "PRICE_ANY": "Il prezzo è cambiato da quell'ordine",
     "PRICE_CHANGED": "Prezzo ora {now} (era {was})",
-    "REVISION_CHANGED": "Ora prodotto a una revisione più recente del modello",
+    "REVISION_CHANGED": "Ora prodotto a una versione più recente del modello",
     "SIZES_DROPPED": "Taglie non più offerte, lasciate fuori: {sizes}",
     "SIZES_DROPPED_SOME": "Alcune taglie non sono più offerte e sono state lasciate fuori",
     "STYLE_NOT_SOLD": "{style} non è più in vendita",

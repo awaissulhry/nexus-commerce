@@ -555,13 +555,13 @@
     "col": {
       "quote": "Preventivo",
       "status": "Stato",
-      "revision": "Revisione",
+      "revision": "Versione",
       "value": "Valore (netto)",
       "style": "Modello · variante"
     },
-    "revision": "Revisione {n}",
+    "revision": "Versione {n}",
     "noRight": "Il tuo ruolo non legge i preventivi",
-    "oneOnly": "Una richiesta diventa un preventivo; le revisioni successive sono sul preventivo.",
+    "oneOnly": "Una richiesta diventa un preventivo; le versioni successive sono sul preventivo.",
     "title": "Crea preventivo",
     "go": "Crea preventivo",
     "customer": "Cliente",

@@ -69,8 +69,8 @@
     "netOf": "Netto unitario della riga {line}",
     "cost": "Costo unitario",
     "source": "Origine del costo",
-    "revReleased": "Rev {revision} rilasciata",
-    "revDraft": "Bozza rev {revision}, stima",
+    "revReleased": "Versione {revision} rilasciata",
+    "revDraft": "Bozza versione {revision}, stima",
     "pricedOn": "calcolato il {date}",
     "marginAmount": "Margine €",
     "margin": "Margine %"

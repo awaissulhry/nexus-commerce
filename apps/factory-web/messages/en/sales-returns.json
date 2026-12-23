@@ -980,7 +980,7 @@
   },
   "workOrder": {
     "blocked": "Something stops making it now.",
-    "blockedBody": "Look at the style’s released revision and the site’s work centres in Production.",
+    "blockedBody": "Look at the style’s released version and the site’s work centres in Production.",
     "blockedTitle_one": "{count} thing stops it",
     "blockedTitle_other": "{count} things stop it",
     "body": "Pick the routing steps the repair needs. Production releases and runs it like any work order.",
@@ -989,7 +989,7 @@
     "noSteps": "The style has no routing.",
     "notAtSite": "no work centre at this site",
     "pickSteps": "Pick at least one step.",
-    "revision": "Style revision {revision}",
+    "revision": "Style version {revision}",
     "soldOn": "Sold on order {number} line {seq}, size {size}",
     "steps": "Routing steps",
     "submit_one": "Make it with {count} step",

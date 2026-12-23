@@ -76,7 +76,7 @@ export interface QuoteLineFacts {
   readonly colourwayId: string
   /** "BLK Black". */
   readonly colourway: string
-  /** "Rev 1" (the revision costed from), or null. */
+  /** "v1" (the revision costed from), or null. */
   readonly revision: string | null
   readonly description: string | null
   readonly note: string | null

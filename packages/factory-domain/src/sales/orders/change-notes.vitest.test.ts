@@ -39,14 +39,14 @@ describe('B-SA-052: the system line, in the company language', () => {
     expect(systemLineOf(accepted, 'it', ROME).split('\n')).toEqual([
       'Modifica accettata · Bea Esempio · 10:42',
       'Brand Alpha ha chiesto (portale, 10:05): riga 2 · M 40 → 36 · L 20 → 24.',
-      'Fatto: ordine modificato (revisione 3).',
+      'Fatto: ordine modificato (versione 3).',
       'Prossimi: WO-0142 (inviato alla pianificazione) · un nuovo ordine di lavoro (inviato alla pianificazione).',
       'Avvisati: 6 persone in ufficio · il reparto di WO-0142, WO-0143 · il terzista di WO-0143',
     ])
     expect(systemLineOf(accepted, 'en', ROME).split('\n')).toEqual([
       'Change accepted · Bea Esempio · 10:42',
       'Brand Alpha asked (portal, 10:05): line 2 · M 40 → 36 · L 20 → 24.',
-      'Done: order amended (revision 3).',
+      'Done: order amended (version 3).',
       'Next: WO-0142 (sent to planning) · a new work order (sent to planning).',
       'Told: 6 people in the office · the floor of WO-0142, WO-0143 · the workshop of WO-0143',
     ])
@@ -121,7 +121,7 @@ describe('B-SA-053: the floor note — floor words, the customer code, no person
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'PAUSED' }] }, 'it')).toBe("Fermato dall'ufficio. Non iniziare nuovi fasci. Chiedi al tuo capo squadra.")
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'RESUMED' }] }, 'en')).toBe('Work goes on: the pause is lifted.')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'RUSH' }] }, 'it')).toBe('Urgente: WO-0142 va per primo.')
-    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'DESIGN', changeRequest: 'CR-0031', revision: 2 }] }, 'en')).toBe('Design change coming (CR-0031): keep to revision 2 until the office decides.')
+    expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'DESIGN', changeRequest: 'CR-0031', revision: 2 }] }, 'en')).toBe('Design change coming (CR-0031): keep to version 2 until the office decides.')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'LINES_CLOSED', seqs: [10] }] }, 'en')).toContain('line 10 is closed')
     expect(floorNoteOf({ workOrder: 'WO-0142', customerCode: 'P1', changes: [{ kind: 'LEFT_AS_IS' }] }, 'en')).toBe('WO-0142: no change after all, cut as planned.')
   })

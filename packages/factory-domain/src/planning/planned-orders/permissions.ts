@@ -18,7 +18,7 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PLANNING_PLANNED_DEFINITIONS = definePermissions('planning', {
   'planned.convert': {
     risk: 'write',
-    description: "Make the plan's planned work orders real (each a DRAFT work order of its order lines, at the revision the lines name) and its planned subcontract orders (the work order released and its subcontract order to the workshop drafted). Needs the work-order and subcontracting permissions too.",
+    description: "Make the plan's planned work orders real (each a DRAFT work order of its order lines, at the version the lines name) and its planned subcontract orders (the work order released and its subcontract order to the workshop drafted). Needs the work-order and subcontracting permissions too.",
   },
 })
 

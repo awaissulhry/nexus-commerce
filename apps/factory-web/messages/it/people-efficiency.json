@@ -88,7 +88,7 @@
       "scans": "Scansioni e tempi di produzione",
       "blocks": "Blocchi fuori standard",
       "days": "Giorni di presenza",
-      "standards": "Gli standard di ogni revisione del ciclo"
+      "standards": "Gli standard di ogni versione del ciclo"
     },
     "exclusion": {
       "trainees": "Giorni di apprendistato: da entrambi i lati dei dati di linea. Fasci lavorati da un apprendista: dalle operazioni.",
@@ -207,14 +207,14 @@
     "noHistory": "Nessuna decisione finora.",
     "decision": "Decisione",
     "proposed": "Nuovo standard, minuti per capo",
-    "changeNote": "Questo registra cosa deve diventare lo standard. Cambia con una nuova revisione del ciclo in Prodotti, e le tariffe seguono solo come la legge consente.",
+    "changeNote": "Questo registra cosa deve diventare lo standard. Cambia con una nuova versione del ciclo in Prodotti, e le tariffe seguono solo come la legge consente.",
     "law": "Codice civile art. 2101",
     "lawPlain": "Le tariffe di cottimo cambiano solo se cambiano le condizioni di lavoro, e con preavviso.",
     "record": "Registra la decisione",
-    "startRevision": "Avvia la nuova revisione in Prodotti",
+    "startRevision": "Avvia la nuova versione in Prodotti",
     "done": {
       "KEEP": "Mantenuto: lo standard resta e l'operazione esce dalla coda.",
-      "CHANGE": "Registrato. Lo standard cambia con una nuova revisione.",
+      "CHANGE": "Registrato. Lo standard cambia con una nuova versione.",
       "INVESTIGATE": "Registrato: resta in coda finché qualcuno decide."
     },
     "proposedWas": "proposto {minutes}"

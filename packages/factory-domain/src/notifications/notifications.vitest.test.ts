@@ -140,7 +140,7 @@ describe('one bell item per change of an order (B-SA-051)', () => {
 
   it('quotes what changed: the first line, trimmed, without its closing stop, cut at 120 characters', () => {
     expect(changeWhatOf('Change accepted · Bea Esempio · 10:42\nBrand Alpha asked (portal, 10:05): line 2 · M 40 → 36.')).toBe('Change accepted · Bea Esempio · 10:42')
-    expect(changeWhatOf('\n  Done: order amended (revision 3).  \nNext: …')).toBe('Done: order amended (revision 3)')
+    expect(changeWhatOf('\n  Done: order amended (version 3).  \nNext: …')).toBe('Done: order amended (version 3)')
     expect(changeWhatOf('')).toBe('')
     const long = changeWhatOf(`Order changed: ${'line 2 · M 40 → 36 · '.repeat(10)}`)
     expect(long.length).toBeLessThanOrEqual(CHANGE_WHAT_MAX)

@@ -228,7 +228,7 @@ async function readNames(db: Db, raws: readonly RawSpec[]) {
     colour: by(colours),
     colourway: by(colourways),
     party: by(parties),
-    subAssembly: new Map(subRevisions.map((row) => [row.id, `${styleBy.get(row.styleId)?.code ?? '?'} rev ${row.revision}`])),
+    subAssembly: new Map(subRevisions.map((row) => [row.id, `${styleBy.get(row.styleId)?.code ?? '?'} v${row.revision}`])),
     option: new Map(values.map((value) => [value.id, `${groupBy.get(value.groupId)?.code ?? '?'}: ${value.code}`])),
     plan: by(plans),
     timeVersion: by(versions),
@@ -408,14 +408,14 @@ export async function readSnapshots(db: Db, revisions: readonly RevisionRow[]): 
   return raws.map((raw) => snapshotOf(raw, names))
 }
 
-/** A revision as a compare's head ("Rev 2", "RELEASED 2026-11-20"). */
+/** A revision as a compare's head ("v2", "RELEASED 2026-11-20"). */
 export function headOf(row: RevisionRow) {
   const day = row.releasedAt ? businessDate(row.releasedAt) : null
   return {
     id: row.id,
     revision: row.revision,
     status: row.status,
-    label: `Rev ${row.revision}`,
+    label: `v${row.revision}`,
     note: day ? `${row.status} ${day}` : row.status,
     changeNote: row.changeNote,
     releasedAt: row.releasedAt ? toUtcIso(row.releasedAt) : null,

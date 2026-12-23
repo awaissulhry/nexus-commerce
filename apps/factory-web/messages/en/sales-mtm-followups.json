@@ -4,8 +4,8 @@
     "reason": "A made-to-measure unit's measures are not confirmed yet: the order goes on by itself once the factory review confirms them.",
     "unit": "Line {seq} · {style} {colourway} · {rider}",
     "review": {
-      "WAITING": "{garment} measures, revision {revision}: waiting for the review",
-      "NEED_MORE": "{garment} measures, revision {revision}: more was asked from the rider (the next revision is reviewed)"
+      "WAITING": "{garment} measures, version {revision}: waiting for the review",
+      "NEED_MORE": "{garment} measures, version {revision}: more was asked from the rider (the next version is reviewed)"
     },
     "open": "Open the review",
     "held": {
@@ -28,15 +28,15 @@
   "fix": {
     "open": "Open the rider profile",
     "MTM_NOT_STARTED": "Line {seq} ({rider}): made-to-measure has not started for {garment}, or the style is not made to measure. The rider profile says where it is started.",
-    "MTM_OUTSIDE_RANGE": "Line {seq} ({rider}): the measures (revision {revision}) are outside the basic model’s certified range: a pattern maker reviews the unit.",
-    "MTM_NOT_CONFIRMED": "Line {seq} ({rider}): the factory has not confirmed the {garment} measures (revision {revision}) yet: the order will wait for the review.",
-    "MTM_NOT_LATEST": "Line {seq} ({rider}): made to revision {revision}, but the rider has newer measures (revision {latest}): move the unit to the newest revision.",
+    "MTM_OUTSIDE_RANGE": "Line {seq} ({rider}): the measures (version {revision}) are outside the basic model’s certified range: a pattern maker reviews the unit.",
+    "MTM_NOT_CONFIRMED": "Line {seq} ({rider}): the factory has not confirmed the {garment} measures (version {revision}) yet: the order will wait for the review.",
+    "MTM_NOT_LATEST": "Line {seq} ({rider}): made to version {revision}, but the rider has newer measures (version {latest}): move the unit to the newest version.",
     "MTM_OLD_MEASURES": "Line {seq} ({rider}): the {garment} measures are older than 12 months: ask the rider for a new measure.",
     "general": {
       "MTM_NOT_STARTED": "A made-to-measure unit’s style is not made to measure, or made-to-measure has not started for its measurement template.",
       "MTM_OUTSIDE_RANGE": "A made-to-measure unit is outside the certified range of the basic model: a pattern maker reviews it.",
       "MTM_NOT_CONFIRMED": "The factory has not confirmed a rider’s measures yet: the order waits for the review.",
-      "MTM_NOT_LATEST": "A made-to-measure unit is made to an older revision: the rider has newer measures.",
+      "MTM_NOT_LATEST": "A made-to-measure unit is made to an older version: the rider has newer measures.",
       "MTM_OLD_MEASURES": "A rider’s measures are older than 12 months: ask for a new measure.",
       "MTM_NOT_COMPARED": "Some measures of a rider were not compared with the certificate."
     },
@@ -45,9 +45,9 @@
   "remake": {
     "title": "Remake of a made-to-measure unit",
     "unit": "{order} line {seq}: {style} {colourway}, base size {size}",
-    "madeTo": "Made to revision {revision} of the rider’s measures",
-    "remakeToSame": "The remake is made to the same revision ({revision})",
-    "remakeToNewer": "The remake is made to the rider’s newest revision ({revision})",
+    "madeTo": "Made to version {revision} of the rider’s measures",
+    "remakeToSame": "The remake is made to the same version ({revision})",
+    "remakeToNewer": "The remake is made to the rider’s newest version ({revision})",
     "review": {
       "WAITING": "waiting for the factory review",
       "CONFIRMED": "confirmed by the factory review",

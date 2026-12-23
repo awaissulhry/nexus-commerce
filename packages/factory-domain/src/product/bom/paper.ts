@@ -117,7 +117,7 @@ export function bomPaper(input: BomPaperInput): BomPaper {
     columns,
     rows,
     footer: { page: words.page, continued: words.continued },
-    meta: { title, subject: `${style.code} rev ${revision.revision}`, createdAt: input.printedAt.toISOString() },
+    meta: { title, subject: `${style.code} v${revision.revision}`, createdAt: input.printedAt.toISOString() },
     fileName: `bom-${style.code}-rev${revision.revision}.pdf`,
   }
 }

@@ -237,7 +237,7 @@
       },
       "product_bom": {
         "name": "Righe di distinta",
-        "fills": "Righe di distinta delle revisioni in bozza dei modelli: ogni riga indica il modello e la posizione (esporta una distinta per partire); quantità per taglia e colori per variante in una cella, come 50=43,5; 52=45."
+        "fills": "Righe di distinta delle versioni in bozza dei modelli: ogni riga indica il modello e la posizione (esporta una distinta per partire); quantità per taglia e colori per variante in una cella, come 50=43,5; 52=45."
       },
       "product_operations": {
         "name": "Operazioni",

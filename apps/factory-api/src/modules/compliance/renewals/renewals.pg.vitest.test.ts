@@ -224,8 +224,8 @@ describe('changes to an approved type (PRD-285, Annex V 7.2)', () => {
     expect(new Date(kept.retainUntil).toISOString()).toBe(pdfRetainUntil(validTo).toISOString())
     expect((await labelProblems(state.rev2)).certificate).toBeNull()
     // Revision 3 still carries the change against the approved type: not needed, with the reason.
-    const decided = (await ok('quality', 'POST', `/compliance/type-changes/${state.review3.id}/not-needed`, { version: state.review3.version, reason: 'Same thread as the approved addition of revision 2.' })).review
-    expect(decided).toMatchObject({ status: 'NOT_NEEDED', holdsLabel: false, decisionNote: 'Same thread as the approved addition of revision 2.' })
+    const decided = (await ok('quality', 'POST', `/compliance/type-changes/${state.review3.id}/not-needed`, { version: state.review3.version, reason: 'Same thread as the approved addition of version 2.' })).review
+    expect(decided).toMatchObject({ status: 'NOT_NEEDED', holdsLabel: false, decisionNote: 'Same thread as the approved addition of version 2.' })
     expect((await labelProblems(state.rev3)).certificate).toBeNull()
     expect((await admin(`SELECT payload->>'status' AS status FROM "OutboxEvent" WHERE type = 'compliance.type_change_decided' AND "tenantId" = $1 ORDER BY "occurredAt", id`, [T])).map((row) => row.status)).toEqual(['NOTIFIED', 'APPROVED', 'NOT_NEEDED'])
   })

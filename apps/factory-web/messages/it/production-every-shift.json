@@ -104,7 +104,7 @@
     "travellerHint": "PDF con codice QR, la carta che viaggia con il lavoro. Creato su richiesta, non conservato.",
     "travellerDraft": "PDF con codice QR. Finché è bozza dice che le taglie non sono congelate.",
     "openTraveller": "Stampa il foglio di lavorazione",
-    "spec": "Revisione {revision} del modello",
+    "spec": "Versione {revision} del modello",
     "specFrozen": "Congelata al rilascio",
     "specDraft": "Non ancora congelata",
     "bundleFullPage": "Apri la pagina intera"

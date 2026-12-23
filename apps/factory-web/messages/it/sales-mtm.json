@@ -19,10 +19,10 @@
     "noTemplates": "I tuoi ruoli non mostrano i modelli di misura.",
     "noStyles": "I tuoi ruoli non mostrano la libreria dei modelli.",
     "review": {
-      "none": "Nessuna revisione da controllare.",
-      "confirmed": "La revisione {revision} è confermata: il suo controllo non cambia (una modifica è una nuova revisione).",
+      "none": "Nessuna versione da controllare.",
+      "confirmed": "La versione {revision} è confermata: il suo controllo non cambia (una modifica è una nuova versione).",
       "ownMeasures": "Hai preso tu queste misure: le conferma un’altra persona (nessuno conferma le proprie misure).",
-      "notNow": "Questa revisione non si può controllare ora: rileggi la scheda."
+      "notNow": "Questa versione non si può controllare ora: rileggi la scheda."
     },
     "fittings": {
       "notNow": "Per questo pilota ora non si possono fissare o registrare prove."
@@ -51,8 +51,8 @@
     "conflict": "Qualcuno l’ha cambiato nel frattempo: rileggi, poi riprova.",
     "invalid": "Il sistema della fabbrica l’ha rifiutato così com’è: controlla quello che hai scritto.",
     "stepUp": "Serve un nuovo codice dell’app di autenticazione.",
-    "newerRevision": "Nel frattempo è stata registrata una revisione più recente di queste misure: rileggi la scheda, poi registra la tua.",
-    "alreadyMeasured": "Questo pilota ha già misure per questo tipo di capo: apri la sua scheda e registra lì una nuova revisione.",
+    "newerRevision": "Nel frattempo è stata registrata una versione più recente di queste misure: rileggi la scheda, poi registra la tua.",
+    "alreadyMeasured": "Questo pilota ha già misure per questo tipo di capo: apri la sua scheda e registra lì una nuova versione.",
     "noTemplate": "Questo prodotto non ha ancora un modello di misure: le misure non si possono controllare. Scegli il modello al suo tipo di prodotto, nelle impostazioni dei prodotti."
   },
   "noAccess": {
@@ -90,7 +90,7 @@
     "empty": "Ancora nessuna scheda misure",
     "emptyBody": "Ancora nessun pilota: registra le prime misure di un pilota, o invia un link per le misure da una scheda.",
     "showMore": "Mostra altre",
-    "foot": "Ogni riga è la revisione più recente di un pilota per un tipo di capo; le revisioni precedenti restano nella scheda.",
+    "foot": "Ogni riga è la versione più recente di un pilota per un tipo di capo; le versioni precedenti restano nella scheda.",
     "copyMany_one": "Copia {count} pilota",
     "copyMany_other": "Copia {count} piloti",
     "copied_one": "{count} pilota copiato.",
@@ -136,7 +136,7 @@
     "fittings": "Prove di questa settimana",
     "old": "Più vecchie di 12 mesi (rimisurare)",
     "hint": {
-      "waiting": "Revisioni più recenti non ancora controllate dalla fabbrica",
+      "waiting": "Versioni più recenti non ancora controllate dalla fabbrica",
       "needMore": "La fabbrica ha chiesto altro al pilota o al rivenditore",
       "outside": "Piloti le cui misure più recenti danno un capo fuori dal campo certificato del modello (— finché il su misura non è avviato)",
       "fittings": "Piloti con una prova fissata o fatta questa settimana",
@@ -148,7 +148,7 @@
     "rider": "Pilota",
     "customer": "Cliente",
     "garment": "Tipo di capo",
-    "revision": "Revisione",
+    "revision": "Versione",
     "takenOn": "Misurato il",
     "takenBy": "Misurato da",
     "baseSize": "Taglia base",
@@ -163,11 +163,11 @@
     "byLink": "Inviate con il link",
     "byOffice": "Misurate da noi",
     "old": "Rimisurare",
-    "revisionValue": "Rev. {revision}",
+    "revisionValue": "Versione {revision}",
     "menu": "Azioni per {rider}",
     "open": "Apri",
     "openNewTab": "Apri in una nuova scheda",
-    "revision": "Nuova revisione",
+    "revision": "Nuova versione",
     "quote": "Usa in un nuovo preventivo",
     "worksheet": "Stampa scheda di lavoro",
     "openOrders_one": "{count} ordine aperto di {rider}: vedilo",
@@ -177,7 +177,7 @@
     "WAITING": "Da controllare",
     "CONFIRMED": "Confermate",
     "NEED_MORE": "Serve altro",
-    "title": "Controlla le misure · revisione {revision}",
+    "title": "Controlla le misure · versione {revision}",
     "sub": "{rider} · {garment} · misurato da {by}",
     "flagged": "Punti segnalati dai controlli di plausibilità",
     "outsideLine": "{value} è fuori da {range}: chi ha misurato l’ha verificato e tenuto.",
@@ -206,12 +206,12 @@
       "needMoreKept": "Richiesta registrata; le parole restano nella scheda (non inviate)."
     },
     "problem": {
-      "conflict": "Questa revisione è cambiata nel frattempo (controllata, o ce n’è una più recente): rileggila."
+      "conflict": "Questa versione è cambiata nel frattempo (controllata, o ce n’è una più recente): rileggila."
     }
   },
   "live": {
-    "linkAnswered": "È arrivata una risposta a un link per le misure: una nuova revisione aspetta il controllo della fabbrica.",
-    "linkAnsweredHere": "Il pilota ha inviato nuove misure con il link: una nuova revisione aspetta il controllo della fabbrica."
+    "linkAnswered": "È arrivata una risposta a un link per le misure: una nuova versione aspetta il controllo della fabbrica.",
+    "linkAnsweredHere": "Il pilota ha inviato nuove misure con il link: una nuova versione aspetta il controllo della fabbrica."
   },
   "form": {
     "filled": "{filled} di {total} punti compilati",
@@ -234,7 +234,7 @@
     },
     "basicHint": "Facoltativo; il controllo su misura del certificato chiede l’altezza",
     "problem": {
-      "required": "{point} si misura in ogni revisione.",
+      "required": "{point} si misura in ogni versione.",
       "number": "Un numero maggiore di 0 con al massimo 4 cifre e 2 decimali («102,5»).",
       "outside": "{point} {value} è fuori da {range}: controlla, poi spunta «Ho verificato».",
       "rule": "Una regola del modello rifiuta {point} così com’è: vedi le regole sopra.",
@@ -261,8 +261,8 @@
   },
   "new": {
     "title": "Nuove misure",
-    "sub": "Le prime misure di un pilota per un tipo di capo (revisione 1).",
-    "save": "Salva la revisione 1",
+    "sub": "Le prime misure di un pilota per un tipo di capo (versione 1).",
+    "save": "Salva la versione 1",
     "customer": "Cliente",
     "customerHint": "Una squadra, un rivenditore o un pilota privato",
     "customerSearch": "Cerca clienti",
@@ -315,18 +315,18 @@
     "discard": "Scarta"
   },
   "revision": {
-    "title": "Nuova revisione {revision}",
+    "title": "Nuova versione {revision}",
     "whose": "{rider} · {customer} · {garment}",
-    "save": "Salva la revisione {revision}",
-    "noticeHint": "Si tiene quella della revisione più recente, se non ne è stata data un’altra",
-    "saved": "Revisione {revision} salvata: aspetta il controllo della fabbrica."
+    "save": "Salva la versione {revision}",
+    "noticeHint": "Si tiene quella della versione più recente, se non ne è stata data un’altra",
+    "saved": "Versione {revision} salvata: aspetta il controllo della fabbrica."
   },
   "band": {
     "back": "Su misura",
-    "revision": "Revisione {revision} di {count}",
+    "revision": "Versione {revision} di {count}",
     "more": "Altre azioni",
     "review": "Controlla le misure",
-    "newRevision": "Nuova revisione",
+    "newRevision": "Nuova versione",
     "link": "Invia un link per le misure",
     "fitting": "Fissa una prova",
     "quote": "Usa in un nuovo preventivo",
@@ -352,12 +352,12 @@
   },
   "meas": {
     "none": "Ancora nessuna misura",
-    "revisionPick": "Revisione da leggere",
-    "revisionOption": "Revisione {revision} · {date} · {review}",
-    "older": "Una revisione precedente: la più recente è la {revision}",
-    "compare": "Confronta revisioni",
-    "compareHeld": "Una sola revisione: ancora nulla da confrontare.",
-    "title": "Revisione {revision}",
+    "revisionPick": "Versione da leggere",
+    "revisionOption": "Versione {revision} · {date} · {review}",
+    "older": "Una versione precedente: la più recente è la {revision}",
+    "compare": "Confronta versioni",
+    "compareHeld": "Una sola versione: ancora nulla da confrontare.",
+    "title": "Versione {revision}",
     "byLink": "Inviata dal pilota con il link per le misure, {when}",
     "byOffice": "Registrata in ufficio",
     "viewOnly": "Puoi vedere, non cambiare queste misure.",
@@ -382,8 +382,8 @@
     "sub": "La fabbrica conferma le misure o chiede altro prima che l’ordine vada avanti.",
     "confirm": "Conferma",
     "askMore": "Chiedi altro",
-    "notYet": "Non ancora controllata (revisione {revision}).",
-    "by": "Revisione {revision}: {name}, {when}",
+    "notYet": "Non ancora controllata (versione {revision}).",
+    "by": "Versione {revision}: {name}, {when}",
     "outside_one": "{count} punto è fuori dal suo intervallo plausibile (verificato da chi ha misurato).",
     "outside_other": "{count} punti sono fuori dal loro intervallo plausibile (verificati da chi ha misurato).",
     "noAddress": "Nessun indirizzo noto a cui inviare «serve altro»: le parole restano nella scheda.",
@@ -392,12 +392,12 @@
     "broken_other": "{count} misure violano una regola del modello: controllale prima di confermare."
   },
   "compare": {
-    "title": "Confronta revisioni",
+    "title": "Confronta versioni",
     "sub": "{changed} di {total} punti diversi",
     "before": "Da",
     "after": "A",
     "point": "Punto",
-    "revision": "Revisione {revision}",
+    "revision": "Versione {revision}",
     "difference": "Differenza",
     "same": "Uguale",
     "onlyOne": "Solo in una"
@@ -411,7 +411,7 @@
     "colourway": "Variante colore",
     "colourwayPick": "Scegli la variante colore",
     "checking": "Controllo in corso…",
-    "pickFirst": "Scegli un modello che permette il su misura per controllarvi la revisione più recente.",
+    "pickFirst": "Scegli un modello che permette il su misura per controllarvi la versione più recente.",
     "noStyles": "Ancora nessun modello su misura usa questo tipo di capo",
     "noStylesBody": "Un modello si segna come su misura in Prodotti › Prodotti.",
     "off": "Non controllato: il su misura non è partito per {template}",
@@ -448,8 +448,8 @@
     "askByLink": "Chiedi le foto con un link",
     "failed": "Impossibile leggere le foto",
     "none": "Nessuna foto",
-    "noneBody": "Nessuna revisione di {rider} è arrivata con foto. Invia un link per le misure con le foto obbligatorie.",
-    "revision": "Revisione {revision}",
+    "noneBody": "Nessuna versione di {rider} è arrivata con foto. Invia un link per le misure con le foto obbligatorie.",
+    "revision": "Versione {revision}",
     "sent": "Inviate {when} · {by}",
     "consent": "Consenso: {notice}, spuntato {when}",
     "deletedOn": "Cancellate il {date}",
@@ -470,7 +470,7 @@
     "linkOpen": "{email}: creato il {made}, aperto fino al {until}, foto {photos}",
     "linkUsed": "{email}: creato il {made}, risposto (foto {photos})",
     "linkRevoked": "{email}: creato il {made}, ritirato",
-    "deleteTitle": "Giorno di cancellazione delle foto della revisione {revision}",
+    "deleteTitle": "Giorno di cancellazione delle foto della versione {revision}",
     "deleteDayLabel": "Cancella le foto il",
     "deleteDayHint": "Si cancellano quella notte; le misure restano.",
     "deleteReason": "Perché",
@@ -505,8 +505,8 @@
       "change": "Modifica",
       "note": "Nota"
     },
-    "forRevision": "Per la revisione {revision}",
-    "noRevision": "Nessuna revisione indicata",
+    "forRevision": "Per la versione {revision}",
+    "noRevision": "Nessuna versione indicata",
     "invited": "Inviato il {date}",
     "notInvited": "Non invitato",
     "open": "Apri",
@@ -514,30 +514,30 @@
     "results": "Esiti",
     "noResults": "Nessun esito registrato",
     "noResultsBody": "Registra cosa ha trovato una prova: va bene, serve una modifica, o si rifà.",
-    "fittedAt": "Provato {when} sulla revisione {revision}",
+    "fittedAt": "Provato {when} sulla versione {revision}",
     "line": "{order} riga {seq}: {style} {colourway}",
     "sendAlteration": "Manda in modifica",
-    "nameRevision": "Indica la revisione {revision} come nuove misure",
+    "nameRevision": "Indica la versione {revision} come nuove misure",
     "newMeasures": "Nuove misure",
     "changes": "Modifiche chieste per punto",
     "alteration": "Modifica",
     "moved": "La data si sposta del suo tempo: {from} → {to}",
     "days_one": "La modifica aggiunge {count} giorno",
     "days_other": "La modifica aggiunge {count} giorni",
-    "newRevision": "Nuove misure: revisione {revision}",
+    "newRevision": "Nuove misure: versione {revision}",
     "held": {
       "altered": "Già mandato in modifica.",
       "noLine": "Una modifica richiede la riga d’ordine provata: registra l’esito sulla riga d’ordine del capo.",
       "notNow": "Non possibile ora per questo esito.",
-      "noNewer": "Registra prima una nuova revisione (Nuova revisione), poi indicala qui."
+      "noNewer": "Registra prima una nuova versione (Nuova versione), poi indicala qui."
     },
     "next": {
       "ok": "Va bene: nient’altro da fare.",
       "alter": "Mandalo in modifica: la data si sposta dei giorni che aggiunge.",
       "altered": "La modifica {number} è aperta: la segue il banco riparazioni.",
       "alterNoLine": "Serve una modifica: registrala sulla riga d’ordine del capo per mandarla.",
-      "remakeMeasure": "Da rifare: registra le nuove misure (Nuova revisione), poi indicale qui; l’ordine di rifacimento nasce dal reso del capo.",
-      "remakeReturn": "Da rifare sulla revisione {revision}: crea l’ordine di rifacimento dal reso del capo (Vendite › Resi e riparazioni)."
+      "remakeMeasure": "Da rifare: registra le nuove misure (Nuova versione), poi indicale qui; l’ordine di rifacimento nasce dal reso del capo.",
+      "remakeReturn": "Da rifare sulla versione {revision}: crea l’ordine di rifacimento dal reso del capo (Vendite › Resi e riparazioni)."
     }
   },
   "apptKind": {
@@ -558,7 +558,7 @@
   },
   "book": {
     "title": "Fissa una prova",
-    "sub": "{rider} · {garment} · revisione {revision}",
+    "sub": "{rider} · {garment} · versione {revision}",
     "when": "Data e ora",
     "minutes": "Durata",
     "minutesValue_one": "{count} minuto",
@@ -606,7 +606,7 @@
     "invitedAt": "Invito inviato {when}",
     "reminderOff": "Nessun promemoria automatico: spento in Impostazioni vendite",
     "rider": "Pilota",
-    "revision": "Revisione",
+    "revision": "Versione",
     "results": "Esiti registrati",
     "closedAt": "Chiuso",
     "closedBy": "{when} da {name}",
@@ -651,7 +651,7 @@
   },
   "result": {
     "title": "Registra l’esito",
-    "sub": "{rider} · revisione {revision}",
+    "sub": "{rider} · versione {revision}",
     "appointment": "Prova",
     "appointmentHint": "Una prova fissata e iniziata si chiude come fatta insieme all’esito",
     "noAppointment": "Nessun appuntamento (provato sulla riga d’ordine)",
@@ -669,7 +669,7 @@
     "days": "Giorni che aggiunge la modifica",
     "daysHint": "La data del capo si sposta di questi giorni quando va in modifica",
     "daysNoLine": "Sposta una data solo con una riga d’ordine",
-    "remakeHint": "Un rifacimento nasce dal reso del capo; registra le nuove misure come nuova revisione.",
+    "remakeHint": "Un rifacimento nasce dal reso del capo; registra le nuove misure come nuova versione.",
     "notes": "Note",
     "save": "Registra l’esito",
     "held": {
@@ -680,7 +680,7 @@
     "problem": {
       "change": "Un numero con il segno, al massimo 4 cifre e 2 decimali («+2,0»).",
       "zero": "Non zero (lascialo vuoto).",
-      "point": "{point}: la modifica non si può prendere (la revisione non ha una misura lì, o è troppo grande).",
+      "point": "{point}: la modifica non si può prendere (la versione non ha una misura lì, o è troppo grande).",
       "repairRight": "Mandare in modifica richiede il permesso di gestire le riparazioni."
     },
     "recorded": "Esito registrato: {verdict}.",
@@ -689,14 +689,14 @@
       "moved": "Modifica {number} aperta; la data del capo è passata dal {from} al {to}.",
       "notMoved": "Modifica {number} aperta; la data del capo non si è spostata (nessuna data sulla riga, righe bloccate, o manca il permesso)."
     },
-    "named": "La revisione {revision} è indicata come nuove misure."
+    "named": "La versione {revision} è indicata come nuove misure."
   },
   "link": {
     "title": "Invia un link per le misure",
     "sub": "{rider} · {garment}",
-    "subPick": "Scegli il pilota; il link registra una nuova revisione delle sue misure più recenti.",
+    "subPick": "Scegli il pilota; il link registra una nuova versione delle sue misure più recenti.",
     "rider": "Pilota",
-    "riderHint": "La sua revisione più recente è la scheda del link",
+    "riderHint": "La sua versione più recente è la scheda del link",
     "riderPick_one": "Scegli il pilota ({count})",
     "riderPick_other": "Scegli il pilota ({count})",
     "email": "Indirizzo del pilota",
@@ -724,7 +724,7 @@
       "fit": "Come preferisce la vestibilità, postura e posizione di guida.",
       "photosRequired": "Foto di fronte, fianco e schiena (obbligatorie).",
       "photosOptional": "Foto di fronte, fianco e schiena (facoltative).",
-      "send": "Controlla e invia: torna come nuova revisione per il controllo della fabbrica.",
+      "send": "Controlla e invia: torna come nuova versione per il controllo della fabbrica.",
       "language": "In {language}."
     },
     "send": "Invia il link",
@@ -742,7 +742,7 @@
     "once": "Mostrato una sola volta: copialo ora e passalo al pilota.",
     "copy": "Copia il link",
     "copied": "Copiato",
-    "comesBack": "Quando il pilota lo invia, qui una nuova revisione aspetta il controllo della fabbrica.",
+    "comesBack": "Quando il pilota lo invia, qui una nuova versione aspetta il controllo della fabbrica.",
     "problem": {
       "noNotice": "L’azienda non ha un’informativa privacy pubblica in vigore: senza, un link per le misure non può partire (Sistema › Privacy e informative).",
       "conflict": "Il link non si può creare ora (l’indirizzo è bloccato, o la scheda è cambiata).",
@@ -751,7 +751,7 @@
   },
   "quote": {
     "title": "Usa in un nuovo preventivo",
-    "sub": "{rider} · {customer} · revisione {revision}",
+    "sub": "{rider} · {customer} · versione {revision}",
     "style": "Modello",
     "styleHint": "Un modello segnato come su misura",
     "stylePick_one": "Scegli il modello ({count})",
@@ -778,13 +778,13 @@
   "repeat": {
     "title": "Riordina dall’ultima scheda",
     "sub": "{rider} · {garment}",
-    "latest": "La revisione più recente {revision}, misurata il {date} ({months} mesi fa), {review}.",
+    "latest": "La versione più recente {revision}, misurata il {date} ({months} mesi fa), {review}.",
     "waitsReview": "Il suo ordine aspetta il controllo della fabbrica.",
     "old": "Misurato {months} mesi fa: prima chiedi una nuova misura.",
     "anyway": "Ordina comunque su queste misure",
     "from": "Copia il capo",
     "fromHint": "Il suo modello, la variante e la taglia base",
-    "after": "Si apre un nuovo preventivo in bozza del cliente con il capo sulla revisione più recente.",
+    "after": "Si apre un nuovo preventivo in bozza del cliente con il capo sulla versione più recente.",
     "create": "Crea il preventivo",
     "held": {
       "noEarlier": "Nessun capo precedente da ripetere: usalo in un nuovo preventivo.",
@@ -796,20 +796,20 @@
   },
   "orders": {
     "title": "Preventivi e ordini",
-    "sub": "Ogni riga su misura fatta per questo pilota, con la revisione usata.",
+    "sub": "Ogni riga su misura fatta per questo pilota, con la versione usata.",
     "none": "Non ancora usate",
     "noneBody": "Usa le misure in un nuovo preventivo.",
     "col": {
       "document": "Preventivo o ordine",
       "style": "Modello",
       "baseSize": "Taglia base",
-      "revision": "Revisione usata",
+      "revision": "Versione usata",
       "status": "Stato",
       "at": "Creato"
     },
     "quote": "Preventivo",
     "order": "Ordine",
-    "newer": "La revisione {revision} è più recente",
+    "newer": "La versione {revision} è più recente",
     "status": {
       "QUOTE": {
         "DRAFT": "Bozza",
@@ -875,27 +875,27 @@
     "title": "Storico",
     "sub": "Tutto ciò che è successo alle misure di questo pilota, prima il più recente.",
     "none": "Ancora nulla. Il primo cambiamento compare qui.",
-    "recorded": "Revisione {revision} registrata da {by}",
-    "sent": "Revisione {revision} inviata dal pilota con il link",
+    "recorded": "Versione {revision} registrata da {by}",
+    "sent": "Versione {revision} inviata dal pilota con il link",
     "where": "A {place}",
-    "confirmed": "Revisione {revision} confermata da {by}",
-    "needMore": "Chiesto altro sulla revisione {revision} da {by}",
-    "worksheet": "Scheda di lavoro versione {version} salvata (revisione {revision})",
+    "confirmed": "Versione {revision} confermata da {by}",
+    "needMore": "Chiesto altro sulla versione {revision} da {by}",
+    "worksheet": "Scheda di lavoro versione {version} salvata (versione {revision} delle misure)",
     "by": "Da {name}",
-    "quoteUnit": "Preventivo {number}: un capo sulla revisione {revision}",
-    "orderUnit": "Ordine {number}: un capo sulla revisione {revision}",
+    "quoteUnit": "Preventivo {number}: un capo sulla versione {revision}",
+    "orderUnit": "Ordine {number}: un capo sulla versione {revision}",
     "style": "{style} · {colourway}"
   },
   "sheet": {
     "noRight": "Non puoi vedere questa scheda di lavoro",
     "reading": "Lettura della scheda di lavoro…",
     "failed": "Impossibile leggere la scheda di lavoro",
-    "title": "Scheda di lavoro e modulo d’ordine · {rider} · {garment} · revisione {revision}",
+    "title": "Scheda di lavoro e modulo d’ordine · {rider} · {garment} · versione {revision}",
     "titleShort": "Scheda di lavoro e modulo d’ordine",
     "back": "Torna alla scheda misure",
     "version": "Versione",
-    "versionOption": "Versione {version} · revisione {revision} · {when}",
-    "versionTag": "Versione {version} · revisione {revision}",
+    "versionOption": "Versione {version} · misure versione {revision} · {when}",
+    "versionTag": "Versione {version} · misure versione {revision}",
     "make": "Crea la scheda di lavoro",
     "makeAgain": "Creala di nuovo",
     "print": "Stampa",
