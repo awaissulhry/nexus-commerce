@@ -69,7 +69,7 @@ export function useImport(api: ApiClient, can: BankCan, companyId: string | null
     if (!uploaded.current || !state.plan || state.busy) return
     setModel((current) => ({ ...current, busy: true, problems: null, step: 'importing' }))
     try {
-      const imported = await importStatement(api, { ...ask(state, uploaded.current.fileId), expectNew: state.plan.counts.new, ...(state.skipErrors ? { skipErrors: true } : {}) }, importKey.current)
+      const imported = await importStatement(api, { ...ask(state, uploaded.current.fileId), expectNew: state.plan.counts.new, ...(state.skipErrors ? { skipErrors: true } : {}), ...(state.plan.asks ? { ourAccount: state.plan.asks.iban } : {}) }, importKey.current)
       setModel((current) => ({ ...current, busy: false, imported, step: 'done' }))
       onImported()
     } catch (error) {
