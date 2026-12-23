@@ -40,7 +40,13 @@
     "refused_other": "{count} refused",
     "synced": "Everything is recorded",
     "lastSent": "Last sent {time}",
-    "openQueue": "Open queue"
+    "openQueue": "Open queue",
+    "leave": {
+      "title": "Close this window?",
+      "body": "What you typed or picked here is lost if you did not save it.",
+      "stay": "Stay here",
+      "close": "Close, do not save"
+    }
   },
   "mode": {
     "cutting": "Cutting",

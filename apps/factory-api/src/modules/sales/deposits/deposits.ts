@@ -5,7 +5,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { depositRequestFor, paymentInstructions, type DepositDraft, type PaymentInstructions } from '@nexus/factory-domain/sales/deposits/deposits'
+import { depositRequestFor, depositReference, paymentInstructions, type DepositDraft, type PaymentInstructions } from '@nexus/factory-domain/sales/deposits/deposits'
 import type { DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -244,12 +244,14 @@ export async function companyAccount(client: FactoryClient | CommandTx, companyI
 export const depositBankDetailsFor = companyBankDetails
 
 /**
- * The instructions of a request: amount, due date, reference, the company's account (read in the office or system scope).
- * B-OM-009: `documentKind` ORDER when the document is the order's number (a request made on an order): the reference names it.
+ * The instructions of a request: amount, due date, the reference to write (the customer's own numbers and the deposit's code), the company's
+ * account (read in the office or system scope).
  */
-export async function instructionsFor(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'companyId' | 'amount' | 'currency' | 'dueDate' | 'kind'>, documentNumber: string, language: DocumentLanguage, documentKind: 'QUOTE' | 'ORDER' = 'QUOTE'): Promise<PaymentInstructions> {
+export async function instructionsFor(client: FactoryClient | CommandTx, request: Pick<DepositRow, 'id' | 'companyId' | 'orderId' | 'quoteVersionId' | 'amount' | 'currency' | 'dueDate' | 'kind'>, language: DocumentLanguage): Promise<PaymentInstructions> {
   const bank = await depositBankDetailsFor(client, request.companyId)
-  return paymentInstructions({ amount: request.amount, currency: request.currency, dueDate: day(request.dueDate), kind: request.kind as DepositKind, documentNumber, bank, language, documentKind })
+  const order = request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { customerRef: true, customerSeq: true } }) : null
+  const quote = !order && request.quoteVersionId ? ((await client.quoteVersion.findUnique({ where: { id: request.quoteVersionId }, select: { quote: { select: { customerSeq: true } } } }))?.quote ?? null) : null
+  return paymentInstructions({ amount: request.amount, currency: request.currency, dueDate: day(request.dueDate), kind: request.kind as DepositKind, reference: depositReference(request.id, { order, quote }, language), bank, language })
 }
 
 // B-W2b-309 (SAL-248): the non-refundable deposit (caparra penitenziale, c.c. art. 1386), the new kind only ---------------

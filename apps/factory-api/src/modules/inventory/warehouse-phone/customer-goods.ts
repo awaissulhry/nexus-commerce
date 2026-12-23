@@ -14,6 +14,7 @@ import type { Reader } from '../receipts/store'
 import { receiverOf } from '../receiving/read'
 import { queueLotLabels } from '../receiving/tags'
 import { deliveryRefused, keyFor } from './delivery'
+import { withUndoLeft } from './undo-left'
 
 /**
  * WHAT A CUSTOMER GIVES FOR ITS OWN ORDER (its zips, its labels), taken in on the warehouse's phone (inventory.receive at the device's own
@@ -22,7 +23,7 @@ import { deliveryRefused, keyFor } from './delivery'
  * and the record names the worker. NO ANSWER HERE NAMES THE CUSTOMER: the order's number is what the paper in the box says too.
  *
  *   what          what is still to come of an order that is made at this plant (or at no plant yet). It comes in as a lot
- *                 of the customer's own, also a thing we keep without lots; leather kept hide by hide cannot, so it is named (`forOffice`),
+ *                 of the customer's own, also a thing we keep without lots; leather kept hide by hide, or a thing kept piece by piece, cannot (as in ../receipts/customer), so it is named (`forOffice`),
  *                 and the phone tells the office that it came
  *   where         at the door, with its label, until its two scans put it away
  *   two at once   the order's row first, then what is open is read again: whoever comes second reads that it changed
@@ -61,7 +62,7 @@ async function goodsOf(db: Reader, site: { readonly id: string; readonly company
     const id = `${row.itemId}|${row.itemColourId ?? ''}|${row.uom}`
     const same = before.lines.find((line) => line.id === id)
     // The same thing for two lines of the order is one thing in the box.
-    const line = { id, itemId: row.itemId, itemColourId: row.itemColourId, name: row.item.name, colour: row.itemColour?.name ?? null, uom: row.uom as string, expected: new Dec(row.expectedQuantity.toString()).plus(same?.expected ?? 0), open: open.plus(same?.open ?? 0), byLot: row.item.tracking !== 'HIDE' }
+    const line = { id, itemId: row.itemId, itemColourId: row.itemColourId, name: row.item.name, colour: row.itemColour?.name ?? null, uom: row.uom as string, expected: new Dec(row.expectedQuantity.toString()).plus(same?.expected ?? 0), open: open.plus(same?.open ?? 0), byLot: row.item.tracking === 'LOT' || row.item.tracking === 'NONE' }
     orders.set(row.orderId, { ...before, version: before.version + row.version, lines: same ? before.lines.map((entry) => (entry === same ? line : entry)) : [...before.lines, line] })
   }
   return [...orders.values()].map((order) => ({ ...order, lines: order.lines.filter((line) => line.open.gt(0)) })).filter((order) => orderId !== undefined || order.lines.length > 0)
@@ -157,5 +158,5 @@ export async function takeCustomerGoodsIn(caller: CommandCaller & { readonly log
     caller.log?.warn({ err: error, receiptId: result.receiptId }, 'warehouse phone: the lot labels were not printed')
     return new Set<string>()
   })
-  return { ...result, waiting: null, onHold: [], placed: [], faultsWritten: true, labels: printed.size > 0 ? printed.size : null, toMark: result.toMark.filter((lot) => !printed.has(lot.code)) }
+  return { ...withUndoLeft(result), waiting: null, onHold: [], placed: [], faultsWritten: true, labels: printed.size > 0 ? printed.size : null, toMark: result.toMark.filter((lot) => !printed.has(lot.code)) }
 }

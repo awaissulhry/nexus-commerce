@@ -16,6 +16,7 @@ import { readOrderLines } from '../work-orders/store'
 // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
 import { PRICE_YES_WORDS, type ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
 import { askStopsPrint, askWords, type OpenAsk } from '@nexus/factory-domain/production/print-start/customer-asks'
+import { standingPrints } from '@nexus/factory-domain/production/print-start/take-back'
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
@@ -308,11 +309,13 @@ export async function customerAsksProblems(db: Reader, orderId: string): Promise
   })
 }
 
+/** The order lines a print has pages of. */
+export const linesOfPages = (pages: unknown): string[] => [...new Set((Array.isArray(pages) ? (pages as { salesOrderLineId?: string }[]) : []).flatMap((page) => (page.salesOrderLineId ? [page.salesOrderLineId] : [])))]
+
 /** The order's prints that stand, oldest first: a print taken back and what was printed again of it are left out (their pages say "not valid"). */
 export async function printsOf(db: Reader, orderId: string) {
-  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  const back = rows.findLastIndex((row) => row.kind === 'TAKEN_BACK')
-  return rows.slice(back + 1).map((row) => ({
+  const rows = await db.orderPrint.findMany({ where: { salesOrderId: orderId }, select: { id: true, kind: true, reason: true, note: true, pages: true, cards: true, takesBackId: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return standingPrints(rows.map((row) => ({ ...row, lineIds: linesOfPages(row.pages) }))).map(({ takesBackId: _, lineIds: __, ...row }) => ({
     ...row,
     kind: row.kind as 'FIRST' | 'AGAIN',
     // owr-s3-6: a page may name its kind (MEASUREMENTS); none: a design page.

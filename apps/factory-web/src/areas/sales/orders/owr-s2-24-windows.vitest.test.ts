@@ -30,9 +30,8 @@ describe('owr-s2-24 step 1 — the design’s 520 (`.modal.paymodal`) on S2’s 
     expect(text).toContain("import type { WindowWidth } from '../../../../../lib/window-shell/model'")
   })
 
-  it('Record a payment (rec.js:699 opay) and Change the promise (rec.js:482) are 520; the promise has no hand-made width rule', () => {
+  it('Change the promise (rec.js:482) is 520; the promise has no hand-made width rule', () => {
     const text = source('./record/view/Dialogs.tsx')
-    expect(openingOf(text, 'export /* F-CM-k2 */ function PaymentDialog(', 'Frame')).toMatch(/\n\s+width=\{520\}/)
     expect(openingOf(text, 'if (model.flow) {', 'Modal')).toMatch(/\n\s+width=\{520\}/)
     expect(text).not.toContain('fw-promise-win')
     expect(source('./record/view/promise-window.css')).not.toMatch(/fw-promise-win|[{;\s]width:/)

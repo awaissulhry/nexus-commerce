@@ -1,10 +1,10 @@
+import { releasedOfCells } from '../../production/brand/released'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROGRESS_REFRESH_SECONDS, PROGRESS_STAGE_WORDS, PROGRESS_STAGES, progressOf, type ProgressView, type StageCount } from '@nexus/factory-domain/sales/portal-orders/progress'
 import { scanProgressOf } from '../../production/scans/progress'
 import { partnerOrder, portalReader, type PortalReader } from './access'
-import { mostAtOnce } from '@nexus/factory-domain/production-brand/board'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { namesOf, readLines, shareLevelOf, type PortalLine, type Reader } from './store'
 // B-OP-044 (order page N6, lines-derived): an order's shipments through their lines.
@@ -98,10 +98,7 @@ export async function readCellCounts(db: Reader, orderId: string, lines: readonl
   const scanned = new Map<string, { bundled: number; sewn: number | null }>()
   for (const workOrder of workOrders) for (const [cellId, figures] of await scanProgressOf(db, workOrder)) scanned.set(cellId, figures)
   const cellIds = cells.map((cell) => cell.id)
-  const released = cellIds.length > 0 ? await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } }) : []
-  const reversed = cellIds.length > 0 ? await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: cellIds } }, select: { workOrderSizeId: true, quantity: true, createdAt: true } }) : []
-  const changesOf = new Map<string, { readonly at: number; readonly quantity: number }[]>()
-  for (const [rows, sign] of [[released, 1], [reversed, -1]] as const) for (const row of rows) changesOf.set(row.workOrderSizeId, [...(changesOf.get(row.workOrderSizeId) ?? []), { at: row.createdAt.getTime(), quantity: sign * row.quantity }])
+  const released = await releasedOfCells(db, cellIds)
   // B-OP-044 (order page N6): the shipments made for it or carrying its garments; only this order's own pieces count.
   const shipments = await db.shipment.findMany({ where: { ...shipmentsOfOrderWhere(orderId), status: { in: [...PACKED_OR_LATER] } }, select: { id: true } })
   const packed = shipments.length > 0 ? await db.shipmentLine.groupBy({ by: ['salesOrderLineId', 'size'], where: { shipmentId: { in: shipments.map((row) => row.id) }, salesOrderLine: { orderId } }, _sum: { quantity: true } }) : []
@@ -122,8 +119,8 @@ export async function readCellCounts(db: Reader, orderId: string, lines: readonl
           quantity: cell.quantity,
           cut: figures ? figures.bundled : null,
           sewn: figures ? figures.sewn : null,
-          inspected: (changesOf.get(cell.id) ?? []).reduce((sum, change) => sum + change.quantity, 0),
-          inspectedMost: mostAtOnce(changesOf.get(cell.id) ?? []),
+          inspected: released.get(cell.id)?.now ?? 0,
+          inspectedMost: released.get(cell.id)?.most ?? 0,
         },
       ]
     }),

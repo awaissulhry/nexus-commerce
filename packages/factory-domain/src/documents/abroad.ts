@@ -7,8 +7,8 @@ import type { DocumentLanguage, DocumentLine } from './model'
  * also when it is changed on the draft.
  */
 const WORDS = Object.freeze({
-  en: { size: 'size', madeToMeasure: 'made to measure', tax: 'Tax', noTax: 'Total without tax', swift: 'SWIFT / BIC', account: 'Account number', paid: 'Deposit paid', kept: 'Deposit paid, kept for your next invoice', over: 'Deposit paid, more than this order asks', toPay: 'Still to pay' },
-  it: { size: 'taglia', madeToMeasure: 'su misura', tax: 'Imposta', noTax: 'Totale senza imposta', swift: 'SWIFT / BIC', account: 'Conto n.', paid: 'Acconto pagato', kept: 'Acconto pagato, tenuto per la prossima fattura', over: 'Acconto pagato, più di quanto chiede l’ordine', toPay: 'Resta da pagare' },
+  en: { size: 'size', madeToMeasure: 'made to measure', tax: 'Tax', noTax: 'Total without tax', swift: 'SWIFT / BIC', account: 'Account number', paid: 'Deposit paid', kept: 'Deposit paid, kept for your next invoice', over: 'Deposit paid, more than this order asks', notHere: 'Deposit paid, not on this invoice', toPay: 'Still to pay' },
+  it: { size: 'taglia', madeToMeasure: 'su misura', tax: 'Imposta', noTax: 'Totale senza imposta', swift: 'SWIFT / BIC', account: 'Conto n.', paid: 'Acconto pagato', kept: 'Acconto pagato, tenuto per la prossima fattura', over: 'Acconto pagato, più di quanto chiede l’ordine', notHere: 'Acconto pagato, non su questa fattura', toPay: 'Resta da pagare' },
 } as const satisfies Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>>)
 export const abroadWords = (language: DocumentLanguage) => WORDS[language]
 

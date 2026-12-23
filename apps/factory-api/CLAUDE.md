@@ -824,7 +824,15 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason). Its kit takes no other customer's
   lot (`assertOwnGoods`; `GET /inventory/stock?forWorkOrderId=` lists what a work order may take) and nothing Quality holds; nor does a transfer (`heldAtPlaces`).
 - A given substitute taken back (`substitutions/give-back.ts`, inside the pick's own reversal) is APPROVED again (the database: only once all its moves are
-  reversed), so its work order asks for it again; given as two hides it is one act and goes back whole (`refusal/PART_OF_SUBSTITUTE`).
+  reversed), so its work order asks for it again; given as two hides it is one act and goes back whole (`refusal/PART_OF_SUBSTITUTE`). One that somebody
+  ended short ("nobody needs the rest") never opens again. Another lot of the line's own material counts once (domain `standsFor`).
+- What a customer gives is always a lot of THEIRS (`Lot.ownerPartyId`, never edited), also of a thing kept without lots (ours of it has no lot). It is in
+  no number, value or reservation of ours (domain `availabilityOf`: ours alone, unless `customer` or the lot is named), goes to their own work first when
+  it can be given now (`issue.ts theirLot`), and is taken in, sent back, planned and counted under one lock per customer (`customer-materials/store.ts
+  lockGoodsOf`: after the order's row, before any stock).
+- What no order counts (domain `planning/mrp/counted`: sewing thread; a trim, label or box that is not kept by the piece; unless somebody wrote a number on
+  it, "20 always"): on every list of the garment, short for no order, in no plan and no "To buy", and no release and no kit waits for it. Whoever compares a
+  list with the stock beside the plan asks `planning/counted.ts uncountedItems`.
 - A count that waits tells who may say the second yes (`counts/notices.ts`: never who counted; also who may correct when the counter may not), until it is applied.
 - A unit in a letter, a paper or a chat is `purchasing/document.ts uomText(uom, language)`, never the code.
 

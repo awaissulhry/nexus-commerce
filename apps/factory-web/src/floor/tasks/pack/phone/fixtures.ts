@@ -86,7 +86,7 @@ export const PACKAGING: BenchPackaging[] = [
   { id: 'type-l', name: 'Box L', kind: 'BOX', innerLengthCm: '80', innerWidthCm: '60', innerHeightCm: '40', tareKg: '1.1', maxWeightKg: '25' },
   { id: 'type-p', name: 'Pallet', kind: 'PALLET', innerLengthCm: '120', innerWidthCm: '80', innerHeightCm: null, tareKg: '20', maxWeightKg: null },
 ]
-export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, oldLabelMayCome: false, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
+export const carton = (seq: number, garments: number, extra: Partial<BenchCarton> = {}): BenchCarton => ({ id: `carton-${seq}`, version: 1, seq, closed: false, cartonNumber: null, cartonCount: null, marksPrintedAt: null, marksCurrent: false, marksPrintedBefore: false, marksJob: null, oldLabelMayCome: false, oldLabelFirst: false, labelled: false, packagingType: null, grossWeightKg: null, netWeightKg: null, garments, contents: [], ...extra })
 export const shut = (seq: number, of: number, garments: number, kg: string, extra: Partial<BenchCarton> = {}): BenchCarton => carton(seq, garments, { closed: true, cartonNumber: seq, cartonCount: of, marksCurrent: true, marksPrintedBefore: true, grossWeightKg: kg, ...extra })
 
 export function page(box: Partial<Box>, cartons: readonly BenchCarton[]): BoxPage {
@@ -243,7 +243,8 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
     { id: 'label-sent', label: 'The printer has the label and says no more', model: model(PACKED, { labels: { 'carton-1': 'sent' } }) },
     { id: 'label-old', label: 'The address changed: its label is not good any more', model: model(PACKED, { labels: { 'carton-1': 'old' } }) },
     { id: 'label-pdf', label: 'The label was made as a PDF: only who stands there knows whether it is on', model: model(PACKED, { labels: { 'carton-1': 'madePdf' } }) },
-    { id: 'two-labels', label: 'An older label is at the printer already: which one is right', model: model(page({ ...PACKED.box }, PACKED.bench.cartons.map((entry) => ({ ...entry, oldLabelMayCome: true }))), { labels: { 'carton-1': 'printing' } }) },
+    { id: 'two-labels', label: 'An older label is at the printer already: which one is right', model: model(page({ ...PACKED.box }, PACKED.bench.cartons.map((entry) => ({ ...entry, oldLabelMayCome: true, oldLabelFirst: true }))), { labels: { 'carton-1': 'printing' } }) },
+    { id: 'two-labels-failed', label: 'The new label did not print, the old one may still come out', model: model(page({ ...PACKED.box }, PACKED.bench.cartons.map((entry) => ({ ...entry, oldLabelMayCome: true }))), { labels: { 'carton-1': 'failed' } }) },
     { id: 'not-weighed', label: 'Closed without a weight, not marked packed: the weight first', model: model(page({ ...PACKED.box, status: 'DRAFT' }, PACKED.bench.cartons.map((entry) => ({ ...entry, grossWeightKg: null, netWeightKg: null })))) },
     { id: 'opened-again', label: 'Opened again: its old label goes away', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },
     { id: 'opened-again-sent', label: 'Opened again: its old label is at the printer already', model: model(page({ ...FULL.box }, [carton(1, 3, { marksPrintedBefore: true, oldLabelMayCome: true, packagingType: { id: 'type-m', name: 'Box M', kind: 'BOX' } })])) },

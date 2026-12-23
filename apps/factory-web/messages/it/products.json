@@ -178,7 +178,7 @@
       "bomRule": "La lista dei materiali l'ha rifiutato: la scheda Materiali dice perché. Non è stato salvato nulla.",
       "leather": {
         "NOT_DRAFT": "Le pelli si cambiano solo su una bozza: l’ultima versione di questo prodotto è rilasciata. Avvia prima una nuova versione.",
-        "NO_MAIN_LINE": "Prima segna il materiale principale nella distinta: la pelle che sceglie il cliente va in quella riga.",
+        "NO_MAIN_LINE": "Prima segna il materiale principale nella lista dei materiali: la pelle che sceglie il cliente va in quella riga.",
         "NOT_LEATHER": "Solo una pelle attiva dell’azienda di questo prodotto può essere una delle sue pelli.",
         "MAIN_TAKEN_OUT": "La pelle del materiale principale resta: segna prima un’altra riga come materiale principale, oppure tieni questa pelle.",
         "TWICE": "Una pelle è due volte nella lista: indica ogni pelle una volta sola.",
@@ -204,11 +204,11 @@
     "archivedMany_one": "{count} prodotto archiviato.",
     "archivedMany_other": "{count} prodotti archiviati.",
     "reactivated": "Il prodotto è riattivato.",
-    "lineAdded": "Materiale aggiunto alla distinta.",
-    "lineRemoved": "Riga tolta dalla distinta in bozza.",
+    "lineAdded": "Materiale aggiunto.",
+    "lineRemoved": "Materiale tolto dalla bozza.",
     "stepsAdded_one": "{count} operazione aggiunta.",
     "stepsAdded_other": "{count} operazioni aggiunte.",
-    "stepRemoved": "Operazione tolta dal ciclo in bozza.",
+    "stepRemoved": "Operazione tolta dal percorso in bozza.",
     "uploaded": "Il file firmato è caricato ed è in vigore per la versione.",
     "trackingSaved": "La numerazione dei capi è salvata.",
     "labelNamed": "La versione indica la sua etichetta capo.",
@@ -255,7 +255,7 @@
     "title_other": "{count} cose che mancano ancora a questo prodotto",
     "NO_SIZE_RANGE": "Scegli le taglie in cui è prodotto: gli SKU nascono da queste.",
     "NO_BASE_SIZE": "Scegli la taglia base (campione) da cui parte lo sviluppo.",
-    "NO_COLOURWAY": "Aggiungi una variante colore: ordini, colori della distinta e scorte sono per variante.",
+    "NO_COLOURWAY": "Aggiungi una variante colore: ordini, colori dei materiali e scorte sono per variante.",
     "SKUS_MISSING": "Alcune combinazioni colore e taglia non hanno ancora uno SKU: genera gli SKU.",
     "NO_PPE_STANDARD": "Indica la norma: etichetta, certificato e dichiarazione ne hanno bisogno.",
     "NO_PPE_CLASS": "Indica la classe: l’etichetta la mostra.",
@@ -277,8 +277,8 @@
     "revisions": "Versioni"
   },
   "check": {
-    "noRevision": "Nessuna versione: avvia la versione 1 per compilare distinta e ciclo.",
-    "noBomView": "Il tuo ruolo non legge la distinta, quindi il controllo non è mostrato.",
+    "noRevision": "Nessuna versione: avvia la versione 1 per compilare lista dei materiali e percorso.",
+    "noBomView": "Il tuo ruolo non legge la lista dei materiali, quindi il controllo non è mostrato.",
     "released": "La versione {revision} è rilasciata: niente da controllare.",
     "obsolete": "La versione {revision} è obsoleta.",
     "checking": "Controllo in corso…",
@@ -354,7 +354,7 @@
     "restoreOne": "Ripristina la variante {code}",
     "empty": {
       "title": "Aggiungi la prima variante",
-      "body": "Ordini, colori della distinta e scorte sono per variante."
+      "body": "Ordini, colori dei materiali e scorte sono per variante."
     },
     "col": {
       "colourway": "Variante",
@@ -369,7 +369,7 @@
     "editTitle": "Variante {code}",
     "code": "Codice",
     "codeHint": "Da 1 a 12 lettere maiuscole o cifre, con . o _ all’interno (senza -).",
-    "codeInUse": "Bloccato: SKU, colori della distinta o ordini lo usano.",
+    "codeInUse": "Bloccato: SKU, colori dei materiali o ordini lo usano.",
     "name": "Nome",
     "colour": "Colore principale",
     "colourHint": "Dalla libreria colori.",
@@ -454,38 +454,38 @@
   },
   "release": {
     "title": "Usa la versione {revision}",
-    "titlePlain": "Rilascia",
+    "titlePlain": "Metti in uso",
     "go": "Usa la versione {revision}",
-    "checkTitle": "Controllo di rilascio",
-    "okBom_one": "Distinta completa: {count} riga, quantità, colori per variante e taglie",
-    "okBom_other": "Distinta completa: {count} righe, quantità, colori per variante e taglie",
-    "okRouting": "Ciclo: {steps} operazioni, {minutes} minuti standard, una fase scansionata",
-    "okRoutingPlain": "Il ciclo ha operazioni con minuti e una fase scansionata",
-    "warningPasses": "annotato, non blocca il rilascio",
-    "afterTitle": "Non fa parte del rilascio, ma ferma il lavoro dopo:",
+    "checkTitle": "Che cosa è stato controllato",
+    "okBom_one": "Materiali completi: {count} riga, quantità, colori per variante e taglie",
+    "okBom_other": "Materiali completi: {count} righe, quantità, colori per variante e taglie",
+    "okRouting": "Percorso: {steps} passi, {minutes} minuti, un passo che si scansiona",
+    "okRoutingPlain": "Il percorso ha passi con minuti e un passo che si scansiona",
+    "warningPasses": "annotato, non ferma niente",
+    "afterTitle": "Questo non la ferma, ma ferma il lavoro dopo:",
     "blocks": "blocca {steps}",
     "whatHappens": "Cosa succede",
-    "becomes": "La versione {revision} diventa quella usata da ogni nuovo ordine di lavoro; distinta, ciclo ed etichetta vengono bloccati.",
+    "becomes": "Ogni nuovo ordine di lavoro usa la versione {revision}. Materiali, percorso ed etichetta non cambiano più.",
     "obsoletes": "La versione {revision} diventa obsoleta: gli ordini di lavoro già creati la mantengono, i preventivi calcolati su di essa mantengono il prezzo.",
     "activates": "Il prodotto diventa Attivo: si può quotare, ordinare e produrre.",
     "frozen": "Una modifica successiva è una nuova versione (Avvia versione).",
     "note": "Cosa è cambiato (facoltativo)",
     "noteHint": "Conservato con la versione e nello storico.",
     "anyway": {
-      "go": "Rilascia così com’è…"
+      "go": "Usala così com’è…"
     }
   },
   "startRevision": {
     "title": "Avviare la versione {revision}?",
-    "copy": "La versione {from} viene copiata in una nuova bozza, la versione {revision} (distinta, ciclo ed etichetta). La versione {from} resta in uso finché non rilasci la {revision}.",
+    "copy": "La versione {from} si copia in una nuova bozza, la versione {revision}: materiali, percorso ed etichetta. La versione {from} resta in uso finché non usi la {revision}.",
     "copyObsolete": "La versione {from} (obsoleta) viene copiata in una nuova bozza, la versione {revision}.",
-    "first": "La versione 1 parte vuota: distinta, ciclo ed etichetta si compilano dopo.",
+    "first": "La versione 1 parte vuota: lista dei materiali, percorso ed etichetta si compilano dopo.",
     "note": "Cosa cambierà (facoltativo)",
     "noteHint": "Conservato con la versione."
   },
   "abandon": {
     "title": "Abbandonare la bozza della versione {revision}?",
-    "what": "La versione {revision} diventa obsoleta: distinta e ciclo restano nello storico, mai usati.",
+    "what": "La versione {revision} diventa obsoleta: lista dei materiali e percorso restano nello storico, mai usati.",
     "after": "Dopo puoi avviare una nuova versione.",
     "go": "Abbandona la bozza"
   },
@@ -501,7 +501,7 @@
     "reasonHint": "Conservato nello storico."
   },
   "issue": {
-    "NO_LINES": "La distinta non ha ancora materiali.",
+    "NO_LINES": "Non ci sono ancora materiali.",
     "NO_SIZE_RANGE": "Il prodotto non ha una gamma taglie.",
     "NO_ACTIVE_COLOURWAY": "Il prodotto non ha varianti attive.",
     "MATERIAL_ARCHIVED": "Riga {line}: il materiale è archiviato.",
@@ -518,10 +518,10 @@
     "LEATHER_WITHOUT_WASTAGE": "Riga {line}: pelle senza scarto (la resa della pelle è nello scarto).",
     "NO_PLANNED_HIDE_YIELD": "Nessuna resa pelle pianificata per questa versione.",
     "LINE_OF_ARCHIVED_COLOURWAY": "Riga {line}: solo per una variante archiviata.",
-    "NO_STEPS": "Il ciclo non ha ancora operazioni.",
+    "NO_STEPS": "Il percorso non ha ancora operazioni.",
     "MINUTES_NOT_POSITIVE": "Operazione {step}: i minuti devono essere maggiori di 0.",
     "NO_SCAN_POINT": "Nessuna operazione è scansionata: il reparto ne ha bisogno di almeno una.",
-    "OPERATION_ARCHIVED": "Operazione {step}: archiviata nella libreria (il ciclo la mantiene).",
+    "OPERATION_ARCHIVED": "Operazione {step}: archiviata nella libreria (il percorso la mantiene).",
     "LAST_STEP_NOT_SCANNED": "L’ultima operazione non è scansionata: il lotto si assegna all’ultima scansionata.",
     "PARALLEL_GROUP_SPLIT": "Operazione {step}: il suo gruppo in parallelo è diviso da altre operazioni. Avvicina le operazioni del gruppo.",
     "FINAL_SIDE_BY_SIDE": "L’operazione {step} è quella finale (dove si assegna il lotto): resta da sola, non in parallelo.",
@@ -822,12 +822,12 @@
     "prevRevision": "Versione precedente",
     "nextRevision": "Versione successiva",
     "save": "Salva il modulo",
-    "add": "Aggiungi una riga di distinta o operazioni",
-    "bomView": "Vista successiva della distinta",
+    "add": "Aggiungi un materiale o un passo",
+    "bomView": "Vista successiva della lista dei materiali",
     "skuCell": "Accendi o spegni una cella SKU",
     "skuRow": "Accendi o spegni un’intera variante",
-    "moveUp": "Sposta su (riga, operazione)",
-    "moveDown": "Sposta giù (riga, operazione)"
+    "moveUp": "Sposta su (materiale, passo)",
+    "moveDown": "Sposta giù (materiale, passo)"
   },
   "kind": {
     "LEATHER": "Pelle",
@@ -929,7 +929,7 @@
     "measurement_outside": "Una misura è fuori da ciò che il certificato copre."
   },
   "missing": {
-    "NO_BOM": "La versione non ha righe di distinta.",
+    "NO_BOM": "La versione non ha ancora materiali.",
     "NO_ROUTING": "La versione non ha operazioni.",
     "BOM_QUANTITY": "Riga {line}: manca la quantità della taglia {size}.",
     "MATERIAL_UNIT": "Riga {line}: la sua unità non si converte in quella del materiale.",
@@ -941,18 +941,18 @@
   "bom": {
     "noRevision": {
       "title": "Ancora nessuna versione",
-      "body": "Avvia la versione 1 (il pulsante in alto, o Versioni): distinta, ciclo, costo ed etichetta vanno lì."
+      "body": "Avvia la versione 1 (il pulsante in alto, o Versioni): lista dei materiali, percorso, costo ed etichetta vanno lì."
     },
-    "loading": "Lettura della distinta…",
-    "failed": "Non è stato possibile caricare la distinta",
+    "loading": "Lettura della lista dei materiali…",
+    "failed": "Non è stato possibile caricare la lista dei materiali",
     "check": {
-      "title_one": "{count} cosa da sistemare nella distinta",
-      "title_other": "{count} cose da sistemare nella distinta",
+      "title_one": "{count} cosa da sistemare nella lista dei materiali",
+      "title_other": "{count} cose da sistemare nella lista dei materiali",
       "intro": "Mostrami porta alla riga o alla cella."
     },
     "title_one": "Materiali ({count})",
     "title_other": "Materiali ({count})",
-    "viewLabel": "Vista della distinta",
+    "viewLabel": "Vista della lista dei materiali",
     "view": {
       "lines": "Righe",
       "sizes": "Per taglia",
@@ -991,7 +991,7 @@
     "remove": "Togli",
     "removeOne": "Togli la riga {line}",
     "removeTitle": "Togliere la riga {line} ({code})?",
-    "removeBody": "Esce dalla distinta in bozza della versione {revision}; le versioni rilasciate mantengono la loro.",
+    "removeBody": "Esce dalla lista dei materiali in bozza della versione {revision}; le versioni rilasciate mantengono la loro.",
     "sizeCell": "{line}, taglia {size}",
     "sizes": {
       "empty": {
@@ -1065,7 +1065,7 @@
       "note": "Nota",
       "sizesAfter": "Scrivi la quantità di ogni taglia nella vista Per taglia.",
       "coloursAfter": "Scegli il colore di ogni variante nella vista Per variante.",
-      "add": "Aggiungi alla distinta",
+      "add": "Aggiungi ai materiali",
       "save": "Salva la riga",
       "held": {
         "material": "Scegli un materiale.",
@@ -1074,7 +1074,7 @@
       },
       "operation": "Operazione che la usa",
       "operationHint": "In reparto i suoi componenti si chiedono solo a questa operazione, e il dispatch mostra il suo materiale su questa operazione. Lascia «Qualsiasi operazione» se la usano più operazioni.",
-      "operationNoRouting": "Questa versione non ha ancora operazioni: aggiungile prima in Operazioni (ciclo).",
+      "operationNoRouting": "Questa versione non ha ancora operazioni: aggiungile prima in Percorso.",
       "operationLoading": "Lettura delle operazioni di questa versione…",
       "noOperation": "Qualsiasi operazione (non collegata)"
     },
@@ -1130,7 +1130,7 @@
       }
     },
     "import": {
-      "open": "Importa distinta",
+      "open": "Importa materiali",
       "held": {
         "noImports": "Il tuo ruolo non può caricare fogli.",
         "goToDraft": "Le righe vanno in una bozza: vai alla versione {revision} (bozza) per importare.",
@@ -1141,7 +1141,7 @@
       "making": "Preparazione del file…",
       "xlsx": "Excel (XLSX)",
       "csv": "CSV",
-      "pdf": "Scheda distinta (PDF)",
+      "pdf": "Scheda dei materiali (PDF)",
       "xlsxHint": "Le colonne dell’importazione: modificalo e reimportalo.",
       "csvHint": "Le stesse colonne in un file CSV.",
       "pdfHint": "Un foglio interno da stampare (senza prezzi)."
@@ -1150,8 +1150,8 @@
     "noOperation": "Qualsiasi operazione"
   },
   "routing": {
-    "loading": "Lettura del ciclo…",
-    "failed": "Non è stato possibile caricare il ciclo",
+    "loading": "Lettura del percorso…",
+    "failed": "Non è stato possibile caricare il percorso",
     "minutes": "{minutes} min",
     "strip": {
       "total": "Minuti standard per capo",
@@ -1167,8 +1167,8 @@
       "subcontractedHint_one": "su {count} operazione, fatte da un terzista",
       "subcontractedHint_other": "su {count} operazioni, fatte da terzisti"
     },
-    "issuesTitle_one": "{count} cosa da sistemare nel ciclo",
-    "issuesTitle_other": "{count} cose da sistemare nel ciclo",
+    "issuesTitle_one": "{count} cosa da sistemare nel percorso",
+    "issuesTitle_other": "{count} cose da sistemare nel percorso",
     "warningsTitle_one": "{count} punto da notare",
     "warningsTitle_other": "{count} punti da notare",
     "title_one": "Operazioni ({count})",
@@ -1205,7 +1205,7 @@
     "moveDown": "Sposta giù l’operazione {step}",
     "removeOne": "Togli l’operazione {step}",
     "removeTitle": "Togliere {step}?",
-    "removeBody": "Esce dal ciclo in bozza; le versioni rilasciate mantengono il loro.",
+    "removeBody": "Esce dal percorso in bozza; le versioni rilasciate mantengono il loro.",
     "removeFinal": "È l’operazione finale: il lotto si assegnerà alla scansionata precedente.",
     "addTitle": "Aggiungi operazioni dalla libreria",
     "search": "Cerca codice, nome, macchina o abilità",
@@ -1213,7 +1213,7 @@
     "searching": "Ricerca…",
     "noneFound": "Nessuna operazione attiva corrisponde.",
     "pickOrder": "{n}.",
-    "alreadyIn": "già nel ciclo",
+    "alreadyIn": "già nel percorso",
     "addOrder": "Si aggiungono in fondo, nell’ordine in cui le spunti; ognuna copia i minuti dalla libreria.",
     "addN_one": "Aggiungi {count} operazione",
     "addN_other": "Aggiungi {count} operazioni",
@@ -1231,14 +1231,14 @@
       "of": "In parallelo: operazione {step}",
       "hint": "Le operazioni di uno stesso gruppo si fanno in parallelo e contano come un solo passo: in reparto nessuna risulta saltata e il dispatch le mostra affiancate. Le operazioni di un gruppo stanno una dopo l’altra; l’operazione finale resta da sola."
     },
-    "removeUsed": "La riga distinta {lines} dice che questa operazione la usa: in Materiali (distinta) collegala prima a un’altra operazione o a nessuna."
+    "removeUsed": "Il materiale {lines} dice che questa operazione lo usa: in Materiali collegalo prima a un’altra operazione o a nessuna."
   },
   "cost": {
     "loading": "Calcolo del costo…",
     "failed": "Non è stato possibile calcolare il foglio costi",
     "empty": {
-      "title": "Aggiungi righe di distinta e operazioni per vedere un costo",
-      "body": "Il foglio si calcola dalla distinta per taglia e dai minuti del ciclo."
+      "title": "Aggiungi materiali e operazioni per vedere un costo",
+      "body": "Il foglio si calcola dalla lista dei materiali per taglia e dai minuti del percorso."
     },
     "noGrain": "Le cifre di costo non sono nel tuo ruolo: il foglio mostra quantità, minuti e ciò che manca.",
     "estimate": "La versione {revision} è una bozza: questo costo è una stima e può ancora cambiare.",
@@ -1311,7 +1311,7 @@
     },
     "rates": {
       "title": "Tariffe manodopera e spese generali",
-      "intro": "Ciò che il foglio ha usato oggi, per reparto del ciclo.",
+      "intro": "Ciò che il foglio ha usato oggi, per reparto del percorso.",
       "from": "Valida dal",
       "none": "— nessuna tariffa",
       "overhead": "Spese generali",
@@ -1364,8 +1364,8 @@
       "parts": "Parti copiate",
       "identityOnly": "Solo identità e varianti",
       "colourways": "Varianti",
-      "bomLines": "Righe di distinta",
-      "routingSteps": "Fasi del ciclo",
+      "bomLines": "Materiali",
+      "routingSteps": "Passi del percorso",
       "label": "Etichetta del capo",
       "skus": "SKU creati",
       "pictures": "Immagini copiate"
@@ -1374,9 +1374,9 @@
     "notesTitle_other": "{count} cose sono state lasciate fuori",
     "doneNext": "Poi: controlla la copia, cambia ciò che è diverso, rilascia la sua versione 1.",
     "part": {
-      "BOM": "Distinta base",
+      "BOM": "Materiali",
       "MEASUREMENTS": "Misure (su misura)",
-      "ROUTING": "Ciclo di lavoro",
+      "ROUTING": "Percorso",
       "LABELS": "Etichetta del capo",
       "PICTURES": "Immagini e schizzi",
       "OPTIONS": "Opzioni"
@@ -1384,10 +1384,10 @@
     "holds": {
       "bom_one": "{count} riga della versione {revision}, con taglie e colori",
       "bom_other": "{count} righe della versione {revision}, con taglie e colori",
-      "bomHidden": "Le righe di distinta della versione (il tuo ruolo non ne legge il numero)",
+      "bomHidden": "I materiali della versione (il tuo ruolo non ne legge il numero)",
       "routing_one": "{count} fase della versione {revision}, con minuti, punti di scansione e terzisti",
       "routing_other": "{count} fasi della versione {revision}, con minuti, punti di scansione e terzisti",
-      "routingHidden": "Le fasi del ciclo della versione (il tuo ruolo non ne legge il numero)",
+      "routingHidden": "I passi della versione (il tuo ruolo non ne legge il numero)",
       "label": "L’etichetta condivisa della versione {revision}",
       "measurements": "Su misura ammesso, con il suo modello di misure",
       "pictures_one": "{count} immagine del prodotto, delle varianti e della versione, ognuna con una copia del file",
@@ -1396,15 +1396,15 @@
     "reason": {
       "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Impostazione prodotti › Scelte).",
       "noRight": {
-        "BOM": "Copiare la distinta richiede il permesso di modificare le distinte: non nel tuo ruolo.",
-        "ROUTING": "Copiare il ciclo richiede il permesso di modificare i cicli: non nel tuo ruolo.",
+        "BOM": "Per copiare i materiali serve il diritto di cambiarli: il tuo ruolo non lo ha.",
+        "ROUTING": "Copiare il percorso richiede il permesso di modificare i percorsi: non nel tuo ruolo.",
         "LABELS": "Copiare l’etichetta richiede il permesso di gestire le etichette: non nel tuo ruolo.",
         "MEASUREMENTS": "Non nel tuo ruolo."
       },
       "notMtm": "{code} non è su misura.",
       "noRevision": "{code} non ha ancora versioni: niente da copiare.",
-      "noLines": "La versione {revision} non ha righe di distinta.",
-      "noSteps": "La versione {revision} non ha fasi di ciclo.",
+      "noLines": "La versione {revision} non ha materiali.",
+      "noSteps": "La versione {revision} non ha passi.",
       "ownLabel": "L’etichetta {label} è propria di {code}: creane una per la copia in Conformità › Etichette e marcature.",
       "retiredLabel": "L’etichetta {label} è ritirata.",
       "noLabel": "La versione {revision} non indica un’etichetta del capo.",
@@ -1418,8 +1418,8 @@
       "customerColourways_one": "{count} variante fatta per un solo cliente non è stata copiata.",
       "customerColourways_other": "{count} varianti fatte per un solo cliente non sono state copiate.",
       "colour": "Variante {code}: il suo colore di libreria è archiviato o di un’altra azienda, quindi la copia non ne ha.",
-      "lines_one": "{count} riga di distinta di una variante lasciata fuori non è stata copiata.",
-      "lines_other": "{count} righe di distinta di varianti lasciate fuori non sono state copiate.",
+      "lines_one": "{count} materiale di una variante lasciata fuori non è stato copiato.",
+      "lines_other": "{count} materiali di varianti lasciate fuori non sono stati copiati.",
       "other": "Qualcos’altro è stato lasciato fuori: lo dice la cronologia della copia.",
       "pictures_one": "{count} immagine di un’altra versione o di una variante lasciata fuori non è stata copiata.",
       "pictures_other": "{count} immagini di altre versioni o di varianti lasciate fuori non sono state copiate."
@@ -1548,7 +1548,7 @@
   "pieces": {
     "title": "Pezzi del cartamodello",
     "table": "Pezzi del cartamodello",
-    "intro": "I pezzi da cui si taglia un capo della versione {revision}: quanti di ciascuno, la riga di distinta da cui viene, la scelta di pelle minima per ciascuno, il verso e le taglie. Ogni cella si salva da sola.",
+    "intro": "I pezzi da cui si taglia un capo della versione {revision}: quanti di ciascuno, il materiale da cui viene, la scelta di pelle minima per ciascuno, il verso e le taglie. Ogni cella si salva da sola.",
     "rule": "Qualità dove si vede, resa dove non si vede: ai pezzi in vista (davanti, collo, maniche) una scelta buona; i pezzi nascosti (paramonture, sottocollo, sacchi tasca) possono prendere qualsiasi scelta. Il banco di taglio avvisa quando una pelle è sotto la scelta di un pezzo.",
     "loading": "Lettura dei pezzi del cartamodello…",
     "failed": "Impossibile leggere i pezzi del cartamodello",
@@ -1558,7 +1558,7 @@
     "col": {
       "name": "Pezzo",
       "quantity": "Q.tà per capo",
-      "line": "Materiale (riga distinta)",
+      "line": "Materiale",
       "grade": "Scelta pelle minima",
       "grain": "Verso o elasticità",
       "sizes": "Taglie",
@@ -1568,7 +1568,7 @@
     "cell": {
       "name": "Nome di {piece}",
       "quantity": "Pezzi per capo di {piece}",
-      "line": "Riga di distinta di {piece}",
+      "line": "Materiale di {piece}",
       "grade": "Scelta pelle minima di {piece}",
       "grain": "Verso di {piece}",
       "sizes": "Cambia le taglie di {piece}",
@@ -1656,7 +1656,7 @@
       "save": "Salva",
       "nameHint": "Come lo chiama il cartamodello (\"Davanti sinistro\", \"Manica\"): il banco di taglio distingue i pezzi per nome.",
       "quantityHint": "Quanti di questo pezzo prende un capo (da 1 a 99).",
-      "lineHint": "La riga di distinta da cui si taglia.",
+      "lineHint": "Il materiale da cui si taglia.",
       "gradeHint": "La scelta più bassa da cui si può tagliare; una scelta migliore va sempre bene.",
       "gradeNotLeather": "La scelta minima è una regola della pelle: scegli prima una riga di pelle."
     },

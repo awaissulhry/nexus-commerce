@@ -8,7 +8,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
-import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, watchedBy, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -80,7 +80,7 @@ export async function orderRuleOf(db: Reader, input: { readonly companyId: strin
   if (rules.length === 0) return { waits: false, askable: false, requesterId, approver: null, fields: [] }
   const askers = [...new Set([requesterId, input.actorId].filter((id): id is string => id !== null))]
   const choice = chooseRules(rules, { companyId: input.companyId, facts: salesOrderFacts(input.shape), askers }, SALES_ORDER_FIELDS, now)
-  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null, fields: [...new Set(choice.matched.flatMap((rule) => parseCondition(rule.condition)?.rows.map((row) => row.field) ?? []))] }
+  return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null, fields: [...new Set(choice.matched.flatMap((rule) => watchedBy(parseCondition(rule.condition)?.rows.map((row) => row.field) ?? [])))] }
 }
 
 /**

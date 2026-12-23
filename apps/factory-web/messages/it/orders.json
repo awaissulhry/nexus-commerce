@@ -888,37 +888,7 @@
     "revoked_other": "{count} pagine precedenti hanno smesso di aprirsi.",
     "contactTyped": "il contatto amministrativo del cliente"
   },
-  "payment": {
-    "title": "Registra il pagamento dell'acconto · {number}",
-    "body": "Inserisci il bonifico come è arrivato sul conto. Va su questo acconto, mai oltre quanto chiede ancora.",
-    "amount": "Importo ricevuto",
-    "amountHint": "Ancora da pagare: {left}",
-    "receivedOn": "Ricevuto il",
-    "reference": "Riferimento bancario (CRO / TRN)",
-    "referenceHint": "Come lo mostra l'estratto conto; un riferimento si registra una volta sola.",
-    "note": "Nota per l'ufficio (facoltativa)",
-    "issue": "Emetti ora la fattura di acconto (TD02)",
-    "issueHint": "La TD02 prende ora il suo numero; ti viene chiesto il codice dell'app di autenticazione.",
-    "untick": "Per registrare subito il pagamento, togli la spunta da “Emetti ora la fattura di acconto (TD02)”: il pagamento entra e il TD02 si emette quando il motivo sopra è risolto.",
-    "issueOff": "Il pagamento viene registrato ora; la TD02 segue da sola poco dopo (se i suoi controlli la rifiutano, la emette l'amministrazione dall'acconto).",
-    "issueByFinance": "La TD02 segue da sola poco dopo il pagamento; se i suoi controlli la rifiutano, la emette una persona con il diritto di emettere fatture.",
-    "noInvoice": "A questo acconto non segue alcuna fattura di acconto (per la sua regola IVA).",
-    "over": "Più di quanto resta: {left} va sull'acconto, il resto rimane sul pagamento.",
-    "go": "Registra {amount}",
-    "goEmpty": "Registra il pagamento",
-    "doneFull": "{amount} registrati ({reference}): l'acconto è pagato.",
-    "donePart": "{amount} registrati ({reference}): parte dell'acconto resta da pagare.",
-    "td02Issued": "Fattura di acconto {number} emessa.",
-    "td02FilesPending": "Fattura di acconto {number} emessa; i suoi file sono ancora in preparazione.",
-    "td02Later": "La fattura di acconto (TD02) segue da sola tra poco; se i suoi controlli la rifiutano, la emette l'amministrazione dall'acconto.",
-    "td02NotNeeded": "Non segue alcuna fattura di acconto.",
-    "problem": {
-      "amount": "Inserisci un importo sopra zero, ad es. 1872,00",
-      "date": "Scegli il giorno in cui è arrivato",
-      "future": "Un pagamento si registra quando è arrivato",
-      "reference": "Inserisci il riferimento della banca"
-    }
-  },
+
   "sdiSend": {
     "title": "Invia {number} allo SDI",
     "body": "La fattura di acconto del {date} va al Sistema di Interscambio, che la consegna al cliente. Dopo non si può cambiare.",
@@ -1022,7 +992,6 @@
     "title": "Conferma che sei tu",
     "confirm": "Conferma",
     "sentence": {
-      "td02": "Emettere la fattura di acconto le dà il numero per sempre. Inserisci il codice dell'app di autenticazione.",
       "sdi": "Inviare una fattura allo SDI non si può annullare. Inserisci il codice dell'app di autenticazione.",
       "waive": "Rinunciare a un pagamento anticipato del cliente è una decisione del titolare. Digita il codice dell’app di autenticazione."
     },
@@ -3158,16 +3127,16 @@
       "chargeWaitsYes": "Spesa aggiunta · il totale è salito: l’ordine ora aspetta il sì di {customer}. Chiedilo a {customer} da Modifiche › Accordo del cliente.",
       "plainEmail": "Salvato · chiesto a {customer} per e-mail.",
       "plainPortal": "Salvato · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
-      "plainAfterYes": "Salvato. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
+      "plainAfterYes": "Salvato. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "changedEmail": "Salvato · ordini di lavoro cambiati: {changed} · chiesto a {customer} per e-mail.",
       "changedPortal": "Salvato · ordini di lavoro cambiati: {changed} · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
-      "changedAfterYes": "Salvato · ordini di lavoro cambiati: {changed}. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
+      "changedAfterYes": "Salvato · ordini di lavoro cambiati: {changed}. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "waitsEmail": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "waitsPortal": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
-      "waitsAfterYes": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
+      "waitsAfterYes": "Salvato · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "bothEmail": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto a {customer} per e-mail.",
       "bothPortal": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
-      "bothAfterYes": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica; a {customer} si chiede dopo il suo sì.",
+      "bothAfterYes": "Salvato · ordini di lavoro cambiati: {changed} · in attesa della produzione: {waits} — decidi in questa pagina. Prima risponde una seconda persona della fabbrica. Fino ad allora a {customer} non arriva niente: nessuna domanda e nessun acconto.",
       "askedAlready": "{customer} è già stato interpellato: la richiesta aspetta in Tocca a {customer}."
     },
     "request": {

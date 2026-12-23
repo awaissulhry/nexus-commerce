@@ -79,7 +79,13 @@ async function copySeedOperations(workOrderId: string): Promise<number> {
   )
   return result.rowCount ?? 0
 }
-const release = (workOrderId: string, version: number) => call('POST', `/production/work-orders/${workOrderId}/release`, { version, materialOverride: { reason: 'The rest of the leather arrives next week (made up).' } })
+/** SEED-SO-0002 has an open wish of its customer: a release by hand asks about it, and it is passed in words. The board is what these tests look at. */
+const release = async (workOrderId: string, version: number) => {
+  const send = (more: object = {}) => call('POST', `/production/work-orders/${workOrderId}/release`, { version, materialOverride: { reason: 'The rest of the leather arrives next week (made up).' }, ...more })
+  const first = await send()
+  const asked = first.statusCode === 409 && ((first.json().error.issues ?? []) as { path: string }[]).some((issue) => issue.path === 'override/CUSTOMER_ASKS')
+  return asked ? send({ override: { reason: 'Agreed with the customer by phone (made up).', codes: ['CUSTOMER_ASKS'] } }) : first
+}
 const tray = 'Send it back to the tray on the planning board (Planning › Planning board)'
 
 /** A made-up CONFIRMED order of SEED-JKT-02 BLK to the brand P1 at company A that fixes no revision. */
@@ -140,6 +146,9 @@ beforeAll(async () => {
     const module = (await import(pathToFileURL(join(SEED_DIR, file)).href)) as { seed: (context: SeedContext) => Promise<unknown> }
     await module.seed(context)
   }
+  // The seeds leave a wish of the customer open on SEED-SO-0002, and a release by hand asks about it (production/one-first). It is answered here:
+  // these cases are about the planning board.
+  await db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE "tenantId" = '${T}' AND status IN ('OPEN', 'COUNTERED'); COMMIT;`)
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },

@@ -344,10 +344,9 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
   // through the catalogue's own wall), then stops: no tech pack, asks or orders for it (owr-s4-f8).
 
   it('Materials: the names, else "Not chosen yet" for a protective product, else "Fabric"; null without the read', () => {
-    expect(materialOf({ materials: ['Kangaroo'], protective: true })).toEqual({ text: 'Kangaroo' })
-    expect(materialOf({ materials: [], protective: true })).toEqual({ key: 'notChosen' })
-    expect(materialOf({ materials: [], protective: false })).toEqual({ key: 'fabric' })
-    expect(materialOf({ materials: null, protective: true })).toBeNull()
+    expect(materialOf({ materials: ['Kangaroo'] })).toEqual({ text: 'Kangaroo' })
+    expect(materialOf({ materials: [] })).toEqual({ key: 'notChosen' })
+    expect(materialOf({ materials: null })).toBeNull()
   })
 
   // Pin moved (owr-s4-34, full list row 12): "Ask for the change" sends a product change request now (no New order, no `change=`).
@@ -374,7 +373,7 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
   })
 
   it('every new word in en and it; the old look\'s words are gone', () => {
-    const NEW = ['overview.facts.materials', 'overview.facts.notChosen', 'overview.facts.fabric', 'overview.facts.ceClass', 'overview.facts.noClass', 'overview.sizes.answerRange', 'overview.sizes.answerOne', 'overview.sizes.base', 'overview.sizes.mtm', 'overview.sizes.mtmHow', 'overview.sizes.none', 'overview.price.agreed', 'overview.change.none', 'overview.change.field', 'overview.change.placeholder', 'overview.change.fieldLabel', 'overview.change.send', 'overview.change.first', 'list.inOrders_one', 'list.inOrders_other']
+    const NEW = ['overview.facts.materials', 'overview.facts.notChosen', 'overview.facts.ceClass', 'overview.facts.noClass', 'overview.sizes.answerRange', 'overview.sizes.answerOne', 'overview.sizes.base', 'overview.sizes.mtm', 'overview.sizes.mtmHow', 'overview.sizes.none', 'overview.price.agreed', 'overview.change.none', 'overview.change.field', 'overview.change.placeholder', 'overview.change.fieldLabel', 'overview.change.send', 'overview.change.first', 'list.inOrders_one', 'list.inOrders_other']
     // owr-s4-20c (moved): the page's own sheet words went — the sheet says the office's ONE sheet words (lib/product-sheet sheet-words)
     const GONE = ['overview.sizes.range', 'overview.price.colour', 'overview.price.each', 'overview.price.ask', 'overview.orders.answer_one', 'overview.orders.pieces_one', 'overview.change.answer', 'overview.change.ask', 'overview.change.how', 'sheet.material', 'sheet.ceClass', 'sheet.ceClassStandard', 'sheet.notChosen', 'sheet.fabric', 'sheet.note', 'sheet.noPicture', 'sheet.type', 'sheet.family', 'sheet.sizes', 'sheet.protection', 'sheet.front', 'sheet.back', 'sheet.mtm', 'sheet.noSizes']
     const flat = (value: unknown, at = ''): Record<string, unknown> =>

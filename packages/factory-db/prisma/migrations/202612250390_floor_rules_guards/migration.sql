@@ -37,16 +37,17 @@ BEGIN
     FROM "Inspection" i
     WHERE i."tenantId" = NEW."tenantId" AND i."workOrderId" = NEW."workOrderId" AND i."bundleId" IS NULL AND i."lotBaskets" IS NULL
       AND (i."status" = 'PASSED' OR i."id" = NEW."inspectionId");
+  -- The new release is among them: the trigger runs after its row was written.
   SELECT (SELECT coalesce(sum(r."quantity"), 0) FROM "QualityRelease" r WHERE r."tenantId" = NEW."tenantId" AND r."workOrderSizeId" = NEW."workOrderSizeId")
        - (SELECT coalesce(sum(v."quantity"), 0) FROM "QualityReleaseReversal" v WHERE v."tenantId" = NEW."tenantId" AND v."workOrderSizeId" = NEW."workOrderSizeId")
     INTO released;
-  IF released + NEW."quantity" > looked + by_number THEN
-    RAISE EXCEPTION 'quality: % garment(s) of cell % were looked at and % are released (less reversals); release % of % more is refused: a garment is released once', looked + by_number, NEW."workOrderSizeId", released, NEW."id", NEW."quantity"
+  IF released > looked + by_number THEN
+    RAISE EXCEPTION 'quality: % garment(s) of cell % were looked at and % are released (less reversals); release % of % more is refused: a garment is released once', looked + by_number, NEW."workOrderSizeId", released - NEW."quantity", NEW."id", NEW."quantity"
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END $$;
 
--- After "QualityRelease_check" by name: that one says first what is wrong with the inspection itself.
-CREATE TRIGGER "QualityRelease_once" BEFORE INSERT ON "QualityRelease"
+-- AFTER the row: the wall between brands and sites answers first, and nobody hears how many garments of another one's basket were looked at.
+CREATE TRIGGER "QualityRelease_once" AFTER INSERT ON "QualityRelease"
   FOR EACH ROW EXECUTE FUNCTION "factory_quality_release_once"();

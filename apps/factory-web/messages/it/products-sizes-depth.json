@@ -486,7 +486,7 @@
       "frozen": "Questa versione è congelata: la scheda cambia solo in una nuova versione.",
       "approved": "La scheda è approvata: riaprila per cambiarla.",
       "archivedSpec": "Questa scheda è archiviata: non cambia più.",
-      "noManage": "Per cambiare la scheda serve il permesso di modificare una distinta base in bozza (il ruolo di chi sviluppa il prodotto).",
+      "noManage": "Per cambiare la scheda serve il permesso di modificare una lista dei materiali in bozza (il ruolo di chi sviluppa il prodotto).",
       "rule": "La regola di modifica del prodotto blocca i cambi in questo stato del ciclo di vita (Impostazioni prodotto).",
       "noRange": "Il prodotto non ha ancora taglie: prima sceglile qui sopra.",
       "noRelease": "Per approvare o riaprire serve il permesso di rilasciare una versione.",
@@ -499,7 +499,7 @@
       "archived": "Il prodotto è archiviato: la sua scheda misure è in sola lettura.",
       "approved": "La scheda è approvata: i suoi valori sono in sola lettura. Riaprila per cambiarli.",
       "archivedSpec": "Questa scheda misure è archiviata: è in sola lettura.",
-      "noManage": "Puoi leggere la scheda; per cambiarla serve il permesso di modificare una distinta base in bozza.",
+      "noManage": "Puoi leggere la scheda; per cambiarla serve il permesso di modificare una lista dei materiali in bozza.",
       "rule": "La regola di modifica del prodotto blocca i cambi nel suo stato del ciclo di vita: la scheda è in sola lettura (Prodotti › Impostazione prodotti)."
     },
     "offline_one": "Offline: {count} valore aspetta su questa pagina e parte quando torna la connessione.",

@@ -8,7 +8,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
-import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
+import { depositGoes, bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, bankKept, whichOf, softLocked, takeBackProblem, withoutPlace, wordsOf, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
 import { creditsAsk, actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
@@ -30,6 +30,10 @@ describe('"Money came in"', () => {
     const last = OPEN_ITEMS[OPEN_ITEMS.length - 1]!
     expect(inOrder(OPEN_ITEMS, draft(), last.id).order[0]).toBe(last)
     expect(placesOf(OPEN_ITEMS, placedOf(draft({ amount: '1,00' }), OPEN_ITEMS, last.id), draft({ amount: '1,00' }), last.id)).toEqual([{ item: last, amount: 100, left: last.openAmount! - 100 }])
+  })
+  it('what the customer wrote with its "I paid" is the start of the bank’s words, only when the server would take it', () => {
+    expect(wordsOf(' Bonifico 4711 ')).toBe('Bonifico 4711')
+    for (const words of [null, undefined, '', '  ', 'pagato ieri € 200!']) expect(wordsOf(words)).toBe('')
   })
   it('a paper that asks exactly this amount gets it, whatever is due first; two of the same amount: it asks which, unless the bank’s words say it', () => {
     const paper = (id: string, open: number, dueDate: string, over: Partial<(typeof OPEN_ITEMS)[number]> = {}) => ({ ...OPEN_ITEMS[1]!, id, openAmount: open, dueDate, orderNumber: `SO-2026-${id}`, ...over })

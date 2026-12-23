@@ -13,7 +13,7 @@ import { officeContextOf } from '../../sales/orders/access'
 import { basketNameOfCode } from '../baskets/name'
 import { draftGroupsOf, goodsLinesOf, orderNow, printsOf } from '../print-start/store'
 import { openOf } from './make'
-import { firstStepsOf, livePieces, oldPieceCounts, workedOn, type PieceRow } from './store'
+import { firstStepsOf, livePieces, oldPieceCounts, piecesWithRest, workedOn, type PieceRow } from './store'
 
 /**
  * GET /production/orders/:orderId/one-first — the pieces that are made first and where each stands (`piece`: the one that needs a person first), and
@@ -62,12 +62,14 @@ export async function readOneFirst(caller: CommandCaller, orderId: string) {
         another: { may: now !== null && can(actor, PRODUCTION_PRINT_START, scope), counts: await oldPieceCounts(db, piece), lines: withOwnSize(piece, labelOf(piece.salesOrderLineId), linesOf((line) => sameThing(line) === sameThing(piece.line))) },
         startedAt: toUtcIso(piece.createdAt),
         answeredAt: piece.answeredAt ? toUtcIso(piece.answeredAt) : null,
-        mayTakeBack: piece.state === 'MAKING' && can(actor, PRODUCTION_PRINT_START, scope) && !(await workedOn(db, piece.workOrderId)),
+        mayTakeBack: piece.state === 'MAKING' && !printed && can(actor, PRODUCTION_PRINT_START, scope) && !(await workedOn(db, piece.workOrderId)),
       })
     }
     const spoken = new Set(live.map((piece) => sameThing(piece.line)))
-    const free = linesOf((line) => !spoken.has(sameThing(line)))
-    const refusal = firstRefusal({ status: current.status, startable: PRINT_START_ORDER_STATUSES, printed, live: live.length > 0 && free.length === 0, open: Math.max(0, ...free.map((line) => line.speaksFor)), openHere: free.length })
+    // Once the order was printed only what still waits behind a first piece can have one.
+    const rests = new Set(printed ? (await piecesWithRest(db, [orderId])).map((piece) => sameThing(piece.line)) : [])
+    const free = linesOf((line) => !spoken.has(sameThing(line)) && (!printed || rests.has(sameThing(line))))
+    const refusal = firstRefusal({ status: current.status, startable: PRINT_START_ORDER_STATUSES, printed: printed && free.length === 0, live: live.length > 0 && free.length === 0, open: Math.max(0, ...free.map((line) => line.speaksFor)), openHere: free.length })
     return {
       order: { id: current.id, number: current.number, version: current.version },
       piece: pieces[0] ?? null,

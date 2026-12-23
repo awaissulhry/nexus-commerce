@@ -319,7 +319,7 @@ export const shareEightDContract = defineContract({
 // ── s4 (session 4 of the Owner round 2026-12-17, N28-N30; helper C2): the grid, the two amounts of a row, the photo order ──
 // The imports of this block stay with it (the file is shared by two builders).
 import { AMOUNT_LIMITS } from '@nexus/factory-domain/sales/returns/amounts'
-import { PICTURES_MAX } from '../../product/images/small-pictures'
+import { PICTURES_MAX } from '../../product/images/small-pictures-answer'
 import { amountAnswer, amountCell, amountSums, photoList } from '../returns/contract'
 
 const s4Line = input({ returnId: id(), lineId: id() })

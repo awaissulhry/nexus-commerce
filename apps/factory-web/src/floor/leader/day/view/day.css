@@ -172,7 +172,7 @@ button.fw-dy-item-head {
   cursor: pointer;
 }
 button.fw-dy-item-head:focus-visible {
-  outline: 3px solid var(--nds-focus-ring, var(--nds-primary));
+  outline: 3px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-dy-item-text {

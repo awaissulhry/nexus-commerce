@@ -5,7 +5,7 @@ import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Se
 import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
 import type { MockupPagesRead } from './overview/use-mockup-pages' // owr-s2-7 (check-view-boundaries)
 import type { StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
-import type { AmendmentsAnswer, CancelCheck, CancelReason, CloseLinesAnswer, CopyAnswer, DepositLinkAnswer, DepositReceived, Order, OrderWorkOrder, Schedule, SdiStatus, Settlement } from '../api'
+import type { AmendmentsAnswer, CancelCheck, CancelReason, CloseLinesAnswer, CopyAnswer, DepositLinkAnswer, Order, OrderWorkOrder, Schedule, SdiStatus, Settlement } from '../api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules' // F-OP-107 (B2)
 import type { ClosePreview } from '../api' // F-OP-107
 import type { MoneyPlanAct, MoneyPlanBody, MoneyPlanPreview } from '../api' // F-OM-201
@@ -107,7 +107,8 @@ export type LinesDialog = { kind: 'closeLines'; lineIds?: readonly string[] } | 
 // F-OM-201 / 202: + the plan's hand windows (one act of the money plan on a row, or the head's) and Undo this payment….
 export type MoneyDialog =
   | { kind: 'depositLink'; requestId: string }
-  | { kind: 'depositPayment'; requestId: string; /** owr-s4-f9 (row 32): opened by a notice's "Record it…" — filled from it; saved → the notice is answered RECORDED. */ noticeId?: string }
+  /** The page opens Finance's one window ("Money came in") for it, on this deposit; from a customer's "I paid": filled with what they said. */
+  | { kind: 'depositPayment'; requestId: string; noticeId?: string }
   | { kind: 'sdiSend'; invoiceId: string }
   | { kind: 'moneyPlan'; act: MoneyPlanAct; stepId: string | null; requestId: string | null }
   | { kind: 'undoPayment'; requestId: string; paymentId: string }
@@ -328,8 +329,6 @@ export interface OrderRecordModel {
   dialogProblem: Phrase | null
   /** The bank-details page just sent (the dialog shows to whom and until when). */
   sentLink: DepositLinkAnswer | null
-  /** The payment just recorded (the dialog shows what followed: PAID, the TD02). */
-  recorded: DepositReceived | null
   /**
    * F-OM-201 / 202 (use-money-acts): the plan's hand window — the plan before → after (its preview read) and a refusal in this page's
    * words; the payment terms library (Change payment terms…); the customer's contacts (Send the page…); a SOFT-locked month asked
@@ -483,17 +482,7 @@ export interface OrderRecordModel {
   linesTab?: LinesTabModel | null
   // ---- end F-OL-01
   /** Design cases: what a dialog holds typed. */
-  draft?: { date?: string; reason?: string; reasonCode?: string; lineIds?: string[]; scope?: 'order' | 'lines'; amount?: string; reference?: string; receivedOn?: string; issue?: boolean; message?: string; typed?: string }
-}
-
-export interface PaymentInput {
-  amount: number
-  receivedOn: string
-  reference: string
-  note: string
-  issue: boolean
-  /** F-OM-202 (P1-B1): why it goes into a SOFT-locked month (asked once the API says the month is locked); absent: not asked. */
-  lockReason?: string
+  draft?: { date?: string; reason?: string; reasonCode?: string; lineIds?: string[]; scope?: 'order' | 'lines'; message?: string; typed?: string }
 }
 
 // ---- F-OM-201 / 202: the plan's hand windows' state (use-money-acts) ----
@@ -577,7 +566,6 @@ export interface OrderRecordActions {
   onMarginTarget?: (body: { readonly targetPct: string | null; readonly reason: string }) => void
   /** F-OM-202 (B-OM-022): stop the bank-details page sent for this request (its live link), with a reason. */
   onStopPage?: (requestId: string, reason: string) => void
-  onRecordPayment?: (requestId: string, input: PaymentInput) => void
   onSendSdi?: (invoiceId: string) => void
   onStepUpSubmit?: (code: string) => void
   onStepUpCancel?: () => void
