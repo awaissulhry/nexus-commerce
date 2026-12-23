@@ -3503,7 +3503,7 @@
     },
     "payment": {
       "undo": "Annulla questo pagamento…",
-      "open": "Apri in Amministrazione › Pagamenti ›",
+      "open": "Apri in Amministrazione › Incassi ›",
       "copyRef": "Copia il riferimento bancario",
       "more": "Altro per il pagamento del {date}",
       "td02": "Per questo è stata emessa la TD02 {number}",
@@ -3693,7 +3693,7 @@
     },
     "notice": {
       "planChanged": "Il piano è stato cambiato a mano; la cronologia conserva il valore precedente.",
-      "undone": "Il pagamento è stato annullato; resta in Amministrazione › Pagamenti come annullato.",
+      "undone": "Il pagamento è stato annullato; resta in Amministrazione › Incassi come annullato.",
       "priceAccepted": "La differenza di prezzo è accettata a mano.",
       "priceUnaccepted": "L'accettazione è annullata: i prezzi si confrontano di nuovo.",
       "costLineAdded": "Il costo impostato a mano è contato nel margine.",
@@ -3710,7 +3710,7 @@
         "open": "L'acconto torna Aperto."
       },
       "told": "nessuna e-mail; il suo portale mostra di nuovo l'acconto aperto.",
-      "never": "Il pagamento non si cancella mai: resta in Amministrazione › Pagamenti, annullato, con il tuo motivo."
+      "never": "Il pagamento non si cancella mai: resta in Amministrazione › Incassi, annullato, con il tuo motivo."
     },
     "lock": {
       "label": "Perché va in un mese chiuso",
