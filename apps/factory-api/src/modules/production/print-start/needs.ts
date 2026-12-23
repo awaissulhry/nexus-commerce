@@ -1,9 +1,10 @@
-import { can, NO_ROWS, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, NO_ROWS, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { Prisma } from '@nexus/factory-db'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { CHECK_CLASS, stopsThePrint, type PrintCheckCode } from '@nexus/factory-domain/production/print-start/checks'
 import { askWords } from '@nexus/factory-domain/production/print-start/customer-asks'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
+import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { ASK_RULES, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -110,13 +111,14 @@ export async function printNeeds(caller: CommandCaller): Promise<{ rows: PrintNe
         rows.push({ kind: 'CUSTOMER_ASKS', on: { id: ask.id, name: '' }, said: askWords(ask), written: null, amount: null, orders: [{ id: order.id, number: order.number }], count: 1, stopsPrint: stops('CUSTOMER_ASKS'), maySolve, solvedBy: [] })
       }
     }
+    const whole = (site: { readonly id: string; readonly companyId: string }): boolean => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: site.companyId, siteId: site.id })
     for (const kind of SOLVED) {
       const own = mine.includes(kind) ? await within(RIGHT[kind]) : []
       const seen = new Set(own.map((order) => order.id))
       const others = stops(kind) ? toPrint.filter((order) => !seen.has(order.id)) : []
       const solves = (order: OrderRow) => can(actor, RIGHT[kind], { companyId: order.companyId, partyId: order.partyId })
       for (const [maySolve, orders] of [[true, [...own, ...others.filter(solves)]], [false, others.filter((order) => !solves(order))]] as const) {
-        if (orders.length > 0) rows.push(...(await NEEDS[kind](client, orders, now)).map((row) => ({ ...row, maySolve, solvedBy: [] })))
+        if (orders.length > 0) rows.push(...(await NEEDS[kind](client, orders, now, whole)).map((row) => ({ ...row, maySolve, solvedBy: [] })))
       }
     }
     const companies = new Map(toPrint.map((order) => [order.id, order.companyId]))
@@ -159,7 +161,8 @@ class Rows {
 }
 
 type Client = Parameters<Parameters<CommandCaller['withClient']>[0]>[0]
-const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[], now: Date) => Promise<Thing[]>>> = {
+/** `whole`: the reader reaches every customer and supplier at the site, so a purchase order may be named to them. */
+const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[], now: Date, whole: (site: { readonly id: string; readonly companyId: string }) => boolean) => Promise<Thing[]>>> = {
   async CERTIFICATE(client, orders, now) {
     const rows = new Rows()
     for (const order of orders) {
@@ -177,7 +180,7 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
     for (const order of orders) for (const line of order.lines) if (open.has(line.styleId)) rows.add('PRODUCT', { id: line.styleId, name: open.get(line.styleId)! }, order)
     return rows.all()
   },
-  async MATERIAL(client, orders) {
+  async MATERIAL(client, orders, _now, whole) {
     const rows = new Rows()
     const sites = new Map<string, string>()
     const numbers = new Map(orders.map((order) => [order.id, order]))
@@ -194,7 +197,7 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
           const cover = covers.get(key)
           if (!cover) continue
           // Somebody wrote the order and did not send it: said, or it is forgotten. One that waits for a yes waits for that person.
-          const written = new Dec(cover.toBuy).gt(0) ? null : (cover.orders.find((order) => !order.waitsYes) ?? null)
+          const written = new Dec(cover.toBuy).gt(0) || !whole(site) ? null : (cover.orders.find((order) => !order.waitsYes) ?? null)
           const open = left.get(key) ?? new Dec(written ? cover.written : cover.toBuy)
           const quantity = Dec.min(open, row.toOrder)
           left.set(key, open.minus(quantity))

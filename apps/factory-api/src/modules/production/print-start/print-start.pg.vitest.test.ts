@@ -1285,5 +1285,16 @@ describe('Today asks the buyer for a material only while it is still to buy', ()
     // Found bad, it helps nobody: the buyer is asked again.
     await force(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
     expect((await toOrder())!).toMatchObject({ amount: before.amount, written: null, maySolve: true })
+    // Somebody wrote the order and did not send it: said with its number, so that it is not forgotten; only to who reaches every customer.
+    const [customer] = await admin<{ party: string }>(`SELECT "partyId" AS party FROM "SalesOrder" WHERE id = $1`, [order])
+    SESSIONS.kept = office([{ permissions: ['home.view', 'purchasing.view', 'purchasing.manage'], companies: 'all', sites: 'all', parties: [customer!.party] }])
+    const theirs = async () => ((await ok('kept', 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'MATERIAL' && row.on.id.startsWith(lining))
+    expect(await theirs()).toMatchObject([{ written: null }])
+    const saved = await ok('buyer', 'POST', '/purchasing/order-now', { companyId: A.companyA, siteId: A.siteA1, supplierId: idOf('party:P2'), lines: [{ itemId: lining, itemColourId: grey, quantity: '100000', uom: 'M' }], needDate: '2099-01-10', how: 'LATER' }, 201)
+    expect((await toOrder())!).toMatchObject({ written: { id: saved.order.id, number: saved.order.number }, maySolve: true })
+    expect(await theirs()).toEqual([])
+    // It waits for a yes: that person has it, the buyer is asked nothing.
+    await force(`UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [saved.order.id])
+    expect(await toOrder()).toBeUndefined()
   })
 })
