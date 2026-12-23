@@ -153,17 +153,20 @@ export async function annulledNotesOf(db: Reader, shipmentId: string): Promise<{
 /** Papers of the products that were wrong and were taken back, of which a copy stays on this shipment: it travelled with goods. By their content. */
 export async function replacedPapersOf(db: Reader, shipmentId: string): Promise<ReplacedPaper[]> {
   const copies = await db.storedFile.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, status: 'AVAILABLE', sourceFile: { recordType: 'ComplianceDocument' } }, select: { sha256: true } })
-  const files = copies.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', status: 'REMOVED', sha256: { in: copies.map((copy) => copy.sha256) } }, select: { recordId: true, sha256: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
+  const files = copies.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', status: 'REMOVED', sha256: { in: copies.map((copy) => copy.sha256) } }, select: { id: true, recordId: true, sha256: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
   if (files.length === 0) return []
   const papers = await db.complianceDocument.findMany({ where: { id: { in: files.map((file) => file.recordId) } }, select: { id: true, styleId: true, kind: true, language: true, revision: true } })
   const styles = new Map((await db.style.findMany({ where: { id: { in: papers.map((paper) => paper.styleId) } }, select: STYLE_SELECT })).map((style) => [style.id, style]))
+  // The day it was taken back is in the history of the paper: the file's own row may be written again.
+  const backs = await db.auditLog.findMany({ where: { recordType: 'ComplianceDocument', recordId: { in: files.map((file) => file.recordId) }, action: 'product.compliance.takeBackDocumentFile' }, select: { at: true, after: true }, orderBy: { at: 'asc' } })
+  const takenBack = new Map(backs.map((row) => [(row.after as { fileId?: string } | null)?.fileId, row.at]))
   // One content may be the paper of several products: the one of goods on this shipment is meant.
   const orders = await db.shipmentLine.findMany({ where: { shipmentId }, select: { workOrderId: true } })
   const here = new Set((await db.workOrder.findMany({ where: { id: { in: [...new Set(orders.map((line) => line.workOrderId))] } }, select: { styleId: true } })).map((row) => row.styleId))
   return files.flatMap((file) => {
     const paper = papers.find((entry) => entry.id === file.recordId)
     const style = paper && here.has(paper.styleId) ? styles.get(paper.styleId) : undefined
-    return paper && style && (paper.kind === 'DECLARATION_OF_CONFORMITY' || paper.kind === 'USER_INFORMATION') ? [{ sha256: file.sha256, kind: paper.kind, language: paper.language, style: { id: style.id, code: style.code, name: style.name, revision: paper.revision }, on: businessDate(file.updatedAt) }] : []
+    return paper && style && (paper.kind === 'DECLARATION_OF_CONFORMITY' || paper.kind === 'USER_INFORMATION') ? [{ sha256: file.sha256, kind: paper.kind, language: paper.language, style: { id: style.id, code: style.code, name: style.name, revision: paper.revision }, on: businessDate(takenBack.get(file.id) ?? file.updatedAt) }] : []
   })
 }
 

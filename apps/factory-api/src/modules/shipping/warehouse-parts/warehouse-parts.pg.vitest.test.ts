@@ -75,7 +75,7 @@ describe('one piece to one rider, the others stay', () => {
     expect((await post('warehouse', `/shipping/shipments/${away}/arrived`)).status).toBe(200)
     id = away
     const view = await read(id)
-    expect(view).toMatchObject({ left: 3, held: null, may: true, note: true, boxGrams: 6000, warehouse: { name: 'Demo warehouse', city: 'Milano' }, customs: { from: 'IT', by: 'AGENT' }, parts: [] })
+    expect(view).toMatchObject({ left: 3, held: null, may: true, note: true, boxGrams: 6000, boxes: 1, warehouse: { name: 'Demo warehouse', city: 'Milano' }, customs: { from: 'IT', by: 'AGENT' }, parts: [] })
     expect(view.goods.map((row: Json) => row.left).sort()).toEqual([1, 2])
     expect(view.addresses.length).toBeGreaterThan(0)
   })
