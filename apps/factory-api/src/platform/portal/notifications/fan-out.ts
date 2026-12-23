@@ -8,7 +8,7 @@ import { noticeFrequencyOf, PARTNER_MESSAGE_TEMPLATES, partnerSentence, saidByNo
 import { type PartnerEmailFrequency, type PartnerEmailTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { isPartnerTaskKind, KIND_RULES } from '@nexus/factory-domain/portal/tasks/kinds'
 import { command, type CommandCaller } from '../../../core/command'
-import type { Clock } from '../../../core/time'
+import { serverClock, type Clock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../outbox/dispatch'
 import { processEmail, type EmailRuntime } from '../../email-out/service'
 import { latestOfGroup } from '../../notifications/store'
@@ -184,7 +184,7 @@ export async function mailPaperNewsAfterAll(caller: CommandCaller, invoiceId: st
 
 /** Notices that still want a mail, each with its reader as they are now (one who may not come in any more gets none). */
 async function noticesToMail(caller: CommandCaller, tenantId: string, where: Prisma.NotificationWhereInput, options: PartnerFanOutOptions): Promise<Made[]> {
-  const now = (options.clock ?? { now: () => new Date() }).now()
+  const now = (options.clock ?? serverClock).now()
   return caller.withClient(async (client) => {
     const rows = await client.notification.findMany({
       where,
