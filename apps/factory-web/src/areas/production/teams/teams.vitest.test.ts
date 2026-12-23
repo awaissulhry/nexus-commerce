@@ -605,7 +605,7 @@ describe('owr-s3-15 (D12): The teams of this order as the design — the check, 
 
   it('teams.js:144 tmClear\'s toast: the Teams page says the order has no team now (en + it)', () => {
     expect(source('./TeamsPage.tsx')).toContain("setNotice({ key: answer.rows.length > 0 ? 'notice.saved' : answer.restricted ? 'notice.noTeamNamed' : 'notice.noTeam' })")
-    expect(CATALOGUE.en['teams-board']?.['notice.noTeamNamed']).toBe('The order has no team now. Only team leaders, who is named for it today, and who cuts, picks or repairs it see its baskets.')
+    expect(CATALOGUE.en['teams-board']?.['notice.noTeamNamed']).toBe('The order has no team now. Only team leaders, the people named for it today, and the people who cut, pick or repair it see its baskets.')
     expect(CATALOGUE.en['teams-board']?.['notice.noTeam']).toBe('The order has no team now. Every worker sees its baskets.')
     expect(CATALOGUE.it['teams-board']?.['notice.noTeam']).toBeTruthy()
   })

@@ -16,7 +16,7 @@ import { waitsForMe } from '../../../../home/approvals/requests/model' // F-OP-1
 import { BLOCKER_KINDS, ORDER_YES_KINDS, placeOf, YES_PLACE, type BlockerKind, type BlockerPlace, type OrderYesKind } from '@nexus/factory-domain/production-brand/waiting'
 // ---- owr-s2-f3 (F3a): P's rows of "What waits" (./waits.ts) and the page's facts they come from ----
 import { byP, DEFAULT_WAIT_MAY, pOfBlocker, pWaitsOf, type CustomerOwnAsk, type WaitFacts, type WaitIcon, type WaitMay } from './waits'
-import { recordTabs, type OrderAbilities } from '../../model'
+import { hearsMoneyOf, recordTabs, type OrderAbilities } from '../../model'
 import { lifeOfOrder, type OrderFlowModel } from '../band/model'
 import { printAgainShownOf } from '../print/model'
 import { basketNameOf } from '../../../../../lib/production/basket-name'
@@ -547,6 +547,7 @@ type WaitingOrder = Pick<Order, 'openApprovals'> & {
   readonly status?: Order['status']
   readonly progress?: Pick<Order['progress'], 'shipped' | 'ordered' | 'readyNow'>
   readonly lines?: Order['lines']
+  readonly depositRequired?: Order['depositRequired']
 }
 
 /**
@@ -581,7 +582,7 @@ function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProducti
     lostPages: flow?.baskets ? flow.baskets.filter((entry) => entry.card.flags?.problem?.typeCode === 'PAPER').map((entry) => ({ bundleId: entry.card.bundleId, basket: entry.card.code ? basketNameOf(entry.card.code) : (entry.card.label ?? '') })) : null,
   }
   const can = page.can
-  const tabs = recordTabs({ ...can, margin: !!can.margin, viewOwn: can.viewOwn, viewWorkOrders: !!can.viewWorkOrders })
+  const tabs = recordTabs({ ...can, margin: !!can.margin, viewOwn: can.viewOwn, viewWorkOrders: !!can.viewWorkOrders }, order)
   const may: Partial<WaitMay> = {
     production: tabs.includes('production'),
     money: tabs.includes('money'),
@@ -590,7 +591,7 @@ function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProducti
     sendDesign: !!flow?.design.may,
     answerFloor: !!can.answerFloor,
     prices: !!can.price, // owr-s2-waits2 (L-7)
-    hearsWaits: hearsMoneyWaits(can),
+    hearsWaits: hearsMoneyOf(can, order),
     setPrice: !!can.price && !!can.manage, // owr-s2-waits2 (L-7): P's `turn` otto
     manage: !!can.manage,
     print: !!can.printStart,

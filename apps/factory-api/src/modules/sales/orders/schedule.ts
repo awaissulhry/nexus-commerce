@@ -453,11 +453,18 @@ const PLAN_RIGHT_WORDS = 'You do not read the payments of this order.'
  * still to pay (B-OM-002's one rule) and what is overdue (Europe/Rome day). Amounts and reasons with the price grain only.
  */
 export async function getSchedule(caller: CommandCaller, orderId: string) {
+  return planOf(caller, orderId, false)
+}
+
+/** The plan after an act on it: who may change a step reads what they changed (the act asked its own right). */
+export const planAfterAct = (caller: CommandCaller, orderId: string) => planOf(caller, orderId, true)
+
+async function planOf(caller: CommandCaller, orderId: string, acted: boolean) {
   const order = await officeOrder(caller, orderId)
   const actor = actorOf(officeContextOf(caller)) // B-OM-004
   const place = { companyId: order.companyId, partyId: order.partyId }
   // What is paid and what is still open, step by step: only for who hears that the order waits for money.
-  if (!hearsWaitsOf(actor, place)) throw new ForbiddenError(PLAN_RIGHT_WORDS)
+  if (!acted && !hearsWaitsOf(actor, place)) throw new ForbiddenError(PLAN_RIGHT_WORDS)
   const seesPayments = can(actor, PAYMENTS_VIEW, place)
   const mayUndo = can(actor, PAYMENTS_RECORD, place) && can(actor, PAYMENTS_VOID, place)
   const seesInvoices = can(actor, INVOICES_VIEW, place) // B-OM-027: a TD02's number only for invoices.view
@@ -613,7 +620,7 @@ export async function requestStep(caller: CommandCaller, orderId: string, milest
     tools.emit({ type: 'sales_order.schedule_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'REQUESTED', milestoneIds: [step.id], partyId: order.partyId /* B-SA-001 */ } })
     return { requestId }
   })
-  return { ...(await getSchedule(caller, order.id)), depositRequestId: result.requestId }
+  return { ...(await planAfterAct(caller, order.id)), depositRequestId: result.requestId }
 }
 
 // ---- the owner waives a deposit or a step before shipping (B-W2b-16) ----------------------------------------------------
@@ -717,5 +724,5 @@ export async function waiveDeposit(
     } else if (steps.length > 0) await remakeScheduleInCommand(tools, fresh, fresh.grossAmount, null, { note: 'An advance was waived: its money is asked with the steps that are left.' })
     return { milestoneIds: steps.map((entry) => entry.id), depositRequestId: waivedRequest }
   })
-  return { ...(await getSchedule(caller, order.id)), waived: result }
+  return { ...(await planAfterAct(caller, order.id)), waived: result }
 }

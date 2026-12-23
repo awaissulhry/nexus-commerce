@@ -634,14 +634,16 @@ export function landingOf(asked: string | null | undefined, can?: Pick<OrderAbil
 /** The tab an address asks for (see landingOf). */
 export const tabOf = (asked: string | null | undefined, can?: Pick<OrderAbilities, 'margin'>): RecordTab => landingOf(asked, can).tab
 
+/** Whether this person hears that this order waits for money. The right may stand for some customers only: the order's own answer then says null. */
+export const hearsMoneyOf = (can: MoneyWaitsMay, order?: { readonly depositRequired?: boolean | null | undefined } | null): boolean => hearsMoneyWaits(can) && order?.depositRequired !== null
+
 /** The tabs a person sees: every tab (each part inside says what its right holds back, never an empty tab with zeros). */
-export function recordTabs(can?: Pick<OrderAbilities, 'margin' | 'viewOwn' | 'viewWorkOrders'> & MoneyWaitsMay & { readonly viewInvoices?: boolean | undefined }): readonly RecordTab[] {
+export function recordTabs(can?: Pick<OrderAbilities, 'margin' | 'viewOwn' | 'viewWorkOrders'> & MoneyWaitsMay, order?: { readonly depositRequired?: boolean | null | undefined } | null): readonly RecordTab[] {
   // owb-of6 (design § 5i walls, § 5k "Who"): the designer (orders.view.own only) has no Money and no Shipments tab, and the Production
   // tab only with "Allow production" (workorders.view); everyone else keeps the seven.
-  // Money is for who hears that the order waits for money, or reads its invoices: to everybody else every line of it is held back.
+  // Money is for who hears that the order waits for money: to everybody else its plan is refused and every line of it is held back.
   if (!can) return RECORD_TABS
-  const money = hearsMoneyWaits(can) || !!can.viewInvoices
-  if (!can.viewOwn) return money ? RECORD_TABS : RECORD_TABS.filter((tab) => tab !== 'money')
+  if (!can.viewOwn) return hearsMoneyOf(can, order) ? RECORD_TABS : RECORD_TABS.filter((tab) => tab !== 'money')
   return RECORD_TABS.filter((tab) => tab !== 'money' && tab !== 'shipments' && (tab !== 'production' || !!can.viewWorkOrders))
 }
 

@@ -1496,7 +1496,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
   const goToItems = (row: OrderRow): MenuItemDef[] => [
     { id: 'head-go', heading: true, label: t('menu.group.goTo') },
     ...(['production', 'shipments', 'files'] as const).map((tab) => ({ id: `go-${tab}`, label: `${t(`tab.${tab}`)} ›`, href: orderHref(prefix, row, tab) })),
-    { id: 'deposit', label: `${t('tab.money')} ›`, href: orderHref(prefix, row, 'money') },
+    ...(hearsMoneyWaits(can) && row.deposit !== null ? [{ id: 'deposit', label: `${t('tab.money')} ›`, href: orderHref(prefix, row, 'money') }] : []),
   ]
   // N12: the row's ⋯ items, drawn by the design system's actionsColumn (pinned right, its width measured).
   const rowItems = (data: OrderRow): MenuItemDef[] => {

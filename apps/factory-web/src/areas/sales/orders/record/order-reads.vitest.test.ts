@@ -49,7 +49,7 @@ describe('nr-file-acts (D2): what the order page reads beside the order', () => 
   it('the page and the band\'s hook ask it before each of the five reads', () => {
     const page = read('./OrderRecord.tsx')
     expect(page).toContain('const reads = useMemo(() => orderReadsOf(session.permissions), [session.permissions])')
-    expect(page).toContain('      if (reads.schedule && money) {\n        setSchedule((known) => known ?? PART_LOADING)\n        partRead(() => getSchedule(api, value.id))') // FR-10 (R2 #10): its one quiet 429 retry
+    expect(page).toContain('      if (reads.schedule && value.depositRequired !== null && money) {\n        setSchedule((known) => known ?? PART_LOADING)\n        partRead(() => getSchedule(api, value.id))') // FR-10 (R2 #10): its one quiet 429 retry
     expect(page).toContain('    if (reads.requests) {\n      setRequests((known) => known ?? PART_LOADING)\n      listOrderRequests(api, readyId)')
     expect(page).toContain('customFields={reads.fields ? customFields : null}')
     const flow = read('./band/use-order-flow.ts')
