@@ -68,7 +68,7 @@ import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-f
  *   - numbers: a REQUEST row carries its own number (RQ-…), never an office number (an ACCEPTED request is listed as its order).
  *   - body data: a line's size sheet (a MEASUREMENTS file) is named only to a reader of measurements over the customer.
  * The filter bar (`f`, N33): ./sheet-filter.ts.
- * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (no drafts, no withdrawn) · drafts · incoming (Sent) ·
+ * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (the drafts too; no withdrawn) · drafts · incoming (Sent) ·
  * confirmed · production · ready · shipped · delivered · withdrawn (only on ask). `q`: number, subject, customer reference, the
  * customer (name or code), a line's style code. The tiles count the reader's whole scope under `partyId` and `q` (not `life`).
  *

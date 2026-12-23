@@ -238,7 +238,7 @@ export function tilePressed(tile: (typeof TILES)[number], filter: SheetFilter, b
 /**
  * owb-of-wf2 (walk fix W1, W2; prototype office.js O_FILTERS + portal.js filterTabs): the design's 8 tabs — All · Drafts · Incoming ·
  * Confirmed · In production · Ready to ship · Shipped · Delivered — each with its count, also 0. All counts the withdrawn orders too
- * (they stay under All: the design's All keeps every order that is not a draft; the Sheet hides them behind the toolbar's chip).
+ * (they stay under All; the Sheet hides them behind the toolbar's chip).
  * No count before the first read (never a made-up 0).
  */
 export function filtersOf(counts: SheetCounts | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {

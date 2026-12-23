@@ -56,7 +56,7 @@ export function priceSaidOf(look: ConfirmLook | null): PriceSaid | null {
 }
 
 /** The lines that go elsewhere than the order, one entry a place. */
-export function linesElsewhereOf(look: Pick<ConfirmLook, 'lineAddresses'> | null): { readonly seqs: readonly number[]; readonly words: string }[] {
+export function linesElsewhereOf(look: { readonly lineAddresses: ConfirmLook['lineAddresses'] } | null): { readonly seqs: readonly number[]; readonly words: string }[] {
   const out = new Map<string, number[]>()
   for (const { seq, words } of look?.lineAddresses ?? []) out.set(words, [...(out.get(words) ?? []), seq])
   return [...out].map(([words, seqs]) => ({ seqs, words }))
