@@ -12,12 +12,12 @@ import type { Reader } from './store'
 
 /**
  * B-W2b-GB02 (G088; B-W2b-21's gap "no auto-carry"): the worker's `payments.autoCarry` (background.ts W2B_GB02_HANDLERS).
- * On invoice.issued of a TD01 or TD24, while the company's switch ReceivablesSettings.depositAutoCarryOn is on (OFF by
- * default; the collections switches, PUT /receivables/collections/settings), each PAID deposit of the invoice's orders that
- * issues no deposit invoice (NONE) and still holds money is carried as a person would carry it (deposit-carry.ts
- * `carryInCommand`: the money locks, each live allocation reversed and placed on the oldest invoice of the order that takes
- * it whole), ONE system command per deposit. A deposit that cannot be carried (an invoice open for less than it holds) is
- * left to a person, its reason audited on the request; nothing is retried by itself.
+ * On invoice.issued of a TD01 or TD24, while the company's switch ReceivablesSettings.depositAutoCarryOn is on (ON by
+ * default; the collections switches, PUT /receivables/collections/settings), each deposit of the invoice's orders that
+ * issues no deposit invoice (NONE) and holds money is carried as a person would carry it (deposit-carry.ts `carryInCommand`:
+ * the money locks, each live allocation reversed and placed on the oldest invoices of the order as far as they are open, the
+ * rest on the deposit again), ONE system command per deposit. A deposit that cannot be carried is left to a person, its reason
+ * audited on the request; nothing is retried by itself.
  *
  * And once all goods of an order are invoiced its advances stop asking for what was not paid: the invoice asks for it (a customer is never asked
  * twice for the same money).
@@ -28,10 +28,11 @@ import type { Reader } from './store'
 export function autoCarryHandler(): EventHandler {
   return defineHandler({
     name: 'payments.autoCarry',
-    events: ['invoice.issued', 'payment.deposit_paid'],
+    events: ['invoice.issued', 'payment.deposit_paid', 'payment.allocated'],
     attempts: 10,
     async handle(event, { caller }) {
       if (event.type === 'payment.deposit_paid') return carryPaidLater(caller, event.payload as { depositRequestId: string; orderId: string | null }, event.eventId)
+      if (event.type === 'payment.allocated') return carryPartPaidLater(caller, event.payload as { target: string; targetId: string }, event.eventId)
       const { invoiceId } = event.payload as { invoiceId: string }
       const deposits = await caller.withClient(async (db) => {
         const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, select: { companyId: true, docType: true } })
@@ -39,8 +40,9 @@ export function autoCarryHandler(): EventHandler {
         const on = await placesByItself(db, invoice.companyId)
         const held = await depositsToCarry(db, await ordersOfInvoices(db, [invoiceId]))
         const wanted = [...held.values()].flat().filter((entry) => entry.ownInvoice || on)
-        // Money written down minutes ago may still be taken back: its own step puts it on the invoice when they are over.
-        const young = new Set((await db.paymentAllocation.findMany({ where: { depositRequestId: { in: wanted.filter((entry) => entry.ownInvoice).map((entry) => entry.depositRequestId) }, amount: { gt: 0 }, createdAt: { gt: new Date(serverClock.now().getTime() - DEPOSIT_INVOICE_WAIT_MINUTES * 60_000) } }, select: { depositRequestId: true } })).map((row) => row.depositRequestId))
+        // Money written down minutes ago may still be taken back: its own step puts it on the invoice when they are over. (What an earlier
+        // invoice did not take is no new money.)
+        const young = new Set((await db.paymentAllocation.findMany({ where: { depositRequestId: { in: wanted.filter((entry) => entry.ownInvoice).map((entry) => entry.depositRequestId) }, amount: { gt: 0 }, carriedFromId: null, createdAt: { gt: new Date(serverClock.now().getTime() - DEPOSIT_INVOICE_WAIT_MINUTES * 60_000) } }, select: { depositRequestId: true } })).map((row) => row.depositRequestId))
         return wanted.filter((entry) => !young.has(entry.depositRequestId)).map((entry) => entry.depositRequestId)
       })
       for (const depositRequestId of deposits) {
@@ -80,6 +82,13 @@ async function carryPaidLater(caller: CommandCaller, paid: { readonly depositReq
     if (carryRefused(outcome)) tools.audit({ action: 'payments.autoCarry', recordType: 'DepositRequest', recordId: depositRequestId, after: { carried: false, problem: outcome.problem } })
     return { carried: !carryRefused(outcome) }
   })
+}
+
+/** The same for a part of a deposit, which goes on asking for the rest. (Paid in full, payment.deposit_paid says it.) */
+async function carryPartPaidLater(caller: CommandCaller, placed: { readonly target: string; readonly targetId: string }, causationId: string): Promise<void> {
+  if (placed.target !== 'DEPOSIT_REQUEST') return
+  const request = await caller.withClient((db) => db.depositRequest.findUnique({ where: { id: placed.targetId }, select: { id: true, orderId: true, status: true } }))
+  if (request?.status === 'OPEN') await carryPaidLater(caller, { depositRequestId: request.id, orderId: request.orderId }, causationId)
 }
 
 /** After an invoice of goods: the advances of its orders that are invoiced whole stop asking (payments/deposit-asked). */

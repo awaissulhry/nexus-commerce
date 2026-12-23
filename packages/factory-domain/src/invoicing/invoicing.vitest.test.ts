@@ -152,18 +152,21 @@ describe('the deposit invoice (DPR 633/1972 art. 6 c.4; Q12)', () => {
       expect(waitingDepositMoney({ ...facts, payments: [payment('back', 0, '08:00')] })).toEqual([])
       expect(waitingDepositMoney({ ...facts, fiscalDocument: 'NONE', payments: [payment('p1', 30000, '08:00')] })).toEqual([])
     })
-    it('goods invoiced without it: onto their invoice, never a second one; its own invoice only for goods still to come', () => {
-      const goes = (goods: { open: number[]; stillToInvoice: number }, more: object = {}) => depositMoneyPlaces({ ...facts, payments: [payment('p1', 30000, '08:00'), payment('p2', 30000, '09:00')], goods, ...more }).map((place) => place.goes)
-      expect(goes({ open: [102480], stillToInvoice: 0 })).toEqual(['GOODS_INVOICE', 'GOODS_INVOICE'])
-      // The invoice takes one of them; nothing else is to be invoiced: the other is more than they owe.
-      expect(goes({ open: [40000], stillToInvoice: 0 })).toEqual(['GOODS_INVOICE', 'BY_HAND'])
-      expect(goes({ open: [40000], stillToInvoice: 50000 })).toEqual(['GOODS_INVOICE', 'OWN_INVOICE'])
-      expect(goes({ open: [], stillToInvoice: 50000 })).toEqual(['OWN_INVOICE', 'BY_HAND'])
-      expect(goes({ open: [0], stillToInvoice: 90000 }, { goodsLeftAt: { at: at('07:00'), on: '2026-11-02' } })).toEqual(['LATER_GOODS_INVOICE', 'LATER_GOODS_INVOICE'])
-      // Half of a payment is on an invoice of the deposit: the rest cannot move as a whole.
-      expect(goes({ open: [102480], stillToInvoice: 0 }, { invoicedOnce: 10000 })).toEqual(['BY_HAND', 'GOODS_INVOICE'])
-      const decision = (goods: { open: number[]; stillToInvoice: number } | null) => depositInvoiceDecision({ fiscalDocument: 'TD02', fiscalRule: 'X', paidAmount: 30000, paidOn: '2026-11-02', goodsLeftOn: null, goods }).required
-      expect([decision(null), decision({ open: [102480], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 30000 })]).toEqual([true, false, false, true])
+    it('goods invoiced without it: onto their invoice as far as it is open; its own invoice only for goods still to come', () => {
+      const goes = (goods: { open: number[]; stillToInvoice: number }, more: object = {}) => depositMoneyPlaces({ ...facts, payments: [payment('p1', 30000, '08:00'), payment('p2', 30000, '09:00')], goods, ...more }).map((place) => [place.paymentId, place.goes, place.amount])
+      expect(goes({ open: [102480], stillToInvoice: 0 })).toEqual([['p1', 'GOODS_INVOICE', 30000], ['p2', 'GOODS_INVOICE', 30000]])
+      // The invoice takes a part of the second; nothing else is to be invoiced: the rest is more than they owe.
+      expect(goes({ open: [40000], stillToInvoice: 0 })).toEqual([['p1', 'GOODS_INVOICE', 30000], ['p2', 'GOODS_INVOICE', 10000], ['p2', 'BY_HAND', 20000]])
+      expect(goes({ open: [40000], stillToInvoice: 50000 })).toEqual([['p1', 'GOODS_INVOICE', 30000], ['p2', 'GOODS_INVOICE', 10000], ['p2', 'OWN_INVOICE', 20000]])
+      expect(goes({ open: [], stillToInvoice: 50000 })).toEqual([['p1', 'OWN_INVOICE', 30000], ['p2', 'OWN_INVOICE', 20000], ['p2', 'BY_HAND', 10000]])
+      expect(goes({ open: [0], stillToInvoice: 90000 }, { goodsLeftAt: { at: at('07:00'), on: '2026-11-02' } })).toEqual([['p1', 'LATER_GOODS_INVOICE', 30000], ['p2', 'LATER_GOODS_INVOICE', 30000]])
+      // A part of a payment is on an invoice of the deposit: only the rest of it moves.
+      expect(goes({ open: [102480], stillToInvoice: 0 }, { invoicedOnce: 10000 })).toEqual([['p1', 'GOODS_INVOICE', 20000], ['p2', 'GOODS_INVOICE', 30000]])
+      const decision = (goods: { open: number[]; stillToInvoice: number } | null) => {
+        const { required, amount } = depositInvoiceDecision({ fiscalDocument: 'TD02', fiscalRule: 'X', paidAmount: 30000, paidOn: '2026-11-02', goodsLeftOn: null, goods })
+        return [required, amount]
+      }
+      expect([decision(null), decision({ open: [102480], stillToInvoice: 0 }), decision({ open: [0], stillToInvoice: 0 }), decision({ open: [100], stillToInvoice: 90000 })]).toEqual([[true, 30000], [false, 0], [false, 0], [true, 29900]])
     })
     it('the words say how long, in both languages', () => {
       expect(depositFirstWords('DEPOSIT_INVOICE_WAITS', { minutes: 6 }).en).toContain('in about 6 minutes')

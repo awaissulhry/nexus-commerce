@@ -144,6 +144,8 @@ export interface InvoiceMailFacts {
   readonly before?: MinorUnits
   /** What is placed on it already. */
   readonly paid?: MinorUnits
+  /** What they paid before that this invoice does not take: it stays for the next one. */
+  readonly kept?: MinorUnits
   readonly orders: readonly string[]
   readonly contactName: string | null
   readonly companyName: string
@@ -178,12 +180,13 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
   const deposits = facts.creditNote || already < onPaperSum ? [] : onPaper.map((deposit) => (it ? `Acconto pagato il ${day(deposit.day)}: ${money(deposit.amountMinor)}.` : `Deposit paid on ${day(deposit.day)}: ${money(deposit.amountMinor)}.`))
   const rest = deposits.length > 0 && already === onPaperSum ? (it ? `Resta da pagare: ${money(left)}.` : `Still to pay: ${money(left)}.`) : it ? `Avete già pagato ${money(already)}: restano ${money(left)}.` : `You paid ${money(already)} already: ${money(left)} is left.`
   const paid = facts.creditNote || already <= 0 ? null : left > 0 ? rest : it ? 'È già pagata: grazie.' : 'It is paid already: thank you.'
+  const stays = facts.creditNote || (facts.kept ?? 0) <= 0 ? null : it ? `Del vostro acconto restano ${money(facts.kept!)} per la prossima fattura.` : `${money(facts.kept!)} of your deposit stays for your next invoice.`
   const pay = facts.creditNote || left <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
   const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
-    body: [hello, '', what, ...(paid ? ['', ...deposits, paid] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
+    body: [hello, '', what, ...(paid || stays ? ['', ...(paid ? [...deposits, paid] : []), ...(stays ? [stays] : [])] : []), ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

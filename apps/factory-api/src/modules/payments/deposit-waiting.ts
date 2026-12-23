@@ -43,6 +43,12 @@ async function creditedForAnError(db: CommandTx, creditIds: readonly string[]): 
   return new Set(rows.map((row) => row.recordId!))
 }
 
+/** What the invoices of these orders' deposits say that no invoice of the goods took off yet, VAT included. `all`: a draft that takes it off counts too. */
+export async function depositInvoicesLeft(db: CommandTx, orderIds: readonly string[], deductions: 'issued' | 'all'): Promise<number> {
+  if (orderIds.length === 0) return 0
+  return (await depositInvoicesOf(db, { orderIds }, { deductions, except: null })).reduce((sum, deposit) => sum + Math.max(0, deposit.grossTotal - deposit.creditedGross - (deposit.netTotal > 0 ? Math.round((deposit.deductedNet * deposit.grossTotal) / deposit.netTotal) : 0)), 0)
+}
+
 /**
  * How far an order's goods are invoiced; null while no invoice of them has its number. One the tax office refused counts as made (it goes
  * again with the same sums), and takes no money until then.
@@ -63,7 +69,7 @@ export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: 
     return sum + (invoice.grossTotal > 0 ? net * Math.max(0, 1 - credited / invoice.grossTotal) : net)
   }, 0)
   // Deposits that have their own invoice and are on no goods' invoice yet come off what is left first.
-  const waiting = (await depositInvoicesOf(db, { orderIds: [orderId] }, { deductions: 'issued', except: null })).reduce((sum, deposit) => sum + Math.max(0, deposit.grossTotal - deposit.creditedGross - (deposit.netTotal > 0 ? Math.round((deposit.deductedNet * deposit.grossTotal) / deposit.netTotal) : 0)), 0)
+  const waiting = await depositInvoicesLeft(db, [orderId], 'issued')
   const left = own && own.netAmount > 0 ? Math.round((own.grossAmount * Math.max(0, own.netAmount - billed)) / own.netAmount) : 0
   return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting) }
 }

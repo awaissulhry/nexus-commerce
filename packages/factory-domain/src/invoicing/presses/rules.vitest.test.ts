@@ -60,6 +60,12 @@ describe('the mail of an invoice', () => {
     expect(invoiceMail({ ...deposit, before: 0, paid: 3_000, open: 9_200 }).body).toMatch(/Deposit paid on 1 Dec 2026: €10\.00\.\nYou paid €30\.00 already: €92\.00 is left\./)
     expect(invoiceMail({ ...facts, before: facts.total, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).toMatch(/It is paid already/)
     expect(invoiceMail({ ...facts, before: facts.total, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).not.toMatch(/Please pay/)
+    // A first part delivery of 122, a deposit of 200 paid before: nothing to pay, and the rest is told.
+    const small = invoiceMail({ ...facts, before: facts.total, kept: 7_800 }).body
+    expect(small).toMatch(/It is paid already: thank you\.\n€78\.00 of your deposit stays for your next invoice\./)
+    expect(small).not.toMatch(/Please pay/)
+    expect(invoiceMail({ ...facts, language: 'it', open: 0, kept: 7_800 }).body).toMatch(/Del vostro acconto restano .*78,00.* per la prossima fattura\./)
+    expect(invoiceMail({ ...facts, creditNote: true, kept: 7_800 }).body).not.toContain('78')
     // Given back since: the paper still says it, the mail does not.
     expect(invoiceMail({ ...deposit, before: 0 }).body).not.toMatch(/Deposit paid|Still to pay/)
     const credit = invoiceMail({ ...facts, language: 'it', creditNote: true })
