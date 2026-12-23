@@ -11,7 +11,7 @@ import { dayAt, quantity } from '../../../_shared/buying/model'
 import type { BuyRequest, NotCounted } from '../../requests/api'
 import type { AskedRequest } from '../../requests/ask/api'
 import type { BuyingCounts } from '../api'
-import { asTyped, canOrder, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
+import { alsoCounted, asTyped, canOrder, countIsOld, dayOfCount, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { LateLines, type LateModel } from './LateLines'
@@ -119,8 +119,21 @@ export function ToBuyView({ model, onAction }: { readonly model: ToBuyModel; rea
           <>
             <div className="fw-bn-bar">
               <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find')} placeholder={t('find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
-              <span className="fw-bn-hint">{countedWords(model, t, locale)}</span>
+              {countIsOld(model.countedAt, model.today) ? null : <span className="fw-bn-hint">{countedWords(model, t, locale)}</span>}
             </div>
+            {countIsOld(model.countedAt, model.today) ? (
+              <Banner
+                tone="warning"
+                title={t('countOld', { when: formatDateTime(model.countedAt!, { locale }) })}
+                action={
+                  model.rights.count ? (
+                    <Button size="sm" onClick={() => onAction({ type: 'count' })} heldReason={model.busy ? t('window.busy') : null}>
+                      {t('countNow')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : null}
             {rows.length === 0 && words.length === 0 ? <EmptyState title={t('noMatch')} /> : <List model={model} rows={rows} words={words} onAction={onAction} />}
             {model.more ? <p className="fw-bn-note">{t('moreRows')}</p> : null}
           </>
@@ -160,8 +173,7 @@ function NotCountedNote({ notCounted, prefix }: { readonly notCounted: NotCounte
 /** "Counted today 05:00, and after each Confirm." Only what is true for the plants shown. */
 function countedWords(model: ToBuyModel, t: ReturnType<typeof useBuyingWords>, locale: 'en' | 'it'): string {
   if (!model.countedAt) return ''
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(model.countedAt))
-  const when = day === model.today ? t('todayAt', { time: formatTime(model.countedAt, { locale }) }) : formatDateTime(model.countedAt, { locale })
+  const when = dayOfCount(model.countedAt) === model.today ? t('todayAt', { time: formatTime(model.countedAt, { locale }) }) : formatDateTime(model.countedAt, { locale })
   return t(model.runTime ? 'countedAndConfirm' : 'counted', { when })
 }
 
@@ -351,7 +363,7 @@ function Row({ model, row, onAction }: { readonly model: ToBuyModel; readonly ro
         <span className="fw-bn-hint">{under || row.item.code}</span>
       </td>
       <td data-label={t('col.why')}>
-        <Why row={row} prefix={model.prefix} />
+        <Why row={row} also={alsoCounted(row, model.rows ?? [])} prefix={model.prefix} />
       </td>
       <td className="fw-bn-num" data-label={t('col.buy')}>
         <span className="fw-bn-amount">
@@ -384,7 +396,7 @@ function Row({ model, row, onAction }: { readonly model: ToBuyModel; readonly ro
 }
 
 /** Why it is on the list, and who saw it. */
-function Why({ row, prefix }: { readonly row: BuyRequest; readonly prefix: string }) {
+function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: BuyRequest | null; readonly prefix: string }) {
   const t = useBuyingWords()
   const locale = useLocale()
   const unit = t(`uom.${row.baseUom}`)
@@ -422,6 +434,7 @@ function Why({ row, prefix }: { readonly row: BuyRequest; readonly prefix: strin
     <>
       <span>{first}</span>
       <span className="fw-bn-hint">{second}</span>
+      {also ? <span className="fw-bn-warn">{t('alsoCounted', { quantity: quantity(also.quantity, locale), uom: t(`uom.${also.uom}`) })}</span> : null}
       {row.hold && row.hold.code !== 'NO_SUPPLIER' ? <span className="fw-bn-warn">{t(`hold.${row.hold.code}`)}</span> : null}
     </>
   )

@@ -136,6 +136,7 @@ export const windowFacts = (extra: Partial<OrderWindowFacts> = {}): OrderWindowF
   contact: { id: 'ct-1', name: 'Seed Zoe', email: 'orders@seedzips.example.com', phone: '+39 333 000 0000' },
   mail: { ready: true, why: null },
   needDate: '2026-12-28',
+  neededOn: '2026-12-28',
   usualDays: 5,
   lines: [
     { request: { kind: 'PLAN', id: 'r-1', version: 1 }, item: { id: 'it-zip', code: 'SEED-ZIP-60', name: 'Zip black, 60 cm', kind: 'HARDWARE' }, colour: null, uom: 'PCS', uoms: ['PCS'], supplierCode: 'Z-60', unitPrice: '1.200000', priceFrom: 'LAST', quantity: '200.0000', needDate: '2026-12-28', orders: ['SEED-SO-0112'], always: null, askedBy: null },

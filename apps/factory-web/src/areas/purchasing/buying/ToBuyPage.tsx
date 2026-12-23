@@ -25,6 +25,7 @@ import { countNow, readRunTime, rememberSupplier } from './api'
 import { useAskPerson } from './ask/use-ask-person'
 import { lateLinesOf } from './late'
 import { asTyped, buyingRights, countedAt, typedQuantity, usualTicks } from './model'
+import { useBackHere } from './order/use-back-here'
 import { useOrderWindow } from './order/use-order-window'
 import { useBuyingCounts } from './use-counts'
 import type { LateLine } from './view/LateLines'
@@ -161,6 +162,7 @@ export function ToBuyPage() {
     },
     [api],
   )
+  useBackHere(pick !== null, () => void findFor(pick?.q ?? ''))
   const pickSupplier = useCallback(
     async (supplier: SupplierOption) => {
       if (!pick) return
@@ -265,7 +267,7 @@ export function ToBuyPage() {
       case 'order':
         return openOrder(action.rows)
       case 'supplier':
-        setPick({ rows: action.rows, names: action.rows.map((row) => row.item.name), q: '', found: [], remember: true, mayRemember: rights.materials, busy: false, failed: false })
+        setPick({ rows: action.rows, names: action.rows.map((row) => row.item.name), q: '', found: [], remember: true, mayRemember: rights.materials, addAt: session.permissions.includes('parties.manage') ? prefix : null, busy: false, failed: false })
         return void findFor('')
       case 'no':
         return setNo({ target: { kind: action.row.kind === 'ASKED' ? 'ASKED' : 'PLAN', id: action.row.refId, version: action.row.version, name: [action.row.item.name, action.row.colour?.name].filter(Boolean).join(', '), asker: action.row.asked?.requestedBy.name ?? '' }, reason: null, words: '', busy: false, failed: false })

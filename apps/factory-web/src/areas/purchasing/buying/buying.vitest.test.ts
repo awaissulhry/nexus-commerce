@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { SupplyLate } from '../../planning/exceptions/supply-late/api'
+import type { CameRow } from './api'
 import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
 import { lateLinesOf } from './late'
 import { opensLongList } from './long-list'
-import { badPrice, bodyOf, buyingRights, canOrder, comesToday, groupsOf, hurryOf, leftOf, lineSum, linesFrom, matches, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
+import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, comesToday, countIsOld, groupsOf, hurryOf, leftOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
 import { OrderedView, type OrderedModel } from './view/OrderedView'
 import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
 import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
@@ -137,6 +138,13 @@ describe('Ordered', () => {
     expect(orderedShown([orderedRow(), late, now], 'today', TODAY).map((row) => row.id)).toEqual(['po-31'])
     expect(orderedShown([orderedRow(), late, now], 'waits', TODAY).map((row) => row.id)).toEqual(['po-34'])
     expect(comesToday(orderedRow({ state: 'NOT_SENT', comes: { day: TODAY, from: 'WANTED' } }), TODAY)).toBe(false)
+    // The day we wanted is no word of theirs.
+    expect(orderedTag(orderedRow({ comes: { day: TODAY, from: 'WANTED' } }), TODAY).key).toBe('waitsThem')
+  })
+
+  it('one dot is enough after a name that ends with one', () => {
+    expect(oneDot('Order SEED-PO-1 goes to Seed Leather S.p.A..')).toBe('Order SEED-PO-1 goes to Seed Leather S.p.A.')
+    expect(oneDot('Order SEED-PO-1 goes to Seed Zips.')).toBe('Order SEED-PO-1 goes to Seed Zips.')
   })
 })
 
@@ -185,6 +193,18 @@ describe('the page "To buy"', () => {
     for (const text of ['Order 2 things…', 'Pick a supplier…', 'New order…', 'type="checkbox"']) expect(html).not.toContain(text)
   })
 
+  it('an old count says so, with the button; a line somebody asked for says when the app has the same thing on the list', () => {
+    const old = render(createElement(ToBuyView, { model: toBuy(BUYER, { countedAt: '2026-10-30T09:00:00.000Z', rights: { ...buyingRights(BUYER), count: true } }), onAction: nothing }))
+    for (const text of ['What is missing since then is not on this list', 'Count now']) expect(old).toContain(text)
+    expect(old).not.toContain('and after each Confirm')
+    expect([countIsOld('2026-12-21T04:00:00.000Z', TODAY), countIsOld('2026-12-20T04:00:00.000Z', TODAY), countIsOld(null, TODAY)]).toEqual([false, true, false])
+    const zip = askedRow({ item: buyRow().item })
+    expect(alsoCounted(zip, [zip, buyRow()])).toEqual(buyRow())
+    expect(alsoCounted(askedRow(), [askedRow(), buyRow()])).toBeNull()
+    expect(alsoCounted(buyRow(), [zip, buyRow()])).toBeNull()
+    expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [buyRow(), zip] }), onAction: nothing }))).toContain('The app has 200 pcs of it on this list already')
+  })
+
   it('an empty list says what the app does by itself, only when it does', () => {
     expect(render(createElement(ToBuyView, { model: toBuy(BUYER, { rows: [] }), onAction: nothing }))).toContain('The app looks every morning at 05:00')
     // What is never asked for here is said, each with the page where a number is written on it; once, what the last plan does not ask any more.
@@ -200,7 +220,7 @@ describe('the page "To buy"', () => {
 })
 
 describe('the page "Ordered"', () => {
-  const model = (permissions: readonly string[]): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', going: [], notice: null })
+  const model = (permissions: readonly string[], over: Partial<OrderedModel> = {}, came: readonly CameRow[] = []): OrderedModel => ({ prefix: '/w/SCA', permissions, rights: buyingRights(permissions), counts: null, list: { asOf: '', today: TODAY, more: false, came: [...came], orders: [orderedRow({ daysLate: 2 }), orderedRow({ id: 'po-35', number: 'SEED-PO-0035', state: 'NOT_SENT', status: 'DRAFT', sentAt: null })] }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, ...over })
   it('gives each person the button they may press: the buyer asks the supplier, the warehouse tells the buyer and takes the goods in', () => {
     const buyer = render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))
     for (const text of ['Ask them…', 'They said yes…', 'Send…', '2 days late', 'order SEED-SO-0112 waits']) expect(buyer).toContain(text)
@@ -209,15 +229,36 @@ describe('the page "Ordered"', () => {
     for (const text of ['Tell the buyer…', 'It came…']) expect(warehouse).toContain(text)
     for (const text of ['Ask them…', 'They said yes…', 'Send…', '297']) expect(warehouse).not.toContain(text)
   })
+  it('what came lately is one quiet line; unfolded it says what each still waits for, an invoice only to who reads those', () => {
+    const came: CameRow = { id: 'po-20', number: 'SEED-PO-0020', supplier: { id: 'sup-zips', name: 'Seed Zips' }, things: 1, first: orderedRow().first.slice(0, 1), cameOn: '2026-12-21', waitsTest: true, invoice: false }
+    const folded = render(createElement(OrderedView, { model: model(BUYER, {}, [came]), onAction: nothing }))
+    expect(folded).toContain('Show 1 order')
+    expect(folded).not.toContain('SEED-PO-0020')
+    const open = render(createElement(OrderedView, { model: model(BUYER, { showCame: true }, [came]), onAction: nothing }))
+    for (const text of ['SEED-PO-0020', 'waits for its test', 'no invoice yet']) expect(open).toContain(text)
+    expect(cameAsks({ waitsTest: false, invoice: null })).toEqual([])
+    expect(render(createElement(OrderedView, { model: model(WAREHOUSE, { showCame: true }, [{ ...came, invoice: null }]), onAction: nothing }))).not.toContain('invoice')
+    expect(render(createElement(OrderedView, { model: model(BUYER), onAction: nothing }))).not.toContain('Came lately')
+  })
 })
 
 describe('the window on the screen', () => {
-  const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, ...over })
+  const model = (over: Partial<OrderWindowModel> = {}): OrderWindowModel => ({ kind: 'NEW', draftOrder: null, facts: { status: 'ready', value: FACTS }, draft: draftOf(), pick: null, adding: null, busy: null, problem: null, today: TODAY, prefix: '/w/SCA', seesCost: true, maySend: true, mayAddSupplier: false, ...over })
   const actions = { onDraft: nothing, onAdd: nothing, onFind: nothing, onPress: nothing, onClose: nothing, onRetry: nothing, onSite: nothing, onSearch: nothing, onSupplier: nothing }
   it('a new order by hand starts with its supplier, or as a sample order', () => {
-    const html = render(createElement(OrderWindow, { model: model({ pick: { sites: [], siteId: 'site-1', q: '', found: [] } }), actions }))
+    const html = render(createElement(OrderWindow, { model: model({ pick: { sites: [], siteId: 'site-1', q: '', found: [], thing: null } }), actions }))
     expect(html).toContain('/w/SCA/purchasing/sourcing?new=1')
     expect(html).toContain('A sample order…')
+    expect(html).not.toContain('New supplier…')
+  })
+  it('a thing nobody sold us yet keeps its name while its supplier is picked, with a door to a new one', () => {
+    const html = render(createElement(OrderWindow, { model: model({ mayAddSupplier: true, pick: { sites: [], siteId: 'site-1', q: 'nobody', found: [], thing: 'Zip black, 60 cm' } }), actions }))
+    for (const text of ['Zip black, 60 cm: from whom do you buy it?', 'New supplier…', '/w/SCA/purchasing/suppliers?new=1']) expect(html).toContain(text)
+  })
+  it('says when the orders need it, when the supplier cannot be that quick', () => {
+    const html = render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: { ...FACTS, neededOn: '2026-12-23', needDate: '2026-12-28' } } }), actions }))
+    expect(html).toContain('Your orders need it on 23')
+    expect(render(createElement(OrderWindow, { model: model(), actions }))).not.toContain('Your orders need it on')
   })
   it('compiles for both languages with the thing to add', () => {
     expect(orderThing().sold).toBe(true)

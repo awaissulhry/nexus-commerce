@@ -1,8 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { addDays } from '@nexus/factory-domain/planning/buy'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { defaultUnitPrice, inUnit, isPurchaseParty, ordersContactOf, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { priceIn, sourceFor, type SourceFacts } from '@nexus/factory-domain/purchasing/sources/sources'
@@ -24,7 +25,8 @@ import { activeSourcesOf } from '../supplier-items/store'
  * mail it. The page composes what the supplier reads from these facts (factory-domain purchasing/order-now), so the person reads it first.
  *
  *   price   the one agreed with this supplier (its approved source), else the last order's to it, else the material's usual one
- *   day     the first need of the things, never before today
+ *   day     the first need of the things, never before today; when the supplier usually needs longer, the first day they can bring it
+ *           (a day nobody can keep would make the order late from its first minute, and the plan would count on it)
  */
 
 const SUPPLIER = { ...PARTY_COLUMNS, tradeName: true } as const satisfies Prisma.PartySelect
@@ -71,6 +73,12 @@ export const forWhatOf = (built: Built) => ({
   always: built.reorder ? built.reorder.need.level : null,
   askedBy: built.asked ? built.asked.requestedBy.name : null,
 })
+
+/** The day the window proposes (see the module comment). */
+export function dayToAsk(today: BusinessDate, neededOn: BusinessDate | null, usualDays: number | null): BusinessDate {
+  const first = addDays(today, usualDays ?? 0)
+  return neededOn !== null && neededOn > first ? neededOn : first
+}
 
 export interface OrderWindowBody {
   readonly companyId: string
@@ -120,6 +128,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       }
     })
     const leads = built.flatMap((entry) => (entry.orderBy.leadTimeDays === null ? [] : [entry.orderBy.leadTimeDays]))
+    const usualDays = leads.length > 0 ? Math.max(...leads) : party.leadTimeDays
+    const neededOn = lines.map((line) => line.needDate).sort()[0] ?? null
     return {
       companyName: company.tradeName ?? company.legalName,
       site: { id: site.id, code: site.code, name: site.name },
@@ -128,8 +138,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       language: supplierLanguageOf(contact?.language, party.language),
       contact: contact ? { id: contact.id, name: contact.name, email: contact.email, phone: contact.phone } : null,
       mail: { ready: mailbox && picked !== null, why: picked !== null ? (mailbox ? null : ('NO_MAILBOX' as const)) : contact !== null && !contact.email ? ('NO_ADDRESS' as const) : ('NO_CONTACT' as const) },
-      needDate: lines.map((line) => line.needDate).sort()[0] ?? today,
-      usualDays: leads.length > 0 ? Math.max(...leads) : party.leadTimeDays,
+      needDate: dayToAsk(today, neededOn, usualDays),
+      neededOn,
+      usualDays,
       lines,
       held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? 'It is for another site: order it from there.' })),
     }
@@ -151,7 +162,9 @@ export async function orderThings(caller: CommandCaller, query: { readonly compa
     const base: Prisma.ItemWhereInput = { AND: [own, words, { status: 'ACTIVE', sourcing: { in: ['BUY', 'MAKE_OR_BUY'] }, kind: { not: 'FINISHED' } }] }
     const sold: Prisma.ItemWhereInput = { OR: [{ defaultSupplierId: party.id }, { supplierItems: { some: { partyId: party.id, status: 'ACTIVE' } } }] }
     const mine = await client.item.findMany({ where: { AND: [base, sold] }, select: ITEM_COLUMNS, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: query.limit })
-    const others = mine.length < query.limit && query.q ? await client.item.findMany({ where: { AND: [base, { NOT: sold }] }, select: ITEM_COLUMNS, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: query.limit - mine.length }) : []
+    // What they never sold us: also the materials nobody sells us yet (without a usual supplier). A plain NOT would leave those out: SQL knows no answer about an empty field.
+    const notSold: Prisma.ItemWhereInput = { OR: [{ defaultSupplierId: null }, { defaultSupplierId: { not: party.id } }], supplierItems: { none: { partyId: party.id, status: 'ACTIVE' } } }
+    const others = mine.length < query.limit && query.q ? await client.item.findMany({ where: { AND: [base, notSold] }, select: ITEM_COLUMNS, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: query.limit - mine.length }) : []
     const items = [...mine, ...others]
     const ids = items.map((item) => item.id)
     const colours = ids.length === 0 ? [] : await client.itemColour.findMany({ where: { itemId: { in: ids }, status: 'ACTIVE' }, select: { id: true, itemId: true, code: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })

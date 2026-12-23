@@ -138,6 +138,26 @@ describe('the window', () => {
     const things = await as('GET', `/purchasing/order-now/things?companyId=${companyA}&supplierId=${P2}`)
     expect(things.things.length).toBeGreaterThan(0)
   })
+
+  it('finds a material nobody sells us yet, for a supplier who never sold it', async () => {
+    const bare = newId()
+    await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'SEED-PATCH-1', 'name', 'Seed patch, round', 'kind', 'TRIM', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'purchaseFactor', '1', 'consumptionUom', 'PCS', 'consumptionFactor', '1', 'defaultSupplierId', NULL, 'supplierArticleCode', NULL))).* FROM "Item" i WHERE i.id = $2`, [bare, lining])
+    const found = await as('GET', `/purchasing/order-now/things?companyId=${companyA}&supplierId=${P2}&q=round`)
+    expect(found.things).toMatchObject([{ item: { id: bare, code: 'SEED-PATCH-1' }, colour: null, uom: 'PCS', sold: false }])
+  })
+
+  it('proposes a day the supplier can keep: the need, else the first day they can bring it, and says when it is needed', async () => {
+    await admin(`UPDATE "Party" SET "leadTimeDays" = 14 WHERE id = $1`, [P2])
+    const empty = await as('POST', '/purchasing/order-now/window', { ...place, requests: [] })
+    expect(empty).toMatchObject({ needDate: addDays(today(), empty.usualDays ?? 0), neededOn: null, usualDays: 14 })
+    const days = { request: async (inDays: number) => (await as('POST', '/purchasing/ask-to-buy', { siteId: siteA1, itemId: lining, itemColourId: liningGRY, quantity: '3', uom: 'M', needDate: addDays(today(), inDays), reason: 'Made-up need.' }, 201)).request }
+    const soon = await days.request(1)
+    const hurry = await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: 'ASKED', id: soon.id }] })
+    expect(hurry).toMatchObject({ neededOn: addDays(today(), 1), needDate: addDays(today(), hurry.usualDays) })
+    const later = await days.request(90)
+    const calm = await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: 'ASKED', id: later.id }] })
+    expect(calm).toMatchObject({ neededOn: addDays(today(), 90), needDate: addDays(today(), 90) })
+  })
 })
 
 describe('one press', () => {
@@ -376,6 +396,25 @@ describe('the tab "Ordered"', () => {
     const kept = await wall('kept', 'GET', '/purchasing/ordered')
     expect(kept.orders.length).toBeGreaterThan(0)
     expect(kept.orders.every((row: Json) => row.waiting === null)).toBe(true)
+  })
+
+  it('what came whole stays in sight for two weeks: it waits for its test, and for the invoice of the supplier', async () => {
+    const [receipt] = await admin<{ id: string; order: string }>(`SELECT r.id, r."purchaseOrderId" AS "order" FROM "GoodsReceipt" r JOIN "GoodsReceiptLine" l ON l."receiptId" = r.id JOIN "Lot" t ON t."receiptLineId" = l.id WHERE r."tenantId" = $1 AND r."purchaseOrderId" IS NOT NULL AND r.status = 'POSTED' LIMIT 1`, [tenant])
+    const setDay = async (days: number, quality: string) => {
+      await h.db.admin.query('BEGIN')
+      await h.db.admin.query('SET LOCAL session_replication_role = replica')
+      await h.db.admin.query(`UPDATE "GoodsReceipt" SET "postedAt" = now() - make_interval(days => $2) WHERE "purchaseOrderId" = $1`, [receipt!.order, days])
+      await h.db.admin.query(`UPDATE "PurchaseOrder" SET status = 'RECEIVED' WHERE id = $1`, [receipt!.order])
+      await h.db.admin.query(`UPDATE "Lot" SET "qualityStatus" = $2::"LotQualityStatus" WHERE "receiptLineId" IN (SELECT l.id FROM "GoodsReceiptLine" l JOIN "GoodsReceipt" r ON r.id = l."receiptId" WHERE r."purchaseOrderId" = $1)`, [receipt!.order, quality])
+      await h.db.admin.query('COMMIT')
+    }
+    await setDay(2, 'QUARANTINE')
+    const mine = async (answer: Json) => (answer.came as Json[]).find((row) => row.id === receipt!.order)
+    expect(await mine(await as('GET', '/purchasing/ordered'))).toMatchObject({ waitsTest: true, invoice: expect.any(Boolean), cameOn: addDays(today(), -2), things: expect.any(Number) })
+    // Who does not read supplier invoices is not told of one.
+    expect(await mine(await wall('reader', 'GET', '/purchasing/ordered'))).toMatchObject({ waitsTest: true, invoice: null })
+    await setDay(20, 'RELEASED')
+    expect(await mine(await as('GET', '/purchasing/ordered'))).toBeUndefined()
   })
 
   it('names the colleagues who may order, for a person who asks one of them', async () => {

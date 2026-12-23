@@ -7,8 +7,8 @@ import { Button, FilterChip, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { dayAt, money, quantity } from '../../../_shared/buying/model'
-import type { BuyingCounts, Ordered, OrderedRow } from '../api'
-import { comesToday, isLate, ORDERED_SHOWS, orderedShown, orderedTag, ordersSaid, waitsForThem, type BuyingRights, type OrderedShow } from '../model'
+import type { BuyingCounts, CameRow, Ordered, OrderedRow } from '../api'
+import { cameAsks, comesToday, isLate, ORDERED_SHOWS, orderedShown, orderedTag, ordersSaid, waitsForThem, type BuyingRights, type OrderedShow } from '../model'
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { Reading } from './ToBuyView'
@@ -22,6 +22,8 @@ export interface OrderedModel {
   readonly failed: boolean
   readonly q: string
   readonly show: OrderedShow
+  /** "Came lately" is unfolded. */
+  readonly showCame: boolean
   /** Orders this person pressed a moment ago: they go when the Undo is over. */
   readonly going: readonly string[]
   readonly notice: { readonly tone: 'success' | 'danger' | 'warning'; readonly key: string; readonly params?: Record<string, string | number> } | null
@@ -34,6 +36,7 @@ export type OrderedAction =
   | { readonly type: 'tellBuyer'; readonly row: OrderedRow }
   | { readonly type: 'send'; readonly row: OrderedRow }
   | { readonly type: 'came'; readonly row: OrderedRow }
+  | { readonly type: 'showCame'; readonly open: boolean }
   | { readonly type: 'ask' }
   | { readonly type: 'new' }
   | { readonly type: 'retry' }
@@ -84,7 +87,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
         />
         {list === null ? (
           <Reading failed={model.failed} onRetry={() => onAction({ type: 'retry' })} />
-        ) : list.orders.length === 0 && model.q === '' ? (
+        ) : list.orders.length === 0 && list.came.length === 0 && model.q === '' ? (
           <EmptyState
             icon={<Truck size={24} aria-hidden />}
             title={t('ordered.nothing')}
@@ -111,7 +114,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
               <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find')} placeholder={t('find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
             </div>
             {rows.length === 0 ? (
-              <EmptyState title={t('noMatch')} />
+              <EmptyState title={t(list.orders.length === 0 && model.q === '' ? 'ordered.nothing' : 'noMatch')} />
             ) : (
               <table className="fw-bn-table fw-bn-rows">
                 <thead>
@@ -132,10 +135,57 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
               </table>
             )}
             {list.more ? <p className="fw-bn-note">{t('ordered.moreRows')}</p> : null}
+            {model.show === 'all' && list.came.length > 0 ? <CameLately rows={list.came} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
           </>
         )}
       </Card>
     </div>
+  )
+}
+
+/** One order in words: "Zip black, 200 pcs", or "3 things: …". */
+function thingsSaid(row: Pick<OrderedRow, 'things' | 'first'>, t: ReturnType<typeof useBuyingWords>, locale: 'en' | 'it'): string {
+  const first = row.first[0]
+  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${quantity(first.quantity, locale)} ${t(`uom.${first.uom}`)}`
+  return [t('things', { count: row.things }), row.first.map((thing) => thing.name).join(', ')].filter(Boolean).join(': ')
+}
+
+/** What came whole in the last two weeks, and what it still waits for: its test, the supplier's invoice. A quiet part, folded. */
+function CameLately({ rows, prefix, open, onOpen }: { readonly rows: readonly CameRow[]; readonly prefix: string; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
+  const t = useBuyingWords()
+  const locale = useLocale()
+  return (
+    <section aria-label={t('ordered.lately.title')}>
+      <p className="fw-bn-note">
+        <b>{t('ordered.lately.title')}</b>{' '}
+        <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => onOpen(!open)}>
+          {open ? t('ordered.lately.hide') : t('ordered.lately.show', { count: rows.length })}
+        </Button>
+      </p>
+      {open ? (
+        <table className="fw-bn-table fw-bn-rows">
+          <tbody>
+            {rows.map((row) => {
+              const asks = cameAsks(row)
+              return (
+                <tr key={row.id}>
+                  <td>
+                    <Link className="fw-bn-name" href={`${prefix}/purchasing/orders/${row.id}`}>
+                      {row.supplier.name} · {row.number}
+                    </Link>
+                    <span className="fw-bn-hint">{thingsSaid(row, t, locale)}</span>
+                  </td>
+                  <td data-label={t('ordered.col.comes')}>{t('ordered.lately.on', { day: formatDate(dayAt(row.cameOn), { locale }) })}</td>
+                  <td data-label={t('ordered.col.state')}>
+                    {asks.length === 0 && row.invoice ? <Tag tone="success">{t('ordered.lately.done')}</Tag> : asks.map((ask) => <Tag key={ask} tone={ask === 'TEST' ? 'warning' : 'neutral'}>{t(`ordered.lately.${ask}`)}</Tag>)}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </section>
   )
 }
 
@@ -145,8 +195,7 @@ function OrderedLine({ model, row, today, onAction }: { readonly model: OrderedM
   const goes = model.going.includes(row.id) && row.state === 'NOT_SENT'
   const tag = goes ? { key: 'goes', tone: 'info' as const, params: undefined } : orderedTag(row, today)
   const href = `${model.prefix}/purchasing/orders/${row.id}`
-  const first = row.first[0]
-  const one = row.things === 1 && first ? `${[first.name, first.colour].filter(Boolean).join(', ')}, ${quantity(first.quantity, locale)} ${t(`uom.${first.uom}`)}` : [t('things', { count: row.things }), row.first.map((thing) => thing.name).join(', ')].filter(Boolean).join(': ')
+  const one = thingsSaid(row, t, locale)
   const when = row.sentAt ? t(row.mailed ? 'ordered.mailed' : 'ordered.noted', { when: formatDateTime(row.sentAt, { locale }) }) : null
   const { named, more } = ordersSaid(row.waiting ?? [])
   const right = model.rights

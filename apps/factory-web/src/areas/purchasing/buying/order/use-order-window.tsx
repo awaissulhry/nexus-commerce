@@ -8,16 +8,18 @@ import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { findSuppliers, listSites, type SiteOption, type SupplierOption } from '../../../_shared/buying/api'
 import { readProblem, todayIn, type Loaded, type Phrase } from '../../../_shared/buying/model'
 import { getOrder } from '../../orders/api'
-import { findThings, goNow, orderBack, orderNow, readOrderWindow, type OrderPlace, type OrderThing, type OrderWindowFacts, type Pressed, type RequestRef } from '../api'
-import { asTyped, bodyOf, lineKey, linesFrom, NO_PRICE_STOP, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type WindowLine } from '../model'
+import { findThings, goNow, orderBack, orderNow, readOrderWindow, type OrderPlace, type OrderThing, type OrderWindowFacts, type Pressed, type RequestRef, type Uom } from '../api'
+import { asTyped, bodyOf, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type WindowLine } from '../model'
 import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
+import { useBackHere } from './use-back-here'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -35,6 +37,20 @@ export interface OrderAsk {
   readonly things?: readonly { readonly thing: OrderThing; readonly quantity: string }[]
 }
 
+/** A thing somebody wants to buy that has no supplier yet: it goes on into the window of the supplier the person picks. */
+export interface OrderFor {
+  readonly companyId: string
+  readonly siteId: string
+  readonly name: string
+  /** What the list "To buy" says of it already, so that line is done with the order. */
+  readonly requests: readonly RequestRef[]
+  readonly item: { readonly id: string; readonly code: string }
+  readonly colourId: string | null
+  /** As typed; '' when the number is still to say. */
+  readonly quantity: string
+  readonly uom: Uom
+}
+
 export type OrderWindowState = {
   /** NEW: an order of the window's lines. DRAFT: an order that waits; its lines are changed on its own page. */
   readonly kind: 'NEW' | 'DRAFT'
@@ -43,7 +59,7 @@ export type OrderWindowState = {
   readonly facts: Loaded<OrderWindowFacts>
   readonly draft: OrderDraft
   /** Picking the supplier and the site first (a new order by hand); null: they are known. */
-  readonly pick: { readonly sites: readonly SiteOption[]; readonly siteId: string; readonly q: string; readonly found: readonly SupplierOption[] } | null
+  readonly pick: { readonly sites: readonly SiteOption[]; readonly siteId: string; readonly q: string; readonly found: readonly SupplierOption[]; /** The thing it is for. */ readonly thing: string | null } | null
   /** "+ Another thing": what was typed and what the supplier sells that matches; null: closed. */
   readonly adding: { readonly q: string; readonly found: readonly OrderThing[] | null } | null
   readonly busy: OrderHow | 'LATER' | null
@@ -58,6 +74,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const comma = useLocale() === 'it'
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const mayAddSupplier = useOfficeSession().permissions.includes('parties.manage')
   const [state, setState] = useState<OrderWindowState | null>(null)
   const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
@@ -97,11 +114,13 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     [load],
   )
 
-  /** A new order by hand: the supplier first, then the things. */
-  const openNew = useCallback(async () => {
+  /** A new order by hand: the supplier first, then the things; `wanted`: the thing it is for stands in it already. */
+  const wants = useRef<OrderFor | null>(null)
+  const openNew = useCallback(async (wanted: OrderFor | null = null) => {
     key.current = newIdempotencyKey()
     last.current = null
-    setState({ kind: 'NEW', draftOrder: null, facts: { status: 'loading' }, draft: EMPTY, pick: { sites: [], siteId: '', q: '', found: [] }, adding: null, busy: null, problem: null })
+    wants.current = wanted
+    setState({ kind: 'NEW', draftOrder: null, facts: { status: 'loading' }, draft: EMPTY, pick: { sites: [], siteId: wanted?.siteId ?? '', q: '', found: [], thing: wanted?.name ?? null }, adding: null, busy: null, problem: null })
     try {
       const [sites, found] = await Promise.all([listSites(api, companyId), findSuppliers(api, '')])
       change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (sites[0]?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
@@ -125,14 +144,28 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   )
 
   const pickSupplier = useCallback(
-    (supplierId: string) => {
+    async (supplierId: string) => {
       const pick = now.current?.pick
       const site = pick?.sites.find((entry) => entry.id === pick.siteId)
       if (!pick || !site) return
-      open({ place: { companyId: site.companyId, siteId: site.id, supplierId }, requests: [] })
+      const place = { companyId: site.companyId, siteId: site.id, supplierId }
+      const wanted = wants.current
+      if (!wanted) return open({ place, requests: [] })
+      // The line of the list goes to the plant that misses it; brought to another plant it is a thing by hand.
+      if (wanted.requests.length > 0 && wanted.siteId === site.id) return open({ place, requests: wanted.requests })
+      const id = ++read.current
+      try {
+        const things = await thingOf(api, { ...wanted, companyId: site.companyId }, supplierId)
+        if (id === read.current) open({ place, requests: [], things })
+      } catch (error) {
+        if (id === read.current) change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
+      }
     },
-    [open],
+    [api, change, open],
   )
+
+  // Back from the page where a new supplier was written down: the names are read again.
+  useBackHere(Boolean(state?.pick), () => void search(now.current?.pick?.q ?? ''))
 
   /** A draft that waits: read as it is, sent as it is. */
   const openDraft = useCallback(
@@ -191,7 +224,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
       if (result.going === null) return toast(t('done.later', { number }), 'success')
       setGoing((ids) => [...ids, result.order.id])
       setTimeout(() => setGoing((ids) => ids.filter((id) => id !== result.order.id)), UNDO_NOTICE_WAIT_MS + 5_000)
-      const words = result.waitsForYes ? t(result.waitsForYes.approver ? 'done.yesOf' : 'done.yes', { number, person: result.waitsForYes.approver ?? '' }) : t(`done.${result.going.how}`, { number, supplier })
+      const words = oneDot(result.waitsForYes ? t(result.waitsForYes.approver ? 'done.yesOf' : 'done.yes', { number, person: result.waitsForYes.approver ?? '' }) : t(`done.${result.going.how}`, { number, supplier }))
       doneWithUndo({
         message: href ? (
           <>
@@ -282,7 +315,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const element: ReactNode = state ? (
     <>
       <OrderWindow
-        model={{ ...state, today, prefix, seesCost, maySend }}
+        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier }}
         actions={{
           onDraft: setDraft,
           onAdd: addThing,
@@ -292,7 +325,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
           onRetry: () => (last.current ? void load(last.current) : close()),
           onSite: (siteId) => change((current) => (current.pick ? { ...current, pick: { ...current.pick, siteId } } : current)),
           onSearch: (q) => void search(q),
-          onSupplier: pickSupplier,
+          onSupplier: (supplierId) => void pickSupplier(supplierId),
         }}
       />
       <DoItAnywayWindow open={stops !== null} onClose={() => setStops(null)} warnings={stops?.warnings ?? []} problem={stops?.problem ?? null} act={{ words: t(stops?.how === 'LATER' ? 'window.later' : `window.press.${stops?.how ?? 'MAIL'}`), run: (passed) => void press(stops?.how ?? 'MAIL', passed), busy: state.busy !== null }} />
@@ -300,6 +333,13 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   ) : null
 
   return { open, openNew, openDraft, close, state, going, element }
+}
+
+/** One material as this supplier's window takes it, with the number that is missing; none: the supplier's list does not know it. */
+export async function thingOf(api: ApiClient, wanted: Pick<OrderFor, 'companyId' | 'item' | 'colourId' | 'quantity' | 'uom'>, supplierId: string): Promise<NonNullable<OrderAsk['things']>> {
+  const things = await findThings(api, { companyId: wanted.companyId, supplierId, q: wanted.item.code })
+  const thing = things.find((entry) => entry.item.id === wanted.item.id && (entry.colour?.id ?? null) === wanted.colourId)
+  return thing ? [{ thing, quantity: thing.uom === wanted.uom ? wanted.quantity : '' }] : []
 }
 
 function handLine(thing: OrderThing, quantity: string, comma: boolean): WindowLine {

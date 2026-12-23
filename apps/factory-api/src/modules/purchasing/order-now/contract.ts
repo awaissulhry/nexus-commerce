@@ -47,8 +47,10 @@ export const orderWindowContract = defineContract({
       contact: output({ id: id(), name: z.string(), email: z.string().nullable(), phone: z.string().nullable() }).nullable(),
       /** Whether the app can send the mail; why not. The two other ways always work. */
       mail: output({ ready: z.boolean(), why: z.enum(['NO_MAILBOX', 'NO_CONTACT', 'NO_ADDRESS']).nullable() }),
-      /** The first day something is needed (today at the earliest). */
+      /** The day the window proposes: the first need, or the first day the supplier can bring it when that is later. */
       needDate: z.string(),
+      /** The first day something of the list is needed (today at the earliest); null: nothing of the list. */
+      neededOn: z.string().nullable(),
       /** Calendar days the supplier usually takes; null: not known. */
       usualDays: z.number().int().nullable(),
       lines: z.array(
@@ -129,6 +131,9 @@ export const orderBackContract = defineContract({
 /** What an order waits for, for the person who buys. */
 export const ORDERED_STATES = ['NOT_SENT', 'WAITS_YES', 'WAITS_THEM', 'THEY_CHANGED', 'THEY_SAID_NO', 'COMES'] as const
 
+/** The first things of an order, as a row names them. */
+const first = z.array(output({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom: z.enum(UOMS), hides: z.number().int().nullable() }))
+
 export const orderedContract = defineContract({
   querystring: input({ siteId: id().optional(), partyId: id().optional(), q: z.string().trim().min(1).max(60).optional() }),
   response: {
@@ -146,8 +151,7 @@ export const orderedContract = defineContract({
           site: named,
           supplier: output({ id: id(), name: z.string() }),
           things: z.number().int(),
-          /** The first things, as the row names them. */
-          first: z.array(output({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom: z.enum(UOMS), hides: z.number().int().nullable() })),
+          first,
           sentAt: instant().nullable(),
           /** The app mailed it; false: it was ordered by WhatsApp, by phone or on paper. */
           mailed: z.boolean(),
@@ -164,6 +168,21 @@ export const orderedContract = defineContract({
       ),
       /** More orders than the page shows. */
       more: z.boolean(),
+      /** Came whole in the last two weeks: what it waits for now. */
+      came: z.array(
+        output({
+          id: id(),
+          number: z.string(),
+          supplier: output({ id: id(), name: z.string() }),
+          things: z.number().int(),
+          first,
+          cameOn: z.string(),
+          /** A part of it waits for its test or a decision: nobody may use it. */
+          waitsTest: z.boolean(),
+          /** The supplier's invoice is here; null: the reader does not read those. */
+          invoice: z.boolean().nullable(),
+        }),
+      ),
     }),
   },
 })
