@@ -56,7 +56,7 @@ export interface RequestLimits {
 /** The Owner's number: 1500 a minute per person (2026-12-22). Theirs to change; nothing else follows from it. */
 export const PERSON_A_MINUTE = 1500
 
-/** Per person the Owner's number; without a session 300, and 3000 over everything, per caller; 30000 per network. */
+/** Per person the Owner's number; without a session 300, and 3000 over everything, per caller. The Owner's number: 30,000 a minute per network, 2026-12-23. */
 export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: PERSON_A_MINUTE, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
 
 /** The ceiling of a budget given without one (a test's): ten budgets, as 300 → 3000. */
