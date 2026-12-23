@@ -65,6 +65,9 @@ export function refusalsOf(error: ApiError): TaskRefusal[] {
 }
 
 /** The task screen's problem for a failed call. Exported for the tests. */
+/** Nobody answered: the write may have counted all the same, so only the very same one (body and key) may go again. */
+export const unanswered = (problem: TaskProblem): boolean => problem.kind === 'offline' || problem.kind === 'unavailable' || problem.kind === 'signedOut' || problem.kind === 'rateLimited'
+
 export function taskProblemOf(error: unknown): TaskProblem {
   if (!isApiError(error)) return { kind: 'unavailable' }
   const first = error.issues[0]

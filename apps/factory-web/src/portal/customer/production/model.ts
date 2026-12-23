@@ -368,15 +368,14 @@ export interface QualityLineRow {
   readonly label: string
   readonly ordered: number
   readonly released: number
-  readonly reversed: number
   /** Its sizes in the scale's order; a line without sizes reads one row under its own word. */
-  readonly sizes: readonly { readonly size: string; readonly ordered: number; readonly released: number; readonly reversed: number }[]
+  readonly sizes: readonly { readonly size: string; readonly ordered: number; readonly released: number }[]
   /** Part of it is made on a work order that is not the customer's alone: the API's words (its results stay ours), else null. */
   readonly shared: string | null
 }
 
 /**
- * The pieces released by quality and taken back, per line and size of its own order, as the API counted them on its own cells
+ * The pieces released by quality, per line and size of its own order, as the API counted them on its own cells
  * (never above what it ordered). `t` is the order page's words (`portal-orders`).
  */
 export function qualityLinesOf(quality: Pick<ProductionQuality, 'lines'>, locale: Locale, t: Translate): QualityLineRow[] {
@@ -385,18 +384,14 @@ export function qualityLinesOf(quality: Pick<ProductionQuality, 'lines'>, locale
     label: t('progress.line', { seq: line.seq, style: line.style?.code ?? '—', colour: line.colourway?.name ?? '' }).trim(),
     ordered: line.ordered,
     released: line.released,
-    reversed: line.reversed,
-    sizes: line.sizes.map((size) => ({ size: size.size ?? t('production.pieces.oneSize'), ordered: size.ordered, released: size.released, reversed: size.reversed })),
+    sizes: line.sizes.map((size) => ({ size: size.size ?? t('production.pieces.oneSize'), ordered: size.ordered, released: size.released })),
     shared: line.sharedWork && line.sharedWorkWords ? say(line.sharedWorkWords, locale) : null,
   }))
 }
 
-/** Nothing to show yet: no piece released or taken back, no inspection, no check, no hold and no photo (said in one line). */
+/** Nothing to show yet: no piece released, no inspection, no check, no hold and no photo (said in one line). */
 export const qualityNothing = (quality: ProductionQuality): boolean =>
-  quality.lines.every((line) => line.released === 0 && line.reversed === 0) && quality.finals.length === 0 && quality.checks.length === 0 && quality.holds.length === 0 && quality.photos.length === 0
-
-/** Some released pieces were taken back since: the column's meaning is said once under the table. */
-export const anyTakenBack = (quality: Pick<ProductionQuality, 'lines'>): boolean => quality.lines.some((line) => line.reversed > 0)
+  quality.lines.every((line) => line.released === 0) && quality.finals.length === 0 && quality.checks.length === 0 && quality.holds.length === 0 && quality.photos.length === 0
 
 /** "Lines 1, 2" (or "Line 1") of a final inspection, by their numbers on the order. */
 export const finalLinesText = (final: Pick<FinalInspection, 'lines'>, t: Translate): string =>

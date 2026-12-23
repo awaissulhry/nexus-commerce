@@ -1,11 +1,13 @@
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
+import { events as floorSyncEvents } from '@nexus/factory-domain/floor-sync/events'
 import { incidentEvents } from '@nexus/factory-domain/safety/events'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE } from '@nexus/factory-domain/safety/incidents/permissions'
 import { HURT_TIMER_KIND, isHurtTimer } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { KIND_WORDS, reminderHoursOf, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { events as timerEvents } from '@nexus/factory-domain/timers/events'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { ACCIDENT_REPORT_KIND } from '../../../platform/floor-sync/hurt'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 
 /**
@@ -20,10 +22,14 @@ import type { Draft, FanOutRule, RuleContext } from '../../../platform/notificat
  *                       while the filing is still DUE with that deadline (filed, not needed or moved: nobody). The words name
  *                       the incident and the time only: never the person, the type or the absence.
  *
+ *   floor.action_refused  a report that did not arrive from a tablet or a phone: ALERT to the people who read who was hurt
+ *                       (safety.incidents.people) at the site, with the site and the time only.
+ *
  * The bell carries them at once; the person's digest e-mail, when they switched it on, carries ALERTs too.
  */
 
 const reportedSchema = incidentEvents.find((event) => event.type === 'incident.reported')!.payload
+const refusedSchema = floorSyncEvents.find((event) => event.type === 'floor.action_refused')!.payload
 const timerSchema = timerEvents.find((event) => event.type === 'timer.fired')!.payload
 
 /** A deadline in the factory's time zone, as people read it: 04/11/2026 09:00. */
@@ -108,6 +114,29 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         anchor: `hurt-call:${payload.recordId}`,
         messageKey: payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
         params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString() },
+        actorId: null,
+      }))
+    },
+  },
+  {
+    // A report was refused on its way from a tablet or a phone: nobody of the floor can repair it, and a person may be hurt (./refused-reports.ts).
+    name: 'safety.reportRefused',
+    events: ['floor.action_refused'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const payload = refusedSchema.parse(raw) as { refusedId: string; kind: string }
+      if (payload.kind !== ACCIDENT_REPORT_KIND) return []
+      const row = await context.tx.floorRefusedAction.findUnique({ where: { id: payload.refusedId }, select: { companyId: true, siteId: true, status: true, deviceTime: true, serverTime: true, site: { select: { name: true } } } })
+      if (!row || row.status === 'RESOLVED') return []
+      const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, row, null)
+      return users.map((userId) => ({
+        userId,
+        category: 'ALERT' as const,
+        // The site and the time: never who, and no device (a phone is called as its person).
+        record: { type: 'FloorRefusedAction', id: payload.refusedId, label: row.site.name },
+        companyId: row.companyId,
+        anchor: `refused-report:${payload.refusedId}`,
+        messageKey: 'notifications.safety.reportRefused' as const,
+        params: { title: deadlineWords(row.deviceTime ?? row.serverTime) },
         actorId: null,
       }))
     },

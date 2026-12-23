@@ -939,7 +939,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_answer_proof_guards` (the proof of an answer is not kept for ever, 2026-12-23, no schema folder: the hashed address and the browser of an
    answered ApprovalRequest and of a LinkEvidence row go only inside the APPLY sweep of a switched-on keeping rule
    (`factory_privacy_ops_proof_swept_ok`); LinkEvidence stays append-only, the sweep goes through the one door `factory_link_proof_emptied(ids)`;
-   it redefines `factory_approval_request_guard` and `factory_refuse_audit_change` whole),
+   it redefines `factory_approval_request_guard`, `factory_refuse_audit_change` and `factory_retention_rule_guard` whole: a rule for either type
+   keeps 120 months or more, factory-domain LEAST_KEEP_MONTHS),
    `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
    or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
    UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines
@@ -969,6 +970,7 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_refused_hurt_calls_over_guards` (redefines `factory_refused_hurt_call_over`: since when a refused one is over), `…_people_rules_guards`
    (redefines it once more, whole: a refused report of an accident that says who was hurt goes after the same term; and `factory_incident_person_guard`:
    the mark of a colleague changes with the name and never stands beside a staff record),
+   `…_people_rules_again_guards` (`factory_protected_view_check` once more, whole: a refused report of an accident is opened as a REFUSED_REPORT),
    `…_kept_answers_expiry_guards` (after its generated index: NEW `factory_kept_answers_away(at_most)`, SECURITY DEFINER: the one door that deletes an
    `IdempotencyReceipt` past its day, only of the tenant that calls, only of people),
    `…_invoice_outside_italy_guards` (a company outside Italy: NEW `factory_company_outside_italy`, a line of its invoice carries a rate and

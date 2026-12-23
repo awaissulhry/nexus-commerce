@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { LineView, PlaceRef, ReasonOption, SiteRef, TransferRow, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
+import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
 import {
   differenceOf,
@@ -86,7 +87,9 @@ export const TRANSFER_SELECT = {
   ddtFileId: true,
   trackingRef: true,
   trackingUrl: true,
+  preparedAt: true,
   shippedAt: true,
+  shippedById: true,
   receivedAt: true,
   cancelledAt: true,
   cancelReason: true,
@@ -271,6 +274,7 @@ export function rowView(row: TransferRowData, lines: ListLines, day: BusinessDat
     id: row.id,
     number: row.number,
     status: row.status as TransferStatus,
+    prepared: row.status === 'DRAFT' && row.preparedAt !== null,
     from: siteRef(row.fromSite),
     to: siteRef(row.toSite),
     interCompany: row.companyId !== row.toCompanyId,
@@ -284,6 +288,12 @@ export function rowView(row: TransferRowData, lines: ListLines, day: BusinessDat
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
   }
+}
+
+function leftUndoUntil(context: OfficeContext, row: TransferRowData, now: Date): string | null {
+  if (row.status !== 'SHIPPED' || !row.preparedAt || !row.shippedAt || row.shippedById !== context.actorId || !managesFrom(context, row)) return null
+  const until = new Date(row.shippedAt.getTime() + OWN_UNDO_MINUTES * 60_000)
+  return until > now ? toUtcIso(until) : null
 }
 
 /** The record as the caller sees it now: lines with what is in transit, the DDT, the actions held with their reason. */
@@ -332,6 +342,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
   const openDifferences = views.filter((line) => line.state === 'SHORT').length
   const actions = transferActions({
     status,
+    prepared: row.preparedAt !== null,
     lines: lines.length,
     unplacedLines: lines.filter((line) => pickOf(line) === null).length,
     shortLines: lines.filter((line) => {
@@ -348,6 +359,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
     id: row.id,
     number: row.number,
     status,
+    prepared: status === 'DRAFT' && row.preparedAt !== null,
     from: siteRef(row.fromSite),
     to: siteRef(row.toSite),
     interCompany: row.companyId !== row.toCompanyId,
@@ -375,6 +387,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
     trackingRef: row.trackingRef,
     trackingUrl: row.trackingUrl,
     shippedAt: row.shippedAt ? toUtcIso(row.shippedAt) : null,
+    leftUndoUntil: leftUndoUntil(context, row, now),
     receivedAt: row.receivedAt ? toUtcIso(row.receivedAt) : null,
     cancelledAt: row.cancelledAt ? toUtcIso(row.cancelledAt) : null,
     cancelReason: row.cancelReason,

@@ -634,6 +634,7 @@
           "type": "Pick the record type.",
           "group": "These records belong to the whole group: pick Every company.",
           "months": "Keep it for whole months, from 1 to 1200.",
+          "law": "The law keeps such a proof for ten years (120 months). Ask your adviser before it is shorter.",
           "noAction": "No sweep may delete, anonymise or archive this record type: the rule can only report.",
           "action": "Pick what happens after the period.",
           "reason": "Say the legal reason (3 characters or more).",

@@ -4,6 +4,7 @@ import {
   cancelBody,
   createBody,
   ddtPdfBody,
+  leaveBody,
   lineParams,
   listQuery,
   oneTransfer,
@@ -37,6 +38,8 @@ export const addLineContract = defineContract({ params: transferParams, body: ad
 export const updateLineContract = defineContract({ params: lineParams, body: updateLineBody, response: { 200: oneTransfer } })
 export const removeLineContract = defineContract({ params: lineParams, body: removeLineBody, response: { 200: oneTransfer } })
 export const shipContract = defineContract({ params: transferParams, body: shipBody, response: { 200: shipAnswer } })
+export const prepareContract = defineContract({ params: transferParams, body: shipBody, response: { 200: shipAnswer } })
+export const leaveContract = defineContract({ params: transferParams, body: leaveBody, response: { 200: oneTransfer } })
 export const receiveContract = defineContract({ params: transferParams, body: receiveBody, response: { 200: oneTransfer } })
 export const settleContract = defineContract({ params: lineParams, body: settleBody, response: { 200: oneTransfer } })
 export const cancelContract = defineContract({ params: transferParams, body: cancelBody, response: { 200: oneTransfer } })

@@ -43,7 +43,8 @@ export interface DraftDdt {
   readonly grossWeightKg: string
   readonly language: DocumentLanguage
   readonly date: BusinessDate
-  readonly startAt: string
+  /** Null: the paper is made before it leaves. */
+  readonly startAt: string | null
 }
 
 const quantity = (value: { toString(): string }) => {
@@ -70,6 +71,7 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
       packages: true,
       grossWeightKg: true,
       appearance: true,
+      preparedAt: true,
       shippedAt: true,
       fromSite: { select: { code: true, name: true } },
       toSite: { select: { code: true, name: true, address: true, company: { select: { legalName: true, address: true, vatNumber: true, fiscalCode: true } } } },
@@ -78,7 +80,8 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
   if (!row) throw new NotFoundError('Transfer not found.')
   const company = await client.company.findUnique({ where: { id: row.companyId }, select: { currency: true } })
   const lines = await client.transferLine.findMany({
-    where: { transferId, ...(draft ? {} : { shippedQuantity: { gt: 0 } }) },
+    // A paper made before it leaves names every line: they never change from then on.
+    where: { transferId, ...(draft || row.preparedAt ? {} : { shippedQuantity: { gt: 0 } }) },
     select: { baseQuantity: true, shippedQuantity: true, item: { select: { code: true, name: true, baseUom: true } }, itemColour: { select: { name: true } }, lot: { select: { code: true } }, hide: { select: { code: true } } },
     orderBy: [{ seq: 'asc' }, { id: 'asc' }],
   })
@@ -103,8 +106,8 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
     })),
   }
   if (draft) return { ...base, number: 'DDT', date: draft.date, reason: draft.reason, reasonText: draft.reasonText, transportBy: draft.transportBy, carrier: draft.carrier, startAt: draft.startAt, appearance: draft.appearance, packages: draft.packages, grossWeightKg: draft.grossWeightKg }
-  if (!row.ddtNumber || !row.ddtDate || !row.transportBy || row.packages === null || row.grossWeightKg === null || !row.appearance || !row.shippedAt) {
-    throw new InvalidStateError('This transfer has no DDT yet: it gets one when it is shipped.')
+  if (!row.ddtNumber || !row.ddtDate || !row.transportBy || row.packages === null || row.grossWeightKg === null || !row.appearance || (!row.shippedAt && !row.preparedAt)) {
+    throw new InvalidStateError('This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.')
   }
   const carrier = row.carrier && typeof row.carrier === 'object' && !Array.isArray(row.carrier) ? (row.carrier as { name?: unknown; vatNumber?: unknown }) : null
   return {
@@ -115,7 +118,8 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
     reasonText: row.ddtReasonText,
     transportBy: row.transportBy,
     carrier: carrier && typeof carrier.name === 'string' ? { name: carrier.name, vatNumber: typeof carrier.vatNumber === 'string' ? carrier.vatNumber : null } : null,
-    startAt: toUtcIso(row.shippedAt),
+    // Its paper is older than its leaving: the driver writes the hour on it, whenever it is printed.
+    startAt: row.preparedAt || !row.shippedAt ? null : toUtcIso(row.shippedAt),
     appearance: row.appearance,
     packages: row.packages,
     grossWeightKg: quantity(row.grossWeightKg),
@@ -178,7 +182,7 @@ export async function printTransferDdt(files: FilesRuntime, caller: CommandCalle
     if (!options.safe) throw error
     options.onError?.(error)
     const why = error instanceof DomainError || (error instanceof ApiError && error.code !== 'internal_error') ? ` (${error.message})` : ''
-    return { fileId: null, created: false, pdfProblem: `The transfer is shipped and its DDT issued; the PDF could not be stored now${why}. Print it again with POST /inventory/transfer-orders/${transferId}/ddt/pdf.` }
+    return { fileId: null, created: false, pdfProblem: `The DDT is issued; its PDF could not be stored now${why}. Print it again with POST /inventory/transfer-orders/${transferId}/ddt/pdf.` }
   }
 }
 

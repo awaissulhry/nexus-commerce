@@ -118,8 +118,9 @@ function rowWithCurrent(resolved: Resolved, field: FieldRow, row: Pick<CheckRow,
 
 /** The issues of one row for one person (see above). */
 async function rowIssues(client: Client, record: CustomRecord, resolved: Resolved, row: CheckRow, actor: Actor): Promise<RowIssue[]> {
-  if (!resolved.record) return [{ column: 'record', message: `No ${record.labelEn.toLowerCase()} ${String(row.key.record)} here (or two with that code).` }]
-  if (!can(actor, record.view, resolved.record) || !can(actor, record.edit, resolved.record)) return [{ column: 'record', message: `Changing ${String(row.key.record)} needs the right to change it.` }]
+  // One this person does not see is one nobody has.
+  if (!resolved.record || !can(actor, record.view, resolved.record)) return [{ column: 'record', message: `No ${record.labelEn.toLowerCase()} ${String(row.key.record)} here (or two with that code).` }]
+  if (!can(actor, record.edit, resolved.record)) return [{ column: 'record', message: `Changing ${String(row.key.record)} needs the right to change it.` }]
   // B-OO-014: a closed or cancelled order never changes (the sheet's words).
   const final = (await recordStateOf(client, record, resolved.record.id)).final
   if (final !== null) return [{ column: 'record', message: final }]
