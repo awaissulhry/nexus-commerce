@@ -219,6 +219,8 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   if (kind === 'add-paper' && id && built.has('/compliance/declarations')) return `/compliance/declarations?add=${encodeURIComponent(id)}`
   // An organisation with no page of its own to talk on (an accountant, a supplier): its chat, beside Today.
   if (kind === 'chat') return chatAddress(record)
+  // The factory's own bank account changed: the page where it is put right.
+  if (kind === 'bank' && built.has('/finance/settings')) return '/finance/settings'
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)

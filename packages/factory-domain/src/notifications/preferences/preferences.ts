@@ -209,6 +209,17 @@ export function choiceFor(cells: readonly MatrixCell[], kind: EventKind | null):
   return { made: inApp || emailNow || digest || pushNow, inApp, emailNow, digest, pushNow }
 }
 
+/**
+ * News nobody can switch off or put into a summary: in the app, by e-mail and on the phone, always at once. Only what a thief would be glad that
+ * nobody reads: the bank account every customer pays to.
+ */
+export const ALWAYS_TOLD_PREFIX = 'notifications.bank.'
+export const isAlwaysTold = (messageKey: string): boolean => messageKey.startsWith(ALWAYS_TOLD_PREFIX)
+
+/** What happens with this notification for this person: their matrix's choice for its kind, except the news nobody can switch off. */
+export const choiceOfNotice = (cells: readonly MatrixCell[], notification: { readonly category: string; readonly messageKey: string }): KindChoice =>
+  isAlwaysTold(notification.messageKey) ? { made: true, inApp: true, emailNow: true, digest: false, pushNow: true } : choiceFor(cells, kindOf(notification))
+
 /** What is wrong with one cell as sent (null: nothing). The database refuses the same. */
 export function cellProblem(cell: { readonly event: string; readonly channel: string; readonly cadence: string | null }): Issue | null {
   if (!isEventKind(cell.event)) return { path: 'body/event', message: 'Choose one of the kinds of news of the matrix.' }
