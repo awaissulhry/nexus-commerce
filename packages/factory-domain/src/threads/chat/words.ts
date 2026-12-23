@@ -131,6 +131,10 @@ export const CHAT_DOOR_WORDS = Object.freeze({
     office: { en: 'The same file is in the factory already, so it does not go out as a new one. Ask a colleague who may share files.', it: 'Lo stesso file è già in fabbrica, quindi non parte come file nuovo. Chiedi a un collega che può condividere i file.' },
     portal: { en: 'The same file is in the factory already, so it does not go out as a new one. Ask a colleague who may share files.', it: 'Lo stesso file è già in fabbrica, quindi non parte come file nuovo. Chiedete a un collega che può condividere i file.' },
   },
+  SAME_FILE_ASK: {
+    office: { en: 'The same file is in the factory already. Is it right for this customer?', it: 'Lo stesso file è già in fabbrica. È giusto per questo cliente?' },
+    portal: { en: 'The same file is in the factory already. Is it right for this customer?', it: 'Lo stesso file è già in fabbrica. È giusto per questo cliente?' },
+  },
   PICTURE_STAYS: {
     office: { en: 'The customer cannot open this picture: its type keeps the place and the camera it was taken with (HEIC, for example). Send it as a JPEG or a PNG.', it: 'Il cliente non può aprire questa immagine: il suo tipo conserva il luogo e la fotocamera dello scatto (per esempio HEIC). Inviala come JPEG o PNG.' },
     portal: { en: 'The customer cannot open this picture: its type keeps the place and the camera it was taken with (HEIC, for example). Send it as a JPEG or a PNG.', it: 'Il cliente non può aprire questa immagine: il suo tipo conserva il luogo e la fotocamera dello scatto (per esempio HEIC). Inviatela come JPEG o PNG.' },

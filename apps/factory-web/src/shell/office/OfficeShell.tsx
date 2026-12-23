@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { AnywayHost } from '../../lib/window-shell/view/AnywayHost'
 import { ToastProvider } from '@nexus/ui/components'
 import { browserApi } from '../../lib/api/browser'
 import { signOut } from '../../lib/api/office'
@@ -78,6 +79,7 @@ export function OfficeShell(props: OfficeShellProps) {
     <ToastProvider>
       <ToastPlace hrefOf={hrefOf}>
         <OfficeShellInside {...props} />
+        <AnywayHost />
       </ToastPlace>
     </ToastProvider>
   )

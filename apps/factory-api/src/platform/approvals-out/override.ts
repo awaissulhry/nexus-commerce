@@ -27,7 +27,7 @@ import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
 import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
 import { adapterOf } from './records'
-import { readOfficeRow, RECORD, refOf, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
+import { readOfficeRow, RECORD, refOf, REQUEST_GONE, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
 
 /**
  * Decide for the customer, and put its answer back (B-PR-30a, B-PR-30b; production plan §3 "Decide for a brand, undo —
@@ -88,11 +88,11 @@ async function reach(request: FastifyRequest, requestId: string): Promise<{ cont
   const actor = actorOf(context)
   const row = isUuid(requestId) ? await request.withClient((client) => readOfficeRow(client, requestId)) : null
   const adapter = row ? adapterOf(row.kind as ApprovalKind, row.recordType) : undefined
-  if (!row || !adapter) throw new NotFoundError('Approval request not found.')
+  if (!row || !adapter) throw new NotFoundError(REQUEST_GONE)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   if (!can(actor, PRODUCTION_BRAND_OVERRIDE, scope)) {
     // The brand wall: a request of a customer the person does not reach reads as an unknown id (never "another customer's").
-    if (!can(actor, PARTNERS_APPROVALS_VIEW, scope)) throw new NotFoundError('Approval request not found.')
+    if (!can(actor, PARTNERS_APPROVALS_VIEW, scope)) throw new NotFoundError(REQUEST_GONE)
     throw new ForbiddenError(NO_RIGHT_WORDS)
   }
   return { context, actor, row, adapter }
@@ -130,13 +130,13 @@ async function notWaiting(request: FastifyRequest, row: OfficeRow, version: numb
  * than the people asking who may decide over the request's company; else the first such role (it then waits, "nobody else can
  * approve it yet"); none → null.
  */
-async function granterRoleOf(tools: CommandTools, companyId: string, askers: readonly string[]): Promise<string | null> {
+async function granterRoleOf(tools: CommandTools, row: Pick<OfficeRow, 'id' | 'companyId'>, askers: readonly string[]): Promise<string | null> {
   const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : undefined
   if (!tenantId) return null
   const roles = await tools.tx.role.findMany({ where: { audience: 'OFFICE', permissions: { hasEvery: [PRODUCTION_BRAND_OVERRIDE, APPROVALS_DECIDE] } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, key: true } })
   const ordered = [...roles.filter((role) => role.key !== 'owner'), ...roles.filter((role) => role.key === 'owner')]
   for (const role of ordered) {
-    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, { companyId, siteId: null }, askers, tools.now)).length > 0) return role.id
+    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, { companyId: row.companyId, siteId: null }, askers, tools.now, { recordType: RECORD, recordId: row.id })).length > 0) return role.id
   }
   return ordered[0]?.id ?? null
 }
@@ -144,7 +144,7 @@ async function granterRoleOf(tools: CommandTools, companyId: string, askers: rea
 /** ONE internal BRAND_OVERRIDE approval with the act on its preview, in the route's command; its task's id. */
 async function askSecondPerson(tools: CommandTools, row: OfficeRow, askerId: string, order: OverrideOrder): Promise<string> {
   const askers = [askerId, ...(row.createdById ? [row.createdById] : [])]
-  const roleId = await granterRoleOf(tools, row.companyId, askers)
+  const roleId = await granterRoleOf(tools, row, askers)
   const outcome = await askApproval(tools, { kind: OVERRIDE_TASK_KIND, recordId: row.id, requester: { userId: askerId }, note: order.reason, changes: overrideChanges(order), ...(roleId ? { whenNoRule: { approverRoleId: roleId, requireStepUp: true } } : {}) })
   if (!outcome.asked) throw new DomainError('conflict', NO_GRANTER_WORDS, [{ path: 'refusal/NO_APPROVER', message: NO_GRANTER_WORDS }])
   return outcome.taskId

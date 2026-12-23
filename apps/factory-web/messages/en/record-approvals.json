@@ -82,8 +82,10 @@
       "notFound": "This record is gone.",
       "rateLimited": "Too many tries. Wait a few minutes and try again.",
       "unavailable": "The service is not answering. Try again in a moment.",
-      "failed": "The request could not be made. Try again."
-    }
+      "failed": "The request could not be made. Try again.",
+      "sameFile": "The same file is in the factory already, so it does not go out as a new one. Take another one, or ask a colleague who may share files."
+    },
+    "replaces": "One of the same kind waits for them already: this one takes its place, and they answer only the new one."
   },
   "link": {
     "title": "The link for {label}",

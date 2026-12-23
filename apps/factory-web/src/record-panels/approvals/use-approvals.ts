@@ -6,6 +6,8 @@ import type { ApiClient } from '../../lib/api/client'
 import { useLocale } from '../../lib/i18n/provider'
 import type { RecordKey } from '../api'
 import { useLiveChanges } from '../live'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf } from '../../lib/window-shell/override'
 import { askApproval, readRecordRequests, takeFilesBack, withdrawApproval } from './api'
 import {
   askDraftProblems,
@@ -86,7 +88,7 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
 
   const askFiles = useMemo(() => askFilesOf(files?.map((file) => ({ id: file.id, name: file.originalName, contentType: file.contentType, status: file.status, supersededAt: file.supersededAt ?? null })) ?? null), [files])
 
-  const send = async () => {
+  const send = async (override?: OverrideInput) => {
     const current = latest.current.ask
     if (!current || busy) return
     const now = Date.now()
@@ -108,6 +110,7 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
         send: draft.send,
         ...(draft.send ? { email: draft.email.trim() } : {}),
         ...(draft.language ? { language: draft.language } : {}),
+        ...(override ? { override } : {}),
       })
       setAsk(null)
       setNotice(askedNotice(answer))
@@ -115,8 +118,10 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
       await load()
       reloadThread?.()
     } catch (error) {
+      const warnings = override ? null : overrideWarningsOf(error)
+      if (warnings) return setAsk((now) => (now ? { ...now, warnings } : now))
       const refusal = askRefusal(error)
-      setAsk((now) => (now ? { ...now, problems: refusal.problems, problem: refusal.problem } : now))
+      setAsk((now) => (now ? { ...now, problems: refusal.problems, problem: refusal.problem, warnings: null } : now))
       if (refusal.reload) void load()
     } finally {
       setBusy(false)
@@ -168,7 +173,8 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
         if (change.kind) delete cleared.fileIds
         return { draft, problems: cleared, problem: null }
       }),
-    onSend: () => void send(),
+    onSend: (override) => void send(override),
+    onWarningsClose: () => setAsk((now) => (now ? { ...now, warnings: null } : now)),
     onWithdraw: (requestId) => {
       setNotice(null)
       setWithdraw(requestId ? { requestId, reason: '' } : null)
