@@ -126,15 +126,15 @@ export const UNDO_HELD_WORDS: Readonly<Record<UndoHeld, Words>> = Object.freeze(
   },
   DEPOSIT_INVOICE_ISSUED: {
     en: 'A deposit invoice was issued for this deposit: a credit note first, in Finance.',
-    it: "Per questo acconto è stata emessa una fattura d'acconto: prima una nota di credito, in Finanza.",
+    it: "Per questo acconto è stata emessa una fattura d'acconto: prima una nota di credito, in Amministrazione.",
   },
   DEPOSIT_INVOICE_DRAFT: {
     en: 'A deposit invoice draft is made for this deposit: delete the draft in Finance first.',
-    it: "C'è una bozza di fattura d'acconto per questo acconto: prima elimina la bozza in Finanza.",
+    it: "C'è una bozza di fattura d'acconto per questo acconto: prima elimina la bozza in Amministrazione.",
   },
   WRITE_OFF: {
     en: 'A small difference is written off on this payment: take the write-off back in Finance first.',
-    it: 'Su questo pagamento è abbuonata una piccola differenza: prima annulla l’abbuono in Finanza.',
+    it: 'Su questo pagamento è abbuonata una piccola differenza: prima annulla l’abbuono in Amministrazione.',
   },
   HARD_LOCKED: {
     en: "This payment's month is closed for good: it is not undone.",
@@ -167,7 +167,7 @@ export interface UndoFacts {
 export function heldByDepositInvoiceWords(number: string): Words {
   return {
     en: `A deposit invoice (TD02 ${number}) was issued for this payment: a credit note first, in Finance.`,
-    it: `Per questo pagamento è stata emessa una fattura di acconto (TD02 ${number}): prima una nota di credito, in Finanza.`,
+    it: `Per questo pagamento è stata emessa una fattura di acconto (TD02 ${number}): prima una nota di credito, in Amministrazione.`,
   }
 }
 

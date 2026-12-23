@@ -42,7 +42,7 @@ export const isPaperWait = (code: ReleaseWait['code']): boolean => code === 'DOC
  */
 export const releaseWaits = (checks: readonly ReleaseCheck[]): ReleaseWait[] =>
   openChecks(checks)
-    .filter((check) => check.code !== 'LABELS' && check.code !== 'SERIALS')
+    .filter((check) => check.code !== 'LABELS' && check.code !== 'SERIALS' && !check.saidByLabel)
     .map((check) => ({ code: check.code, message: check.message, fix: check.fix ?? '' }))
 
 /**

@@ -1,8 +1,4 @@
-import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
-import { sheetKeptBackWords } from '@nexus/factory-domain/production/print-start/checks'
 import { readsPeople } from '../../sales/portal-ordering/people'
-import { NAMES_MAX } from '../../sales/order-price/read'
-import { officePeopleWho } from '../../../platform/auth/who-may'
 import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { FIRST_YES_WAITS } from '@nexus/factory-domain/production/one-first/rules'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -22,6 +18,7 @@ import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
 import { drawingOf, drawingProblems } from './drawing'
+import { sheetsKeptBack } from './kept-back'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
@@ -99,16 +96,9 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
     if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await certificatesLater(db, order, lines, serverClock.now())), ...(await priceYesProblems(db, order.id)), ...(await drawingProblems(db, order.id, lines)))
 
-    // Who may press but not read measures prints no sheet: the window says so, and who prints it.
+    if (!first) extras.push(...(await sheetsKeptBack(db, context, order, lines)))
     const scope = { companyId: order.companyId, partyId: order.partyId }
     const seesSheets = can(actorOf(context), SALES_MEASUREMENTS_VIEW, scope)
-    if (!first && !seesSheets) {
-      const kept = await measurementFilesOf(db, lines)
-      if (kept.size > 0) {
-        const who = (await officePeopleWho(db, context.tenantId, (actor) => can(actor, SALES_MEASUREMENTS_VIEW, scope) && can(actor, PRODUCTION_PRINT_START, scope), serverClock.now())).slice(0, NAMES_MAX).map((person) => person.name)
-        for (const line of lines) if (kept.has(line.id)) { const said = sheetKeptBackWords(line.seq, who); extras.push({ code: 'SHEET_KEPT_BACK', workOrderNumber: null, words: said.en, said, params: { line: line.seq } }) }
-      }
-    }
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])

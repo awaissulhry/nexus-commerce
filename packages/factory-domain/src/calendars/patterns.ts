@@ -124,6 +124,18 @@ export function shiftEndsOf(segments: readonly Segment[]): string[] {
   return [...new Set(ends)].sort((a, b) => a - b).map(clockText)
 }
 
+/**
+ * The ends of the weekday whose last shift ends latest: what a site signs everybody out by on every day alike (it has one list for the week). A
+ * short Friday must not end the alarm of a phone on a long Tuesday. A shift over midnight ends later than every one of its day.
+ */
+export function latestDayEndsOf(segments: readonly Segment[]): string[] {
+  const days = new Map<number, Segment[]>()
+  for (const segment of segments) if (segment.kind === 'SHIFT') days.set(segment.weekday, [...(days.get(segment.weekday) ?? []), segment])
+  const last = (day: readonly Segment[]) => Math.max(...day.map((segment) => segment.endMinute))
+  const latest = [...days.entries()].sort(([one, a], [two, b]) => last(b) - last(a) || b.length - a.length || one - two)[0]
+  return latest ? shiftEndsOf(latest[1]) : []
+}
+
 const range = (weekdays: readonly number[]): string => {
   if (weekdays.length === 0) return 'no day'
   const runs: number[][] = []

@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { Boxes } from '../../tasks/pack/phone/api'
 import { BoxesWait } from '../../tasks/pack/phone/view/BoxesPart'
 import type { OpenItem } from '../../tasks/scans/timing'
-import type { FloorMode, HomeTile, TileKey } from '../../model'
+import { noticeHeldKey, type FloorMode, type HomeTile, type TileKey } from '../../model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 
@@ -106,6 +106,7 @@ export function HomeView({ model, onAction, onFrame, camera }: HomeViewProps) {
   const cardWords = useDsWords().floorCard
   const send = (action: HomeAction) => onAction?.(action)
   const held = model.notice.blocksScans
+  const heldWords = t(noticeHeldKey(model.notice))
   const time = (value: string | null) => (value ? formatTime(value, { locale, timeZone: model.timeZone }) : '')
   const resume = model.resume?.items ?? []
   return (
@@ -162,7 +163,7 @@ export function HomeView({ model, onAction, onFrame, camera }: HomeViewProps) {
         {model.tiles.length > 0 ? (
           <ScanInput
             label={t('home.scan.label')}
-            hint={held ? t('tile.held.notice') : t(`home.scan.hint.${model.mode ?? 'none'}`)}
+            hint={held ? heldWords : t(`home.scan.hint.${model.mode ?? 'none'}`)}
             scannedLabel={(code) => t('scan.read', { code })}
             keyboardLabel={t('scan.type')}
             disabled={held}
@@ -189,7 +190,7 @@ export function HomeView({ model, onAction, onFrame, camera }: HomeViewProps) {
                   formatTime={(iso) => time(iso)}
                   labels={cardWords}
                 >
-                  <FloorButton size="lg" variant="primary" icon={<Play />} heldReason={held ? t('tile.held.notice') : null} onClick={() => send({ type: 'continue', code: item.bundleCode })}>
+                  <FloorButton size="lg" variant="primary" icon={<Play />} heldReason={held ? heldWords : null} onClick={() => send({ type: 'continue', code: item.bundleCode })}>
                     {t('home.resume.continue')}
                   </FloorButton>
                 </FloorCard>
@@ -207,9 +208,9 @@ export function HomeView({ model, onAction, onFrame, camera }: HomeViewProps) {
                 key={tile.key}
                 icon={TILE_ICON[tile.key]}
                 label={t(`tile.${tile.key}`)}
-                hint={tile.held ? t(`tile.held.${tile.held}`) : t(/* B-W2b-308 */ tile.key === 'mywork' && model.mode === 'warehouse' ? 'tile.hint.myworkWarehouse' : `tile.hint.${tile.key}`)}
+                hint={tile.held ? (tile.held === 'notice' ? heldWords : t(`tile.held.${tile.held}`)) : t(/* B-W2b-308 */ tile.key === 'mywork' && model.mode === 'warehouse' ? 'tile.hint.myworkWarehouse' : `tile.hint.${tile.key}`)}
                 tone={tile.held ? 'neutral' : 'primary'}
-                heldReason={tile.held ? t(`tile.held.${tile.held}`) : null}
+                heldReason={tile.held ? (tile.held === 'notice' ? heldWords : t(`tile.held.${tile.held}`)) : null}
                 onPress={() => send({ type: 'tile', key: tile.key })}
                 {...(tile.key === 'myday' && model.mydayAnswers ? { count: model.mydayAnswers, countLabel: t('tile.mydayAnswers', { count: model.mydayAnswers }) } : {})}
                 {...(!tile.held && model.tileCounts?.[tile.key] ? { count: model.tileCounts[tile.key], countLabel: t(/* B-W2b-310: tile.count is the Count tile's word */ `tile.waits.${tile.key}`, { count: model.tileCounts[tile.key]! }) } : {})}

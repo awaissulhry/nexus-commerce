@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { Scissors } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
@@ -112,7 +113,7 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
                   const own = preview.parent!.materials.find((entry) => entry.itemId === material.itemId && entry.itemColourId === material.itemColourId)
                   return {
                     id: `${material.itemId}|${material.itemColourId ?? ''}`,
-                    cells: [[material.itemCode, material.colourCode].filter(Boolean).join(' · '), own ? `${quantityText(own.planned, locale)} ${own.baseUom}` : '—', `${quantityText(material.planned, locale)} ${material.baseUom}`],
+                    cells: [[material.itemCode, material.colourCode].filter(Boolean).join(' · '), own ? `${quantityText(own.planned, locale)} ${unitShort(own.baseUom, locale)}` : '—', `${quantityText(material.planned, locale)} ${unitShort(material.baseUom, locale)}`],
                   }
                 })}
               />

@@ -103,6 +103,7 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
       outcome: held ? 'refused' : answer.outcome,
       certificate: answer.certificate ? { id: answer.certificate.id, number: answer.certificate.number, standard: answer.certificate.standard, ppeClass: answer.certificate.ppeClass, validTo: answer.certificate.validTo } : null,
       reasons: held ? [held] : answer.reasons.map((reason) => reason.message),
+      ...(held ? { held: true } : {}),
       date: ask.date,
     }
   }

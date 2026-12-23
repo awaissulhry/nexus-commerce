@@ -492,7 +492,7 @@
       "from": "Scegli l’evento da cui si conta.",
       "inUse": "Questi termini sono usati da offerte o ordini: le regole sono fisse. Salvali invece come nuovi termini.",
       "invalid": "Qualcosa di scritto non è accettato: controlla i campi.",
-      "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Finanza, Banca).",
+      "account": "Qui c’è un conto bancario che non è il nostro. Toglilo. È nostro? Importa prima un estratto conto di quella banca (Amministrazione, Banca).",
       "method": "Scegli una modalità di pagamento.",
       "moved": "Qualcuno ha cambiato questi termini nel frattempo: rileggi.",
       "name": "Il nome stampato, da 1 a 200 caratteri.",

@@ -54,9 +54,9 @@ export function OrderTeamPartView({ model, actions }: { model: OrderTeamPartView
   // owb-ss-lm3c (look match; prototype teamSec): the answer in bold ("Team Tilde." / "No team yet." + its line), "Given by its order
   // structure." after it; an ask already sent is a yellow "asked" flag where the button was.
   const answer = part ? (
-    part.answer.key === 'part.none' ? (
+    part.empty ? (
       <>
-        <b>{t('part.noneB')}</b> {t('part.noneRest')}
+        <b>{t('part.noneB')}</b> {t(part.answer.key === 'part.noneNamed' ? 'part.noneNamedRest' : 'part.noneRest')}
       </>
     ) : (
       <>

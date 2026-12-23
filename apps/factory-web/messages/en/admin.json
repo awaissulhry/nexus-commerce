@@ -529,7 +529,7 @@
       "less": "One minute less",
       "more": "One minute more",
       "shiftEnds": "Shift end times",
-      "shiftEndsHint": "A floor session ends at the first shift end at least 30 minutes after sign-in (at most 12 hours).",
+      "shiftEndsHint": "Everybody is signed out at the first shift end at least 30 minutes after they signed in (at most 12 hours). After it their own phone rings only for a person who is hurt, for two hours. Write the time when the last person goes.",
       "noShifts": "No shift end: a session ends after 12 hours.",
       "shiftEnd": "Shift end {n}",
       "removeShift": "Remove the shift end {time}",

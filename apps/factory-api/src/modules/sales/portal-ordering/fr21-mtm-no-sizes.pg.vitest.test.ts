@@ -575,7 +575,17 @@ describe('FR-2 — Sales confirms a made-to-measure row of a product with no siz
         expect([more, await kept('sales')]).toEqual([[], []])
         expect(JSON.stringify(said)).not.toMatch(/Hal/)
         expect(await floorOf(orderId, 'manager')).toEqual([['MTM', 'Hal', 'no paper']])
-        expect(await admin(`SELECT pages FROM "OrderPrint" WHERE "salesOrderId" = $1`, [orderId])).toEqual([{ pages: [] }])
+        const [print] = await admin<{ id: string; pages: Json[] }>(`SELECT id, pages FROM "OrderPrint" WHERE "salesOrderId" = $1`, [orderId])
+        expect(print!.pages).toEqual([])
+        // Opened later by who may read measures, that print shows what it printed, so no sheet comes out that nobody kept; "Print again" has it, as its first
+        // print, and then the floor finds the paper.
+        const sheetsOf = async (query = '') => ((await ok('measures', 'GET', `/production/orders/${orderId}/print-sheet${query}`)).pages as Json[]).filter((page) => page.kind === 'MEASUREMENTS')
+        expect(await sheetsOf(`?printId=${print!.id}`)).toEqual([])
+        const [offered] = await sheetsOf()
+        const again = await ok('measures', 'POST', `/production/orders/${orderId}/prints`, { reason: 'ONE_MORE_COPY', pages: [{ salesOrderLineId: offered!.salesOrderLineId, page: 1, kind: 'MEASUREMENTS' }], cards: [] }, 201)
+        expect(await sheetsOf(`?printId=${again.printId}`)).toMatchObject([{ printNo: 1 }])
+        const [cell] = await admin<{ id: string }>(`SELECT c.id FROM "WorkOrderSize" c JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1`, [orderId])
+        expect(await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => (await toMeasureOf(client, [cell!.id])).get(cell!.id))).toEqual({ paper: true })
       }))
 
     it('two sizes for two riders with a sheet: nobody can know, so both are cut plain, the Confirm says it and the print asks', () =>

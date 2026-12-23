@@ -1,5 +1,6 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import Link from 'next/link'
 import { ArrowRight, Lock, PauseCircle, Printer, Undo2, Unlock } from 'lucide-react'
 import { Card, EmptyState, Menu, MetricStrip, ProgressBar, SummaryTable } from '@nexus/ui/components'
@@ -99,7 +100,7 @@ export function ReadinessLine({ readiness }: { readiness: ReadinessView | null |
           {attention.map((material) => (
             <li key={`${material.label}|${material.word}`}>
               {material.label} — <ReadinessPill word={material.word} date={material.date} />
-              {Number(material.short) > 0 ? ` ${t('readiness.short', { quantity: quantityText(material.short, locale), uom: material.uom })}` : ''}
+              {Number(material.short) > 0 ? ` ${t('readiness.short', { quantity: quantityText(material.short, locale), uom: unitShort(material.uom, locale) })}` : ''}
             </li>
           ))}
         </ul>

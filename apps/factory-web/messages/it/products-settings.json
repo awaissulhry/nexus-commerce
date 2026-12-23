@@ -201,7 +201,7 @@
     "keeper": {
       "title": "Una persona sola può fissare un costo",
       "on": "Attivo: chi fissa un costo standard lo approva anche, con un motivo (registrato).",
-      "off": "Spento: una seconda persona (Finanza) approva ogni costo standard. Quattro occhi.",
+      "off": "Spento: una seconda persona (Amministrazione) approva ogni costo standard. Quattro occhi.",
       "reason": "Perché cambia l'interruttore",
       "save": "Salva l'interruttore",
       "held": {

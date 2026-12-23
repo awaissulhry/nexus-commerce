@@ -242,11 +242,18 @@ describe('FR-11 — each door term keeps exactly its stage’s orders', () => {
 
 describe('FR-11 — the doors count the same orders the sheet opens', () => {
   it('the flow strip’s Waiting for deposit, Partly shipped and Shipped are the rows of stage:deposit, stage:partly and stage:shipped', async () => {
-    const counts = await flowCounts([grant(['orders.view'])])
+    // payments.view: they hear that an order waits for money (money-waits.ts).
+    const counts = await flowCounts([grant(['orders.view', 'payments.view'])])
     expect(counts.WAITING_FOR_DEPOSIT).toBe((await sheet('sales', asked('stage:deposit'))).rows.length)
     expect(counts.PARTLY_SHIPPED).toBe((await sheet('sales', asked('stage:partly'))).rows.length)
     expect(counts.SHIPPED).toBe((await sheet('sales', asked('stage:shipped'))).rows.length)
     expect(counts.WAITING_FOR_DEPOSIT).toBeGreaterThan(0)
+  })
+
+  it('who only sees orders does not hear of a payment: the strip counts none, and both doors open nothing', async () => {
+    expect((await flowCounts([grant(['orders.view'])])).WAITING_FOR_DEPOSIT ?? 0).toBe(0)
+    for (const term of ['stage:deposit', 'deposit:open']) expect(orderIdsOf(await sheet('measures', asked(term))), term).toEqual([])
+    expect(await listIds('measures', 'deposit=OPEN')).toEqual([])
   })
 
   it('Today’s "Orders waiting for deposit" (GET /sales/orders?deposit=OPEN) are the rows of deposit:open', async () => {
@@ -276,7 +283,7 @@ describe('FR-11 — the walls', () => {
       expect(orderIdsOf(page), term).toEqual(await truth(term, w.ids.p4))
       expect(JSON.stringify(page), term).not.toContain('T-FR21-P1-')
     }
-    const counts = await flowCounts([grant(['orders.view'], [w.ids.p4])])
+    const counts = await flowCounts([grant(['orders.view', 'payments.view'], [w.ids.p4])])
     expect(counts.WAITING_FOR_DEPOSIT).toBe((await sheet('onlyP4', asked('stage:deposit'))).rows.length)
     expect(counts.PARTLY_SHIPPED).toBe((await sheet('onlyP4', asked('stage:partly'))).rows.length)
     expect(counts.SHIPPED).toBe((await sheet('onlyP4', asked('stage:shipped'))).rows.length)

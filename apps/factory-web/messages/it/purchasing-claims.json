@@ -128,7 +128,7 @@
       "opened": "La nota di credito {number} non era per questo: il reclamo è di nuovo aperto.",
       "failed": "Non è riuscito. Guarda di nuovo: il reclamo o la nota di credito sono cambiati nel frattempo.",
       "inList": "Questa nota di credito è in una lista di pagamento che ha il suo sì, per un’altra fattura. Prima riporta indietro la lista, o pagala.",
-      "restDone": "Quello che è stato trattenuto per questo reclamo è già stato chiuso. Riportalo indietro prima, in Finanza."
+      "restDone": "Quello che è stato trattenuto per questo reclamo è già stato chiuso. Riportalo indietro prima, in Amministrazione."
     },
     "agreedHint": "Concordato con il fornitore",
     "asked": "Chiesto",
@@ -138,7 +138,7 @@
     "financeNoRight": "Amministrazione › Fatture fornitori si apre con il permesso di vedere le fatture fornitori: chiedilo a un amministratore.",
     "hidden": "Richiede il permesso costi",
     "matchLabel": "Credito chiesto e nota di credito abbinata",
-    "matchWhere": "Quale nota di credito è, lo dici qui sopra, o sulla pagina della nota di credito in Finanza.",
+    "matchWhere": "Quale nota di credito è, lo dici qui sopra, o sulla pagina della nota di credito in Amministrazione.",
     "matched": "Nota di credito abbinata",
     "noCost": "Gli importi richiedono il permesso costi: il tuo ruolo legge il reclamo senza.",
     "none": "Nessuno",

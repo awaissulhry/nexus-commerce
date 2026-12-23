@@ -208,8 +208,8 @@
     "shiftEnds": {
       "open": "{names}: manca la fine del turno, quindi il telefono personale di chi lavora resta collegato per 12 ore. “Compila” la imposta",
       "notMine": "{names}: manca la fine del turno, quindi il telefono personale di chi lavora resta collegato per 12 ore. La imposta chi gestisce i dispositivi",
-      "done": "I turni finiscono alle {times}",
-      "doneMany": "Fine dei turni: {times}"
+      "done": "I turni finiscono alle {times}. Dopo, i telefoni suonano solo se una persona si è fatta male, per due ore",
+      "doneMany": "Fine dei turni: {times}. Dopo, i telefoni suonano solo se una persona si è fatta male, per due ore"
     },
     "morningRun": {
       "open": "Spento a {names}. “Compila” lo attiva, alle {time}",
@@ -314,6 +314,7 @@
     },
     "start": "Primo numero: {paper}",
     "endsAt": "Fine dei turni: {name}",
+    "endsWhich": "Di mattina ({morning}) o di pomeriggio ({afternoon})? Scrivilo con i minuti",
     "endsBad": "Scrivi delle ore, per esempio 17:00 oppure 14:00, 22:00",
     "startHint": "Guardali prima di premere: dopo il primo documento dell’anno il primo numero è fisso. Ne hai già inviati quest’anno? Scrivi il numero successivo. Lascia vuoto per decidere più tardi.",
     "startBad": "Scrivi un numero intero da 1, o lascia vuoto",
@@ -326,7 +327,7 @@
     "baskets": "“Stampa e avvia il lavoro” crea allora i cesti. Puoi spegnerlo nelle Regole di reparto.",
     "placesAt": "{name}: {places}",
     "places": "Una consegna arriva al primo posto. La merce che aspetta sta in attesa. Puoi cambiare i nomi e aggiungere altri posti nel magazzino.",
-    "shiftEnds": "A quest’ora tutti vengono scollegati, anche dal proprio telefono, e rientrano per il turno successivo. Più turni: scrivi tutte le ore di fine, per esempio 14:00, 22:00. Senza, un telefono personale resta collegato per 12 ore. Lascia vuoto per decidere più tardi.",
+    "shiftEnds": "A quest’ora tutti vengono scollegati, anche dal proprio telefono. Dopo, una richiesta di aiuto non suona più sul loro telefono; se una persona si è fatta male suona ancora per due ore. Scrivi l’ora in cui va via l’ultima persona. Più turni: scrivi tutte le ore di fine, per esempio 14:00, 22:00. Senza, un telefono personale resta collegato per 12 ore. Lascia vuoto per decidere più tardi.",
     "morningRun": "Ogni mattina alle {time} il piano calcola dagli ordini che cosa comprare e che cosa produrre. Non ordina nulla da solo. Puoi cambiare l’ora o spegnerlo.",
     "helpCalls": "Un tocco su un tablet o telefono chiama il capo squadra. Se nessuno risponde, viene avvisato l’ufficio. Nelle Regole di reparto puoi dire chi risponde a ogni chiamata. Un pulsante che hai spento resta spento, tranne “Sicurezza”.",
     "helpCallsAt": "{name}: {calls}",

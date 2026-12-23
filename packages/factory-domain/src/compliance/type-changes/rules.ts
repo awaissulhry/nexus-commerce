@@ -255,17 +255,17 @@ export function labelHoldWords(reviews: readonly HoldingReview[]): string | null
 /** The kit's code: work starts although a check of the certified type is not done. A warning passed with a reason; the label stays the stop. */
 export const CERTIFICATE_CHECK = 'CERTIFICATE_CHECK'
 
-/** What waits, and what it stops later, for the person who starts the work. */
-export function checkWaitsWords(waits: { readonly product: string; readonly revision: number; readonly certificateNumber: string; readonly status: string }): { readonly en: string; readonly it: string } {
-  const { product, revision, certificateNumber } = waits
+/** What waits, and what it stops later, for the person who starts the work. `certificateNumber` null: for somebody who may not read certificates. */
+export function checkWaitsWords(waits: { readonly product: string; readonly revision: number; readonly certificateNumber: string | null; readonly status: string }): { readonly en: string; readonly it: string } {
+  const { product, revision, certificateNumber: number } = waits
   return waits.status === 'REFUSED'
     ? {
-        en: `${product}: certificate ${certificateNumber} does not cover version ${revision}. The label will be refused until there is a certificate for it.`,
-        it: `${product}: il certificato ${certificateNumber} non copre la versione ${revision}. L’etichetta sarà rifiutata finché non c’è un certificato.`,
+        en: `${product}: ${number ? `certificate ${number}` : 'its certificate'} does not cover version ${revision}. The label will be refused until there is a certificate for it.`,
+        it: `${product}: il ${number ? `certificato ${number}` : 'suo certificato'} non copre la versione ${revision}. L’etichetta sarà rifiutata finché non c’è un certificato.`,
       }
     : {
-        en: `${product}: version ${revision} changes what certificate ${certificateNumber} covers, and nobody checked it yet. The label will be refused until the check is done.`,
-        it: `${product}: la versione ${revision} cambia quello che copre il certificato ${certificateNumber}, e nessuno l’ha ancora controllata. L’etichetta sarà rifiutata finché il controllo non è fatto.`,
+        en: `${product}: version ${revision} changes what ${number ? `certificate ${number}` : 'its certificate'} covers, and nobody checked it yet. The label will be refused until the check is done.`,
+        it: `${product}: la versione ${revision} cambia quello che copre il ${number ? `certificato ${number}` : 'suo certificato'}, e nessuno l’ha ancora controllata. L’etichetta sarà rifiutata finché il controllo non è fatto.`,
       }
 }
 

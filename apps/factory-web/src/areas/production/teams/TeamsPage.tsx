@@ -117,7 +117,7 @@ function TeamsContainer() {
     board: board.value,
     // owr-s3-15 (D12; teams.js:144 tmClear's toast): after "Take every team out" the page says the order has no team now
     onSaved: (answer) => {
-      setNotice({ key: answer.rows.length === 0 ? 'notice.noTeam' : 'notice.saved' })
+      setNotice({ key: answer.rows.length > 0 ? 'notice.saved' : answer.restricted ? 'notice.noTeamNamed' : 'notice.noTeam' })
       load()
     },
   })

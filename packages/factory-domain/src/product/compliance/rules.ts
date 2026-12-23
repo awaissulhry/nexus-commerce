@@ -469,7 +469,7 @@ export function makerOf(input: {
 
 // ---- what blocks production, labels and shipping -------------------------------------------------------------------
 
-export const COMPLIANCE_CHECKS = ['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
+export const COMPLIANCE_CHECKS = ['REVISION', 'LABEL_TEMPLATE', 'CERTIFICATE', 'CERTIFICATE_CHECK', 'DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
 export type ComplianceCheckCode = (typeof COMPLIANCE_CHECKS)[number]
 export const BLOCKED_STEPS = ['PRODUCTION', 'LABELS', 'SHIPPING'] as const
 export type BlockedStep = (typeof BLOCKED_STEPS)[number]
@@ -489,6 +489,7 @@ const BLOCKS: Readonly<Record<ComplianceCheckCode, readonly BlockedStep[]>> = Ob
   REVISION: ['PRODUCTION'],
   LABEL_TEMPLATE: ['PRODUCTION', 'LABELS'],
   CERTIFICATE: ['PRODUCTION', 'LABELS', 'SHIPPING'],
+  CERTIFICATE_CHECK: ['LABELS', 'SHIPPING'],
   DECLARATION_OF_CONFORMITY: ['SHIPPING'],
   USER_INFORMATION: ['SHIPPING'],
 })
@@ -536,15 +537,18 @@ export interface ChecksInput {
   readonly label: LabelFacts | null
   readonly cells: readonly CoverageCell[]
   readonly documents: Readonly<Record<DocumentKind, readonly LanguageStatus[]>>
+  /** What the version changes of a certificate that covers it, and nobody answered yet, in words (compliance/type-changes). */
+  readonly certificateWaits?: readonly string[]
 }
 
 /**
  * Every check of the tab, in a fixed order. The revision, the garment label and the certificate use the work-order
  * release's own checks and words (production/work-orders/release), so the tab never says a release would pass that
- * the release refuses; the DoC and the leaflet hold up shipping (art. 8(7)(8)).
+ * the release refuses; the DoC and the leaflet hold up shipping (art. 8(7)(8)). A change to the approved type that waits for its answer holds the class
+ * label, so it stands here too; without one nothing is said of it.
  */
 export function complianceChecks(input: ChecksInput): ComplianceCheck[] {
-  const { classification } = input
+  const { classification, certificateWaits: waits = [] } = input
   const certificate: ComplianceCheck = classification.certificateRequired
     ? fromRelease(certificateCheck(checkedCells(input.cells).map(cellGateOf)), 'CERTIFICATE')
     : {
@@ -559,6 +563,9 @@ export function complianceChecks(input: ChecksInput): ComplianceCheck[] {
     fromRelease(revisionCheck(input.styleId, input.revision, input.released), 'REVISION'),
     fromRelease(labelCheck(input.revision, input.label), 'LABEL_TEMPLATE'),
     certificate,
+    ...(waits.length === 0
+      ? []
+      : [{ code: 'CERTIFICATE_CHECK', state: 'BLOCKED', blocks: BLOCKS.CERTIFICATE_CHECK, message: waits.join(' '), problems: waits.map((message) => ({ path: 'certificateCheck', message })) } satisfies ComplianceCheck]),
     documentCheck('DECLARATION_OF_CONFORMITY', classification, revision, input.documents.DECLARATION_OF_CONFORMITY),
     documentCheck('USER_INFORMATION', classification, revision, input.documents.USER_INFORMATION),
   ]

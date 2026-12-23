@@ -100,6 +100,12 @@ describe('C-O10c To collect (owr-s2-32 step 5c): each order in work, its payment
     expect((collect[0]!.steps as Json[]).map((step) => `${step.kind}:${step.state}`)).toEqual((priced[0]!.steps as Json[]).map((step) => `${step.kind}:${step.state}`))
     for (const step of collect[0]!.steps as Json[]) expect(step).not.toHaveProperty('amount')
   })
+
+  it('MONEY: who only sees orders gets the counts, and no payment step of any order', async () => {
+    const answer = (await worth('measures', w.ids.p1)).json() as Json
+    expect(answer.orders).toBe(2)
+    expect(answer.collect).toEqual([])
+  })
 })
 
 describe('C-O10c the brand wall (owr-s2-32): customer B never reads customer A', () => {

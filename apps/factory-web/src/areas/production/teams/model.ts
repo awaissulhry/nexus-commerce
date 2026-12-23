@@ -236,6 +236,8 @@ export interface GiveDraft {
   readonly orderId: string
   readonly version: number
   readonly printed: boolean
+  /** Restricted on the floor: with no team too, not every worker sees its baskets. */
+  readonly restricted: boolean
   /** The baskets the order will have (the read's `plannedBaskets`). */
   readonly planned: number
   readonly mode: 'TOGETHER' | 'SPLIT'
@@ -260,7 +262,7 @@ export function giveDraftOf(read: OrderTeams): GiveDraft {
   const split = read.rows.some((row) => row.basketShare !== null)
   const rows = read.rows.map((row) => ({ teamId: row.team.id, share: split ? row.basketShare : null, locked: read.printed && row.basketShare !== null }))
   const inCharge = read.rows.find((row) => row.inCharge)?.team.id ?? read.rows[0]?.team.id ?? null
-  const draft: GiveDraft = { orderId: read.orderId, version: read.version, printed: read.printed, planned: read.plannedBaskets, mode: split ? 'SPLIT' : 'TOGETHER', rows, inCharge, why: '', start: '' }
+  const draft: GiveDraft = { orderId: read.orderId, version: read.version, printed: read.printed, restricted: read.restricted, planned: read.plannedBaskets, mode: split ? 'SPLIT' : 'TOGETHER', rows, inCharge, why: '', start: '' }
   return { ...draft, start: keyOf(draft) }
 }
 
@@ -621,9 +623,9 @@ export interface PartModel {
 }
 
 /** The words of an order's teams: "No team yet" · the team · "A: 6 baskets · B: 6 baskets" · "A + B together · A is in charge". */
-export function teamsAnswerOf(read: Pick<OrderTeams, 'rows' | 'printed'>): Words {
+export function teamsAnswerOf(read: Pick<OrderTeams, 'rows' | 'printed' | 'restricted'>): Words {
   const rows = read.rows
-  if (rows.length === 0) return words('part.none')
+  if (rows.length === 0) return words(read.restricted ? 'part.noneNamed' : 'part.none')
   if (rows.length === 1) return words('part.one', { team: rows[0]!.team.name })
   const soon = !read.printed
   if (rows.some((row) => row.basketShare !== null)) return words(soon ? 'part.splitSoon' : 'part.split', { teams: rows.map((row) => `${row.team.name}: ${row.basketShare ?? 0}`).join(' · ') })

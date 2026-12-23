@@ -67,6 +67,13 @@ describe('C-O9 the deposit waits on the customer (owr-s2-29)', () => {
     expect(CUSTOMER_WAIT_WORDS.DEPOSIT.it.length).toBeGreaterThan(0)
   })
 
+  it('who only sees orders is not told that a payment is open, and the answer says that it leaves this out', async () => {
+    const theirs = (await waits('measures', w.ids.p1)).json() as Json
+    expect(theirs.moneyTold).toBe(false)
+    expect((theirs.orders as Json[]).flatMap((order) => (order.things as Json[]).map((thing) => thing.kind)).filter((kind) => kind === 'DEPOSIT' || kind === 'REST')).toEqual([])
+    expect(((await waits('sales', w.ids.p1)).json() as Json).moneyTold).toBe(true)
+  })
+
   it('a PAID or CANCELLED request waits on nobody: no DEPOSIT on SEED-SO-0002', async () => {
     const answer = (await waits('sales', w.ids.p1)).json() as Json
     expect(thingsOf(answer, w.ids.so2).map((thing) => thing.kind)).not.toContain('DEPOSIT')

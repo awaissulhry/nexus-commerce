@@ -208,8 +208,8 @@
     "shiftEnds": {
       "open": "{names}: no end of the shift is set, so a worker’s own phone stays signed in for 12 hours. “Fill in” sets it",
       "notMine": "{names}: no end of the shift is set, so a worker’s own phone stays signed in for 12 hours. The person who keeps the devices sets it",
-      "done": "The shifts end at {times}",
-      "doneMany": "The shifts end at: {times}"
+      "done": "The shifts end at {times}. After that phones ring only for a person who is hurt, for two hours",
+      "doneMany": "The shifts end at: {times}. After that phones ring only for a person who is hurt, for two hours"
     },
     "morningRun": {
       "open": "Off at {names}. “Fill in” switches it on, at {time}",
@@ -314,6 +314,7 @@
     },
     "start": "First number: {paper}",
     "endsAt": "The shifts end at: {name}",
+    "endsWhich": "In the morning ({morning}) or in the afternoon ({afternoon})? Write it with the minutes",
     "endsBad": "Write times, like 17:00 or 14:00, 22:00",
     "startHint": "Look at these before you press: after the first paper of the year the first number is fixed. Did you send some this year already? Type the next number. Leave it empty to decide later.",
     "startBad": "Type a whole number from 1, or leave it empty",
@@ -326,7 +327,7 @@
     "baskets": "“Print and start the work” then makes the baskets. You can switch it off in Floor rules.",
     "placesAt": "{name}: {places}",
     "places": "A delivery lands at the first place. Goods that wait lie on hold. You can change the names and add more places in the warehouse.",
-    "shiftEnds": "At this time everybody is signed out, also on their own phone, and signs in again for the next shift. Several shifts: write all ends, like 14:00, 22:00. Without it an own phone stays signed in for 12 hours. Leave it empty to decide later.",
+    "shiftEnds": "At this time everybody is signed out, also on their own phone. After it a call for help does not ring on their phone; when a person is hurt it rings for two hours more. Write the time when the last person goes. Several shifts: write all ends, like 14:00, 22:00. Without it an own phone stays signed in for 12 hours. Leave it empty to decide later.",
     "morningRun": "Every morning at {time} the plan works out what to buy and what to make from the orders. It orders nothing by itself. You can change the time or switch it off.",
     "helpCalls": "One tap on a tablet or phone calls the team leader. If nobody answers, the office is told. You can say who answers each call in Floor rules. A button that you switched off stays off, except “Safety”.",
     "helpCallsAt": "{name}: {calls}",

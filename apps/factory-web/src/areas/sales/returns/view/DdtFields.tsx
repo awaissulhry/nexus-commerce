@@ -1,10 +1,12 @@
 'use client'
 
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useId, useState } from 'react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DDT_FREIGHT, DDT_TRANSPORT_BY, type DdtFreight, type DdtPreview, type DdtTransportBy } from '../api'
 import { ddtPreviewWords, ddtProblems, type DdtDraft } from '../model'
+import { useLocale } from '../../../../lib/i18n/provider'
 import { say, useWords } from './parts'
 
 /**
@@ -15,6 +17,7 @@ import { say, useWords } from './parts'
  */
 export function DdtFields({ draft, preview, previewing, onDraft }: { draft: DdtDraft; preview: DdtPreview | null; previewing: boolean; onDraft: (draft: DdtDraft) => void }) {
   const t = useWords()
+  const locale = useLocale()
   const ids = { by: useId(), carrier: useId(), packages: useId(), weight: useId(), appearance: useId(), freight: useId(), remarks: useId() }
   const set = (patch: Partial<DdtDraft>) => onDraft({ ...draft, ...patch })
   // Red only once somebody was in the field and left it empty; what is still to fill in, the button says.
@@ -73,7 +76,7 @@ export function DdtFields({ draft, preview, previewing, onDraft }: { draft: DdtD
           <SummaryTable
             label={t('ddt.goods')}
             columns={[t('ddt.col.goods'), t('ddt.col.quantity')]}
-            rows={preview.draft.lines.map((line) => ({ id: String(line.seq), cells: [line.description, `${line.quantity} ${line.uom}`] }))}
+            rows={preview.draft.lines.map((line) => ({ id: String(line.seq), cells: [line.description, `${line.quantity} ${unitShort(line.uom, locale)}`] }))}
             stackOnPhone
           />
           {stops.length > 0 && (

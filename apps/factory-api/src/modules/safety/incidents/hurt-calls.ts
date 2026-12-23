@@ -2,7 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { isOpenCall, OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
-import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, takenBackWithHelp, type ClosedCall, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, saidMistake, takenBackWithHelp, type ClosedCall, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { isForgotten, SHIFT_MS, type Comer, type HurtCall } from '@nexus/factory-domain/production/calls/ring'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
@@ -11,7 +11,9 @@ import { command, runCommand, type CommandCaller, type CommandSettings, type Com
 import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { placeReaderOf } from '../../production/calls/place-words'
 import { stepInCommand } from '../../production/calls/station'
+import { placeLocalesOf } from '../../production/calls/store'
 import { assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from './access'
 
 /**
@@ -157,6 +159,12 @@ async function cameTo(db: Client, accidents: ReadonlyMap<string, Accident>) {
   return came
 }
 
+/** One call, for its bell (./notices.ts): was it said to be a mistake? */
+export async function isSaidMistake(db: Client, callId: string): Promise<boolean> {
+  const call = await db.helpCall.findUnique({ where: { id: callId }, select: CALL_SELECT })
+  return call !== null && saidMistake(closing(call, await beforeEndOf(db, [call])))
+}
+
 /** What waits for a report, over the sites this person sees incidents of. */
 export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
@@ -179,6 +187,8 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
     const near = page.length === 0 ? [] : await db.incident.findMany({ where: { siteId: { in: [...new Set(page.map((row) => row.siteId))] }, helpCallId: null, status: 'OPEN', occurredAt: { gte: new Date(Math.min(...page.map((row) => since(row).getTime())) - NEAR_MS) } }, select: { id: true, number: true, kind: true, siteId: true, occurredAt: true, version: true }, orderBy: { occurredAt: 'asc' } })
     const siteOf = new Map(sites.map((site) => [site.id, site]))
     const came = await cameTo(db, accidents)
+    // The place as it was said, in the language of who reads (production/calls/place-words).
+    const readPlace = await placeReaderOf(db, context, page.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, page.map((row) => row.station.companyId)))
     return {
       calls: page.map((row) => {
         const site = siteOf.get(row.siteId)!
@@ -197,10 +207,12 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           calledOff: calledOffByAnother(closing(row, before)),
           /** The caller took it back when somebody stood there already. */
           takenBack: takenBackWithHelp(closing(row, before)),
+          /** Said to be a mistake: the first question is whether it was. */
+          mistake: saidMistake(closing(row, before)),
           came: came.get(row.id) ?? [],
           // Where the caller stood, when the call only hangs at a station: the place they said, or nothing.
           station: row.standsElsewhere ? null : { id: row.station.id, code: row.station.code, name: row.station.name },
-          place: row.standsElsewhere ? row.place : null,
+          place: row.standsElsewhere ? readPlace({ place: row.place, companyId: row.station.companyId }).place : null,
           dueAt: hurtReportDueAt(since(row)).toISOString(),
           law: hurtReportLaw(countryOf(site)),
           callerKnown: row.employeeId !== null || row.workerId !== null,

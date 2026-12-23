@@ -64,7 +64,9 @@ describe('owr-s2-41 step 2 — the design\'s acts on the file the viewer shows',
   })
   it('the order page gives the door only with a Money tab (a designer has none); the container hands it on', () => {
     const page = read('../../../areas/sales/orders/record/OrderRecord.tsx')
-    expect(page).toContain("...(recordTabs(can).includes('money') ? { onMoney: () => router.replace(tabAddress(pathname, window.location.search, 'money', { narrow: narrowNow() }), { scroll: false }) } : {}),")
+    // The tabs of this reader on this order, not of their role alone: who cannot read its money gets no door to it.
+    expect(page).toContain('const tabsOfReader = useMemo(() => recordTabs(can, orderOfTabs), [can, orderOfTabs])')
+    expect(page).toContain("...(tabsOfReader.includes('money') ? { onMoney: () => router.replace(tabAddress(pathname, window.location.search, 'money', { narrow: narrowNow() }), { scroll: false }) } : {}),")
     const container = read('../../../areas/_shared/record-thread/use-order-files.ts')
     expect(container).toContain('...(input.onMoney ? { onViewerMoney: input.onMoney } : {}),')
   })

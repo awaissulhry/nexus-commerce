@@ -37,7 +37,7 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
   privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
-  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
+  complianceChecks: { REVISION: 'no released version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', CERTIFICATE_CHECK: 'a change without a yes for the certificate', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
     DMARC_FAIL: 'we could not prove who sent it',
@@ -337,6 +337,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'REPAIR_TO_CHECK.AGAIN': '{number} was repaired again after its safety check: check it once more ({garment}, {customer}).',
   'REPAIR_TO_CHECK.blocks': 'The garment does not go back to the customer before this check is signed.',
   'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
+  'HURT_REPORT.CALLED_OFF': '{place}: the red button was pressed on {calledAt}, and then somebody said that it was a mistake. Was it?',
+  'HURT_REPORT.calledOff.blocks': 'One press says yes. If somebody was hurt, make the report: the law counts from the accident.',
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
@@ -344,6 +346,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PAPER_MISSING.USER_INFORMATION': 'The paper for the user of {style} is missing.',
   'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
   'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
+  'PAPER_MISSING.CERTIFICATE_CHECK': '{style} was changed: does certificate {number} still cover it? The label waits for your answer.',
+  'PAPER_MISSING.CERTIFICATE_CHECK.blocks': 'It is in work. No finished piece can be released before.',
   'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
   'PAPER_MISSING.box.DECLARATION': 'Box {number} for {customer} is packed and can not leave: the EU declaration of {style} is missing.',
   'PAPER_MISSING.box.USER_INFORMATION': 'Box {number} for {customer} is packed and can not leave: the paper for the user of {style} is missing.',
@@ -738,9 +742,10 @@ export const supplierInvoiceYesWords = (facts: { readonly number: string; readon
 })
 
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
-export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE' | 'CERTIFICATE_CHECK'; /** The certificate that a change waits at. */ readonly certificate?: string | undefined; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
   const { box, moreBoxes = 0, papers, style } = facts
-  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+  if (papers === 'CERTIFICATE_CHECK') return { sentence: phrase('PAPER_MISSING.CERTIFICATE_CHECK', { style, number: facts.certificate ?? '' }), blocks: facts.baskets === '' ? phrase('PAPER_MISSING.CERTIFICATE_CHECK.blocks') : phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
+  if (!box || papers === 'CERTIFICATE') return { sentence: phrase(`PAPER_MISSING.${papers}`, { style }), blocks: facts.baskets === '' ? phrase('PAPER_MISSING.CERTIFICATE_CHECK.blocks') : phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
   return {
     sentence: phrase(`PAPER_MISSING.box.${papers}`, { number: box.number, customer: box.customer, style }),
     blocks: moreBoxes === 0 ? phrase('PAPER_MISSING.box.pieces', { pieces: box.pieces }) : phrase('PAPER_MISSING.box.more', { pieces: box.pieces, more: moreBoxes }),
@@ -790,8 +795,9 @@ export function inailMissingWords(missing: InailMissing, number: string): RowWor
 }
 
 /** A closed call for a hurt person that has no report: where and when, never who. */
-export function hurtReportWords(facts: { readonly place: string; readonly calledAt: string }): RowWords {
-  return { sentence: phrase('HURT_REPORT.WAITS', { ...facts }), blocks: phrase('HURT_REPORT.blocks') }
+export function hurtReportWords(facts: { readonly place: string; readonly calledAt: string; /** Somebody said that it was a mistake. */ readonly mistake: boolean }): RowWords {
+  const { mistake, ...said } = facts
+  return mistake ? { sentence: phrase('HURT_REPORT.CALLED_OFF', said), blocks: phrase('HURT_REPORT.calledOff.blocks') } : { sentence: phrase('HURT_REPORT.WAITS', said), blocks: phrase('HURT_REPORT.blocks') }
 }
 
 /** Somebody who left and can still sign in to the office. */

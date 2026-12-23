@@ -63,7 +63,7 @@ import {
   type TodayLayout,
   type TodayViewModel,
 } from './model'
-import { PANELS, panelsFor } from './panels'
+import { mayHavePanel, PANELS, panelsFor } from './panels'
 import { TodayView, type DialogRequest } from './view/TodayView'
 // B-W2b-388: reminders that came back (Done, Put off) and Coming up's "Remind me the day before".
 import { putOffReminderById, reminderDoneById, setReminder } from '../../../shell/panels/remind-me/api'
@@ -571,7 +571,7 @@ function TodayLists() {
     layout: layout.layout,
     dialog,
     arrangeable: {
-      panels: PANELS.filter((panel) => permissions.has(panel.permission)).map((panel) => ({ id: panel.id })),
+      panels: PANELS.filter((panel) => mayHavePanel(permissions, panel)).map((panel) => ({ id: panel.id })),
       lenses: flow?.status === 'ready' ? flow.data.map((entry) => ({ lens: entry.lens, label: entry.label })) : [],
     },
   }
