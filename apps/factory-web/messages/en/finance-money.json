@@ -5,6 +5,14 @@
   },
   "add": {
     "fetch": "Bring in the new ones",
+    "fetchNote": "What suppliers sent us through the tax office",
+    "fetching": "Bringing them in…",
+    "got_one": "{count} new invoice is in.",
+    "got_other": "{count} new invoices are in.",
+    "nothing": "Nothing new.",
+    "wait_one": "{count} more waits: look above the list.",
+    "wait_other": "{count} more wait: look above the list.",
+    "failed": "It did not work. Try again in a moment.",
     "label": "Add an invoice…",
     "pdf": "Type one from its PDF…",
     "pdfNote": "For a supplier outside Italy"
@@ -158,6 +166,7 @@
     "at": "at {price}",
     "back": "Back to the list",
     "came": "It came",
+    "knows": "I know {name}: I say yes to their first invoice myself",
     "no": "Say no…",
     "noGo": "Say no",
     "noNote": "It waits then. Ask the supplier for a credit note.",
@@ -176,9 +185,11 @@
     "wait": {
       "DIFFERENCES": "Take the difference first, or say no.",
       "NOT_MATCHED": "Say first which order it is for: open the invoice.",
+      "KNOW_SUPPLIER": "You added this supplier, this is its first invoice, and nobody else may say yes: tick that you know them.",
       "OWN_ACCEPTANCE": "You took a difference of it: somebody else says yes.",
       "OWN_INVOICE": "You typed it in: somebody else says yes.",
       "OWN_MAPPING": "You said which order it is for: somebody else says yes.",
+      "OWN_SUPPLIER": "You added this supplier, and this is its first invoice: somebody else says yes.",
       "SECOND_APPROVER": "You said yes already: one more person is needed.",
       "WAITING_GOODS": "The goods are not all here yet."
     },

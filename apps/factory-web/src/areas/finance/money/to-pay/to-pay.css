@@ -346,3 +346,8 @@
 .fw-mtp-bank-line svg {
   vertical-align: -2px;
 }
+
+/* The word "I know this supplier": a line of its own above No and Yes. */
+.fw-mtp-know {
+  flex: 1 0 100%;
+}

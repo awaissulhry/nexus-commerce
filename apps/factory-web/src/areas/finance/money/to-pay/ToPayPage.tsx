@@ -11,7 +11,7 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { dayInstant, money, readProblem, romeToday } from '../../_shared/model'
-import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, withdrawApproval, type SupplierInvoice } from '../../payables/api'
+import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, pickUpNow, withdrawApproval, type SupplierInvoice } from '../../payables/api'
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
 import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow } from './api'
@@ -26,7 +26,7 @@ import { ToPayView, type ToPayModel } from './view/ToPayView'
  */
 export function ToPayPage() {
   return (
-    <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables']}>
+    <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables', 'stock']}>
       <Container />
     </WithMessages>
   )
@@ -39,6 +39,7 @@ function Container() {
   const pathname = usePathname()
   const params = useSearchParams()
   const t = useT('finance-money')
+  const p = useT('finance-payables')
   const locale = useLocale()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -130,6 +131,23 @@ function Container() {
   }
   const out = (of: readonly ToPayRow[]) => of.map((row) => ({ currency: row.currency, amount: goesOut(row, whole) }))
   const total = (of: readonly ToPayRow[]) => sumsOf(out(of))?.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') ?? ''
+
+  /** What suppliers sent us through the tax office comes in now, and the page says how many. */
+  const fetchNew = async () => {
+    if (busy || !companyId) return
+    setBusy('fetch')
+    try {
+      const { recorded, waiting } = await pickUpNow(api, companyId)
+      await Promise.all([read(), readNew()])
+      const others = waiting.length
+      toast([t(recorded.length > 0 ? 'add.got' : 'add.nothing', { count: recorded.length }), ...(others > 0 ? [t('add.wait', { count: others })] : [])].join(' '), recorded.length > 0 ? 'success' : 'info')
+    } catch (error) {
+      const phrase = writeProblem(error).phrases[0]
+      toast(phrase ? p(phrase.key, phrase.params) : t('add.failed'), 'danger')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   /** The sender of a first invoice becomes a supplier, and the invoice comes in with the same press. */
   const addSupplier = async (row: NewSupplierRow) => {
@@ -304,8 +322,8 @@ function Container() {
             actions={{
               onClose: () => go(null),
               onRetry: () => void readDetail(pick),
-              onYes: () =>
-                void write('yes', (invoice, writeKey) => approveInvoice(api, invoice.id, invoice.version, null, writeKey), (next) => {
+              onYes: (knows) =>
+                void write('yes', (invoice, writeKey) => approveInvoice(api, invoice.id, invoice.version, null, writeKey, knows), (next) => {
                   if (next.status !== 'APPROVED') return void toast(t('yes.first', { number: next.number }), 'success')
                   doneWithUndo({ message: t('yes.done', { number: next.number }), undo: async (undoKey) => void (await withdrawApproval(api, next.id, next.version, t('back.undone'), undoKey)), onAnswer: () => { void read(); void readDetail(next.id) } })
                 }),
@@ -318,6 +336,7 @@ function Container() {
       actions={{
         onPick: go,
         onAddSupplier: (row) => void addSupplier(row),
+        onFetch: () => void fetchNew(),
         onOpen: (id) => router.push(invoiceHref(prefix, id)),
         onTick: (id) => {
           change()

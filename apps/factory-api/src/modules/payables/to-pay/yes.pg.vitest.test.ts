@@ -130,3 +130,57 @@ describe('an invoice that waits for somebody else’s yes', () => {
     expect(await onToday('lucia')).toEqual([])
   })
 })
+
+describe('the first invoice of a supplier somebody here added', () => {
+  /** Everything taken by nobody, and the supplier written down by `who`: only the four eyes on a new supplier are left. */
+  async function addedBy(who: string): Promise<Json> {
+    const row = await invoice()
+    if (row.status === 'DISPUTED') await ok('franco', 'POST', url('/reopen'), { version: row.version })
+    await admin(`UPDATE "Party" SET "createdById" = $2 WHERE id = (SELECT "partyId" FROM "SupplierInvoice" WHERE id = $1)`, [accounting.supplierInvoiceId, people[who]])
+    return invoice(who)
+  }
+  const codes = (row: Json) => (row.approval.problems as Json[]).map((problem) => problem.code)
+
+  it('who added it reads who says yes; it is not on their Today; the server refuses them', async () => {
+    const mine = await addedBy('lucia')
+    expect(codes(mine)).toEqual(['OWN_SUPPLIER'])
+    expect(mine.approval.whose).toEqual(['olga demo'])
+    expect(await onToday('lucia')).toEqual([])
+    expect((await onToday('olga')).map((row) => row.id)).toEqual([accounting.supplierInvoiceId])
+    const no = await ok('lucia', 'POST', url('/approve'), { version: mine.version, knowsSupplier: true }, 409)
+    expect(JSON.stringify(no)).toContain('OWN_SUPPLIER')
+    expect(JSON.stringify(no)).toContain('olga demo')
+    // Somebody else reads nothing of it.
+    expect(codes(await invoice('olga'))).toEqual([])
+  })
+
+  it('nobody else may: they say it themself, with the word that they know the supplier', async () => {
+    await admin(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, [people.olga])
+    const mine = await invoice('lucia')
+    expect(codes(mine)).toEqual(['KNOW_SUPPLIER'])
+    expect(mine.approval.whose).toEqual(['lucia demo'])
+    expect((await onToday('lucia')).map((row) => row.id)).toEqual([accounting.supplierInvoiceId])
+    expect(JSON.stringify(await ok('lucia', 'POST', url('/approve'), { version: mine.version }, 409))).toContain('KNOW_SUPPLIER')
+    expect((await ok('lucia', 'POST', url('/approve'), { version: mine.version, knowsSupplier: true })).invoice.status).toBe('APPROVED')
+    const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE action = 'payables.approve' AND "recordId" = $1 ORDER BY at DESC, id DESC LIMIT 1`, [accounting.supplierInvoiceId])
+    expect(audit!.after).toMatchObject({ knowsSupplier: true })
+    await admin(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [people.olga])
+  })
+
+  it('somebody we knew already, made a supplier too: whoever did that added the supplier', async () => {
+    await ok('lucia', 'POST', url('/withdraw-approval'), { version: (await invoice()).version, reason: 'Made-up: look again' })
+    const [party] = await admin<{ partyId: string; companyId: string }>(`SELECT "partyId", "companyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
+    await admin(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", at, audience, "actorId", "requestId", action, "recordType", "recordId", before, after) VALUES ($1, $2, $3, now(), 'OFFICE', $4, 'yes-test', 'parties.update', 'Party', $5, '{"roles":["CUSTOMER"]}', '{"roles":["CUSTOMER","SUPPLIER"]}')`, [newId(), tenantId, party!.companyId, people.olga, party!.partyId])
+    expect(codes(await invoice('lucia'))).toEqual([])
+    expect(codes(await invoice('olga'))).toEqual(['OWN_SUPPLIER'])
+  })
+
+  it('after the first paid invoice nothing is asked any more', async () => {
+    const row = await invoice('lucia')
+    const yes = (await ok('lucia', 'POST', url('/approve'), { version: row.version })).invoice
+    await ok('franco', 'POST', url('/pay'), { version: yes.version, paidOn: yes.issueDate, paymentRef: 'T-FIRST-PAID' })
+    const { addedFirstSupplier } = await import('./who-says-yes')
+    const [party] = await admin<{ partyId: string }>(`SELECT "partyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
+    expect(await callerFor(h.database, systemContext(tenantId, newId())).withClient((db) => addedFirstSupplier(db, party!))).toBeNull()
+  })
+})

@@ -190,7 +190,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
     switch (open.kind) {
       case 'approve':
         // B-W2b-425: above the amount a first yes leaves the invoice RECEIVED: a second person approves it.
-        return void write((k) => approveInvoice(api, invoiceId, version(), open.note.trim() || null, k), (next) => ({ tone: 'success', phrases: [{ key: next.status === 'RECEIVED' ? 'notice.firstApproved' : 'notice.approved' }] }))
+        return void write((k) => approveInvoice(api, invoiceId, version(), open.note.trim() || null, k, open.knows === true), (next) => ({ tone: 'success', phrases: [{ key: next.status === 'RECEIVED' ? 'notice.firstApproved' : 'notice.approved' }] }))
       case 'accept':
         return void write((k) => acceptDifference(api, invoiceId, open.matchId, version(), open.note.trim(), k), { tone: 'success', phrases: [{ key: 'notice.accepted' }] })
       case 'sendToBuyer':

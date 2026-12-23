@@ -48,6 +48,8 @@ export interface ToPayModel {
 export interface ToPayActions {
   onPick?: (id: string | null) => void
   onAddSupplier?: (row: NewSupplierRow) => void
+  /** Asks the tax office's service now for the invoices suppliers sent us. */
+  onFetch?: () => void
   onOpen?: (id: string) => void
   onTick?: (id: string) => void
   onTickAll?: (ids: readonly string[], on: boolean) => void
@@ -72,7 +74,7 @@ export interface ToPayActions {
 /** What we must pay: this week, what is to look at first, later, and what was said paid lately. Fetches nothing. */
 export function ToPayView(props: { readonly model: ToPayModel; readonly actions?: ToPayActions; readonly top?: ReactNode; readonly side?: ReactNode | null }) {
   return (
-    <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables']}>
+    <WithMessages namespaces={['finance-money', 'finance-desk', 'finance', 'finance-payables', 'stock']}>
       <Page {...props} />
     </WithMessages>
   )
@@ -86,7 +88,7 @@ function Page({ model, actions, top, side }: { readonly model: ToPayModel; reado
   const old = `${prefix}/finance/payables?show=all`
   const add: MenuItemDef[] = [
     { id: 'pdf', label: t('add.pdf'), description: t('add.pdfNote'), href: `${prefix}/finance/payables?new=1` },
-    { id: 'new', label: t('add.fetch'), href: `${old}#fw-fpy-grid` },
+    { id: 'new', label: model.busy === 'fetch' ? t('add.fetching') : t('add.fetch'), description: t('add.fetchNote'), disabled: model.busy !== null, onSelect: () => actions?.onFetch?.() },
   ]
   const more: MenuItemDef[] = [
     { id: 'all', label: t('more.all'), href: old },

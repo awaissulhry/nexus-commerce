@@ -54,7 +54,7 @@ const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
 function ToPayDesign({ model: item }: { model: Case }) {
   const row = item.panel ? ROWS[item.panel.row]! : null
   const side = item.panel && row
-    ? createElement(WithMessages, { namespaces: ['finance-money', 'finance', 'finance-payables'], children: createElement(ToPayPanel, { prefix: PREFIX, can: { ...CAN, ...item.panel.can }, row, detail: { value: item.panel.detail ? detail(row, item.panel.detail) : null, problem: null }, problem: item.panel.problem ? [{ key: 'problem.write.moved' }] : null, busy: null, me: null }) })
+    ? createElement(WithMessages, { namespaces: ['finance-money', 'finance', 'finance-payables', 'stock'], children: createElement(ToPayPanel, { prefix: PREFIX, can: { ...CAN, ...item.panel.can }, row, detail: { value: item.panel.detail ? detail(row, item.panel.detail) : null, problem: null }, problem: item.panel.problem ? [{ key: 'problem.write.moved' }] : null, busy: null, me: null }) })
     : null
   return inShell('/finance/payables', createElement(ToPayView, { model: modelOf({ ...item.model, pick: row?.id ?? null }), top: PAGE_TOP('pay'), side }))
 }
@@ -85,6 +85,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'look', label: 'Finance · A difference beside its order', model: { model: {}, panel: { row: 2, detail: {} } } },
     { id: 'yes', label: 'Finance · Say yes', model: { model: {}, panel: { row: 3, detail: { matches: [match({ invoicedUnitPrice: '8.40', differenceAmount: 0, withinTolerance: true, verdict: 'WITHIN' })], approval: { approvedAt: null, approvedBy: null, note: null, ready: true, problems: [] } } } } },
     { id: 'mine', label: 'Finance · You typed it in: somebody else says yes', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'OWN_INVOICE', message: '' }], whose: ['Lucia Demo', 'Olga Demo'] } } } } },
+    { id: 'new-supplier-other', label: 'Finance · You added this supplier: somebody else says yes to the first invoice', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'OWN_SUPPLIER', message: '' }], whose: ['Lucia Demo', 'Olga Demo'] } } } } },
+    { id: 'new-supplier-me', label: 'Finance · You added this supplier, and nobody else may say yes: say that you know them', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'KNOW_SUPPLIER', message: '' }], whose: ['Franco Demo'] } } } } },
     { id: 'reading', label: 'Finance · The invoice is read', model: { model: {}, panel: { row: 3, detail: null } } },
     { id: 'moved', label: 'Finance · It changed meanwhile', model: { model: {}, panel: { row: 2, detail: {}, problem: true } } },
     { id: 'empty', label: 'Finance · Nothing to pay this week', model: { model: { list: { value: { ...LIST, rows: ROWS.slice(5), credits: 0 }, problem: null } } } },

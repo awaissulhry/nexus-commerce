@@ -350,7 +350,7 @@ export const reasonContract = defineContract({ params: invoiceParams, body: inpu
 export const reopenContract = defineContract({ params: invoiceParams, body: input({ version: version(), reason: reason().optional() }), response: one })
 /** Which invoice an open credit note is for; null: none. */
 export const namesContract = defineContract({ params: invoiceParams, body: input({ version: version(), creditOfId: id().nullable() }), response: one })
-export const approveContract = defineContract({ params: invoiceParams, body: input({ version: version(), note: z.string().trim().max(PAYABLES_LIMITS.note).nullish() }), response: one })
+export const approveContract = defineContract({ params: invoiceParams, body: input({ version: version(), note: z.string().trim().max(PAYABLES_LIMITS.note).nullish(), /** The first invoice of a supplier they added, and nobody else may say yes. */ knowsSupplier: z.boolean().optional() }), response: one })
 export const payContract = defineContract({
   params: invoiceParams,
   body: input({

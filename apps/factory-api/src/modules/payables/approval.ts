@@ -27,7 +27,7 @@ import { sdiRuleRefusals } from './settings'
 import { dualApprovalInCommand, type DualOutcome } from './approve'
 import { invoiceInCommand, officeInvoice, officeOf, readLines, readMatches, RECORD, type InvoiceRow } from './store'
 import { bankSaysOf } from './to-pay/bank-says'
-import { approvalFactsOf } from './to-pay/who-says-yes'
+import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
 import type { DetailView } from './views'
 
 /**
@@ -43,12 +43,12 @@ import type { DetailView } from './views'
 const now = (): Date => serverClock.now()
 
 /** payables.approve: approved for payment, once matched and every difference accepted, never by who prepared it. */
-export async function approveInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly note?: string | null | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView; dualApproval: DualOutcome }> {
+export async function approveInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly note?: string | null | undefined; /** The first invoice of a supplier they added themself, and nobody else may say yes: they know them. */ readonly knowsSupplier?: boolean | undefined }, idempotencyKey?: string): Promise<{ invoice: DetailView; dualApproval: DualOutcome }> {
   const { context } = await officeInvoice(caller, invoiceId, PAYABLES_APPROVE)
   const { result } = await command(caller, { name: 'payables.approve', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     // B-W2b-21 (Z8:03): the payables settings' rule for what SDI delivered (LISTED approvers, not the buyer) after the four eyes.
-    const problems = [...approvalProblems(await approvalFactsOf(tools.tx, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE'))]
+    const problems = [...approvalProblems(await approvalFactsOf(tools.tx, invoice), context.actorId), ...(await sdiRuleRefusals(tools.tx, invoice, context.actorId)), ...(await receiverRefusals(tools.tx, invoice, context.actorId, 'APPROVE')), ...(await newSupplierRefusals(tools.tx, invoice, context.actorId, tools.now, input.knowsSupplier === true))]
     if (problems.length > 0) throw new RefusedError(problems)
     // B-W2b-403 (FIN-142): the first of two yeses leaves the invoice to approve (approve.ts); the second approves it.
     const dualApproval = await dualApprovalInCommand(tools, invoice, context.actorId)
@@ -56,7 +56,7 @@ export async function approveInvoice(caller: CommandCaller, invoiceId: string, i
     const note = input.note?.trim() || null
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: note }, select: { id: true } })
     if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
-    tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', matchStatus: invoice.matchStatus, note } })
+    tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', matchStatus: invoice.matchStatus, ...(input.knowsSupplier ? { knowsSupplier: true } : {}), note } })
     tools.emit({ type: 'supplier_invoice.approved', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })
     return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
   })

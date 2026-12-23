@@ -15,7 +15,7 @@ export interface LineDraft {
 }
 
 export type RecordDialog =
-  | { readonly kind: 'approve'; readonly note: string }
+  | { readonly kind: 'approve'; readonly note: string; /** The word KNOW_SUPPLIER asks for. */ readonly knows?: boolean }
   | { readonly kind: 'accept'; readonly matchId: string; readonly note: string }
   | { readonly kind: 'sendToBuyer'; readonly message: string }
   | { readonly kind: 'dispute'; readonly reason: string }

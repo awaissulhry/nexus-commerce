@@ -10,7 +10,7 @@ import type { Draft, FanOutRule, RuleContext } from '../../../platform/notificat
 import { openNoticesOn } from '../../../platform/notifications/store'
 import { firstYesOf } from '../approve'
 import { INVOICE_COLUMNS, peopleNames, preparationOf, RECORD } from '../store'
-import { awaitedYesOf, whoSaysYes } from './who-says-yes'
+import { awaitedYesOf, newSupplierRefusals, whoSaysYes } from './who-says-yes'
 
 /**
  * An invoice of a supplier that waits for somebody else's yes is heard by the ones who may say it: a row on Today while it waits, and one bell
@@ -35,7 +35,10 @@ export const supplierInvoiceYes: Source = async ({ caller, viewer }) =>
     const mine = []
     for (const row of rows) {
       const awaited = await awaitedYesOf(db, row)
-      if (awaited && (await awaited.may(viewer.personId))) mine.push({ row, firstById: awaited.firstById })
+      if (!awaited || !(await awaited.may(viewer.personId))) continue
+      // The first invoice of a supplier they added is somebody else's yes, when somebody else may.
+      if ((await newSupplierRefusals(db, row, viewer.personId, viewer.now, true)).length > 0) continue
+      mine.push({ row, firstById: awaited.firstById })
     }
     const suppliers = await partyNames(db, mine.map(({ row }) => row.partyId))
     const people = await peopleNames(db, mine.map(({ firstById }) => firstById))

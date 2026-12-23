@@ -231,6 +231,13 @@
     "dateClear": "Clear the date",
     "submit": "Register invoice",
     "after": "It is registered as a service without PO: map its lines to an order on its Lines tab if it bills one. Someone else approves it.",
+    "italian": {
+      "title": "Their invoice comes by itself",
+      "body": "An Italian supplier sends the invoice through the tax office. A paper or a PDF alone is no invoice by law, so it is not typed here. Did it not come? Ask them to send it: the copied words say how.",
+      "copy": "Copy words for them",
+      "copied": "Copied. Paste them in your mail.",
+      "words": "Good morning, we have your invoice only on paper (or as a PDF). Please send us the electronic invoice through the tax office (SDI) too. Thank you."
+    },
     "problem": {
       "supplier": "Choose the supplier.",
       "number": "Type the invoice's number.",
@@ -380,6 +387,7 @@
     "approve": {
       "title": "Approve {number}?",
       "body": "{supplier}'s invoice becomes payable. It does not pay it: mark it paid once the transfer left the bank.",
+      "knows": "I know {supplier}: I say yes to their first invoice myself",
       "confirm": "Approve"
     },
     "accept": {
@@ -516,6 +524,8 @@
     "other": "The change was refused as it stands.",
     "SECOND_APPROVER": "You gave the first approval: someone else gives the second.",
     "SECOND_APPROVAL": "Approved once: the total is above the amount that needs two people, so a second person approves it now.",
+    "OWN_SUPPLIER": "You added this supplier, and this is its first invoice: somebody else says yes.",
+    "KNOW_SUPPLIER": "You added this supplier, this is its first invoice, and nobody else may say yes: tick that you know them.",
     "OWN_ACCEPTANCE": "You accepted one of its differences, so someone else approves it."
   },
   "problem": {

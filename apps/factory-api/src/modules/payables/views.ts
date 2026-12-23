@@ -10,7 +10,7 @@ import { receiverRefusals } from './matching'
 import { sdiRuleRefusals } from './settings'
 import { notGoodOf } from './not-good'
 import { dayOf, peopleNames, preparationOf, readLines, readMatches, type InvoiceRow, type LineRow, type Reader } from './store'
-import { whoSaysYes } from './to-pay/who-says-yes'
+import { newSupplierRefusals, whoSaysYes } from './to-pay/who-says-yes'
 
 /**
  * What the answers show of a supplier invoice (design finance.payables: the grid's row; the record's Lines, Match,
@@ -176,6 +176,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     ...(invoice.status === 'RECEIVED' ? await sdiRuleRefusals(db, invoice, viewer.userId) : []),
     // B-W2b-299 (SCM-293): the receiver of the goods never approves their invoice.
     ...(invoice.status === 'RECEIVED' ? await receiverRefusals(db, invoice, viewer.userId, 'APPROVE') : []),
+    ...(await newSupplierRefusals(db, invoice, viewer.userId, serverClock.now())),
   ]
   const held = actionProblems(facts)
   const settings = await matchSettingsFor(db, invoice.companyId)

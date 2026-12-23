@@ -5,6 +5,14 @@
   },
   "add": {
     "fetch": "Prendi quelle nuove",
+    "fetchNote": "Quello che i fornitori ci hanno mandato con l’Agenzia delle Entrate",
+    "fetching": "Arrivano…",
+    "got_one": "È entrata {count} fattura nuova.",
+    "got_other": "Sono entrate {count} fatture nuove.",
+    "nothing": "Niente di nuovo.",
+    "wait_one": "Ne aspetta ancora {count}: guarda sopra la lista.",
+    "wait_other": "Ne aspettano ancora {count}: guarda sopra la lista.",
+    "failed": "Non ha funzionato. Riprova tra poco.",
     "label": "Aggiungi una fattura…",
     "pdf": "Scrivila dal suo PDF…",
     "pdfNote": "Per un fornitore fuori dall’Italia"
@@ -158,6 +166,7 @@
     "at": "a {price}",
     "back": "Torna alla lista",
     "came": "È arrivato",
+    "knows": "Conosco {name}: dico di sì io alla sua prima fattura",
     "no": "Di’ di no…",
     "noGo": "Di’ di no",
     "noNote": "Allora aspetta. Chiedi al fornitore una nota di credito.",
@@ -176,9 +185,11 @@
     "wait": {
       "DIFFERENCES": "Prima accetta la differenza, o di’ di no.",
       "NOT_MATCHED": "Prima di’ per quale ordine è: apri la fattura.",
+      "KNOW_SUPPLIER": "Hai aggiunto tu questo fornitore, questa è la sua prima fattura e nessun altro può dire di sì: spunta che lo conosci.",
       "OWN_ACCEPTANCE": "Hai accettato una sua differenza: dice di sì un’altra persona.",
       "OWN_INVOICE": "L’hai scritta tu: dice di sì un’altra persona.",
       "OWN_MAPPING": "Hai detto tu per quale ordine è: dice di sì un’altra persona.",
+      "OWN_SUPPLIER": "Hai aggiunto tu questo fornitore e questa è la sua prima fattura: dice di sì un’altra persona.",
       "SECOND_APPROVER": "Hai già detto di sì: serve un’altra persona.",
       "WAITING_GOODS": "La merce non è ancora arrivata tutta."
     },
