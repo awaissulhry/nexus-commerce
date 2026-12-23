@@ -263,6 +263,7 @@ export function repairHeld(action: RepairAction, repair: Pick<Repair, 'stage' | 
   const final = stage === 'SHIPPED' || stage === 'CANCELLED'
   const wo = repair.workOrder && repair.workOrder.status !== 'CANCELLED' ? repair.workOrder : null
   const stageWords = { key: 'held.repairStage', params: { stage: `stage.${stage}` } }
+  if (action === 'takeBack') return { key: 'held.onlySent' }
   if (final && action !== 'receive') return { key: `held.repairFinal.${stage}` }
   switch (action) {
     case 'edit':
@@ -327,6 +328,7 @@ export function repairStep(action: RepairAction, repair: Repair, can: ReturnsCan
     reopenRepair: ['repairsManage'],
     safetyCheck: ['repairsCheck'],
     ship: ['repairsShip'],
+    takeBack: ['repairsShip'],
     cancel: ['repairsManage'],
     scrap: ['repairsManage'],
   }

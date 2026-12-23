@@ -1,3 +1,4 @@
+import { SHIPPING_DDT_CANCEL } from '@nexus/factory-domain/shipping/permissions'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -119,6 +120,18 @@ export async function liveDdtOf(db: Reader, repairId: string): Promise<{ id: str
   return live[0] ? { id: live[0].id, number: live[0].number } : null
 }
 
+/**
+ * The live transport document of a sending, and what its way back does with it: one the sending itself issued is annulled (by who may annul: it
+ * keeps its number, and the next sending gets its own); one that was there before, or that this person may not annul, goes with the next sending.
+ */
+export async function noteOfSending(db: Reader, actor: Actor, repair: Pick<RepairRow, 'id' | 'companyId' | 'siteId' | 'shippedAt'>): Promise<{ id: string; number: string; annulled: boolean } | null> {
+  const live = await liveDdtOf(db, repair.id)
+  if (!live || !repair.shippedAt) return null
+  const issuedAt = (await db.ddt.findUnique({ where: { id: live.id }, select: { issuedAt: true } }))?.issuedAt ?? null
+  const ofThisSending = issuedAt !== null && issuedAt.getTime() >= repair.shippedAt.getTime()
+  return { ...live, annulled: ofThisSending && can(actor, SHIPPING_DDT_CANCEL, { companyId: repair.companyId, siteId: repair.siteId }) }
+}
+
 // ---- the garment a serial names (design repair.intake "Garment serial (scan or type) → style, size, colour, made on") ----
 
 export interface GarmentFacts {
@@ -200,6 +213,7 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }],
   })
   const live = ddts.find((ddt) => ddt.cancellations.length === 0) ?? null
+  const note = repair.stage === 'SHIPPED' ? await noteOfSending(db, actor, repair) : null
   const reworkRound = reworkRoundOf(repair.stage as RepairStage, events.map((event) => ({ from: event.fromStage as RepairStage | null, to: event.stage as RepairStage })))
   const history = repair.serial ? await historyOf(db, actor, repair.serial, repair.id) : []
   const ncrs = can(actorOf(context), QUALITY_NCR_VIEW, { companyId: repair.companyId }) ? await linkedNcrs(db, repair.id) : []
@@ -255,6 +269,8 @@ export async function repairView(db: Reader, repair: RepairRow, context: OfficeC
     fitting: await fittingOfRepair(db, context, repair),
     /** How many people of the customer hear that the garment goes back (portal and e-mail); null: it went, or ended. */
     hearsOfIt: repair.stage === 'SHIPPED' || repair.stage === 'CANCELLED' ? null : await peopleWhoHear(db, context, repair),
+    /** A garment that was sent back: what taking it back does with its transport document; null: not sent, or it has none. */
+    backNote: note ? { number: note.number, annulled: note.annulled } : null,
     createdAt: toUtcIso(repair.createdAt),
     createdById: repair.createdById,
     version: repair.version,

@@ -16,11 +16,22 @@ const says = (hearsOfIt: { people: number; inPortal: number } | null, locale: 'e
 describe('who hears that a repaired garment goes back', () => {
   const customer = send.model.repair.party.legalName
   it('counts them; with nobody it says why, and what to do', () => {
-    expect(says({ people: 1, inPortal: 4 })).toContain(`1 person of ${customer} hears it at once`)
-    expect(says({ people: 3, inPortal: 4 })).toContain(`3 people of ${customer} hear it at once`)
+    expect(says({ people: 1, inPortal: 4 })).toContain(`1 person of ${customer} hears it a few seconds later`)
+    expect(says({ people: 3, inPortal: 4 })).toContain(`3 people of ${customer} hear it a few seconds later`)
     expect(says({ people: 0, inPortal: 4 })).toContain(`Nobody of ${customer} may read returns in the portal, so nobody is told. Tell them yourself.`)
     expect(says({ people: 0, inPortal: 0 })).toContain(`Nobody of ${customer} uses the portal, so nobody is told. Tell them yourself.`)
     expect(says({ people: 0, inPortal: 4 }, 'it')).toContain(`Nessuno di ${customer} può leggere i resi nel portale`)
-    expect(says(null)).not.toMatch(/hears? it at once|nobody is told/)
+    expect(says(null)).not.toMatch(/hears? it a few seconds later|nobody is told/)
+  })
+
+  it('has a way back: said before the press, and in the menu of a garment that was sent', () => {
+    expect(says(null)).toContain('Pressed by mistake? Take it back with Undo')
+    expect(says(null, 'it')).toContain('Riprendilo con Annulla')
+    const sent = (dialog: object | null, annulled = true) =>
+      textOf(renderView(designScreen.view as ComponentType<{ model: unknown }>, { ...send, model: { ...send.model, repair: { ...send.model.repair, stage: 'SHIPPED', hearsOfIt: null, backNote: { number: 'DDT-7', annulled } }, dialog } }, 'en'))
+    const asked = sent({ kind: 'takeBack', reason: '' })
+    expect(asked).toContain('DDT DDT-7 is annulled and keeps its number. The next sending gets a new one.')
+    expect(sent({ kind: 'takeBack', reason: '' }, false)).toContain('DDT DDT-7 stays as it is and goes with the next sending.')
+    expect(asked).toContain('Whoever of the customer was told that it is on its way hears that it has not left yet.')
   })
 })

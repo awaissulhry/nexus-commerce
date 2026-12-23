@@ -328,6 +328,12 @@ export function unrepairedWarning(facts: { readonly stage: RepairStage; readonly
   return facts.required && UNREPAIRED_STAGES.includes(facts.stage) ? 'A protective garment goes back unrepaired and unchecked: tell the customer in writing that it may no longer protect.' : null
 }
 
+/** "Send back" is taken back (the garment did not leave) only while it is said to be on its way. */
+export const takeBackHeld = (number: string, stage: RepairStage): string | null => (stage === 'SHIPPED' ? null : `Repair ${number} is ${stageWords(stage)}: only a garment that was sent back is taken back.`)
+
+/** An invoice bills the goods of its transport document: the invoice is corrected first. */
+export const takeBackBilledWords = (number: string, invoices: readonly string[]): string => `Invoice ${invoices.join(', ')} bills the sending of repair ${number}: correct the invoice first (a credit note), then take the sending back.`
+
 // ---- cancel -----------------------------------------------------------------------------------------------------------
 
 export interface CancelFacts {
@@ -445,7 +451,7 @@ export function stepsOf(stage: RepairStage, all: readonly StageEventFact[]): { s
 }
 
 // B-W2b-GF5 (G513): scrap, a protective garment that failed its check after the repair.
-export const REPAIR_ACTIONS = ['edit', 'receive', 'estimate', 'approve', 'makeWorkOrder', 'startRepair', 'finishRepair', 'reopenRepair', 'safetyCheck', 'ship', 'cancel', 'scrap'] as const
+export const REPAIR_ACTIONS = ['edit', 'receive', 'estimate', 'approve', 'makeWorkOrder', 'startRepair', 'finishRepair', 'reopenRepair', 'safetyCheck', 'ship', 'takeBack', 'cancel', 'scrap'] as const
 export type RepairAction = (typeof REPAIR_ACTIONS)[number]
 
 export interface ActionFacts extends SafetyFacts {
@@ -481,6 +487,7 @@ export function repairActions(facts: ActionFacts): ActionState[] {
     held('reopenRepair', facts.stage === 'REPAIRED' ? null : `Repair ${facts.number} is ${stageWords(facts.stage)}: only a repaired garment goes back into repair.`),
     held('safetyCheck', safetyCheckHeld(facts.number, facts.stage, facts.required)),
     held('ship', ship),
+    held('takeBack', takeBackHeld(facts.number, facts.stage)),
     held('cancel', cancel),
     // B-W2b-GF5 (G513): never returned unsafe.
     held('scrap', scrapProblems(facts)[0] ?? null),

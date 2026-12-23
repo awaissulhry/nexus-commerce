@@ -470,7 +470,7 @@ describe('a repaired garment: its safety check stands on Today, and its customer
   const mails = (email: string) => h.ses.mails.filter((mail) => mail.to[0] === email).map((mail) => textOf(mail.raw)).filter((text) => text.includes('on its way back to you') || text.includes('in viaggio verso di voi'))
   let ddtId = ''
   const sent = async (to = 'SHIPPED') => {
-    const event = { eventId: newId(), type: 'repair.stage_changed', tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
+    const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'REPAIRED', to, workOrderId: null, ddtId, partyId: P1 } } as never
     await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
   }
 
@@ -528,6 +528,31 @@ describe('a repaired garment: its safety check stands on Today, and its customer
     // Their bell says it in words.
     const bell = (await ok(browsers.buyer, '/portal/notifications')).items as Json[]
     expect(JSON.stringify(bell)).toContain('on its way back to you with Made-up Courier')
+  })
+
+  it('taken back after they were told: the same people hear once that it has not left yet; its next leaving is news again', async () => {
+    const back = async () => {
+      const event = { eventId: newId(), type: 'repair.stage_changed', occurredAt: h.clock.now().toISOString(), tenantId: T, companyId: companyA, siteId: null, payload: { repairId: asked.id, number: asked.number, from: 'SHIPPED', to: 'REPAIRED', workOrderId: null, ddtId, partyId: P1 } } as never
+      await partnerFanOut(system(), event, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    }
+    const notSent = async () => (await admin<{ userId: string }>(`SELECT "userId" FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'portal.repair.not_sent'`, [asked.id])).length
+    // Gone again already when the news is made: nobody hears "not yet".
+    await back()
+    expect(await notSent()).toBe(0)
+    await put(`stage = 'REPAIRED', "shippedAt" = NULL`)
+    await back()
+    await back()
+    expect(await notSent()).toBe(2)
+    const bell = JSON.stringify((await ok(browsers.buyer, '/portal/notifications')).items)
+    expect(bell).toContain('it has not left us yet. We tell you when it does.')
+    // An older sending is not told in the place of the one that stands.
+    const before = (await news()).length
+    await put(`stage = 'SHIPPED', "shippedAt" = now() + interval '1 hour'`)
+    await sent()
+    expect((await news()).length).toBe(before)
+    await put(`"shippedAt" = now() - interval '1 minute'`)
+    await sent()
+    expect((await news()).length).toBe(before + 2)
   })
 
   it('without the portal, or without the right to read returns there, nobody hears it, and the office’s window knows which', async () => {

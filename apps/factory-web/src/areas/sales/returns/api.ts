@@ -619,6 +619,7 @@ export const repairSchema = z.object({
   /** What the customer's page shows of it now; `asSent`: they asked for it themselves and keep reading what they sent (absent on an older answer). */
   customerReads: z.object({ problem: z.string().nullable(), workWanted: z.string().nullable(), asSent: z.boolean() }).optional(),
   /** How many people of the customer hear that the garment goes back; null: it went, or ended (absent on an older answer). */
+  backNote: z.looseObject({ number: z.string(), annulled: z.boolean() }).nullable().optional(),
   hearsOfIt: z.looseObject({ people: z.number(), inPortal: z.number() }).nullable().optional(),
   /** What the fitting found that asked for this alteration; `words` null: only for people who may read measures. */
   fitting: z.object({ profileId: z.string(), fittedAt: z.string(), words: z.string().nullable(), points: z.array(z.object({ name: z.string(), change: z.string(), noted: z.boolean() })), notes: z.string().nullable(), sheetLanguage: z.enum(['it', 'en']) }).nullable().optional(),
@@ -744,6 +745,9 @@ export const cancelRepair = (api: ApiClient, repair: RepairVersioned, reason: st
   api.post(`/sales/repairs/${seg(repair.id)}/cancel`, { body: { version: repair.version, reason }, schema: repairWithWarnings, idempotencyKey: newIdempotencyKey() })
 
 /** B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped, never returned unsafe. */
+/** "Send back" taken back: the garment did not leave. `note`: its transport document, annulled, or live and going with the next sending. */
+export const takeBackRepair = (api: ApiClient, repair: Pick<Repair, 'id' | 'version'>, reason: string, idempotencyKey: string) =>
+  api.post(`/sales/repairs/${seg(repair.id)}/take-back`, { body: { version: repair.version, reason }, schema: z.object({ repair: repairSchema, note: z.object({ number: z.string(), annulled: z.boolean() }).nullable() }), idempotencyKey })
 export const scrapRepair = (api: ApiClient, repair: RepairVersioned, reason: string) =>
   api.post(`/sales/repairs/${seg(repair.id)}/scrap`, { body: { version: repair.version, reason }, schema: repairWithWarnings, idempotencyKey: newIdempotencyKey() })
 

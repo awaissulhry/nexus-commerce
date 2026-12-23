@@ -63,6 +63,7 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     else if (action === 'cancel') actions?.onDialog?.({ kind: 'cancel', reason: '' })
     // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
     else if (action === 'scrap') actions?.onDialog?.({ kind: 'scrap', reason: '' })
+    else if (action === 'takeBack') actions?.onDialog?.({ kind: 'takeBack', reason: '' })
   }
   const next = nextRepairAct(repair, newestOf(model.estimate?.value?.estimates ?? [])?.status ?? null)
   const menuItem = (action: RepairAction, label: string): MenuItemDef => {
@@ -70,6 +71,8 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
     return { id: action, label, onSelect: () => run(action), disabled: !!reason, description: reason ?? undefined }
   }
   const moreItems: MenuItemDef[] = [
+    // Only what this stage knows: a garment that was sent back can only come back, never be cancelled.
+    ...(repair.stage === 'SHIPPED' ? [menuItem('takeBack', t('takeBack.act'))] : []),
     menuItem('cancel', t('repair.cancel')),
     menuItem('scrap', t('repair.scrap')),
     { id: 'sep', separator: true } as MenuItemDef,

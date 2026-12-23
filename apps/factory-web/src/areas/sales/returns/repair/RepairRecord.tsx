@@ -6,6 +6,8 @@ import { printPdf } from '../../../../lib/print-pdf'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
+import { UNDO_SECONDS } from '../../../../lib/undo/model'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../../../quality/_shared/hooks'
 import { problemKey } from '../../../quality/_shared/model'
@@ -25,6 +27,7 @@ import {
   receiveRepair,
   repairWorkOrderOptions,
   shipRepair,
+  takeBackRepair,
   uploadRepairPhoto,
   type Repair,
 } from '../api'
@@ -120,6 +123,7 @@ function Container({ repairId }: { repairId: string }) {
   quiet.current = dialog !== null || edit !== null || checkBusy || estimateOpen.current
   const estimateReload = useRef<() => void>(() => undefined)
   const dialogKey = useRef<string>(newIdempotencyKey())
+  const { doneWithUndo } = useUndo()
 
   const load = useCallback(async () => {
     try {
@@ -243,7 +247,19 @@ function Container({ repairId }: { repairId: string }) {
           const answer = await shipRepair(api, current, { note: dialog.note.trim() || null, ...(dialog.useLive ? {} : { ddt: ddtBody(dialog.draft, 'REPAIR') }) }, dialogKey.current)
           setDialog(null)
           setRepair(answer.repair)
-          setReceipt({ tone: answer.warnings.length > 0 ? 'warning' : 'success', words: { key: answer.warnings.length > 0 ? 'done.shippedWarning' : 'done.shipped', params: { number: answer.ddt.number } } })
+          // Unrepaired and unchecked: that line stays on the page, it asks for a letter.
+          setReceipt(answer.warnings.length > 0 ? { tone: 'warning', words: { key: 'done.shippedWarning', params: { number: answer.ddt.number } } } : null)
+          const told = answer.repair.party.legalName
+          doneWithUndo({
+            message: t((current.hearsOfIt?.people ?? 0) > 0 ? 'done.shippedTold' : 'done.shipped', { number: answer.ddt.number, customer: told, seconds: UNDO_SECONDS }),
+            undo: async (key) => {
+              const back = await takeBackRepair(api, answer.repair, t('takeBack.mistake'), key)
+              setReceipt(null)
+              setRepair(back.repair)
+            },
+            undone: t('takeBack.done'),
+            onAnswer: () => void load(),
+          })
           break
         }
         case 'sheet': {
@@ -251,6 +267,13 @@ function Container({ repairId }: { repairId: string }) {
           setDialog(null)
           setReceipt({ tone: 'success', words: { key: 'done.sheet' } })
           await printPdf(sheet)
+          break
+        }
+        case 'takeBack': {
+          const answer = await takeBackRepair(api, current, dialog.reason.trim(), dialogKey.current)
+          setDialog(null)
+          setRepair(answer.repair)
+          setReceipt({ tone: 'success', words: answer.note ? { key: answer.note.annulled ? 'takeBack.doneNote' : 'takeBack.doneNoteStays', params: { number: answer.note.number } } : { key: 'takeBack.done' } })
           break
         }
         case 'cancel': {

@@ -33,6 +33,8 @@ export function RepairDialogs({ model, actions }: { model: RepairModel; actions?
       return <CancelDialog model={model} dialog={dialog} actions={actions} />
     case 'scrap':
       return <ScrapDialog model={model} dialog={dialog} actions={actions} />
+    case 'takeBack':
+      return <TakeBackDialog model={model} dialog={dialog} actions={actions} />
     case 'sheet':
       return <SheetDialog model={model} dialog={dialog} actions={actions} />
   }
@@ -277,6 +279,25 @@ function SheetDialog({ model, dialog, actions }: { model: RepairModel; dialog: E
  * B-W2b-GF5 (G513; Owner 11-15: A): a protective garment whose safety check after the repair failed is scrapped, never
  * returned unsafe. The repair ends here with what failed and the reason; the customer is told in writing.
  */
+function TakeBackDialog({ model, dialog, actions }: { model: RepairModel; dialog: Extract<RepairDialog, { kind: 'takeBack' }>; actions?: RepairActions }) {
+  const t = useWords()
+  const id = useId()
+  const note = model.repair.backNote
+  const held = model.dialogBusy ? t('quality:common.working') : dialog.reason.trim().length < 3 ? t('takeBack.reasonNeeded') : null
+  return (
+    <Modal open onClose={() => actions?.onDialog?.(null)} title={t('takeBack.title', { number: model.repair.number })} size="md" footer={<Footer held={held} busy={model.dialogBusy} label={t('takeBack.submit')} actions={actions} />}>
+      <div className="fw-q-stack">
+        {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
+        <p className="fw-q-hint">{t('takeBack.body')}</p>
+        {note && <p className="fw-q-hint">{t(note.annulled ? 'takeBack.note' : 'takeBack.noteStays', { number: note.number })}</p>}
+        <Field label={t('takeBack.reason')} required htmlFor={id}>
+          <Textarea id={id} rows={2} maxLength={500} value={dialog.reason} onChange={(event) => actions?.onDialog?.({ ...dialog, reason: event.target.value })} />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
 function ScrapDialog({ model, dialog, actions }: { model: RepairModel; dialog: Extract<RepairDialog, { kind: 'scrap' }>; actions?: RepairActions }) {
   const t = useWords()
   const id = useId()
