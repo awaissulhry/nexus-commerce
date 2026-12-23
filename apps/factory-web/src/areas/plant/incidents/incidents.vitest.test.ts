@@ -22,6 +22,7 @@ import { designScreen } from './fixtures'
 import {
   addressOf,
   addressTerms,
+  cancelHeld,
   closeHeld,
   editBody,
   editDraftOf,
@@ -133,6 +134,8 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
     expect(closeHeld(record({ actions: [], inail: { ...record().inail, deadlines: [] } }))).toBeNull()
     // What is still owed to INAIL holds it too, and says in words what to write.
     expect(closeHeld(record({ actions: [], inail: { ...record().inail, deadlines: [], question: 'DAYS' } }))).toBe('refusal.OWES_DAYS')
+    // A report that was a mistake is cancelled with its reason, whatever it still asks.
+    expect(cancelHeld(record({ actions: [], inail: { ...record().inail, deadlines: [], question: 'DAYS' } }))).toBeNull()
     expect(closeHeld(record({ canManage: false }))).toBe('held.noManage')
     expect(filingHeld(record({ canPeople: false }))).toBe('held.noPeople')
     expect(filingHeld(record({ kind: 'HAZARD' }))).toBe('held.notInjury')

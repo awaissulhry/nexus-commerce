@@ -209,13 +209,16 @@ export const filingsWaiting = (record: Pick<IncidentRecord, 'inail'>): number =>
 export const actionsOpen = (record: Pick<IncidentRecord, 'actions'>): number => record.actions.filter((action) => action.status === 'OPEN').length
 
 /** Close (design pop:close "Held while actions are open or a filing is due"). */
-export function closeHeld(record: IncidentRecord): string | null {
+function endHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
   if (record.status !== 'OPEN') return 'held.notOpen'
   if (actionsOpen(record) > 0) return 'held.actionsOpen'
   if (filingsWaiting(record) > 0) return 'held.filingWaiting'
-  return record.inail.question ? `refusal.OWES_${record.inail.question}` : null
+  return null
 }
+
+/** Closing asks what is still owed to INAIL too; a cancel gives its reason instead. */
+export const closeHeld = (record: IncidentRecord): string | null => endHeld(record) ?? (record.inail.question ? `refusal.OWES_${record.inail.question}` : null)
 
 export function reopenHeld(record: IncidentRecord): string | null {
   if (!record.canManage) return 'held.noManage'
@@ -224,7 +227,7 @@ export function reopenHeld(record: IncidentRecord): string | null {
 }
 
 /** Cancel (a report made by mistake, with the reason): held as close is. */
-export const cancelHeld = (record: IncidentRecord): string | null => closeHeld(record)
+export const cancelHeld = (record: IncidentRecord): string | null => endHeld(record)
 
 /** Edit the report (EditModeBar for the safety roles): manage, while OPEN. */
 export function editHeld(record: IncidentRecord): string | null {

@@ -75,14 +75,14 @@ export const inailDeadlines: Source = async ({ caller, viewer }) => {
   }))
   const rows = new Map<string, AttentionCandidate>()
   // One row for one accident: what is most urgent of it is said first.
-  const add = (accident: Accident, row: Pick<AttentionCandidate, 'state' | 'severity' | 'sentence' | 'blocks' | 'due' | 'since' | 'condition'>) => {
+  const add = (accident: Accident, row: Pick<AttentionCandidate, 'state' | 'severity' | 'sentence' | 'blocks' | 'due' | 'dueAt' | 'since' | 'condition'>) => {
     if (rows.has(accident.id)) return
     rows.set(accident.id, { kind: 'INAIL_DEADLINE', record: { type: 'Incident', id: accident.id, label: accident.number }, scope: { companyId: accident.companyId, siteId: accident.siteId, partyId: null }, ...row })
   }
   const running = (accident: Accident, dueAt: Date, since: Date, unwritten: boolean) => {
     const { late, under24h, minutesLeft } = countdownOf(dueAt, viewer.now)
     const state = late ? 'LATE' : 'DUE'
-    add(accident, { state, severity: 'HIGH', ...inailDeadlineWords({ number: accident.number, dueAt: deadlineWords(dueAt), minutesLeft, fatal: unwritten }), due: businessDate(dueAt), since, condition: [state, under24h || late ? 'LAST_DAY' : 'TIME', ...(unwritten ? ['NOT_WRITTEN'] : [])] })
+    add(accident, { state, severity: 'HIGH', ...inailDeadlineWords({ number: accident.number, dueAt: deadlineWords(dueAt), minutesLeft, fatal: unwritten }), due: businessDate(dueAt), dueAt, since, condition: [state, under24h || late ? 'LAST_DAY' : 'TIME', ...(unwritten ? ['NOT_WRITTEN'] : [])] })
   }
   const missing = (accident: Accident, state: InailMissing, since: Date) =>
     // Waiting for a doctor's paper is nobody's delay, and the normal report after a fatal accident's is a question to a specialist: not red.

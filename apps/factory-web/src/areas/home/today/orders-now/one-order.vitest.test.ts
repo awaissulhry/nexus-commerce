@@ -12,7 +12,7 @@ import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
 import { PrintNeedCard } from '../print-needs/PrintNeedCards'
 import { needKeyOf, needsOf, type BasketProblem } from './model'
-import { canWait, inReadingOrder, isRed, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
+import { canWait, inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point } from './one-order'
 import { OneOrder } from './OneOrder'
 import { pressOf } from './press'
 
@@ -240,11 +240,11 @@ describe('the order in which Today is read', () => {
     expect(keys(later)).toEqual(['some-day'])
   })
 
-  it('a row that hides something red is read with the red ones; one that hides more than "when you can" does not wait', () => {
+  it('a row that hides something red is read right after the red ones; one that hides more than "when you can" does not wait', () => {
     const both = onePerOrder([thing('a', 'LOW'), thing('b', 'MEDIUM')].map((item) => ({ of: 'item' as const, key: item.key, order: 'ORDER:o', item })))[0]!
     expect(canWait(both)).toBe(false)
-    expect(isRed(both)).toBe(false)
-    expect(isRed({ ...both, urgent: 1 })).toBe(true)
+    const hides = { ...both, key: 'hides', urgent: 1 }
+    expect(inReadingOrder([both, hides, point(thing('red', 'HIGH'))]).now.map((row) => row.key)).toEqual(['red', 'hides', 'ORDER:o'])
   })
 
   it('every kind of row has its button, with the act in both languages', () => {

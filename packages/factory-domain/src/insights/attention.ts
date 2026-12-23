@@ -557,7 +557,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   PAPER_MISSING: rule({
     kind: 'PAPER_MISSING',
     category: 'ALERT',
-    label: 'Papers that checked pieces wait for',
+    label: 'Papers that pieces or boxes wait for',
     view: CERTIFICATES_VIEW,
     act: [DECLARATIONS_MANAGE, CERTIFICATES_MANAGE],
     decide: 'OPEN',
@@ -690,6 +690,8 @@ export interface AttentionCandidate {
   readonly sentence: Phrase
   readonly blocks: Phrase | null
   readonly due: BusinessDate | null
+  /** Where the law counts hours: the moment itself, so that of two rows of one day the earlier hour stands first. Never sent. */
+  readonly dueAt?: Date
   /** Since when it waits (its age). */
   readonly since: Date
   /** The permissions that act on THIS row, when only some of the kind's do (a style's blockers). */
@@ -790,6 +792,8 @@ export interface AttentionItem {
   /** The figure the sentence quotes, when the reader holds its grain (the web shows it beside the sentence). */
   readonly sentenceFigure: AmountField | null
   readonly due: { readonly date: BusinessDate; readonly days: number; readonly word: 'OVERDUE' | 'TODAY' | 'SOON' | null } | null
+  /** The moment of a due date that has one (AttentionCandidate.dueAt): it ranks, and is never sent. */
+  readonly dueAt?: Date | undefined
   readonly since: Date
   readonly ageDays: number
   readonly decide: DecideMode
@@ -860,10 +864,10 @@ export function matchesScope(row: Pick<AttentionScope, 'companyId' | 'siteId'>, 
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = Object.freeze({ HIGH: 0, MEDIUM: 1, LOW: 2 })
 const NO_DUE = '9999-12-31'
 
-/** A row's place in the rank: severity (a person was hurt: before all of them), due date (none last), age (oldest first), key. */
+/** A row's place in the rank: severity (a person was hurt: before all of them), due date, with its hour where the law counts hours (none last), age (oldest first), key. */
 export type RankKey = readonly [number, string, string, string]
 
-export const rankKeyOf = (item: Pick<AttentionItem, 'kind' | 'severity' | 'due' | 'since' | 'key'>): RankKey => [FIRST_KINDS.has(item.kind) ? -1 : SEVERITY_RANK[item.severity], item.due?.date ?? NO_DUE, item.since.toISOString(), item.key]
+export const rankKeyOf = (item: Pick<AttentionItem, 'kind' | 'severity' | 'due' | 'dueAt' | 'since' | 'key'>): RankKey => [FIRST_KINDS.has(item.kind) ? -1 : SEVERITY_RANK[item.severity], item.dueAt?.toISOString() ?? item.due?.date ?? NO_DUE, item.since.toISOString(), item.key]
 
 export function compareRankKeys(a: RankKey, b: RankKey): number {
   if (a[0] !== b[0]) return a[0] - b[0]

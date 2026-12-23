@@ -200,6 +200,12 @@ describe('rank, groups, pages and tiles', () => {
     expect(pageOf(ranked, parseCursor(page.nextCursor!)!, 1).items[0]!.key).toBe(ranked[1]!.key)
   })
 
+  it('where the law counts hours the earlier hour of one day stands first, also when it waits for a shorter time', () => {
+    const at = (hour: string, since: string) => candidate('INAIL_DEADLINE', { severity: 'HIGH', due: '2026-10-30', dueAt: new Date(`2026-10-30T${hour}:00.000Z`), since: new Date(since) })
+    const [later, sooner] = [at('09:00', '2026-10-28T09:00:00.000Z'), at('01:00', '2026-10-29T09:00:00.000Z')]
+    expect(attentionFor(viewer, [later, sooner]).map((item) => item.dueAt?.getUTCHours())).toEqual([1, 9])
+  })
+
   it('the report to INAIL says its hours, and when it is late', () => {
     const words = (minutesLeft: number) => inailDeadlineWords({ number: 'INC-1', dueAt: '30/10/2026 09:00', minutesLeft }).sentence
     expect([words(11 * 60 + 5), words(59), words(-1)].map((phrase) => [phrase.key, phrase.params.count])).toEqual([['INAIL_DEADLINE.DUE', 11], ['INAIL_DEADLINE.LAST_HOUR', undefined], ['INAIL_DEADLINE.LATE', undefined]])
