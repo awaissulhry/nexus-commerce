@@ -239,6 +239,8 @@ const baseDetail = (summary: InvoiceRow): SupplierInvoice => ({
   ...summary,
   sdiIdentifier: summary.source === 'SDI' ? `9${summary.number.replace(/\D/g, '').padStart(9, '0')}` : null,
   sdiFileName: summary.source === 'SDI' ? `IT00000002022_${summary.number.replace(/\D/g, '').slice(-5)}.xml` : null,
+  settled: null,
+  transfer: summary.kind === 'CREDIT_NOTE' ? null : summary.grossTotal,
   withholdingAmount: null,
   stampDutyAmount: null,
   vatSummary: [{ rate: '22.00', nature: null, taxable: summary.netTotal ?? 0, vat: summary.vatTotal ?? 0 }],

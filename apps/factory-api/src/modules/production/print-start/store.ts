@@ -22,7 +22,7 @@ import { standingPrints } from '@nexus/factory-domain/production/print-start/tak
 import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
-import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { openAboutBefore, yesesForBefore } from '../../../platform/approvals-out/picture-before'
 import { countryOf } from '../../compliance/gates/facts'
 import { certificatesMissing } from '../../sales/confirm/ahead'
 
@@ -404,6 +404,8 @@ export async function designAnswerOf(db: Reader, orderId: string, lineIds: reado
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  const before = newest !== null && (await yesesForBefore(db, [newest])).size > 0
-  return { waits: newest?.status === 'OPEN', before, no: newest?.status === 'REFUSED' ? 'REFUSED' : newest?.status === 'APPROVED_WITH_CHANGES' ? 'CHANGE' : null }
+  // Asked about a picture that is not the order's any more: it waits for the office's new question, not for the customer.
+  const held = newest !== null && (await openAboutBefore(db, [newest])).size > 0
+  const before = held || (newest !== null && (await yesesForBefore(db, [newest])).size > 0)
+  return { waits: newest?.status === 'OPEN' && !held, before, no: newest?.status === 'REFUSED' ? 'REFUSED' : newest?.status === 'APPROVED_WITH_CHANGES' ? 'CHANGE' : null }
 }

@@ -136,6 +136,7 @@
     "REVERSED": "The answer was reversed already.",
     "PENDING": "What we do for the customer here waits for a second person already: see it in Home › Approvals.",
     "HELD": "The record moved on since it was asked (decided another way, a newer version, or cancelled): read it again.",
+    "DESIGN_CHANGED": "The design was changed since this question. Ask the customer again.",
     "NO_APPROVER": "This customer needs a second person, and no office role may grant it: give a role the right to override for customers and to decide approvals, or switch the second person off on its limits card.",
     "CUT": "Cutting started on the lines it is about: it can no longer be reversed.",
     "LEATHER_CUT": "The leather for the lines it is about was cut: it can no longer be reversed.",
