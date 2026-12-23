@@ -408,6 +408,9 @@ describe('7.2 "Lend a person" — the window model', () => {
 describe('7.3 the order\'s Team part — per right, and after the print', () => {
   it('the production manager: no team → Give to a team…; teams → Change…', () => {
     expect(partModelOf(NO_TEAM, false)).toMatchObject({ empty: true, button: 'GIVE', answer: { key: 'part.none' } })
+    // A restricted order is never said to be open to every worker.
+    expect(partModelOf({ ...NO_TEAM, restricted: true }, false)).toMatchObject({ empty: true, answer: { key: 'part.noneNamed' } })
+    for (const locale of ['en', 'it'] as const) for (const key of ['part.noneNamed', 'part.noneNamedRest']) expect(CATALOGUE[locale]['order-teams']?.[key], `${locale} ${key}`).not.toMatch(/Every worker|Ogni operaio/)
     expect(partModelOf(TOGETHER, false)).toMatchObject({ empty: false, button: 'CHANGE', answer: { key: 'part.together', params: { teams: 'Team Noor + Team Kian', team: 'Team Noor' } } })
   })
 
@@ -600,7 +603,8 @@ describe('owr-s3-15 (D12): The teams of this order as the design — the check, 
   })
 
   it('teams.js:144 tmClear\'s toast: the Teams page says the order has no team now (en + it)', () => {
-    expect(source('./TeamsPage.tsx')).toContain("setNotice({ key: answer.rows.length === 0 ? 'notice.noTeam' : 'notice.saved' })")
+    expect(source('./TeamsPage.tsx')).toContain("setNotice({ key: answer.rows.length > 0 ? 'notice.saved' : answer.restricted ? 'notice.noTeamNamed' : 'notice.noTeam' })")
+    expect(CATALOGUE.en['teams-board']?.['notice.noTeamNamed']).toBe('The order has no team now. Only the team leaders and who is named for it see its baskets.')
     expect(CATALOGUE.en['teams-board']?.['notice.noTeam']).toBe('The order has no team now. Every worker sees its baskets.')
     expect(CATALOGUE.it['teams-board']?.['notice.noTeam']).toBeTruthy()
   })

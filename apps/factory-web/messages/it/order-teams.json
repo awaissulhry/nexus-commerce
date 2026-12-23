@@ -3,6 +3,7 @@
     "title": "Squadra",
     "info": "La squadra che fa questo ordine. Il responsabile di produzione assegna un ordine a una squadra; più squadre possono lavorare insieme o dividersi i cesti. Le vendite possono chiedere un'altra squadra. Il cliente non vede nessuna squadra.",
     "none": "Ancora nessuna squadra. Ogni operaio vede i suoi cesti.",
+    "noneNamed": "Ancora nessuna squadra. I suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine.",
     "one": "{team}.",
     "together": "{teams} lavorano insieme · {team} è responsabile.",
     "split": "I cesti sono divisi: {teams}.",
@@ -21,6 +22,7 @@
     "failed": "Non è stato possibile leggere la squadra di questo ordine.",
     "noneB": "Ancora nessuna squadra.",
     "noneRest": "Ogni operaio vede i suoi cesti.",
+    "noneNamedRest": "I suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine.",
     "askedFlag": "chiesto"
   },
   "give": {

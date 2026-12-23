@@ -80,7 +80,7 @@
   "floor": {
     "label": "In reparto",
     "open": "Lo vede il reparto",
-    "restricted": "Solo operai nominati",
+    "restricted": "Solo capi squadra e persone nominate",
     "by": "da {name} · {at}",
     "restrict": "Riserva in reparto",
     "lift": "Aprilo al reparto",
@@ -959,7 +959,7 @@
       "skippedBy_one": "Qualità saltata da {name}.",
       "skippedBy_other": "Qualità saltata per {count} cesti da {name}.",
       "put": "Metti in pausa…",
-      "restricted": "Riservato: in reparto lo vede solo un operaio nominato.",
+      "restricted": "Riservato: in reparto i suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine. Chi imballa vede solo che una scatola aspetta.",
       "solved": "Risolto",
       "solveFailed": "Non è stato possibile segnare il problema come risolto. Riprova.",
       "handRow": "il suo passo è stato impostato a mano"

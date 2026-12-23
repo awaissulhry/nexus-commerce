@@ -1039,7 +1039,7 @@
       "urgencyHint": "Late, else restricted on the floor"
     },
     "restricted": "Restricted",
-    "restrictedHint": "Restricted: only a named worker sees it on the floor.",
+    "restrictedHint": "Restricted: on the floor only the team leaders and who is named for it see its baskets.",
     "rows_one": "{count} row",
     "rows_other": "{count} rows",
     "card": {

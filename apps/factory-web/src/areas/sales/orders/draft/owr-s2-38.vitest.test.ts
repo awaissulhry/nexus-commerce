@@ -103,11 +103,11 @@ describe('owr-s2-38 step 1 → owr-s2-fl4 — "Restrict on the floor" on a Draft
     expect(out).toContain('The department sees it')
   })
 
-  it('given: the door in the Order facts head; restricted: "Only named workers" and the door opens it again', () => {
+  it('given: the door in the Order facts head; restricted: "Only team leaders and named people" and the door opens it again', () => {
     const open = html(createElement(DraftOverview, { ...base, people: [], restrict: { now: null, may: true, busy: false, onRestrict: () => undefined } }))
     expect(open).toContain('Restrict on the floor')
     const restricted = html(createElement(DraftOverview, { ...base, people: [], restrict: { now: { by: 'Made-up Sales', at: '2026-12-02T10:00:00.000Z' }, may: true, busy: false, onRestrict: () => undefined } }))
-    expect(restricted).toContain('Only named workers')
+    expect(restricted).toContain('Only team leaders and named people')
     expect(restricted).toContain('Open it to the department')
     expect(restricted).not.toContain('The department sees it')
   })

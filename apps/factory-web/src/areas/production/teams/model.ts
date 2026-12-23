@@ -621,9 +621,9 @@ export interface PartModel {
 }
 
 /** The words of an order's teams: "No team yet" · the team · "A: 6 baskets · B: 6 baskets" · "A + B together · A is in charge". */
-export function teamsAnswerOf(read: Pick<OrderTeams, 'rows' | 'printed'>): Words {
+export function teamsAnswerOf(read: Pick<OrderTeams, 'rows' | 'printed' | 'restricted'>): Words {
   const rows = read.rows
-  if (rows.length === 0) return words('part.none')
+  if (rows.length === 0) return words(read.restricted ? 'part.noneNamed' : 'part.none')
   if (rows.length === 1) return words('part.one', { team: rows[0]!.team.name })
   const soon = !read.printed
   if (rows.some((row) => row.basketShare !== null)) return words(soon ? 'part.splitSoon' : 'part.split', { teams: rows.map((row) => `${row.team.name}: ${row.basketShare ?? 0}`).join(' · ') })
