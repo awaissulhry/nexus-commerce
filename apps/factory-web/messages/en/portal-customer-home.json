@@ -54,6 +54,7 @@
     "today": "Due today",
     "due": "Due by {date}",
     "done": "Done. We are told.",
+    "doneShort": "Done",
     "undo": "Undo",
     "undoing": "Taking it back…",
     "empty": "Nothing waits for you.",
@@ -67,7 +68,8 @@
     "prices_one": "{count} new price for {year}",
     "prices_other": "{count} new prices for {year}",
     "pricesWhat": "The factory waits for your yes.",
-    "deposit": "The deposit is open"
+    "deposit": "The deposit is open",
+    "goodsWhere": "What and where"
   },
   "verb": {
     "APPROVE": "Approve",

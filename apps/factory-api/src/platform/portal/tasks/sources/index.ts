@@ -15,6 +15,7 @@ import { SUPPLIER_DECLARATION_SOURCE } from '../../../../modules/compliance/decl
 // A claim we sent a supplier: the request to answer it.
 import { CLAIM_TASK_SOURCE } from '../../../../modules/purchasing/claims/task-source'
 // owr-s3-asks: what an order asks of its customer: the deposit, the rest before shipping, a worker's question.
+import { RETURN_GOODS_SOURCE } from '../../../../modules/sales/portal-returns/send-source'
 import { DEPOSIT_REQUEST_SOURCE, FLOOR_ASK_SOURCE, REST_REQUEST_SOURCE } from '../../../../modules/sales/orders/ask-sources'
 
 /**
@@ -59,6 +60,8 @@ export const TASK_SOURCES: readonly TaskSource[] = Object.freeze([
   DEPOSIT_REQUEST_SOURCE,
   REST_REQUEST_SOURCE,
   FLOOR_ASK_SOURCE,
+  // The goods of a return we said yes to: kept to the return's facts by modules/sales/portal-returns/send-task.ts.
+  RETURN_GOODS_SOURCE,
   // A claim we sent a supplier: its answer in the portal closes it (modules/purchasing/claims/tasks).
   CLAIM_TASK_SOURCE,
 ])

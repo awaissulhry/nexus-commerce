@@ -297,6 +297,7 @@
     "gone_other": "Qualcuno ha guardato le righe {lines} nel frattempo. Sono sulla pagina come sono state scritte, e non sono più in questa finestra."
   },
   "held": {
+    "rejectInstead": "Di’ di no con Rifiuta: il cliente legge il perché.",
     "authoriseFirst": "Prima autorizza o rifiuta il reso.",
     "cancelRepaired": "Riparata: il capo torna al cliente (rispediscilo).",
     "cancelWorkOrderFirst": "Prima annulla l’ordine di lavoro {number} (Produzione › Ordini di produzione).",
@@ -1043,12 +1044,12 @@
   },
   "authorise": {
     "title": "Autorizza il reso {number}",
-    "body": "Il cliente ha chiesto questo reso. Una volta autorizzato, le pagine del cliente lo mostrano e la merce si può ricevere.",
+    "body": "Il cliente lo sa subito, nel suo portale e via mail: che cosa rispedire, dove ed entro quando. Non ha il portale? Allora scrivigli tu.",
     "submit": "Autorizza"
   },
   "reject": {
     "title": "Rifiuta il reso {number}",
-    "body": "Il reso si chiude come rifiutato. Il cliente legge il tuo motivo.",
+    "body": "Il reso si chiude come rifiutato. Il cliente lo sa subito e legge il tuo motivo. Non ha il portale? Allora scrivigli tu.",
     "reason": "Perché (il cliente lo legge)",
     "submit": "Rifiuta il reso"
   },

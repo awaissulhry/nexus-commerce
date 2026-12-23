@@ -138,12 +138,14 @@ export function dueProblems(dueAt: Date | null, now: Date): Issue[] {
 export const REMIND_BEFORE_MS = 2 * DAY_MS
 export const REMIND_AGAIN_MS = 7 * DAY_MS
 export const REMIND_UNTIL_MS = 30 * DAY_MS
+/** Told once, before the day, and never after it: whoever keeps their garment did not forget it. */
+export const REMINDED_ONCE: readonly PartnerTaskKind[] = Object.freeze(['SEND_GOODS_BACK'])
 
 /**
  * A reminder is due for an OPEN task with a due date: once within 2 days before it, once when it is past, then weekly while it
  * stays open, never more than 30 days after the due date. Never two within a day.
  */
-export function reminderDue(task: Pick<TaskFacts, 'status' | 'dueAt' | 'remindedAt' | 'createdAt'>, now: Date): boolean {
+export function reminderDue(task: Pick<TaskFacts, 'status' | 'dueAt' | 'remindedAt' | 'createdAt'> & { readonly kind?: PartnerTaskKind }, now: Date): boolean {
   if (task.status !== 'OPEN' || task.dueAt === null) return false
   const due = task.dueAt.getTime()
   const at = now.getTime()
@@ -153,7 +155,7 @@ export function reminderDue(task: Pick<TaskFacts, 'status' | 'dueAt' | 'reminded
   // A request made already inside the window was just e-mailed when it was made.
   if (last === null && at < due && task.createdAt.getTime() >= due - REMIND_BEFORE_MS) return false
   if (at < due) return last === null
-  if (at - due > REMIND_UNTIL_MS) return false
+  if (at - due > REMIND_UNTIL_MS || (task.kind !== undefined && REMINDED_ONCE.includes(task.kind))) return false
   if (last === null || last < due) return true
   return at - last >= REMIND_AGAIN_MS
 }

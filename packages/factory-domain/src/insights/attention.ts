@@ -1,5 +1,5 @@
 import { ACCOUNTING_EXPORT } from '../accounting/permissions'
-import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -98,6 +98,8 @@ export const ATTENTION_KINDS = [
   // B-W2b-190 (SAL-074 "portal orders arrive as requests"): order requests customers sent from the portal, waiting for the
   // office to make the order or a quote from them, or to refuse them; in the Approvals tile, decided on the request's record.
   'PORTAL_ORDER_REQUEST',
+  // A return a customer asked for (from the portal or a claim link) that nobody answered: for who answers their returns, until our yes or no.
+  'RETURN_REQUEST',
   // B-W2b-183 (design home.approvals "every request that needs my yes", portal.customer.orders conn "the change request
   // lands" in the office): a customer's change or cancel request from the portal, waiting for the office's answer.
   'ORDER_CHANGE_REQUEST',
@@ -414,6 +416,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [ORDERS_MANAGE],
     decide: 'OPEN',
     live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.open_again', 'portal_order_request.withdrawn'],
+  }),
+  // A customer's return that waits for our yes or no (modules/insights/sources/return-requests.ts); answered on the return.
+  RETURN_REQUEST: rule({
+    kind: 'RETURN_REQUEST',
+    category: 'APPROVAL',
+    label: 'Returns customers asked for, to answer',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_MANAGE],
+    decide: 'OPEN',
+    live: ['return_request.sent', 'return.authorised', 'return.status_changed'],
   }),
   // B-W2b-183: a customer's change or cancel request from the portal (modules/insights/sources/portal-change-requests.ts),
   // answered on the order (accept: the amendment or the cancel; refuse with words) by whoever manages the customer's orders.

@@ -586,7 +586,8 @@ export function returnActions(facts: ActionFacts): ActionState[] {
     held('decide', !DECIDING_STATUSES.includes(facts.status) ? (final ? `The return is ${state}.` : 'Nothing arrived yet.') : toDecide.length > 0 || received.some((line) => line.graded) ? null : 'Grade the received lines first.'),
     held('makeReplacement', facts.replacementOrder ? 'The replacement order is made.' : final && facts.status !== 'CLOSED' ? `The return is ${state}.` : replace.length > 0 ? null : 'No line is decided Replace.'),
     held('issueReturnDdt', !['RECEIVED', 'INSPECTED', 'CLOSED'].includes(facts.status) ? 'Nothing arrived yet.' : back.length > 0 ? null : 'No line goes back unchanged.'),
-    held('cancel', BEFORE_GOODS.includes(facts.status) ? null : final ? `The return is ${state}.` : 'The goods arrived: close it instead.'),
+    // The customer asked and waits for an answer: a cancel tells them nothing, our no does.
+    held('cancel', facts.status === 'REQUESTED' ? 'Say no with Reject: the customer reads why.' : BEFORE_GOODS.includes(facts.status) ? null : final ? `The return is ${state}.` : 'The goods arrived: close it instead.'),
     held('close', final ? `The return is ${state}.` : facts.status === 'REQUESTED' ? 'Authorise or reject it first.' : undecided.length > 0 ? `Decide the ${undecided.length} received line(s) first.` : null),
   ]
 }

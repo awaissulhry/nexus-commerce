@@ -332,6 +332,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.returns.here': { en: '{customer}: the goods of return {record} are here ({pieces})', it: '{customer}: la merce del reso {record} è arrivata ({pieces})' },
   'notifications.returns.notHere': { en: '{customer}: a mistake, the goods of return {record} are not here ({pieces})', it: '{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})' },
   'notifications.returns.customerAsks': { en: '{customer} wants to send something back: {record}', it: '{customer} vuole restituire qualcosa: {record}' },
+  'notifications.returns.customerSent': { en: '{customer} sent the goods back: {record} is on its way', it: '{customer} ha rispedito la merce: {record} è in viaggio' },
   'notifications.orders.customerAcceptedPrice': { en: '{customer} accepted the price of {record}', it: '{customer} ha accettato il prezzo di {record}' },
   'notifications.orders.customerRefusedPrice': { en: '{customer} finds the price of {record} too high: it waits on us', it: '{customer} trova troppo alto il prezzo di {record}: ora tocca a noi' },
   'notifications.orders.customerApprovedSample': { en: '{customer} approved the sample of {record}', it: '{customer} ha approvato il campione di {record}' },
