@@ -119,9 +119,10 @@ html[data-words='other'][data-asked] .fw-words-line [data-for='asked'] {
   }
 }
 
-/* Under the row of the head: the red Help is in that row, and nothing ever lies over it. */
+/* Under the row of the head: the red Help is in that row, and nothing ever lies over it. Whatever the line says, a call for help stands above it. */
 html[data-density='floor'][data-words] .fw-words-line {
   inset: calc(var(--nds-density-control-h) + 3 * var(--nds-space-8)) var(--nds-space-8) auto;
+  z-index: var(--nds-z-sticky);
 }
 
 @media (pointer: coarse) {
@@ -149,10 +150,6 @@ html[data-words='new']:not([data-density='floor']) .fw-words-line {
 
 html[data-words='new'][data-later] .fw-words-line {
   display: none;
-}
-
-html[data-density='floor'][data-words='new'] .fw-words-line {
-  z-index: var(--nds-z-sticky);
 }
 
 @media print {
