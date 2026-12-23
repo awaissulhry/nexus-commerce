@@ -13,7 +13,7 @@ import {
 import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { partnerOrder, portalReader } from './access'
 import { latestByShipment, progressOfLines } from './orders'
-import { dayOrNull, hasLeft, liveDdts, namesOf, readLines, readPapers, readParcels, readShipmentLines, readShipments, readTracking, shippedPieces, type PortalShipmentRow, type PortalTrackingRow } from './store'
+import { saidPromise, hasLeft, liveDdts, namesOf, readLines, readPapers, readParcels, readShipmentLines, readShipments, readTracking, shippedPieces, type PortalShipmentRow, type PortalTrackingRow } from './store'
 import { walledForOutside } from '../../../platform/files/content-wall' // fix-wall-1
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking' // B-OP-034: a typed link, https only
@@ -207,8 +207,8 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   const rows = [...progress.rows].sort((a, b) => a.seq - b.seq || placeOf(a.lineId, a.size) - placeOf(b.lineId, b.size) || (a.size ?? '').localeCompare(b.size ?? ''))
   const open = stillToShipOf(
     rows,
-    read.lines.map((line) => ({ id: line.id, seq: line.seq, promiseDate: dayOrNull(line.promiseDate) })),
-    dayOrNull(order.promiseDate),
+    read.lines.map((line) => ({ id: line.id, seq: line.seq, promiseDate: saidPromise(order.status, line.promiseDate) })),
+    saidPromise(order.status, order.promiseDate),
   )
   const expected = open.map((row) => row.expected).filter((day): day is string => day !== null)
   const claims = await claimsOf(reader, order)

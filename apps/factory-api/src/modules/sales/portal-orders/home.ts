@@ -8,7 +8,7 @@ import { isDraftKeeper, portalReader } from './access'
 import { statusOfOrder } from './orders'
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16
 import { orderWaitsOf, portalWaitsReader, waitCountsView } from '../orders/waits' // N14
-import { dayOrNull, readOrders, readShipments } from './store'
+import { readOrders, readShipments, saidPromise } from './store'
 
 /**
  * B-W2b-175: a customer's Home counts of its orders (design portal.customer.home "At a glance": Open orders, In production,
@@ -49,7 +49,7 @@ export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
     return {
       'orders.open': statuses.filter((entry) => isOpenForCustomer(entry.status)).length,
       'orders.in_production': statuses.filter((entry) => entry.status === 'IN_PRODUCTION').length,
-      'orders.shipping_this_week': statuses.filter((entry) => isStillToShip(entry.status) && promised(dayOrNull(entry.order.promiseDate))).length,
+      'orders.shipping_this_week': statuses.filter((entry) => isStillToShip(entry.status) && promised(saidPromise(entry.order.status, entry.order.promiseDate))).length,
       'orders.in_transit': shipments.filter((row) => isOnTheWay(row.status)).length,
       'orders.waits_for_you': [...waits.values()].reduce((sum, of) => sum + waitCountsView(of).forYou, 0),
     }

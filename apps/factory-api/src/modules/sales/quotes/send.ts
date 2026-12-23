@@ -454,7 +454,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
   const fresh = !replayed && plan ? plan : null
   const url = fresh ? officeAuthOf(request.server).link('/l', fresh.link.token) : null
   const emailId = result.sent.emailId
-  const delivery = fresh && url && emailId ? await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), emailId, { text: fresh.mail.withLink(url), attachment: { filename: fresh.fileName, content: fresh.pdf } }) : null
+  const delivery = fresh && url && emailId ? await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), emailId, { text: fresh.mail.withLink(url), link: url, attachment: { filename: fresh.fileName, content: fresh.pdf } }) : null
   return { ...forCaller(result, grainsOf(context)), delivery, linkOnce: url && emailId === null ? { url } : null }
 }
 
@@ -534,7 +534,7 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
   const fresh = !replayed && plan ? plan : null
   const url = fresh ? officeAuthOf(request.server).link('/l', fresh.link.token) : null
   const emailId = result.link.emailId
-  const delivery = fresh && url && emailId ? await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), emailId, { text: fresh.mail.withLink(url), attachment: { filename: fresh.fileName, content: fresh.pdf } }) : null
+  const delivery = fresh && url && emailId ? await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), emailId, { text: fresh.mail.withLink(url), link: url, attachment: { filename: fresh.fileName, content: fresh.pdf } }) : null
   return { ...forCaller(result, grainsOf(context)), delivery, linkOnce: url && emailId === null ? { url } : null }
 }
 

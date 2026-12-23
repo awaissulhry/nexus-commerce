@@ -330,7 +330,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
       retry: false,
       clock: documentsClock(),
       ...(request.causationId ? { causationId: request.causationId } : {}),
-      build: (row) => linkMailMime(email, request.delivery, row, mailFor(new Date(link.expiresAt), url).body, request.sender),
+      build: (row) => linkMailMime(email, request.delivery, row, { body: mailFor(new Date(link.expiresAt), url).body, link: url }, request.sender),
     })
     sent.push({ ...link, delivery: outcome === 'sent' ? 'SENT' : outcome === 'failed' ? 'FAILED' : link.delivery })
   }
@@ -338,11 +338,11 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
 }
 
 /** The MIME of a link mail: its text WITH the link (in memory only), the sender's signature, the footer, the thread's reply address. */
-async function linkMailMime(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, body: string, sender: Sender | null): Promise<string> {
+async function linkMailMime(email: EmailRuntime, caller: CommandCaller, row: ClaimedOutbound, said: { readonly body: string; readonly link: string }, sender: Sender | null): Promise<string> {
   const thread = await caller.withClient((client) => client.thread.findUniqueOrThrow({ where: { id: row.threadId! }, select: { replyToken: true } }))
   const company = await companyLegalOf(caller, row.companyId)
   const mail = compose(
-    { template: 'thread.message', body: cleanBody(body), senderName: sender?.name ?? null, companyName: row.identity.displayName, attachmentNames: [] },
+    { template: 'thread.message', body: cleanBody(said.body), link: said.link, senderName: sender?.name ?? null, companyName: row.identity.displayName, attachmentNames: [] },
     { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(email.webOrigin, row.companyId) },
   )
   return buildMime({

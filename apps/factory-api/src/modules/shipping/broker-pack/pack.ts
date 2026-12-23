@@ -311,7 +311,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
   const linkUrl = auth.link('/l', token)
   for (const mail of result.mails) {
     const text = brokerPackMail({ locale: mail.locale, companyName: words.companyName, shipmentNumber: shipment.number, destination: countryName(country, mail.locale), openUntil: result.openUntil }, linkUrl).body
-    await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), mail.outboundId, text, words.user?.displayName ?? null, auth.clock)
+    await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), mail.outboundId, { body: text, link: linkUrl }, words.user?.displayName ?? null, auth.clock)
   }
   return { url: send ? null : linkUrl, linkId: result.linkId }
 }

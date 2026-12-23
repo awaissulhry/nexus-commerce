@@ -236,7 +236,7 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
   let sent = 0
   let failed = 0
   for (const mail of outcome.result.mails) {
-    const delivery = await deliverLinkMail(request.email, request.delivery, mail.outboundId, mail.text, request.sender?.name ?? null, clock)
+    const delivery = await deliverLinkMail(request.email, request.delivery, mail.outboundId, { body: mail.text, link: null }, request.sender?.name ?? null, clock)
     if (delivery === 'SENT') sent++
     else if (delivery === 'FAILED') failed++
   }

@@ -188,6 +188,6 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { link, url, delivery: null }
   const text = questionnaireMail(locale, { companyName, expiresOn: businessDate(new Date(result.expiresAt)), note }, url).body
-  const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, text, sender?.name ?? null, auth.clock)
+  const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: text, link: url }, sender?.name ?? null, auth.clock)
   return { link, url: null, delivery }
 }

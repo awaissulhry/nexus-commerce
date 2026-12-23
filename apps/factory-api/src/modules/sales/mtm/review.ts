@@ -144,7 +144,7 @@ export async function reviewProfile(request: FastifyRequest, profileId: string, 
     return { outboundId, gone }
   })
   let delivery: string | null = result.outboundId ? 'QUEUED' : null
-  if (!replayed && result.outboundId && mail) delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, mail.body, facts.user?.displayName ?? null, serverClock)
+  if (!replayed && result.outboundId && mail) delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: mail.body, link: null }, facts.user?.displayName ?? null, serverClock)
   return request.withClient(async (db) => {
     const fresh = (await profileOf(db, row.id))!
     const names = await namesOf(db, [fresh.measuredByUserId, fresh.reviewedById])
