@@ -7,7 +7,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
-import { amountHeld, cancelHeld, complaintTakesPhotos, inChip, isOpenReturn, putBackHeld, returnNextStep, RETURN_STATE_WORDS, returnStateOf, returnTakesPhotos, rowHeld, type Words } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { amountHeld, cancelHeld, complaintTakesPhotos, inChip, isOpenReturn, putBackHeld, returnNextStep, RETURN_STATE_WORDS, returnStateOf, returnTakesPhotos, rowHeld, sentBackWords, type Words } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_REASON_LIST, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { systemCallerOf } from '../../../platform/files/files'
 import { orderPhotosInCommand, type PhotoRecord } from '../../../platform/files/order'
@@ -177,6 +177,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
     const removed = line.removedAt !== null
     const byYou = removed && line.removedById !== null && read.yours.has(line.removedById)
     const decided = line.disposition !== null
+    const sentBack = read.repairs.get(line.id)?.sentBack ?? null
     return {
       id: line.id,
       seq: line.seq,
@@ -193,7 +194,7 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
       reasonNote: line.reasonNote,
       serial: line.serial,
       wish: rowWishOf(line.outcomeWanted),
-      state: rowStateWords(status, line),
+      state: sentBack ? sentBackWords(sentBack) : rowStateWords(status, line),
       photos: photosOf(LINE_RECORD, line.id),
       removed: removed ? { at: toUtcIso(line.removedAt!), byYou, reason: byYou ? line.removeReason : null } : null,
       money: amountCellView(removed ? null : read.cells.get(line.id)),

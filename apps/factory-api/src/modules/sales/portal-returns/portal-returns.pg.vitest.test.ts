@@ -273,7 +273,9 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     const left = await pageOf()
     expect(left).toMatchObject({ next: { forYou: false, code: 'SENT_BACK', words: { en: expect.stringMatching(/^We sent it back to you on .*20/), it: expect.stringMatching(/^Ve lo abbiamo rispedito il .*20/) } }, progress: { inspection: [{ repair: { id: repairId, sentBack: '2026-11-20' } }] } })
     expect(JSON.stringify(left)).not.toContain('MADE-UP-REP-7')
-    expect((await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === requested.id).next).toEqual(left.next)
+    const listed = (await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === requested.id)
+    expect(listed.next).toEqual(left.next)
+    expect(listed.rows.find((entry: Json) => entry.id === line.id).state.en).toMatch(/^Sent back to you on 20/)
     // One cancelled is none.
     await past(`UPDATE "RepairOrder" SET stage = 'CANCELLED', "shippedAt" = NULL, "cancelledAt" = now(), "cancelReason" = 'Made up.' WHERE id = '${repairId}'`)
     expect(await pageOf()).toMatchObject({ next: { code: 'WE_CARRY_OUT' }, progress: { inspection: [{ repair: null }] } })

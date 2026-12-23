@@ -249,7 +249,7 @@ function ReturnStatus({ model, record, actions }: { model: CaseRecordViewModel; 
         </h2>
         <Card padded className="fw-pret-where">
           <MilestoneTracker steps={returnSteps(progress.milestones, t, at)} label={t('status.steps', { number: record.number })} labels={ds.milestoneTracker} />
-          <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} send={model.send} onSent={actions?.onSent} onUndoSent={actions?.onUndoSent} />
+          <NextStepLine forYou={record.next.forYou} text={record.next.words[locale]} send={record.status === 'AUTHORISED' ? model.send : null} onSent={actions?.onSent} onUndoSent={actions?.onUndoSent} />
           {progress.decision ? (
             <p className="fw-pret-decision">
               <span className="fw-pret-sub">{t('status.decision')}</span> {progress.decision[locale]}

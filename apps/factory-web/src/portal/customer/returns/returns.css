@@ -248,3 +248,10 @@ textarea.fw-pret-note {
   gap: var(--nds-space-8);
   margin: var(--nds-space-8) 0 0;
 }
+@media (max-width: 719px) {
+  /* A thumb's height for the presses of a step. */
+  .fw-pret-send > :is(button, a),
+  .fw-pret-labelcard .fw-pret-buttons > :is(button, a) {
+    min-height: 44px;
+  }
+}

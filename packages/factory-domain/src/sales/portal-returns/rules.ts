@@ -201,6 +201,9 @@ export const GRADE_WORDS: Readonly<Record<ReturnGrade, Words>> = Object.freeze({
   UNUSABLE: { en: 'Not usable', it: 'Non utilizzabile' },
 })
 
+/** One repaired piece that left, in the words of its row. */
+export const sentBackWords = (day: BusinessDate): Words => ({ en: `Sent back to you on ${dayWords(day, 'en')}`, it: `Rispedito a voi il ${dayWords(day, 'it')}` })
+
 /** The repaired piece left: the return says so, in place of "we repair it and send it back". A sentence that stays true once it arrived. */
 function carriedOut({ dispositions, exchangeSizes, sentBack = [] }: ReturnFacts): NextStep {
   const repairs = dispositions.filter((one) => one === 'REPAIR').length
