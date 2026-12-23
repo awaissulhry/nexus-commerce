@@ -360,6 +360,11 @@ describe('the words', () => {
     expect(chat({ ...B, answers: false })).toBe(line(on))
     expect(chat(B)).toContain('Goes from orders@seed-a.example. Answers come to the same mailbox. It goes on in the name of Seed B.')
     expect(chat({ ...B, from: 'post@seed-b.example' }, 'it')).toContain('Continua a nome di Seed B.')
+    // That company has no address yet: never this page's address beside its name.
+    const none = chat({ ...B, from: null })
+    for (const words of ['Seed B has no mail address yet: it is not sent', 'See Connections']) expect(none, words).toContain(words)
+    expect(none).not.toContain('orders@seed-a.example')
+    expect(chat({ ...B, from: null }, 'it')).toContain('Seed B non ha ancora un indirizzo email: non parte')
     const no = chat({ ...B, mayWrite: false, who: ['Olga Owner', 'Sara Sales'] })
     for (const words of ['Your role may not send mail for Seed B', 'Who may: Olga Owner, Sara Sales.', 'because the first mail came from there']) expect(no, words).toContain(words)
     expect(chat({ ...B, mayWrite: false, answers: false })).toContain('Ask the Owner. Or open the customer under a company where you may.')

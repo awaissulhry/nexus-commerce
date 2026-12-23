@@ -34,7 +34,13 @@ export function MailNowLine({ hand = 'link', quiet = false, mail: of }: { readon
         {of.who.length > 0 ? t('mailNow.notYours.who', { names: of.who.join(', ') }) : t('mailNow.notYours.ask')} {t(of.answers ? 'mailNow.notYours.goesOn' : 'mailNow.notYours.other', { company: of.name })}
       </Banner>
     )
-  const from = of?.from ?? mail.from
+  if (mail.ready && of && !of.from)
+    return (
+      <Banner tone="warning" title={t('mailNow.noAddress', { company: of.name })}>
+        {t(`mailNow.hand.${hand}`)} {mail.canConnect ? <Link href={mail.href}>{t('mailNow.look')}</Link> : t('mailNow.ask')}
+      </Banner>
+    )
+  const from = of ? of.from : mail.from
   if (mail.ready) return quiet || !from ? null : <p className="fw-mail-now">{t(mail.ownMailbox && from === mail.from ? 'mailNow.fromMailbox' : 'mailNow.from', { from })}{of?.answers ? ` ${t('mailNow.inName', { company: of.name })}` : ''}</p>
   return (
     <Banner tone="warning" title={t(`mailNow.not.${mail.because ?? 'NOT_CONNECTED'}`)}>
