@@ -119,7 +119,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'credit-named', label: 'A credit note that comes off its invoice', model: base('finance', { ...CREDIT_NOTE, creditOf: { id: DETAIL_LAB14.id, number: DETAIL_LAB14.number, issueDate: DETAIL_LAB14.issueDate } }, 'approval') },
     { id: 'credit-alone', label: 'A credit note that somebody marked settled by itself: the way back', model: base('finance', { ...CREDIT_NOTE, status: 'PAID', settled: 'ALONE', payment: { ...CREDIT_NOTE.payment, paidOn: TODAY, paymentRef: 'CRO-DEMO-9' } }, 'approval') },
     { id: 'credit-money-back', label: 'The supplier sent its money back: the day it came in', model: base('finance', CREDIT_NOTE, 'approval', { dialog: { kind: 'moneyBack', paidOn: TODAY, paymentRef: '' } }) },
-    { id: 'payment-less', label: 'An invoice less its credit note: what goes to the bank', model: base('finance', { ...DETAIL_LAB14, transfer: (DETAIL_LAB14.grossTotal ?? 0) - 28_280, credits: [{ id: CREDIT_NOTE.id, number: CREDIT_NOTE.number, issueDate: CREDIT_NOTE.issueDate, status: 'APPROVED', amount: 28_280 }] }, 'approval') },
+    { id: 'payment-less', label: 'An invoice less its credit note: what goes to the bank', model: base('finance', { ...DETAIL_LAB14, transfer: (DETAIL_LAB14.grossTotal ?? 0) - 28_280, credits: [{ id: CREDIT_NOTE.id, number: CREDIT_NOTE.number, issueDate: CREDIT_NOTE.issueDate, status: 'APPROVED', amount: 28_280, wentWith: false }] }, 'approval') },
     {
       id: 'payment-dialog',
       label: 'Approval & payment · Mark paid (the dialog, the reference still missing)',

@@ -14,7 +14,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
-import { keptByApprovedList, refreshDraftLines, settleCreditOf } from '../pay-with'
+import { keptByApprovedList, refreshDraftLines, settleCreditOf, settledWithInvoice } from '../pay-with'
 import { RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
 import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, type Kept } from './kept-state'
@@ -156,7 +156,7 @@ const keptWith = async (db: Reader, invoice: Pick<InvoiceRow, 'id' | 'companyId'
 
 /**
  * The payment is taken back: what was kept back for claims is open again, and the credit note settled with it for that. Refused while a person says
- * that the rest was paid: that was money too, and its word goes back first. Answers the credit notes to open again, whatever day they were settled on.
+ * that the rest was paid: that was money too, and its word goes back first. Answers the credit notes that open again: their month is asked for too.
  */
 export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, reason: string): Promise<string[]> {
   await lockCredits(tools, invoice.id)
@@ -170,15 +170,12 @@ export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, re
   return credits
 }
 
-/** The credit notes settled with a payment: those of its day with its words, and those of a claim that was kept back with it. */
-export const settledWith = (invoice: Pick<InvoiceRow, 'id' | 'paidOn' | 'paymentRef'>, credit: { readonly id: string; readonly creditOfId: string | null; readonly paidOn: Date | null; readonly paymentRef: string | null }, kept: readonly Kept[]): boolean =>
-  credit.creditOfId === invoice.id && ((credit.paidOn?.getTime() === invoice.paidOn?.getTime() && credit.paymentRef === invoice.paymentRef) || kept.some((entry) => entry.creditId === credit.id))
-
-/** What left the bank for a paid invoice: what it asks, less the credit notes settled with it and what is still kept back. */
-export async function wentOutFor(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'partyId' | 'companyId' | 'paidOn' | 'paymentRef' | 'grossTotal' | 'withholdingAmount'>): Promise<number> {
+/** What left the bank for a paid invoice: what it asks, less the credit notes that went off in its payment and what is still kept back. */
+export async function wentOutFor(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'partyId' | 'companyId' | 'status' | 'paidOn' | 'paymentRef' | 'grossTotal' | 'withholdingAmount'>): Promise<number> {
   const kept = await keptWith(db, invoice)
   const credits = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID' }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
-  return Math.max(0, payableOf(invoice) - credits.filter((credit) => settledWith(invoice, credit, kept)).reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) - kept.reduce((sum, entry) => sum + keptOpen(entry), 0))
+  const withIt = await settledWithInvoice(db, [invoice], credits)
+  return Math.max(0, payableOf(invoice) - credits.filter((credit) => withIt.has(credit.id)).reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) - kept.reduce((sum, entry) => sum + keptOpen(entry), 0))
 }
 
 /**
@@ -208,9 +205,6 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
   await settleCreditOf(tools, credit.id, invoice.id, { paidOn: day, paymentRef: invoice.paymentRef })
   tools.audit({ action: KEPT_ACTIONS.SETTLED, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: credit.companyId, after: { supplierInvoiceId: invoice.id, invoice: invoice.number, creditNoteId: credit.id, creditNote: credit.number, credited: markMoney('cost', Math.abs(payableOf(credit))) } })
 }
-
-/** Whether a settled credit note went with the payment its claim was kept back from (it may stand on another day). */
-export const settledByKept = async (db: Reader, credit: Pick<InvoiceRow, 'id' | 'claimId'>): Promise<boolean> => credit.claimId !== null && (await keptOf(db, [credit.claimId])).get(credit.claimId)?.creditId === credit.id
 
 /** Refused: this credit note belongs to the payment its claim was kept back from. */
 export async function heldByKept(db: Reader, credit: Pick<InvoiceRow, 'id' | 'number' | 'claimId' | 'kind'>): Promise<void> {

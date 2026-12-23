@@ -117,7 +117,7 @@ export async function unpayInCommand(tools: CommandTools, invoice: InvoiceRow, r
   // A credit note of a claim that was kept back may stand on another day, in another month: that one is asked for too.
   const others = kept.length === 0 ? [] : await tools.tx.supplierInvoice.findMany({ where: { id: { in: kept }, paidOn: { not: invoice.paidOn } }, select: { id: true, number: true, paidOn: true } })
   await honourPeriodLocks(tools, others.map((credit) => ({ companyId: invoice.companyId, day: dayOf(credit.paidOn)!, refused: `credit note ${credit.number} of ${dayWords(dayOf(credit.paidOn)!)} is not opened again`, path, record: { type: RECORD, id: credit.id } })), override)
-  await putCreditsBack(tools, invoice, reason, kept)
+  await putCreditsBack(tools, invoice, reason)
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null }, select: { id: true } })
   tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, reason, before: { status: 'PAID', paidOn, paymentRef: invoice.paymentRef }, after: { status: 'APPROVED' } })
   tools.emit({ type: 'supplier_invoice.payment_taken_back', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })

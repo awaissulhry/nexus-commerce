@@ -6,7 +6,7 @@ import type { ExtraProblem } from './checks'
  * the same, each with a tick of its own, so nobody starts what nobody told them. Pure.
  */
 export interface Untold {
-  /** The newest design still waits for the customer's answer, or their yes was for the picture before. */
+  /** The newest design still waits for the customer's answer, or they were asked about the picture before, with a yes or without one. */
   readonly design: { readonly waits: boolean; readonly before: boolean }
   /** Ordered in one leather, cut in another (product/leathers/rules cutInstead). */
   readonly leathers: readonly { readonly name: Words; readonly cut: readonly string[]; readonly lines: readonly number[] }[]
@@ -35,7 +35,7 @@ export function untoldProblems(facts: Untold): ExtraProblem[] {
   const { design, leathers, riders } = facts
   return [
     ...(design.waits ? [ask('DESIGN_WAITS', { en: 'The customer has not approved the design yet.', it: 'Il cliente non ha ancora approvato la grafica.' })] : []),
-    ...(design.before ? [ask('DESIGN_BEFORE', { en: 'The customer said yes to the picture before this one.', it: 'Il cliente ha detto di sì all’immagine precedente.' })] : []),
+    ...(design.before ? [ask('DESIGN_BEFORE', { en: 'The customer was asked about the picture before this one.', it: 'La domanda al cliente era per l’immagine precedente.' })] : []),
     ...(leathers.length > 0
       ? [ask('LEATHER_NOT_FOLLOWED', both(leathers.map(({ name, cut, lines }) => ({
           en: cut.length > 0 ? `${linesOf(lines).en}: ordered in ${name.en}, cut in ${cut.join(', ')}.` : `${linesOf(lines).en}: ordered in ${name.en}, and its list of materials does not have it.`,

@@ -181,17 +181,40 @@ async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: s
   said(tools, credit, { paidOn: paid.paidOn })
 }
 
-/** The invoice's payment is taken back: the credit notes settled with it are open again too; `kept`: those of claims that were kept back with it, whatever their day. */
-export async function putCreditsBack(tools: CommandTools, invoice: InvoiceRow, reason: string, kept: readonly string[] = []): Promise<void> {
+/** The invoice's payment is taken back: the credit notes settled with it are open again too, whatever day they were settled on. */
+export async function putCreditsBack(tools: CommandTools, invoice: InvoiceRow, reason: string): Promise<void> {
   if (invoice.kind !== 'INVOICE' || invoice.paidOn === null) return
-  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID', OR: [{ paidOn: invoice.paidOn, paymentRef: invoice.paymentRef }, { id: { in: [...kept] } }] }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
-  for (const credit of credits) {
+  const credits = await tools.tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID' }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  const withIt = await settledWithInvoice(tools.tx, [invoice], credits)
+  for (const credit of credits.filter((entry) => withIt.has(entry.id))) {
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'payables.takeBackPaid', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, reason, before: { status: 'PAID' }, after: { status: 'APPROVED', takenOff: invoice.id } })
     said(tools, credit, null)
   }
 }
 
-/** Whether a settled credit note was settled with the payment of its invoice (the same day and words): it goes back with that payment, never alone. */
-export const settledWithInvoice = (credit: { readonly paidOn: Date | null; readonly paymentRef: string | null }, invoice: { readonly status: string; readonly paidOn: Date | null; readonly paymentRef: string | null } | null): boolean =>
-  invoice !== null && invoice.status === 'PAID' && invoice.paidOn?.getTime() === credit.paidOn?.getTime() && invoice.paymentRef === credit.paymentRef
+interface Settled {
+  readonly id: string
+  readonly paidOn: Date | null
+  readonly paymentRef: string | null
+}
+
+/**
+ * Which of these settled credit notes went off in the payment of their invoice (their ids): they go back with that payment, never alone. Their own
+ * history says it, not the day and the words: the supplier may send the money back on the same day with the same words, and the credit note of a
+ * claim that was kept back is settled later than its payment. One without a history (it was brought in from another program) is asked by its day
+ * and its words.
+ */
+export async function settledWithInvoice(db: Reader, invoices: readonly (Settled & { readonly status: string })[], credits: readonly (Settled & { readonly creditOfId: string | null })[]): Promise<Set<string>> {
+  const paid = new Map(invoices.filter((invoice) => invoice.status === 'PAID').map((invoice) => [invoice.id, invoice]))
+  const asked = credits.filter((credit) => credit.creditOfId !== null && paid.has(credit.creditOfId))
+  if (asked.length === 0) return new Set()
+  const rows = await db.auditLog.findMany({ where: { recordType: RECORD, recordId: { in: asked.map((credit) => credit.id) }, action: 'payables.pay' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
+  const last = new Map(rows.map((row) => [row.recordId, (row.after ?? {}) as { takenOff?: unknown }]))
+  const withIt = asked.filter((credit) => {
+    const said = last.get(credit.id)
+    const invoice = paid.get(credit.creditOfId!)!
+    return said ? said.takenOff === invoice.id : invoice.paidOn?.getTime() === credit.paidOn?.getTime() && invoice.paymentRef === credit.paymentRef
+  })
+  return new Set(withIt.map((credit) => credit.id))
+}

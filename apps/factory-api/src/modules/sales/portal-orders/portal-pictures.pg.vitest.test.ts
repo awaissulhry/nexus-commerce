@@ -117,7 +117,7 @@ const seeded = { order: '', line: '', style: '', store: '' }
 /** A style of a brand (a copy of SEED-JKT-01 under its own code). */
 async function style(code: string, brandPartyId: string): Promise<string> {
   const id = newId()
-  await planted([copyOf('Style', seeded.style, { id, code, name: `Made-up ${code}`, brandPartyId })])
+  await planted([copyOf('Style', seeded.style, { id, code, name: `Made-up ${code}`, nameI18n: { en: `Made-up ${code}`, it: `Made-up ${code}` }, brandPartyId })])
   return id
 }
 

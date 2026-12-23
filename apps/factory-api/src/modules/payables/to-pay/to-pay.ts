@@ -18,12 +18,12 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { payableAccountOf } from '../../purchasing/bank/store'
 import { firstYesOf } from '../approve'
-import { openCreditsOf, transferOf } from '../pay-with'
+import { openCreditsOf, transferOf, settledWithInvoice } from '../pay-with'
 import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
 import { bankSaysOf, type BankSays } from './bank-says'
-import { claimsBeside, keptRows, keptView, settledWith } from './claims'
+import { claimsBeside, keptRows, keptView } from './claims'
 import { keptOfSuppliers } from './kept-state'
 
 /**
@@ -89,8 +89,9 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
     const byList = new Map((paid.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, proposal: { status: 'PAID' } }, select: { supplierInvoiceId: true, amount: true } })).map((line) => [line.supplierInvoiceId, line.amount]))
     const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+    const withIt = await settledWithInvoice(db, paid, settled)
     const wentOut = (row: InvoiceRow): number => {
-      const own = settled.filter((credit) => settledWith(row, credit, keptPaid))
+      const own = settled.filter((credit) => credit.creditOfId === row.id && withIt.has(credit.id))
       return byList.get(row.id) ?? Math.max(0, payableOf(row) - keptPaid.filter((entry) => entry.invoiceId === row.id).reduce((sum, entry) => sum + keptOpen(entry), 0) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
     }
     // The first of two yeses: only of the large ones that wait for one.

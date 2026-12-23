@@ -64,8 +64,8 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
     // One that is settled with a payment its claim was kept back from goes back with that payment, never alone.
     await heldByKept(tools.tx, invoice)
     if (invoice.kind === 'CREDIT_NOTE' && invoice.creditOfId) {
-      const bill = await tools.tx.supplierInvoice.findUnique({ where: { id: invoice.creditOfId }, select: { number: true, status: true, paidOn: true, paymentRef: true } })
-      if (settledWithInvoice(invoice, bill)) throw new RefusedError([{ code: 'WITH_ITS_INVOICE', message: `Credit note ${invoice.number} was taken off when invoice ${bill!.number} was paid: take that payment back, and it is open again.` }])
+      const bill = await tools.tx.supplierInvoice.findUnique({ where: { id: invoice.creditOfId }, select: { id: true, number: true, status: true, paidOn: true, paymentRef: true } })
+      if (bill && (await settledWithInvoice(tools.tx, [bill], [invoice])).has(invoice.id)) throw new RefusedError([{ code: 'WITH_ITS_INVOICE', message: `Credit note ${invoice.number} was taken off when invoice ${bill.number} was paid: take that payment back, and it is open again.` }])
     }
     const line = await tools.tx.bankMatch.findFirst({ where: { supplierInvoiceId: item.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
     if (line && input.bankLine) await reverseMoneyOut(tools, context, line.id, input.reason.trim())
