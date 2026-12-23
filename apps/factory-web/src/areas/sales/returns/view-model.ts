@@ -162,17 +162,31 @@ export type RmaTab = (typeof RMA_TABS)[number]
 export const MERGED_RMA_TABS: Readonly<Record<string, RmaTab>> = Object.freeze({ activity: 'lines' })
 // ---- end B-TH-259
 
-/** The look at one line that came back, as typed. */
+/** The look at one line that came back, as typed; `was`: what the line said when the window opened. */
 export interface GradeDraft {
   readonly id: string
   readonly grade: string
   readonly cause: string
   readonly note: string
+  readonly was: string
 }
+type GradedLine = Pick<ReturnLine, 'id' | 'grade' | 'cause' | 'conditionNote'>
+const looked = (grade: string | null, cause: string | null, note: string | null): string => JSON.stringify([grade ?? '', cause ?? '', (note ?? '').trim()])
 /** What the line says now: empty, or its grade to be corrected (until it is decided). */
-export const gradeDraftOf = (line: Pick<ReturnLine, 'id' | 'grade' | 'cause' | 'conditionNote'>): GradeDraft => ({ id: line.id, grade: line.grade ?? '', cause: line.cause ?? '', note: line.conditionNote ?? '' })
-/** What is sent: the lines with a grade, each with its own. */
-export const gradesOf = (lines: readonly GradeDraft[]) => lines.filter((line) => line.grade !== '').map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null }))
+export const gradeDraftOf = (line: GradedLine): GradeDraft => ({ id: line.id, grade: line.grade ?? '', cause: line.cause ?? '', note: line.conditionNote ?? '', was: looked(line.grade, line.cause, line.conditionNote) })
+/** What is sent: the lines with a grade that say something new, each with its own. */
+export const gradesOf = (lines: readonly GradeDraft[]) =>
+  lines.filter((line) => line.grade !== '' && looked(line.grade, line.cause, line.note) !== line.was).map((line) => ({ lineId: line.id, grade: line.grade as NonNullable<ReturnLine['grade']>, cause: (line.cause || null) as ReturnLine['cause'], conditionNote: line.note.trim() || null }))
+/** A cause or a note without a grade would be lost with the press: the first such line. */
+export const withoutGrade = (lines: readonly GradeDraft[]): GradeDraft | null => lines.find((line) => line.grade === '' && (line.cause !== '' || line.note.trim() !== '')) ?? null
+/** After a refused press: a line that somebody graded or decided since the window opened goes out of it, never written over. */
+export function gradesStillOpen(lines: readonly GradeDraft[], now: readonly (GradedLine & Pick<ReturnLine, 'disposition'>)[]): { readonly lines: readonly GradeDraft[]; readonly gone: readonly string[] } {
+  const open = lines.filter((draft) => {
+    const line = now.find((entry) => entry.id === draft.id)
+    return !!line && line.disposition === null && looked(line.grade, line.cause, line.conditionNote) === draft.was
+  })
+  return { lines: open, gone: lines.filter((line) => !open.includes(line)).map((line) => line.id) }
+}
 
 export type RmaDialog =
   | { readonly kind: 'receive'; readonly draft: ReceiptDraft }
@@ -266,6 +280,8 @@ export type RepairDialog =
   | { readonly kind: 'workOrder'; readonly options: RepairOptions | null; readonly problem: string | null; readonly seqs: readonly number[] }
   | { readonly kind: 'ship'; readonly draft: DdtDraft; readonly note: string; readonly preview: DdtPreview | null; readonly previewing: boolean; readonly useLive: boolean }
   | { readonly kind: 'cancel'; readonly reason: string }
+  /** The sheet for whoever alters the garment: `words` written for them; the fitter's notes stand beside, never in it by themselves. */
+  | { readonly kind: 'sheet'; readonly words: string; readonly language: 'it' | 'en' }
   // B-W2b-GF5 (G513): a protective garment that failed its check after the repair is scrapped.
   | { readonly kind: 'scrap'; readonly reason: string }
 
