@@ -5,6 +5,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { SearchAnswer, SearchMatch } from '@nexus/factory-domain/search/contracts'
 import { queryWords, SEARCH_LIMITS, type SearchQuery } from '@nexus/factory-domain/search/text'
+import { saidReturn } from '@nexus/factory-domain/sales/returns/find'
 import { SEARCH_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import type { CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
@@ -123,7 +124,12 @@ function matchSql(query: SearchQuery, values: Values) {
   // Where in the text the words sit: the text starts with the number and the name, so a record found by its own name
   // comes before one that only names it among its other words (an order naming its customer).
   const position = words.map(({ at }) => `CASE WHEN strpos(${text}, ${at}) > 0 THEN strpos(${text}, ${at}) ELSE ${SEARCH_LIMITS.maxText} END`)
-  const exact = `(e."number" IS NOT NULL AND lower(e."number") = ${values.add(query.whole.toLowerCase())})`
+  // "Return #4", as a parcel says it, with or without the brand before it: the customer's own number, a word of its own in the return's text.
+  const said = saidReturn(query.whole)
+  const ofReturn = said
+    ? ` OR (e."recordType" = 'ReturnAuthorisation' AND strpos(' ' || ${text} || ' ', ${values.add(` ${said.seq} `)}) > 0${queryWords(said.before).words.map((word) => ` AND strpos(${text}, ${values.add(word)}) > 0`).join('')})`
+    : ''
+  const exact = `((e."number" IS NOT NULL AND lower(e."number") = ${values.add(query.whole.toLowerCase())})${ofReturn})`
   return {
     exact,
     inside: inside.length > 0 ? `(${inside.join(' AND ')})` : 'false',

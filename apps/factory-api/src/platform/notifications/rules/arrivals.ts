@@ -3,7 +3,7 @@ import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/
 import { events as portalEvents } from '@nexus/factory-domain/portal/events'
 import { events as returnEvents } from '@nexus/factory-domain/portal-returns/events'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
-import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
+import { SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { priceFactsOf, priceRecordOf } from '../../../modules/sales/order-price/facts'
 import { setsPrices } from '../../../modules/sales/order-price/read'
 import { whoHas } from '../../../modules/sales/orders/before-work'
@@ -20,6 +20,7 @@ import { customerOf, orderManagersOf } from './brand-production'
  *                               prices reads that they set it — the same card stands on their Today (modules/sales/order-price/read).
  *   open_order_point.reminded   a colleague asks once more: whoever sets prices, or the designers on the order, hear what is still open.
  *   sales_order.price_not_asked  our own yes to a price is there, and nobody of the customer can be asked here: who set it asks them.
+ *   return.received             the goods of a return are here: its owner (nobody named: whoever keeps returns there). return.received_back: it was a mistake.
  *   return_request.sent         the customer wants to send something back: whoever keeps returns (sales.returns.manage), over the same place.
  *   partner_task.closed         the customer marked the goods of a return as sent: the same people hear that they are on their way.
  *   return.authorised, return.status_changed  the return was answered, taken back or arrived: its bells are settled.
@@ -93,6 +94,34 @@ export const ARRIVAL_RULES: readonly FanOutRule[] = Object.freeze([
       const reader = await context.reader(setById)
       if (!record || !customer || !reader || !setsPrices(record)(reader.actor)) return []
       return [{ userId: setById, category: 'ASSIGNMENT', record: { type: 'SalesOrder', id: record.id, label: record.number ?? '—' }, companyId: record.companyId, anchor: null, messageKey: NOT_ASKED_KEYS[what], params: { customer: customer.name }, actorId: null }]
+    },
+  },
+  {
+    name: 'returns.here',
+    events: ['return.received', 'return.received_back'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const type = context.event?.type ?? 'return.received'
+      const { returnId, receiptId, pieces } = payloadOf<{ returnId: string; receiptId: string; pieces: number }>(type, raw)
+      const row = await context.tx.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, ownerId: true } })
+      const receipt = await context.tx.returnReceipt.findUnique({ where: { id: receiptId }, select: { createdById: true, back: { select: { id: true } } } })
+      const customer = row ? await customerOf(context, row.partyId) : null
+      // Taken back before anybody heard of it: nobody hears of it at all.
+      if (!row || !receipt || !customer || (type === 'return.received' && receipt.back)) return []
+      const place = { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }
+      const may = async (userId: string): Promise<boolean> => {
+        const reader = await context.reader(userId)
+        return !!reader && can(reader.actor, SALES_RETURNS_VIEW, place)
+      }
+      // The return's owner; without one (or when they may not read it any more), whoever keeps returns there.
+      const people: string[] = []
+      if (row.ownerId && (await may(row.ownerId))) people.push(row.ownerId)
+      else
+        for (const userId of await context.people()) {
+          const reader = await context.reader(userId)
+          if (reader && can(reader.actor, SALES_RETURNS_MANAGE, place)) people.push(userId)
+        }
+      const messageKey = type === 'return.received' ? 'notifications.returns.here' : 'notifications.returns.notHere'
+      return people.filter((userId) => userId !== receipt.createdById).map((userId): Draft => ({ userId, category: 'ASSIGNMENT', record: { type: 'ReturnAuthorisation', id: row.id, label: row.number }, companyId: row.companyId, anchor: null, messageKey, params: { customer: customer.name, pieces: String(pieces) }, actorId: null }))
     },
   },
   {

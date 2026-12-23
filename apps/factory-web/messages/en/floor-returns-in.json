@@ -197,6 +197,10 @@
       "message": "No open return with this code.",
       "fix": "Put the parcel aside and tell customer service."
     },
+    "SEVERAL": {
+      "message": "More than one customer has an open return with this number.",
+      "fix": "Scan the code on the paper in the box, or open it from the list on the warehouse’s phone."
+    },
     "CHANGED": {
       "message": "The return changed meanwhile.",
       "fix": "It was read again: check the lines and send once more."

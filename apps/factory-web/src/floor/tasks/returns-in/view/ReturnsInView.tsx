@@ -120,7 +120,7 @@ export interface ReturnsInViewProps {
 const NAMESPACES = ['floor', 'floor-tasks', 'floor-returns-in', REASON_KIT_NAMESPACE, PHOTO_KIT_NAMESPACE] as const
 
 /** The refusals the screen words itself (`refusal.<CODE>`). */
-const OWN_REFUSALS = new Set(['NOT_OPEN', 'CHANGED', 'FULL', 'NO_LINE', 'PLACE', 'BADGE', 'GRADED'])
+const OWN_REFUSALS = new Set(['NOT_OPEN', 'SEVERAL', 'CHANGED', 'FULL', 'NO_LINE', 'PLACE', 'BADGE', 'GRADED'])
 
 export function refusalWords(t: Translate, code: string): { message: string; fix: string | null } | null {
   return OWN_REFUSALS.has(code) ? { message: t(`refusal.${code}.message`), fix: t(`refusal.${code}.fix`) } : null

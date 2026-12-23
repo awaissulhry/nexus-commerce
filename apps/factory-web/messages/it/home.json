@@ -128,6 +128,7 @@
       "SUPPLIER_INVOICE_YES": "Fatture dei fornitori che aspettano il tuo sì",
       "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
       "FINAL_INSPECTION": "Capi che aspettano il controllo finale",
+      "RETURN_TO_INSPECT": "Merce resa che aspetta di essere guardata",
       "YES_AGAIN": "Tue richieste da rifare"
     },
     "severity": {
@@ -792,6 +793,10 @@
       "MAIL_STOPPED.LIMIT": "Le email di oggi da {address} sono finite.",
       "MAIL_STOPPED.LIMIT.blocks": "Le nuove email aspettano e partono da sole. Puoi alzare il limite in Connessioni.",
       "why.MAIL_STOPPED.integrations_manage": "Gestisci tu i collegamenti della fabbrica.",
+      "RETURN_TO_INSPECT.HERE_one": "{customer}, reso {number}: {count} capo è arrivato e aspetta di essere guardato.",
+      "RETURN_TO_INSPECT.HERE_other": "{customer}, reso {number}: {count} capi sono arrivati e aspettano di essere guardati.",
+      "RETURN_TO_INSPECT.blocks": "Il cliente non riceve risposta finché nessuno li ha guardati.",
+      "why.RETURN_TO_INSPECT.sales_returns_inspect": "Guardi la merce resa di questo stabilimento, per questo cliente.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} capo aspetta il controllo finale ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} capi aspettano il controllo finale ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",

@@ -1,3 +1,4 @@
+import { SALES_RETURNS_INSPECT, SALES_RETURNS_VIEW } from '../sales/returns/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PAYABLES_APPROVE, PAYABLES_VIEW } from '../payables/permissions'
 import { RECEIVABLES_REMINDERS_MANAGE, RECEIVABLES_VIEW } from '../receivables/permissions'
@@ -159,6 +160,8 @@ export const ATTENTION_KINDS = [
   'LEFT_SIGN_IN_OPEN',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
   'PAPER_MISSING',
+  // Goods of a customer's return are here and nobody looked at them yet: for whoever grades them, until every piece has its grade.
+  'RETURN_TO_INSPECT',
   // An invoice of a supplier waits for one more person's yes: for whoever may say it, until they do (or say no).
   'SUPPLIER_INVOICE_YES',
   // A customer is late with an invoice, and no reminder is written: for whoever may write one, until it is paid, reminded or stopped.
@@ -555,6 +558,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [QUALITY_INSPECTIONS_RECORD],
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
+  }),
+  // Returned pieces that arrived and have no grade (modules/insights/sources/returns-to-inspect.ts): opened on the return where they are graded.
+  RETURN_TO_INSPECT: rule({
+    kind: 'RETURN_TO_INSPECT',
+    category: 'ALERT',
+    label: 'Returned goods that wait to be looked at',
+    view: SALES_RETURNS_VIEW,
+    act: [SALES_RETURNS_INSPECT],
+    decide: 'OPEN',
+    live: ['return.received', 'return.received_back', 'return.graded', 'return.status_changed'],
   }),
   // An invoice of a supplier that waits for one more person's yes; a customer late with their money whom nobody reminds.
   SUPPLIER_INVOICE_YES: rule({

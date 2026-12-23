@@ -28,7 +28,9 @@ export function returnLabelsUsedHandler(): EventHandler {
       if (booked === 0) return
       await command(caller, { name: 'shipping.returnLabelsUsed', input: { returnId: payload.returnId, receiptId: payload.receiptId }, causationId: event.eventId }, async (tools) => {
         const { tx, now } = tools
-        const receipt = await tx.returnReceipt.findUnique({ where: { id: payload.receiptId }, select: { receivedAt: true } })
+        const receipt = await tx.returnReceipt.findUnique({ where: { id: payload.receiptId }, select: { receivedAt: true, back: { select: { id: true } } } })
+        // Said by mistake and taken back already: the carrier has no parcel of it.
+        if (receipt?.back) return { used: 0 }
         const at = receipt && receipt.receivedAt.getTime() <= now.getTime() ? receipt.receivedAt : now
         const rows = await tx.returnLabel.findMany({ where: { returnId: payload.returnId, status: 'BOOKED' }, select: { id: true, companyId: true, siteId: true, partyId: true /* B-SA-004b */ } })
         for (const row of rows) {

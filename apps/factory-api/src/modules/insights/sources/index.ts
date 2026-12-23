@@ -40,6 +40,7 @@ import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { returnsToInspect } from './returns-to-inspect'
 import { finalInspections } from './final-inspections'
 import { supplierInvoiceYes } from '../../payables/to-pay/yes-notices'
 import { customersLate } from '../../receivables/late-on-today'
@@ -103,6 +104,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
   FINAL_INSPECTION: finalInspections,
+  RETURN_TO_INSPECT: returnsToInspect,
   YES_AGAIN: yesAgain,
   // A supplier's invoice that waits for a yes this reader may say.
   SUPPLIER_INVOICE_YES: supplierInvoiceYes,
