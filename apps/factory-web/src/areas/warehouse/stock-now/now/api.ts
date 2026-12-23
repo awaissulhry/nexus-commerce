@@ -173,6 +173,7 @@ const countWindow = z.object({
       colour: colour.nullable(),
       lot: z.object({ id: z.string(), code: z.string() }).nullable(),
       hide: z.object({ id: z.string(), code: z.string() }).nullable(),
+      owner: z.string().nullable(),
       onHold: z.boolean(),
       says: z.string(),
     }),

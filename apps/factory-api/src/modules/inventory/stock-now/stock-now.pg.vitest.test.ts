@@ -918,7 +918,16 @@ describe('what a customer gives of a thing we keep without lots', { timeout: 120
     // Counted as theirs, on a line of its own.
     const window = await ok('warehouse', 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${SHELF}`)
     const lines = (window.lines as Json[]).filter((line) => line.item.id === ZIP)
+    // Whose it is stands beside theirs, so nobody counts both on our line.
+    expect(lines.map((line) => [line.lot?.code ?? null, line.owner !== null]).sort()).toEqual([[lot.code, true], [otherLot.code, true], [null, false]].sort())
     expect(lines.map((line) => [line.lot?.code ?? null, Number(line.says)]).sort()).toEqual([[lot.code, 6], [otherLot.code, 9], [null, zips]].sort())
+    // In no value of ours, also where the thing has a usual cost; the old list says theirs beside ours, and so does "why this number".
+    await admin(`UPDATE "Item" SET "standardCost" = 2, currency = 'EUR' WHERE id = $1`, [ZIP])
+    const overview = await ok('owner', 'GET', `/inventory/stock?siteId=${A.siteA1}&itemId=${ZIP}`)
+    const total = (overview.items as Json[]).find((entry) => entry.itemId === ZIP)!
+    expect([Number(total.ofCustomers), total.value]).toEqual([15, (Number(total.onHand) - 15) * 200])
+    expect((overview.rows as Json[]).filter((row) => row.ofCustomer).map((row) => [row.unitCost, row.value])).toEqual([[null, null], [null, null]])
+    expect(Number((await ok('owner', 'GET', `/inventory/why?siteId=${A.siteA1}&itemId=${ZIP}`)).ofCustomers)).toBe(15)
     // Back to who gave it.
     await ok('receiver', 'POST', '/inventory/receipts/customer/returns', { siteId: A.siteA1, partyId: other!.party, lines: [{ lotId: otherLot.id, fromLocationId: SHELF, quantity: '9' }] })
     expect((await numbers()).ofCustomers).toBe('6.0000')

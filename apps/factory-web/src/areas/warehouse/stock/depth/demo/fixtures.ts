@@ -103,6 +103,7 @@ export const WHY_LINING: Why = {
   addsUp: true,
   gap: '0.0000',
   onHandNow: '120.0000',
+  ofCustomers: '0.0000',
   moves: 6,
   last: [
     { id: uid('8383', 5), reason: 'COUNT', occurredAt: at(27, 17, 30), postingDay: '2026-10-27', backDated: false, delta: '2.0000', document: null, reference: 'Conta 27/10' },
