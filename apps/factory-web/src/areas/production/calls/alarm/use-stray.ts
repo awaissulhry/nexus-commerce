@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { clickCounts, handsAt, keyDown, pointerDown } from './stray'
 
 /** Only the system's keys (copy, reload, another window): they answer nothing, and the browser keeps them. */
@@ -8,11 +8,14 @@ const ofTheSystem = (event: KeyboardEvent) => event.ctrlKey || event.metaKey || 
 
 /**
  * While the page "Someone is hurt" stands there: a key or a click that was meant for something else reaches nothing, neither its buttons nor
- * the page behind it (./stray.ts says which). `what`: another call on the same page is another page.
+ * the page behind it (./stray.ts says which). `what`: another call on the same page is another page. True: something did not count, so the page
+ * says how to answer.
  */
-export function useStray(what: string): void {
+export function useStray(what: string): boolean {
+  const [said, setSaid] = useState(false)
   useEffect(() => {
     let hands = handsAt(Date.now())
+    setSaid(false)
     // A key that the page did not take when it went down does nothing when it comes up either (a space presses then).
     const taken = new Set<string>()
     const stop = (event: Event) => {
@@ -23,6 +26,7 @@ export function useStray(what: string): void {
       if (ofTheSystem(event)) return
       const next = keyDown(hands, { key: event.key, repeat: event.repeat, at: Date.now() })
       hands = next.hands
+      setSaid(hands.said)
       if (next.takes) return void taken.add(event.key)
       taken.delete(event.key)
       stop(event)
@@ -33,6 +37,7 @@ export function useStray(what: string): void {
     }
     const press = () => {
       hands = pointerDown(hands, Date.now())
+      setSaid(hands.said)
     }
     const click = (event: MouseEvent) => (clickCounts(hands, event.detail > 0) ? undefined : stop(event))
     // Before everybody else: the page's own window and the lists behind it listen on the document and the window too.
@@ -48,4 +53,5 @@ export function useStray(what: string): void {
       window.removeEventListener('click', click, first)
     }
   }, [what])
+  return said
 }
