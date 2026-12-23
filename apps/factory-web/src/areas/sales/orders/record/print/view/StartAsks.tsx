@@ -35,6 +35,9 @@ export interface StartAsksModel {
   /** The drawing is on its way to the printer. */
   readonly drawingBusy?: boolean
 }
+/** Who may not open the order's files cannot print them either: the tick stays. */
+export const opensDrawing = (drawing: PrintPreview['drawing']): boolean => drawing !== null && drawing.files.every((file) => file.name !== null)
+
 export interface StartAsksActions {
   readonly onTick?: (key: AskKey, on: boolean) => void
   readonly onWords?: (words: string) => void
@@ -125,9 +128,9 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             key={ask.key}
             done={done}
             title={t(`start.ask.${ask.key}`)}
-            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : ask.key === 'DRAWING' ? <p>{[preview.drawing?.name, t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(ask.key === 'DRAWING' && actions?.onDrawing ? { aside: <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button> } : {})}
-            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' || ask.key === 'DRAWING' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : ask.key === 'DRAWING' ? <p>{[(preview.drawing?.files ?? []).flatMap((file) => file.name ?? []).join(', '), t('start.drawing.why')].filter(Boolean).join(': ')}</p> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
+            {...(ask.key === 'DRAWING' && actions?.onDrawing && opensDrawing(preview.drawing) ? { aside: <Button size="sm" heldReason={model.drawingBusy ? t('start.drawing.busy') : null} onClick={actions.onDrawing}><Printer size={14} aria-hidden /> {t('start.drawing.print')}</Button> } : {})}
+            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' || ask.key === 'DRAWING' || ask.key === 'DESIGN' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )
       })}

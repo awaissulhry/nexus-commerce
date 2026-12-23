@@ -14,6 +14,15 @@ export interface Untold {
   readonly riders: readonly { readonly line: number; readonly name: string | null }[]
 }
 
+/** The history's word for the press that prints the approved drawing. */
+export const PRINT_DRAWING_ACTION = 'production.printDrawing'
+
+/** The last word of the customer about the design is no yes, and nobody asked again. Asked at every door, the print's window too. */
+export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE'): ExtraProblem =>
+  ask('DESIGN_NO', answer === 'REFUSED'
+    ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
+    : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' })
+
 /** The approved drawing of the whole order, that no paper of these lines shows. Asked at every door; nothing once it was printed. */
 export const drawingNotPrinted = (): ExtraProblem =>
   ask('DRAWING_NOT_PRINTED', { en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })

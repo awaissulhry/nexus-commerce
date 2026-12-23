@@ -16,7 +16,7 @@ import { SampleCode } from '../card/SampleCode'
 import { A4_UPRIGHT, codeWordsOf, printSumOf, teamsSaid, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
-import { StartAsks } from './StartAsks'
+import { opensDrawing, StartAsks } from './StartAsks'
 import '../print.css'
 
 /**
@@ -89,7 +89,7 @@ export interface PrintStartViewActions {
   readonly labelAct?: (styleId: string) => ReactNode
 }
 
-const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined })
+const NO_ACTIONS: PrintStartViewActions = Object.freeze({ onClose: () => undefined, onDrawing: () => undefined })
 
 /** A sentence with bold parts: the translation is asked with markers in the places of the parts, then cut at them. */
 const MARK = '\u0001'
@@ -178,7 +178,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : null}
       <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null, drawingBusy: model.drawingBusy === true }} actions={actions} />
       {preview.drawing?.printedAt ? (
-        <Note tone="ok" icon={<Printer aria-hidden />} lead={t('start.drawing.printed', { when: formatDayTime(preview.drawing.printedAt, { locale }) })} {...(actions.onDrawing ? { door: { label: t('start.drawing.again'), onClick: actions.onDrawing } } : {})}>
+        <Note tone="ok" icon={<Printer aria-hidden />} lead={t('start.drawing.printed', { when: formatDayTime(preview.drawing.printedAt, { locale }) })} {...(actions.onDrawing && opensDrawing(preview.drawing) ? { door: { label: t('start.drawing.again'), onClick: actions.onDrawing } } : {})}>
           {null}
         </Note>
       ) : null}

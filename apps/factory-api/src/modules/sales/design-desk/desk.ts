@@ -1,3 +1,4 @@
+import { PRINT_DRAWING_ACTION } from '@nexus/factory-domain/production/print-start/untold'
 import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -260,6 +261,8 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       ? new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: unprinted.map((order) => order.id) }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
       : new Set<string>()
     const toPlace = unprinted.filter((order) => !printed.has(order.id)).slice(0, ASKED_MAX)
+    // The approved drawing went to the printer after the yes: it is on paper.
+    const drawn = toPlace.length > 0 ? await client.auditLog.findMany({ where: { action: PRINT_DRAWING_ACTION, recordType: 'SalesOrder', recordId: { in: toPlace.map((order) => order.id) } }, select: { recordId: true, at: true } }) : []
     const placed = toPlace.length > 0 ? await placedOf(client, { orderIds: toPlace.map((order) => order.id) }) : new Map<string, { done: number; of: number }>()
     const codes: NonNullable<DesignDeskView['codes']> = toPlace.flatMap((order) => {
       const count = placed.get(order.id)
@@ -348,7 +351,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         const card = order ? { number: order.number, subject: typedFor(actor, order, order.portalOrderRequests[0]?.subject ?? null), party: order.party } : request ? { number: request.number ?? '', subject: typedFor(actor, request, request.subject), party: request.party } : null
         if (!place || !card) return []
         const code = codes.find((one) => one.orderId === place.id)
-        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null, notOnPaper: order !== undefined && toPlace.some((one) => one.id === order.id) && (placed.get(order.id)?.of ?? 0) < lines.filter((line) => line.orderId === order.id).length }]
+        return [{ record: order ? ('ORDER' as const) : ('REQUEST' as const), approvalId: row.id, orderId: place.id, number: card.number, subject: card.subject, party: { code: card.party.code, name: nameOf(card.party) }, at: toUtcIso(row.answeredAt!), code: code ? { placed: code.placed, pages: code.pages } : null, notOnPaper: order !== undefined && !drawn.some((print) => print.recordId === order.id && print.at > row.answeredAt!) && toPlace.some((one) => one.id === order.id) && (placed.get(order.id)?.of ?? 0) < lines.filter((line) => line.orderId === order.id).length }]
       }),
       codes,
       floor,

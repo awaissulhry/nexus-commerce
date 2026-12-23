@@ -22,7 +22,7 @@ export default defineRoutes('production.printStart', manifest, async (app) => {
 
   app.post('/production/orders/:orderId/print-and-start', { schema: printAndStartContract }, async (request) => printAndStart(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
-  app.post('/production/orders/:orderId/print-drawing', { schema: printDrawingContract }, async (request) => printDrawing(request, request.params.orderId, idempotencyKeyFrom(request)))
+  app.post('/production/orders/:orderId/print-drawing', { schema: printDrawingContract }, async (request) => printDrawing(request, request.params.orderId, request.body.fileIds, idempotencyKeyFrom(request)))
 
   app.post('/production/orders/:orderId/print-start/take-back', { schema: takePrintBackContract }, async (request) => takePrintBack(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 })

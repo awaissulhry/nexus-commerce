@@ -117,6 +117,7 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  *
  *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
  *   SIZE_ADDED             a product in use gets one more size: nothing that is there changes. Taking one out, or another base, asks for words.
+ *   DESIGN_NO              the customer said no to the design, or yes with a change, and nobody asked again: the work starts all the same.
  *   DRAWING_NOT_PRINTED    the approved drawing is of the whole order, so no page of it prints: it prints with one press, or the work starts without.
  *   DESIGN_WAITS, DESIGN_BEFORE, LEATHER_NOT_FOLLOWED, MADE_FOR   what the window of Print and start only says (the customer has not approved the
  *                          design; ordered in one leather and cut in another; whose measures a piece is cut to), asked by the presses with no window.
@@ -127,7 +128,7 @@ export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
  * the law on purpose: MEASURES_NOT_COMPARED (a made-to-measure piece whose certificate covers it: a main measure was compared,
  * another place was not). The certificate's own answer is no tick, and without one main measure it asks for words (NO_MEASURE_COMPARED).
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', 'SAME_FILE_KNOWN', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'JUST_ORDERED'])
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', 'SAME_FILE_KNOWN', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES, 'OLD_VERSION', 'SIZE_ADDED', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED', 'DESIGN_WAITS', 'DESIGN_BEFORE', 'LEATHER_NOT_FOLLOWED', 'MADE_FOR', 'DRAWING_NOT_PRINTED', 'DESIGN_NO', 'JUST_ORDERED'])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

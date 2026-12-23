@@ -95,6 +95,9 @@ const SHORT: NonNullable<PrintStartViewModel['materials']> = {
 }
 const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 
+const DRAWING = { files: [{ fileId: '00000000-0000-4000-8000-0000000000d1', name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf' }], printedAt: null }
+const NOT_PRINTED = { code: 'DRAWING_NOT_PRINTED', class: 'WARN' as const, workOrderNumber: null, words: 'The approved drawing is of the whole order: it does not print by itself.' }
+
 export const designScreen = defineDesignScreen<PrintStartViewModel>({
   screen: 'SCR-owb-print-start',
   title: 'Print and start the work — the pages of each piece with their code, the sample basket card, the problems in words (owb-ss4, owb-ss-lm2a)',
@@ -103,6 +106,8 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'ready', label: 'Ready: two pieces, one page placed by a person', model: model(PREVIEW), note: 'A tap on a design page opens Place the scan code at that piece.' },
     { id: 'design-before', label: 'The yes was for the picture before', model: model({ ...PREVIEW, designBefore: true }), note: 'A warning: it never stops the print.' },
     { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
+    { id: 'drawing', label: 'The approved drawing is of the whole order: it prints with one press', model: model({ ...PREVIEW, drawing: DRAWING, problems: [NOT_PRINTED], overrideCodes: ['DRAWING_NOT_PRINTED'] }), note: 'The press prints the approved file itself, or the tick starts without it.' },
+    { id: 'drawing-printed', label: 'The approved drawing was printed', model: model({ ...PREVIEW, drawing: { ...DRAWING, printedAt: '2026-12-22T09:40:00.000Z' } }), note: 'Nothing asks any more; it can print again.' },
     { id: 'only-team', label: 'No team yet: it goes to the site\'s only team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }), note: 'Said before the press; one press leaves the order without a team.' },
     { id: 'divided', label: 'A prepared work order makes another order too', model: model({ ...PREVIEW, dividedFrom: ['WO-2026-00012'] }) },
     { id: 'only-team-left', label: 'The person left it without a team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }, NO_ANSWERS, { leaveNoTeam: true }) },

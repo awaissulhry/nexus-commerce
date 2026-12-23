@@ -47,7 +47,7 @@ describe('the print window names what is missing', () => {
   it('the approved drawing of the whole order prints on no page: said in the window, one press prints it, or a tick starts without; once printed nothing asks', () => {
     const preview = modelOf('ready').preview!
     const problem = { code: 'DRAWING_NOT_PRINTED', class: 'WARN' as const, workOrderNumber: null, words: 'The approved drawing is of the whole order: it does not print by itself.' }
-    const drawing = { fileId: 'f-1', name: 'seed-drawing-2.pdf', contentType: 'application/pdf', printedAt: null }
+    const drawing = { files: [{ fileId: 'f-1', name: 'seed-drawing-2.pdf', contentType: 'application/pdf' }], printedAt: null }
     const asked = { ...preview, drawing, problems: [...preview.problems, problem], overrideCodes: ['DRAWING_NOT_PRINTED'] }
     const drawn = (over: Partial<PrintStartViewModel>, locale: Locale = 'en') => render(createElement(PrintStartReady, { preview: over.preview!, model: { ...modelOf('ready'), ...over }, actions: { onClose: () => undefined, onDrawing: () => undefined } }), locale)
     expect(startAsksOf(asked).map((ask) => ask.key)).toEqual(['DRAWING'])
@@ -57,6 +57,10 @@ describe('the print window names what is missing', () => {
     const text = textOf(drawn({ preview: asked }))
     for (const words of ['The approved drawing does not print by itself', 'seed-drawing-2.pdf', 'Print the drawing', 'Start anyway']) expect(text, words).toContain(words)
     expect(textOf(drawn({ preview: asked }, 'it'))).toContain('Stampa il disegno')
+    // Who may not open the order's files gets no button that fails; the tick stays.
+    const shut = textOf(drawn({ preview: { ...asked, drawing: { ...drawing, files: [{ ...drawing.files[0]!, name: null }] } } }))
+    expect(shut).not.toContain('Print the drawing')
+    expect(shut).toContain('Start anyway')
     const after = textOf(drawn({ preview: { ...preview, drawing: { ...drawing, printedAt: '2027-03-01T08:00:00.000Z' } } }))
     expect(after).toContain('The approved drawing was printed')
     expect(after).toContain('Print it again')

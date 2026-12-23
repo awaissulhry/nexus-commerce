@@ -173,7 +173,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
-      drawing: drawing ? { ...drawing, name: opensFiles ? drawing.name : null } : null,
+      drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
       designWaits: design.waits,
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),

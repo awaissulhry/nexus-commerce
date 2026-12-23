@@ -1,4 +1,5 @@
 import { PRINT_BACK_ACTION } from '../../production/print-start/take-back'
+import { PRINT_DRAWING_ACTION } from '../../production/print-start/untold'
 import { PRICE_BACK_ACTION, PRICE_GIVEN_ACTION } from '../order-price/rules'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_BACK_ACTION } from '../orders/confirm-back'
 /**
@@ -487,7 +488,7 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.designer.ask': 'GRAPHICS_ASKED',
   'orders.design.ready': 'DESIGN_READY',
   'production.printAndStart': 'PRINT_STARTED',
-  'production.printDrawing': 'DRAWING_PRINTED',
+  [PRINT_DRAWING_ACTION]: 'DRAWING_PRINTED',
   [PRINT_BACK_ACTION]: 'PRINT_TAKEN_BACK',
   'orders.designer.contact': 'DESIGNER_CONTACT',
   'orders.designer.pass': 'DESIGNER_PASS',

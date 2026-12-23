@@ -26,8 +26,10 @@ export interface ListedMaterial {
 /** Words of a name that say what it is: no numbers, no units, no words every leather has. */
 const PLAIN = new Set(['mm', 'leather', 'pelle', 'cuoio', 'di', 'in', 'the', 'full', 'grain', 'pieno', 'fiore'])
 const wordsIn = (name: string): string[] => name.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !PLAIN.has(word))
-/** "1.2 mm", "1,2 mm", "1.2": the thickness a name says; null: none. */
+/** "1.2 mm", "1,2 mm", "1.2", "12/10": the thickness a name says; null: none. */
 const thickness = (name: string): number | null => {
+  const tenths = /(?<![\d.,])(\d{1,2})\s*\/\s*10(?!\d)/.exec(name)
+  if (tenths) return Number(tenths[1]) / 10
   const found = /(\d+(?:[.,]\d+)?)\s*mm/i.exec(name) ?? /(?<![\d.,])(\d[.,]\d{1,2})(?![\d.,])/.exec(name)
   return found ? Number(found[1]!.replace(',', '.')) : null
 }
@@ -45,12 +47,13 @@ const HARMLESS = new Set(
 )
 /**
  * A customer's own words ("kangaroo please, in black") agree with a material of the list when they name all of it and say nothing else but harmless
- * things. Any other word is said to a person: "perforated kangaroo", "not kangaroo", "kangaroo or cowhide" hold the name and mean another thing.
+ * things; words that name no leather at all ("in black") have nothing to compare. Any other word is said to a person: "perforated kangaroo", "not kangaroo", "kangaroo or cowhide" hold the name and mean another thing.
  */
 const wordsSayIt = (words: string, listed: string): boolean => {
   const [said, there] = [wordsIn(words), wordsIn(listed)]
   const [mm, theirs] = [thickness(words), thickness(listed)]
-  return there.length > 0 && said.some((word) => there.includes(word)) && said.every((word) => there.includes(word) || HARMLESS.has(word)) && (mm === null || theirs === null || mm === theirs)
+  if (said.every((word) => HARMLESS.has(word)) && mm === null) return true
+  return there.length > 0 && there.every((word) => said.includes(word)) && said.every((word) => there.includes(word) || HARMLESS.has(word)) && (mm === null || theirs === null || mm === theirs)
 }
 
 /** What a garment of this list is cut from: its main material; no line is marked so: its leathers; it has none: whatever is no thread. */

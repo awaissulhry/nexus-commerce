@@ -230,9 +230,9 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     setDrawingBusy(true)
     setProblem(null)
     try {
-      const print = await printableOf(api, drawing)
-      await keepDrawingPrinted(api, orderId, newIdempotencyKey())
-      await print()
+      const prints = await Promise.all(drawing.files.map((file) => printableOf(api, file)))
+      await keepDrawingPrinted(api, orderId, drawing.files.map((file) => file.fileId), newIdempotencyKey())
+      for (const print of prints) await print()
     } catch (error) {
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })

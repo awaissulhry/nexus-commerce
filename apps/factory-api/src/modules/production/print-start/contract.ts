@@ -18,8 +18,8 @@ const orderParams = input({ orderId: id() })
 const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), product: output({ id: id(), code: z.string(), name: z.string().optional() }).optional(), words: z.string(), params: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), /** The words in both languages, where the server has them. */ said: output({ en: z.string(), it: z.string() }).optional(), /** Of a line made to one person's measures: for whom, by name; only for a reader of measurements. */ who: z.string().optional() })
 
 /** `name`: only for who may open the order's files. */
-const drawing = output({ fileId: id(), name: z.string().nullable(), contentType: z.string(), printedAt: instant().nullable() })
-export const printDrawingContract = defineContract({ params: orderParams, response: { 200: drawing } })
+const drawing = output({ files: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string() })), printedAt: instant().nullable() })
+export const printDrawingContract = defineContract({ params: orderParams, body: z.strictObject({ fileIds: z.array(id()).min(1).max(100).optional() }), response: { 200: drawing } })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,
