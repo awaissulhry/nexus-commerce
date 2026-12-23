@@ -9,6 +9,8 @@ import { listFilter, termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { NS as CLAIMS_NS } from '../claims/model'
+import { useClaimsTab } from '../claims/use-tab'
 import { listBandOf } from './band'
 import { confirmOrder, fetchOrders, isOrderChip, type OrderChip, type OrderRow, type OrdersRead } from './api'
 import { confirmAllBody, listQuery, NS, ordersCsv, recordHref } from './model'
@@ -25,7 +27,7 @@ import { useOrderWords } from './words'
  */
 export function SupplierOrdersPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words']}>
+    <WithMessages namespaces={[NS, CLAIMS_NS, 'ds-words']}>
       <OrdersContainer />
     </WithMessages>
   )
@@ -156,20 +158,24 @@ function OrdersContainer() {
   }
 
   const onWaitingChip = chip === 'TO_CONFIRM' || (chip === null && read?.chip === 'TO_CONFIRM')
+  const tabs = useClaimsTab('orders')
   usePortalBand(
     allowed && state !== 'forbidden'
-      ? listBandOf({
-          t,
-          locale,
-          asOf: read?.asOf ?? null,
-          waiting,
-          onWaitingChip,
-          confirmHeld: frame.me.preview ? t('held.preview') : !mayAnswer ? t('held.mayAnswer') : offline ? t('held.offline') : null,
-          rows: rows.length,
-          onConfirm: () => openConfirm(rows.filter((row) => row.canAnswer).map((row) => row.id)),
-          onChip: (next) => go(next, ''),
-          onExport: () => exportRows(null),
-        })
+      ? {
+          tabs,
+          ...listBandOf({
+            t,
+            locale,
+            asOf: read?.asOf ?? null,
+            waiting,
+            onWaitingChip,
+            confirmHeld: frame.me.preview ? t('held.preview') : !mayAnswer ? t('held.mayAnswer') : offline ? t('held.offline') : null,
+            rows: rows.length,
+            onConfirm: () => openConfirm(rows.filter((row) => row.canAnswer).map((row) => row.id)),
+            onChip: (next) => go(next, ''),
+            onExport: () => exportRows(null),
+          }),
+        }
       : { title: t('list.title') },
   )
 
