@@ -6,7 +6,9 @@ import { isLive, type PayRow } from '../model'
  */
 export interface PayAccount {
   readonly accountHolder: string
-  readonly iban: string
+  /** None in a country that has no IBAN: then its number. */
+  readonly iban: string | null
+  readonly accountNumber?: string | null | undefined
   readonly bic: string | null
   readonly bankName: string | null
 }
@@ -42,7 +44,7 @@ export function transfersOf(rows: readonly PayRow[], ticked: readonly string[]):
   const found = new Map<string, PayRow[]>()
   for (const row of rows) {
     if (!ticked.includes(row.key) || !isOwed(row)) continue
-    const key = `${row.currency}|${row.bank ? compact(row.bank.iban) : ''}`
+    const key = `${row.currency}|${row.bank ? compact(row.bank.iban ?? row.bank.accountNumber ?? '') : ''}`
     found.set(key, [...(found.get(key) ?? []), row])
   }
   return [...found].map(([key, mine]) => ({

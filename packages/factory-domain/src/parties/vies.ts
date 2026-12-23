@@ -133,3 +133,6 @@ export function zeroRatingProof(
   const standing = viesStanding(identity, checks, at, maxAgeDays)
   return standing.state === 'VALID' && standing.proof ? { ok: true, check: standing.proof } : { ok: false, state: standing.state, message: standing.message }
 }
+
+/** Whether the number is proven at that moment: what a VAT 0 inside the EU rests on (the one answer for a quote, a deposit and an invoice). */
+export const viesProves = (standing: Pick<ViesStanding, 'state' | 'proof'>): boolean => standing.state === 'VALID' && standing.proof !== null

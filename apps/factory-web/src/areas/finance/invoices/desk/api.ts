@@ -4,6 +4,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { paperDesign } from '@nexus/factory-domain/documents/look/design'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { orderVatSchema } from '../../../_shared/vat-check/api'
 
 /**
  * What the page Invoices reads and presses beside the list of all invoices: what waits (GET /invoicing/work), the presses that wait on the
@@ -13,7 +14,7 @@ const party = z.object({ id: z.string(), name: z.string() })
 const order = z.object({ id: z.string(), number: z.string() })
 const group = <T extends z.ZodType>(row: T) => z.object({ count: z.number(), rows: z.array(row) }).nullable()
 
-const goodsRow = z.object({ key: z.string(), ddtId: z.string().nullable(), shipmentId: z.string().nullable(), salesOrderId: z.string().nullable(), companyId: z.string(), party, orders: z.array(order), pieces: z.string(), what: z.string().nullable(), leftOn: z.string(), amount: z.number().optional(), currency: z.string(), noPrice: z.boolean(), until: z.string().nullable(), daysLeft: z.number().nullable(), monthly: z.boolean() })
+const goodsRow = z.object({ key: z.string(), ddtId: z.string().nullable(), shipmentId: z.string().nullable(), salesOrderId: z.string().nullable(), companyId: z.string(), party, orders: z.array(order), pieces: z.string(), what: z.string().nullable(), leftOn: z.string(), terms: z.string(), amount: z.number().optional(), currency: z.string(), noPrice: z.boolean(), until: z.string().nullable(), daysLeft: z.number().nullable(), monthly: z.boolean() })
 const refusedRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), party, gross: z.number().optional(), currency: z.string(), state: z.enum(['REJECTED', 'ERROR']), code: z.string().nullable(), words: z.string().nullable(), until: z.string().nullable() })
 const notSentRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), party, docType: z.string(), gross: z.number().optional(), currency: z.string(), issueDate: z.string(), why: z.enum(['NO_LINK', 'NOT_ASKED', 'NOT_SENT']), problem: z.string().nullable(), until: z.string(), daysLeft: z.number() })
 const saidRow = z.object({ id: z.string(), version: z.number(), companyId: z.string(), party, order, amount: z.number().optional(), currency: z.string(), paidOn: z.string(), method: z.string().nullable(), note: z.string().nullable(), hasFile: z.boolean(), at: z.string() })
@@ -26,7 +27,7 @@ export type SaidRow = z.infer<typeof saidRow>
 export type LateRow = z.infer<typeof lateRow>
 export type DraftRow = z.infer<typeof draftRow>
 
-export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
+export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
 export type Work = z.infer<typeof workSchema>
 export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Work> => api.get('/invoicing/work', { query: { companyId }, schema: workSchema, signal })
 
@@ -65,7 +66,7 @@ export interface Goods {
   readonly version?: number
 }
 export interface InvoiceAsk {
-  readonly items: readonly (Goods & { readonly contactId?: string; /** The sums the person saw: another one now is refused. */ readonly seen?: SeenSums })[]
+  readonly items: readonly (Goods & { readonly contactId?: string; /** The sums the person saw: another one now is refused. */ readonly seen?: SeenSums; /** The day the person saw on it. */ readonly seenDay?: string })[]
   readonly mail: boolean
   readonly message?: string
   readonly taxOffice: boolean
@@ -93,6 +94,8 @@ export const lookSchema = z.object({
   dueDate: z.string().nullable(),
   numberPreview: z.string().nullable(),
   /** The deposit's own invoices the press makes first (their money waited): this one takes them off. */
+  /** Paid before, not on an invoice yet: the mail does not ask for it again. */
+  paidBefore: z.number().optional(),
   depositsFirst: z.array(z.object({ number: z.string(), gross: z.number().optional() })),
   orders: z.array(order),
   problems: z.array(problem),

@@ -27,12 +27,12 @@ const CANDIDATES: ProposalCandidates = {
   week: 46,
   currency: 'EUR',
   items: [
-    { invoiceId: uid('3434', 1), number: '2026/0398', supplier: S1, issueDate: '2026-10-05', dueDate: '2026-11-04', due: 'OVERDUE', grossTotal: 732000, payable: 732000, account: { id: uid('3535', 1), masked: 'IT** **** **** 7002', usable: true }, held: false, inProposal: null },
-    { invoiceId: uid('3434', 2), number: 'AP-118', supplier: S2, issueDate: '2026-10-12', dueDate: '2026-11-12', due: 'THIS_WEEK', grossTotal: 215050, payable: 215050, account: { id: uid('3535', 2), masked: 'IT** **** **** 3310', usable: true }, held: false, inProposal: null },
-    { invoiceId: uid('3434', 3), number: 'TF-77', supplier: S3, issueDate: '2026-10-14', dueDate: '2026-11-14', due: 'THIS_WEEK', grossTotal: 48000, payable: 46000, account: null, held: true, inProposal: null },
+    { invoiceId: uid('3434', 1), number: '2026/0398', supplier: S1, issueDate: '2026-10-05', dueDate: '2026-11-04', due: 'OVERDUE', grossTotal: 732000, payable: 732000, creditsOff: 0, creditsWaiting: [], covered: false, account: { id: uid('3535', 1), masked: 'IT** **** **** 7002', usable: true }, held: false, inProposal: null },
+    { invoiceId: uid('3434', 2), number: 'AP-118', supplier: S2, issueDate: '2026-10-12', dueDate: '2026-11-12', due: 'THIS_WEEK', grossTotal: 215050, payable: 195050, creditsOff: 20000, creditsWaiting: [], covered: false, account: { id: uid('3535', 2), masked: 'IT** **** **** 3310', usable: true }, held: false, inProposal: null },
+    { invoiceId: uid('3434', 3), number: 'TF-77', supplier: S3, issueDate: '2026-10-14', dueDate: '2026-11-14', due: 'THIS_WEEK', grossTotal: 48000, payable: 46000, creditsOff: 0, creditsWaiting: ['NC-12'], covered: false, account: null, held: true, inProposal: null },
   ],
   waiting: [{ invoiceId: uid('3434', 4), number: '2026/0412', supplier: S1, dueDate: '2026-11-13', due: 'THIS_WEEK', status: 'RECEIVED' }],
-  totals: { invoices: 3, held: 1, payable: 947050 },
+  totals: { invoices: 3, held: 1, payable: 927050 },
 }
 
 const line = (n: number, supplier: typeof S1, number: string, amount: number, over: Partial<ProposalLine> = {}): ProposalLine => ({
@@ -40,7 +40,7 @@ const line = (n: number, supplier: typeof S1, number: string, amount: number, ov
   invoice: { id: uid('3434', n), number, issueDate: '2026-10-05', dueDate: '2026-11-12', due: 'THIS_WEEK', status: 'APPROVED', grossTotal: amount, withholdingAmount: 0 },
   supplier,
   amount,
-  discountAmount: 0,
+  discountAmount: 0, creditsOff: 0, creditsWaiting: [],
   account: { id: uid('3535', n), masked: 'IT** **** **** 7002', usable: true },
   held: false,
   problems: [],
@@ -85,7 +85,7 @@ const ROWS: ProposalRow[] = [{ id: uid('3737', 9), companyId: uid('1111', 1), we
 
 const START = { kind: 'start' as const, weekStart: '2026-11-09', candidates: CANDIDATES, problem: null, reading: false, picked: null, existing: ROWS, repick: null }
 const model = (over: Partial<ProposalDialogModel> = {}): ProposalDialogModel => ({ prefix: '/w/ALFA', today: TODAY, can: FINANCE, stage: START, busy: false, problem: null, notice: null, ...over })
-const noCost = (proposal: Proposal): Proposal => ({ ...proposal, lines: proposal.lines.map((entry) => ({ ...entry, amount: undefined, discountAmount: undefined, invoice: entry.invoice ? { ...entry.invoice, grossTotal: undefined, withholdingAmount: undefined } : null })), totals: { ...proposal.totals, amount: undefined, discount: undefined }, approval: { dual: { ...proposal.approval.dual, threshold: undefined } } })
+const noCost = (proposal: Proposal): Proposal => ({ ...proposal, lines: proposal.lines.map((entry) => ({ ...entry, amount: undefined, discountAmount: undefined, creditsOff: undefined, invoice: entry.invoice ? { ...entry.invoice, grossTotal: undefined, withholdingAmount: undefined } : null })), totals: { ...proposal.totals, amount: undefined, discount: undefined }, approval: { dual: { ...proposal.approval.dual, threshold: undefined } } })
 
 export const designScreen = defineDesignScreen<ProposalDialogModel>({
   screen: 'SCR-515',

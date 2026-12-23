@@ -170,6 +170,8 @@ export const invoiceSchema = z.object({
   internalNote: z.string().nullable(),
   paidAmount: z.number().optional(),
   creditedAmount: z.number().optional(),
+  /** Small differences written off on it: asked no more. */
+  writtenOffAmount: z.number().optional(),
   openAmount: z.number().optional(),
   refundDueAmount: z.number().optional(),
   /** B-W2a-54: a DRAFT TD01/TD24 of shipped goods — the last day to issue it, counted down; else null. */
@@ -584,7 +586,7 @@ export interface AllocationAsk {
 /** Records a bank transfer received (its reference unique in the company) and places it, in one write (payments.record). */
 export async function recordPayment(
   api: ApiClient,
-  body: { companyId: string; partyId: string; amount: number; currency?: string; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; periodLockOverride?: { reason: string } },
+  body: { companyId: string; partyId: string; amount: number; currency?: string; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; closeShort?: boolean; periodLockOverride?: { reason: string } },
   idempotencyKey: string,
 ): Promise<Payment> {
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment
@@ -647,13 +649,21 @@ export const openItemSchema = z.object({
   noInvoiceDepositAmount: z.number().nullable().optional(),
   /** B-W2b-GB02 (G088): the deposits paid without a deposit invoice that wait to be carried onto this invoice (B-W2b-21). */
   depositToCarry: z.array(z.object({ depositRequestId: z.string(), amount: z.number().optional() })).optional(),
+  /** A deposit: the day its goods first left, and the invoice of the goods its money goes onto. */
+  goodsLeftOn: z.string().nullable().optional(),
+  goodsInvoice: z.string().nullable().optional(),
+  /** Its own invoice: by itself, not needed, or first a person's word on its VAT. */
+  ownInvoice: z.enum(['BY_ITSELF', 'NOT_NEEDED', 'VAT_FIRST']).nullable().optional(),
 })
 export type OpenItem = z.infer<typeof openItemSchema>
 
 /** A customer's open deposit requests and invoices in a company, oldest first, with what each still asks. */
 export async function openItems(api: ApiClient, companyId: string, partyId: string, signal?: AbortSignal): Promise<OpenItem[]> {
-  return (await api.get('/payments/open-items', { query: { companyId, partyId }, schema: z.object({ items: z.array(openItemSchema) }), signal })).items
+  return (await openItemsRead(api, companyId, partyId, signal)).items
 }
+/** The same with the little this person may write off when the bank kept it (null: nothing). */
+export const openItemsRead = (api: ApiClient, companyId: string, partyId: string, signal?: AbortSignal): Promise<{ items: OpenItem[]; closeWithin: number | null }> =>
+  api.get('/payments/open-items', { query: { companyId, partyId }, schema: z.object({ items: z.array(openItemSchema), closeWithin: z.number().nullable().default(null) }), signal })
 
 const partyRowSchema = z.object({ id: z.string(), companyId: z.string().nullable(), code: z.string(), legalName: z.string(), tradeName: z.string().nullable(), status: z.string(), currency: z.string(), vatNumber: z.string().nullable() })
 export type CustomerRow = z.infer<typeof partyRowSchema>

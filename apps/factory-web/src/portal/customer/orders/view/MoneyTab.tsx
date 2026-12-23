@@ -188,6 +188,7 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
       {stand === 'noPrice' ? null : (
         <>
           <MetricStrip metrics={metrics} minTileWidth={150} />
+          {read.transport ? <p className="fw-pord-hint">{page(`money.transport.${read.transport.per}`, { amount: money(read.transport.amount) })}</p> : null}
           {adds ? (
             <div id="fw-pord-adds-up" className="fw-pord-adds">
               <KeyValue items={addsUpItems(read, money, page)} />

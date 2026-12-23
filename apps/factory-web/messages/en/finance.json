@@ -100,7 +100,11 @@
     "GOODS_START_COUNTRY": "The site the goods left from has no country yet. Type its address: that country decides the tax.",
     "HOME_TAX_CHANGED": "The tax rate of our company changed since this draft was made. Delete the draft and make it again.",
     "HOME_TAX": "A sale inside our own country needs its tax rate. Who manages the company types it once.",
-    "BANK_MISSING": "The invoice does not say where to pay: our company has no bank account yet."
+    "BANK_MISSING": "The invoice does not say where to pay: our company has no bank account yet.",
+    "DEPOSIT_TWICE": "The goods left or were invoiced before this money. This invoice would ask for it twice: delete the draft. The money goes onto the invoice of the goods.",
+    "PRICE_ZERO": "Goods stand on it at a price of zero: a gift, or a price nobody typed?",
+    "TERMS_DIFFER": "The orders on this invoice are paid by different terms: it falls due by the customer’s own. Look at the day.",
+    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",
@@ -563,7 +567,8 @@
     "td02Draft": "Deposit invoice (draft)",
     "td02PaidBy": "A deposit invoice is paid through its deposit request.",
     "td02Waits": "The deposit invoice waits for the payment",
-    "title": "Deposits & payments"
+    "title": "Deposits & payments",
+    "writtenOff": "{amount} written off"
   },
   "natura": {
     "N1": "Excluded from VAT (art. 15)",
@@ -1260,7 +1265,8 @@
     "summary": "VAT summary",
     "taxable": "Taxable amount",
     "title": "Totals",
-    "vat": "VAT"
+    "vat": "VAT",
+    "writtenOff": "Written off"
   },
   "vat": {
     "otherCode": "Reason {code} (see the law printed on the invoice).",

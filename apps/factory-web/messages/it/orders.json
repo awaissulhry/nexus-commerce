@@ -822,7 +822,7 @@
     "alsoBills": "Fattura anche",
     "alsoBillsHidden_one": "e {count} altro ordine che non puoi aprire",
     "alsoBillsHidden_other": "e altri {count} ordini che non puoi aprire",
-    "freight": "Il trasporto {amount} è in fattura, in nessun ordine",
+    "freight": "Con {amount} di trasporto e altre spese",
     "allMoney": "Tutti gli importi di {customer} ›"
   },
   "docType": {
@@ -3248,7 +3248,9 @@
         "cancelled": "l'ordine è annullato",
         "writtenOff": "{amount} abbuonati",
         "next": "prossimo: {what}, {date}",
-        "due": "scade il {date}"
+        "due": "scade il {date}",
+        "charged": "con {amount} di trasporto e altre spese",
+        "and": "{first} · {second}"
       },
       "adds": {
         "title": "Come si arriva al totale",
@@ -3261,7 +3263,8 @@
         "writtenOff": "Abbuonato",
         "paidTooMuch": "Pagato in più",
         "still": "Ancora da pagare",
-        "freight": "Trasporto in fattura, in nessun ordine"
+        "lines": "Quello che è stato ordinato",
+        "charged": "Trasporto e altre spese in fattura"
       },
       "fact": {
         "terms": "{terms}",
@@ -3281,6 +3284,11 @@
         "depositDueWords": "Aperto, scade il {date}",
         "notNeededExtra": "Non serve · aggiuntivo {amount} aperto, scade il {date}",
         "notNeededExtraWords": "Non serve · è aperto un acconto aggiuntivo, scade il {date}"
+      },
+      "transport": {
+        "ALL": "il trasporto, {amount} senza IVA, arriva in fattura",
+        "DELIVERY": "il trasporto arriva in fattura: {amount} senza IVA per ogni consegna",
+        "BOX": "il trasporto arriva in fattura: {amount} senza IVA per ogni collo"
       }
     },
     "payments": {

@@ -6,13 +6,13 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isCustomer, type PartyKind, type PartyRole, type PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { customerTaxProfile, identityAt, type PartyTaxMode, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
-import { viesStanding } from '@nexus/factory-domain/parties/vies'
+import { viesProves, viesStanding } from '@nexus/factory-domain/parties/vies'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { priceText, versionTaxModeOf, type MoneyLine, type SaleTaxMode, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { ABROAD_REASONS, isTaxName, saleAbroad, taxIsCounted } from '@nexus/factory-domain/tax/abroad'
-import { TaxRuleError } from '@nexus/factory-domain/tax/rules'
+import { goodsVatFor } from '@nexus/factory-domain/tax/goods-vat'
 import { STANDARD_VAT_RATE, isItalianVatRate } from '@nexus/factory-domain/tax/vat-rates'
-import { decideVatTreatment, LEGAL_WORDING, nonTaxable, taxable, type CustomerTaxProfile, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
+import { LEGAL_WORDING, nonTaxable, taxable, type CustomerTaxProfile, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { sellerAbroadOf } from '../../invoicing/abroad'
@@ -263,7 +263,7 @@ export async function quotePartyOf(db: Reader, partyId: string, date: BusinessDa
   const identity = current ? taxFieldsOf(current) : null
   const checks = current ? await db.viesCheck.findMany({ where: { taxIdentityId: current.id }, select: VIES_COLUMNS }) : []
   const vies = viesStanding(identity, checks.map(viesFactsOf), instant)
-  const viesValid = vies.state === 'VALID' && vies.proof !== null
+  const viesValid = viesProves(vies)
   const seller = await sellerAbroadOf(db, companyId)
   if (seller) {
     const sale = saleAbroad(seller, { country: row.country, business: row.kind === 'ORGANISATION' })
@@ -285,14 +285,10 @@ export async function quotePartyOf(db: Reader, partyId: string, date: BusinessDa
 export const saleTaxModeOf = (party: Pick<QuoteParty, 'abroad' | 'identity' | 'viesValid'> | null): SaleTaxMode =>
   !party ? null : party.abroad ? (party.abroad.taxWithInvoice ? null : 'EXTRA_EU') : versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
 
-/** The VAT of a garment sold to this customer (FIN-098), or why it cannot be decided. */
+/** The VAT of a garment sold to this customer (FIN-098), or why it cannot be decided: the one function of every paper (tax/goods-vat). */
 export function treatmentFor(profile: CustomerTaxProfile): VatTreatment | { readonly problem: string } {
-  try {
-    return decideVatTreatment({ customer: profile, supply: 'GOODS', rate: STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment
-  } catch (error) {
-    if (error instanceof TaxRuleError) return { problem: error.message }
-    throw error
-  }
+  const vat = goodsVatFor(profile)
+  return 'treatment' in vat ? vat.treatment : vat
 }
 
 const NATURE_WORDING: Readonly<Record<string, string>> = { 'N3.2': LEGAL_WORDING.INTRA_EU_SUPPLY, 'N3.1': LEGAL_WORDING.EXPORT }
