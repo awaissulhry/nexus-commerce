@@ -35,7 +35,8 @@ import { processFiles } from '../../../platform/files/service'
 import { reasonWords } from '../../../platform/reasons/service'
 import { partnerOrder, portalReader, type PortalReader } from '../../sales/portal-orders/access'
 import { namesOf, readLines, type PortalLine } from '../../sales/portal-orders/store'
-import { GOODS_LINE_KINDS, hasProductionPart, mostReleasedOfCells } from '../brand/facts'
+import { GOODS_LINE_KINDS, hasProductionPart } from '../brand/facts'
+import { releasedOfCells } from '../brand/released'
 import { PRODUCTION_HOLD_WORDS, QUALITY_HOLD_WORDS, readProductionRows, readProductionSettings, type ProductionSettings } from './access'
 import { NOT_IN_PRODUCTION } from './read'
 
@@ -134,8 +135,8 @@ async function readOwnWork(db: FactoryClient, level: ProductionShareLevel, party
  * customer (what goes back is seen in the office only); a release its own inspector undid at once was none.
  */
 async function readCellCounts(db: FactoryClient, cells: readonly OwnCell[]): Promise<CellCount[]> {
-  const most = await mostReleasedOfCells(db, cells.map((cell) => cell.id))
-  return cells.map((cell) => ({ lineId: cell.lineId, size: cell.size, released: most.get(cell.id) ?? 0 }))
+  const released = await releasedOfCells(db, cells.map((cell) => cell.id))
+  return cells.map((cell) => ({ lineId: cell.lineId, size: cell.size, released: released.get(cell.id)?.most ?? 0 }))
 }
 
 /** The final inspections of its single-customer work orders (a cancelled one never), with their defects and issued reports. */
