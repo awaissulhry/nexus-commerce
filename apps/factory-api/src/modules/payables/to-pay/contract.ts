@@ -53,7 +53,7 @@ export const toPayContract = defineContract({
         }),
       ),
       /** The last ones said paid, newest first: a wrong one is taken back from here. */
-      paid: z.array(output({ ...base, paidOn: businessDate(), /** The bank's words; null: none given. */ words: z.string().nullable() })),
+      paid: z.array(output({ ...base, /** What left the bank: less the credit notes settled with it, or the sum of its payment list. */ wentOut: money.cost(z.number().int()), paidOn: businessDate(), /** The bank's words; null: none given. */ words: z.string().nullable() })),
       /** Credit notes of suppliers that wait (they are not paid: they stand in the list of all invoices). */
       credits: z.number().int(),
       weekEnds: businessDate(),

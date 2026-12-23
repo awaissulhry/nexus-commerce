@@ -64,6 +64,13 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const differences = new Map((ids.length === 0 ? [] : await db.supplierInvoiceMatch.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: ids }, withinTolerance: false, acceptedAt: null }, _sum: { differenceAmount: true } })).map((row) => [row.invoiceId, row._sum.differenceAmount ?? 0]))
     const lists = new Map((ids.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: ids }, proposal: { status: { in: ['DRAFT', 'APPROVED'] } } }, select: { supplierInvoiceId: true, proposal: { select: { id: true, weekStart: true, status: true } } } })).map((row) => [row.supplierInvoiceId, { id: row.proposal.id, weekStart: dayOf(row.proposal.weekStart)!, approved: row.proposal.status === 'APPROVED' }]))
     const creditNotes = await openCreditsOf(db, ids)
+    // What really left the bank for the ones paid: the sum of their list, or the invoice less the credit notes settled with it.
+    const byList = new Map((paid.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: paid.map((row) => row.id) }, proposal: { status: 'PAID' } }, select: { supplierInvoiceId: true, amount: true } })).map((line) => [line.supplierInvoiceId, line.amount]))
+    const settled = paid.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', status: 'PAID', creditOfId: { in: paid.map((row) => row.id) } }, select: { creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+    const wentOut = (row: InvoiceRow): number => {
+      const own = settled.filter((credit) => credit.creditOfId === row.id && credit.paidOn?.getTime() === row.paidOn?.getTime() && credit.paymentRef === row.paymentRef)
+      return byList.get(row.id) ?? Math.max(0, payableOf(row) - own.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0))
+    }
     // The first of two yeses: only of the large ones that wait for one.
     const firstYes = new Map<string, string>()
     for (const row of shown.filter((entry) => entry.status === 'RECEIVED' && needsSecondApproval(entry.grossTotal, entry.currency))) {
@@ -114,7 +121,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
       .sort(byDueDay)
     return {
       rows,
-      paid: paid.map((row) => ({ ...baseOf(row), paidOn: dayOf(row.paidOn)!, words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
+      paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
       credits,
       weekEnds,
       nextDue: rows.find((row) => row.part === 'LATER')?.dueDate ?? null,

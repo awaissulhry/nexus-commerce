@@ -5,7 +5,7 @@ import { Button, Checkbox, Input, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { OpenItem } from './api'
-import { amountText, dayInstant, itemLabel, leftToPlace, money, parseAmount, placementProblems, suggestPlacement } from './model'
+import { amountText, dayInstant, itemLabel, leftToPlace, money, parseAmount, placementProblems, placingOrder, suggestPlacement } from './model'
 
 /**
  * Where a payment goes (the design's "NEW MatchPanel", composed): the customer's open deposit requests and invoices,
@@ -66,7 +66,7 @@ export function Placement({
           size="sm"
           variant="link"
           onClick={() => {
-            const suggested = suggestPlacement(items, amount)
+            const suggested = suggestPlacement(placingOrder(items, amount).order, amount)
             setTyped(Object.fromEntries(Object.entries(suggested).map(([id, value]) => [id, amountText(value, locale)])))
           }}
         >

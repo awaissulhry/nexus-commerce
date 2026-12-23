@@ -95,7 +95,7 @@ export async function asPerson(system: CommandCaller, userId: string, companyId:
 export const PRESS_RIGHT = { INVOICE_SEND: INVOICES_ISSUE, REMINDER_SEND: RECEIVABLES_REMINDERS_APPROVE } as const satisfies Record<PressKind, string>
 
 /** The presses as the office reads them; one query after the other (a transaction client has one connection). */
-export async function pressViews(db: Reader, context: OfficeContext, rows: readonly PressRow[], now: Date) {
+export async function pressViews(db: Reader, context: OfficeContext, rows: readonly PressRow[], now: Date, cameBack: ReadonlySet<string> = new Set()) {
   if (rows.length === 0) return []
   const people = new Map((await db.user.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.createdById))] } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
   const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true, tradeName: true } })).map((row) => [row.id, row.tradeName?.trim() || row.legalName]))
@@ -109,7 +109,8 @@ export async function pressViews(db: Reader, context: OfficeContext, rows: reado
       number = kind ? await numberPreview(db, row.companyId, kind, businessDate(now)) : null
     }
     const asked = row.asked as { readonly mail?: boolean; readonly taxOffice?: boolean }
-    const mailProblem = outcome.mail?.problem ?? null
+    const back = cameBack.has(row.recordId)
+    const mailProblem = back ? 'CAME_BACK' : (outcome.mail?.problem ?? null)
     views.push({
       id: row.id,
       kind: row.kind as PressKind,
@@ -122,7 +123,7 @@ export async function pressViews(db: Reader, context: OfficeContext, rows: reado
       askedBy: { id: row.createdById, name: people.get(row.createdById) ?? null },
       madeRecord: row.madeRecord,
       number,
-      mail: { state: outcome.mail?.state ?? (asked.mail ? null : ('NOT_ASKED' as const)), problem: mailProblem && Object.hasOwn(MAIL_NOT_SENT, mailProblem) ? (mailProblem as MailNotSent) : null, to: [...(outcome.mail?.to ?? [])] },
+      mail: { state: back ? ('NOT_SENT' as const) : outcome.mail?.state ?? (asked.mail ? null : ('NOT_ASKED' as const)), problem: mailProblem && Object.hasOwn(MAIL_NOT_SENT, mailProblem) ? (mailProblem as MailNotSent) : null, to: [...(outcome.mail?.to ?? [])] },
       taxOffice: { state: outcome.taxOffice?.state ?? (asked.taxOffice ? null : ('NOT_ASKED' as const)), problem: outcome.taxOffice?.problem ?? null },
       problems: problemsOf(row),
       late: (row.status === 'WAITING' || row.status === 'ACTED') && now.getTime() - row.goesAt.getTime() > PRESS_LATE_MS,
