@@ -18,9 +18,9 @@
  */
 export const SIZES_TO_FOLLOW = 'SIZES_TO_FOLLOW'
 
-/** The pieces of a size grid line still without a size: its count less its size rows (0: none; a fee or a made-to-measure unit: 0). */
-export function piecesToFollow(line: { readonly kind?: string | undefined; readonly quantity: number; readonly sizes: readonly { readonly quantity: number }[] }): number {
-  if (line.kind !== undefined && line.kind !== 'SIZE_GRID') return 0
+/** The pieces of a size grid line still without a size: its count less its size rows (0: none; a fee, a made-to-measure unit or a closed line: 0). */
+export function piecesToFollow(line: { readonly kind?: string | undefined; readonly closed?: unknown; readonly quantity: number; readonly sizes: readonly { readonly quantity: number }[] }): number {
+  if ((line.kind !== undefined && line.kind !== 'SIZE_GRID') || line.closed) return 0
   return Math.max(0, line.quantity - line.sizes.reduce((sum, row) => sum + row.quantity, 0))
 }
 

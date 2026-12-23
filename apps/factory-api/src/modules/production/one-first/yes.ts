@@ -5,7 +5,7 @@ import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { readSnapshots, REVISION_COLUMNS } from '../../product/versions/read'
 import { draftGroupsOf, workOrdersOf, type PrintLine, type PrintOrder } from '../print-start/store'
-import { answeredPieces, restStarted, type PieceRow, type Reader } from './store'
+import { answeredPieces, linesWithoutWork, restStarted, type PieceRow, type Reader } from './store'
 
 /**
  * Before the series of an order starts, by whatever door (../print-start "Print and start the work" and "Make the rest", ../work-orders the
@@ -33,10 +33,14 @@ export interface AtStart {
   readonly ask: readonly { readonly piece: PieceRow; readonly words: Words }[]
   /** Nothing of the order is left to start. */
   readonly over: boolean
+  /** Something was never started, and has no size yet. */
+  readonly noSize: boolean
 }
 export async function linesAtStart(db: Reader, order: Pick<PrintOrder, 'id' | 'companyId'>, lines: readonly PrintLine[], printed: boolean, anyway = false): Promise<AtStart> {
   const pieces = await answeredPieces(db, [order.id])
-  if (pieces.length === 0) return { lines: printed ? [] : lines, left: [], ask: [], over: printed }
+  // Pieces that stayed without work when the others were started: they had no size then, or their line came later.
+  const missed = printed ? await linesWithoutWork(db, lines.map((line) => line.id)) : new Set<string>()
+  if (pieces.length === 0 && missed.size === 0) return { lines: printed ? [] : lines, left: [], ask: [], over: printed, noSize: false }
   const started = await restStarted(db, pieces)
   const without = await piecesWithoutYes(db, order.id)
   const drafts = (await workOrdersOf(db, lines.map((line) => line.id))).filter((workOrder) => workOrder.status === 'DRAFT')
@@ -50,6 +54,7 @@ export async function linesAtStart(db: Reader, order: Pick<PrintOrder, 'id' | 'c
     lines: lines.map((line) => ({ id: line.id, thing: sameThing(line), open: (open.get(line.id) ?? 0) > 0 })),
     waits: new Set(without.map(({ piece }) => sameThing(piece.line))),
     asked: new Set(pieces.filter((piece) => !started.has(piece.id)).map((piece) => sameThing(piece.line))),
+    missed,
     together: drafts.map((draft) => [...new Set(draft.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))]),
     printed,
     anyway,
@@ -61,6 +66,7 @@ export async function linesAtStart(db: Reader, order: Pick<PrintOrder, 'id' | 'c
     left: lines.filter((line) => plan.left.includes(line.id)).map((line) => ({ line, pieces: open.get(line.id) ?? 0, words: wordsOf(line) })),
     ask: without.filter(({ piece }) => asked.has(sameThing(piece.line))),
     over: printed && !plan.starts.some((id) => (open.get(id) ?? 0) > 0),
+    noSize: [...missed].some((id) => (open.get(id) ?? 0) === 0),
   }
 }
 /** What the print lists of it: the question of what starts without a yes, and one line for what does not start with it. */

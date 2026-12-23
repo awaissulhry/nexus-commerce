@@ -34,5 +34,6 @@
       "WORK_OVER": "Il lavoro del pezzo che c’è è chiuso: è uno dell’ordine."
     },
     "noUndo": "Non si può annullare."
-  }
+  },
+  "startRest": "Avvia il resto"
 }

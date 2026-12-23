@@ -1,0 +1,39 @@
+import type { Words } from '../../sales/portal-ordering/rules'
+import type { ExtraProblem } from './checks'
+
+/**
+ * What the window of "Print and start" says beside its questions, before the press. "Make the rest" and "Start the rest" have no window: they ask
+ * the same, each with a tick of its own, so nobody starts what nobody told them. Pure.
+ */
+export interface Untold {
+  /** The newest design still waits for the customer's answer, or their yes was for the picture before. */
+  readonly design: { readonly waits: boolean; readonly before: boolean }
+  /** Ordered in one leather, cut in another (product/leathers/rules cutInstead). */
+  readonly leathers: readonly { readonly name: Words; readonly cut: readonly string[]; readonly lines: readonly number[] }[]
+  /** The made-to-measure lines, with whose measures each is cut to; null: this person may not see whose. */
+  readonly riders: readonly { readonly line: number; readonly name: string | null }[]
+}
+
+const ask = (code: ExtraProblem['code'], said: Words): ExtraProblem => ({ code, override: code, workOrderNumber: null, words: said.en, said })
+const both = (parts: readonly Words[]): Words => ({ en: parts.map((part) => part.en).join(' '), it: parts.map((part) => part.it).join(' ') })
+const linesOf = (lines: readonly number[]): Words => ({ en: `Line ${lines.join(', ')}`, it: `Riga ${lines.join(', ')}` })
+
+export function untoldProblems(facts: Untold): ExtraProblem[] {
+  const { design, leathers, riders } = facts
+  return [
+    ...(design.waits ? [ask('DESIGN_WAITS', { en: 'The customer has not approved the design yet.', it: 'Il cliente non ha ancora approvato la grafica.' })] : []),
+    ...(design.before ? [ask('DESIGN_BEFORE', { en: 'The customer said yes to the picture before this one.', it: 'Il cliente ha detto di sì all’immagine precedente.' })] : []),
+    ...(leathers.length > 0
+      ? [ask('LEATHER_NOT_FOLLOWED', both(leathers.map(({ name, cut, lines }) => ({
+          en: cut.length > 0 ? `${linesOf(lines).en}: ordered in ${name.en}, cut in ${cut.join(', ')}.` : `${linesOf(lines).en}: ordered in ${name.en}, and its list of materials does not have it.`,
+          it: cut.length > 0 ? `${linesOf(lines).it}: ordinato in ${name.it}, si taglia ${cut.join(', ')}.` : `${linesOf(lines).it}: ordinato in ${name.it}, e la sua lista dei materiali non ce l’ha.`,
+        }))))]
+      : []),
+    ...(riders.length > 0
+      ? [ask('MADE_FOR', both(riders.map(({ line, name }) => ({
+          en: name === null ? `Line ${line} is cut to the measures of one person. You may not see whose: ask Sales if they are the right ones.` : `Line ${line} is cut to the measures of ${name}.`,
+          it: name === null ? `La riga ${line} si taglia sulle misure di una persona. Non puoi vedere di chi: chiedi alle vendite se sono quelle giuste.` : `La riga ${line} si taglia sulle misure di ${name}.`,
+        }))))]
+      : []),
+  ]
+}

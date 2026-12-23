@@ -102,6 +102,16 @@ describe('cells from order lines (MES-001, MES-002)', () => {
     ])
   })
 
+  it('a closed line: nothing more of it is made; what the work order holds already may stay or go down; reopened, it counts again', () => {
+    const closed = line({ closed: { '52': 1 } })
+    expect(openSizes(closed).map((size) => [size.size, size.open])).toEqual(openSizes(line()).map((size) => [size.size, size.size === '52' ? 1 : 0]))
+    expect(allOpenCells(line({ closed: {} }))).toEqual([])
+    const target = { styleSizes: line().sizes.map((row) => row.size) }
+    expect(cellProblems(closed, target, '52', 1, 'c')).toEqual([])
+    expect(cellProblems(closed, target, '52', 0, 'c')).toEqual([])
+    expect(cellProblems(closed, target, '52', 2, 'c')).toEqual([{ path: 'c/quantity', message: 'SO-1 line 10 is closed: no more of it is made. Reopen the line first.' }])
+  })
+
   it('takes at most what is open, in the style range and the line\'s grid', () => {
     expect(cellProblems(line(), target, '52', 1, 'c')).toEqual([])
     expect(cellProblems(line(), target, '52', 2, 'c')).toEqual([{ path: 'c/quantity', message: 'SO-1 line 10 size 52: 4 ordered, 3 already on other work orders, so 1 can still be made; 2 asked.' }])

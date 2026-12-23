@@ -266,7 +266,7 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
 
   const open = facts.workOrders.filter((row) => OPEN_WORK_ORDERS.has(row.status)).map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))
   // owr-s1-s7-fx (no-stops S7): the cancel's own follow cancels a work order (nothing cut, or Scrap picked) or keeps what is cut (B-OP-012).
-  if (open.length > 0) leavesBehind.push(item('WORK_ORDERS_OPEN', `Its open work orders (${numbers(open)}) follow the cancel: each is cancelled, or keeps what is already cut for Production to decide.`, open))
+  if (open.length > 0) leavesBehind.push(item('WORK_ORDERS_OPEN', `Its open work orders (${numbers(open)}) follow the cancel: each is cancelled, or keeps what is already in the works for Production to decide.`, open))
   const made = facts.workOrders.filter((row) => MADE_WORK_ORDERS.has(row.status)).map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))
   if (made.length > 0) leavesBehind.push(item('WORK_ORDERS_MADE', `Its work orders already made (${numbers(made)}) take no change: their garments stay; Production decides what becomes of them (stock).`, made))
   const cut = facts.workOrders.filter((row) => row.cutHides > 0)

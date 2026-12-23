@@ -184,6 +184,12 @@
       "more_one": "Show {count} more",
       "more_other": "Show {count} more"
     },
+    "leather": {
+      "title": "Ordered in {leather}, cut in {cut}",
+      "none": "Ordered in {leather}, and its list of materials does not have it",
+      "line": "On {lines}: the product’s list of materials does not follow the choice.",
+      "open": "Repair it on the product"
+    },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",
     "done": {

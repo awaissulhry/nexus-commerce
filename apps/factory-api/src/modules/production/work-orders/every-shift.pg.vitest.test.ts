@@ -338,7 +338,7 @@ describe('split a work order (MES-010)', () => {
     expect((await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: asked }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words }])
     const reason = 'The customer wants the 50s a week earlier (made up).'
     // Below what is cut: 2 of BLK 52 are bundled, so at most 1 moves — in the preview and the split (400 in words).
-    const below = 'BLK 52: 2 piece(s) are already cut and stay on this work order; move at most 1.'
+    const below = 'BLK 52: 2 piece(s) are already in the works and stay on this work order; move at most 1.'
     expect(await ok('manager', 'POST', `/production/work-orders/${parent.id}/split/preview`, { cells: [{ cellId: c52!.id, quantity: 2 }] })).toMatchObject({ refusal: null, problems: [{ path: 'body/cells/0/quantity', message: below }], parent: null, child: null })
     expect((await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: [{ cellId: c52!.id, quantity: 2 }], override: { reason, codes: ['SPLIT_RELEASED'] } }, 400)).message).toBe(below)
     expect(await admin(`SELECT count(*)::int AS n FROM "WorkOrder" WHERE "splitFromId" = $1`, [parent.id])).toEqual([{ n: 0 }])
