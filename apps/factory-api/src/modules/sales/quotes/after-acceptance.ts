@@ -101,8 +101,8 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
     // ACTIVE and not erased — an archived or erased contact is never mailed by default (no address: audited, not mailed).
     const to = link?.link?.email ?? (contact && contact.status === 'ACTIVE' && contact.erasedAt === null ? contact.email : null) ?? null
     const language = version.language === 'en' ? 'en' : 'it'
-    // Q2 = A (next round PR-12, D6): the mail names the customer's own number ("#3 v2"), as the bank's reference inside the
-    // deposit's words does.
+    // Q2 = A (next round PR-12, D6): the mail names the customer's own number ("#3 v2"); the bank's reference inside the deposit's
+    // words KEEPS the office's (unique for the factory's bank).
     const number = customerPaperNumber('QUOTE', quote.customerSeq, version.revision)
     const deposit = await depositOfVersion(tx, version.id)
     const depositText = deposit ? (await instructionsFor(tx, deposit, language)).text : null

@@ -7,7 +7,6 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAID_WORDS, paidRefusal, type PaidRefusal } from '@nexus/factory-domain/payments/online/paid-notices'
-import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
@@ -20,7 +19,7 @@ import { asPerson } from '../../../platform/portal/tasks/as-person'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { accountOf, keptPaperOf, type KeptPaper } from '../../invoicing/paper-kept'
 import { openInvoices } from '../../receivables/store'
-import { companyBankDetails } from '../../sales/deposits/deposits'
+import { companyBankDetails, transferReferenceOf } from '../../sales/deposits/deposits'
 import type { Reader } from './store'
 
 /**
@@ -54,7 +53,7 @@ interface Asked {
   readonly partyId: string
   readonly locale: Locale
   readonly invoiceIds: readonly string[]
-  readonly deposits: readonly { readonly id: string; readonly orderId: string | null }[]
+  readonly deposits: readonly { readonly id: string; readonly orderId: string | null; readonly quoteVersionId: string | null }[]
 }
 
 type Orders = ReadonlyMap<string, { readonly id: string; readonly customerSeq: number | null; readonly customerRef: string | null }>
@@ -114,7 +113,7 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
       orderId: rows[0]?.id ?? null,
       orders: named(rows),
       bank: account,
-      reference: depositReference(row.id, { order: rows[0] ?? null, quote: null }, locale),
+      reference: await transferReferenceOf(db as Reader, row, locale),
       told: toldBy((one) => one.depositRequestId === row.id),
     })
   }
@@ -165,12 +164,12 @@ const idOf = (item: PaidItem): string => ('invoiceId' in item ? item.invoiceId :
 async function openOf(db: Reader | CommandTx, scope: { readonly companyId: string; readonly partyId: string }, items: readonly PaidItem[], today: BusinessDate) {
   const invoiceIds = items.flatMap((item) => ('invoiceId' in item ? [item.invoiceId] : []))
   const depositIds = items.flatMap((item) => ('depositRequestId' in item ? [item.depositRequestId] : []))
-  const open = new Map<string, { readonly amount: number; readonly currency: string; readonly orderId: string | null }>()
+  const open = new Map<string, { readonly amount: number; readonly currency: string; readonly orderId: string | null; readonly quoteVersionId?: string | null }>()
   if (invoiceIds.length > 0) for (const row of await openInvoices(db as Reader, { ...scope, asOf: today, invoiceIds })) if (row.docType !== 'TD05') open.set(row.id, { amount: row.instalments.reduce((sum, entry) => sum + entry.open, 0), currency: row.currency, orderId: null })
   if (depositIds.length > 0) {
-    for (const row of await db.depositRequest.findMany({ where: { id: { in: depositIds }, ...scope, status: 'OPEN' }, select: { id: true, amount: true, currency: true, orderId: true } })) {
+    for (const row of await db.depositRequest.findMany({ where: { id: { in: depositIds }, ...scope, status: 'OPEN' }, select: { id: true, amount: true, currency: true, orderId: true, quoteVersionId: true } })) {
       const placed = (await db.paymentAllocation.aggregate({ where: { depositRequestId: row.id }, _sum: { amount: true } }))._sum.amount ?? 0
-      if (row.amount > placed) open.set(row.id, { amount: row.amount - placed, currency: row.currency, orderId: row.orderId })
+      if (row.amount > placed) open.set(row.id, { amount: row.amount - placed, currency: row.currency, orderId: row.orderId, quoteVersionId: row.quoteVersionId })
     }
   }
   return open
@@ -196,7 +195,7 @@ export async function tellPaid(app: FastifyInstance, request: FastifyRequest, bo
       const found = await openOf(db, scope, readsInvoices ? body.items : body.items.filter((item) => 'depositRequestId' in item), today)
       return {
         open: found,
-        facts: await payFactsOf(db, { ...scope, locale, invoiceIds: body.items.flatMap((item) => ('invoiceId' in item && found.has(item.invoiceId) ? [item.invoiceId] : [])), deposits: body.items.flatMap((item) => ('depositRequestId' in item && found.has(item.depositRequestId) ? [{ id: item.depositRequestId, orderId: found.get(item.depositRequestId)!.orderId }] : [])) }),
+        facts: await payFactsOf(db, { ...scope, locale, invoiceIds: body.items.flatMap((item) => ('invoiceId' in item && found.has(item.invoiceId) ? [item.invoiceId] : [])), deposits: body.items.flatMap((item) => ('depositRequestId' in item && found.has(item.depositRequestId) ? [{ id: item.depositRequestId, orderId: found.get(item.depositRequestId)!.orderId, quoteVersionId: found.get(item.depositRequestId)!.quoteVersionId ?? null }] : [])) }),
       }
     }))
     const issues = body.items.flatMap((item, index): { path: string; code: PaidRefusal; message: string }[] => {

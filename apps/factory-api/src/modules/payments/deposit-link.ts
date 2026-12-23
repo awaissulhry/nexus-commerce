@@ -298,7 +298,8 @@ export async function depositLinkView(request: FastifyRequest) {
       if (!quote && !order) throw linkUnavailable()
       const company = await tenant.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
       const language = (version?.language ?? order?.language) === 'it' ? 'it' : 'en'
-      // The page and the bank's reference name the quote and the order by the customer's own numbers.
+      // Q2 = A (next round PR-12, D6): the bank's reference KEEPS the office number (unique for the factory's bank); the page
+      // names the quote and the order by the customer's own numbers below.
       const instructions = await instructionsFor(tenant, row, language)
       return {
         deposit: {
