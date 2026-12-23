@@ -12,6 +12,9 @@ import { DEPTH_NS, type Words } from '../../record/lines-depth/model'
 import { useDepthWords } from '../../record/lines-depth/words'
 import { leftOutWords, openLines, type LinePick, type NewFromKind, type NewFromModel, type StartDone } from '../model'
 import '../../record/lines-depth/depth.css'
+import { readsLists } from '../../../../../lib/i18n/program-lists'
+
+readsLists(DEPTH_NS)
 
 export interface NewFromActions {
   onTemplateSearch?: (companyId: string, query: string) => void

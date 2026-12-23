@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 import { notFound } from 'next/navigation'
 import { messagesFor } from '../../../../lib/i18n/messages'
+import { WordListsLater } from '../../../../lib/i18n/lists'
+import { ProgramLists } from '../../../../lib/i18n/ProgramLists'
+import { OUTSIDE_SHARED_LISTS } from '../../../../lib/i18n/shared-lists'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { requestLocale } from '../../../../lib/i18n/server'
 import { addressNamesParty, localeOfPerson, portalPrefix, RESERVED_SEGMENTS } from '../../../../portal/shell/model'
@@ -49,6 +52,8 @@ export default async function PartyLayout({ children, params }: { children: Reac
     <I18nProvider locale={locale} messages={messagesFor(locale, ['shell', 'portal'])}>
       <PortalShell me={me} branding={branding}>
         {children}
+        <ProgramLists />
+        <WordListsLater languages={[locale]} lists={OUTSIDE_SHARED_LISTS} />
       </PortalShell>
     </I18nProvider>
   )

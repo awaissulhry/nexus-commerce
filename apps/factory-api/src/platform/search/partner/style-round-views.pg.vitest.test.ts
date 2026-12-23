@@ -108,11 +108,15 @@ describe('B-TH-073: a brand discusses one of its own styles or sample rounds in 
     expect((await search(alpha, 'SEED-JKT-01', '&group=samples')).groups.map((group: Json) => group.group)).toEqual(['samples'])
   })
 
-  it('opens its own round on its thread, by number and in words; never an internal round, even on its own style', async () => {
+  it('opens its own round on its thread, by its words, never by our number of it; never an internal round, even on its own style', async () => {
     const answer = await thread(alpha, 'SampleRound', roundA)
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-    expect(answer.body.record).toMatchObject({ type: 'SampleRound', id: roundA, ourRef: 'SEED-SR-0001', subtitle: 'Fit · round 1' })
-    expect(all(await search(alpha, 'SEED-SR-0001')).find((result) => result.recordType === 'SampleRound')).toMatchObject({ recordId: roundA, group: 'samples', match: 'ours' })
+    // By the customer's own order once one waits for it (none here), never our number of it; in the reader's language (this one reads Italian).
+    expect(answer.body.record).toMatchObject({ type: 'SampleRound', id: roundA, ourRef: null, subtitle: 'Fit · giro 1' })
+    expect(JSON.stringify(answer.body.record)).not.toContain('SEED-SR-')
+    // Found by what they read ("Fit"); our number of it finds nothing: it is not theirs to know.
+    expect(all(await search(alpha, 'Fit')).find((result) => result.recordType === 'SampleRound')).toMatchObject({ recordId: roundA, group: 'samples' })
+    expect(all(await search(alpha, 'SEED-SR-0001')).filter((result) => result.recordType === 'SampleRound')).toEqual([])
     // The internal round (no customer) on brand A's own private style is in the office index under brand A, yet never brand A's.
     const indexed = await admin(`SELECT 1 FROM "SearchEntry" WHERE "tenantId" = $1 AND "recordType" = 'SampleRound' AND "recordId" = $2 AND "partyId" = $3`, [world.tenantId, internalRound, world.p1])
     expect(indexed.length).toBe(1)

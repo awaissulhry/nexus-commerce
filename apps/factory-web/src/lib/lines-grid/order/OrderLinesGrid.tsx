@@ -67,6 +67,8 @@ export interface OrderGridHost {
   readonly offerOf: (row: TypedLine) => { readonly colours: readonly RowColour[]; readonly sizes: readonly string[] } | null
   readonly readColours?: (styleId: string) => Promise<readonly RowColour[]>
   readonly newProduct?: NewProductDoor
+  /** A line of the order may say "made to measure" for its size: its product is made so. Absent: it may not. */
+  readonly mayMeasure?: (row: TypedLine) => boolean
   /** Why this cell of this row takes no change now, in words with the way on; null: it does. */
   readonly heldOf: (row: TypedLine, cell: string) => string | null
   /** Absent: this reader only reads the lines. */
@@ -223,7 +225,7 @@ function Grid(host: OrderGridHost): ReactElement {
               const product = products.offered(asProduct(row), cells)
               return product ? t('size.title', { product: product.name }) : t('size.titleNone')
             },
-            more: (row) => (row && isOrderLine(row) ? [] : [{ value: MTM_VALUE, label: t('draft.mtm'), sub: t('size.mtmHint'), searchText: MTM_WORDS }]),
+            more: (row) => (row && isOrderLine(row) && !now.current.mayMeasure?.(row) ? [] : [{ value: MTM_VALUE, label: t('draft.mtm'), sub: t('size.mtmHint'), searchText: MTM_WORDS }]),
             ownWords: t('size.own'),
             ownWordsHint: t('size.ownHint'),
             foot: t('size.foot'),

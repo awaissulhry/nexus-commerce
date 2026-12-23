@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, URDU, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
 import { useFloorLanguage } from '../floor-words/provider'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * owb-b4 w4.2 — the department parts' own words (`messages/<locale>/department.json`: the fixed table's names, the bar's and the strip's
@@ -11,6 +12,7 @@ import { useFloorLanguage } from '../floor-words/provider'
  */
 
 export const DEPARTMENT_NS = 'department'
+readsLists(DEPARTMENT_NS)
 
 const CACHE = new Map<string, Translate>()
 

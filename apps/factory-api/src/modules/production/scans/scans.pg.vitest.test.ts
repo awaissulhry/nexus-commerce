@@ -16,6 +16,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { lookedAndGood } from '../checklists/testing/looked'
 import { lockBundleScans } from './store'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
 
@@ -228,6 +229,8 @@ const deviceAt = (seconds: number) => new Date(T0 + seconds * 1000).toISOString(
 
 const scanBody = (bundle: Json, good: number, extra: Json = {}) => ({ clientScanId: clientId(), code: bundle.code, good, ...extra })
 const report = (session: string, body: Json) => call(session, 'POST', '/production/scans', body)
+/** The inspector looks at the garments of a basket and finds every point good; its Done waits for that. */
+const looked = (bundle: Json) => lookedAndGood((method, url, payload, status) => ok('qc', method, url, payload, status), bundle.id)
 async function reported(session: string, body: Json, status = 201): Promise<Json> {
   const response = await report(session, body)
   expect(response.statusCode, response.body).toBe(status)
@@ -381,6 +384,9 @@ describe('a bundle through its operations (MES-069, MES-090): one tap, each oper
     expect(refusalOf(five)).toBe('refusal/MORE_THAN_PASSED')
     expect(five.message).toBe(`Op 20 Sew and assemble the body passed 4 garments of bundle ${BN.flow[0]!.code}; 5 reported here.`)
     expect(refusalOf(await refusedReport('qc', scanBody(BN.flow[0]!, 4, { rework: [{ reason: 'RESTITCH', quantity: 1 }] })))).toBe('refusal/MORE_THAN_PASSED')
+    // Nobody looked at the garments yet: the Done waits for the points.
+    expect(refusalOf(await refusedReport('qc', scanBody(BN.flow[0]!, 4)))).toBe('refusal/CHECK_POINTS')
+    await looked(BN.flow[0]!)
     const inspected = await reported('qc', scanBody(BN.flow[0]!, 4))
     expect(inspected.operation.seq).toBe(30)
     expect(refusalOf(await refusedReport('qc', scanBody(BN.flow[0]!, 1, { workOrderOperationId: OPS.qc })))).toBe('refusal/ALREADY_REPORTED')
@@ -478,6 +484,7 @@ describe('undo (MES-095): the own last report on this tablet, right after it, be
     expect(refusalOf(other)).toBe('refusal/NOT_YOURS')
     expect(JSON.stringify(other)).not.toContain(A.operatorA1)
     // The next operation took it: undone no more, a correction instead.
+    await looked(third!)
     await reported('qc', scanBody(third!, 2))
     const taken = (await undo('sew1', next.id)).json().error
     expect(refusalOf(taken)).toBe('refusal/NEXT_REPORTED')
@@ -780,6 +787,7 @@ describe('the work order completes when every garment is finished (by the office
     const bundle = BN.done[0]!
     await reported('cutter', scanBody(bundle, 6))
     await reported('sew2', scanBody(bundle, 6))
+    await looked(bundle)
     await reported('qc', scanBody(bundle, 6))
     const packed = await reported('pack', scanBody(bundle, 6))
     const wip = await wipOf(WO.done.id)

@@ -101,7 +101,8 @@
     "title": {
       "papers": "Manca un documento di legge",
       "labels": "Le etichette dei capi",
-      "box": "L’etichetta di una scatola"
+      "box": "L’etichetta di una scatola",
+      "pack": "Il cartellino, il foglio e la busta"
     },
     "labels": {
       "done": "Ogni capo ha la sua etichetta, e qualcuno l’ha guardata.",
@@ -122,15 +123,23 @@
       "said": "Dici che l’etichetta è sulla scatola. Resta nella cronologia.",
       "newOnIt": "L’etichetta nuova è sulla scatola",
       "saidNew": "Dici che l’etichetta nuova è sulla scatola. Resta nella cronologia.",
-      "byHand": "L’indirizzo è stato corretto a mano",
-      "saidHand": "Dici che l’indirizzo è stato corretto a mano. Resta nella cronologia.",
+      "byHand": "L’etichetta è stata corretta a mano",
+      "saidHand": "Dici che l’etichetta è stata corretta a mano. Resta nella cronologia.",
       "opened": "Il PDF è aperto. Stampalo e mettilo sulla scatola.",
-      "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”."
+      "notOut": "L’etichetta di {number} non è uscita dalla stampante. Nel menu della riga: “Di nuovo documento ed etichetta (PDF)”.",
+      "nothing": "Ora qui non c’è nessuna etichetta da stampare. Vai avanti: l’app controlla di nuovo."
+    },
+    "pack": {
+      "name": "Cartellino, foglio e busta",
+      "there": "Ho guardato: ci sono tutti",
+      "customer": "Li mette il cliente",
+      "why": "Oppure con parole tue"
     },
     "why": "Perché parte lo stesso",
     "whyHint": "Resta nella storia con il tuo nome.",
     "held": {
       "papers": "Prima il documento di legge.",
+      "pack": "Dillo anche del cartellino, del foglio e della busta.",
       "tick": "Prima spunta ogni riga.",
       "why": "Sistemalo, o scrivi perché parte lo stesso.",
       "law": "Manca un documento di legge: spunta la riga e scrivi perché.",

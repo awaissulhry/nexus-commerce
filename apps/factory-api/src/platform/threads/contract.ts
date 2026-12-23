@@ -456,6 +456,8 @@ export const postReplyContract = defineContract({
     ...messageLinkInput,
     /** B-SA-073: the writer's tick "This text names no other customer" (a reply whose text names one is held without it, 409). */
     namesNoOtherCustomer: z.boolean().optional(),
+    /** The writer's tick for a file the factory has already: "It is right for this customer" (held without it, 409 refusal/SAME_FILE_ASK). */
+    sameFileOk: z.boolean().optional(),
     /** B-SA-061: the part of its order the reply is about (a sales order's only; never a work order: office only). */
     about: aboutInput.optional(),
     /** B-CP-020 (customer page plan O5, L3): "Send it anyway" for a reply whose words look like a price (409 refusal/NAMES_A_PRICE without it). */
@@ -476,6 +478,14 @@ export const postReplyContract = defineContract({
  * customer answered; taken back or not sent, there is no reminder.
  */
 export const waitingReplyContract = defineContract({ params: recordParams, body: postReplyContract.body.omit({ batchId: true }).extend({ remindInDays: z.number().int().min(1).max(60).optional() }), response: { 201: output({ waiting: waitingView }) } })
+/** POST /threads/uploads/:fileId/discard: the writer's own upload that went nowhere (./chat/unused-upload.ts). */
+export const discardUploadContract = defineContract({ params: z.strictObject({ fileId: z.string() }), response: { 200: output({ discarded: z.boolean() }) } })
+/** GET /threads/:recordType/:recordId/replies/files?ids=: what the box says about these files before the press (threads.post). */
+export const filesLookContract = defineContract({
+  params: recordParams,
+  querystring: z.strictObject({ ids: z.string().max(800) }),
+  response: { 200: output({ files: z.array(output({ fileId: id(), word: z.enum(['GOES', 'ASK', 'STAYS', 'NO']) })) }) },
+})
 /** POST /threads/waiting/:waitId/undo and …/send: its writer's alone (404 for anybody else); the answer says how it stands then. */
 export const waitingActContract = defineContract({ params: z.strictObject({ waitId: z.string() }), response: { 200: output({ waiting: waitingView }) } })
 // ---- end B-TH-044

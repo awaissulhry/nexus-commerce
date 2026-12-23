@@ -19,6 +19,10 @@
  *     STUCK_WINDOW_MS is refused the same way for STUCK_HOLD_MS (a navigation: a full page load; a prefetch: nothing sent).
  * An abort is the one failure Next never takes as "offline" (offline.ts checkOfflineError): the floor's real offline (a failed
  * connection) is left to Next as before.
+ *
+ * A full page load needs a server that answers. A refused navigation asks for that first: no answer, and it fails as a lost connection does, so Next
+ * waits and the person stays in the app. Else a weak network (many failed prefetches of one page, then none at all) ended on the browser's error page:
+ * no app, no number and no red button for a person hurt.
  */
 
 /** The header the server names its build with (next.config.ts). */
@@ -53,6 +57,18 @@ export function routerTarget(input: FetchInput, origin: string): string {
   url.searchParams.delete('_rsc')
   return `${url.pathname}${url.search}`
 }
+
+/** Is it a navigation (no prefetch, and not the HEAD that asks whether the server answers)? Only a navigation that is refused becomes a full page load. */
+export function isNavigation(input: FetchInput, init?: FetchInit): boolean {
+  const request = typeof Request !== 'undefined' && input instanceof Request ? input : null
+  if ((init?.method ?? request?.method ?? 'GET').toUpperCase() !== 'GET') return false
+  const all = [init?.headers ? new Headers(init.headers) : null, request?.headers ?? null]
+  return !all.some((headers) => headers !== null && (headers.has('next-router-prefetch') || headers.has('next-router-segment-prefetch')))
+}
+
+/** Small, public and never kept: whether this web answers at all (floor/moves.ts asks the same). */
+const ANSWERS_AT = '/floor/version'
+const ANSWERS_WAIT_MS = 1_500
 
 /** What the guard does with one router request. */
 export type GuardStep = { readonly kind: 'send' } | { readonly kind: 'refuse'; readonly why: 'build' | 'stuck' }
@@ -103,9 +119,16 @@ export function installRouterGuard(win: Pick<Window, 'fetch' | 'location'>, own:
   if (raw.__fx12Guard) return () => {}
   const original = (input: FetchInput, init?: FetchInit) => raw.call(win, input, init)
   const state = new RouterGuardState(own)
+  const refuse = async (input: FetchInput, init?: FetchInit): Promise<never> => {
+    if (isNavigation(input, init)) {
+      const answers = await original(ANSWERS_AT, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(ANSWERS_WAIT_MS) }).then(() => true, () => false)
+      if (!answers) throw new TypeError('fx-12: no network for a full page load')
+    }
+    throw refusal()
+  }
   const guarded = (async (input: FetchInput, init?: FetchInit) => {
     if (!isRouterRequest(input, init)) return original(input, init)
-    if (state.before(routerTarget(input, win.location.origin), now()).kind === 'refuse') throw refusal()
+    if (state.before(routerTarget(input, win.location.origin), now()).kind === 'refuse') return refuse(input, init)
     const answer = await original(input, init)
     if (state.after(answer.headers.get(WEB_BUILD_HEADER))) {
       void answer.body?.cancel().catch(() => {})

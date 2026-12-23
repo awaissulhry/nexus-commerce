@@ -41,6 +41,7 @@ export const RING = Object.freeze({
   /** The clock that rings again wakes this often. */
   tickSeconds: 5,
 })
+const HALF_A_BEAT_MS = (RING.tickSeconds * SECOND) / 2
 
 /** What the alarm asks of a call. */
 export interface RingCallFacts {
@@ -90,6 +91,8 @@ export function isUnanswered(call: { readonly sentAt: Date; readonly createdAt: 
 
 export interface AlarmFacts {
   readonly rounds: number
+  /** Since when it rings: moved by a first ring, a silence that is over and a new press, never by a try for one phone. */
+  readonly startedAt: Date
   readonly lastRoundAt: Date | null
   readonly nextRoundAt: Date | null
   /** It is quiet since then. (A ring while somebody is on the way: the moment of that ring.) */
@@ -105,15 +108,34 @@ export function ringsNow(call: RingCallFacts, alarm: AlarmFacts | null, now: Dat
   const kind = ringKindOf(call.code)
   const last = alarm?.lastRoundAt ?? null
   const after = (at: Date | null) => at !== null && (last === null || last.getTime() < at.getTime())
-  // Somebody is on the way: only when everybody is called anew, and never once somebody is there (the worker was down when it rang).
-  if (call.comers.length > 0) return call.comers.every((comer) => comer.hereAt === null) && after(call.rungAt)
+  const due = alarm !== null && alarm.nextRoundAt !== null && alarm.nextRoundAt.getTime() <= now.getTime()
+  // Somebody is on the way: only when everybody is called anew, or a phone lost that ring; never once somebody is there (the worker was down when it rang).
+  if (call.comers.length > 0) return call.comers.every((comer) => comer.hereAt === null) && (after(call.rungAt) || (due && alarm.endedAt !== null))
   // Nobody came in its minutes: once more. (A person hurt has a rhythm of its own.)
   if (kind !== 'HURT' && after(call.escalatedAt)) return true
   if (kind === 'QUIET') return alarm !== null && alarm.endedAt !== null
   // Never yet. (One that is old by now stays on the screens: the alarm is of this moment.)
   if (last === null) return now.getTime() - call.arrivedAt.getTime() <= RING.startsWithinMs
   // It was quiet and must ring again, or it was pressed again, or its next ring is due.
-  return alarm!.endedAt !== null || after(call.pressedAt) || (alarm!.nextRoundAt !== null && alarm!.nextRoundAt.getTime() <= now.getTime())
+  return alarm!.endedAt !== null || pressedSince(call, alarm!) || due
+}
+
+/**
+ * Did the person call again since the alarm began? Never asked of its last round: that may have been a try for one phone alone, between the press and its
+ * way to the office, and the press would be swallowed for everybody else.
+ */
+export const pressedSince = (call: Pick<RingCallFacts, 'pressedAt'>, alarm: Pick<AlarmFacts, 'startedAt'>): boolean => alarm.startedAt.getTime() < call.pressedAt.getTime()
+
+/**
+ * It rings now (ringsNow): on every phone, or only on those whose turn it is (phoneIsDue)? On every one when something happened: the first ring, a new
+ * press, a silence that is over, nobody came in its minutes, everybody is called anew. By the clock alone each phone has its own turn.
+ */
+export function ringsAll(call: RingCallFacts, alarm: AlarmFacts | null, now: Date): boolean {
+  const last = alarm?.lastRoundAt ?? null
+  if (alarm === null || last === null || alarm.nextRoundAt === null || alarm.nextRoundAt.getTime() > now.getTime()) return true
+  const after = (at: Date | null) => at !== null && last.getTime() < at.getTime()
+  if (call.comers.length > 0) return after(call.rungAt)
+  return alarm.endedAt !== null || pressedSince(call, alarm) || (ringKindOf(call.code) !== 'HURT' && after(call.escalatedAt))
 }
 
 /**
@@ -124,6 +146,8 @@ export function tellsQuiet(state: RingState, alarm: AlarmFacts | null): boolean 
   if (state.quiet === null || alarm === null || alarm.rounds === 0) return false
   // It rang because nobody came, so any word of somebody is news (never by comparing times: two servers' clocks differ a little).
   if (alarm.endedAt === null) return true
+  // Somebody is there, and a ring that was lost still waits for its next try: never again.
+  if (state.quiet === 'HERE' && alarm.nextRoundAt !== null) return true
   // It rang once more while somebody was on the way, so what the phones say is that somebody is hurt.
   const rangSince = alarm.lastRoundAt !== null && alarm.lastRoundAt.getTime() >= alarm.endedAt.getTime()
   if (state.since === null) return rangSince
@@ -140,8 +164,65 @@ export function nextRingAt(kind: RingKind, startedAt: Date, call: Pick<RingCallF
   if (kind !== 'HURT') return null
   const since = now.getTime() - startedAt.getTime()
   const every = since < RING.fastForMs ? RING.fastEveryMs : call.old ? RING_LATER_MS : RING_EVERY_MS
-  const next = now.getTime() + every - (RING.tickSeconds * SECOND) / 2
+  const next = now.getTime() + every - HALF_A_BEAT_MS
   return next - call.pressedAt.getTime() <= SHIFT_MS ? new Date(next) : null
+}
+
+/**
+ * A ring that a phone did not take (its push service is down, or did not answer) is no ring for that phone: it goes again after 5 seconds, then
+ * 10, then every 20, on that phone alone, never only in the rhythm of the others. Null: it is over (a shift after the person called last; ten
+ * minutes for every other kind), or this kind makes no sound. `before`: the ring before this one was lost on it too, and how long ago; null: it took that one, or
+ * there was none.
+ */
+export function lostRingAgainAt(kind: RingKind, call: Pick<RingCallFacts, 'pressedAt' | 'arrivedAt' | 'escalatedAt'>, before: { readonly msAgo: number } | null, now: Date): Date | null {
+  if (kind === 'QUIET') return null
+  const wait = before === null ? 5 : before.msAgo <= 7.5 * SECOND ? 10 : 20
+  // Half a beat of the clock early, as every ring.
+  const next = now.getTime() + wait * SECOND - HALF_A_BEAT_MS
+  const until = kind === 'HURT' ? call.pressedAt.getTime() + SHIFT_MS : Math.max(call.arrivedAt.getTime(), call.escalatedAt?.getTime() ?? 0) + RING.startsWithinMs
+  return next <= until ? new Date(next) : null
+}
+
+/**
+ * A ring that is claimed and not written down yet counts as lost: whatever breaks on its way (the server, or the writing of the answers), it goes
+ * again soon. Once the answers are there, nextRoundAt below says when it really does.
+ */
+export const claimedUntil = (kind: RingKind, call: Pick<RingCallFacts, 'pressedAt' | 'arrivedAt' | 'escalatedAt'>, now: Date): Date | null => lostRingAgainAt(kind, call, { msAgo: RING.fastForMs }, now)
+
+/** Can the same push pass in some seconds? Not reached, too many at once, or a fault over there: yes. Any other answer is a word that stays. */
+const mayPass = (status: number): boolean => status === 0 || status === 408 || status === 429 || status >= 500
+
+/** One phone that is asked now, after a round. `tried`: what became of it in this round; null: it was not its turn. `line`: how it stood before the round. */
+export interface PhoneAfterRound {
+  readonly line: Pick<RingRow, 'outcome' | 'lastSentAt'> | null
+  readonly tried: { readonly outcome: 'SENT' | 'FAILED' | 'GONE'; readonly status: number; readonly at: Date } | null
+}
+
+/**
+ * When the alarm looks again after a round: at the first moment one of its phones is due. `lost`: no phone took the call (then every one goes again soon,
+ * whatever its push service said). `lastRoundAt`: of the round before this one. `rhythm`: false while somebody is on the way: a phone that took it is quiet.
+ */
+export function nextRoundAt(round: { readonly kind: RingKind; readonly startedAt: Date; readonly call: RingCallFacts; readonly lost: boolean; readonly lastRoundAt: Date | null; readonly rhythm: boolean }, phones: readonly PhoneAfterRound[], now: Date): Date | null {
+  const { kind, startedAt, call } = round
+  const beat = (at: Date) => (round.rhythm ? nextRingAt(kind, startedAt, call, at) : null)
+  const dues = phones.map(({ line, tried }) => {
+    if (tried === null) return line?.lastSentAt ? beat(line.lastSentAt) : null
+    if (tried.outcome === 'SENT') return beat(tried.at)
+    if (tried.outcome === 'GONE' || !(round.lost || mayPass(tried.status))) return beat(now)
+    const soon = lostRingAgainAt(kind, call, line?.outcome === 'FAILED' && round.lastRoundAt ? { msAgo: now.getTime() - round.lastRoundAt.getTime() } : null, now)
+    // Never later than those that took it: in the first minutes their rhythm is the quicker one.
+    const turn = beat(now)
+    return soon !== null && turn !== null && turn.getTime() < soon.getTime() ? turn : (soon ?? turn)
+  })
+  const times = (phones.length === 0 ? [beat(now)] : dues).flatMap((at) => at?.getTime() ?? [])
+  return times.length === 0 ? null : new Date(Math.min(...times))
+}
+
+/** It is this phone's turn in a round that is not for everybody: it did not take the last ring (or it is new here), or its own next one is due. */
+export function phoneIsDue(kind: RingKind, startedAt: Date, call: Pick<RingCallFacts, 'pressedAt' | 'old'>, line: Pick<RingRow, 'outcome' | 'lastSentAt'> | null, rhythm: boolean, now: Date): boolean {
+  if (line === null || line.outcome !== 'SENT' || line.lastSentAt === null) return true
+  const due = rhythm ? nextRingAt(kind, startedAt, call, line.lastSentAt) : null
+  return due !== null && due.getTime() <= now.getTime() + HALF_A_BEAT_MS
 }
 
 export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeatedTtlSeconds : RING.singleTtlSeconds)
@@ -288,7 +369,7 @@ export function officeIsQuiet(now: Date, timeZone: string, worksToday: boolean, 
 
 /** What became of a ring, as its caller and the office may read it: phones of the floor, and devices of the office, each for itself. */
 export interface RangFacts {
-  /** The phones of the floor that this call was sent to and the push service took. That proves nothing yet: one may lie in a drawer. */
+  /** The phones of the floor that this call was sent to and the push service took. That proves nothing yet: one may lie in a drawer. None: no phone there has it now. */
   readonly sent: number
   /** Of them, those that said themselves that they showed it. */
   readonly shown: number
@@ -303,13 +384,39 @@ export interface RingRow {
   readonly phoneAlarmId: string | null
   readonly lastSentAt: Date | null
   readonly shownAt: Date | null
+  /** What became of the last ring on it, and when it was asked last (its line stands as before until the answer is there). */
+  readonly outcome?: 'SENT' | 'FAILED' | 'GONE'
+  readonly updatedAt?: Date
 }
 
-export const rangOf = (rings: readonly RingRow[]): RangFacts => {
+/** The alarm whose lines they are, as far as it says whether a line still speaks of now. */
+export interface RoundsFacts {
+  readonly kind: RingKind
+  readonly startedAt: Date
+  readonly lastRoundAt: Date | null
+  readonly endedAt: Date | null
+}
+
+/**
+ * Did this phone take the last ring that was meant for it? One that was not asked any more when its turn came (its person went home) says nothing
+ * of now, whatever it took before. After the first minutes its turn is taken as the longest one: never too early said that nobody has it.
+ */
+function hasIt(ring: RingRow, alarm: RoundsFacts | null): boolean {
+  if (ring.lastSentAt === null) return ring.shownAt !== null
+  if (ring.outcome !== undefined && ring.outcome !== 'SENT') return false
+  if (alarm === null || alarm.kind !== 'HURT' || alarm.endedAt !== null || alarm.lastRoundAt === null) return true
+  if (ring.updatedAt !== undefined && ring.updatedAt.getTime() >= alarm.lastRoundAt.getTime()) return true
+  const turn = ring.lastSentAt.getTime() - alarm.startedAt.getTime() < RING.fastForMs ? RING.fastEveryMs : RING_LATER_MS
+  return ring.lastSentAt.getTime() + turn > alarm.lastRoundAt.getTime()
+}
+
+/** What an alarm did on the phones. When no phone of the floor took its last ring, none has it, whatever they took before. */
+export const rangOf = (rings: readonly RingRow[], alarm: RoundsFacts | null = null): RangFacts => {
   const floor = rings.filter((ring) => ring.phoneAlarmId !== null)
-  const sent = floor.filter((ring) => ring.lastSentAt !== null || ring.shownAt !== null).length
-  const office = rings.filter((ring) => ring.phoneAlarmId === null && ring.shownAt !== null).length
-  return { sent, shown: floor.filter((ring) => ring.shownAt !== null).length, office, nobody: sent === 0 && office === 0 }
+  const reached = floor.some((ring) => hasIt(ring, alarm))
+  const sent = reached ? floor.filter((ring) => ring.lastSentAt !== null || ring.shownAt !== null).length : 0
+  const office = rings.filter((ring) => ring.phoneAlarmId === null && ring.shownAt !== null && hasIt(ring, alarm)).length
+  return { sent, shown: reached ? floor.filter((ring) => ring.shownAt !== null).length : 0, office, nobody: sent === 0 && office === 0 }
 }
 
 // ---- can this phone ring ------------------------------------------------------------------------------------------------------------------

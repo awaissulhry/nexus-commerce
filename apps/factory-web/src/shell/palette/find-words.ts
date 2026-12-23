@@ -1,6 +1,9 @@
 import { CATALOGUE, type Translate } from '../../lib/i18n/messages'
 import { LOCALES } from '../../lib/i18n/locales'
 import type { Findable, FindText } from './find-list'
+import { readsLists } from '../../lib/i18n/program-lists'
+
+readsLists('find')
 
 /** The line under the name: where a setting stands, what an act makes. */
 export const WHERE = { setting: 'place', act: 'does' } as const

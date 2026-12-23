@@ -256,6 +256,7 @@ describe('the packing list', () => {
       parcels: [{ id: 'P1', seq: 1, grossWeightKg: '1.0000' }],
       lines: [{ parcelId: 'P1', styleCode: 'JKT-02', styleName: 'Giacca', colourway: 'Nero', size: '50', quantity: 1, batchNumber: null, serials: [] }],
     }
+    expect(packingListDocument({ ...base, lines: [{ ...base.lines[0]!, size: 'MTM' }], orders: [] }).lines[0]!.description).toBe('Giacca, Nero, su misura')
     const three = packingListDocument({ ...base, orders: [{ customerRef: 'PO-78', customerSeq: 4 }, { customerRef: null, customerSeq: 5 }, { customerRef: null, customerSeq: null }] })
     expect(three.references).toEqual([
       { kind: 'CUSTOMER_ORDER', number: 'PO-78' },

@@ -121,6 +121,10 @@ const CHECK: OperationCheck = { modes: { quantityGuard: 'STRICT', skippedOperati
 const PROTECTOR = { itemId: 'item-pro', code: 'PRO-300', name: 'Protezione spalla livello 2' }
 const LINING = { itemId: 'item-lin', code: 'FOD-110', name: 'Fodera termica' }
 const ASKED: OperationCheck = { ...CHECK, components: { asked: [PROTECTOR, LINING], traceable: [{ ...PROTECTOR, asked: true }, { ...LINING, asked: true }] } }
+const LOOK = [
+  { code: 'ZIPS', words: 'Zips', points: ['ZIPS', 'REFLECTIVES'], done: false },
+  { code: 'ARMOUR', words: 'Armour', points: ['ARMOUR_FITTED'], done: false },
+]
 const STEPS: OperationSteps = {
   open: 2,
   steps: [
@@ -393,6 +397,12 @@ export const designScreen = defineDesignScreen<OperationViewModel>({
     { id: 'components-wrong', label: 'Components: a wrong item is refused', model: model(counts({ work: work({ check: ASKED, lotRefusal: { code: 'WRONG_COMPONENT', message: 'Not a material.', fix: null } }) })) },
     { id: 'components-offline', label: 'Components: a lot read offline', model: model(counts({ work: work({ check: ASKED, lots: [{ code: 'LOT-PRO-0091', itemId: null, garments: null }], lotsUnchecked: true }) }), { frame: frame({ online: false, pending: 1 }), online: false }), note: 'Offline the row ticks on trust; the office checks the lot when the report arrives.' },
     { id: 'steps', label: 'Steps in this operation', model: model(counts({ work: work({ steps: STEPS }) })), note: 'MES-102: one tap ticks; who and when on each row; Finish waits for the required ones. The DS has no FloorChecklist yet: composed of FloorList rows.' },
+    {
+      id: 'look',
+      label: 'Nobody looked at the garment yet',
+      model: model(counts({ work: work({ steps: { steps: [], open: 0, look: LOOK } }) })),
+      note: 'A Done at a Quality step waits until somebody looked: every open point by its name, one press under them, then Finish.',
+    },
     { id: 'steps-done', label: 'Steps all ticked: Finish opens', model: model(counts({ work: work({ steps: { open: 0, steps: STEPS.steps.map((step) => ({ ...step, tick: step.tick ?? { outcome: 'DONE', at: '2026-10-29T08:38:00.000Z', mine: true, by: 'Ada Demo' } })) } }) })) },
     // ---- several bundles ----
     // B-W2b-82 (MES-086): an unplanned operation, a real step.

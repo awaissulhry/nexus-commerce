@@ -43,6 +43,7 @@ import { useFloorLanguage } from '../floor-words/provider'
 import { catalogueFor, createTranslator, URDU, type Reader } from './messages'
 import type { Locale } from './locales'
 import { useLocale, useReader } from './provider'
+import { readsLists } from './program-lists'
 import { classWithWidth, type WindowTone, type WindowWidth } from '../window-shell/model'
 import { WindowTitle } from '../window-shell/view/WindowTitle'
 // owr-b-11 (11.1): the design's window frame for every office and portal window (both shells load this module, so the rules are
@@ -50,6 +51,8 @@ import { WindowTitle } from '../window-shell/view/WindowTitle'
 import '../window-shell/window-frame.css'
 // owr-b-18 (18.1): the design's window widths — inert until a window names its `width` (the Modal below adds the class).
 import '../window-shell/window-width.css'
+
+readsLists('ds-words')
 
 /**
  * The design system's speaking parts in the person's language, wired once (B-W2b-18). Each export here IS the DS part —

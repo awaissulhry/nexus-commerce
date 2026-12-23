@@ -30,7 +30,7 @@ import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import type { kindView } from './contract'
 import { kindOf, registeredKinds } from './kinds'
-import { decidersOf, grainsOf, heldGrain, hiddenFieldsOf, officeOf, peopleNames, personMay, RULE_SCOPE, type Reader } from './store'
+import { decidersOf, grainsOf, heldGrain, hiddenFieldsOf, officeOf, peopleNames, personMay, reachesSubject, RULE_SCOPE, type Reader, type RequestAbout } from './store'
 import { databaseRefusal } from './tasks'
 import { kindLabelOf } from './views'
 
@@ -229,7 +229,7 @@ async function contentProblems(db: Reader, context: OfficeContext, input: { kind
   }
   if (input.approver && 'userId' in input.approver) {
     const user = await db.user.findUnique({ where: { id: input.approver.userId }, select: { status: true, audience: true } })
-    if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE' || !(await personMay(db, context.tenantId, input.approver.userId, APPROVALS_DECIDE, { companyId: input.companyId }, now))) {
+    if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE' || !(await personMay(db, context.tenantId, input.approver.userId, APPROVALS_DECIDE, { companyId: input.companyId }, now, null))) {
       issues.push({ path: 'body/approver/userId', message: APPROVAL_REFUSALS.APPROVER_PERSON })
     }
   }
@@ -386,19 +386,19 @@ export async function testRule(caller: CommandCaller, body: { kind: ApprovalTask
     const ids = await kind.recent(db, body.companyId, APPROVAL_LIMITS.testRecords)
     const samples: Array<{ record: { type: string; id: string; label: string }; companyId: string }> = []
     let tested = 0
-    let first: { companyId: string; siteId: string | null } | null = null
+    let first: { companyId: string; siteId: string | null; about: RequestAbout } | null = null
     for (const id of ids) {
       const subject = await kind.read(db, id)
-      if (!subject || !can(actor, kind.view, { companyId: subject.companyId, siteId: subject.siteId })) continue
+      if (!subject || !can(actor, kind.view, { companyId: subject.companyId, siteId: subject.siteId }) || !(await reachesSubject(db, actor, kind.recordType, id))) continue
       tested += 1
       if (!conditionHolds(body.condition, kind.fields, subject.facts)) continue
-      first ??= { companyId: subject.companyId, siteId: subject.siteId }
+      first ??= { companyId: subject.companyId, siteId: subject.siteId, about: { recordType: kind.recordType, recordId: id } }
       samples.push({ record: { type: kind.recordType, id, label: subject.label }, companyId: subject.companyId })
     }
     const approver = body.approver ? { approverRoleId: 'roleId' in body.approver ? body.approver.roleId : null, approverUserId: 'userId' in body.approver ? body.approver.userId : null } : null
     // Who would approve: for the first record it would ask for, else for a request of the rule's company.
-    const place = first ?? (body.companyId ? { companyId: body.companyId, siteId: null } : null)
-    const approvers = approver && place ? await decidersOf(db, context.tenantId, approver, place, [context.actorId], now) : []
+    const place = first ?? (body.companyId ? { companyId: body.companyId, siteId: null, about: null } : null)
+    const approvers = approver && place ? await decidersOf(db, context.tenantId, approver, place, [context.actorId], now, place.about) : []
     const names = approver ? (approver.approverUserId ? (await peopleNames(db, [approver.approverUserId])).get(approver.approverUserId) ?? null : (await db.role.findUnique({ where: { id: approver.approverRoleId! }, select: { name: true } }))?.name ?? null) : null
     const input = { kindLabel: kind.label, condition: body.condition, fields: kind.fields, approver: names, meaning: null }
     return { tested, wouldAsk: samples.length, samples: samples.slice(0, 10), approvers, sentence: { en: ruleSentence(input, 'en'), it: ruleSentence(input, 'it') } }

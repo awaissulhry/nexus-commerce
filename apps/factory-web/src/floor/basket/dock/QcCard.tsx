@@ -9,7 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { instructionIcon } from '../../../lib/production/instruction-icons'
 import type { QualityStep } from '../api'
 import type { QualityProgress } from '../model'
-import { marksOf, opensPoints, pointsOf, tapOf } from '../check/model'
+import { marksOf, opensPoints, openTiles, pointsOf, tapOf } from '../check/model'
 import { BASKET_NS } from '../parts'
 import '../basket.css'
 import '../check/check.css'
@@ -88,6 +88,8 @@ export type QcAction =
   // A tile's points (the sheet that ticks it, or takes the tick off), a plain tick off again, the check's own page.
   | { readonly type: 'points'; readonly code: string }
   | { readonly type: 'takeOff'; readonly code: string }
+  // Every tile that is still open, all of its points good: one press.
+  | { readonly type: 'allGood' }
   | { readonly type: 'openPage' }
 
 export function QcCard({ model, onAction }: { readonly model: QcCardModel; readonly onAction: (action: QcAction) => void }) {
@@ -108,6 +110,12 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
         </span>
       </div>
       {model.tiles && !model.packing ? <CheckPinLine /> : null}
+      {/* One press says that every open point was looked at and is good; one that is not good is said on its own tile, as before */}
+      {model.tiles && !model.packing && openTiles(model.steps).length > 1 ? (
+        <FloorButton size="lg" variant="secondary" block icon={<CircleCheck />} heldReason={held} onClick={() => onAction({ type: 'allGood' })}>
+          {fw('check.allGood')}
+        </FloorButton>
+      ) : null}
       <div className="fw-bk-qc-grid">
         {model.steps.map((step) => {
           const words = step.photo ? tb('qc.photo', { words: step.words }) : step.words

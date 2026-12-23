@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { gainsCustomer, passKnownContent } from './known-content'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -43,6 +45,8 @@ export interface UseOnBody {
   readonly recordType: string
   readonly recordId: string
   readonly visibility?: readonly FileAudience[] | undefined
+  /** A person's yes to a file the factory has already (./known-content.ts). */
+  readonly override?: OverrideInput | undefined
 }
 
 export const USE_ON_WORDS = Object.freeze({
@@ -92,6 +96,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
   // ---- end END CHECK
   const prepared = await prepareFileCopy(runtime, caller, source.id, { companyId: sharing.companyId, recordType: body.recordType, recordId: body.recordId, kind, visibility: sharing.visibility, floorSiteId: null, partyId: sharing.partyId })
   const { result } = await command(caller, { name: 'files.useOn', idempotencyKey, input: { fileId, ...body } }, async (tools) => {
+    if (!keepsItsSharing && gainsCustomer(null, sharing)) await passKnownContent(tools, [source], sharing.partyId, body.override)
     const file = await recordGeneratedFile(tools, prepared, {
       category,
       details: { useOn: true, sourceFileId: source.id, sourceRecordType: source.recordType, sourceRecordId: source.recordId, sourceVersionNo: source.versionNo ?? 1 },

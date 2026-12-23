@@ -286,7 +286,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           <span className="fw-pband-meta">
             {face?.meta ?? null}
             {band.refs ? <RefPair theirs={band.refs.theirs ?? null} ours={band.refs.ours ?? null} size="sm" labels={ds.refPair} className={keepCodeRefs(band.refs)} /> : null}
-            {band.status ? band.status.life ? <StateChip life={band.status.life} note={band.status.note ?? null} /> : <Pill tone={band.status.tone}>{band.status.label}</Pill> : null}
+            {band.status ? band.status.life ? <StateChip life={band.status.life} note={band.status.note ?? null} stage={band.status.stage ?? null} /> : <Pill tone={band.status.tone}>{band.status.label}</Pill> : null}
             {/* pp-w1 (w1.2) + owb-po-lm3: after the status, Late only (the design's band). */}
             {band.chips?.health ? <HealthPill face="customer" computed={band.chips.health.computed} raised={band.chips.health.raised ?? null} /> : null}
           </span>

@@ -1,3 +1,4 @@
+import { withAnyway } from '../../../lib/window-shell/ask-anyway'
 import { z } from 'zod'
 import {
   COMPLAINT_ACTIONS,
@@ -511,11 +512,13 @@ export async function complaintFiles(api: ApiClient, complaintId: string, signal
 
 /** Share one of the complaint's files with the customer's party (files.manage): a mail may then carry it. */
 export const shareWithCustomer = (api: ApiClient, file: Pick<ApiFile, 'id' | 'version' | 'visibility'>, partyId: string) =>
-  api.request('PUT', `/files/${seg(file.id)}/visibility`, {
-    body: { visibility: [...new Set([...file.visibility, 'OFFICE', 'PARTNER'])], partyId, version: file.version },
-    schema: z.object({ file: fileSchema }),
-    idempotencyKey: newIdempotencyKey(),
-  }).then((answer) => answer.file)
+  withAnyway((override) =>
+    api.request('PUT', `/files/${seg(file.id)}/visibility`, {
+      body: { visibility: [...new Set([...file.visibility, 'OFFICE', 'PARTNER'])], partyId, version: file.version, ...(override ? { override } : {}) },
+      schema: z.object({ file: fileSchema }),
+      idempotencyKey: newIdempotencyKey(),
+    }),
+  ).then((answer) => answer.file)
 
 /** A stored file's address for a new tab (a presigned GET of 60 seconds; a same-origin path goes through this app's /api). */
 export const fileAddress = (api: ApiClient, fileId: string): Promise<string> => photoAddress(api, fileId)

@@ -356,5 +356,6 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     }
     expect(await marked()).toBe(true)
     expect(await everywhere(), 'fix 3: expired — card, term, row, tile and portal row say nothing, as the page').toEqual(NOTHING)
-  })
+    // Many reads one after the other: about 7 seconds on a slow machine.
+  }, 60_000)
 })

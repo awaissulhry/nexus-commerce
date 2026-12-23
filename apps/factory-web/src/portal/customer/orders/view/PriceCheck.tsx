@@ -5,7 +5,7 @@ import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { unitPriceText } from '../model'
-import { diffText, matchKey, matchTone, priceCardOf, sourceKey, type PortalPriceCheck, type PriceDraft, type PriceMatch } from '../price-check'
+import { diffText, matchKey, matchTone, priceCardOf, yourTotalOf, sourceKey, type PortalPriceCheck, type PriceDraft, type PriceMatch } from '../price-check'
 import { useOrderWords } from '../words'
 import { Section } from './sections' // owb-po-lm4: the design's section look
 
@@ -133,6 +133,7 @@ function PriceCheckBody({ check }: { check: PortalPriceCheck }) {
   const card = priceCardOf(check)
   const money = (minor: number) => words.money(minor, check.currency)
   const lines = check.lines.length
+  const yours = yourTotalOf(check)
   return (
     <>
       {card.missing > 0 && card.key !== 'priceCheck.none' ? <p className="fw-pord-hint">{t('priceCheck.missing', { missing: card.missing, lines })}</p> : null}
@@ -143,19 +144,24 @@ function PriceCheckBody({ check }: { check: PortalPriceCheck }) {
           <dd>{money(check.total.ourPrice)}</dd>
         </div>
         <div>
-          <dt>{t('priceCheck.yourTotal')}</dt>
-          <dd>{check.total.brandPrice !== null ? money(check.total.brandPrice) : '—'}</dd>
+          <dt>{t(yours?.part ? 'priceCheck.yourTotalPart' : 'priceCheck.yourTotal')}</dt>
+          <dd>{yours ? money(yours.amount) : '—'}</dd>
         </div>
-        <div>
-          <dt>{t('priceCheck.check')}</dt>
-          <dd>
-            <MatchTag match={check.total.priceMatch} />
-          </dd>
-        </div>
-        <div>
-          <dt>{t('priceCheck.difference')}</dt>
-          <dd>{diffText(check.total.priceDiff, money) ?? '—'}</dd>
-        </div>
+        {/* a part of the order is not compared with the whole */}
+        {yours?.part ? null : (
+          <>
+            <div>
+              <dt>{t('priceCheck.check')}</dt>
+              <dd>
+                <MatchTag match={check.total.priceMatch} />
+              </dd>
+            </div>
+            <div>
+              <dt>{t('priceCheck.difference')}</dt>
+              <dd>{diffText(check.total.priceDiff, money) ?? '—'}</dd>
+            </div>
+          </>
+        )}
       </dl>
       {check.total.row ? <p className="fw-pord-hint">{t('priceCheck.totalRow', { source: t(sourceKey(check.total.row.source)) })}</p> : null}
       <p className="fw-pord-hint">{t('priceCheck.diffHint')}</p>

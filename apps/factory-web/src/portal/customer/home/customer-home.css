@@ -543,6 +543,10 @@ a.fw-pch-kpi:focus-visible {
   .fw-pch-newest-words > * {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* the order's number is never cut */
+  .fw-pch-newest-words > :not(:first-child) {
     white-space: nowrap;
   }
 

@@ -11,6 +11,9 @@ import { recordCollection } from '../shipments/collection/api'
 import { doorStopsOf, EMPTY_DRAFT, nameOf, nextDraft, passedOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { LEAVING_NS } from './model'
 import { DoorWindow } from './DoorWindow'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists(LEAVING_NS)
 
 /**
  * The one question of a door (./door.ts), for a window that lets goods leave by itself ("Pack…", "Send on", "Send pieces", the shipment's own

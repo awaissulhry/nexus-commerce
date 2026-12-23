@@ -50,7 +50,7 @@ export function useDeskSend(input: {
   readonly api: ApiClient
   readonly words: DeskSendWords
   /** The ask's body of this card with this file (the order page's ONE rule, its question in the customer's language). */
-  readonly bodyOf: (card: DeskWork, fileId: string) => AskBody
+  readonly bodyOf: (card: DeskWork, fileId: string) => Promise<AskBody>
   readonly onLook: (card: DeskWork, fileId: string) => void
   readonly refused: (error: unknown) => { readonly words: string; readonly reread: boolean }
   readonly reload: () => void
@@ -90,7 +90,7 @@ export function useDeskSend(input: {
         return onLook(card, fileId)
       }
       const note = draft.words.trim()
-      const answer = await askApproval(api, { ...bodyOf(card, fileId), ...(note ? { officeNote: note } : {}) })
+      const answer = await askApproval(api, { ...(await bodyOf(card, fileId)), ...(note ? { officeNote: note } : {}) })
       const waits = answer.withOffice
       setDrafts(({ [card.key]: _gone, ...rest }) => rest)
       reload()

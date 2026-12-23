@@ -229,7 +229,7 @@ export function useShipmentsActs(input: {
   const [deliveries, setDeliveries] = useState<{ readonly orderId: string; readonly part: Part<Deliveries> } | null>(null)
   const [deliveriesAttempt, setDeliveriesAttempt] = useState(0)
   useEffect(() => {
-    if (!orderId) return
+    if (!orderId || !shipmentsOpen) return // drawn on Shipments only
     const abort = new AbortController()
     readDeliveries(api, orderId, abort.signal)
       .then((read) => setDeliveries({ orderId, part: { value: read, problem: null } }))
@@ -239,7 +239,7 @@ export function useShipmentsActs(input: {
         setDeliveries((current) => (current?.orderId === orderId && current.part.value ? current : { orderId, part: { value: null, problem: readProblem(error) } }))
       })
     return () => abort.abort()
-  }, [api, orderId, shipmentsKey, deliveriesAttempt])
+  }, [api, orderId, shipmentsOpen, shipmentsKey, deliveriesAttempt])
   // H3-B8: only a change of THIS order's shipments (or of the order) reads them again — a proof, a tracking problem, a status.
   const shipmentIds = useMemo(() => new Set(order ? order.chain.shipments.map((row) => row.id) : []), [order])
   useLiveBus({

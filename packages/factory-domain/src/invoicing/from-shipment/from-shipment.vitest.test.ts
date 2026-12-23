@@ -109,6 +109,9 @@ describe('shipped, not invoiced (FIN-054, FIN-116)', () => {
       [D1, 'Giacca moto nera, taglia 52', 'JKT-03-BLK-52', '2.0000', '430.000000'],
       [D2, 'Pantalone, taglia 50', 'JKT-03-BLK-50', '3.0000', '200.000000'],
     ])
+    // Made to measure: said in words, and no size in the item code.
+    const measured = draftGoodsLines([{ ddtId: D1, ddtNumber: '12/2026', ddtDate: '2026-10-02', salesOrderLineId: L1, size: 'MTM', quantity: new Dec(1) }], prices, () => IT22).lines[0]!.core
+    expect([measured.description, measured.itemCode]).toEqual(['Giacca moto nera, su misura', 'JKT-03-BLK'])
     expect(draftGoodsLines([{ ddtId: D1, ddtNumber: '12/2026', ddtDate: '2026-10-02', salesOrderLineId: 'missing', size: '52', quantity: new Dec(1) }], prices, () => IT22).problems).toHaveLength(1)
   })
 })

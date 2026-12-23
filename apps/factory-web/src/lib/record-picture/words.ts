@@ -4,6 +4,7 @@ import { catalogueFor, createTranslator, type Reader, type Translate } from '../
 import { useLocale, useReader } from '../i18n/provider'
 import { useFloorLanguage } from '../floor-words/provider'
 import { urduWordsFor } from '../floor-words/urdu-words'
+import { readsLists } from '../i18n/program-lists'
 
 /**
  * owb-b4 w4.3 — the picture parts' words (`messages/<locale>/record-picture.json`), read straight from the catalogue as
@@ -12,6 +13,7 @@ import { urduWordsFor } from '../floor-words/urdu-words'
  */
 
 export const PICTURE_NS = 'record-picture'
+readsLists(PICTURE_NS)
 
 const CACHE = new Map<string, Translate>()
 

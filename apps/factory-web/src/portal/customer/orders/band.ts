@@ -4,6 +4,7 @@ import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
+import { shares, type ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels'
 import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
 import { countedLinesOf, depositsDueNow, recordHref, shownLinesOf, type RecordTab } from './model'
@@ -48,16 +49,24 @@ export interface OrderBandFacts {
   production?: BandProduction | null
 }
 
-/** pp-w1 (w1.2): the only part of the order's production read the band draws (its two chips). */
-export type BandProduction = Pick<ProductionOrder, 'health' | 'urgency'>
+/** pp-w1 (w1.2): the only part of the order's production read the band draws: its two chips, and the board's word for its stage. */
+export type BandProduction = Pick<ProductionOrder, 'health' | 'urgency'> & { readonly stage?: Readonly<Record<'it' | 'en', string>> | null }
+type BandProductionRead = Pick<ProductionOrder, 'health' | 'urgency'> & { readonly level?: ProductionShareLevel; readonly stage?: { readonly words: Readonly<Record<'it' | 'en', string>> } | null }
 
 /**
  * PW-O02 (part 1): the production read reaches the band only for a person who sees production (portal.production.view; Designer and
  * Finance do not) — and only its health and urgency; without the right the band holds no chip. The band never holds an amount.
  */
-export function bandProductionOf(read: BandProduction | null | undefined, seesProduction: boolean): BandProduction | null {
-  return seesProduction && read ? { health: read.health, urgency: read.urgency } : null
+export function bandProductionOf(read: BandProductionRead | null | undefined, seesProduction: boolean): BandProduction | null {
+  if (!seesProduction || !read) return null
+  // As the list does: where the departments are shown they say it, else the board's word.
+  const stage = read.stage && read.level && !shares(read.level, 'progress') ? read.stage.words : null
+  return { health: read.health, urgency: read.urgency, ...(stage ? { stage } : {}) }
 }
+
+/** The board's word for an order in the work, as its row on the list says it; null: its own state says it. */
+export const bandStageOf = (production: BandProduction | null | undefined, status: OrderRecord['order']['status'], locale: 'it' | 'en'): string | null =>
+  status === 'CONFIRMED' || status === 'IN_PRODUCTION' ? (production?.stage?.[locale] ?? null) : null
 
 /** pp-w1 (w1.2): the health chip only when it matters, as the office band's — Late or At risk (a person's raise), never On track or No date. */
 export function bandHealthOf(health: ProductionHealth | null): NonNullable<PortalBandChips['health']> | null {
@@ -174,7 +183,7 @@ export function orderBandOf(input: {
     // says "Your order n · <subject> · <state>" and NO "Your ref. X" — their PO stays in Order facts › YOUR REFERENCE.
     refs: null,
     // owb-po5.1: the shared StateChip with `{ life, note }` (the nine words: the orders sheet's and the office's chip).
-    status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
+    status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note, stage: bandStageOf(facts.production, order.status, locale) },
     ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures
     actions,
     // One hand's width: the one button that is needed now, the chat and ⋯; the rest is in ⋯.

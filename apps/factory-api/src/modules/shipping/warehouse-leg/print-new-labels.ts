@@ -23,5 +23,5 @@ export async function printNewLabels(callers: PackCallers, shipment: Sent, idemp
       why = error instanceof ForbiddenError || error instanceof NotFoundError ? 'RIGHT' : 'PRINTER'
     }
   }
-  return { ...newLabelView(await read(callers.caller)), problem, why }
+  return { ...newLabelView(await read(callers.caller)), sent: problem === null ? due.map((box) => box.id) : [], problem, why }
 }

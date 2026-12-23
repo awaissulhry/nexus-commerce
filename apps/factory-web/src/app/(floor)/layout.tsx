@@ -1,17 +1,16 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
+import { cookies } from 'next/headers'
 import { color } from '@nexus/ui/tokens/colors'
-import { messagesFor } from '../../lib/i18n/messages'
 import { FloorApp } from '../../floor/FloorApp'
+import { isFloorLocale, LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { floorAppVersion } from '../../floor/install'
-import { FLOOR_NAMESPACES } from '../../floor/tasks/routes'
 import '../fonts/urdu.css'
 
 /**
  * The Floor view (A2 §1.6; SCR-020 … 025): an enrolled tablet's app under `/floor`, installable (its own web app
- * manifest, `start_url` /floor), on the floor density, with no office chrome. Its text (`floor`, and each floor task's: `floor-tasks`, `floor-scans` …) comes in both
- * languages: the screen speaks the device's language until someone signs in, then the person's (PLT-062), so the
- * client switches without asking the server. Never imports the office view (check-view-boundaries).
+ * manifest, `start_url` /floor), on the floor density, with no office chrome. Its text (`floor`, and each floor task's: `floor-tasks`, `floor-scans` …) speaks the
+ * device's language until someone signs in, then the person's (PLT-062): FloorApp brings the words of the one spoken and keeps them. Never imports the office view (check-view-boundaries).
  */
 export const metadata: Metadata = {
   title: 'Nexus Factory · Floor',
@@ -37,11 +36,12 @@ export const viewport: Viewport = {
  */
 const URDU_FONT = "'Noto Naskh Arabic', serif"
 
-export default function FloorLayout({ children }: { children: ReactNode }) {
+export default async function FloorLayout({ children }: { children: ReactNode }) {
   // The version this page is served with (B-W2a-42 safe app updates): the tablet runs it until it may take a newer one.
-  // owb-fl7: Urdu's words are its drafts over the English ones, key by key (messagesFor('ur', …)).
+  // Its words: the language this device speaks, brought by FloorApp (lib/i18n/lists.tsx); the one it was used in last comes with the first page.
+  const used = (await cookies()).get(LOCALE_COOKIE)?.value
   return (
-    <FloorApp appVersion={floorAppVersion()} urduFont={URDU_FONT} catalogues={{ it: messagesFor('it', FLOOR_NAMESPACES), en: messagesFor('en', FLOOR_NAMESPACES), ur: messagesFor('ur', FLOOR_NAMESPACES) }}>
+    <FloorApp appVersion={floorAppVersion()} usedIn={isFloorLocale(used) ? used : null} urduFont={URDU_FONT}>
       {children}
     </FloorApp>
   )

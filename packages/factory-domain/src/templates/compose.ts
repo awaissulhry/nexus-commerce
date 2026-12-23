@@ -1,4 +1,4 @@
-import { escapeHtml } from '../email/footer'
+import { mailPage, mailWords } from '../email/page'
 import type { MailWords } from './mail'
 
 /**
@@ -19,22 +19,14 @@ export interface ComposedWordsMail {
 export interface MailEnd {
   readonly text: readonly string[]
   readonly html: string
+  /** The mail's own link: its line becomes a button (email/page mailWords); absent: the words alone. */
+  readonly link?: { readonly url: string; readonly label: string }
 }
 
 export const SUBJECT_MAX = 200
 
-/** A filled body as HTML: a paragraph at each blank line, its line breaks kept, every character escaped. */
-export function wordsHtml(body: string): string {
-  return body
-    .split(/\n{2,}/)
-    .map((part) => part.trim())
-    .filter((part) => part !== '')
-    .map((part) => `<p>${part.split('\n').map(escapeHtml).join('<br>')}</p>`)
-    .join('')
-}
-
 /** The mail of a template's filled words, the subject on one line (at most 200 characters), with the sender's end. */
 export function composeWordsMail(words: MailWords, end: MailEnd): ComposedWordsMail {
   const subject = words.subject.replace(/\s+/g, ' ').trim().slice(0, SUBJECT_MAX)
-  return { subject, text: [words.body, ...end.text].join('\n'), html: wordsHtml(words.body) + end.html }
+  return { subject, text: [words.body, ...end.text].join('\n'), html: mailPage(mailWords(words.body, end.link ?? null) + end.html) }
 }

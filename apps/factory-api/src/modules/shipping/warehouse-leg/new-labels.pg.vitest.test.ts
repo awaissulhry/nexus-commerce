@@ -135,7 +135,8 @@ describe('a warehouse with a label printer', () => {
     for (const [id, own, other] of [[mine, 'Alphaway 3', 'Betastreet 7'], [theirs, 'Betastreet 7', 'Alphaway 3']] as const) {
       const gone = await sendOn(id, { printsLabels: true })
       expect(gone.status, gone.text).toBe(200)
-      expect(gone.body.newLabels).toEqual({ boxes: 1, missing: [], problem: null, why: null })
+      const [box] = await w.admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1`, [id])
+      expect(gone.body.newLabels).toEqual({ boxes: 1, missing: [], sent: [box!.id], problem: null, why: null })
       const [job] = (await printed(id)).slice(-1)
       expect(job!.siteId).toBe(w.warehouseId)
       expect(job!.zpl).toContain(own)
@@ -178,7 +179,7 @@ describe('a warehouse with a label printer', () => {
     const gone = await sendOn(id, { printsLabels: true, override: { reason: 'The new label is on the box', codes: ['BOX_LABEL_NEW_ON'] } })
     expect(gone.status, gone.text).toBe(200)
     // Somebody just said that it is on: no second one is printed, and nothing stands in red, however long the printer is silent.
-    expect(gone.body.newLabels).toMatchObject({ missing: [] })
+    expect(gone.body.newLabels).toMatchObject({ missing: [], sent: [] })
     expect((await printed(id)).length).toBe(before + 1)
     await w.force(`UPDATE "PrintJob" SET "createdAt" = "createdAt" - interval '30 seconds' WHERE id = $1`, [(await printed(id)).at(-1)!.id])
     expect(await missing(id)).toEqual([])

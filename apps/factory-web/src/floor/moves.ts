@@ -10,7 +10,8 @@ import { TASK_ROUTES } from './tasks/routes'
  *    page is a thin shell around a client screen, so what is kept holds no data. A move between them needs no network;
  *  - `experimental.useOffline` makes Next wait for the network instead of that full page load;
  *  - `FloorMoves` is what the screens call for a page the tablet does not hold: the move that waits is taken back, so it cannot fire
- *    when the network returns, and the frame says why. No service worker and no offline shell (B-W0-30): a real reload offline
+ *    when the network returns, and the frame says why. It never says "later" of a person hurt: with those words stand the number and the red
+ *    button (calls/view/HurtHere), and they stay when the page was Help or the report of an accident. No service worker and no offline shell (B-W0-30): a real reload offline
  *    still ends on the browser's error page.
  */
 
@@ -46,8 +47,8 @@ export interface MoveDeps {
   readonly at: () => string
   /** Whether the server answers. */
   readonly reachable: () => Promise<boolean>
-  /** The frame says that this page opens when the network is back. */
-  readonly held: (held: boolean) => void
+  /** The frame says that this page (`to`) opens when the network is back. */
+  readonly held: (held: boolean, to?: string) => void
 }
 
 export class FloorMoves {
@@ -90,7 +91,7 @@ export class FloorMoves {
     this.waiting = null
     // Back to where the screen is: the waiting move is dropped, and nothing jumps when the network returns.
     this.deps.replace(move.from)
-    this.deps.held(true)
+    this.deps.held(true, move.to)
     this.shown = setTimeout(() => this.release(), HELD_SHOWN_MS)
   }
 

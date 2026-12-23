@@ -42,14 +42,11 @@ const sameWords = (one: string, other: string): boolean => one.trim().toLocaleLo
 
 /** The line with what the office picked for its sizes in words; a pick for a size the product has is left alone. */
 function withPicks(line: PlannedLine, facts: SizeFacts, as: AcceptAs, picks: readonly SizePick[]): { readonly line: PlannedLine; readonly words: readonly string[] } {
-  const said = as !== 'ORDER' ? [] : line.sizes.filter((row) => saysMeasured(row.size)).map((row): SizePick => ({ lineId: line.requestLineId, words: row.size, pick: 'MADE_TO_MEASURE' }))
-  // What the office picks goes before what the words say.
-  const mine = [...picks.filter((pick) => pick.lineId === line.requestLineId), ...said]
+  const mine = picks.filter((pick) => pick.lineId === line.requestLineId)
   if (mine.length === 0) return { line, words: [] }
   const known = new Set([...facts.range, ...facts.scale])
   const words: string[] = []
   let later = 0
-  let measured = false
   const sizes = line.sizes.flatMap((row) => {
     const found = sizeOnLine(row.size, facts)?.guessed === undefined ? undefined : mine.find((pick) => sameWords(pick.words, row.size))
     if (!found) return [row]
@@ -60,18 +57,50 @@ function withPicks(line: PlannedLine, facts: SizeFacts, as: AcceptAs, picks: rea
       words.push(row.size.trim())
       return [{ size: found.pick.size, quantity: row.quantity }]
     }
-    if (found.pick === 'MADE_TO_MEASURE') {
-      measured = true
-      return [row]
-    }
     words.push(row.size.trim())
     later += row.quantity
     return []
   })
-  if (measured) return { line: { ...line, madeToMeasure: true }, words: [] }
   const pieces = line.pieces ?? (later > 0 ? line.sizes.reduce((sum, row) => sum + row.quantity, 0) : undefined)
   return { line: { ...line, sizes, ...(pieces !== undefined ? { pieces } : {}) }, words }
 }
+
+/**
+ * What of a line is made to measure because the office picked it, or because the customer wrote it: each piece is a line of its own, for its own person
+ * where the row says who; the customer's words stay on it. The other sizes of the line stay together. Several people never share one line, one basket
+ * and one sheet of measures. Only on an order: a quote keeps its row.
+ */
+function measuredApart(sent: PlannedLine, facts: SizeFacts | undefined, as: AcceptAs, picks: readonly SizePick[]): readonly PlannedLine[] {
+  if (as !== 'ORDER' || sent.madeToMeasure) return [sent]
+  const isMeasured = (words: string): boolean => {
+    // What the office picks goes before what the words say; a size the product has asks nothing.
+    const picked = facts !== undefined && sizeOnLine(words, facts)?.guessed !== undefined ? picks.find((pick) => pick.lineId === sent.requestLineId && sameWords(pick.words, words)) : undefined
+    return picked ? picked.pick === 'MADE_TO_MEASURE' : saysMeasured(words) && !(facts?.scale ?? []).includes(words.trim())
+  }
+  const measured = sent.sizes.filter((row) => isMeasured(row.size))
+  if (measured.length === 0) return [sent]
+  const taken = new Set<string>()
+  const lines = measured.flatMap((row) => {
+    const who = (sent.people ?? []).filter((person) => person.size !== null && sameWords(person.size, row.size))
+    const words = saysMeasured(row.size) ? null : row.size.trim()
+    return Array.from({ length: row.quantity }, (_, index): PlannedLine => {
+      const { people, ...line } = sent
+      const own = people?.length === 1 ? people : who.length === row.quantity ? [who[index]!] : undefined
+      for (const person of own ?? []) taken.add(person.id)
+      return { ...line, sizes: [], pieces: 1, madeToMeasure: true, measured: true, ...(words === null ? {} : { note: noteWithSizeAsked(sent.note, words), sizeText: words }), ...(own ? { people: own } : {}) }
+    })
+  })
+  const { people, ...line } = sent
+  const sizes = sent.sizes.filter((row) => !measured.includes(row))
+  const pieces = (sent.pieces ?? sent.sizes.reduce((sum, row) => sum + row.quantity, 0)) - lines.length
+  if (pieces <= 0) return lines
+  const left = people?.length === 1 ? people : lines.every((made) => made.people) ? (people ?? []).filter((person) => !taken.has(person.id)) : []
+  return [{ ...line, sizes, ...(sent.pieces === undefined ? {} : { pieces }), ...(left.length > 0 ? { people: left } : {}) }, ...lines]
+}
+
+/** The lines a planned line becomes, each in the sizes of its product: what is made to measure apart, one line for each piece. */
+export const linesOnScale = (sent: PlannedLine, facts: SizeFacts | undefined, as: AcceptAs, picks: readonly SizePick[] = []): readonly LineOnScale[] =>
+  measuredApart(sent, facts, as, picks).map((line) => plannedOnScale(line, facts, as, picks))
 
 /**
  * s2-lines-tabs (D3, "a size outside the scale = one size + the words + a warning"): a line the Confirm is about to make, in the sizes of its
@@ -83,7 +112,7 @@ export function plannedOnScale(sent: PlannedLine, facts: SizeFacts | undefined, 
   if (facts === undefined) return { line: sent, warnings: [], notNamed: [], questions: [] }
   const picked = withPicks(sent, facts, as, picks)
   const { line } = picked
-  // Made to measure: its base sizes stay as they were said, no size of the product is asked.
+  // Made to measure: no size of the product is asked.
   if (line.madeToMeasure) return { line, warnings: [], notNamed: [], questions: [] }
   const made = sizesOnLine(line.sizes, facts, line.pieces !== undefined)
   // A picked size changes what is made, never what was asked: the words stay as the customer said them, each size with its pieces.

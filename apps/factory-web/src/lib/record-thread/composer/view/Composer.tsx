@@ -45,7 +45,7 @@ import { AskBar, ComposerHeld, ComposerRow, composerKeys, LinkBar, ReaderTabs, R
 import { audienceOf, audiencesOf, AUDIENCE_TONE, draftForAudience, hintKey, voiceAudienceOf, type Audience, type VoiceAudience } from '../model'
 import { answersFloor, crossedAsked, floorAsks, floorToOf, floorToWords, withoutCrossed, type FloorTo } from '../model'
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
-import { hintName, roomDraft } from '../model'
+import { hintName, roomDraft, sameFileAsked, sameFileSaid } from '../model'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
@@ -345,6 +345,8 @@ export function Composer(props: ComposerProps) {
       <AskBar tone="warning" icon={<Euro size={16} aria-hidden />} acts={<Button size="sm" onClick={send}>{sendWords(NAMES_PRICE_SEND)}</Button>}>
         {sendWords(namesPriceWords(draft.mode).key)}
       </AskBar>
+    ) : sameFileSaid(draft, context) ? (
+      <SameFileAsk ticked words={null} party={party} onTick={() => change({ sameFileOk: undefined })} />
     ) : namesOtherAsked(draft) ? (
       <NamesOther ticked words={null} onTick={(ticked) => change({ namesNoOtherCustomer: ticked })} />
     ) : null
@@ -370,6 +372,8 @@ export function Composer(props: ComposerProps) {
     <AskBar id={heldId} tone="danger" icon={<CircleAlert size={16} aria-hidden />} acts={!room && !lockedFloor && audiences.includes('office') ? <Button size="sm" onClick={() => pick('office')}>{t('floor.toOffice')}</Button> : null}>
       {heldText}
     </AskBar>
+  ) : held?.key === 'held.sameFile' ? (
+    <SameFileAsk ticked={false} id={heldId} words={heldText} party={party} onTick={() => change({ sameFileOk: sameFileAsked(draft, context)?.key })} />
   ) : held?.key === 'held.namesOther' ? (
     <NamesOther ticked={false} id={heldId} words={heldText} onTick={(ticked) => change({ namesNoOtherCustomer: ticked })} />
   ) : floorAsks(draft, context) && held?.key === 'held.floorPick' ? (
@@ -568,6 +572,17 @@ export function Composer(props: ComposerProps) {
       }
       announce={announce}
     />
+  )
+}
+
+/** The factory has the same file already (never whose, or where): the writer says once that it is right for this customer. */
+function SameFileAsk({ id, words, party, ticked, onTick }: { id?: string | undefined; words: string | null; party: string; ticked: boolean; onTick: () => void }): ReactNode {
+  const t = useT('record-thread-composer')
+  return (
+    <AskBar id={id} tone="warning" icon={<CircleAlert size={16} aria-hidden />}>
+      {words && <p className="fw-rt-cx-line">{words}</p>}
+      <Checkbox label={t('sameFile.tick', { party })} checked={ticked} onChange={onTick} />
+    </AskBar>
   )
 }
 

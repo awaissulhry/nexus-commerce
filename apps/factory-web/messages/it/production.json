@@ -939,6 +939,7 @@
       "lateBy": "In ritardo · {count} g",
       "floorSays": "In ritardo · il reparto dice {count} g",
       "AT_RISK": "A rischio",
+      "customerAtRisk": "Data a rischio",
       "NOT_PROMISED": "Data da definire",
       "ON_TIME": "In linea",
       "none": "Nessun piano ancora",

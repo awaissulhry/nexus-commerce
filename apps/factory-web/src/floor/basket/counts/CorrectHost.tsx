@@ -18,7 +18,7 @@ import { basketNameOf } from '../model'
 import { useFloorWindowLabels } from '../parts'
 import { correctDoor } from './correct-door'
 import { CorrectionSent } from './CorrectionSent'
-import { correctHeld, correctPayload, counted, draftOf, type CountDraft } from './model'
+import { correctHeld, correctPayload, counted, draftOf, partsOf, type CountDraft } from './model'
 import { useCountReasons } from './use-reasons'
 import { CountsBody, type ReasonAsk } from './view/CountsBody'
 
@@ -40,6 +40,7 @@ const WHY_ICON: Readonly<Record<CorrectionReason, ReasonTile['icon']>> = { count
 export function CorrectHost() {
   const { api, me, online, queue, queueSnapshot, sessionEnded } = useFloor()
   const t = useT('floor-counts')
+  const td = useT('floor-data')
   const labels = useFloorWindowLabels()
   const locale = useFloorFormatLocale()
   const feedback = useConfirmFeedback()
@@ -118,7 +119,8 @@ export function CorrectHost() {
                 key={row.key}
                 icon={row.pending ? <Hourglass /> : <Pencil />}
                 title={basketNameOf(row.bundleCode)}
-                meta={[row.operation.name, t('correct.good', { count: row.good }), floorTime(row.at, { locale }), row.pending ? t('correct.pending') : null].filter(Boolean).join(' · ')}
+                meta={partsOf([row.operation.name, t('correct.good', { count: row.good }), floorTime(row.at, { locale }), ...(row.pending ? [t('correct.pending')] : row.saidNo ? [t('correct.saidNo'), row.saidNo.reason ? td(`CORRECTION_REFUSAL.${row.saidNo.reason}`) : null, row.saidNo.words] : [])])}
+                tone={row.saidNo && !row.pending ? 'warning' : 'neutral'}
                 onPress={row.pending ? undefined : () => setStep(openOne(row, step.rows))}
               />
             ))}
@@ -141,7 +143,7 @@ export function CorrectHost() {
       title = t('correct.title')
       body = (
         <>
-          <p className="fw-cnt-sub">{[basketNameOf(target.bundleCode), target.operation.name, t('correct.good', { count: target.good })].join(' · ')}</p>
+          <p className="fw-cnt-sub">{partsOf([basketNameOf(target.bundleCode), target.operation.name, t('correct.good', { count: target.good })])}</p>
           <CountsBody
             draft={draft}
             most={most}

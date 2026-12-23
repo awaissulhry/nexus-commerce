@@ -55,5 +55,8 @@
     "today": "Oggi",
     "order": "Ordine",
     "page": "Indietro"
+  },
+  "file": {
+    "opening": "Si apre il file…"
   }
 }

@@ -1,6 +1,8 @@
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { knownContentOf, wordFor } from '../../files/known-content'
 import { readOfficeReached, withRecordParty, type OfficeRow } from '../../files/files'
 import { fileLivePartyId } from '../../files/record-scope'
 import { normaliseVisibility } from '../../files/rules'
@@ -16,6 +18,8 @@ export interface FilesToShow {
   readonly record: { readonly type: string; readonly id: string }
   readonly partyId: string
   readonly fileIds: readonly string[]
+  /** The person said that a file the factory has already is right for this customer. */
+  readonly sameFileOk?: boolean
 }
 
 /** Shows these files of the record to its customer; one that is no current file of it, or not this customer's, refuses all. `only`: the others stay as they are. */
@@ -31,11 +35,20 @@ export async function showFiles(caller: CommandCaller, context: OfficeContext, i
     show.push({ file, visibility: [...sharing.visibility] })
   }
   if (show.length === 0) return
+  // The one step every file passes on its way to a customer in the chat: another customer's content is never shown in silence.
+  const known = await caller.withClient((client) => knownContentOf(client, show.map(({ file }) => file), { partyId, writerId: context.actorId }))
+  const words = new Map(show.map(({ file }) => [file.id, wordFor(actorOf(context), { companyId: file.companyId, partyId }, known.get(file.id)!.anothers)] as const))
+  const held = show.find(({ file }) => words.get(file.id) === 'STAYS') ?? show.find(({ file }) => words.get(file.id) === 'ASK' && input.sameFileOk !== true)
+  if (held) {
+    const code = words.get(held.file.id) === 'ASK' ? 'SAME_FILE_ASK' : 'SAME_FILE_HERE'
+    const said = chatDoorWords(code, 'office', 'en')
+    throw new DomainError('conflict', said, [{ path: `refusal/${code}`, message: said }, { path: `body/attachments/${input.fileIds.indexOf(held.file.id)}`, message: said }])
+  }
   await command(caller, { name: 'threads.designerPass.show', input: { shownFor: input.shownFor, fileIds: show.map(({ file }) => file.id) } }, async (tools) => {
     for (const { file, visibility } of show) {
       const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE' }, data: { visibility: visibility as OfficeRow['visibility'], partyId, version: { increment: 1 }, updatedAt: tools.now } })
       if (moved.count === 0) throw new ConflictError('A picture changed meanwhile. Read it again.')
-      tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility, partyId, shownFor: input.shownFor } })
+      tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility, partyId, shownFor: input.shownFor, ...(input.sameFileOk ? { sameFileOk: true } : {}) } })
       tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: visibility, partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
     }
     return null

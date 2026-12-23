@@ -41,11 +41,11 @@ export async function markLabelsDue(tx: CommandTx, shipmentId: string): Promise<
 export const sameKept = (a: unknown, b: unknown): boolean => isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)))
 
 /**
- * Something a label shows moved outside the box: where it goes, who sends it, or how the customer's label looks. Of the shipments that are still
+ * Something a label shows moved outside the box: where it goes, who sends it, the customer's own order number, or how the customer's label looks. Of the shipments that are still
  * here, every box that has a label, or gets one in this moment, has its label due again, closed on the phone or packed by the office, so the bench and the
  * office are told before it leaves. `shows`: only labels that print such a row; left out, the label itself is another one.
  */
-export async function movedLabelsDue(tx: CommandTx, where: Prisma.ShipmentWhereInput, shows?: 'SHIP_TO' | 'SENDER'): Promise<number> {
+export async function movedLabelsDue(tx: CommandTx, where: Prisma.ShipmentWhereInput, shows?: 'SHIP_TO' | 'SENDER' | 'CUSTOMER_ORDER'): Promise<number> {
   const here: Prisma.ShipmentWhereInput = { AND: [where], status: { in: ['DRAFT', 'PACKED'] }, parcels: { some: LABELLED } }
   const shipments = await tx.shipment.findMany({ where: here, select: { id: true, companyId: true, partyId: true } })
   const prints = new Map<string, boolean>()

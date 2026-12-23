@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { gainsCustomer, passKnownContent } from '../known-content'
 import { randomUUID } from 'node:crypto'
 import type { FileCategory, Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -94,6 +96,7 @@ export function sessionViewOf(session: SessionRow, fileSizeBytes: number) {
 export type SessionView = ReturnType<typeof sessionViewOf>
 
 export interface LargeUploadRequest {
+  readonly override?: OverrideInput | undefined
   readonly companyId?: string | null | undefined
   readonly recordType: string
   readonly recordId: string
@@ -186,12 +189,13 @@ async function begin(runtime: FilesRuntime, caller: CommandCaller, announced: An
   return { file: outcome.result.file, session: outcome.result.session }
 }
 
-async function insertFirst(tools: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context'>, announced: Extract<Announced, { kind: 'first' }>, storageKey: string): Promise<OfficeRow> {
+async function insertFirst(tools: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context' | 'overridden'>, announced: Extract<Announced, { kind: 'first' }>, storageKey: string): Promise<OfficeRow> {
   const { tx, now, context } = tools
   const { request, sharing } = announced
   if (sharing.companyId !== null && !(await tx.company.findUnique({ where: { id: sharing.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
   await checkSite(tx, sharing)
   const id = newId()
+  if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id, sha256: request.sha256, companyId: sharing.companyId }], sharing.partyId, request.override)
   const row = await tx.storedFile.create({
     data: {
       id,

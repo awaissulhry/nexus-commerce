@@ -948,6 +948,35 @@ describe('a person hurt is never answered by an old call, and never silent while
     expect(await rings(here.id)).toEqual(['PRESSED'])
   })
 
+  it('kept with no network since yesterday: it says when it was pressed, not now, and rings all the same', async () => {
+    await longSolved()
+    await fresh()
+    const said = await kept('caller', 20 * 60, 'andon.call.send', { code: SAFETY_CODE })
+    const [row] = await admin<{ ago: number }>(`SELECT round(extract(epoch FROM now() - "sentAt") / 60)::int AS ago FROM "HelpCall" WHERE id = $1`, [said.result.id])
+    expect(row!.ago).toBe(20 * 60)
+    expect(await screensOf(said.result.id)).toEqual(['red', 'line', 'green'])
+    expect((await hurtCards('red'))[0]).toMatchObject({ id: said.result.id })
+  })
+
+  it('kept with no network, and "I am at the warehouse" said since: nobody knows where it was', async () => {
+    await fresh()
+    await replica(`UPDATE "FloorSession" SET "atWarehouse" = true, "departmentId" = NULL WHERE id = (SELECT "currentSessionId" FROM "Device" WHERE id = $1)`, [P.caller.phone])
+    await replica(`INSERT INTO "AuditLog" SELECT (jsonb_populate_record(a, jsonb_build_object('id', $2::text, 'action', 'floor.session.atWarehouse', 'recordType', 'FloorSession', 'recordId', (SELECT "currentSessionId"::text FROM "Device" WHERE id = $1), 'at', now()))).* FROM "AuditLog" a WHERE a."tenantId" = $3 LIMIT 1`, [P.caller.phone, newId(), A.tenant])
+    const said = await kept('caller', 5, 'andon.call.send', { code: SAFETY_CODE })
+    expect(await stands(said.result.id)).toMatchObject({ place: null })
+  })
+
+  it('where who called is goes with the health of the call: its history says only that it was told', async () => {
+    const there = await elsewhereOf()
+    await fresh()
+    const first = await send('tablet', SAFETY_CODE)
+    await pickHere(there.id)
+    expect(there.names).toContain((await stands(first.id)).caller)
+    const history = (await admin<Json>(`SELECT before::text AS b, after::text AS a FROM "AuditLog" WHERE "recordId" = $1`, [first.id])).map((row) => `${row.b} ${row.a}`).join(' ')
+    expect(history).toContain('"callerPlace": "told"')
+    for (const name of there.names) expect(history).not.toContain(name)
+  })
+
   it('kept with no network, and another department picked since: the call never says the wrong place, it says that nobody knows it yet', async () => {
     const there = await elsewhereOf()
     await fresh()

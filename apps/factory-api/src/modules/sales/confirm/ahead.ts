@@ -5,6 +5,8 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { decideGate } from '../../compliance/gates/gate'
 import { countryOf, marketOfCountry, readMarkets } from '../../compliance/gates/facts'
+import { leathersNotListed } from '../../product/leathers/not-listed'
+import { requestLineLeathersOf } from '../portal-ordering/choice-leather'
 import { readLines } from '../portal-ordering/store'
 
 /**
@@ -15,17 +17,21 @@ import { readLines } from '../portal-ordering/store'
  *   INVOICE_ADDRESS    the customer's invoice address cannot be used (it ended, or waits for our check): on the customer's page
  *   OTHER              any other problem that no reason passes (a price that does not read, an address in use that ended), in its own words
  *   CERTIFICATE        a product lacks what the law asks for the release: the Confirm goes on, the Print would stop
+ *   LEATHER            the leather of a line is not in its product's list of materials: nothing stops, and the works would make another one
  */
-export const AHEAD_CODES = ['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE'] as const
+export const AHEAD_CODES = ['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE', 'LEATHER'] as const
+export const AHEAD_STOPS = ['CONFIRM', 'PRINT', 'NOTHING'] as const
 export type AheadCode = (typeof AHEAD_CODES)[number]
 
 export interface Ahead {
   readonly code: AheadCode
-  /** What it stops: this Confirm, or the Print after it. */
-  readonly stops: 'CONFIRM' | 'PRINT'
+  /** What it stops: this Confirm, or the Print after it; NOTHING: what is made would not be what is ordered. */
+  readonly stops: (typeof AHEAD_STOPS)[number]
   readonly words: string
   /** The record where it is solved (the customer's, the product's); null: in the window itself. */
   readonly on: { readonly type: 'Party' | 'Style'; readonly id: string; readonly label: string } | null
+  /** LEATHER: what the line is ordered in, and what the list says. */
+  readonly leather?: { readonly ordered: string; readonly listed: string } | undefined
 }
 
 export const NO_INVOICE_ADDRESS = 'body/billToAddressId'
@@ -50,6 +56,17 @@ export async function printStops(tx: CommandTx, request: { readonly id: string; 
   const address = await tx.partyAddress.findFirst({ where: request.shipToAddressId ? { id: request.shipToAddressId, partyId: request.partyId } : { partyId: request.partyId, status: 'ACTIVE', isDefaultShipTo: true }, select: { country: true } })
   const missing = await certificatesMissing(tx, { id: request.id, companyId: request.companyId, destination: countryOf(address) }, lines, now)
   return missing.map((row) => ({ code: 'CERTIFICATE', stops: 'PRINT', words: row.words, on: { type: 'Style', id: row.style.id, label: `${row.style.code} · ${row.style.name}` } }))
+}
+
+/** The lines whose leather is not in their product's list of materials: said here, because nobody else would before it is cut. */
+export async function leatherAhead(tx: CommandTx, request: { readonly id: string }): Promise<Ahead[]> {
+  const lines = await readLines(tx, [request.id])
+  const leathers = await requestLineLeathersOf(tx, lines)
+  const picked = lines.flatMap((line) => { const leather = leathers.get(line.id); return line.styleId !== null && leather ? [{ styleId: line.styleId, valueId: leather.valueId }] : [] })
+  return (await leathersNotListed(tx, picked)).map(({ style, ordered, listed }): Ahead => {
+    const leather = { ordered, listed: listed.join(', ') }
+    return { code: 'LEATHER', stops: 'NOTHING', words: `${style.name} is ordered in ${leather.ordered}; its list of materials says ${leather.listed}.`, on: { type: 'Style', id: style.id, label: style.name }, leather }
+  })
 }
 
 export interface CertificateMissing {

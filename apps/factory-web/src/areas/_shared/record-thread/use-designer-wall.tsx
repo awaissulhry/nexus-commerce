@@ -79,7 +79,7 @@ export function useDesignerWall(host: WallHost): DesignerWall {
   const [problem, setProblem] = useState<{ id: string; words: string; anyway?: boolean } | null>(null)
   const [editing, setEditing] = useState<{ id: string; words: string } | null>(null)
   /** What the person was warned about on a card and sends all the same. */
-  const [anyway, setAnyway] = useState<{ id: string; namesNoOtherCustomer?: boolean; pricesInWordsOk?: boolean } | null>(null)
+  const [anyway, setAnyway] = useState<{ id: string; namesNoOtherCustomer?: boolean; sameFileOk?: boolean; pricesInWordsOk?: boolean } | null>(null)
   const [link, setLink] = useState<string | null>(null)
   const thread = useRef(host.onThread)
   thread.current = host.onThread
@@ -113,7 +113,8 @@ export function useDesignerWall(host: WallHost): DesignerWall {
     if (issue) return issue[locale === 'it' ? 'it' : 'en']
     const code = refusalCode(error)
     if (code === 'NAMES_OTHER_CUSTOMER' || code === 'NAMES_A_PRICE') return t(`refusal.${code}`)
-    if (code === 'NO_PORTAL') return t('refusal.NO_PORTAL', { customer })
+    if (code === 'NO_PORTAL' || code === 'SAME_FILE_ASK') return t(`refusal.${code}`, { customer })
+    if (code === 'SAME_FILE_HERE') return t('refusal.SAME_FILE_HERE')
     if (isApiError(error) && error.status === 409) return t('refusal.changed')
     return t('refusal.other')
   }
@@ -124,7 +125,7 @@ export function useDesignerWall(host: WallHost): DesignerWall {
     work()
       .catch((error: unknown) => {
         const code = refusalCode(error)
-        const warned = code === 'NAMES_OTHER_CUSTOMER' ? { namesNoOtherCustomer: true } : code === 'NAMES_A_PRICE' ? { pricesInWordsOk: true } : null
+        const warned = code === 'NAMES_OTHER_CUSTOMER' ? { namesNoOtherCustomer: true } : code === 'SAME_FILE_ASK' ? { sameFileOk: true } : code === 'NAMES_A_PRICE' ? { pricesInWordsOk: true } : null
         if (warned) setAnyway((now) => ({ ...(now?.id === pass.id ? now : {}), id: pass.id, ...warned }))
         setProblem({ id: pass.id, words: wordsOf(error), ...(warned ? { anyway: true } : {}) })
       })

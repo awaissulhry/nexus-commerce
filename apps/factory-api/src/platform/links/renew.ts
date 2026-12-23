@@ -278,8 +278,9 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
     system.log.info({ kind: (error as Error).name }, 'a link renewal lost to a newer change')
     return 'CHANGED'
   }
-  const text = linkFilesMail({ locale, companyName, secure, fileNames: names, expiresAt: new Date(queued.expiresAt), uses: queued.maxUses, password: link.passwordHash !== null, renewal: true, message: null }, auth.link('/l', token.value)).body
-  const outcome = await deliverLinkMail(email, system, queued.outboundId, text, null, auth.clock)
+  const url = auth.link('/l', token.value)
+  const text = linkFilesMail({ locale, companyName, secure, fileNames: names, expiresAt: new Date(queued.expiresAt), uses: queued.maxUses, password: link.passwordHash !== null, renewal: true, message: null }, url).body
+  const outcome = await deliverLinkMail(email, system, queued.outboundId, { body: text, link: url }, null, auth.clock)
   return outcome === 'SENT' ? 'SENT' : 'MAIL_FAILED'
 }
 

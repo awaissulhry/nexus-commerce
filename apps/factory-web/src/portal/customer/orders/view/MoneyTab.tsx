@@ -323,6 +323,7 @@ function Invoices({ read, money, day, wide }: { read: MoneyRead; money: (minor: 
               cells: [
                 <span key="doc">
                   <b>{page(`money.invoice.${invoice.kind}`)}</b> <span className="fw-pord-mono">{invoice.number}</span>
+                  {(invoice.orders ?? 1) > 1 ? <small> · {page('money.invoiceOrders', { count: invoice.orders! })}</small> : null}
                 </span>,
                 day(invoice.date),
                 <Pill key="state" tone="info">

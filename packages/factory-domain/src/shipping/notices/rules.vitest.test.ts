@@ -57,6 +57,8 @@ describe('the mail', () => {
     expect(mail.text).toContain('Tracking number: FK0002\n')
     expect(mail.text).toContain('- GP1 Jacket · Black: 50 × 1, 52 × 2 (3 pieces)')
     expect(mail.html).not.toContain('http://insecure.example')
+    const measured = noticeMail({ locale: 'it', companyName: 'Demo', shipmentNumber: 'SH-1', customerRef: null, carrierName: null, manualTrackingNumber: null, expectedDeliveryAt: null, parcels: [{ seq: 1, trackingNumber: 'FK0003', trackingUrl: null, contents: [{ style: 'GP1 Jacket', colour: 'Black', sizes: [{ size: 'MTM', quantity: 1 }] }] }] })
+    expect(measured.text).toContain('Black: su misura × 1')
     expect(noticeMail({ locale: 'it', companyName: 'Demo', shipmentNumber: 'SH-1', customerRef: null, carrierName: null, manualTrackingNumber: 'MAN-1', expectedDeliveryAt: null, parcels: [] }).subject).toBe('Il vostro ordine SH-1 è in viaggio - Demo')
   })
 

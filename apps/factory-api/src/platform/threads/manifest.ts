@@ -12,6 +12,8 @@ export const manifest = defineManifest({
   'POST /threads/:recordType/:recordId/notes': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   // ---- B-TH-044 (G15): a reply the record's party reads in its portal, with no mail — whoever may write on the record (threads.post).
   'POST /threads/:recordType/:recordId/replies': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /threads/uploads/:fileId/discard': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'GET /threads/:recordType/:recordId/replies/files': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'POST /threads/:recordType/:recordId/replies/waiting': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'POST /threads/waiting/:waitId/undo': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'POST /threads/waiting/:waitId/send': { audiences: ['office'], permission: 'threads.post', scope: 'record' },

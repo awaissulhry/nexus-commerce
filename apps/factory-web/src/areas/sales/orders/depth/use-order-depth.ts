@@ -42,7 +42,7 @@ import { outsideRefusalOf } from '../../../_shared/document-send/model'
 import { confirmationRecipient, confirmationSendBody, depthCanOf, priorityBody, readProblemOf, writeProblemOf, type DepthCan } from './model'
 import type { Phrase } from '../model'
 // ---- F-OC-201 / 203 (L5, L9): the confirmation in the order's language; "Ask {customer}…" on a revision never asked ----
-import { customerLocaleOf, customerQuestionOf } from '../record/lines-draft'
+import { bringCustomerWords, customerLocaleOf, customerQuestionOf } from '../record/lines-draft'
 import { askRecipientOf, askRevisedOrder, type AskReach } from '../record/revised-order-ask'
 // ---- end F-OC-201 / 203
 
@@ -405,6 +405,7 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
       const recipient = askRevision?.recipient
       void write(
         async () => {
+          await bringCustomerWords(order)
           const reach = await askRevisedOrder(api, order, now.amendmentId, customerQuestionOf(order, ''), { quotes: readsQuotes }, recipient)
           setAskRevision((known) => ({ recipient: known?.recipient, reach }))
           againChanges()

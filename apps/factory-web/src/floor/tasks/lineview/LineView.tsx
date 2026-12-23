@@ -11,6 +11,8 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { AsOfMemory } from '../shared/as-of'
+import { widerOverride } from '../../../lib/team-hand/requests'
+import { newWarningsOf } from '../../leader/give'
 import { anywayWarningsOf, kindReasonOf, knownWords, otherKindAlone } from '../shared/anyway'
 import { queuedView } from '../shared/queued'
 import { floorStepUp, steppedUp } from '../shared/step-up'
@@ -79,7 +81,7 @@ import {
   rejectTiles,
   SCAN_ON_BEHALF,
   selectedCall,
-  TEAM_WARNINGS,
+  ENTRY_WARNINGS,
   toggleTopic,
   waitingItems,
   waitingKey,
@@ -522,8 +524,9 @@ export function FloorLineView() {
         feedback('warning')
         return setStep({ ...shown, busy: false, problem: done.problem, kindAnyway: true })
       }
-      const teamWarnings = override ? null : anywayWarningsOf(done.problem, knownWords(TEAM_WARNINGS, t))
-      if (teamWarnings) {
+      // The office asks step by step (nobody looked at the garment, then another team's): what one window passed is never asked again.
+      const teamWarnings = newWarningsOf(anywayWarningsOf(done.problem, knownWords(ENTRY_WARNINGS, t)) ?? [], override?.codes ?? [])
+      if (teamWarnings.length > 0) {
         feedback('warning')
         return setStep({ ...shown, busy: false, teamAnyway: teamWarnings })
       }
@@ -643,7 +646,7 @@ export function FloorLineView() {
         return
       // S5 N25 (G8): another team's bundle or person — the entry again with the reason (the kind's reason, when one was given, goes too).
       case 'behalfTeamAnyway':
-        if (shown.kind === 'behalf' && shown.teamAnyway) void sendEntry(shown.passed?.kindReason, action.override)
+        if (shown.kind === 'behalf' && shown.teamAnyway) void sendEntry(shown.passed?.kindReason, widerOverride(shown.passed?.override ?? null, action.override.codes, action.override.reason))
         return
       // owr-s5-ov-c4-web (C45): the sheet's Reassign — the held person again, with the reason.
       case 'reassignAnyway':

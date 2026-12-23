@@ -119,8 +119,8 @@
   }
 }
 
-/* A finger, whatever the size: a tap calls the number, and there is no Tab. */
-@media (pointer: coarse) {
+/* A finger, whatever the size, or a screen of a phone's width: there is no Tab, and "press the button" is right for both. */
+@media (max-width: 760px), (pointer: coarse) {
   .fw-hurt-desk-only {
     display: none;
   }

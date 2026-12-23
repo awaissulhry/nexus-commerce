@@ -19,6 +19,7 @@ import { companyBankDetails } from '../../sales/deposits/deposits'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
+import { sizeTimes } from '@nexus/factory-domain/product/styles/to-measure'
 
 /**
  * What a proforma says, read from its record (B-W2b-391; LOG-058; factory-domain shipping/proforma/rules.ts): the record's
@@ -165,7 +166,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       problems.push(`${group.code}: its order line has a VAT the proforma cannot print.`)
       continue
     }
-    const sizes = [...group.sizes].map(([size, quantity]) => `${size}×${quantity}`).join(', ')
+    const sizes = [...group.sizes].map(([size, quantity]) => sizeTimes(size, quantity, language)).join(', ')
     proformaLines.push({ code: group.code, description: customsDescription(`${group.goods}, ${sizes}`, group.customs, language), quantity: group.quantity, uom: 'PCS', unitPrice: group.unitPrice, treatment: group.treatment })
   }
   const weighed = parcels.length > 0 && parcels.every((parcel) => parcel.grossWeightKg !== null)

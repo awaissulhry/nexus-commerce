@@ -10,6 +10,9 @@
 
 import { CATALOGUE } from '../i18n/messages'
 import { LOCALES, type Locale } from '../i18n/locales'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists('department')
 
 /**
  * The DS tones a department takes (`--nds-grid-tone-<tone>-{bg,fg,rule,solid}`, packages/ui tokens.css): the ten group tones, and since
@@ -70,6 +73,12 @@ export const FIXED_DEPARTMENTS: readonly FixedDepartment[] = Object.freeze([
   { no: 9, tone: 'lime', icon: 'boxes' },
 ])
 
+/**
+ * What the seed calls them (packages/factory-db: English, in every language of the page): data, not words, so by them one knows a department nobody
+ * renamed without the English word list. department.vitest.test.ts holds them against the catalogue.
+ */
+export const SEED_NAMES: Readonly<Record<number, string>> = Object.freeze({ 1: 'Pattern', 2: 'Cutting', 3: 'Patchwork & printing', 4: 'Stitching', 5: 'Quality check', 6: 'Packing', 7: 'Product design', 8: 'Injection molding', 9: 'Assembly' })
+
 /** The fixed table as departments, its names from the catalogue (`say` = the department catalogue's translator). */
 export function fixedDepartments(say: (key: string) => string): Department[] {
   return FIXED_DEPARTMENTS.map((fixed) => ({ ...fixed, name: say(`fixed.${fixed.no}.name`), shortName: say(`fixed.${fixed.no}.short`), id: null }))
@@ -108,7 +117,7 @@ const catalogueWord = (locale: string, key: string): string | null => ((LOCALES 
  */
 export function fixedShortOf(row: Pick<DepartmentAnswer, 'number' | 'name'>, locale: string): string | null {
   if (!FIXED_DEPARTMENTS.some((fixed) => fixed.no === row.number)) return null
-  if (row.name.trim() !== catalogueWord('en', `fixed.${row.number}.name`)) return null
+  if (row.name.trim() !== SEED_NAMES[row.number]) return null
   return catalogueWord(locale, `fixed.${row.number}.short`)
 }
 

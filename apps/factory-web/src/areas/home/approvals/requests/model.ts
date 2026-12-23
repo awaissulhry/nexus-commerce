@@ -337,7 +337,11 @@ export function answerProblem(error: unknown): { readonly key: string; readonly 
 // ---- words of a request ---------------------------------------------------------------------------------------------------------
 
 /** A kind as the production parts say it ("Urgent – asked", "Pause"), in both languages (a notice's `{request}`). */
-export const kindWordsOf = (kind: OrderRequestKind): Words => ({ en: productionWordsFor('en')(`parts.request.kind.${kind}`), it: productionWordsFor('it')(`parts.request.kind.${kind}`) })
+export const kindWordsOf = (kind: OrderRequestKind): Words => {
+  const said = (locale: 'en' | 'it') => productionWordsFor(locale)(`parts.request.kind.${kind}`)
+  // Each when it is read: the browser holds the words of the page's language only (lib/i18n/program-lists.ts).
+  return { get en() { return said('en') }, get it() { return said('it') } }
+}
 
 /** The request in words for the inbox's notice: its kind and its order's number (never a customer's name in a sentence of ours). */
 export const noticeFactsOf = (request: Pick<BrandRequest, 'kind' | 'orderId' | 'orderNumber'>): RequestFacts => ({ kindLabel: kindWordsOf(request.kind), record: { type: 'SalesOrder', id: request.orderId, label: request.orderNumber } })

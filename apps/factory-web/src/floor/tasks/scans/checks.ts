@@ -87,14 +87,28 @@ export interface OperationSteps {
   readonly steps: readonly OperationStepRow[]
   /** The required steps with no tick: Finish is held until 0. */
   readonly open: number
+  /** What somebody looks at before a good garment goes on from its Quality step, tile by tile (absent or null: nothing here, or an older server). */
+  readonly look?: readonly LookTileRow[] | null | undefined
 }
+
+export interface LookTileRow {
+  readonly code: string
+  readonly words: string
+  readonly points: readonly string[]
+  readonly done: boolean
+}
+
+/** The tiles nobody answered yet: "All good" ticks these. */
+export const lookOpen = (list: Pick<OperationSteps, 'look'> | null | undefined): readonly LookTileRow[] => (list?.look ?? []).filter((tile) => !tile.done)
+/** "All good" pressed: these tiles are answered (the queue sends their ticks before the report). */
+export const lookedAt = (list: OperationSteps, codes: readonly string[]): OperationSteps => ({ ...list, look: (list.look ?? []).map((tile) => (codes.includes(tile.code) ? { ...tile, done: true } : tile)) })
 
 export const openSteps = (steps: readonly OperationStepRow[]): number => steps.filter((step) => step.required && step.tick === null).length
 
 /** A step ticked on this tablet (the queue sends it before the report that needs it). */
 export function tickStep(list: OperationSteps, code: string, outcome: StepOutcome, at: Date, by: string | null): OperationSteps {
   const steps = list.steps.map((step) => (step.code === code ? { ...step, tick: { outcome, at: at.toISOString(), mine: true, by } } : step))
-  return { steps, open: openSteps(steps) }
+  return { ...list, steps, open: openSteps(steps) }
 }
 
 // ---- the lots scanned at the operation (MES-114) -----------------------------------------------------------------------------
@@ -181,6 +195,8 @@ export const dropLot = (lots: readonly LotLine[], code: string): readonly LotLin
 // ---- why Finish waits ----------------------------------------------------------------------------------------------------------
 
 export type WorkHold =
+  /** Nobody looked at the garment yet; a report without one good garment does not say that anybody did. */
+  | { readonly key: 'look' }
   | { readonly key: 'steps'; readonly count: number }
   | { readonly key: 'component'; readonly code: string; readonly covered: number; readonly garments: number }
   | { readonly key: 'lotCount'; readonly code: string }
@@ -193,6 +209,7 @@ export type WorkHold =
  */
 export function workHold(input: { readonly steps: OperationSteps | null; readonly asked: readonly AskedComponent[]; readonly lots: readonly LotLine[]; readonly counts: Counts; readonly expected: number; readonly firstPiece?: boolean }): WorkHold | null {
   if (input.firstPiece) return { key: 'firstPiece' }
+  if (lookOpen(input.steps).length > 0 && goodOf(input.counts, input.expected) > 0) return { key: 'look' }
   if (input.steps && input.steps.open > 0) return { key: 'steps', count: input.steps.open }
   const garments = garmentsOn(input.counts, input.expected)
   const missing = componentMissing(input.asked, input.lots, garments)

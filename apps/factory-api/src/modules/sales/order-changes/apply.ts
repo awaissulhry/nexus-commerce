@@ -191,7 +191,9 @@ export async function changeMoneyAfterYesInCommand(tools: CommandTools, orderId:
     // A kind of deposit that was switched off meanwhile is not asked, and never stands in the way of the yes: who wanted it hears it.
     const off = !wholeAsked && grown > 0 && asked && (asked.kind ?? (await orderDepositOf(tools, order)).kind) === PENITENTIAL_KIND && !(await caparraPenitenzialeOn(tx, tenantOf(tools), order.companyId)).on
     const depositRequestId = off || wholeAsked ? null : await extraDepositInCommand(tools, order, { growth: grown, revision: null, asked })
-    if (off && since[0]!.actorId) tools.emit({ type: 'sales_order.price_not_asked', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, what: 'DEPOSIT', setById: since[0]!.actorId, partyId: order.partyId } })
+    // The share they typed for the change alone is not asked beside the one on the whole order: they hear that too.
+    const unsaid = off ? 'DEPOSIT' : wholeAsked && grown > 0 && asked ? 'DEPOSIT_IN_WHOLE' : null
+    if (unsaid && since[0]!.actorId) tools.emit({ type: 'sales_order.price_not_asked', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, what: unsaid, setById: since[0]!.actorId, partyId: order.partyId } })
     tools.audit({ action: DEPOSIT_OUT_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { depositRequestId } })
   }
   await remakeScheduleInCommand(tools, order, order.grossAmount, null, { note: 'A second person said yes to the sum: the steps were made again for it.' })

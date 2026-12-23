@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
+import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
-import { newLabelsCame } from './labels-came'
+import { lastLabelCame, newLabelsCame } from './labels-came'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -47,6 +47,17 @@ describe('ten boxes and one driver: one window', () => {
     ])
     expect(doorLines(items, said({ solved: [solvedKey({ id: 'SH-1' }, 'BOX_LABEL_AGAIN')] })).find((line) => line.code === 'BOX_LABEL_AGAIN')).toMatchObject({ done: true })
     expect(byCustomer(items).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
+  })
+
+  it('the tag, the paper and the bag have words of their own: the reason for the labels passes them not, and theirs passes no label', () => {
+    const [stop] = doorStopsOf(refused('conflict', 'x', [{ path: 'override/PACK_POINTS_NOT_TICKED', message: 'Nobody ticked the bag of 2.' }]))!
+    expect(stop).toMatchObject({ code: 'PACK_POINTS_NOT_TICKED', way: 'OWN' })
+    const both: DoorItem = { id: 'SH-9', number: 'SH-9', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'x', way: 'WORDS' }, stop!] }
+    const pack = (reason: string) => ({ reason, name: 'Tag, paper and bag' })
+    expect(doorHeld([both], said({ reason: 'The customer puts the labels on' }))).toBe('door.held.pack')
+    expect(doorHeld([both], said({ pack: pack('I looked: all are there') }))).toBe('door.held.why')
+    const answered = said({ reason: 'The customer puts the labels on', pack: pack('I looked: all are there') })
+    expect([doorHeld([both], answered), passedOf(both, answered)]).toEqual([null, { override: { reason: 'Tag, paper and bag: I looked: all are there · The customer puts the labels on', codes: ['PACK_POINTS_SAID', 'GARMENT_LABELS_OWED'] } }])
   })
 
   it('one that waits for a paper of the law stays, the others go; alone it goes when the paper is there', () => {
@@ -292,11 +303,31 @@ describe('what became of the labels a press sent', () => {
     let turn = 0
     return { get: () => { const prints = answers[Math.min(turn++, answers.length - 1)]; return prints ? Promise.resolve({ prints }) : Promise.reject(new Error('offline')) } } as unknown as ApiClient
   }
-  const now = () => Promise.resolve()
-  it('they came out, or one failed; a read that fails is tried again, and with none at all the page says nothing', async () => {
+  const no = () => Promise.resolve()
+  /** Ten seconds pass between two looks. */
+  const clock = () => {
+    let at = 0
+    return () => (at += 10_000)
+  }
+  const came = (answers: Parameters<typeof api>[0], boxIds = ['b1']) => newLabelsCame(api(answers), 'sh-1', boxIds, no, clock())
+  it('of the boxes the press sent: they came out, or one failed, or the printer is silent; never read, or nothing sent: the page says nothing', async () => {
     const waits = [{ parcelId: 'b1', state: 'WAITS' }]
-    expect(await newLabelsCame(api([waits, waits, [{ parcelId: 'b1', state: 'PRINTED' }]]), 'sh-1', now)).toBe('CAME')
-    expect(await newLabelsCame(api([null, waits, [{ parcelId: 'b1', state: 'FAILED' }]]), 'sh-1', now)).toBe('LATE')
-    expect([await newLabelsCame(api([null]), 'sh-1', now), await newLabelsCame(api([[]]), 'sh-1', now)]).toEqual(['UNKNOWN', 'UNKNOWN'])
+    expect(await came([waits, [{ parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')
+    expect(await came([null, [{ parcelId: 'b1', state: 'FAILED' }]])).toBe('LATE')
+    expect(await came([waits])).toBe('LATE')
+    expect([await came([null]), await came([waits], [])]).toEqual(['UNKNOWN', 'UNKNOWN'])
+  })
+  it('after "It left" a label that was sent just before is watched, unless somebody said what is on the box', async () => {
+    const [waits, came] = [[{ parcelId: 'b1', state: 'WAITS' }, { parcelId: 'b2', state: 'PRINTED' }], [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'PRINTED' }]]
+    const last = (answers: Parameters<typeof api>[0], said: string[] = []) => lastLabelCame(api(answers), 'sh-1', said, no, clock())
+    expect([await last([waits, came]), await last([waits]), await last([came]), await last([null])]).toEqual(['CAME', 'LATE', 'UNKNOWN', 'UNKNOWN'])
+    expect([await last([waits], ['BOX_LABEL_NEW_ON']), await last([waits], ['BOX_LABEL_NOT_OUT']), await last([waits], ['GARMENT_LABELS_OWED'])]).toEqual(['UNKNOWN', 'UNKNOWN', 'LATE'])
+  })
+  it('another box, whose print failed yesterday and whose label came from a PDF, says nothing about this one', async () => {
+    expect(await came([[{ parcelId: 'old', state: 'FAILED' }, { parcelId: 'b1', state: 'PRINTED' }]])).toBe('CAME')
+  })
+  it('with nothing left to print the window says "printed" only when the printer said it of every box', () => {
+    expect(allCameOut({ prints: [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'PRINTED' }] })).toBe(true)
+    expect([allCameOut({}), allCameOut({ prints: [] }), allCameOut({ prints: [{ parcelId: 'b1', state: 'PRINTED' }, { parcelId: 'b2', state: 'FAILED' }] })]).toEqual([false, false, false])
   })
 })

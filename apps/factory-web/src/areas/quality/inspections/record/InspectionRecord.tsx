@@ -53,6 +53,7 @@ import {
   planBody,
   planDraftOf,
   RECORD_TABS,
+  draftOfNow,
   releaseDraftOf,
   releaseFromThis,
   signDraftOf,
@@ -355,7 +356,10 @@ function Container({ inspectionId }: { inspectionId: string }) {
         setDialogProblem(lines.length > 0 ? 'release.problem.gate' : hasIssue(error, 'maker') ? 'release.problem.maker' : problemKey(error))
         setDialogLines(lines.length > 0 ? lines.map((line) => `${t(`gate.${line.code}`)}: ${line.message}${line.fix ? ` → ${line.fix}` : ''}`) : isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [])
         getFinalState(api, read.value?.inspection.workOrderId ?? '', inspectionId)
-          .then((state) => setFinal(ready(state)))
+          .then((state) => {
+            setFinal(ready(state))
+            setReleaseDraft((draft) => draft && draftOfNow(draft, state.cells.find((cell) => cell.workOrderSizeId === cellId)))
+          })
           .catch(() => undefined)
       }
     } finally {
