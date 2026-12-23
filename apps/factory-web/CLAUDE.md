@@ -524,7 +524,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   A thing nobody sold us yet goes through `openNew(wanted)`: the supplier is picked and the window opens with the thing in it.
   `ask/use-ask-person.tsx` = "Tell the buyer…", "Ask Sales…" (a task for a colleague who may); `always/use-always.tsx` = "You want 20 always".
 - `src/areas/warehouse/stock-now/` — Stock as one page with tabs (catalogue `stock-now` read by `useStockWords()`, layout of `buying-now.css` + `fw-sn-`):
-  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list; `?item=` alone opens the row that misses it. What is
+  Now = `/warehouse/stock` (`?show=&find=`, `?item=&colour=&at=<site>` the material beside the list; `?item=` alone opens the row that misses it, with `&buy=1` the order window too. What is
   missing says its `cover`: on hold here, on its way, on the buyer's list; a button to buy or to ask stands only for the rest, `now/model.ts stillToAsk`), Deliveries = `/warehouse/receipts` (`?show=`,
   `?came=<purchase order>` opens "It came…"), Counts = `/warehouse/counts`, History = `/warehouse/moves` (`?thing=&of=&at=` one material). `Doors.tsx`: any
   other question in the address opens the long list of before (`_shared/stay-long.ts` keeps it when its last filter goes). Windows for every page that

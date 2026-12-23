@@ -145,7 +145,13 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                 <td className="fw-bn-num" data-label={t('came.col.came')}>
                   {leather ? (
                     <b>
-                      {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {t(`uom.${line.uom}`)}
+                      {state.came === null && hidesCame(own) === 0 ? (
+                        '?'
+                      ) : (
+                        <>
+                          {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {t(`uom.${line.uom}`)}
+                        </>
+                      )}
                     </b>
                   ) : (
                     <Input size="sm" inputMode="decimal" className="fw-sn-number" aria-label={t('came.howManyOf', { thing })} aria-invalid={state.came === null} value={own.came} onChange={(event) => actions.onLine(own.id, { came: event.target.value })} />

@@ -9,7 +9,7 @@ export type StockTab = (typeof STOCK_TABS)[number]['id']
 export const stockTabsFor = (held: ReadonlySet<string>) => STOCK_TABS.filter((tab) => held.has(tab.permission))
 
 /** What each tab answers itself; any other word in the address asks the long list that was there before. */
-const OWN: Readonly<Record<StockTab, readonly string[]>> = { now: ['show', 'find', 'item', 'colour', 'at'], deliveries: ['show', 'came', 'site'], counts: [], history: ['show', 'find', 'thing', 'of', 'at'] }
+const OWN: Readonly<Record<StockTab, readonly string[]>> = { now: ['show', 'find', 'item', 'colour', 'at', 'buy'], deliveries: ['show', 'came', 'site'], counts: [], history: ['show', 'find', 'thing', 'of', 'at'] }
 export function opensStockList(tab: StockTab, params: Pick<URLSearchParams, 'keys'> | null): boolean {
   return [...(params?.keys() ?? [])].some((key) => !OWN[tab].includes(key))
 }

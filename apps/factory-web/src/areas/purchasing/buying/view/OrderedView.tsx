@@ -50,6 +50,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
   const t = useBuyingWords()
   const { list } = model
   const rows = list ? orderedShown(list.orders, model.show, list.today) : []
+  const lately = list !== null && model.show === 'all' && list.came.length > 0
   const count: Readonly<Record<OrderedShow, number | null>> = { all: null, waits: list?.orders.filter(waitsForThem).length ?? null, late: list?.orders.filter(isLate).length ?? null, today: list ? list.orders.filter((row) => comesToday(row, list.today)).length : null }
   return (
     <div className="fw-bn">
@@ -113,8 +114,8 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
               </div>
               <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find')} placeholder={t('find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
             </div>
-            {rows.length === 0 ? (
-              <EmptyState title={t(list.orders.length === 0 && model.q === '' ? 'ordered.nothing' : 'noMatch')} />
+            {rows.length === 0 && !lately ? (
+              <EmptyState title={t('noMatch')} />
             ) : (
               <table className="fw-bn-table fw-bn-rows">
                 <thead>
@@ -131,11 +132,16 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
                   {rows.map((row) => (
                     <OrderedLine key={row.id} model={model} row={row} today={list.today} onAction={onAction} />
                   ))}
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={4}>{t(model.q === '' ? 'ordered.nothing' : 'noMatch')}</td>
+                    </tr>
+                  ) : null}
                 </tbody>
+                {lately ? <CameLately rows={list.came} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
               </table>
             )}
             {list.more ? <p className="fw-bn-note">{t('ordered.moreRows')}</p> : null}
-            {model.show === 'all' && list.came.length > 0 ? <CameLately rows={list.came} prefix={model.prefix} open={model.showCame || model.q !== ''} onOpen={(open) => onAction({ type: 'showCame', open })} /> : null}
           </>
         )}
       </Card>
@@ -155,37 +161,35 @@ function CameLately({ rows, prefix, open, onOpen }: { readonly rows: readonly Ca
   const t = useBuyingWords()
   const locale = useLocale()
   return (
-    <section aria-label={t('ordered.lately.title')}>
-      <p className="fw-bn-note">
-        <b>{t('ordered.lately.title')}</b>{' '}
-        <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => onOpen(!open)}>
-          {open ? t('ordered.lately.hide') : t('ordered.lately.show', { count: rows.length })}
-        </Button>
-      </p>
-      {open ? (
-        <table className="fw-bn-table fw-bn-rows">
-          <tbody>
-            {rows.map((row) => {
-              const asks = cameAsks(row)
-              return (
-                <tr key={row.id}>
-                  <td>
-                    <Link className="fw-bn-name" href={`${prefix}/purchasing/orders/${row.id}`}>
-                      {row.supplier.name} · {row.number}
-                    </Link>
-                    <span className="fw-bn-hint">{thingsSaid(row, t, locale)}</span>
-                  </td>
-                  <td data-label={t('ordered.col.comes')}>{t('ordered.lately.on', { day: formatDate(dayAt(row.cameOn), { locale }) })}</td>
-                  <td data-label={t('ordered.col.state')}>
-                    {asks.length === 0 && row.invoice ? <Tag tone="success">{t('ordered.lately.done')}</Tag> : asks.map((ask) => <Tag key={ask} tone={ask === 'TEST' ? 'warning' : 'neutral'}>{t(`ordered.lately.${ask}`)}</Tag>)}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      ) : null}
-    </section>
+    <tbody>
+      <tr className="fw-bn-group">
+        <th scope="rowgroup" colSpan={4}>
+          {t('ordered.lately.title')}{' '}
+          <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => onOpen(!open)}>
+            {open ? t('ordered.lately.hide') : t('ordered.lately.show', { count: rows.length })}
+          </Button>
+        </th>
+      </tr>
+      {open
+        ? rows.map((row) => {
+            const asks = cameAsks(row)
+            return (
+              <tr key={row.id}>
+                <td>
+                  <Link className="fw-bn-name" href={`${prefix}/purchasing/orders/${row.id}`}>
+                    {row.supplier.name} · {row.number}
+                  </Link>
+                  <span className="fw-bn-hint">{thingsSaid(row, t, locale)}</span>
+                </td>
+                <td data-label={t('ordered.col.comes')}>{t('ordered.lately.on', { day: formatDate(dayAt(row.cameOn), { locale }) })}</td>
+                <td data-label={t('ordered.col.state')} colSpan={2}>
+                  {asks.length === 0 && row.invoice ? <Tag tone="success">{t('ordered.lately.done')}</Tag> : asks.map((ask) => <Tag key={ask} tone={ask === 'TEST' ? 'warning' : 'neutral'}>{t(`ordered.lately.${ask}`)}</Tag>)}
+                </td>
+              </tr>
+            )
+          })
+        : null}
+    </tbody>
   )
 }
 

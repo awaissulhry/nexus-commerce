@@ -92,13 +92,20 @@ export function NowPage() {
     void loadItem()
   }, [loadItem])
 
-  // A link that names only the material (Today's "Order it"): its row opens as soon as the list is here.
+  // A link that names only the material: its row opens as soon as the list is here; Today's "Order it" (`?buy=1`) opens the window that orders it too.
   const { seek } = address
+  const asksToBuy = params?.get('buy') === '1'
+  const orders = useRef<(ref: ItemRef) => void>(() => undefined)
+  /** Followed once: the list may be read again before the address says so. */
+  const followed = useRef(false)
   useEffect(() => {
-    if (!seek || !list) return
+    if (!seek) followed.current = false
+    if (!seek || !list || followed.current) return
+    followed.current = true
     const row = soughtRow(list.rows, seek)
     router.replace(`${pathname}${nowQueryOf({ ...address, open: row ? refOf(row) : null })}`, { scroll: false })
-  }, [address, list, pathname, router, seek])
+    if (row && asksToBuy && stillToAsk(row.cover, 'ORDER')) orders.current(refOf(row))
+  }, [address, asksToBuy, list, pathname, router, seek])
 
   const again = useCallback(() => {
     void load()
@@ -124,6 +131,9 @@ export function NowPage() {
       .then(from)
       .catch(() => setFailed(true))
   }
+
+  // Only who orders: somebody who asks reads the row first.
+  orders.current = (ref) => (buy.way === 'ORDER' ? buyIt(ref) : undefined)
 
   const onAction = (action: NowAction): void => {
     switch (action.type) {

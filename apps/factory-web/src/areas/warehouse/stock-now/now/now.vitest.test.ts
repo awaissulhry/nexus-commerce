@@ -53,7 +53,7 @@ describe('the address', () => {
     expect(soughtRow([held], seek)).toEqual(held)
     expect(soughtRow([leatherRow()], seek)).toBeNull()
     expect(soughtRow([leatherRow()], { itemId: 'it-cow', colourId: 'c-blue' })).toBeNull()
-    for (const plain of ['', 'show=hold', 'item=x&at=y&colour=z']) expect(opensStockList('now', new URLSearchParams(plain)), plain).toBe(false)
+    for (const plain of ['', 'show=hold', 'item=x&at=y&colour=z', 'item=x&buy=1']) expect(opensStockList('now', new URLSearchParams(plain)), plain).toBe(false)
     for (const old of ['view=lots', 'tile=reserved', 'q=zip', 'site=s', 'list=all']) expect(opensStockList('now', new URLSearchParams(old)), old).toBe(true)
     expect(opensStockList('history', new URLSearchParams('thing=x&of=y&at=z&show=given'))).toBe(false)
     for (const old of ['item=x', 'lot=y', 'open=mv-1', 'reasons=COUNT']) expect(opensStockList('history', new URLSearchParams(old)), old).toBe(true)
