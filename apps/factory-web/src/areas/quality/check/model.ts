@@ -236,6 +236,17 @@ export function labelReasonOf(rows: readonly Pick<WaitingRow, 'workOrderId'>[], 
   return reasons.size === 1 ? [...reasons][0]! : ''
 }
 
+/** The reasons that are kept while this tab is open, by work order: the newest fifty; a text that is none of ours is none. */
+export function saidFrom(text: string | null): Map<string, string> {
+  try {
+    const rows = JSON.parse(text ?? '[]') as unknown
+    return new Map(Array.isArray(rows) ? rows.filter((row): row is [string, string] => Array.isArray(row) && row.length === 2 && row.every((part) => typeof part === 'string')) : [])
+  } catch {
+    return new Map()
+  }
+}
+export const saidText = (said: ReadonlyMap<string, string>): string => JSON.stringify([...said].filter(([, reason]) => reason.trim() !== '').slice(-50))
+
 /** What the button of the check says: what the press will really do with the baskets chosen. */
 export function pressWords(rows: readonly WaitingRow[], split: ReturnType<typeof splitOf>): { readonly key: string; readonly params?: Readonly<Record<string, string | number>> } {
   const { now, second, waits } = split
@@ -403,6 +414,11 @@ export const readsFor = (rows: readonly WaitingRow[]): readonly string[] => [...
 export const CHECK_EVENTS = ['quality.', 'production.'] as const
 
 /** The choice that still stands after the lists were read again: the baskets still there, all of one kind (somebody else may have checked one). */
+/** What a link names: a basket, or a work order (Today): the first of its pieces that waits. */
+export function askedPieces(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
+  return chosen.flatMap((id) => (checks.waiting.some((row) => row.bundleId === id) ? [id] : checks.waiting.filter((row) => row.workOrderId === id).slice(0, 1).map((row) => row.bundleId)))
+}
+
 export function stillThere(chosen: readonly string[], checks: Pick<Checks, 'waiting'>): readonly string[] {
   const rows = chosen.flatMap((id) => checks.waiting.filter((row) => row.bundleId === id))
   return rows.filter((row) => kindOf(row) === kindOf(rows[0]!)).map((row) => row.bundleId)

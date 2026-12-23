@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import type { CommandTx } from '../../../core/command'
+import { madeToMeasureOf } from '../../compliance/certificates/of-cell'
 import { withOwnLabel } from '../../compliance/labels/own-label'
 
 /**
@@ -59,16 +60,20 @@ export interface CellRow {
   /** The order line's party (the buyer whose market the label's languages serve); B-W2b-275: none for a SAMPLE cell without an
    * order line (the label's own languages). */
   readonly partyId: string | null
+  /** Made to one person's measures: its size says only where the pattern starts. */
+  readonly madeToMeasure: boolean
+  /** The revision of the measures it is cut to. */
+  readonly measurementProfileId: string | null
 }
 
 /** The work order's cells with their colourway, by colourway code and size. */
 export async function readCells(db: Reader, workOrderId: string): Promise<CellRow[]> {
-  const cells = await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, colourwayId: true, size: true, quantity: true, partyId: true } })
+  const cells = await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, colourwayId: true, size: true, quantity: true, partyId: true, measurementProfileId: true, workOrder: { select: { kind: true } } } })
   const colourways = new Map(
     (await db.colourway.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.colourwayId))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]),
   )
   return cells
-    .map((cell) => ({ ...cell, colourwayCode: colourways.get(cell.colourwayId)?.code ?? '', colourwayName: colourways.get(cell.colourwayId)?.name ?? '' }))
+    .map(({ workOrder, ...cell }) => ({ ...cell, madeToMeasure: madeToMeasureOf(workOrder, cell), colourwayCode: colourways.get(cell.colourwayId)?.code ?? '', colourwayName: colourways.get(cell.colourwayId)?.name ?? '' }))
     .sort((a, b) => a.colourwayCode.localeCompare(b.colourwayCode) || a.size.localeCompare(b.size, undefined, { numeric: true }) || a.id.localeCompare(b.id))
 }
 

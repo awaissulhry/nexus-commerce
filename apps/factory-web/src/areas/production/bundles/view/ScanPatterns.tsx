@@ -78,7 +78,7 @@ export function ScanPatterns({ model, actions }: { model: BundlesModel; actions?
                     id: summaryKey(row),
                     cells: [
                       row.line ? `${row.line.code} · ${row.line.name}` : t('patterns.noLine'),
-                      row.operation ? `${row.operation.code} · ${row.operation.name}` : '—',
+                      row.operation?.name ?? '—',
                       t(`kind.${row.kind}`),
                       count(row, ask, row.open, 'open'),
                       count(row, ask, row.reviewed, 'reviewed'),
@@ -299,7 +299,7 @@ function WhoDialog({ who, purpose: startPurpose, actions }: { who: WhoDialogMode
                     {formatDateTime(scan.at, { locale })}
                     {scan.kind !== 'REPORT' && <Tag tone="warning">{t(`scanKind.${scan.kind}`)}</Tag>}
                   </span>,
-                  scan.operation ? `${scan.operation.seq} ${scan.operation.code}` : '—',
+                  scan.operation?.name ?? '—',
                   scan.worker?.name ?? t('who.noWorker'),
                   scan.station?.code ?? '—',
                   String(scan.good),

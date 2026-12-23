@@ -24,6 +24,7 @@ import { PRODUCTION_SCAN_CORRECT } from '../production/scans/permissions'
 import { WORKORDERS_MANAGE, WORKORDERS_RELEASE, WORKORDERS_VIEW } from '../production/work-orders/permissions'
 import { PURCHASING_SEND, PURCHASING_VIEW } from '../purchasing/permissions'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE, QUALITY_LOTS_VIEW } from '../quality/lab/permissions'
+import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '../quality/final/permissions'
 import { QUALITY_NCR_APPROVE, QUALITY_NCR_VIEW } from '../quality/ncr/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '../sales/orders/permissions'
 import { QUOTES_APPROVE, QUOTES_VIEW } from '../sales/quotes/permissions'
@@ -140,6 +141,9 @@ export const ATTENTION_KINDS = [
   'ACCIDENT_REPORTED',
   // The hours the law gives for the report to INAIL, from the certificate to the report: for who keeps those reports.
   'INAIL_DEADLINE',
+  // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
+  // the Quality check page.
+  'FINAL_INSPECTION',
   // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
@@ -518,6 +522,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [SAFETY_INCIDENTS_PEOPLE],
     decide: 'OPEN',
     live: ['inail_filing.changed', 'incident.changed'],
+  }),
+  // Garments at the quality step or past it whose order has its final inspection still to come (modules/insights/sources/final-inspections.ts).
+  FINAL_INSPECTION: rule({
+    kind: 'FINAL_INSPECTION',
+    category: 'ALERT',
+    label: 'Finished garments that wait for their final inspection',
+    view: QUALITY_INSPECTIONS_VIEW,
+    act: [QUALITY_INSPECTIONS_RECORD],
+    decide: 'OPEN',
+    live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
   }),
   // Calls for a hurt person without a report (modules/insights/sources/hurt-reports.ts), answered on Machines & safety › Incidents.
   HURT_REPORT: rule({

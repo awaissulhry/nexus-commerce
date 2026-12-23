@@ -47,7 +47,7 @@ describe('the page', () => {
 
   it('a factory that shows no names sees the teams only, and is told so; a reader without the right to give presses nothing', () => {
     const none = drawn({ now: { named: false, asOf: NOW.asOf, people: [], waiting: [] } })
-    expect(none).toContain('shows no names of workers here')
+    expect(none).toContain('Who holds which basket stays on the phones of the floor here.')
     expect(none).not.toContain('Give…')
     expect(none).not.toContain('Share out…')
     expect(drawn({ gives: false })).not.toContain('Give…')

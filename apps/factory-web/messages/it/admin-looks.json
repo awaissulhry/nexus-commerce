@@ -23,7 +23,8 @@
   },
   "card": {
     "picture": "Una fattura con l’aspetto “{look}”",
-    "all": "Usa su tutti i {count} documenti"
+    "all": "Usa su tutti i {count} documenti",
+    "named": "{act}: {look}"
   },
   "shown": {
     "madeUp": "Mostrato con una fattura inventata.",

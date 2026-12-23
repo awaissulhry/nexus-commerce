@@ -353,7 +353,8 @@ function InspectionsContainer() {
     },
   )
 
-  // ---- New inspection: the work orders when it opens, the picked one's finished garments ----
+  // ---- New inspection: the work orders when it opens, the picked one's finished garments; a link may name the work order (Quality check) ----
+  const askedOrder = useRef(params?.get('new') === '1' ? params.get('workOrder') : null)
   useEffect(() => {
     if (dialog?.kind !== 'new' || !can.workOrdersView) return
     setWorkOrders(reading())
@@ -384,6 +385,12 @@ function InspectionsContainer() {
     },
     [api, can.inspectionsRecord, workOrders.value],
   )
+  useEffect(() => {
+    const asked = askedOrder.current
+    if (dialog?.kind !== 'new' || !asked || !(workOrders.value ?? []).some((wo) => wo.id === asked)) return
+    askedOrder.current = null
+    void pickWorkOrder(asked)
+  }, [dialog?.kind, pickWorkOrder, workOrders.value])
 
   // ---- New inspection › Return: the returns waiting for their inspection, the picked one's lines, the grades ----
   useEffect(() => {

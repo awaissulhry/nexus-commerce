@@ -2802,7 +2802,7 @@
         "HOLD": "on hold until Product decides"
       },
       "partStyle": "the style {code}",
-      "versions": "Versions & changes ›",
+      "versions": "Versions ›",
       "askChange": "Ask for a design change…",
       "moreStyles_one": "{count} more style: open it on its page.",
       "moreStyles_other": "{count} more styles: open them on their pages.",
@@ -3803,9 +3803,9 @@
       "basedOn": {
         "quote": "Based on: the cost at quote",
         "none": "Based on: no cost sheet behind the quote",
-        "both": "Based on: cost at quote {date} · rev {revision}",
+        "both": "Based on: cost at quote {date} · version {revision}",
         "date": "Based on: cost at quote {date}",
-        "rev": "Based on: cost sheet rev {revision}"
+        "rev": "Based on: cost sheet of version {revision}"
       },
       "final": "The order is closed: its margin is final.",
       "held": {

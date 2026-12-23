@@ -192,11 +192,11 @@
     "ratesRule": "A released routing and a work order keep their minutes; piece rates take the approved SMV of the day their version starts.",
     "more_one": "and {count} more step",
     "more_other": "and {count} more steps",
-    "revision": "Rev {revision} ({status})",
+    "revision": "Version {revision} ({status})",
     "rateVersion": "v{number} · {status} · from {day}",
     "col": {
       "style": "Product",
-      "revision": "Revision",
+      "revision": "Version",
       "step": "Step",
       "smv": "SMV",
       "from": "Run from",
@@ -351,13 +351,13 @@
     "perGarment": "Per garment: {minutes} min",
     "bySize": "By size:",
     "perOrder": "Per work order: set-up {setup} · wait {wait} · move {move} min",
-    "daysFrom": "This revision applies to new work orders from {from}.",
-    "daysTo": "This revision applied to new work orders from {from} to {to}.",
+    "daysFrom": "This version applies to new work orders from {from}.",
+    "daysTo": "This version applied to new work orders from {from} to {to}.",
     "held": {
       "noManage": "Read only: your role does not change routings.",
       "reading": "The routing is still being read.",
       "archived": "Read only: the product is archived.",
-      "frozen": "Read only: this revision is released and frozen; change its draft."
+      "frozen": "Read only: this version is released and frozen; change its draft."
     },
     "notice": {
       "times": "The step's minutes are saved.",

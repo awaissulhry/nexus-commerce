@@ -169,6 +169,8 @@ export interface NewStyleInput {
   ppeStandard: string | null
   ppeClass: string | null
   mtmAllowed: boolean
+  /** Its colours, made with it. */
+  colourways?: { code: string; name: string }[]
 }
 
 export function createStyle(api: ApiClient, input: NewStyleInput): Promise<StyleView> {
@@ -325,7 +327,9 @@ export function listWorkshops(api: ApiClient): Promise<WorkshopRow[]> {
 const materialPage = z.object({ materials: z.array(materialRow), nextCursor: z.string().nullable(), count: z.number().int() })
 
 export function findMaterials(api: ApiClient, q: string, companyId: string | null): Promise<MaterialRow[]> {
-  return api.get('/product/materials', { query: { q: q.trim() || undefined, limit: 20, companyId: companyId ?? undefined }, schema: materialPage }).then((answer) => answer.materials)
+  // Picked from the list, the field holds "CODE · Name": the code alone finds it again.
+  const words = q.split(' · ')[0]!.trim()
+  return api.get('/product/materials', { query: { q: words || undefined, limit: 20, companyId: companyId ?? undefined }, schema: materialPage }).then((answer) => answer.materials)
 }
 
 const oneMaterial = z.object({ material: materialView })

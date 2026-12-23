@@ -33,7 +33,7 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
   }, [api, id, version, asks, mayPrint])
   return useMemo(() => {
     if (!asks || order === null) return null
-    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, materials ? { planned: materials.planned } : {})
+    const rows = missingRowsOf(mayPrint ? preview : null, order.lines, materials ? { planned: materials.planned, short: materials.missing.length } : {})
     return { rows, materials, checks: mayPrint ? checks : 'read', stops: rows.filter((row) => row.stops).length }
   }, [asks, order, preview, materials, checks, mayPrint])
 }

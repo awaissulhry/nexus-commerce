@@ -25,15 +25,15 @@
     },
     "held": {
       "noMake": "Your role does not make tech pack PDFs: the production manager or the buyer does.",
-      "noRevision": "The product has no revision yet.",
+      "noRevision": "The product has no version yet.",
       "offline": "Offline: a PDF is made by the server. Try again when the connection is back.",
       "busy": "The PDF is being made."
     },
     "tab": {
       "noRevision": {
-        "title": "No revision yet"
+        "title": "No version yet"
       },
-      "answerHead": "The tech pack of revision {revision}",
+      "answerHead": "The tech pack of version {revision}",
       "answerDraft": " (draft)",
       "answerComplete": "Complete:",
       "answerOf": "{done} of {total}"
@@ -43,19 +43,19 @@
       "lineOther": "v{version} · {language}"
     },
     "banner": {
-      "draft": "Revision {revision} is a draft: it can change before it is released.",
-      "obsolete": "Revision {revision} is obsolete.",
-      "obsoleteInForce": "Revision {revision} is obsolete: revision {inForce} is in force."
+      "draft": "Version {revision} is a draft: it can change before it is released.",
+      "obsolete": "Version {revision} is obsolete.",
+      "obsoleteInForce": "Version {revision} is obsolete: version {inForce} is in force."
     },
     "notice": {
       "made": "Version {version} made ({code}): it opened in a new tab.",
-      "same": "Nothing changed since version {version} ({code}): that version opened again."
+      "same": "Nothing changed since copy {version} ({code}): that copy opened again."
     },
     "problem": {
       "read": {
         "signed_out": "Your session ended: sign in again.",
         "forbidden": "Your role cannot read this tech pack.",
-        "not_found": "This product or revision no longer exists.",
+        "not_found": "This product or version no longer exists.",
         "unavailable": "The server did not answer. Try again in a moment.",
         "rate_limited": "Too many requests: wait a moment and try again.",
         "contract": "The answer did not match this screen: reload the page.",
@@ -66,9 +66,9 @@
         "sections": "A section asked is not one your role may see, or is asked twice.",
         "company": "Say which company keeps this copy: the product is every company's.",
         "invalid": "The PDF was refused as it is: check who it is for and the sections.",
-        "meanwhile": "Another version of this revision was made meanwhile: make the PDF again.",
+        "meanwhile": "Another copy of this version was made meanwhile: make the PDF again.",
         "forbidden": "Your role does not make tech pack PDFs for this company.",
-        "notFound": "This product or revision no longer exists.",
+        "notFound": "This product or version no longer exists.",
         "signed_out": "Your session ended: sign in again.",
         "rate_limited": "Too many requests: wait a moment and try again.",
         "unavailable": "The server did not answer: no PDF was made. Try again in a moment.",
@@ -83,7 +83,7 @@
     },
     "docState": {
       "CURRENT": "Current",
-      "OLDER_REVISION": "Only for an older revision",
+      "OLDER_REVISION": "Only for an older version",
       "MISSING": "Missing"
     },
     "docKind": {
@@ -109,13 +109,13 @@
       "some": "{covered} of {count} switched-on colourway × size covered; {notCovered} not covered."
     },
     "window": {
-      "title": "Tech pack {code} · rev {revision} · v{version}",
-      "titleNoVersion": "Tech pack {code} · rev {revision}",
+      "title": "Tech pack {code} · version {revision} · copy {version}",
+      "titleNoVersion": "Tech pack {code} · version {revision}",
       "titlePlain": "Tech pack PDF",
       "reading": "Reading…",
       "opening": "Opening the PDF…",
-      "revision": "Revision",
-      "revisionOption": "Revision {revision} · {status}",
+      "revision": "Version",
+      "revisionOption": "Version {revision} · {status}",
       "version": "Version",
       "make": "Make new version",
       "made": "{audience} · {code} · made {at} by {by}",
@@ -127,22 +127,22 @@
         "body": "Tech packs open for the roles that read the BOM: the production manager, the buyer, the product office."
       },
       "none": {
-        "title": "No PDF of revision {revision} yet",
+        "title": "No PDF of version {revision} yet",
         "body": "Make the first one: say who it is for, its language and its sections.",
         "bodyNoMake": "The production manager or the buyer makes it."
       }
     },
     "scan": {
       "scanned": "Scanned page {code}",
-      "CURRENT": "This page is current: version {version} of revision {revision}, the revision in force.",
-      "DRAFT": "This page is the newest copy (version {version} of revision {revision}), but revision {revision} is still a draft: it can change before it is released.",
-      "NEWER_VERSION": "A newer version exists: version {newer} of revision {revision}. This page is version {version}: do not work from it.",
-      "NEWER_REVISION": "A newer tech pack exists: revision {inForce} is in force (its newest copy is version {newer}). This page is version {version} of revision {revision}: do not work from it.",
-      "NEWER_REVISION_NONE": "A newer tech pack exists: revision {inForce} is in force, with no copy of this kind yet. This page is version {version} of revision {revision}: do not work from it.",
-      "OBSOLETE": "This page is version {version} of revision {revision}, which is obsolete, and no revision is in force: ask the office before you work from it.",
-      "nowShowing": "Shown here: version {version} of revision {revision}.",
-      "openNewer": "Open version {version} of revision {revision}",
-      "openRevision": "Open revision {revision}",
+      "CURRENT": "This page is current: copy {version} of version {revision}, the version in force.",
+      "DRAFT": "This page is the newest copy (copy {version} of version {revision}), but version {revision} is still a draft: it can change before it is released.",
+      "NEWER_VERSION": "A newer copy exists: copy {newer} of version {revision}. This page is copy {version}: do not work from it.",
+      "NEWER_REVISION": "A newer tech pack exists: version {inForce} is in force (its newest copy is copy {newer}). This page is copy {version} of version {revision}: do not work from it.",
+      "NEWER_REVISION_NONE": "A newer tech pack exists: version {inForce} is in force, with no copy of this kind yet. This page is copy {version} of version {revision}: do not work from it.",
+      "OBSOLETE": "This page is copy {version} of version {revision}, which is obsolete, and no version is in force: ask the office before you work from it.",
+      "nowShowing": "Shown here: copy {version} of version {revision}.",
+      "openNewer": "Open copy {version} of version {revision}",
+      "openRevision": "Open version {revision}",
       "failed": "Couldn't check this page",
       "notFound": {
         "title": "No tech pack page has this code",
@@ -220,7 +220,7 @@
         "pdf": "PDF {label}",
         "parts_one": "{count} part",
         "parts_other": "{count} parts",
-        "draft": "Draft revision",
+        "draft": "Draft version",
         "superseded": "Superseded",
         "newest": "Newest",
         "download": "Download",
@@ -248,7 +248,7 @@
         "name": "Name",
         "code": "Code",
         "type": "Type",
-        "revision": "Revision",
+        "revision": "Version",
         "revisionDraft": "{revision} · draft",
         "madeFor": "Made for",
         "customerName": "{name}",
@@ -490,13 +490,13 @@
       },
       "log": {
         "none": "No change yet.",
-        "revision": "Revision {revision}",
-        "more_one": "{count} older line is on “Versions & changes”.",
-        "more_other": "{count} older lines are on “Versions & changes”."
+        "revision": "Version {revision}",
+        "more_one": "{count} older line is on “Versions”.",
+        "more_other": "{count} older lines are on “Versions”."
       },
       "pdf": {
         "title": "Make the tech pack PDF",
-        "revision": "revision {revision}",
+        "revision": "version {revision}",
         "next": "it will be version {label}",
         "language": "Language",
         "urdu": "Urdu",
@@ -515,7 +515,7 @@
         "complete": "Complete: {done} of {total}.",
         "missing_one": "{count} thing is missing. You can make the PDF now: it says what is missing.",
         "missing_other": "{count} things are missing. You can make the PDF now: it says what is missing.",
-        "scan": "Each page has a head (product, revision, version, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.",
+        "scan": "Each page has a head (product, version, copy, reader) and a scan code: “Scan for the newest version”. No page has a price or a cost.",
         "cancel": "Cancel",
         "go": "Make the PDF",
         "noPart": "Tick one part at least. A PDF with no part is not made.",

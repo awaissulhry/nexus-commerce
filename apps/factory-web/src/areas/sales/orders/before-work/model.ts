@@ -58,15 +58,10 @@ function designLine({ customer, me, before, may, when }: LineFacts): WorkLine | 
   }
   // A picture that is there already can go to the customer without a designer.
   if ((step === 'NOBODY' || step === 'CHANGE') && may.look) acts.push(act('look', said('design.look')))
-<<<<<<< HEAD
-  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE')) acts.splice(0, acts.length, act('look', said('design.send')))
+  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE' || step === 'BEFORE')) acts.splice(0, acts.length, act('look', said('design.send')))
   if (step === 'DESIGNER' && designer && !self && may.manage) acts.push(act('remindDesign', said('price.remind')))
   // A designer who also reads every order sends it to the customer: they are the office that looks first.
   if (step === 'DESIGNER' && self && !may.draws && may.look) acts.push(act('look', said('design.look')))
-=======
-  if (may.draws && may.look && (step === 'NOBODY' || step === 'DESIGNER' || step === 'CHANGE' || step === 'BEFORE')) acts.splice(0, acts.length, act('look', said('design.send')))
-  if (step === 'DESIGNER' && designer && may.manage) acts.push(act('remindDesign', said('price.remind')))
->>>>>>> 1facc40319
   const params = { customer, name, version, when: at, words: words ?? '' }
   return {
     kind: 'DESIGN',
@@ -74,11 +69,7 @@ function designLine({ customer, me, before, may, when }: LineFacts): WorkLine | 
     title: said(step !== 'DESIGNER' ? `design.${step}` : !designer ? 'design.DESIGNER_nobody' : self ? 'design.DESIGNER_you' : 'design.DESIGNER', params),
     sub: step === 'CHANGE' && words ? said('design.CHANGE_words', params) : (step === 'DESIGNER' && !since) || (step === 'OFFICE' && !designer) ? null : said(`design.${step}_sub`, params),
     acts,
-<<<<<<< HEAD
-    mine: ((may.draws || (step === 'DESIGNER' && self)) && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || (step === 'CHANGE' && acts.length > 0),
-=======
-    mine: (may.draws && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || ((step === 'CHANGE' || step === 'BEFORE') && acts.length > 0),
->>>>>>> 1facc40319
+    mine: ((may.draws || (step === 'DESIGNER' && self)) && acts.length > 0) || (step === 'NOBODY' && may.manage) || (step === 'OFFICE' && may.look) || ((step === 'CHANGE' || step === 'BEFORE') && acts.length > 0),
     decide: step === 'CUSTOMER' ? approvalId : null,
   }
 }

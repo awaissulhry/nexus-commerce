@@ -2802,7 +2802,7 @@
         "HOLD": "fermo finché decide il Prodotto"
       },
       "partStyle": "il modello {code}",
-      "versions": "Versioni e modifiche ›",
+      "versions": "Versioni ›",
       "askChange": "Chiedi una modifica al modello…",
       "moreStyles_one": "Ancora {count} modello: aprilo dalla sua pagina.",
       "moreStyles_other": "Ancora {count} modelli: aprili dalle loro pagine.",
@@ -3803,9 +3803,9 @@
       "basedOn": {
         "quote": "Calcolato su: il costo a preventivo",
         "none": "Calcolato su: nessuna scheda costo dietro il preventivo",
-        "both": "Calcolato su: costo a preventivo {date} · rev {revision}",
+        "both": "Calcolato su: costo a preventivo {date} · versione {revision}",
         "date": "Calcolato su: costo a preventivo {date}",
-        "rev": "Calcolato su: scheda costo rev {revision}"
+        "rev": "Calcolato su: scheda costo della versione {revision}"
       },
       "final": "L'ordine è chiuso: il suo margine è definitivo.",
       "held": {

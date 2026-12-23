@@ -9,9 +9,11 @@ import { lateOf, promisedDayOf, type Late } from '@nexus/factory-domain/producti
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
 import { checkedBasketOf } from '@nexus/factory-domain/quality/final/tiles'
+import { reachedCheck, type OrderCheck } from '@nexus/factory-domain/quality/release/final-waits'
 import { standingChecksOf } from '../../quality/final/basket-check'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
+import { finalChecksOf } from './final-inspection'
 import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
 import { toMeasureOf, type ToMeasure } from './to-measure'
 
@@ -161,6 +163,8 @@ export interface BasketFact {
   readonly qualitySkipped: { readonly userId: string | null } | null
   /** Its check at the quality step is signed and its release waits (a paper, a second person: production/baskets/check-once.ts). */
   readonly waitsRelease: boolean
+  /** Its garments are checked with a check of the whole order (a sampling plan), it is at its quality step or past it, and they are not released: ./final-inspection.ts. */
+  readonly orderCheck: OrderCheck | null
 }
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
@@ -316,6 +320,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const toMeasure = await toMeasureOf(db, bundles.map((bundle) => bundle.workOrderSizeId))
   const checks = await standingChecksOf(db, bundles.map((bundle) => checkedBasketOf(bundle.id, basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[]), (moves.get(bundle.id) ?? []) as BoardMove[])))
 
+  const orderChecks = await finalChecksOf(db, workOrderIds)
+
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []
     const route = basketRoute(operations, (edits.get(bundle.id) ?? []) as RouteEditFact[])
@@ -400,6 +406,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       qualityDone: qualityIds.size === 0 ? null : pastQuality.length === qualityIds.size && skipped.length === 0,
       qualitySkipped: skippedBy ? { userId: skippedBy.deviceId === null && skippedBy.workerId === null ? skippedBy.userId : null } : null,
       waitsRelease: checks.get(bundle.id)?.release === null,
+      orderCheck: orderChecks.get(bundle.id) ?? null,
     }
   })
   return { facts, departments, more }
@@ -457,10 +464,10 @@ export async function onlyTeamBaskets<Fact extends Pick<BasketFact, 'bundleId' |
  * plus its route edits, its standing reports plus its hand moves. Read in the caller's own scope (the floor reads its site's
  * bundles, scans, moves and edits).
  */
-export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): Promise<Map<string, { readonly workOrderId: string; readonly operationId: string | null }>> {
+export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): Promise<Map<string, { readonly workOrderId: string; readonly operationId: string | null; readonly reached: boolean; readonly past: boolean }>> {
   const ids = [...new Set(bundleIds)]
   const bundles = ids.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: ids } }, select: { id: true, workOrderId: true } })
-  const out = new Map<string, { workOrderId: string; operationId: string | null }>()
+  const out = new Map<string, { workOrderId: string; operationId: string | null; /** It is at its quality step or past it. */ reached: boolean; /** Past it. */ past: boolean }>()
   if (bundles.length === 0) return out
   const edits = groupBy(await db.basketRouteEdit.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { bundleId: true, kind: true, operationId: true } }), (row) => row.bundleId)
   const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true } }), (row) => row.bundleId)
@@ -469,7 +476,8 @@ export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): 
   const operationsOf = await readOperationsOf(db, [...new Set(bundles.map((bundle) => bundle.workOrderId))]) // gh-s4 (speed sweep S5)
   for (const bundle of bundles) {
     const route = basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[])
-    out.set(bundle.id, { workOrderId: bundle.workOrderId, operationId: basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[]).operationId })
+    const { operationId } = basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[])
+    out.set(bundle.id, { workOrderId: bundle.workOrderId, operationId, ...reachedCheck(route, operationId) })
   }
   return out
 }

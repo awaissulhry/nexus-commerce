@@ -65,7 +65,8 @@ export const PACK_FIRST_CODE = 'PACK_FIRST'
 
 /** C42: the kit's check of the baskets that are not packed yet (their codes), in the stay's own words. */
 export function packFirstCheck(basketCodes: readonly string[]): CheckResult {
-  return { code: PACK_FIRST_CODE, words: basketCodes.map((code) => stayWords('PACK_FIRST', code)).join(' '), overridable: true }
+  const words = basketCodes.map((code) => stayWords('PACK_FIRST', code)).join(' ')
+  return { code: PACK_FIRST_CODE, words, said: { en: words, it: basketCodes.map((code) => `${code}: prima va imballato. Imballato al reparto Imballaggio, è pronto da spedire.`).join(' ') }, overridable: true }
 }
 
 /**

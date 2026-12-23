@@ -163,6 +163,9 @@ const dayText = (day: string | null, words: Words) => (day ? formatDate(dayAt(da
 const qty = (row: PlanningException, name: string, words: Words) => `${quantity(fact(row, name), words.locale)} ${words.unit(fact(row, 'uom') ?? '')}`.trim()
 const minutes = (value: string | null, words: Words) => (value === null ? '—' : formatNumber(Number(value), words.locale, { maximumFractionDigits: 0 }))
 
+/** Nothing is over a capacity of zero: no working hours are set for it in those days (its share of them has no number). */
+const noHours = (row: PlanningException, available: string): boolean => !(Number(fact(row, available)) > 0)
+
 /** The material in words ("DEMO-LEA-01 Nappa · Nero"), else the record's label, else the type. */
 /** B-W2b-GB29 (G222): a past due of a sample work order of no order line (its facts name the work order, no order). */
 const isSamplePastDue = (row: PlanningException): boolean => row.record?.type === 'WorkOrder' && fact(row, 'workOrderNumber') !== null && fact(row, 'orderNumber') === null
@@ -210,7 +213,7 @@ export function sentenceOf(row: PlanningException, words: Words): string {
     case 'NEGATIVE_STOCK':
       return t('s.NEGATIVE_STOCK', { material, quantity: qty(row, 'quantity', words) })
     case 'LANE_OVERLOADED':
-      return t('s.LANE_OVERLOADED', { lane: fact(row, 'laneCode') ?? whatOf(row, words), from: dayText(fact(row, 'from'), words), to: dayText(fact(row, 'to'), words), pct: minutes(fact(row, 'loadPct'), words), booked: minutes(fact(row, 'bookedMinutes'), words), available: minutes(fact(row, 'availableMinutes'), words) })
+      return t(noHours(row, 'availableMinutes') ? 's.LANE_NO_HOURS' : 's.LANE_OVERLOADED', { lane: fact(row, 'laneCode') ?? whatOf(row, words), from: dayText(fact(row, 'from'), words), to: dayText(fact(row, 'to'), words), pct: minutes(fact(row, 'loadPct'), words), booked: minutes(fact(row, 'bookedMinutes'), words), available: minutes(fact(row, 'availableMinutes'), words) })
     // B-W2b-GB29 (G219): a workshop above its weekly capacity, in minutes or garments, for one kind of work or any.
     case 'WORKSHOP_OVERLOADED':
       return t(fact(row, 'unit') === 'PIECES' ? 's.WORKSHOP_OVERLOADED.pieces' : 's.WORKSHOP_OVERLOADED.minutes', { workshop: whatOf(row, words), from: dayText(fact(row, 'from'), words), to: dayText(fact(row, 'to'), words), pct: minutes(fact(row, 'loadPct'), words), booked: minutes(fact(row, 'booked'), words), available: minutes(fact(row, 'available'), words) })
@@ -322,6 +325,7 @@ export function fixesOf(row: PlanningException, place: { prefix: string; siteId:
       const kind = number('laneKind') || (record?.type === 'Line' ? 'LINE' : 'WORK_CENTRE')
       const laneId = record?.id
       const from = number('from')
+      if (noHours(row, 'availableMinutes')) fixes.push({ id: 'hours', label: 'fix.hours', params: { lane: number('laneCode') }, href: `${place.prefix}/planning/settings?${site}tab=calendars` })
       if (laneId) fixes.push({ id: 'board', label: 'fix.boardLane', params: { lane: number('laneCode') }, href: `${place.prefix}/planning/board?${site}lane=${encodeURIComponent(`${kind}:${laneId}`)}${from ? `&from=${from}` : ''}` })
       fixes.push({ id: 'capacity', label: 'fix.capacity', href: `${place.prefix}/planning/capacity?${site}${from ? `from=${from}&` : ''}bucket=WEEK`.replace(/[?&]$/, '') })
       break

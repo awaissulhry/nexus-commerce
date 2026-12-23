@@ -39,7 +39,7 @@
     "more": "Mostra altri 50",
     "batch": "Lotto {batch}",
     "noBatch": "Senza lotto",
-    "rev": "Rev {revision}",
+    "rev": "Versione {revision}",
     "daysLate_one": "{count} giorno di ritardo",
     "daysLate_other": "{count} giorni di ritardo",
     "progressLabel": "Avanzamento di {number}: {figure}",
@@ -232,12 +232,12 @@
     "open_other": "{count} controlli aperti",
     "overrideHint": "Manca solo materiale: il pianificatore può rilasciare con un motivo (il reparto poi attende la merce).",
     "anywayHint": "Questi controlli si possono superare: Rilascia chiede perché vai avanti comunque, e lo storico tiene il motivo.",
-    "notFrozen": "Non ancora congelato: il rilascio congela la revisione, le fasi e i materiali pianificati.",
+    "notFrozen": "Non ancora congelato: il rilascio congela la versione, le fasi e i materiali pianificati.",
     "frozen": "Specifica congelata",
     "frozenAt": "Congelata il {when}",
-    "revision": "Revisione del modello",
-    "revisionValue": "Rev {revision}",
-    "noRevision": "Nessuna revisione scelta",
+    "revision": "Versione del modello",
+    "revisionValue": "Versione {revision}",
+    "noRevision": "Nessuna versione scelta",
     "batch": "Numero di lotto",
     "batchHint": "Assegnato al rilascio; non cambia mai.",
     "operations": "Ciclo",
@@ -273,7 +273,7 @@
   },
   "check": {
     "name": {
-      "REVISION": "Revisione del modello",
+      "REVISION": "Versione del modello",
       "LABEL_TEMPLATE": "Etichetta del capo",
       "CERTIFICATE": "Certificato",
       "WORK_CENTRES": "Centri di lavoro",
@@ -285,13 +285,13 @@
       "HOLDS": "Blocchi"
     },
     "REVISION": {
-      "OK": "La Rev {revision} è rilasciata; il rilascio la congela.",
-      "none": "Nessuna revisione rilasciata del modello è scelta.",
-      "notReleased": "La Rev {revision} non è rilasciata: un ordine si rilascia solo con una revisione rilasciata."
+      "OK": "La Versione {revision} è rilasciata; il rilascio la congela.",
+      "none": "Nessuna versione rilasciata del modello è scelta.",
+      "notReleased": "La Versione {revision} non è rilasciata: un ordine si rilascia solo con una versione rilasciata."
     },
     "LABEL_TEMPLATE": {
       "OK": "L'etichetta {label} è attiva.",
-      "none": "La revisione non indica un'etichetta del capo: impostala in Conformità › Etichette e marcature.",
+      "none": "La versione non indica un'etichetta del capo: impostala in Conformità › Etichette e marcature.",
       "notActive": "L'etichetta {label} non è attiva: il rilascio la richiede attiva."
     },
     "CERTIFICATE": {
@@ -303,17 +303,17 @@
     "WORK_CENTRES": {
       "OK": "Ogni fase ha un centro di lavoro attivo a {site}.",
       "BLOCKED": "Alla sede {site} manca un centro di lavoro per alcune fasi.",
-      "noSteps": "Il ciclo non ha fasi che il reparto possa scansionare (nessuna revisione rilasciata con un ciclo)."
+      "noSteps": "Il ciclo non ha fasi che il reparto possa scansionare (nessuna versione rilasciata con un ciclo)."
     },
-    "noRevision": "Dipende dalla revisione del modello: scegline prima una rilasciata.",
+    "noRevision": "Dipende dalla versione del modello: scegline prima una rilasciata.",
     "BOM": {
       "OK": "La distinta copre ogni taglia e variante.",
-      "BLOCKED": "La distinta non copre ogni taglia e variante: serve una nuova revisione."
+      "BLOCKED": "La distinta non copre ogni taglia e variante: serve una nuova versione."
     },
     "CELLS": {
       "OK": "{cells} celle taglia da produrre.",
       "BLOCKED": "Alcune taglie non sono più nel modello.",
-      "scope": "Alcune celle aspettano un rilascio successivo della revisione del modello.",
+      "scope": "Alcune celle aspettano un rilascio successivo della versione del modello.",
       "unit": "Il capo su misura non è ancora pronto da fare."
     },
     "MATERIAL": {
@@ -335,7 +335,7 @@
     "certificate": "{cell}: nessun certificato valido la copre oggi",
     "bom": "{cell}: la distinta non la copre",
     "size": "{cell}: la taglia non è più nel modello",
-    "scope": "{cell}: non ancora rilasciata — rilascia di più la revisione (Prodotti › Prodotti › Versioni e modifiche), oppure toglila dall'ordine di lavoro",
+    "scope": "{cell}: non ancora rilasciata — rilascia di più la versione (Prodotti › Prodotti › Versioni), oppure toglila dall'ordine di lavoro",
     "measures": "{cell}: le misure del pilota attendono il controllo della fabbrica (Vendite › Su misura: le conferma il responsabile di produzione)",
     "mtm": "{cell}: il su misura è fermo per il suo modello di misure (Prodotti › Impostazione prodotti › Taglie › Modelli di misure)",
     "material": {
@@ -707,7 +707,7 @@
   },
   "release": {
     "title": "Rilascia {number}",
-    "body": "La specifica viene congelata alla Rev {revision}; viene assegnato un numero di lotto che non cambia mai; il reparto può iniziare.",
+    "body": "La specifica viene congelata alla Versione {revision}; viene assegnato un numero di lotto che non cambia mai; il reparto può iniziare.",
     "reachCells_one": "{count} cella taglia, {pieces} pezzi",
     "reachCells_other": "{count} celle taglia, {pieces} pezzi",
     "reachOps_one": "{count} fase congelata",

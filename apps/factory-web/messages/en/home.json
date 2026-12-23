@@ -123,7 +123,8 @@
       "HURT_REPORT": "Calls for a hurt person without a report",
       "LEFT_SIGN_IN_OPEN": "People who left and can still sign in",
       "FLOOR_ASK": "Questions of the floor to answer",
-      "MAIL_STOPPED": "No mail leaves the factory"
+      "MAIL_STOPPED": "No mail leaves the factory",
+      "FINAL_INSPECTION": "Garments that wait for their final inspection"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -743,7 +744,13 @@
       "MAIL_STOPPED.NO_ANSWER.blocks": "Mails wait. The app tries again every few minutes and sends them by itself.",
       "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
       "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
-      "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory."
+      "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory.",
+      "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
+      "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
+      "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
+      "FINAL_INSPECTION.OPEN_other": "{number}: the final inspection is open for {count} pieces ({style}).",
+      "FINAL_INSPECTION.blocks": "Nothing of it is shipped before this check is signed.",
+      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer."
     },
     "actions": {
       "menu": "Actions on {record}",

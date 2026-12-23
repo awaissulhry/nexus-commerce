@@ -197,7 +197,7 @@ type Placed = Pick<TrackedBundle, 'place' | 'qualityReason' | 'operation' | 'nex
 export function placeWords(row: Placed): Phrase {
   switch (row.place) {
     case 'LINE':
-      return row.operation ? phrase('place.line', { seq: row.operation.seq, code: row.operation.code }) : phrase('place.lineAny')
+      return row.operation ? phrase('place.line', { name: row.operation.name }) : phrase('place.lineAny')
     case 'SUBCONTRACTOR':
       return row.subcontract ? phrase('place.subcontractor', { number: row.subcontract.number }) : phrase('place.subcontractorAny')
     case 'QUALITY':
@@ -215,7 +215,7 @@ export function placeWords(row: Placed): Phrase {
 }
 
 /** Where it goes next: only while it moves in the cutting room or on the line (quality and a subcontractor hold it elsewhere). */
-export const nextWords = (row: Placed): Phrase | null => ((row.place === 'CUTTING' || row.place === 'WAITING' || row.place === 'LINE') && row.next ? phrase('place.next', { seq: row.next.seq, code: row.next.code }) : null)
+export const nextWords = (row: Placed): Phrase | null => ((row.place === 'CUTTING' || row.place === 'WAITING' || row.place === 'LINE') && row.next ? phrase('place.next', { name: row.next.name }) : null)
 
 export const PLACE_TONE: Readonly<Record<BundlePlace, 'neutral' | 'info' | 'warning' | 'success' | 'danger'>> = Object.freeze({ CUTTING: 'neutral', WAITING: 'neutral', LINE: 'info', SUBCONTRACTOR: 'info', QUALITY: 'warning', FINISHED: 'success', VOID: 'neutral' })
 

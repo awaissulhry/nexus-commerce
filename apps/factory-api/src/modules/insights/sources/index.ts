@@ -39,6 +39,7 @@ import { hurtReports } from './hurt-reports'
 import { leftSignIns } from './left-sign-ins'
 import { machinesBroken } from './machines'
 import { mailStopped } from './mail-stopped'
+import { finalInspections } from './final-inspections'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -96,6 +97,7 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   // Accidents to read or to judge, and the hours the law gives for the report to INAIL.
   ACCIDENT_REPORTED: accidentsReported,
   INAIL_DEADLINE: inailDeadlines,
+  FINAL_INSPECTION: finalInspections,
   // Closed calls for a hurt person without a report.
   HURT_REPORT: hurtReports,
   // People who left and can still sign in to the office.

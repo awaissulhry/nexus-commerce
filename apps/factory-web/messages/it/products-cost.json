@@ -13,7 +13,7 @@
     "under_other": "**{count} di {total} prezzi concordati** sono sotto l'obiettivo del {target} %.",
     "allKeep_one": "Il prezzo concordato rispetta l'obiettivo del {target} %.",
     "allKeep_other": "Tutti i {count} prezzi concordati rispettano l'obiettivo del {target} %.",
-    "frozen": "La revisione {revision} è rilasciata: la distinta e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento.",
+    "frozen": "La versione {revision} è rilasciata: la distinta e il percorso sono congelati. Un prezzo, una tariffa e gli altri costi possono cambiare in ogni momento.",
     "keptIn": "**Costo standard {amount}** per un pezzo in {leather} · versione {version}.",
     "roughAmount": "**Costo standard {amount}** per un pezzo · lo standard indicativo del suo tipo.",
     "roughAmountIn": "**Costo standard {amount}** per un pezzo in {leather} · lo standard indicativo del suo tipo.",

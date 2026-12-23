@@ -146,7 +146,7 @@ function LookCardView({ card, model, page, actions }: { card: LookCard; model: L
         ) : (
           page.may.manage &&
           ready && (
-            <Button size="sm" variant="primary" disabled={model.busy !== null} aria-busy={busy || undefined} onClick={() => actions?.onUse?.(ready)}>
+            <Button size="sm" variant="primary" disabled={model.busy !== null} aria-busy={busy || undefined} aria-label={t('card.named', { act: t('use'), look: name })} onClick={() => actions?.onUse?.(ready)}>
               {t('use')}
             </Button>
           )
@@ -154,7 +154,7 @@ function LookCardView({ card, model, page, actions }: { card: LookCard; model: L
       </div>
       {page.may.manage && (
         <span className="fw-lk-card-acts">
-          <Button size="sm" variant="link" inline disabled={model.busy !== null} onClick={() => actions?.onChange?.(inUse ? { from: inUse.id } : { ready: ready! })}>
+          <Button size="sm" variant="link" inline disabled={model.busy !== null} aria-label={t('card.named', { act: t('change'), look: name })} onClick={() => actions?.onChange?.(inUse ? { from: inUse.id } : { ready: ready! })}>
             {t('change')}
           </Button>
           {inUse && ready && !everywhere && (

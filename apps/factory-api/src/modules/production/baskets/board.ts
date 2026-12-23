@@ -3,6 +3,7 @@ import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/fact
 import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { boardColumns } from '@nexus/factory-domain/production/baskets/board'
+import { finalWaitOf } from '@nexus/factory-domain/quality/release/final-waits'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
@@ -200,6 +201,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         qualityDone: fact.qualityDone,
         qualitySkipped: fact.qualitySkipped ? { by: context.audience === 'office' && fact.qualitySkipped.userId ? (handNames.get(fact.qualitySkipped.userId) ?? null) : null } : null,
         waitsRelease: fact.waitsRelease,
+        finalWait: fact.orderCheck ? finalWaitOf(fact.orderCheck) : null,
         departmentId: fact.department?.id ?? null,
         ready: fact.ready,
         routeDepartmentIds: fact.routeDepartmentIds,

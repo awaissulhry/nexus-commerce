@@ -9,7 +9,7 @@ import { openSizes } from '@nexus/factory-domain/production/work-orders/cells'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { lineDesigns } from '../../sales/configurator/artwork'
-import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
+import { designFileOk, designImageOf, mainImageOf, type DesignImageRow } from '../baskets/design-sheet'
 import { basketNameOfCode } from '../baskets/name'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
@@ -139,13 +139,14 @@ export interface GarmentAsk {
  * 22:30; ../baskets/design-sheet designFileOk + designImageOf, S5's design sheet reads the same): the card is printed for the floor, so
  * only a file of the tenant, of no company or of the work order's company (never another company's), AVAILABLE, the current version,
  * never priced, never body data or a sound — and a picture (an image). The window draws the same picture the card prints. None: the
- * caller keeps the line's design page.
+ * caller keeps the line's design page. `main`: a product without a front shows its main picture, as the order's page does (never another
+ * colour's).
  */
-export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[], { main = false }: { readonly main?: boolean } = {}): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (asks.length === 0) return out
   const images = await db.styleImage.findMany({
-    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, view: 'FRONT' },
+    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, ...(main ? { OR: [{ view: 'FRONT' }, { isMain: true }] } : { view: 'FRONT' }) },
     select: { styleId: true, fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
   })
   if (images.length === 0) return out
@@ -157,7 +158,8 @@ export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[])
   for (const ask of asks) {
     const shown = new Set(files.filter((file) => designFileOk(file, { tenantId: ask.tenantId, companyId: ask.companyId }) && file.contentType.startsWith('image/')).map((file) => file.id))
     const own: DesignImageRow[] = images.filter((image) => image.styleId === ask.styleId)
-    const fileId = designImageOf(own, 'FRONT', { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }, shown)
+    const at = { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }
+    const fileId = designImageOf(own, 'FRONT', at, shown) ?? (main ? mainImageOf(own, at, shown) : null)
     const file = fileId ? fileOf.get(fileId) : undefined
     if (file) out.set(ask.key, { fileId: file.id, contentType: file.contentType })
   }
@@ -251,6 +253,24 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
     groups.set(key, group)
   }
   return [...groups.values()]
+}
+
+/** The kit's code: a made-to-measure piece names no size its pattern starts from, and the product's own is taken. */
+export const NO_START_SIZE = 'NO_START_SIZE'
+/** Each made-to-measure line without a start size, with the size that is used (work-orders/store readOrderLines): leather and label follow it. */
+export async function startSizeProblems(db: Reader, lines: readonly Pick<PrintLine, 'id'>[]): Promise<ExtraProblem[]> {
+  const units = await db.salesOrderLine.findMany({
+    where: { id: { in: lines.map((line) => line.id) }, kind: 'MADE_TO_MEASURE', baseSize: null },
+    select: { seq: true, style: { select: { baseSize: true, sizes: true } } },
+    orderBy: { seq: 'asc' },
+  })
+  return units.flatMap(({ seq, style }) => {
+    // A product with no sizes has none to start from: nothing is guessed.
+    const size = style ? (style.baseSize ?? style.sizes[0]) : undefined
+    if (!size) return []
+    const said = { en: `Line ${seq}: no start size is written. ${size} is used.`, it: `Riga ${seq}: non è scritta la taglia di partenza. Si usa la ${size}.` }
+    return [{ code: NO_START_SIZE, override: NO_START_SIZE, workOrderNumber: null, words: said.en, said, params: { line: seq, size } }]
+  })
 }
 
 /**
