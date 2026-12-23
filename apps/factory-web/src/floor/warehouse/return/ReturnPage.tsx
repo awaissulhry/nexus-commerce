@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { baseLocaleOf, isFloorLocale } from '../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { zxingCamera } from '../../camera'
@@ -13,6 +12,7 @@ import { PHONE_PATHS } from '../../frame/phone-nav'
 import { fetchReturn, type DockReturn } from '../../tasks/returns-in/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { tellOffice } from '../api'
+import { officeLanguage } from '../office-words'
 import { useOnePress } from '../one-press'
 import { WAREHOUSE_NS } from '../view/parts'
 import { goodsAreHere, goodsAreNotHere, readReturns, type Here, type HereBody, type ReturnList } from './api'
@@ -119,9 +119,8 @@ export function ReturnPage() {
   }
   /** A parcel nobody waits for: the office reads what stands on it, in its own language. */
   const tell = async () => {
-    const site = store.device?.defaultLocale
-    const office = baseLocaleOf(isFloorLocale(site) ? site : 'en')
     setTold('sending')
+    const office = await officeLanguage(store.device?.defaultLocale, store.floorLocale)
     const outcome = await tellOffice(api, queue, online, createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))('tell.parcel', { code: code ?? '' })).catch(() => null)
     setTold(outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed')
   }
