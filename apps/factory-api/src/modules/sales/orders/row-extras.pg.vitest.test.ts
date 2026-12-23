@@ -61,6 +61,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   all: office(EVERYTHING),
   // Sales without the money documents: orders and files only.
   sales: office(['orders.view', 'files.read']),
+  // Who has the order in hand hears that it waits for money, without a price or a document.
+  inHand: office(['orders.view', 'orders.manage', 'files.read']),
   // Finance without the price grain: the documents, no amounts.
   finance: office(['orders.view', 'invoices.view', 'shipping.view']),
   noFiles: office(['orders.view', 'quotes.view', 'invoices.view', 'shipping.view', 'money.price']),
@@ -187,7 +189,11 @@ describe('the row carries the picture, the label, Invoiced and the ids its doors
     const sales = (await rowOf('sales', 'SEED-SO-0001'))!
     expect(sales.doors).toEqual({ quote: null, depositInvoice: null, deliveryNotes: null, invoices: null })
     expect(sales.quote.number).toEqual(expect.any(String))
-    expect(sales.deposit.state).toEqual(expect.any(String))
+    // The deposit's state is said only to who hears that an order waits for money: in words, never a sum.
+    expect(sales.deposit).toBeNull()
+    const inHand = (await rowOf('inHand', 'SEED-SO-0001'))!
+    expect(inHand.deposit.state).toEqual(expect.any(String))
+    expect([inHand.doors, inHand.invoiced]).toEqual([sales.doors, sales.invoiced])
     // No price grain: the state and the pieces, never the amount.
     expect(sales.invoiced).toEqual({ state: 'NONE', pieces: '0', toInvoice: 12 })
     expect(sales.picture.fileId).not.toBeNull()

@@ -536,7 +536,8 @@
     "onHold": "It is on hold: it goes only to another hold place.",
     "done": "{quantity} {thing} moved to {to}.",
     "stop": {
-      "HOLD_PLACE": "It lies on hold at {from}. On an open place it is stock again and everybody can use it."
+      "HOLD_PLACE": "It lies on hold at {from}. On an open place it is stock again and everybody can use it.",
+      "GOOD_GARMENTS": "This place holds the good garments, and this is a protective garment from another place. There it is sold as new."
     },
     "held": {
       "nothing": "Nothing of it lies here.",
@@ -552,7 +553,8 @@
       "SAME_PLACE": "It is there already.",
       "HOLD_ONLY": "It is on hold: until Quality says it is good it goes only to a hold place.",
       "IN_ROLLS": "It lies there in rolls with their own tags: each roll moves by its tag.",
-      "HOLD_PLACE": "It is on hold there. Only Quality can say that it is good."
+      "HOLD_PLACE": "It is on hold there. Only Quality can say that it is good.",
+      "GOOD_GARMENTS": "This place holds the good garments. Only Quality can say that a protective garment from another place is as good as new."
     }
   },
   "count": {
@@ -641,7 +643,7 @@
       "PART_BACK": "A part of it is back on the shelf already. Bring back what is left under Picking & kits.",
       "SIGNED": "The inventory of the year is signed: its numbers stay.",
       "WAITS": "It is asked already. A second person says yes under Counts.",
-      "QUALITY": "It put these goods on hold. Only Quality says they are good after all.",
+      "QUALITY": "Only Quality can take this back: it says first if the goods are good.",
       "MAY_NOT": "You can take it back yourself only in the first minutes. Ask a colleague of the warehouse.",
       "BEING_COUNTED": "Another count holds some of it now. Finish that one first.",
       "CHANGED": "Something of it was moved in this moment. Press once more."

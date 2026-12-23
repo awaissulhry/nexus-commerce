@@ -182,6 +182,8 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
           ? await postMoves(tools, drafts, {
               key: `purchasing.subcontract.receive:${idempotencyKey ?? newId()}`,
               issuePath: (index) => `body/returns/${index}`,
+              // What comes back unused was given by hand: a protective garment does not come back among the good ones that way.
+              byHand: true,
               periodLockOverride: input.periodLockOverride,
             })
           : []

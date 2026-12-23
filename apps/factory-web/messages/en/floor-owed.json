@@ -49,7 +49,9 @@
     "held": "The work order is on hold. Quality lifts it first.",
     "offline": "No network. Try again when it is back.",
     "failed": "The office did not answer. Try again.",
-    "forbidden": "Your role does not do this. Ask who releases the garments."
+    "forbidden": "Your role does not do this. Ask who releases the garments.",
+    "pdf_one": "{count} label is made as a PDF.",
+    "pdf_other": "{count} labels are made as a PDF."
   },
   "wait": {
     "NO_TEMPLATE": "The product has no label yet. The office makes it.",
@@ -67,5 +69,9 @@
     "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
     "RULE": "A rule stops it. The office sees which.",
     "NOT_PRINTABLE": "It cannot be printed. Tell the office."
+  },
+  "file": {
+    "lost": "The labels are made, and the PDF did not come.",
+    "again": "Print the PDF"
   }
 }

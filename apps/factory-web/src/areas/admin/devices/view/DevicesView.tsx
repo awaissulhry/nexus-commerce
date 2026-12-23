@@ -119,13 +119,13 @@ function Devices({ model, actions }: { model: DevicesViewModel; actions?: Device
       empty={{
         icon: devicesMode ? <Tablet size={24} aria-hidden /> : <PrinterIcon size={24} aria-hidden />,
         title: t(devicesMode ? 'devices.empty.title' : 'printers.empty.title'),
-        body: t(devicesMode ? 'devices.empty.body' : 'printers.empty.body'),
+        body: t(devicesMode ? 'devices.empty.body' : model.canAddPrinter === false ? 'printers.asPdf' : 'printers.empty.body'),
         action:
           devicesMode && model.can.manage ? (
             <Button variant="primary" onClick={() => actions?.onEnrol?.(true)}>
               {t('devices.enrol')}
             </Button>
-          ) : !devicesMode && model.can.managePrinters ? (
+          ) : !devicesMode && model.can.managePrinters && model.canAddPrinter !== false ? (
             <Button variant="primary" onClick={() => actions?.onPrinter?.({ kind: 'new' })}>
               {t('printers.add')}
             </Button>
@@ -226,7 +226,8 @@ function Devices({ model, actions }: { model: DevicesViewModel; actions?: Device
         asOf={model.asOf}
         actions={
           <>
-            {model.can.viewPrinters && (
+            {/* On a server without a relay no printer can be added: labels are PDFs, and nothing is offered that ends nowhere. */}
+            {model.can.viewPrinters && model.canAddPrinter !== false && (
               <Button size="sm" onClick={() => actions?.onPrinter?.({ kind: 'new' })} heldReason={model.can.managePrinters ? (model.sites.length === 0 ? t('devices.held.noSite') : null) : t('held.needs', { right: t('right.print_manage') })}>
                 {t('printers.add')}
               </Button>

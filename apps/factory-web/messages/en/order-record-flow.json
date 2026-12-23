@@ -28,7 +28,8 @@
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
     "REMAKE": "Remake",
-    "DESIGN_BEFORE": "Design: ask again"
+    "DESIGN_BEFORE": "Design: ask again",
+    "DESIGN_BACK": "Design: ask again"
   },
   "people": {
     "button": "People",
@@ -530,7 +531,8 @@
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
       "CHANGE": "Design: the customer asks a change",
-      "BEFORE": "The question was for the picture before"
+      "BEFORE": "The question was for the picture before",
+      "BACK": "The customer’s answer was taken back"
     },
     "again": "Ask again…"
   },
@@ -1015,7 +1017,8 @@
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
         "CHANGE": "The customer asks a change",
-        "BEFORE": "The question was for the picture before"
+        "BEFORE": "The question was for the picture before",
+        "BACK": "The customer’s answer was taken back"
       },
       "chat": "Design change: open the chat"
     },

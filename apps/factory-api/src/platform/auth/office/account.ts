@@ -14,6 +14,7 @@ import { mfaRequired, mfaSatisfied } from '../sessions/grants'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { endSessions, STEP_UP_VALID_MS } from '../sessions/session-store'
 import { checkSecondFactor, markSession, newRecoveryCodes, newTotpSecret, otpauthUri, recordWrongSecret } from './second-factor'
+import { openWaitingKey, sealWaitingKey } from './waiting-key'
 import { stepUpStateOf, stepUpSwitchedOff } from './step-up-policy'
 import { partsOn } from '../../admin/parts/parts'
 
@@ -139,7 +140,7 @@ export async function me(auth: OfficeAuth, request: FastifyRequest) {
       required: mfaRequired(session.user),
       satisfied: mfaSatisfied(session.user, session),
       recoveryCodesLeft: user.recoveryCodeHashes.length,
-      setupWaits: user.totpPendingSecretEnc !== null,
+      setupWaits: openWaitingKey(auth.secrets, user.totpPendingSecretEnc, auth.clock.now()) !== null,
     },
     staffNotice,
     startPage: user.startPage,
@@ -156,12 +157,23 @@ export async function startTotpSetup(auth: OfficeAuth, request: FastifyRequest):
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { totpConfirmedAt: true } }))
   if (user.totpConfirmedAt !== null) throw new ConflictError('Two-factor is already on. Switch it off first to set up another device.')
   const secret = newTotpSecret()
-  await auth.command(context, { name: 'auth.totpSetup', input: null }, async ({ tx, audit }) => {
-    await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: auth.secrets.seal(secret) } })
+  await auth.command(context, { name: 'auth.totpSetup', input: null }, async ({ tx, now, audit }) => {
+    await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: sealWaitingKey(auth.secrets, secret, now) } })
     audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'pending' } })
     return null
   })
   return { secret, otpauthUri: otpauthUri(session.user.email, secret) }
+}
+
+/** "Cancel" of a set-up, the first one or a new phone's: its key is gone at once, so nobody can finish it later. The app that is on stays on. */
+export async function cancelTotpSetup(auth: OfficeAuth, request: FastifyRequest): Promise<{ status: 'cancelled' }> {
+  const context = officeContextOf(request)
+  await auth.command(context, { name: 'auth.totpCancel', input: null }, async ({ tx, audit }) => {
+    await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: null } })
+    audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'set-up cancelled' } })
+    return null
+  })
+  return { status: 'cancelled' }
 }
 
 export async function confirmTotp(auth: OfficeAuth, request: FastifyRequest, code: string): Promise<{ recoveryCodes: string[] }> {
@@ -170,9 +182,11 @@ export async function confirmTotp(auth: OfficeAuth, request: FastifyRequest, cod
   const now = auth.clock.now()
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: TOTP_STATE }))
   if (user.totpConfirmedAt !== null) throw new ConflictError('Two-factor is already on.')
-  if (user.totpPendingSecretEnc === null) throw new InvalidStateError('Start the two-factor set-up first.')
   const pending = user.totpPendingSecretEnc
-  const result = checkSecondFactor(auth.secrets, { totpSecretEnc: pending, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
+  const secret = openWaitingKey(auth.secrets, pending, now)
+  if (secret === null) throw new InvalidStateError('Start the two-factor set-up first.')
+  const sealed = auth.secrets.seal(secret)
+  const result = checkSecondFactor(auth.secrets, { totpSecretEnc: sealed, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
   if (!result.ok || result.proof.kind !== 'totp') {
     throw new ValidationError('The code does not match. Check the time on your phone and enter the current code.', [{ path: 'code', message: 'Does not match.' }])
   }
@@ -181,7 +195,7 @@ export async function confirmTotp(auth: OfficeAuth, request: FastifyRequest, cod
   await auth.command(context, { name: 'auth.totpConfirm', input: null }, async ({ tx, now: at, audit }) => {
     const { count } = await tx.user.updateMany({
       where: { id: context.actorId, totpPendingSecretEnc: pending, totpConfirmedAt: null },
-      data: { totpSecretEnc: pending, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
+      data: { totpSecretEnc: sealed, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
     })
     if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start the set-up again.')
     // The code just proved the second factor on this session: its permissions apply from the next request.
@@ -231,8 +245,8 @@ export async function startTotpReplace(auth: OfficeAuth, request: FastifyRequest
   if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
   requireFreshStepUp(auth, request)
   const secret = newTotpSecret()
-  await auth.command(context, { name: 'auth.totpReplaceStart', input: null }, async ({ tx, audit }) => {
-    await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: auth.secrets.seal(secret) } })
+  await auth.command(context, { name: 'auth.totpReplaceStart', input: null }, async ({ tx, now, audit }) => {
+    await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: sealWaitingKey(auth.secrets, secret, now) } })
     audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'replace pending' } })
     return null
   })
@@ -244,9 +258,11 @@ export async function confirmTotpReplace(auth: OfficeAuth, request: FastifyReque
   const now = auth.clock.now()
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: TOTP_STATE }))
   if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
-  if (user.totpPendingSecretEnc === null) throw new InvalidStateError('Start "Replace authenticator" first.')
   const pending = user.totpPendingSecretEnc
-  const result = checkSecondFactor(auth.secrets, { totpSecretEnc: pending, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
+  const secret = openWaitingKey(auth.secrets, pending, now)
+  if (secret === null) throw new InvalidStateError('Start "Replace authenticator" first.')
+  const sealed = auth.secrets.seal(secret)
+  const result = checkSecondFactor(auth.secrets, { totpSecretEnc: sealed, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
   if (!result.ok || result.proof.kind !== 'totp') {
     throw new ValidationError('The code does not match. Enter the current code of the NEW app; check the time on that phone.', [{ path: 'code', message: 'Does not match.' }])
   }
@@ -255,7 +271,7 @@ export async function confirmTotpReplace(auth: OfficeAuth, request: FastifyReque
   await auth.command(context, { name: 'auth.totpReplace', input: null }, async ({ tx, now: at, audit }) => {
     const { count } = await tx.user.updateMany({
       where: { id: context.actorId, totpPendingSecretEnc: pending, totpConfirmedAt: { not: null } },
-      data: { totpSecretEnc: pending, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
+      data: { totpSecretEnc: sealed, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
     })
     if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start "Replace authenticator" again.')
     audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'replaced', recoveryCodes: codes.hashes.length } })

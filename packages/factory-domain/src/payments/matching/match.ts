@@ -93,6 +93,8 @@ export interface SupplierItem {
   readonly currency: string
   /** What is paid to the supplier: gross less withholding (minor units, above 0). */
   readonly due: MinorUnits
+  /** What goes to the bank, or went: less its credit notes and what was kept back; left out: the same as `due`. */
+  readonly transfer?: MinorUnits
 }
 
 export interface PartyFacts {
@@ -118,6 +120,8 @@ export interface Suggestion {
   readonly depositRequestIds: readonly string[]
   readonly paymentId: string | null
   readonly supplierInvoiceId: string | null
+  /** One transfer for several invoices of the same supplier: the further ones. */
+  readonly moreSupplierInvoiceIds: readonly string[]
   readonly confidence: MatchConfidence
   readonly reasons: readonly MatchReason[]
   readonly points: number
@@ -203,11 +207,12 @@ interface Candidate {
   items: OpenItem[]
   paymentId: string | null
   supplierInvoiceId: string | null
+  more?: readonly string[]
   reasons: MatchReason[]
 }
 
-const keyOf = (candidate: Pick<Candidate, 'items' | 'paymentId' | 'supplierInvoiceId'>): string =>
-  [...candidate.items.map((item) => item.id).sort(), candidate.paymentId ?? '', candidate.supplierInvoiceId ?? ''].join(',')
+const keyOf = (candidate: Pick<Candidate, 'items' | 'paymentId' | 'supplierInvoiceId' | 'more'>): string =>
+  [...candidate.items.map((item) => item.id).sort(), candidate.paymentId ?? '', candidate.supplierInvoiceId ?? '', ...(candidate.more ?? [])].join(',')
 
 /** The clues a line gives about a party: its IBAN, its name. */
 function partyClues(line: LineFacts, party: PartyFacts | undefined): MatchReason[] {
@@ -278,6 +283,9 @@ function moneyIn(line: LineFacts, facts: MatchFacts): Candidate[] {
   return candidates
 }
 
+/** The bank paid just what these invoices ask: with their credit notes taken off, or whole. */
+const asks = (invoices: readonly SupplierItem[], paid: MinorUnits): boolean => [invoices.reduce((sum, invoice) => sum + (invoice.transfer ?? invoice.due), 0), invoices.reduce((sum, invoice) => sum + invoice.due, 0)].includes(paid)
+
 /** Money out: the supplier invoices the line paid. */
 function moneyOut(line: LineFacts, facts: MatchFacts): Candidate[] {
   const parties = new Map(facts.parties.map((party) => [party.id, party]))
@@ -286,10 +294,18 @@ function moneyOut(line: LineFacts, facts: MatchFacts): Candidate[] {
   const candidates: Candidate[] = []
   for (const invoice of facts.supplierInvoices) {
     if (invoice.currency !== line.currency) continue
-    const reasons: MatchReason[] = [...(invoice.due === paid ? (['AMOUNT_EQUAL'] as const) : []), ...(numberInText(invoice.number, text) ? (['NUMBER_IN_REFERENCE'] as const) : []), ...partyClues(line, parties.get(invoice.partyId))]
+    const reasons: MatchReason[] = [...(asks([invoice], paid) ? (['AMOUNT_EQUAL'] as const) : []), ...(numberInText(invoice.number, text) ? (['NUMBER_IN_REFERENCE'] as const) : []), ...partyClues(line, parties.get(invoice.partyId))]
     // A supplier's invoice is suggested by its amount or its number; a name or an IBAN alone says only who.
     if (!reasons.includes('AMOUNT_EQUAL') && !reasons.includes('NUMBER_IN_REFERENCE')) continue
     candidates.push({ partyId: invoice.partyId, items: [], paymentId: null, supplierInvoiceId: invoice.id, reasons: ordered(reasons) })
+  }
+  // The bank's words name several invoices of one supplier: one transfer for all of them.
+  const named = new Map<string, SupplierItem[]>()
+  for (const invoice of facts.supplierInvoices) if (invoice.currency === line.currency && numberInText(invoice.number, text)) named.set(invoice.partyId, [...(named.get(invoice.partyId) ?? []), invoice])
+  for (const [partyId, invoices] of named) {
+    if (invoices.length < 2 || invoices.length > MAX_MATCH_ITEMS) continue
+    const [first, ...more] = [...invoices].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }) || a.id.localeCompare(b.id))
+    candidates.push({ partyId, items: [], paymentId: null, supplierInvoiceId: first!.id, more: more.map((invoice) => invoice.id), reasons: ordered([...(asks(invoices, paid) ? (['AMOUNT_EQUAL'] as const) : []), 'NUMBER_IN_REFERENCE', ...partyClues(line, parties.get(partyId))]) })
   }
   return candidates
 }
@@ -322,6 +338,7 @@ export function suggest(line: LineFacts, facts: MatchFacts): Suggestion[] {
     depositRequestIds: candidate.items.filter((item) => item.kind === 'DEPOSIT_REQUEST').map((item) => item.id),
     paymentId: candidate.paymentId,
     supplierInvoiceId: candidate.supplierInvoiceId,
+    moreSupplierInvoiceIds: candidate.more ?? [],
     // Another amount than the supplier's invoice asks is never sure, whatever the words say: a person looks at the two.
     confidence: (tied && points === top) || (candidate.supplierInvoiceId !== null && !candidate.reasons.includes('AMOUNT_EQUAL') && confidence === 'HIGH') ? LOWER[confidence] : confidence,
     reasons: candidate.reasons,
@@ -338,6 +355,7 @@ export function sameSuggestion(a: Omit<Suggestion, 'points'>, b: Omit<Suggestion
     list(a.depositRequestIds) === list(b.depositRequestIds) &&
     a.paymentId === b.paymentId &&
     a.supplierInvoiceId === b.supplierInvoiceId &&
+    list(a.moreSupplierInvoiceIds) === list(b.moreSupplierInvoiceIds) &&
     a.confidence === b.confidence &&
     list(a.reasons) === list(b.reasons)
   )

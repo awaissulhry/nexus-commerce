@@ -236,6 +236,7 @@
       "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
       "designBefore": "La domanda al cliente era per l’immagine precedente",
+      "designBack": "La risposta del cliente sulla grafica è stata ritirata: chiedi di nuovo",
       "designWaits": "La grafica attende l’approvazione del cliente",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",

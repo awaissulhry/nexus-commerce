@@ -249,7 +249,7 @@ const groupBy = <Row, Key>(rows: readonly Row[], key: (row: Row) => Key): Map<Ke
 }
 
 /** The ACTIVE baskets of released work matching `where`, oldest first: the ones the board reads. */
-const liveBaskets = (where: Prisma.BundleWhereInput, finished = false): Prisma.BundleWhereInput => ({
+export const liveBaskets = (where: Prisma.BundleWhereInput, finished = false): Prisma.BundleWhereInput => ({
   AND: [where, { status: 'ACTIVE' }, { workOrder: { status: { in: finished ? [...LIVE_WORK, ...FINISHED_WORK] : [...LIVE_WORK] } } }],
 })
 const OLDEST_FIRST: Prisma.BundleOrderByWithRelationInput[] = [{ createdAt: 'asc' }, { id: 'asc' }]

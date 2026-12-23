@@ -525,7 +525,7 @@ describe("a supplier's invoice that the bank paid already", () => {
   it('accepted in Bank by who does not pay suppliers: the invoice stays, says what the bank paid, and is written on that day without a question', async () => {
     const { bankSays } = await row()
     const said = await ok('watcher', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: (await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [bankSays.matchId]))[0]!.version })
-    expect(said).toMatchObject({ supplierInvoice: 'NO_RIGHT', recorded: false })
+    expect(said).toMatchObject({ suppliers: [{ did: 'NO_RIGHT' }], recorded: false })
     expect(await invoice()).toMatchObject({ status: 'APPROVED' })
     expect((await row()).bankSays).toMatchObject({ accepted: true, day: bankSays.day })
     expect(await pay()).toMatchObject({ paid: false, refusals: [{ code: 'BANK_SAYS_PAID' }] })
@@ -538,7 +538,7 @@ describe("a supplier's invoice that the bank paid already", () => {
     const [match] = await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [bankSays.matchId])
     await refused('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version + 7 }, 409)
     const said = await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version })
-    expect(said).toMatchObject({ supplierInvoice: 'PAID', recorded: false, version: match!.version + 1 })
+    expect(said).toMatchObject({ suppliers: [{ did: 'PAID' }], recorded: false, version: match!.version + 1 })
     expect(await invoice()).toMatchObject({ status: 'PAID', paidOn: bankSays.day, paymentRef: 'SEED-BNK-0005' })
     expect(await row()).toBeUndefined()
     // Who does not pay suppliers does not take a payment back.
@@ -558,7 +558,7 @@ describe("a supplier's invoice that the bank paid already", () => {
     }
     await status('RECEIVED')
     const [match] = await admin<{ version: number }>('SELECT version FROM "BankMatch" WHERE id = $1', [bankSays.matchId])
-    expect(await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version })).toMatchObject({ supplierInvoice: 'WAITS_YES' })
+    expect(await ok('payer', 'POST', `/payments/bank/matches/${bankSays.matchId}/accept`, { version: match!.version })).toMatchObject({ suppliers: [{ did: 'WAITS_YES' }] })
     expect((await row()).bankSays).toMatchObject({ accepted: true, fits: true })
     await status('APPROVED')
     expect(await pay()).toMatchObject({ paid: false, refusals: [{ code: 'BANK_SAYS_PAID' }] })
@@ -571,13 +571,13 @@ describe("a supplier's invoice that the bank paid already", () => {
     await ok('both', 'POST', '/payments/bank/statements', { fileId: await upload('due-fatture.csv', [CSV_HEADER, `${dmy(YESTERDAY)};${dmy(YESTERDAY)};-624,03;Pagamento fatture 2026/0412 e 2026/0415;Seed Supplier;;T-TWO-1`].join('\n')), bankAccountId: bank.bankAccountIds.companyA }, 201)
     const [line] = await admin<{ id: string }>(`SELECT id FROM "BankLine" WHERE "bankReference" = 'T-TWO-1'`)
     const [suggestion] = ((await ok('both', 'GET', `/payments/bank/lines/${line!.id}`)).line.suggestions as Json[]).filter((match) => match.supplierInvoiceId === invoiceId())
-    expect(suggestion).toMatchObject({ confidence: expect.not.stringMatching('HIGH'), supplierInvoice: { beside: 'MORE' } })
+    expect(suggestion).toMatchObject({ confidence: expect.not.stringMatching('HIGH'), beside: 'MORE' })
     const accept = (over: Json = {}) => [`/payments/bank/matches/${suggestion!.id}/accept`, { version: suggestion!.version, ...over }] as const
     expect((await refused('both', 'POST', ...accept(), 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
     expect((await refused('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: [{ matchId: suggestion!.id, version: suggestion!.version }] }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
     expect((await refused('both', 'POST', `/payments/bank/lines/${line!.id}/match`, { partyId: suggestion!.partyId, supplierInvoiceId: invoiceId() }, 409)).issues[0].path).toBe('refusal/BANK_PAID_MORE')
     const said = await ok('both', 'POST', ...accept({ allTheSame: true }))
-    expect(said).toMatchObject({ supplierInvoice: 'AMOUNT' })
+    expect(said).toMatchObject({ suppliers: [{ did: 'AMOUNT' }] })
     expect(await invoice()).toMatchObject({ status: 'APPROVED' })
     expect(await ok('both', 'POST', `/payments/bank/matches/${suggestion!.id}/reverse`, { version: said.version, reason: 'Made-up: two invoices' })).toMatchObject({ unpaid: false })
   })
@@ -603,7 +603,7 @@ describe("a supplier's invoice that the bank paid already", () => {
     expect(suggested).toHaveLength(5)
     expect(suggested.filter((match) => match.supplier !== null)).toHaveLength(2)
     const { accepted } = await ok('both', 'POST', '/payments/bank/matches/accept', { companyId: A.company, matches: suggested.map(({ id: matchId, version }) => ({ matchId, version })) })
-    expect(accepted.map((entry: Json) => entry.supplierInvoice).sort()).toEqual(['PAID', 'PAID', null, null, null])
+    expect(accepted.map((entry: Json) => entry.suppliers.map((supplier: Json) => supplier.did).join()).sort()).toEqual(['', '', '', 'PAID', 'PAID'])
     expect(accepted.filter((entry: Json) => entry.recorded)).toHaveLength(3)
     const paidNow = () => admin<{ status: string; day: string | null }>(`SELECT status::text AS status, "paidOn"::text AS day FROM "SupplierInvoice" WHERE id = ANY($1::uuid[]) ORDER BY number`, [[invoiceId(), second]])
     expect((await paidNow()).map((entry) => entry.status)).toEqual(['PAID', 'PAID'])
@@ -628,7 +628,7 @@ describe("a supplier's invoice that the bank paid already", () => {
     await admin(`INSERT INTO "PaymentProposalLine" (id, "tenantId", "companyId", "proposalId", "partyId", "supplierInvoiceId", amount) SELECT $1, "tenantId", "companyId", $2, "partyId", id, 120000 FROM "SupplierInvoice" WHERE id = $3`, [newId(), proposal, second])
     const inList = await press()
     expect(inList.accepted).toHaveLength(4)
-    expect(inList.accepted.find((entry: Json) => entry.supplierInvoice !== null)).toMatchObject({ supplierInvoice: 'IN_LIST', invoice: { number: 'T-ALL-117', paidOn: null } })
+    expect(inList.accepted.find((entry: Json) => entry.suppliers.length > 0)).toMatchObject({ suppliers: [{ did: 'IN_LIST', number: 'T-ALL-117', paidOn: null }] })
     expect((await paidNow()).map((entry) => entry.status)).toEqual(['APPROVED', 'APPROVED'])
     await undo(inList.accepted)
     await admin(`DELETE FROM "PaymentProposalLine" WHERE "proposalId" = $1`, [proposal])
@@ -667,7 +667,7 @@ describe("a supplier's invoice that the bank paid already", () => {
     const [alone] = (await again()).filter((match) => match.supplier !== null)
     await refused('both', 'POST', `/payments/bank/matches/${alone!.matchId}/accept`, { version: alone!.version }, 409)
     const why = await ok('both', 'POST', `/payments/bank/matches/${alone!.matchId}/accept`, { version: alone!.version, periodLockOverride: { reason: 'Made-up: it belongs there' } })
-    expect(why).toMatchObject({ supplierInvoice: 'PAID', invoice: { paidOn: past } })
+    expect(why).toMatchObject({ suppliers: [{ did: 'PAID', paidOn: past }] })
     await ok('both', 'POST', `/payments/bank/matches/${alone!.matchId}/reverse`, { version: why.version, reason: 'Made-up: back', periodLockOverride: { reason: 'Made-up: it belongs there' } })
     await admin(`DELETE FROM "PeriodLock" WHERE id = $1`, [lock])
     await admin('ALTER TABLE "PeriodLock" ENABLE TRIGGER USER')
@@ -683,7 +683,7 @@ describe("a supplier's invoice that the bank paid already", () => {
       await setPaid(day)
       const [one] = (await again()).filter((match) => match.supplier !== null)
       const said = await ok('both', 'POST', `/payments/bank/matches/${one!.matchId}/accept`, { version: one!.version })
-      expect(said).toMatchObject({ supplierInvoice: does, invoice: { number: 'T-ALL-117', paidOn: day } })
+      expect(said).toMatchObject({ suppliers: [{ did: does, number: 'T-ALL-117', paidOn: day }] })
       // What a person wrote stays when the line goes back.
       expect(await ok('both', 'POST', `/payments/bank/matches/${one!.matchId}/reverse`, { version: said.version, reason: 'Made-up: look again' })).toMatchObject({ unpaid: false })
     }
@@ -762,5 +762,131 @@ const row = (amount: string, words: string, reference: string) => `${dmy(YESTERD
     await expect(admin(`UPDATE "BankLineAside" SET "backAt" = NULL WHERE "bankLineId" = $1 AND kind = 'BANK_COST'`, [costs[0]])).rejects.toThrow(/taken back once/)
     const audit = await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 ORDER BY id`, [costs[0]])
     expect(audit.map((row) => row.action)).toEqual(expect.arrayContaining(['payments.bank.putAway', 'payments.bank.putBack']))
+  })
+})
+
+describe("one transfer for several of a supplier's invoices", () => {
+  let first = ''
+  let second = ''
+  let serial = 0
+  const free = async (table: string, sql: string, values: unknown[]) => {
+    await admin(`ALTER TABLE "${table}" DISABLE TRIGGER USER`)
+    await admin(sql, values)
+    await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
+  }
+  /** A copy of the seeded supplier invoice with its yes; `over`: what is different. */
+  const copy = async (number: string, gross: number, over: Json = {}): Promise<string> => {
+    const id = newId()
+    const net = Math.round(gross / 1.22)
+    await free('SupplierInvoice', `INSERT INTO "SupplierInvoice" SELECT (jsonb_populate_record(NULL::"SupplierInvoice", to_jsonb(i) || jsonb_build_object('id', $2::text, 'number', $3::text, 'sdiIdentifier', $3::text, 'kind', 'INVOICE', 'status', 'APPROVED', 'approvedAt', now(), 'approvedById', $4::text, 'matchStatus', 'MATCHED', 'grossTotal', $5::int, 'netTotal', $6::int, 'vatTotal', $5::int - $6::int, 'withholdingAmount', NULL, 'dueDate', NULL, 'paidOn', NULL, 'paymentRef', NULL) || $7::jsonb)).* FROM "SupplierInvoice" i WHERE i.id = $1`, [bank.supplierInvoiceId, id, number, newId(), gross, net, JSON.stringify(over)])
+    return id
+  }
+  const invoice = async (id: string) => (await admin<{ status: string; paidOn: string | null; paymentRef: string | null; version: number }>(`SELECT status::text AS status, "paidOn"::text AS "paidOn", "paymentRef", version FROM "SupplierInvoice" WHERE id = $1`, [id]))[0]!
+  const states = async () => [(await invoice(first)).status, (await invoice(second)).status]
+  const row = async (id: string) => (await ok('payer', 'GET', `/payables/to-pay?companyId=${A.company}`)).rows.find((entry: Json) => entry.id === id) as Json
+  const back = async (id: string, over: Json = {}) => (await ok('payer', 'POST', '/payables/invoices/take-back', { items: [{ id, version: (await invoice(id)).version }], reason: 'Made-up: not this one', ...over })).results[0]
+  /** A movement of the bank; answers its line and the suggestion that names `first`. */
+  const moved = async (amount: string, words: string) => {
+    const reference = `T-SEV-${++serial}`
+    await ok('both', 'POST', '/payments/bank/statements', { fileId: await upload(`sev-${serial}.csv`, [CSV_HEADER, `${dmy(YESTERDAY)};${dmy(YESTERDAY)};${amount};${words};Seed Supplier;;${reference}`].join('\n')), bankAccountId: bank.bankAccountIds.companyA }, 201)
+    const [line] = await admin<{ id: string }>(`SELECT id FROM "BankLine" WHERE "bankReference" = $1`, [reference])
+    const read = async () => (await ok('both', 'GET', `/payments/bank/lines/${line!.id}`)).line as Json
+    return { id: line!.id, reference, read, suggestion: async () => ((await read()).suggestions as Json[]).find((match) => (match.supplierInvoices as Json[]).some((entry) => entry.id === first)) as Json }
+  }
+  const away = async (lineId: string) => ok('finance', 'POST', '/payments/bank/lines/put-away', { companyId: A.company, lineIds: [lineId], as: 'NOT_OURS' })
+  let line: Awaited<ReturnType<typeof moved>>
+
+  beforeAll(async () => {
+    first = await copy('T-SEV-A1', 50_000)
+    second = await copy('T-SEV-B2', 12_000)
+    line = await moved('-620,00', 'Pagamento fatture T-SEV-A1 e T-SEV-B2')
+  })
+
+  it('is found as one: both invoices, what they ask together, and each says it beside itself', async () => {
+    const match = await line.suggestion()
+    expect(match).toMatchObject({ confidence: 'HIGH', beside: 'FITS', supplierInvoices: [{ id: first, number: 'T-SEV-A1' }, { id: second, number: 'T-SEV-B2' }] })
+    expect([(await row(first)).bankSays, (await row(second)).bankSays]).toMatchObject([{ matchId: match.id, fits: true, amount: 62_000, together: ['T-SEV-B2'] }, { matchId: match.id, fits: true, amount: 62_000, together: ['T-SEV-A1'] }])
+    // Neither is paid a second time without a word.
+    for (const id of [first, second]) expect((await ok('payer', 'POST', '/payables/invoices/pay', { items: [{ id, version: (await invoice(id)).version }], paidOn: TODAY })).results[0]).toMatchObject({ paid: false, refusals: [{ code: 'BANK_SAYS_PAID' }] })
+  })
+
+  it('accepted in Bank: both are paid on its day with its words; taken back there, both go back', async () => {
+    const match = await line.suggestion()
+    const said = await ok('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })
+    expect(said.suppliers).toEqual([{ number: 'T-SEV-A1', paidOn: YESTERDAY, did: 'PAID' }, { number: 'T-SEV-B2', paidOn: YESTERDAY, did: 'PAID' }])
+    for (const id of [first, second]) expect(await invoice(id)).toMatchObject({ status: 'PAID', paidOn: YESTERDAY, paymentRef: line.reference })
+    // Not one of them alone: the bank's line paid both.
+    expect(await back(second)).toMatchObject({ takenBack: false, refusals: [{ code: 'BANK_LINE' }] })
+    await expect(admin(`UPDATE "SupplierInvoice" SET status = 'APPROVED', "paidOn" = NULL, "paymentRef" = NULL WHERE id = $1`, [second])).rejects.toThrow(/the bank says supplier invoice/)
+    expect(await ok('payer', 'POST', `/payments/bank/matches/${match.id}/reverse`, { version: said.version, reason: 'Made-up: not these' })).toMatchObject({ unpaid: true })
+    expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+  })
+
+  it('"it is this one" on one of them writes both; taken back on the other, both are to pay again and the line finds them again', async () => {
+    const { bankSays, version } = await row(second)
+    expect((await ok('payer', 'POST', `/payables/invoices/${second}/pay-from-bank`, { version, matchId: bankSays.matchId })).invoice).toMatchObject({ status: 'PAID' })
+    expect(await states()).toEqual(['PAID', 'PAID'])
+    expect((await ok('payer', 'GET', `/payables/to-pay?companyId=${A.company}`)).paid.filter((entry: Json) => [first, second].includes(entry.id)).map((entry: Json) => entry.byBank)).toEqual([true, true])
+    expect(await back(first, { bankLine: true })).toMatchObject({ takenBack: true })
+    expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+    expect((await row(second)).bankSays).toMatchObject({ accepted: false, fits: true })
+  })
+
+  it('one of them waits for its yes: the other is paid; after the yes one press writes it, and nothing asks for another payment', async () => {
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'RECEIVED', "approvedAt" = NULL, "approvedById" = NULL WHERE id = $1`, [second])
+    const match = await line.suggestion()
+    const said = await ok('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })
+    expect(said.suppliers).toMatchObject([{ number: 'T-SEV-A1', did: 'PAID' }, { number: 'T-SEV-B2', did: 'WAITS_YES', paidOn: null }])
+    expect((await row(second)).bankSays).toMatchObject({ accepted: true, fits: true, together: ['T-SEV-A1'] })
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2 WHERE id = $1`, [second, newId()])
+    expect((await ok('payer', 'POST', `/payables/invoices/${second}/pay-from-bank`, { version: (await row(second)).version, matchId: match.id })).invoice).toMatchObject({ status: 'PAID' })
+    expect(await back(second, { bankLine: true })).toMatchObject({ takenBack: true })
+    expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+  })
+
+  it('a credit note of the first is taken off in the transfer: both are paid, and it is settled', async () => {
+    const credit = await copy('T-SEV-NC', 5_000, { kind: 'CREDIT_NOTE', creditOfId: first })
+    await away(line.id)
+    const less = await moved('-570,00', 'Pagamento fatture T-SEV-A1 e T-SEV-B2 meno nota credito')
+    const match = await less.suggestion()
+    expect(match.beside).toBe('FITS')
+    const said = await ok('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })
+    expect(said.suppliers).toMatchObject([{ did: 'PAID' }, { did: 'PAID' }])
+    expect([...(await states()), (await invoice(credit)).status]).toEqual(['PAID', 'PAID', 'PAID'])
+    await ok('payer', 'POST', `/payments/bank/matches/${match.id}/reverse`, { version: said.version, reason: 'Made-up: look again' })
+    expect([...(await states()), (await invoice(credit)).status]).toEqual(['APPROVED', 'APPROVED', 'APPROVED'])
+    await free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE id = $1`, [credit])
+    await away(less.id)
+  })
+
+  it('by hand: a person names the invoices of a line without words; another sum needs a word, and only invoices of one supplier, each once', async () => {
+    const [plain, other] = [await moved('-620,00', 'Bonifico'), await moved('-600,00', 'Bonifico')]
+    const { partyId } = (await admin<{ partyId: string }>('SELECT "partyId" FROM "SupplierInvoice" WHERE id = $1', [first]))[0]!
+    const by = (ids: string[], over: Json = {}) => ({ partyId, supplierInvoiceIds: ids, ...over })
+    expect((await refused('both', 'POST', `/payments/bank/lines/${other.id}/match`, by([first, second]), 409)).issues[0].path).toBe('refusal/BANK_PAID_LESS')
+    const [stranger] = await admin<{ id: string }>(`SELECT id FROM "SupplierInvoice" WHERE "partyId" <> $1 LIMIT 1`, [partyId])
+    if (stranger) expect((await call('both', 'POST', `/payments/bank/lines/${plain.id}/match`, by([first, stranger.id]))).statusCode).toBeGreaterThanOrEqual(400)
+    expect((await call('both', 'POST', `/payments/bank/lines/${plain.id}/match`, by([first, newId()]))).statusCode).toBeGreaterThanOrEqual(400)
+    expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+    const said = await ok('both', 'POST', `/payments/bank/lines/${plain.id}/match`, by([first, second, first]), 201)
+    expect(said.suppliers.map((supplier: Json) => supplier.did)).toEqual(['PAID', 'PAID'])
+    // What a match names never changes: another one is a new match.
+    await expect(admin(`UPDATE "BankMatch" SET "moreSupplierInvoiceIds" = '{}' WHERE id = $1`, [said.matchId])).rejects.toThrow(/never changes/)
+    await ok('both', 'POST', `/payments/bank/matches/${said.matchId}/reverse`, { version: said.version, reason: 'Made-up: look again' })
+    for (const id of [plain.id, other.id]) await away(id)
+  })
+
+  it('two people take the two back at the same moment: both are back, and nobody reads an error of ours', async () => {
+    for (let round = 0; round < 4; round += 1) {
+      const paid = await moved('-620,00', 'Pagamento fatture T-SEV-A1 e T-SEV-B2')
+      const match = await paid.suggestion()
+      await ok('payer', 'POST', `/payments/bank/matches/${match.id}/accept`, { version: match.version })
+      const versions = [(await invoice(first)).version, (await invoice(second)).version]
+      const answers = await Promise.all([first, second].map((id, index) => call('payer', 'POST', '/payables/invoices/take-back', { items: [{ id, version: versions[index] }], reason: 'Made-up: at once', bankLine: true })))
+      expect(answers.map((answer) => answer.statusCode)).not.toContain(500)
+      if ((await states()).includes('PAID')) expect(await back((await states())[0] === 'PAID' ? first : second, { bankLine: true })).toMatchObject({ takenBack: true })
+      expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+      await away(paid.id)
+    }
   })
 })

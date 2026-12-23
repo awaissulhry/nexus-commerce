@@ -5,6 +5,7 @@ import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
 import { MOVE_COMMAND } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { Dec, parseDecimal, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { areasOf } from '../locations-depth/areas'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { frozenRefusal } from '../bin-moves/move'
 import { placeOfScan } from '../bin-moves/hand'
@@ -70,7 +71,7 @@ export async function moveStock(caller: CommandCaller, body: MoveBody, idempoten
         .sort(oldestFirst)
       if (lying.length === 0 || (hideIds.length > 0 && lying.length !== hideIds.length)) throw refused('NOTHING_THERE', 'It does not lie there any more. Look at the list again.')
       // A lot on hold goes only to another hold place; a material without lots says the same in the ledger (or lets Quality pass).
-      if (to.kind !== 'QUARANTINE' && lying.some((part) => part.hold !== null && part.lot !== null)) throw refused('HOLD_ONLY', 'It is on hold: until Quality says it is good it goes only to a hold place.')
+      if (!(await areasOf(tx, [to.id])).get(to.id)?.hold && lying.some((part) => part.hold !== null && part.lot !== null)) throw refused('HOLD_ONLY', 'It is on hold: until Quality says it is good it goes only to a hold place.')
       const lots = [...new Set(lying.flatMap((part) => (part.lot ? [part.lot.id] : [])))]
       if (lots.length > 0 && (await tx.fabricRoll.count({ where: { lotId: { in: lots }, locationId: body.fromLocationId } })) > 0) throw refused('IN_ROLLS', 'It lies there in rolls with their own tags: each roll moves by its tag.')
       await frozenRefusal(tx, site.id, body.itemId, [lying[0]!.place, to].map((place) => ({ id: place.id, code: place.code, name: place.name, kind: place.kind, status: 'ACTIVE', labelCode: null })))

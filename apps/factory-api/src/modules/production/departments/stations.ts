@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { freeStationCode, WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
+import { centreNameOf, freeStationCode, WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { systemView } from '../scans/access'
 import { ensureWorkCentres, officeActor, type MissingCentre } from './make'
@@ -35,7 +35,7 @@ type Reads = Pick<CommandTx, 'site' | 'department' | 'station'>
 /** The name of a station of this kind at a company that speaks this language. */
 function nameOf(departments: readonly { readonly name: string; readonly nameI18n: unknown; readonly workCentreKind: string }[], kind: Kind, locale: string): string {
   const own = departments.filter((department) => department.workCentreKind === kind)
-  if (own.length !== 1) return WORK_CENTRE_OF_KIND[kind].name
+  if (own.length !== 1) return centreNameOf(kind, locale)
   const words = own[0]!.nameI18n && typeof own[0]!.nameI18n === 'object' ? (own[0]!.nameI18n as Record<string, unknown>)[locale] : undefined
   return typeof words === 'string' && words.trim() !== '' ? words : own[0]!.name
 }

@@ -434,7 +434,11 @@ describe('orders waiting for a yes (SAL-205)', () => {
     const second = (await ok('owner', 'POST', '/sales/orders/manual', typed('PO-303-W2'), 201)).order
     const [task] = await tasksOf(second.id)
     await ok('finance', 'POST', `/approvals/tasks/${task!.id}/reject`, { version: task!.version, reasonCode: 'NEEDS_CHANGES', reason: 'Made-up: the customer wants other sizes.' })
-    expect(await orderRow(second.id)).toMatchObject({ status: 'CANCELLED', cancelReason: 'Turned down (sales order request): Made-up: the customer wants other sizes.' })
+    expect(await orderRow(second.id)).toMatchObject({ status: 'CANCELLED', cancelReason: 'Turned down (sales order request)' })
+    // What was typed is said among us: in the history, for who has the order in hand; the cancel's reason (the customer's asks repeat it) has no word of it.
+    const typedWords = 'Made-up: the customer wants other sizes.'
+    expect(((await ok('sales2', 'GET', `/sales/orders/${second.id}/log?limit=50`)).rows as Json[]).map((row) => row.reason)).toContain(typedWords)
+    expect((await ok('sales2', 'GET', `/sales/orders/${second.id}/approval`)).requests[0].reason).toBe(typedWords)
     const third = (await ok('owner', 'POST', '/sales/orders/manual', typed('PO-303-W3'), 201)).order
     // owr-ov-a5 (BLOCKS A29): sales2 did not ask it; the sales template decides requests (approvals.decide): a warning, not a refusal.
     expect(paths(await no('sales2', 'POST', `/sales/orders/${third.id}/approval/withdraw`, {}, 409))).toEqual(['override/WITHDRAW_OTHERS_REQUEST'])

@@ -71,7 +71,7 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
         <p className="fw-setup-note">{t('fill.departments')}</p>
       </>
     ),
-    centres: () => <p>{t('fill.centres', { names: list(plan.centres.map((row) => t('fill.centreAt', { name: centreName(row.kind), site: row.siteCode }))) })}</p>,
+    centres: () => <p>{t('fill.centres', { names: list(plan.centres.map((row) => t('fill.centreAt', { name: row.name ?? centreName(row.kind), site: row.siteCode }))) })}</p>,
     stations: () => <p>{t('fill.stations', { names: list(plan.stations.map((row) => t('fill.centreAt', { name: row.name, site: row.siteCode }))) })}</p>,
     baskets: () => (
       <>
@@ -165,5 +165,5 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
   )
 }
 
-/** The name a work centre of this kind is made with (the server's: every site calls it so). */
+/** The name a work centre of this kind is made with by a server of before, which names none. */
 const centreName = (kind: string): string => (kind in WORK_CENTRE_OF_KIND ? WORK_CENTRE_OF_KIND[kind as keyof typeof WORK_CENTRE_OF_KIND].name : kind)

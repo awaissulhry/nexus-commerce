@@ -347,7 +347,9 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
         keep(announced.document.id)
       }
     }
-    expect((await ok(P.inspector, 'GET', `/product/styles/${styleId}/compliance?revisionId=${revisionId}`)).compliance.blockers ?? []).toEqual([])
+    const blockers = async () => ((await ok(P.inspector, 'GET', `/product/styles/${styleId}/compliance?revisionId=${revisionId}`)).compliance.blockers as Json[]).map((check) => check.code)
+    // Its papers are on file; one question is open, and the product says it before anybody starts the work.
+    expect(await blockers()).toEqual(['CERTIFICATE_CHECK'])
     // B-W2a-66: the seeds' OPEN type-change review of revision 1 (a lighter lining weave than the certificate examined) holds
     // the class label of every garment of it until compliance decides; the inspector decides the notified body needs no word.
     const changes = (await ok(P.inspector, 'GET', `/compliance/type-changes/styles/${styleId}?revisionId=${revisionId}`)).changes
@@ -356,6 +358,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     expect(seeded).toMatchObject({ status: 'OPEN', holdsLabel: true })
     const decided = (await ok(P.inspector, 'POST', `/compliance/type-changes/${seeded.id}/not-needed`, { version: seeded.version, reason: 'Same polyester lining, a lighter weave of the same fabric: no change to the protection examined.' })).review
     expect(decided).toMatchObject({ status: 'NOT_NEEDED', holdsLabel: false })
+    expect(await blockers()).toEqual([])
     await settle()
   })
 

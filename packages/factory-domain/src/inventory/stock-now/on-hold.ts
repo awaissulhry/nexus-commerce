@@ -22,6 +22,8 @@ export interface WhoBrought {
   readonly returnLineIds: readonly string[]
   /** Nothing left since, and returns brought every piece: it is they. */
   readonly sure: boolean
+  /** The moves do not reach back to when the place was empty: another return may have brought some, too. */
+  readonly more: boolean
 }
 
 /** `moves`: the garment's moves at the place, the newest first (all, or the last ones: then it is not sure); `onHand`: what lies there now. */
@@ -41,5 +43,17 @@ export function whoBrought(moves: readonly PlaceMove[], onHand: Decimal): WhoBro
     if (move.change.lt(ZERO) || move.returnLineId === null) sure = false
     if (move.change.gt(ZERO) && move.returnLineId !== null && !lines.includes(move.returnLineId)) lines.unshift(move.returnLineId)
   }
-  return { since, returnLineIds: lines, sure: sure && lines.length > 0 && left.lte(ZERO) }
+  return { since, returnLineIds: lines, sure: sure && lines.length > 0 && left.lte(ZERO), more: left.gt(ZERO) }
+}
+
+/** Do only pieces lie there that came straight from goods-in (a receipt of a supplier or a workshop, a report of the work)? `moves` as above. */
+export function onlyGoodsIn(moves: readonly (Pick<PlaceMove, 'change'> & { readonly goodsIn: boolean })[], onHand: Decimal): boolean {
+  let left: Decimal = onHand
+  if (left.lte(ZERO)) return false
+  for (const move of moves) {
+    if (left.lte(ZERO)) break
+    if (move.change.gt(ZERO) && !move.goodsIn) return false
+    left = left.minus(move.change)
+  }
+  return left.lte(ZERO)
 }

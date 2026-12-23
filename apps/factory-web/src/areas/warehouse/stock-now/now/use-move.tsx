@@ -67,7 +67,7 @@ export function useMove({ api, onChanged }: { readonly api: ApiClient; readonly 
       if (!isApiError(error) || error.kind !== 'unavailable') key.current = newIdempotencyKey()
       const warnings = overrideWarningsOf(error)
       if (warnings) {
-        setStops(warnings.map((warning) => ({ ...warning, words: warning.code === 'HOLD_PLACE' ? t('move.stop.HOLD_PLACE', { from: source.code }) : warning.words })))
+        setStops(warnings.map((warning) => ({ ...warning, words: warning.code === 'HOLD_PLACE' ? t('move.stop.HOLD_PLACE', { from: source.code }) : warning.code === 'GOOD_GARMENTS' ? t('move.stop.GOOD_GARMENTS') : warning.words })))
         setState((current) => (current ? { ...current, busy: false } : current))
         return
       }

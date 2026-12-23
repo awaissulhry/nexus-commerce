@@ -112,7 +112,8 @@ const one = { 200: output({ printer: printerView }) }
 
 export const listPrintersContract = defineContract({
   querystring: input({ siteId: id().optional(), includeArchived: z.coerce.boolean().default(false) }),
-  response: { 200: output({ printers: z.array(printerView) }) },
+  /** `canAdd`: false where no relay reaches a printer: everything prints as a PDF from the browser. */
+  response: { 200: output({ printers: z.array(printerView), canAdd: z.boolean() }) },
 })
 
 export const createPrinterContract = defineContract({

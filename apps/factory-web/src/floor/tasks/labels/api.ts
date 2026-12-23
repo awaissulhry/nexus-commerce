@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { GARMENT_TRACKINGS, LABEL_REFUSALS } from '@nexus/factory-domain/production/serials/rules'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { floorRead, floorWrite, seg } from '../shared/task-api'
+import { floorRead, floorWrite, seg, withLabelPdf } from '../shared/task-api'
 
 /**
  * The garment labels' calls at the final operation (SCR-096; apps/factory-api modules/production/serials, platform/print):
@@ -84,6 +84,8 @@ export const labelsViewSchema = z.object({
     }),
   ),
   printers: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), labelWidthMm: z.number().nullable(), labelHeightMm: z.number().nullable(), holdsLabel: z.boolean() })),
+  /** No printer can be added here: the labels are made as a PDF, and this tablet prints it. */
+  asPdf: z.boolean().optional(),
   preview: renderedLabelSchema.nullable(),
 })
 export type LabelsView = z.infer<typeof labelsViewSchema>
@@ -123,11 +125,11 @@ const printedLine = z.object({
 })
 export type PrintedLine = z.infer<typeof printedLine>
 
-const printAnswer = z.object({ printerId: z.string(), printed: z.array(printedLine), refused: z.array(refusal), cells: z.array(cell), replayed: z.boolean() })
+const printAnswer = z.object({ printerId: z.string().nullable(), pdf: z.array(z.string()).optional(), printed: z.array(printedLine), refused: z.array(refusal), cells: z.array(cell), replayed: z.boolean() })
 export type PrintAnswer = z.infer<typeof printAnswer>
-const reprintCellAnswer = z.object({ printerId: z.string(), reprinted: printedLine, cells: z.array(cell), replayed: z.boolean() })
+const reprintCellAnswer = z.object({ printerId: z.string().nullable(), pdf: z.array(z.string()).optional(), reprinted: printedLine, cells: z.array(cell), replayed: z.boolean() })
 export type ReprintCellAnswer = z.infer<typeof reprintCellAnswer>
-const reprintSerialAnswer = z.object({ printerId: z.string(), reprinted: printedLine, replayed: z.boolean() })
+const reprintSerialAnswer = z.object({ printerId: z.string().nullable(), pdf: z.array(z.string()).optional(), reprinted: printedLine, replayed: z.boolean() })
 export type ReprintSerialAnswer = z.infer<typeof reprintSerialAnswer>
 
 export const freshKey = (): string => newIdempotencyKey()
@@ -146,16 +148,16 @@ export const readJob = (api: ApiClient, jobId: string) => floorRead(api, `/print
 // ---- writes (each keeps its Idempotency-Key when it is sent again) -----------------------------------------------------------
 
 /** Print one size (its finished garments without a label), or every size (`cells` null: "Print all"). */
-export const printLabels = (api: ApiClient, workOrderId: string, body: { cells: { workOrderSizeId: string }[] | null; printerId: string | null }, key: string) =>
-  floorWrite(api, 'POST', `${base(workOrderId)}/labels`, { body: { ...(body.cells ? { cells: body.cells } : {}), ...(body.printerId ? { printerId: body.printerId } : {}) }, schema: printAnswer, idempotencyKey: key })
+export const printLabels = async (api: ApiClient, workOrderId: string, body: { cells: { workOrderSizeId: string }[] | null; printerId: string | null }, key: string) =>
+  withLabelPdf(api, await floorWrite(api, 'POST', `${base(workOrderId)}/labels`, { body: { ...(body.cells ? { cells: body.cells } : {}), ...(body.printerId ? { printerId: body.printerId } : {}) }, schema: printAnswer, idempotencyKey: key }), (value) => value.pdf)
 
 /** A BATCH size's labels again, with the reason (never more than were printed). */
-export const reprintCell = (api: ApiClient, workOrderId: string, body: { workOrderSizeId: string; count: number; reason: string; printerId: string | null }, key: string) =>
-  floorWrite(api, 'POST', `${base(workOrderId)}/reprint`, { body: { workOrderSizeId: body.workOrderSizeId, count: body.count, reason: body.reason, ...(body.printerId ? { printerId: body.printerId } : {}) }, schema: reprintCellAnswer, idempotencyKey: key })
+export const reprintCell = async (api: ApiClient, workOrderId: string, body: { workOrderSizeId: string; count: number; reason: string; printerId: string | null }, key: string) =>
+  withLabelPdf(api, await floorWrite(api, 'POST', `${base(workOrderId)}/reprint`, { body: { workOrderSizeId: body.workOrderSizeId, count: body.count, reason: body.reason, ...(body.printerId ? { printerId: body.printerId } : {}) }, schema: reprintCellAnswer, idempotencyKey: key }), (value) => value.pdf)
 
 /** One serial's label again (the same serial), with the reason. */
-export const reprintSerial = (api: ApiClient, serialId: string, body: { reason: string; printerId: string | null }, key: string) =>
-  floorWrite(api, 'POST', `/production/serials/${seg(serialId)}/reprint`, { body: { reason: body.reason, ...(body.printerId ? { printerId: body.printerId } : {}) }, schema: reprintSerialAnswer, idempotencyKey: key })
+export const reprintSerial = async (api: ApiClient, serialId: string, body: { reason: string; printerId: string | null }, key: string) =>
+  withLabelPdf(api, await floorWrite(api, 'POST', `/production/serials/${seg(serialId)}/reprint`, { body: { reason: body.reason, ...(body.printerId ? { printerId: body.printerId } : {}) }, schema: reprintSerialAnswer, idempotencyKey: key }), (value) => value.pdf)
 
 export const retryJob = (api: ApiClient, job: Pick<PrintJob, 'id' | 'version'>) => floorWrite(api, 'POST', `/print/jobs/${seg(job.id)}/retry`, { body: { version: job.version }, schema: jobAnswer })
 

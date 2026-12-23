@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEPARTMENT_OF_KIND } from './kinds'
-import { DEPARTMENT_TURN, DEPARTMENT_WORKS, freeCentreCode, freeStationCode, madeOf, missingReady, READY_DEPARTMENTS, READY_MORE, READY_NUMBERS, readyDepartment, readyNames, readySeq, WORK_CENTRE_OF_KIND, WORK_GIVES, workOfKind } from './ready'
+import { centreNameOf, DEPARTMENT_TURN, DEPARTMENT_WORKS, freeCentreCode, freeStationCode, madeOf, missingReady, READY_DEPARTMENTS, READY_MORE, READY_NUMBERS, readyDepartment, readyNames, readySeq, WORK_CENTRE_OF_KIND, WORK_GIVES, workOfKind } from './ready'
 
 /** The ONE list of ready departments, and what "What happens here?" gives. */
 const known = (number: number, name: string, workCentreKind: string, shortName = name) => ({ id: `d${number}`, number, name, shortName, workCentreKind })
@@ -57,6 +57,10 @@ describe('"What happens here?"', () => {
     expect(Object.values(WORK_CENTRE_OF_KIND).map((centre) => centre.code)).toEqual(['CUT', 'SEW', 'ASM', 'FIN', 'QC', 'PACK'])
     expect(freeCentreCode('PACKING', new Set())).toBe('PACK')
     expect(freeCentreCode('PACKING', new Set(['PACK', 'PACK-2']))).toBe('PACK-3')
+    // One name, in the company's language, the words of the ready department that does the same work.
+    expect(['CUTTING', 'SEWING', 'FINISHING', 'INSPECTION', 'PACKING', 'ASSEMBLY'].map((kind) => centreNameOf(kind as 'CUTTING', 'it'))).toEqual(['Taglio', 'Cucitura', 'Patchwork e stampa', 'Controllo qualità', 'Imballaggio', 'Assemblaggio'])
+    for (const [kind, centre] of Object.entries(WORK_CENTRE_OF_KIND)) expect(READY_DEPARTMENTS.filter((entry) => entry.kind === kind).some((entry) => entry.it === centre.it && entry.ur === centre.ur), kind).toBe(true)
+    expect([centreNameOf('CUTTING', 'en'), centreNameOf('CUTTING', 'de')]).toEqual(['Cutting', 'Cutting'])
     // A station of the kind has the kind's code and its number.
     expect(freeStationCode('SEWING', new Set())).toBe('SEW-01')
     expect(freeStationCode('SEWING', new Set(['SEW-01', 'SEW-02', 'CUT-03']))).toBe('SEW-03')
