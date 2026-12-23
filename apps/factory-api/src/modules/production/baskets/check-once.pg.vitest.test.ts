@@ -1285,10 +1285,10 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
   })
 
   it("a basket's own ticket opens the inspection of that basket: the same one again, and another for the basket beside it", async () => {
-    const scan = async (basket: Json) => (await as(inspector1.browser, 'POST', '/quality/queue/scan', { code: basket.code, stage: 'FINAL' })).open.id as string
+    const scan = async (basket: Json, status = 201) => (await as(inspector1.browser, 'POST', '/quality/queue/scan', { code: basket.code, stage: 'FINAL' }, status)).open.id as string
     // The company's own sampling table (made up): a lot opened from a ticket takes its sample from it.
     await admin(`INSERT INTO "AqlProfile" (id, "tenantId", "companyId", code, name, "inspectionLevel", "aqlMajor", "aqlMinor", "isDefault") VALUES ($1, $2, $3, $4, 'Made up', 'II', 2.5, 4.0, true)`, [newId(), A.tenant, A.companyA, `T-${run}-AQL`])
-    const [first, again, beside] = [await scan(one), await scan(one), await scan(late)]
+    const [first, again, beside] = [await scan(one), await scan(one, 200), await scan(late)]
     expect([again, beside === first]).toEqual([first, false])
     const read = async (id: string) => (await as(inspector1.browser, 'GET', `/quality/inspections/${id}`)).inspection as Json
     expect(await Promise.all([first, beside].map(async (id) => ((await read(id)).baskets as Json[]).map((basket) => basket.bundleId)))).toEqual([[one.id], [late.id]])
