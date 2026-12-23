@@ -22,8 +22,18 @@ export function printRelays(adapters: Partial<Record<PrintRelayKind, PrintRelayA
 let configured: PrintRelays | undefined
 let fromEnv: PrintRelays | undefined
 
-/** Can a printer be added here at all, or does everything print as a PDF from the browser? */
-export const printersCanBeAdded = (): boolean => PRINT_RELAY_KINDS.some((kind) => processPrintRelays().relayFor(kind) !== null)
+/**
+ * Can a printer be added here at all, or does everything print as a PDF from the browser? A process that was started without its settings (a test of
+ * one module; the app itself does not start without them) says yes: then a missing printer is said, as before, and no label becomes a PDF unasked.
+ */
+export function printersCanBeAdded(): boolean {
+  try {
+    const relays = processPrintRelays()
+    return PRINT_RELAY_KINDS.some((kind) => relays.relayFor(kind) !== null)
+  } catch {
+    return true
+  }
+}
 
 export function usePrintRelays(relays: PrintRelays | undefined): void {
   configured = relays
