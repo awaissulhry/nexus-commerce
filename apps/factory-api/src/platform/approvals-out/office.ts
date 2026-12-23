@@ -624,7 +624,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
   if (path === 'on') return { request: view, url: null, delivery: null } // the designer's wall: no link is theirs to pass on
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { request: view, url, delivery: null }
-  const delivery = await deliverMail(systemCallerOf(request)(context.tenantId), result.outboundId, requestMail(locale, mailFacts, url).body, sender?.name ?? null, auth.clock)
+  const delivery = await deliverMail(systemCallerOf(request)(context.tenantId), result.outboundId, { body: requestMail(locale, mailFacts, url).body, link: url }, sender?.name ?? null, auth.clock)
   return { request: view, url: null, delivery }
 }
 

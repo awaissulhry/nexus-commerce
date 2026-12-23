@@ -242,6 +242,18 @@
 }
 
 /* A phone, or the list beside an open invoice: whom and how much, then the day, where it stands and what to press. */
+/* The first invoice of a supplier nobody typed in yet: who it is, how much, and the press. */
+.fw-mtp-row.is-new {
+  grid-template-columns: 20px minmax(0, 1fr) auto auto;
+}
+
+.fw-mtp-newname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-2) var(--nds-space-8);
+}
+
 @container (max-width: 820px) {
   .fw-mtp-row {
     grid-template-columns: 20px 5.5rem minmax(0, 1fr) auto;
@@ -266,6 +278,23 @@
 
   .fw-mtp-row > .fw-mtp-act {
     grid-column: 4;
+  }
+
+  .fw-mtp-row.is-new {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+  }
+
+  .fw-mtp-row.is-new > .fw-mtp-who {
+    grid-column: 2;
+  }
+
+  .fw-mtp-row.is-new > .fw-mtp-amount {
+    grid-column: 3;
+  }
+
+  .fw-mtp-row.is-new > .fw-mtp-act {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
   }
 }
 
@@ -302,4 +331,23 @@
   .fw-mtp-side {
     border-left: 0;
   }
+}
+
+/* The bank has a payment for it already: which one, and the press that says it. */
+.fw-mtp-bank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  margin-top: var(--nds-space-4);
+  color: var(--nds-text-strong);
+}
+
+.fw-mtp-bank-line svg {
+  vertical-align: -2px;
+}
+
+/* The word "I know this supplier": a line of its own above No and Yes. */
+.fw-mtp-know {
+  flex: 1 0 100%;
 }

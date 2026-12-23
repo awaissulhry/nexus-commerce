@@ -1,3 +1,4 @@
+import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -298,6 +299,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     ).counts.map((count) => [count.recordId, count.newCount]),
   )
   const statusOf = new Map(own.orders.map((order) => [order.id, order.status as SalesOrderStatus]))
+  // Asked only of who may send a file: the button of the page is theirs.
+  const maySendLabel = can(reader.actor, PORTAL_UPLOAD, { companyId: reader.session.company.id, partyId })
   // N14 (owner round 2026-12-17, Session 3 PR 2): "You asked" is what waits for the FACTORY — an open ask, new lines, and a counter-offer the customer said
   // yes to. A counter-offer they still have to answer is theirs to answer: it is in `waitCounts.forYou` (it was counted here as asked).
   const askedOfFactory = (id: string): number => (tenant.waits.get(id)?.onOther ?? []).filter((row) => row.kind === 'CHANGE_REQUEST' || row.kind === 'NEW_LINES' || row.kind === 'COUNTER_AGREED').length
@@ -415,7 +418,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
         DESIGN_APPROVAL: waitsOfKind(tenant.waits.get(item.id), 'DESIGN'),
         ASKED: askedOfFactory(item.id),
         // owb- po2.6: its shipments at the factory's warehouse that wait for the customer's label.
-        SEND_LABEL: item.kind === 'ORDER' ? own.shipments.filter((row) => row.salesOrderIds.includes(item.id) && waitsForLabel(tenant.legs.get(row.id))).length : 0,
+        SEND_LABEL: item.kind === 'ORDER' && maySendLabel ? own.shipments.filter((row) => row.salesOrderIds.includes(item.id) && waitsForLabel(tenant.legs.get(row.id))).length : 0,
         OPEN_DETAILS: draft?.openCount ?? 0,
         LATE: isLate(item.status, item.promiseDate, today),
       }),

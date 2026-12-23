@@ -4,6 +4,9 @@ import { useMemo } from 'react'
 import { CATALOGUE, createTranslator, type Translate } from '../i18n/messages'
 import { useLocale } from '../i18n/provider'
 import { NS } from './intake'
+import { readsLists } from '../i18n/program-lists'
+
+readsLists(NS)
 
 /**
  * The `safety-reports` words where a host's catalogue provider does not hold them (B-W2b-357: the PPE register's ⋯ › Accident

@@ -49,7 +49,7 @@ export type PartnerMailBody =
   | { readonly kind: 'notification'; readonly item: MailItem & { readonly notificationId: string } }
   | { readonly kind: 'digest'; readonly weekly: boolean; readonly items: readonly (MailItem & { readonly notificationId: string })[]; readonly more: number }
   // th-backend-g step 2 (B-TH-279): one notification in an e-mail template's filled words (a new message: thread.message_posted).
-  | { readonly kind: 'templated'; readonly notificationId: string; readonly words: MailWords }
+  | { readonly kind: 'templated'; readonly notificationId: string; readonly words: MailWords; /** the link those words carry */ readonly link: string }
 
 export interface SentMail {
   readonly outcome: 'SENT' | 'FAILED'
@@ -77,7 +77,7 @@ export async function sendPartnerMail(caller: CommandCaller, input: { readonly t
     body.kind === 'notification'
       ? composeNotificationMail({ recipientName: person.displayName, item: body.item, links, footer, locale: person.locale })
       : body.kind === 'templated'
-        ? composeTemplatedNotificationMail({ words: body.words, links, footer, locale: person.locale }) // th-backend-g step 2
+        ? composeTemplatedNotificationMail({ words: body.words, link: body.link, links, footer, locale: person.locale }) // th-backend-g step 2
         : composeDigestMail({ recipientName: person.displayName, company: companyName, weekly: body.weekly, items: body.items, more: body.more, links, footer, locale: person.locale })
   // th-backend-g step 2: a templated notice is still one notification's mail (portal.notification).
   const templateKey = PORTAL_MAIL_TEMPLATES[body.kind === 'templated' ? 'notification' : body.kind]

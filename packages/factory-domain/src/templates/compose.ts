@@ -19,8 +19,8 @@ export interface ComposedWordsMail {
 export interface MailEnd {
   readonly text: readonly string[]
   readonly html: string
-  /** Its link line becomes a button with these words (email/page mailWords); absent: the words alone. */
-  readonly link?: { readonly site: string; readonly label: string }
+  /** The mail's own link: its line becomes a button (email/page mailWords); absent: the words alone. */
+  readonly link?: { readonly url: string; readonly label: string }
 }
 
 export const SUBJECT_MAX = 200

@@ -81,6 +81,8 @@
     "TERMS_VERSION": "Give your terms a version, so the acceptance records which ones were accepted.",
     "NO_BANK_DETAILS": "The company has no bank details yet: the deposit instructions follow separately.",
     "PROOF_NOT_READY": "A proof is still uploading, being checked or was refused (Approval & sending › Proofs): finish it or remove it.",
+    "SAME_FILE_KNOWN": "The picture of a proof is in the factory already. Is it right for this customer?",
+    "SAME_FILE_HERE": "The picture of a proof is in the factory already, so it does not go out as a new one: take another one, or ask a colleague who may share files (Approval & sending › Proofs).",
     "BELOW_MINIMUM": "A line is under a minimum order quantity of its style, kind of garment or material (Lines): add pieces, or ask the customer.",
     "PRIVATE_LABEL": "A line is another customer's private-label style, or in a colour made for another customer: it is made and sold for that customer only (Lines).",
     "OUTSIDE_RELEASED_SCOPE": "A line names a colourway or size its style is not released for yet: release it first, or quote what is released (Lines).",

@@ -12,6 +12,9 @@ import { activateVersion, deleteDraft, draftVersion, editVersion, getKpi, instal
 import { download } from './files'
 import { bodyOf, csvName, definitionsCsv, draftChanged, draftOf, formProblems, KPI_LIVE_EVENTS, kpiAddressOf, kpiHref, kpisCanOf, readProblem, versionsAtHand, writeProblem, type KpiAddress } from './model'
 import { KpiView, type KpiConfirm, type KpiForm, type KpiModel } from './view/KpiView'
+import { readsLists } from '../../../lib/i18n/program-lists'
+
+readsLists('home-kpis')
 
 /**
  * `/w/<company>/home/kpis/<key>?tab=definition|used-in|history&period=&compare=` (SCR-470, a KPI): reads the KPI (GET

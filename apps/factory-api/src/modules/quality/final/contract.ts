@@ -103,7 +103,7 @@ export const inspectionOut = output({
 })
 
 const makerOut = output({ made: z.boolean(), words: z.string() })
-const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), fix: z.string().nullable() })
+const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
 
 const reversalOut = output({
   id: id(),
@@ -204,7 +204,7 @@ export const workOrderFinalContract = defineContract({
         }),
       ),
       maker: makerOut,
-      documents: z.array(output({ code: z.string(), message: z.string() })),
+      documents: z.array(output({ code: z.string(), message: z.string(), messageIt: z.string() })),
       rule: output({ rule: z.enum(FOUR_EYES_RULES), source: z.enum(['COMPANY', 'TENANT', 'DEFAULT']), words: z.string(), customerListed: z.boolean() }),
       /** What a new inspection of this order can look at. */
       waiting: lotToPickOut,

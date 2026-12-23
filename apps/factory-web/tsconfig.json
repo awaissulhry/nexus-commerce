@@ -35,7 +35,9 @@
     "src",
     "*.ts",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next-walk/types/**/*.ts",
+    ".next-walk/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

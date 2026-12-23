@@ -108,9 +108,9 @@ describe('B-TH-078 in the Lines summary (owr-b-22a: out of the band): where the 
       expect(trailOf(html)).toContain('/sales/incoming/0190f0e2-5151-7000-8000-000000000042')
       expect(bandChipsOf(html)).not.toContain('/sales/incoming/')
       expect(textOf(bandChipsOf(html))).not.toMatch(/Made from|Creato da|Customer sees|Il cliente legge/)
-      expect(textOf(trailOf(html))).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Preventivo in preparazione')
+      expect(textOf(trailOf(html))).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Offerta in preparazione')
       expect(textOf(html)).toContain(locale === 'en' ? 'Made from INQ-2026-0042 — Open' : 'Creato da INQ-2026-0042 — Apri')
-      expect(textOf(html)).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Preventivo in preparazione')
+      expect(textOf(html)).toContain(locale === 'en' ? 'Customer sees: Quote being prepared' : 'Il cliente legge: Offerta in preparazione')
     }
   })
 

@@ -11,6 +11,9 @@ import type { SendParts } from '../view/DocumentSendView'
 import type { ReplyRecordType } from './api'
 import { useMessageTemplates } from './use-message-templates'
 import { MessageTemplatePick } from './view/MessageTemplatePick'
+import { readsLists } from '../../../../lib/i18n/program-lists'
+
+readsLists('admin-templates')
 
 /**
  * The send panel's W2b parts for a host, in one call (B-W2b-432; PLT-131): the language (the contact's preselected, while

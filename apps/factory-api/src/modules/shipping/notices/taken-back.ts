@@ -112,7 +112,7 @@ export function takenBackNoticeHandler(runtime: { readonly email?: () => EmailRu
         { ...COMMAND_SETTINGS, clock },
       )
       if (outcome.replayed) return
-      for (const mail of outcome.result.mails) await deliverLinkMail(email(), caller, mail.outboundId, mail.text, null, clock)
+      for (const mail of outcome.result.mails) await deliverLinkMail(email(), caller, mail.outboundId, { body: mail.text, link: null }, null, clock)
     },
   })
 }

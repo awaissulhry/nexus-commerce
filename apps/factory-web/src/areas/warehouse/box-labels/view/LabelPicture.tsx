@@ -7,6 +7,7 @@ import { createScopedTranslator, messagesFor } from '../../../../lib/i18n/messag
 import type { Translate } from '../../../../lib/i18n/messages'
 import { CODE_PART, logoPart, type LabelBlock, type LabelForm, type LabelPart, type LabelPicture as Picture } from '../model'
 import '../box-labels.css'
+import { readsLists } from '../../../../lib/i18n/program-lists'
 
 /**
  * The live label (design 2): 100 × 150 mm, black on white in light and in dark (it is paper), in the printer's order and sizes
@@ -15,6 +16,7 @@ import '../box-labels.css'
  * With almost nothing on it (fewMarks, the printer's rule) the box number is very big, the pieces stand under it and the QR is bigger.
  */
 export const NS = 'warehouse-box-labels'
+readsLists(NS)
 
 /** The printed words, in the label's language (never the page's). */
 export function useLabelWords(language: string): Translate {

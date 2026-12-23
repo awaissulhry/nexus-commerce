@@ -5,8 +5,7 @@ import { Clock, Mail } from 'lucide-react'
 import { isFloorFaceKey, PAPER_WAITS_WORDS } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23
 import { FLOOR_KIND_WORDS } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { Banner } from '@nexus/ui/components'
-import { messagesFor } from '../../../i18n/messages'
-import { I18nProvider, useLocale, useT } from '../../../i18n/provider'
+import { useLocale, useT } from '../../../i18n/provider'
 import { excerptOf } from '../../card/model'
 import { FootIcon, MessageRow } from '../../card/view/MessageRow'
 import { NotSentLine, UndoFoot } from '../../card/view/WaitFoot'
@@ -15,7 +14,7 @@ import { feedRows } from '../../feed/model'
 import { useFeedShell } from '../../feed/use-feed-shell'
 import { dayText, DayRow, FeedEmpty, FeedFailed, FeedLoading, FeedShell, UnreadRow } from '../../feed/view/FeedShell'
 import { PinnedBar } from '../../head/view/PinnedBar'
-import { THREAD_NAMESPACES } from '../../parts/ThreadMessages'
+import { THREAD_NAMESPACES, ThreadMessages } from '../../parts/ThreadMessages'
 import { dayOf, timeOf } from '../../parts/time'
 import { tonesFor } from '../../parts/tones'
 import { faceTonesOf, ListTonesSinkContext } from '../../parts/list-tones' // owr-s1-21 (L5)
@@ -110,13 +109,7 @@ export function PartnerColumn({ model, actions }: { model: PartnerColumnModel; a
 
 /** The face's catalogues added to the page's, in its language (as ThreadMessages does for the office's parts). */
 function PartnerMessages({ children }: { children?: ReactNode }): ReactNode {
-  const locale = useLocale()
-  const messages = useMemo(() => messagesFor(locale, PARTNER_NS), [locale])
-  return (
-    <I18nProvider locale={locale} messages={messages}>
-      {children}
-    </I18nProvider>
-  )
+  return <ThreadMessages namespaces={PARTNER_NS}>{children}</ThreadMessages>
 }
 
 function Column({ model, actions }: { model: PartnerColumnModel; actions?: PartnerColumnActions | undefined }): ReactNode {

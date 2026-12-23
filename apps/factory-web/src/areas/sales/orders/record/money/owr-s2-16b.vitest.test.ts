@@ -29,13 +29,16 @@ describe('Payments: the ONE plan in one sentence (prototype rec.js:668)', () => 
     expect(planLineOf({ steps: [step('DEPOSIT', '100')] })).toEqual({ kind: 'all' })
     expect(planLineOf({ steps: [step('ON_INVOICE', '100')] })).toEqual({ kind: 'none', when: 'ON_INVOICE' })
     expect(planLineOf({ steps: [] })).toEqual({ kind: 'none', when: 'ON_INVOICE' })
+    // No price yet: the steps are made with it, so nothing says "No deposit".
+    expect(planLineOf({ steps: [] }, { lines: [{ priceToFollow: true }] as never })).toEqual({ kind: 'waits' })
+    expect(planLineOf({ steps: [] }, { lines: [{ priceToFollow: true, takenOut: true }] as never })).toEqual({ kind: 'none', when: 'ON_INVOICE' })
     expect(planLineOf({ steps: [step('DEPOSIT', '30', 'CANCELLED'), step('ON_DELIVERY', '100')] })).toEqual({ kind: 'none', when: 'ON_DELIVERY' })
   })
   it('said in en and it; the design face uses it as the answer', () => {
     expect(html(createElement(PlanLineWords, { line: { kind: 'split', pct: 30, when: 'BEFORE_SHIPPING' } }))).toContain('One plan: 30 % with the order, the rest before it ships.')
     expect(html(createElement(PlanLineWords, { line: { kind: 'none', when: 'ON_INVOICE' } }))).toContain('One plan: all on the invoice. No deposit.')
     expect(html(createElement(PlanLineWords, { line: { kind: 'all' } }), 'it')).toContain('Un solo piano: tutto con l’ordine.')
-    expect(read('./view/PaymentsSection.tsx')).toContain('answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))}')
+    expect(read('./view/PaymentsSection.tsx')).toContain('answer={model.flow ? <PlanLineWords line={planLineOf(part.value, order)} /> : lineOf(plan.answer.map(say))}')
   })
 })
 
@@ -90,7 +93,7 @@ describe('Margin: the design\'s sentence (prototype rec.js:685)', () => {
 
 describe('words in en AND it', () => {
   it('every new key', () => {
-    const keys = ['owr.money.notSettled', 'owr.money.stepsLeft_one', 'owr.money.stepsLeft_other', 'owr.money.settled', 'owr.money.nothingLeft', 'owr.money.addsUp', 'owr.money.plan.all', 'owr.money.plan.none', 'owr.money.plan.split', 'owr.money.plan.when.BEFORE_SHIPPING', 'owr.money.plan.when.ON_DELIVERY', 'owr.money.plan.when.ON_INVOICE', 'owr.money.margin.noPrice', 'owr.money.margin.pct', 'owr.money.margin.target', 'owr.money.margin.floor', 'owr.money.margin.underTarget', 'owr.money.margin.underFloor'] // owr-s2-37a: 'owr.money.margin.counted' went with its fold
+    const keys = ['owr.money.notSettled', 'owr.money.stepsLeft_one', 'owr.money.stepsLeft_other', 'owr.money.settled', 'owr.money.nothingLeft', 'owr.money.addsUp', 'owr.money.plan.all', 'owr.money.plan.none', 'owr.money.plan.waits', 'owr.money.kv.priceMissing', 'owr.money.plan.split', 'owr.money.plan.when.BEFORE_SHIPPING', 'owr.money.plan.when.ON_DELIVERY', 'owr.money.plan.when.ON_INVOICE', 'owr.money.margin.noPrice', 'owr.money.margin.pct', 'owr.money.margin.target', 'owr.money.margin.floor', 'owr.money.margin.underTarget', 'owr.money.margin.underFloor'] // owr-s2-37a: 'owr.money.margin.counted' went with its fold
     for (const locale of ['en', 'it'] as const) for (const key of keys) expect(typeof CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBe('string')
   })
 })

@@ -17,7 +17,8 @@ import { matchFacts } from './facts'
  *   in a command   refreshSuggestions(tools, companyId, lineIds?): the import (its new lines), an acceptance or a
  *                  reversal (the lines whose suggestions named the same items), the route below
  *   worker         `payments.bankSuggestions` on payment.recorded | allocated | allocation_reversed | voided,
- *                  invoice.issued, deposit_request.created(_for_order) | waived: the event's company, as the system
+ *                  invoice.issued, deposit_request.created(_for_order) | waived, supplier_invoice.received | changed |
+ *                  voided (the bank may have paid it before it came): the event's company, as the system
  *   route          POST /payments/bank/suggestions/refresh {companyId} (payments.bank.match): look again now
  *
  * One advisory lock per company ('factory.bank-match') orders refreshes and acceptances, so a refresh never deletes the
@@ -39,7 +40,7 @@ export async function refreshSuggestions(tools: CommandTools, companyId: string,
   await lockMatching(tx, tools.context, companyId)
   if (lineIds !== undefined && lineIds.length === 0) return []
   const lines: LineFacts[] = await tx.bankLine.findMany({
-    where: { companyId, ...(lineIds ? { id: { in: [...lineIds] } } : {}), matches: { none: { acceptedAt: { not: null }, reversedAt: null } } },
+    where: { companyId, ...(lineIds ? { id: { in: [...lineIds] } } : {}), asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } },
     select: LINE_FACTS,
     orderBy: [{ bookedOn: 'asc' }, { id: 'asc' }],
   })
@@ -120,7 +121,7 @@ export async function refreshRoute(caller: CommandCaller, body: { readonly compa
 }
 
 /** What makes the suggestions of a company's lines change. */
-const SUGGESTION_EVENTS = ['payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'invoice.issued', 'deposit_request.created', 'deposit_request.created_for_order', 'deposit_request.waived'] as const
+const SUGGESTION_EVENTS = ['payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'invoice.issued', 'deposit_request.created', 'deposit_request.created_for_order', 'deposit_request.waived', 'supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.voided'] as const
 
 /** The worker's handler: the event's company, as the system; nothing is written when nothing changed. */
 export function suggestionHandlers(): EventHandler[] {
@@ -131,11 +132,11 @@ export function suggestionHandlers(): EventHandler[] {
       async handle(event, tools) {
         const companyId = event.companyId
         if (!companyId) return
-        const open = await tools.caller.withClient((client) => client.bankLine.count({ where: { companyId, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } } }))
+        const open = await tools.caller.withClient((client) => client.bankLine.count({ where: { companyId, asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } } }))
         if (open === 0) return
         const facts = await tools.caller.withClient((client) => matchFacts(client, companyId))
         const lines = await tools.caller.withClient((client) =>
-          client.bankLine.findMany({ where: { companyId, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } }, select: { ...LINE_FACTS, matches: { where: { acceptedAt: null }, select: { partyId: true, invoiceIds: true, depositRequestIds: true, paymentId: true, supplierInvoiceId: true, confidence: true, reasons: true } } } }),
+          client.bankLine.findMany({ where: { companyId, asides: { none: { backAt: null } }, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } }, select: { ...LINE_FACTS, matches: { where: { acceptedAt: null }, select: { partyId: true, invoiceIds: true, depositRequestIds: true, paymentId: true, supplierInvoiceId: true, confidence: true, reasons: true } } } }),
         )
         // Only a command when something would change (handlers run often; the command repeats the look under the lock).
         if (lines.every((line) => { const found = suggest(line, facts); return found.length === line.matches.length && found.every((suggestion) => line.matches.some((row) => sameSuggestion(suggestion, row))) })) return

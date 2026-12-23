@@ -448,6 +448,9 @@
       "ownerEvery": "Un ruolo personalizzato non ha mai tutti i diritti d'ufficio: quello è il ruolo del titolare.",
       "mfaNeeded": "Un ruolo che vede prezzi, costi o margini deve chiedere i due fattori.",
       "mfaRule": "La regola dei due fattori non può cambiare così: vedi Regole di ambito.",
+      "moneyFurther": "{person} ha “{limited}” e “{wider}”. “{limited}” mostra i soldi ({money}) solo per alcune aziende, sedi o clienti, “{wider}” arriva più lontano: quei soldi si vedrebbero anche lì. Prima limita uno dei due per questa persona.",
+      "moneyFurtherMore_one": "Vale anche per un’altra persona.",
+      "moneyFurtherMore_other": "Vale anche per altre {count} persone.",
       "name": "Il nome non è valido.",
       "content": "Un diritto qui non può essere dato da un ruolo d'ufficio.",
       "other": "Così com'è non si può salvare."

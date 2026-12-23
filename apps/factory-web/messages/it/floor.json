@@ -942,5 +942,11 @@
     "back": "Indietro",
     "problems_one": "{count} problema aperto",
     "problems_other": "{count} problemi aperti"
+  },
+  "wordsLine": {
+    "late": "Una parte di questa pagina non è arrivata: il nostro servizio non ha risposto.",
+    "again": "Riprovare",
+    "other": "C’è una nuova versione di questa pagina. Prima salvare il lavoro.",
+    "load": "Ricaricare la pagina"
   }
 }

@@ -517,7 +517,7 @@
       "customer": "Pick the customer.",
       "problem": "Say what is wrong."
     },
-    "problemFromLine": "Empty: the return line’s words",
+    "problemFromLine": "Empty: what the customer wrote on the return. The customer reads those words; what you type here stays in the office.",
     "problemHint": "In the customer’s words",
     "problemLabel": "Problem",
     "received": "The garment came with the customer (it starts received)",

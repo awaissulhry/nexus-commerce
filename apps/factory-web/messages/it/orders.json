@@ -1369,8 +1369,14 @@
       },
       "waiveTitle": "Rinuncia a “{step}”",
       "waiveBody": {
-        "DEPOSIT": "Il cliente non deve pagare l’acconto. Non ci sono pagamenti.",
-        "BEFORE_SHIPPING": "Il cliente non deve pagarlo prima della spedizione: la merce può partire e l’importo va sulla fattura della merce. Non ci sono pagamenti."
+        "DEPOSIT": "Il cliente non deve pagare prima l’acconto: il lavoro può iniziare. L’importo resta dovuto. Non ci sono pagamenti.",
+        "BEFORE_SHIPPING": "Il cliente non deve pagarlo prima della spedizione: la merce può partire. L’importo resta dovuto. Non ci sono pagamenti."
+      },
+      "waiveGoes": {
+        "title": "Chi chiede ora questo importo?",
+        "STEPS": "La prossima scadenza del piano, prima della spedizione",
+        "INVOICE": "La fattura, dopo la merce",
+        "only": "L’importo si chiede in fattura."
       },
       "waiveReason": "Perché",
       "waiveHint": "Resta sulla scadenza e sulla sua richiesta di pagamento. Dopo Rinuncia confermi con un nuovo codice dell’app di autenticazione.",
@@ -3183,7 +3189,9 @@
       "invoicesOpen": "le fatture non sono pagate per intero",
       "allPaid": "tutto il fatturato è pagato",
       "nothing": "ancora niente da incassare. Il cliente paga alla fattura",
-      "nothingTerms": "ancora niente da incassare. Il cliente paga alla fattura: {terms}",
+      "nothingTerms": "ancora niente da incassare. Il cliente paga: {terms}",
+      "priceFirst": "ancora niente da incassare: manca il prezzo",
+      "priceFirstTerms": "ancora niente da incassare: manca il prezzo. Poi il cliente paga: {terms}",
       "restOnInvoice": "il resto si paga alla fattura",
       "partFailed": "Una parte dei pagamenti non si è potuta leggere: guarda la sezione qui sotto e riprova lì.",
       "stillToPayOnWords": "ancora da pagare su {number}"

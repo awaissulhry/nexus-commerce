@@ -1070,8 +1070,9 @@ export function FloorOperation() {
         return void undo()
       case 'undoReport': {
         if (step.kind !== 'already') return
-        // The report just made here: its queue id; else the office's id of the own report on this device.
-        if (last && last.bundleCode === step.card.bundle.code && last.operation.id === step.operation.id) return void undo()
+        // The report just made here: its queue id, while its own Undo stands (this ticket scanned again has closed it); else the office's id of the
+        // own report on this device.
+        if (last && last.bundleCode === step.card.bundle.code && last.operation.id === step.operation.id && (undoOpen(last, new Date()) || !action.scanId)) return void undo()
         if (!action.scanId) return
         void queue
           .enqueue('production.scan.undo', { scanId: action.scanId })

@@ -9,7 +9,7 @@ import type { Grain, PermissionCatalogue, Role } from '../../../shared/api'
 import { GRAINS } from '../../../shared/model'
 import { byArea, permissionKey, type MatrixPermission } from '../../../shared/view/PermissionMatrix'
 import { useRoleWords } from '../../../shared/view/parts'
-import { asksTwoFactor, draftDiff, editablePermissions, grainToggled, refusalWords, reviewRows, toggled, type RoleDraft, type RoleReview } from '../model'
+import { asksTwoFactor, draftDiff, editablePermissions, grainToggled, refusalWords, reviewRows, toggled, type MoneyRefusal, type RoleDraft, type RoleReview } from '../model'
 import '../roles-depth.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
@@ -18,7 +18,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 export type SaveReview =
   | { phase: 'reading' }
   | { phase: 'failed'; problem: string }
-  | { phase: 'ready'; review: RoleReview; problem: string | null; paths: readonly string[] }
+  | { phase: 'ready'; review: RoleReview; problem: string | null; paths: readonly string[]; money?: MoneyRefusal | undefined }
   | { phase: 'saving'; review: RoleReview }
   | { phase: 'done'; review: RoleReview }
 
@@ -152,6 +152,7 @@ function Editor({ model, actions }: { model: RoleEditorModel; actions?: RoleEdit
 function Review({ model, review, roleName, actions }: { model: RoleEditorModel; review: SaveReview; roleName: string; actions?: RoleEditorActions }) {
   const t = useT('admin-security-depth')
   const ta = useT('admin')
+  const roleWords = useRoleWords()
   const catalogue = model.catalogue.permissions
   const permission = (name: string) => {
     const key = permissionKey(name)
@@ -164,6 +165,11 @@ function Review({ model, review, roleName, actions }: { model: RoleEditorModel; 
   const refusals = review.phase === 'ready' ? [...(answer?.refusals.map((item) => item.path) ?? []), ...review.paths] : []
   const problems = [...new Set(refusals)].map((path) => {
     const words = refusalWords(path)
+    const money = review.phase === 'ready' && words.key === 'saveRole.refusal.moneyFurther' ? review.money : undefined
+    if (money) {
+      const said = { person: money.person ?? '', limited: roleWords.name(money.limited), wider: roleWords.name(money.wider), money: money.grains.map((one) => ta(`grains.short.${one}`)).join(', ') }
+      return `${t(words.key, said)}${money.more > 0 ? ` ${t('saveRole.refusal.moneyFurtherMore', { count: money.more })}` : ''}`
+    }
     return t(words.key, { right: words.subject?.permission ? rightRef(words.subject.permission) : '', grain: words.subject?.grain ? ta(`grains.short.${words.subject.grain}`) : '' })
   })
   const state =

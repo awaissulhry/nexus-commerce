@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { baseLocaleOf, isFloorLocale } from '../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../lib/i18n/messages'
 import { useT } from '../../../lib/i18n/provider'
 import { useLiveChanges } from '../../../record-panels/live'
@@ -19,6 +18,7 @@ import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import { keptHome, takeBack, tellOffice } from '../api'
+import { officeLanguage } from '../office-words'
 import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, leftHere, type GiveLine } from '../model'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
@@ -247,8 +247,7 @@ export function GivePage() {
     if (told[line.key] === 'sending') return
     setTold((before) => ({ ...before, [line.key]: 'sending' }))
     // The office reads its own language, whatever the phone speaks.
-    const site = store.device?.defaultLocale
-    const office = baseLocaleOf(isFloorLocale(site) ? site : 'en')
+    const office = await officeLanguage(store.device?.defaultLocale, locale)
     const to = createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))
     const unit = createTranslator(office, catalogueFor(office, 'floor-issue', 'office'))
     const words = to('tell.words', { thing: [line.name, line.colour].filter(Boolean).join(' '), quantity: amount(unit, line.short, line.uom, office), work: walk?.workOrder.number ?? '' })

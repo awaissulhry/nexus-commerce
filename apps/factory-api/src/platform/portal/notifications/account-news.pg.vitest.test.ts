@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { textOf } from '../../../adapters/ses/fake'
 import { buildApp } from '../../../core/app'
 import { callerFor, command } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
@@ -177,6 +178,29 @@ describe('B-TH-045: portal message news everywhere and at once', { timeout: SLOW
     for (const row of rows) expect(row).toMatchObject({ partyId: partyA, companyId: companyA, messageKey: 'portal.message.posted' })
     expect((await bell('aBuyer')).map((item) => item.record)).toContainEqual({ type: 'Party', id: partyA, label: expect.any(String) })
     expect(JSON.stringify(await bell('bBuyer'))).not.toContain(partyA)
+  })
+
+  it('a message about a sample names it by the customer’s order and its round, in the reader’s language, never by our number of it', async () => {
+    const [round] = await admin<{ id: string; number: string; seq: number }>(
+      `SELECT r.id, r.number, o."customerSeq" AS seq FROM "SampleRound" r JOIN "OrderGate" g ON g."sampleRoundId" = r.id JOIN "SalesOrder" o ON o.id = g."salesOrderId" WHERE r."tenantId" = $1 AND r."partyId" = $2 LIMIT 1`,
+      [T, partyA],
+    )
+    const mails = instantMailsTo(people.aBuyer).length
+    await partnerNews(await write([{ record: { type: 'SampleRound', id: round!.id }, input: ours('Made-up: the sample left today.') }]))
+    const item = (await bell('aBuyer')).find((entry) => entry.record.id === round!.id)!
+    expect(item.record.label).toBe(`#${round!.seq} · Pre-production · round 1`)
+    const mail = instantMailsTo(people.aBuyer).at(-1)!
+    expect(instantMailsTo(people.aBuyer).length).toBe(mails + 1)
+    for (const text of [JSON.stringify(item), textOf(mail.raw)]) expect(text).not.toContain(round!.number)
+    const listed = await browsers.aBuyer.get('/portal/threads')
+    expect(JSON.stringify(listed.body)).not.toMatch(/SEED-SR-/)
+  })
+
+  it('no false door: a claim on a supplier has no page in the portal, so a message about it tells nobody there', async () => {
+    const [claim] = await admin<{ id: string }>('SELECT id FROM "SupplierClaim" WHERE "tenantId" = $1 LIMIT 1', [T])
+    expect(claim, 'the seeds hold a claim').toBeDefined()
+    await partnerNews(await write([{ record: { type: 'SupplierClaim', id: claim!.id }, input: ours('Made-up: two rolls came torn.') }]))
+    expect(await admin('SELECT id FROM "Notification" WHERE "recordType" = \'SupplierClaim\' AND "recordId" = $1 AND "messageKey" LIKE \'portal.%\'', [claim!.id])).toEqual([])
   })
 
   it('thread-G05: as it happens by default — A’s buyer has the mail at once; the person who chose the daily summary does not', async () => {

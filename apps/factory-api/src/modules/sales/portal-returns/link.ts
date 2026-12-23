@@ -336,6 +336,6 @@ export async function renewClaimLink(email: EmailRuntime, request: FastifyReques
   if (!result.outboundId) return 'NO_ADDRESS'
   const url = officeAuthOf(request.server).link('/l', fresh.value)
   const text = claimMail(locale, { companyName, label: record.label, expiresAt: new Date(result.expiresAt) }, url).body
-  await deliverLinkMail(email, system, result.outboundId, text, null, clock)
+  await deliverLinkMail(email, system, result.outboundId, { body: text, link: url }, null, clock)
   return 'SENT'
 }

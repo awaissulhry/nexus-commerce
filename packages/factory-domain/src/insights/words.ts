@@ -107,6 +107,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_SDI.ERROR.blocks': 'The customer has no valid invoice yet.',
   'INVOICE_SDI.NOT_DELIVERABLE': 'SDI could not deliver invoice {number} to {customer}, and no courtesy copy went out.',
   'INVOICE_SDI.NOT_DELIVERABLE.blocks': 'The customer finds it only in their tax area until they get a copy.',
+  'INVOICE_SDI.NOT_SENT': 'Nobody sent invoice {number} for {customer} to the tax office. Send it by {deadlineDate}.',
+  'INVOICE_SDI.NOT_SENT_LATE': 'Nobody sent invoice {number} for {customer} to the tax office. It was due on {deadlineDate}: send it now.',
+  'INVOICE_SDI.NOT_SENT.blocks': 'The customer has no valid invoice yet.',
   'INVOICE_SDI.FILES_PENDING': 'Invoice {number} for {customer} is issued, but its XML or PDF is not stored yet.',
   'INVOICE_SDI.FILES_PENDING.blocks': 'It cannot go to SDI without its XML.',
 
@@ -300,6 +303,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'APPROVAL_TASK.PENDING': 'Say yes or no to a {taskKind}: {summary}.',
   'APPROVAL_TASK.CHANGED': '{summary}: it changed after the yes was asked. {asker} must ask again.',
   'YES_AGAIN.CHANGED': 'You asked for a yes, and it changed since: {summary}. Ask again.',
+  'YES_AGAIN.LEFT_ALONE': '{asker} asked for a yes, and it changed since: {summary}. Take it back and send it again.',
   'YES_AGAIN.blocks': 'Nobody can say yes to it as it was asked.',
   'APPROVAL_TASK.blocks': 'Nothing of it is carried out until someone who did not ask for it approves it.',
   // B-W2b-385 (NT1:02)
@@ -355,11 +359,20 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
+  'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
+  'SUPPLIER_INVOICE_YES.blocks': 'Nobody pays it before that.',
+  'why.SUPPLIER_INVOICE_YES.payables_approve': 'You may say yes to what we pay.',
+  'CUSTOMER_LATE.ONE': '{customer} is {days} days late with invoice {number}.',
+  'CUSTOMER_LATE.MANY': '{customer} is late with {count} invoices, the oldest by {days} days.',
+  'CUSTOMER_LATE.blocks': 'Nobody reminded them. Read the mail, then send it.',
+  'why.CUSTOMER_LATE.receivables_reminders_manage': 'You write the reminders to customers.',
   'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
   'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.YES_AGAIN.approvals_request': 'You asked for it.',
+  'why.YES_AGAIN.purchasing_send': 'You may send it too.',
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
   'why.INQUIRY_WAITING.sales_inquiries_manage': "You answer this company's inquiries.",
   'why.INQUIRY_WAITING.assigned': 'It was given to you.',
@@ -425,16 +438,18 @@ export function lotHoldWords(facts: { readonly code: string; readonly item: stri
     : { sentence: phrase(facts.crViFail ? 'LOT_HOLD.BLOCKED_CR_VI' : 'LOT_HOLD.BLOCKED', base), blocks: phrase('LOT_HOLD.BLOCKED.blocks') }
 }
 
-export type SdiAttentionState = 'REJECTED' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
+export type SdiAttentionState = 'REJECTED' | 'NOT_SENT' | 'ERROR' | 'NOT_DELIVERABLE' | 'FILES_PENDING'
 
-export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null }): RowWords {
+export function invoiceSdiWords(facts: { readonly number: string; readonly customer: string; readonly state: SdiAttentionState; readonly deadline: BusinessDate | null; readonly late?: boolean }): RowWords {
   const base = { number: facts.number, customer: facts.customer }
   const sentence =
     facts.state === 'REJECTED'
       ? facts.deadline
         ? phrase('INVOICE_SDI.REJECTED', { ...base, deadlineDate: facts.deadline })
         : phrase('INVOICE_SDI.REJECTED_NO_DATE', base)
-      : phrase(`INVOICE_SDI.${facts.state}`, base)
+      : facts.state === 'NOT_SENT'
+        ? phrase(facts.late ? 'INVOICE_SDI.NOT_SENT_LATE' : 'INVOICE_SDI.NOT_SENT', { ...base, deadlineDate: facts.deadline ?? '' })
+        : phrase(`INVOICE_SDI.${facts.state}`, base)
   return { sentence, blocks: phrase(`INVOICE_SDI.${facts.state}.blocks`) }
 }
 
@@ -618,6 +633,18 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
   return { sentence: phrase('DELIVERY_ADDRESS.WAITING', { customer: facts.customer, address: facts.address }), blocks: phrase('DELIVERY_ADDRESS.blocks') }
 }
 
+/** A customer late with one invoice or several, by the oldest: no amount in it. */
+export const customerLateWords = (facts: { readonly customer: string; readonly number: string; readonly days: number; readonly count: number }): RowWords => ({
+  sentence: facts.count === 1 ? phrase('CUSTOMER_LATE.ONE', { customer: facts.customer, number: facts.number, days: facts.days }) : phrase('CUSTOMER_LATE.MANY', { customer: facts.customer, count: facts.count, days: facts.days }),
+  blocks: phrase('CUSTOMER_LATE.blocks'),
+})
+
+/** A supplier's invoice that waits for the reader's yes; `first`: who said the first of two yeses. */
+export const supplierInvoiceYesWords = (facts: { readonly number: string; readonly supplier: string; readonly first: string | null }): RowWords => ({
+  sentence: facts.first ? phrase('SUPPLIER_INVOICE_YES.SECOND', { number: facts.number, supplier: facts.supplier, first: facts.first }) : phrase('SUPPLIER_INVOICE_YES.WAITING', { number: facts.number, supplier: facts.supplier }),
+  blocks: phrase('SUPPLIER_INVOICE_YES.blocks'),
+})
+
 /** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
 export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string; /** A packed box waits too: it is said first, a driver comes for it. */ readonly box?: { readonly number: string; readonly customer: string; readonly pieces: number } | null; readonly moreBoxes?: number }): RowWords {
   const { box, moreBoxes = 0, papers, style } = facts
@@ -735,6 +762,11 @@ export function approvalTaskWords(facts: { readonly kind: string; readonly summa
 export function yesChangedWords(facts: { readonly summary: string; readonly asker: string | null }): RowWords {
   const summary = facts.summary.replace(/[.\s]+$/, '')
   return facts.asker === null ? { sentence: phrase('YES_AGAIN.CHANGED', { summary }), blocks: phrase('YES_AGAIN.blocks') } : { sentence: phrase('APPROVAL_TASK.CHANGED', { summary, asker: facts.asker }), blocks: phrase('YES_AGAIN.blocks') }
+}
+
+/** The same for who may send it too, when who asked is gone or did nothing for a day. */
+export function yesLeftAloneWords(facts: { readonly summary: string; readonly asker: string }): RowWords {
+  return { sentence: phrase('YES_AGAIN.LEFT_ALONE', { summary: facts.summary.replace(/[.\s]+$/, ''), asker: facts.asker }), blocks: phrase('YES_AGAIN.blocks') }
 }
 
 /** B-W2b-385 (NT1:02): an inquiry waiting for us over a working day, the assignee's or nobody's yet. */

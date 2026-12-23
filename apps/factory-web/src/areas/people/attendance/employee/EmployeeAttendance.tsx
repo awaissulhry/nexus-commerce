@@ -11,6 +11,9 @@ import { readAbsenceCodes, readEmployeeDays, readPersonMonth, readSight, type Ab
 import { attendanceCan, isGateClosed, monthOfDay, monthRange, readProblem, type ManualReason } from '../model'
 import { useDayRecord } from '../use-day'
 import { EmployeeAttendanceView, type EmployeeAttendanceModel } from './view/EmployeeAttendanceView'
+import { readsLists } from '../../../../lib/i18n/program-lists'
+
+readsLists('attendance')
 
 /**
  * The employee's Attendance tab (design people.employees rec:Employee tab attendance): one person's month, the same as the LUL

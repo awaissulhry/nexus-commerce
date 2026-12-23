@@ -169,7 +169,7 @@ function refusedFile(code: 'NO_SHARE_RIGHT' | 'SAME_FILE_ASK' | 'SAME_FILE_HERE'
  * manages this customer's orders, their own new file of a moment ago (factory-domain threads/chat/waiting CHAT_SWITCHES). What lies here already with the
  * same content (../files/known-content.ts) may hold it, or ask the writer once: `sameFileOk` is their "it is right for this customer".
  */
-async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: Pick<ThreadRow, 'recordType' | 'recordId' | 'companyId' | 'partyId'>, wall: WallScope, fileIds: readonly string[], now: Date, sameFileOk: boolean): Promise<Issue[]> {
+async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: Pick<ThreadRow, 'recordType' | 'recordId' | 'companyId' | 'siteId' | 'partyId'>, wall: WallScope, fileIds: readonly string[], now: Date, sameFileOk: boolean): Promise<Issue[]> {
   const issues = await attachmentProblems(tx, context, thread, fileIds, 'OFFICE')
   if (issues.length > 0 || fileIds.length === 0 || thread.partyId === null) return issues
   const actor = actorOf(context)
@@ -228,7 +228,7 @@ export async function lookAtFiles(caller: CommandCaller, record: RecordRef, file
   const issues = await caller.withClient(async (client) => {
     const { thread, scope } = await openedRecord(client, context, at)
     if (!mayOnThread(actorOf(context), THREADS_POST, at.type, scope)) throw new ForbiddenError()
-    return filesToShowProblems(client as unknown as CommandTx, context, thread ?? { recordType: at.type, recordId: at.id, companyId: scope.companyId ?? null, partyId: scope.partyId ?? null }, scope, fileIds, serverClock.now(), false)
+    return filesToShowProblems(client as unknown as CommandTx, context, thread ?? { recordType: at.type, recordId: at.id, companyId: scope.companyId ?? null, siteId: scope.siteId ?? null, partyId: scope.partyId ?? null }, scope, fileIds, serverClock.now(), false)
   })
   const said = (index: number): 'GOES' | 'ASK' | 'STAYS' | 'NO' => {
     const issue = issues.find((one) => one.path === `body/attachments/${index}`)

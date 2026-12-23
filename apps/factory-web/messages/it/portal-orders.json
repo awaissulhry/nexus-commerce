@@ -982,6 +982,7 @@
       "answered": "Con risposta",
       "approval": "{what} aspetta la vostra risposta",
       "design": "Il disegno aspetta la vostra approvazione",
+      "designMore": "altri {count} colleghi",
       "designOf": "Il disegno aspetta il sì di {names}",
       "designNobody": "Il disegno aspetta un sì della vostra azienda",
       "waiting": "In attesa",

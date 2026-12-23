@@ -2,13 +2,14 @@ import { ACCOUNT_OUT_OF_REACH, isAdminAssignment, isLive, moneyNotHeld, ONLY_OWN
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { newId } from '@nexus/factory-domain/core/ids'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { activeAdmins, heldRoles, heldRolesToCome, liveAssignment } from './access'
 import type { AssignmentInput, AssignmentView } from './contract'
+import { assertMoneyStaysWhereGiven, lockPeople } from './money-reach'
 
 /**
  * Giving and ending role assignments (features PLT-030, PLT-032), inside a command's transaction: the roles routes
@@ -84,14 +85,38 @@ export const assignmentAudit = (view: AssignmentView) => ({
 
 const at = (prefix: string, issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ ...issue, path: `${prefix}${issue.path}` }))
 
+interface Giving {
+  readonly userId: string
+  readonly now: Date
+  readonly grantedById: string
+  readonly assignerGrants: readonly Grant[]
+}
+
+/**
+ * Gives a person these roles: the ONE way an office role comes to somebody (a role on their page, an invitation, a login opened again). Each is
+ * checked by itself (createAssignment); then all the roles they hold are asked together whether money would show further than it was given
+ * (./money-reach.ts). `path` prefixes the issue paths of each (`roles/0/`).
+ */
+export async function giveRoles(tx: CommandTx, inputs: readonly AssignmentInput[], options: Giving & { readonly path?: (index: number) => string }): Promise<AssignmentView[]> {
+  const pathOf = options.path ?? (() => '')
+  // A role that somebody edits at this moment is read as it is afterwards; then the person's roles stand still.
+  await tx.$queryRaw`SELECT "id" FROM "Role" WHERE "id" = ANY(${inputs.map((input) => input.roleId).filter(isUuid)}::uuid[]) ORDER BY "id" FOR SHARE`
+  await lockPeople(tx, [options.userId])
+  const views: AssignmentView[] = []
+  for (const [index, input] of inputs.entries()) views.push(await createAssignment(tx, input, { ...options, path: pathOf(index) }))
+  const indexOf = new Map(views.map((view, index) => [view.id, index]))
+  await assertMoneyStaysWhereGiven(tx, [options.userId], new Set(indexOf.keys()), options.now, (id) => `${pathOf(indexOf.get(id) ?? 0)}roleId`)
+  return views
+}
+
 /**
  * Creates one assignment after checking the role, the scope (400) and that the assigner's own roles.assign grants
  * reach all of it (403). `path` prefixes the issue paths (`roles/0/`).
  */
-export async function createAssignment(
+async function createAssignment(
   tx: CommandTx,
   input: AssignmentInput,
-  options: { readonly userId: string; readonly now: Date; readonly grantedById: string; readonly assignerGrants: readonly Grant[]; readonly path?: string },
+  options: Giving & { readonly path?: string },
 ): Promise<AssignmentView> {
   const path = options.path ?? ''
   const scope = { allCompanies: input.allCompanies, companyIds: input.companyIds, siteIds: input.siteIds, partyIds: input.partyIds }

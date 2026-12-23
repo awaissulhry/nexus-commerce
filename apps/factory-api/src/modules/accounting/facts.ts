@@ -7,7 +7,9 @@ import {
   paymentsPlacedCheck,
   periodEndedCheck,
   placementsCheck,
+  atTaxOfficeCheck,
   rejectedCheck,
+  supplierInvoicesLookedAtCheck,
   shipmentsInvoicedCheck,
   stockValuedCheck,
   totalsCheck,
@@ -41,6 +43,7 @@ import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-do
 import { notInvoiced } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { endOfDay, valueStockAsOf } from '../costing/valuation/valuation'
 import { invoicedOf, readDdts, shippedOf } from '../invoicing/from-shipment/store'
+import { sentElsewhere, taxOfficeOf } from '../invoicing/tax-office'
 import { NOTES_TO_BILL } from '../shipping/warehouse-parts/store'
 import { dateOf, dayOf, type CompanyRow, type Reader } from './store'
 // B-W2b-408: the accountant's bridge (the journals switch and entries, cost of goods sold and variances, VAT registers).
@@ -65,6 +68,10 @@ export interface PeriodFacts {
   readonly sales: readonly SalesInvoiceFacts[]
   readonly totals: readonly TotalsFacts[]
   readonly rejected: readonly { readonly id: string; readonly number: string | null }[]
+  /** Issued ones the tax office does not have, and no word says that they went another way. */
+  readonly unsent: readonly { readonly id: string; readonly number: string | null }[]
+  /** Supplier invoices nobody said yes or no to (with the purchases journal only). */
+  readonly waiting: readonly { readonly id: string; readonly number: string }[]
   readonly openDdts: readonly { readonly ddtId: string; readonly number: string }[]
   readonly payments: readonly PaymentFacts[]
   readonly refunds: readonly RefundFacts[]
@@ -131,6 +138,10 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
   }))
   const totals: TotalsFacts[] = issued.map((invoice) => ({ id: invoice.id, number: invoice.number ?? '', netTotal: invoice.netTotal, vatTotal: invoice.vatTotal, grossTotal: invoice.grossTotal, stampDutyAmount: invoice.stampDutyAmount, vatSummary: invoice.vatSummary }))
   const rejected = invoices.filter((invoice) => invoice.status === 'REJECTED').map((invoice) => ({ id: invoice.id, number: invoice.number }))
+  const italian = (await taxOfficeOf(db, company.id)) !== null
+  const here = italian ? invoices.filter((invoice) => invoice.status === 'ISSUED') : []
+  const elsewhere = await sentElsewhere(db, here.map((invoice) => invoice.id))
+  const unsent = here.filter((invoice) => !elsewhere.has(invoice.id)).map((invoice) => ({ id: invoice.id, number: invoice.number }))
 
   // Every shipment invoiced: the DDTs of the month's shipped goods that an issued invoice does not wholly bill.
   const ddts = await readDdts(db, { companyId: company.id, documentDate: inPeriod(period), cancellations: { none: {} }, ...NOTES_TO_BILL }, 5000)
@@ -201,6 +212,9 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
 
   // B-W2b-408: the VAT registers' purchases register reads the month's supplier invoices too.
   const purchases = wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS') ? await readPurchases(db, company, period) : null
+  const waiting = wanted.has('PURCHASES_JOURNAL')
+    ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED' }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
+    : []
   const intrastat = wanted.has('INTRASTAT') ? await readIntrastat(db, issued) : null
   const yearEnd = wanted.has('YEAR_END_STOCK') ? await readYearEnd(db, company, period) : null
   const bridge = await readBridgeFacts(db, company, period, packages, {
@@ -208,7 +222,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     supplierInvoiceIds: (purchases ?? []).map((invoice) => invoice.id),
     partyCodes: [...payments.map((row) => row.customerCode), ...refunds.map((row) => row.customerCode), ...(purchases ?? []).map((row) => row.supplierCode)],
   }, options)
-  return { period, sales, totals, rejected, openDdts, payments, refunds, purchases, intrastat, yearEnd, bridge }
+  return { period, sales, totals, rejected, unsent, waiting, openDdts, payments, refunds, purchases, intrastat, yearEnd, bridge }
 }
 
 async function readPurchases(db: Reader, company: CompanyRow, period: Period): Promise<SupplierInvoiceFacts[]> {
@@ -390,6 +404,8 @@ export function checksOf(facts: PeriodFacts, packages: readonly AccountingPackag
     PERIOD_ENDED: () => periodEndedCheck(facts.period, today),
     SHIPMENTS_INVOICED: () => shipmentsInvoicedCheck(facts.openDdts),
     NO_INVOICE_REJECTED: () => rejectedCheck(facts.rejected),
+    INVOICES_AT_TAX_OFFICE: () => atTaxOfficeCheck(facts.unsent),
+    SUPPLIER_INVOICES_LOOKED_AT: () => supplierInvoicesLookedAtCheck(facts.waiting),
     PAYMENTS_PLACED: () => paymentsPlacedCheck(facts.payments),
     PLACEMENTS_WITHIN_PAYMENTS: () => placementsCheck(facts.payments),
     TOTALS_EQUAL_ROWS: () => totalsCheck(facts.totals),

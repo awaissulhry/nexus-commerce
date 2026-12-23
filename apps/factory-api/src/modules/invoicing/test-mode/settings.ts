@@ -95,7 +95,8 @@ export async function eInvoicingSettings(runtime: Pick<SdiRuntime, 'liveProvider
 
 type Change = { readonly testMode?: boolean | undefined; readonly simulateOutcome?: SimulatedOutcome | undefined; readonly selfInvoicesOn?: boolean | undefined; readonly sendWithinDays?: number | undefined; readonly accountantSends?: boolean | undefined }
 
-const unsentView = (rows: readonly Unsent[]) => ({ count: rows.length, numbers: rows.slice(0, 5).flatMap((row) => (row.number ? [row.number] : [])) })
+const numbersOf = (rows: readonly Unsent[]): string[] => rows.slice(0, 5).flatMap((row) => (row.number ? [row.number] : []))
+const unsentView = ({ waiting, onTheWay }: Awaited<ReturnType<typeof unsentOf>>) => ({ count: waiting.length, numbers: numbersOf(waiting), onTheWay: numbersOf(onTheWay) })
 
 /** Whom a person named for the invoices that wait for the tax office at the moment the accountant takes over, and how many they saw. */
 export interface NotSentWord {
@@ -106,14 +107,14 @@ export interface NotSentWord {
 /**
  * The accountant takes over. What the app has not sent yet never vanishes by itself: a person says who gives those in, of the number they saw.
  * The accountant: one row in the history of each (each can be taken back). The app: they stay in To do. What went with the accountant in an
- * earlier time is written down first, for the new time takes its place.
+ * earlier time is written down first, for the new time takes its place. One a send of ours has at this moment is not asked: the app finishes it.
  */
 async function accountantTakesOver(tools: CommandTools, companyId: string, word: NotSentWord | undefined): Promise<void> {
   for (const row of await wentWithAccountant(tools.tx, companyId)) writeSentElsewhere(tools, { ...row, companyId }, true, 'ACCOUNTANT')
-  const waiting = await unsentOf(tools.tx, companyId)
+  const { waiting } = await unsentOf(tools.tx, companyId)
   if (waiting.length === 0) return
   if (!word || word.count !== waiting.length) {
-    const { numbers } = unsentView(waiting)
+    const numbers = numbersOf(waiting)
     throw refusedDepth('NOT_SENT', `${waiting.length} ${waiting.length === 1 ? 'invoice is' : 'invoices are'} not at the tax office yet (${numbers.join(', ')}${waiting.length > numbers.length ? ', …' : ''}): say who gives ${waiting.length === 1 ? 'it' : 'these'} in.`)
   }
   if (word.who === 'ACCOUNTANT') for (const row of waiting) writeSentElsewhere(tools, { ...row, companyId }, true, 'ACCOUNTANT')
