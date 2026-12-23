@@ -66,9 +66,12 @@ describe('the window', () => {
     expect(piecesHeld(facts(), ready())).toBeNull()
     // "Send on": all that is there, and none that a package asks for.
     expect(draftOf(facts(), 'en', null, true).pieces).toEqual(everything(facts()))
-    // The note says the boxes it lies in, unless some of it left before.
-    const three = facts({ boxes: 3, left: facts().shipment.garments })
-    expect([draftOf(three, 'en', null, true).packages, draftOf(three, 'en').packages, draftOf({ ...three, left: three.left - 1 }, 'en', null, true).packages]).toEqual([3, 1, 1])
+    // The note says the boxes it lies in; fewer pieces go in one, unless somebody counted.
+    const three = facts({ boxes: 3 })
+    const all = draftOf(three, 'en', null, true)
+    const one = { [three.goods[0]!.shipmentLineId]: 1 }
+    expect([all.packages, draftOf(three, 'en').packages, draftOf({ ...three, left: 2 }, 'en', null, true).packages]).toEqual([3, 1, 1])
+    expect([withWeight(three, { ...all, pieces: one }, 'en').packages, withWeight(three, { ...all, packages: 2, counted: true, pieces: one }, 'en').packages]).toEqual([1, 2])
     expect(bodyOf(facts(), ready({ number: ' SEED-1 ' }), 'file-1')).toMatchObject({ version: 7, pieces: [{ shipmentLineId: 'a', quantity: 1 }], to: { name: 'Seed Racing' }, carrierName: 'Seed Courier', trackingNumber: 'SEED-1', grossWeightKg: '1.5', labelFileId: 'file-1' })
     expect(bodyOf(facts({ paymentDue: true }), ready({ unpaid: true }), null).overrides).toEqual(['PAYMENT_DUE_AT_SHIP'])
   })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RELEASE_CHECKS, type ReleaseCheck, type ReleaseChecklist } from '../work-orders/release'
 import { RELEASE_OVERRIDE_CODES } from '../work-orders/release-overrides'
-import { CHECK_CLASS, makingSiteInactiveWords, makingSiteWords, PRINT_EXTRA_CHECKS, printProblems, revisionObsoleteWords, sameSizeTwice, sameSizeTwiceWords, WORK_ORDER_SERIES_WORDS, workOrderRefusedWords } from './checks'
+import { CHECK_CLASS, makingSiteInactiveWords, makingSiteWords, PRINT_EXTRA_CHECKS, printProblems, revisionObsoleteWords, sameSizeTwice, sameSizeTwiceWords, stopsThePrint, WORK_ORDER_SERIES_WORDS, workOrderRefusedWords } from './checks'
 
 // Made-up facts: work order numbers and words are invented for the test.
 const check = (code: ReleaseCheck['code'], state: ReleaseCheck['state'] = 'BLOCKED', message = `${code} is not ready.`): ReleaseCheck => ({ code, state, message, problems: state === 'BLOCKED' ? [{ path: `checks/${code}`, message }] : [] })
@@ -17,6 +17,15 @@ describe('every release check has a class (settle L1)', () => {
     expect(CHECK_CLASS.HOLDS).toBe('HOLD')
     expect([CHECK_CLASS.MATERIAL, CHECK_CLASS.CREDIT_WARN, ...RELEASE_OVERRIDE_CODES.map((code) => CHECK_CLASS[code])]).toEqual(Array(2 + RELEASE_OVERRIDE_CODES.length).fill('WARN'))
     expect([CHECK_CLASS.WORK_ORDERS, CHECK_CLASS.BASKETS]).toEqual(['STRUCTURE', 'STRUCTURE'])
+  })
+})
+
+describe('what stands before the print, for every page that says it', () => {
+  it('what refuses it, and a wish of the customer; never a short material or a price that waits for a second yes', () => {
+    const stops = (Object.keys(CHECK_CLASS) as (keyof typeof CHECK_CLASS)[]).filter((code) => stopsThePrint({ code, class: CHECK_CLASS[code] }))
+    expect(stops).toEqual(expect.arrayContaining(['CUSTOMER_ASKS', 'CERTIFICATE', 'REVISION', 'CREDIT_HOLD', 'HOLDS']))
+    for (const code of ['MATERIAL', 'PRICE_YES_WAITS', 'CREDIT_WARN', 'SIZES_TO_FOLLOW'] as const) expect(stops).not.toContain(code)
+    expect(stops.filter((code) => CHECK_CLASS[code] === 'WARN')).toEqual(['CUSTOMER_ASKS'])
   })
 })
 

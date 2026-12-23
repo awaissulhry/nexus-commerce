@@ -40,6 +40,11 @@ const call: HurtCall = {
 const draw = (over: Partial<HurtCall> = {}, now = '2026-12-01T10:00:00.000Z', calls: HurtCall[] = [{ ...call, ...over }]) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'lists', 'records']) }, createElement(WithMessages, { namespaces: INCIDENT_NAMESPACES, children: createElement(HurtCallsView, { model: { calls, more: false, busy: null, problem: null, now } }) }))).replace(/<!-- -->/g, '')
 
 describe('the calls for a hurt person without a report', () => {
+  it('says how many, in words', () => {
+    expect(draw()).toContain('A call for a hurt person has no report yet')
+    expect(draw({}, undefined, [call, { ...call, id: 'second' }])).toContain('2 calls for a hurt person have no report yet')
+  })
+
   it('say when, where and until when, with the three ways on', () => {
     const html = draw()
     for (const words of ['Stitching 3', 'Seed plant', 'DPR 1124/1965 art. 53', 'It is INC-2026-0012', 'Make the report…', 'No report…']) expect(html).toContain(words)

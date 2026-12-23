@@ -231,7 +231,7 @@ describe("a carton's shipping marks (LOG-013)", () => {
   it('prints in English for any other language; a field with nothing to show is left out; no template: box, pieces and address big', () => {
     const marks = cartonMarks(template(DEFAULT_MARK_ROWS, { language: 'de' }), { ...facts, customerOrder: null })
     expect(marks.language).toBe('en')
-    expect(marks.rows.map((row) => row.key)).toEqual(['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'STYLE', 'COLOUR', 'SIZES', 'BATCH'])
+    expect(marks.rows.map((row) => row.key)).toEqual(['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'COLOUR', 'SIZES', 'BATCH'])
     expect(marks.rows.filter((row) => row.big).map((row) => row.label)).toEqual(['Box', 'Pieces', 'Deliver to'])
     expect(marks.rows.find((row) => row.field === 'BATCH')?.lines).toEqual(['BT-41'])
     expect(cartonMarkCode('SH 00012', 1)).toBe('SH00012-1')
@@ -309,6 +309,26 @@ describe("a carton's shipping marks (LOG-013)", () => {
     expect(sampleMarkFacts({ customer: null, values }).shipTo.name).toBe('Seed Customer One')
   })
 
+  it('nobody chose the product: no name and no code of it stands anywhere on the label, also with two products in the box', () => {
+    const [first, second] = facts.contents
+    const trousers = { ...first!, styleCode: 'PNT-04', styleName: 'Pantalone', size: '50', quantity: 1 }
+    const red = { ...first!, styleCode: 'GLV-09', styleName: 'Guanto', colourwayCode: 'RED', colourwayName: 'Rosso', size: 'M', quantity: 4 }
+    const contents = [{ ...first!, range: ['50', '52'] }, trousers, { ...second!, range: ['50', '52'] }, red]
+    const marks = cartonMarks(template(DEFAULT_MARK_ROWS), { ...facts, contents })
+    expect(JSON.stringify(marks)).not.toMatch(/JKT|PNT|GLV|Giacca|Pantalone|Guanto/)
+    // What it can not tell apart is one table: every piece is counted, no two tables look the same.
+    expect(marks.groups).toEqual([
+      { style: '', colour: 'Nero', sizes: [{ size: '50', quantity: 3 }, { size: '52', quantity: 3 }] },
+      { style: '', colour: 'Rosso', sizes: [{ size: 'M', quantity: 4 }] },
+    ])
+    expect(marks.rows.find((row) => row.field === 'SIZES')?.lines).toEqual(['Nero: 50 × 3 · 52 × 3', 'Rosso: M × 4'])
+    expect(cartonMarks(template(rowsOfFields(['SIZES'])), { ...facts, contents }).groups).toEqual([{ style: '', colour: '', sizes: [{ size: '50', quantity: 3 }, { size: '52', quantity: 3 }, { size: 'M', quantity: 4 }] }])
+    // Chosen, it stays: by its row, on; a row that is switched off says nothing.
+    const chosen = rowsOfFields(['STYLE', 'COLOUR', 'SIZES'])
+    expect(cartonMarks(template(chosen), { ...facts, contents }).groups.map((group) => group.style)).toEqual(['JKT-01 Giacca', 'PNT-04 Pantalone', 'GLV-09 Guanto'])
+    expect(JSON.stringify(cartonMarks(template(chosen.map((row) => (row.id === 'STYLE' ? { ...row, on: false } : row))), { ...facts, contents }))).not.toContain('Giacca')
+  })
+
   it("groups the box by style and colour in the box's order; two batches of a size add up", () => {
     const [first, second] = facts.contents
     const trousers = { ...first!, styleCode: 'PNT-04', styleName: 'Pantalone', size: '48', quantity: 1 }
@@ -317,9 +337,9 @@ describe("a carton's shipping marks (LOG-013)", () => {
       { style: 'JKT-01 Giacca', colour: 'Nero', sizes: [{ size: '50', quantity: 2 }, { size: '52', quantity: 4 }] },
       { style: 'PNT-04 Pantalone', colour: 'Nero', sizes: [{ size: '48', quantity: 1 }] },
     ])
-    const marks = cartonMarks(template(rowsOfFields(['SIZES'])), { ...facts, contents })
+    const marks = cartonMarks(template(rowsOfFields(['STYLE', 'COLOUR', 'SIZES'])), { ...facts, contents })
     expect(marks.pieces).toBe(7)
-    expect(marks.rows[0]!.lines).toEqual(['JKT-01 Giacca, Nero: 50 × 2 · 52 × 4', 'PNT-04 Pantalone, Nero: 48 × 1'])
+    expect(marks.rows.at(-1)!.lines).toEqual(['JKT-01 Giacca, Nero: 50 × 2 · 52 × 4', 'PNT-04 Pantalone, Nero: 48 × 1'])
     expect(cartonMarks(template([]), { ...facts, contents: [] })).toMatchObject({ groups: [], pieces: 0 })
   })
 })

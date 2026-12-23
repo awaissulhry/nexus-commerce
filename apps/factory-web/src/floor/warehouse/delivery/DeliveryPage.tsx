@@ -12,7 +12,7 @@ import { mediaName } from '../../basket/help/model'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { uploadDdtPhoto } from '../../tasks/receive/api'
 import { TASK_ROUTES } from '../../tasks/routes'
-import type { TaskProblem } from '../../tasks/shared/task-api'
+import { unanswered, type TaskProblem } from '../../tasks/shared/task-api'
 import { tellOffice } from '../api'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { readCustomerGoods, readDelivery, takeCustomerGoods, takeIn, takeInBack, type DeliveryPage as Page, type TakenIn } from './api'
@@ -62,7 +62,8 @@ export function DeliveryPage() {
   const [badPad, setBadPad] = useState<string | null>(null)
   const [bad, setBadOpen] = useState<DeliveryViewModel['bad']>(null)
   const [now, setNow] = useState(() => Date.now())
-  const press = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  /** The press sent last; `open`: nobody answered it, so the very same one goes again before anything is read (as ../pallet). */
+  const press = useRef<{ readonly body: ReturnType<typeof takeInBody>; readonly key: string; open: boolean } | null>(null)
   const undoKey = useRef<string | null>(null)
   const typed = useRef(false)
   typed.current = touched
@@ -83,7 +84,8 @@ export function DeliveryPage() {
     },
     [api, customer, orderId, sessionEnded],
   )
-  useEffect(() => void (can && done === null ? read() : undefined), [read, can, online, done])
+  const again = useRef<() => Promise<void>>(async () => undefined)
+  useEffect(() => void (can && done === null ? (press.current?.open ? (online ? again.current() : undefined) : read()) : undefined), [read, can, online, done])
   useEffect(() => {
     if (!done) return
     const clock = window.setInterval(() => setNow(Date.now()), 1_000)
@@ -144,16 +146,17 @@ export function DeliveryPage() {
 
   const send = async (numbers: Came = came) => {
     if (!page || busy) return
-    if (cameState(page, numbers).kind === 'held') return void feedback('warning')
+    if (!press.current?.open && cameState(page, numbers).kind === 'held') return void feedback('warning')
     setBusy('take')
     setProblem(null)
     setOver(false)
     const body = takeInBody(page, numbers)
-    const text = JSON.stringify(body)
-    if (press.current?.body !== text) press.current = { body: text, key: newIdempotencyKey() }
-    const answer = await (customer ? takeCustomerGoods : takeIn)(api, orderId, body, press.current.key)
+    if (!press.current?.open) press.current = { body, key: newIdempotencyKey(), open: true }
+    const sent = press.current
+    const answer = await (customer ? takeCustomerGoods : takeIn)(api, orderId, sent.body, sent.key)
     setBusy(null)
     if (!answer.ok) {
+      sent.open = unanswered(answer.problem)
       // More than was ordered: nothing went in, and nothing of what was typed is lost.
       if (answer.problem.kind === 'refused' && answer.problem.code === 'MORE' && overOf(page, numbers).length > 0) {
         feedback('warning')
@@ -175,6 +178,8 @@ export function DeliveryPage() {
     if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.customer ? createTranslator(officeLocale(), catalogueFor(officeLocale(), WAREHOUSE_NS, 'office'))('customer.who') : page.order.supplier, number: answer.value.number, trouble })
     else setTold(null)
   }
+
+  again.current = () => send()
 
   const undo = async () => {
     if (!done || busy) return
@@ -268,7 +273,7 @@ export function DeliveryPage() {
         return router.push(PHONE_PATHS.home)
       case 'retry':
         setState('loading')
-        return void read()
+        return void (press.current?.open ? send().then(() => read()) : read())
     }
   }
 

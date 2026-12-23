@@ -14,7 +14,7 @@ import { pdfViewerLabels } from '../../../lib/pdf/labels'
 import { WithMessages } from '../../../record-panels/i18n'
 import { LinkFrameView } from '../../../shell/links/view/LinkFrameView'
 import type { LinkDocument, LinkDocuments } from '../api'
-import { dayInstant, documentRows, fileNameOf, isOld, isPdf, languageName, opensLeftTone, rowOf, shownDocument, type DocumentLinkActions, type DocumentLinkViewModel } from '../model'
+import { dayInstant, documentRows, fileNameOf, hasRightOne, isPdf, languageName, opensLeftTone, rowOf, shownDocument, type DocumentLinkActions, type DocumentLinkViewModel } from '../model'
 import '../document-link.css'
 
 export type { DocumentLinkViewModel, DocumentLinkActions } from '../model'
@@ -194,7 +194,7 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
                         {entry.document.annulled
                           ? t('annulled.row')
                           : entry.document.replacedOn
-                          ? t('replaced.row', { date: day(entry.document.replacedOn) })
+                          ? t(hasRightOne(rows.map((row) => row.document), entry.document) ? 'replaced.row' : 'replaced.rowWait', { date: day(entry.document.replacedOn) })
                           : entry.document.kind === 'DDT'
                           ? kindWords(t, entry.document)
                           : entry.document.style
@@ -222,8 +222,8 @@ function ValidBody({ documents, model, actions }: { documents: LinkDocuments; mo
                 </Banner>
               ) : null}
               {shown.replacedOn ? (
-                <Banner tone="danger" title={t('replaced.title', { date: day(shown.replacedOn) })}>
-                  {t(documents.documents.some((document) => document.kind === shown.kind && document.style?.code === shown.style?.code && !isOld(document)) ? 'replaced.another' : 'replaced.wait')}
+                <Banner tone="danger" title={t(hasRightOne(documents.documents, shown) ? 'replaced.title' : 'replaced.titleWait', { date: day(shown.replacedOn) })}>
+                  {t(hasRightOne(documents.documents, shown) ? 'replaced.another' : 'replaced.wait')}
                 </Banner>
               ) : null}
               <KeyValue

@@ -96,6 +96,8 @@ describe('the State cell', () => {
     expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled }))).toEqual({ kind: 'step', step: 'labels', tab: 'carrier' })
     // A carrier booked by hand has no label to buy.
     expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled, tracking: { number: 'T-1', source: 'TYPED', parcels: [], live: false } }))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
+    // A factory without a connection to a carrier buys no label: the next step is that it leaves.
+    expect(nextOf(row({ ddt: { number: '151/2026', date: '2026-11-18' }, parcels: unlabelled, buysLabels: false }))).toEqual({ kind: 'step', step: 'hand', tab: 'carrier' })
     expect(nextOf(row({ status: 'SHIPPED' }))).toBeNull()
   })
 })

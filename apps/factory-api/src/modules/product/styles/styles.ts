@@ -117,7 +117,9 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   const filters: Prisma.StyleWhereInput[] = [
     forOrder ? forOrder.where : {}, // B-OL-033
     forCustomer ? { OR: [{ brandPartyId: null }, { brandPartyId: forCustomer.id }] } : {}, // F-CT-S1
-    styleWall(actor),
+    // The order is read as the person reads it: its customer's own styles, and those of the customer's team, are its to take.
+    // (Nothing to add for who reaches every style: an empty condition in an OR would be left out, not true.)
+    forOrder && Object.keys(styleWall(actor)).length > 0 ? { OR: [styleWall(actor), { AND: [scopeWhere(actor, PRODUCT_STYLES_VIEW, { company: STYLE_SCOPE.company }) as Prisma.StyleWhereInput, { brandPartyId: { in: [...forOrder.own] } }] }] } : styleWall(actor),
     query.status === 'ALL' ? {} : query.status === 'OPEN' ? { status: { in: ['DRAFT', 'ACTIVE'] } } : { status: query.status },
     search
       ? {
@@ -498,7 +500,9 @@ export async function moveStyle(caller: CommandCaller, styleId: string, directio
     },
     async (tools) => {
       const { record } = tools
-      tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
+      // Archived, it is for every customer no more: brought back, somebody ticks it again and sees whom it reaches.
+      const ticked = direction === 'archive' && (await tools.tx.style.updateMany({ where: { id: styleId, forEveryCustomer: true }, data: { forEveryCustomer: false } })).count > 0
+      tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from, ...(ticked ? { forEveryCustomer: true } : {}) }, after: { status: to, ...(ticked ? { forEveryCustomer: false } : {}) }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: seen.companyId, payload: { styleId, code: seen.code, status: to } })
       return styleViewInTx(tools, styleId)
     },

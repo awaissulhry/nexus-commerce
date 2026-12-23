@@ -1,11 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { Printer } from 'lucide-react'
 import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useToast } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { printPdf } from '../../../lib/print-pdf'
 import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -17,7 +20,7 @@ import { useAskForPaper } from '../papers-needed/use-ask'
 import { doorStopsOf, nameOf, type DoorDraft, type Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
-import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
+import { bodyOf, createsOf, draftOf, eachBody, labelsCame, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, waitsSaid, type PackDraft, type PackFor, type PackProblem } from './model'
 import { notMade, packRound, type PackWork, type Stopped } from './round'
 import { PackWindowView } from './view/PackWindowView'
 
@@ -27,7 +30,7 @@ import { PackWindowView } from './view/PackWindowView'
  *   it is read      what the app knows; a shipment that is there is opened for me (one packer for one box: "Pia packs it now")
  *   one press       packed, the delivery note with its number, the box labels, or all of it with "It leaves now"
  *   the papers      print on the site's printers, else open as one PDF (the tab opens on the press itself)
- *   the message     carries Undo: the note is annulled and the boxes are open again; a shipment the press made goes too
+ *   the message     carries "Print" while a paper still has to be printed, and Undo: the note is annulled and the boxes are open again; a shipment the press made goes too
  */
 export interface PackWindowProps {
   readonly target: PackFor
@@ -169,7 +172,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     setBusy(true)
     setProblem(null)
     let labelFailed = false
-    let paper: 'yes' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
+    let paper: 'yes' | 'note' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
       const round = await packRound<Finished>({
@@ -195,7 +198,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (done.length === 0) throw round.failed?.error ?? [...stays.current.values()][0]
       if (file) await addLabelFile(api, done[0]!.shipment.id, file).catch(() => void (labelFailed = true))
       if (paper === null) return null
-      return papersOf(api, done.map((entry) => entry.shipment.id)).catch((error: unknown) => {
+      const came = labelsCame(done)
+      // The courier's own label goes with the note: then there is a label to print all the same.
+      if (came && !file) paper = 'note'
+      return papersOf(api, done.map((entry) => entry.shipment.id), { labels: !came }).catch((error: unknown) => {
         paper = packProblem(error).key === 'problem.NOTE_NOT_READY' ? 'notReady' : 'no'
         throw error
       })
@@ -217,10 +223,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (said.reload) void read(draft.way, draft.warehouseId, null)
       return
     }
-    conclude({ opened: failed && paper === 'yes' ? 'no' : paper, labelFailed })
+    conclude({ opened: failed && (paper === 'yes' || paper === 'note') ? 'no' : paper, labelFailed })
   }
   /** It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back. */
-  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'notReady' | 'no' | null; readonly labelFailed: boolean }) => {
+  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'note' | 'notReady' | 'no' | null; readonly labelFailed: boolean }) => {
     if (!facts) return
     const done = [...finished.current.values()]
     opened.current = false
@@ -244,8 +250,22 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, waits ? t(waits) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
     // What left has its own way back (the shipment's); here only what is still here.
     if (left) return void toast(words, short ? 'danger' : 'success')
+    const ids = done.map((entry) => entry.shipment.id)
+    const print = () => void papersOf(api, ids, { labels: !labelsCame(done) }).then(printPdf).catch(() => toast(t('done.printFailed'), 'danger'))
+    const next = printsNext(papers)
     doneWithUndo({
-      message: words,
+      message: next ? (
+        <>
+          {words}{' '}
+          <Button size="sm" onClick={print}>
+            <Printer size={14} aria-hidden /> {t('done.print')}
+          </Button>
+        </>
+      ) : (
+        words
+      ),
+      // Who has to print has a moment more.
+      ...(next ? { seconds: 20 } : {}),
       undo: async (undoKey) => {
         for (const [index, entry] of done.entries()) await takeBackPack(api, entry.shipment.id, made ? { withShipment: true } : {}, done.length > 1 ? `${undoKey}.${index}` : undoKey)
       },

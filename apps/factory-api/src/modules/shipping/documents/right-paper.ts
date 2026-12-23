@@ -23,13 +23,20 @@ async function shipmentsWithWrong(db: CommandTx, paper: FiledPaper): Promise<str
   return [...new Set(copies.map((copy) => copy.recordId))].sort()
 }
 
-/** One shipment after the other, each with a key of its own: a repeated job goes on where the last one stopped. */
-export async function putRightPaperOn(files: FilesRuntime, caller: CommandCaller, paper: FiledPaper, eventId: string): Promise<number> {
+/** One shipment after the other, each with a key of its own: one whose files can not be read stops none of the others, and a repeated job does only what is left. */
+export async function putRightPaperOn(files: FilesRuntime, caller: CommandCaller, paper: FiledPaper, eventId: string, attach: typeof attachDocuments = attachDocuments): Promise<number> {
   let put = 0
+  const failed: unknown[] = []
   for (const shipmentId of await caller.withClient((client) => shipmentsWithWrong(client, paper))) {
     const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
     if (!shipment || attachStateProblem(shipment.status) !== null) continue
-    put += (await attachDocuments(files, caller, shipment, { idempotencyKey: `ship-docs:right:${eventId}:${shipmentId}`, causationId: eventId })).attached
+    try {
+      put += (await attach(files, caller, shipment, { idempotencyKey: `ship-docs:right:${eventId}:${shipmentId}`, causationId: eventId })).attached
+    } catch (error) {
+      failed.push(error)
+    }
   }
+  // Those that could be done are done; the job is tried again for the others.
+  if (failed.length > 0) throw new AggregateError(failed, `The right paper is not on ${failed.length} shipment(s) yet.`)
   return put
 }

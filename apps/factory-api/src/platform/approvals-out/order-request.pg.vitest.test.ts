@@ -322,7 +322,7 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
       const file = await storeGeneratedFile(h.files, system(), { companyId: world.companyA, recordType: 'SalesOrderLine', recordId: line, kind: 'PHOTO', originalName, contentType: 'image/png', body })
       await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET category = 'ARTWORK' WHERE id = '${file.id}'; COMMIT`)
     }
-    const said = async () => [(await sheetRow())?.news.design, (await orderList())[0].pictureBefore, (await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designBefore]
+    const said = async () => [(await sheetRow())?.news.design, (await orderList())[0]?.pictureBefore, (await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designBefore]
     h.clock.advance(60_000)
     // What the customer said yes to, put on the line as a file of its own with another name.
     await drawing('Made-up, another name.png', PNG)

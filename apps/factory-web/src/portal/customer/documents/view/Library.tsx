@@ -123,7 +123,7 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
     const ForCell = ({ data }: ICellRendererParams<LibraryRow>) => {
       if (!data) return null
       const now = latest.current.model
-      const record = data.forLabel || forKind(data.forType) === 'account' ? t(`for.${forKind(data.forType)}`, { label: data.forLabel ?? '' }) : null
+      const record = data.forSays ? data.forLabel : data.forLabel || forKind(data.forType) === 'account' ? t(`for.${forKind(data.forType)}`, { label: data.forLabel ?? '' }) : null
       const style = data.style ? t('row.style', { code: data.style.code, name: data.style.name }) : null
       const order = data.order ? (
         <a className="fw-pdoc-ellipsis" href={`${now.prefix}/open/SalesOrder/${encodeURIComponent(data.order.id)}`} title={t('row.order', { number: data.order.words })}>

@@ -18,7 +18,8 @@ import { floorSessionOf } from './authenticator'
  *   requireFloorCheckPin   the same for ONE act only, the signature of a normal quality check (every point good, nothing passed with a reason): who checks
  *                        one basket after the other types the PIN once in CHECK_PIN_VALID_MS, counted from the PIN and never from the last check. It
  *                        is over at once when somebody else was on this device since, and with the session (signed out, the shift's end). Whatever
- *                        throws goods away, a final inspection, a second person's yes or a reason asks as every signing act does. The screen says
+ *                        throws goods away, a final inspection, a second person's yes, a reason or the sentence "I made none of these garments" asks as
+ *                        every signing act does. The screen says
  *                        whose PIN it is and how long it holds (`checkUntil` of GET /floor/me), so nobody signs in another name.
  *
  * Why a short window and not "once per session": a floor tablet is shared, and the step-up stands for "it is still

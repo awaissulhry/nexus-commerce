@@ -306,6 +306,7 @@
     "depositFirst": "First the deposit’s own invoice {number} gets its number ({amount}). This invoice takes it off.",
     "depositFirstPlain": "First the deposit’s own invoice {number} gets its number. This invoice takes it off.",
     "depositKept": "{amount} of their deposit stays for the next invoice. The mail says so.",
+    "depositOver": "They paid {amount} more than the order asks. The mail asks them: send it back, or keep it for the next order?",
     "draft": "Open as a draft",
     "first": "This first, then it can go",
     "importVat": "The customer pays the import VAT at the customs in {country}. It is not on this invoice.",
@@ -331,6 +332,8 @@
     "unpaid": "Not paid"
   },
   "tax": {
+    "deposits": "The deposit’s invoice {numbers} goes there first: nobody sent it yet.",
+    "depositsWait": "Nobody sent the deposit’s invoice {numbers} to the tax office yet.",
     "file": "the e-invoice file",
     "name": "Tax office",
     "none": "No connection to the tax office. Your bookkeeper sends the e-invoice file: you find it on the invoice.",

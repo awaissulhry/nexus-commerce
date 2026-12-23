@@ -21,14 +21,16 @@ export function questionFileOnlyNarrows(before: { readonly recordType: string; r
 }
 
 /**
- * A question that is taken back takes its files with it, in the same command: they are the office's again, and the customer opens none of them any more
+ * A question that is taken back takes its files with it, in the same command; so does one that is over, when the office says so or asks anew after a no.
+ * They are the office's again, and the customer opens none of them any more
  * (the wrong picture may be another customer's). They stay for the office and its history. A deleted one opens for nobody and changes no more.
  */
-export async function takeQuestionFilesBack(tools: Pick<CommandTools, 'tx' | 'audit' | 'emit'>, requestId: string): Promise<void> {
+export async function takeQuestionFilesBack(tools: Pick<CommandTools, 'tx' | 'audit' | 'emit'>, requestId: string): Promise<number> {
   const files = await tools.tx.storedFile.findMany({ where: { recordType: 'ApprovalRequest', recordId: requestId, status: { not: 'DELETED' }, visibility: { hasSome: ['PARTNER', 'LINK'] } }, select: { id: true, companyId: true, recordType: true, recordId: true, visibility: true, partyId: true } })
   for (const file of files) {
     await tools.tx.storedFile.update({ where: { id: file.id }, data: { visibility: ['OFFICE'], partyId: null, floorSiteId: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility: ['OFFICE'], partyId: null, questionTakenBack: requestId } })
     tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: ['OFFICE'], partyId: file.partyId } })
   }
+  return files.length
 }

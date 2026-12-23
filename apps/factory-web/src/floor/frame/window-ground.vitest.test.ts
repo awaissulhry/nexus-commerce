@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { keepPlace } from './keep-place'
-import { groundRests } from './window-ground'
+import { filledIn, groundDoes } from './window-ground'
 
 describe('the dark ground of a window', () => {
-  it('rests after a press on a call’s card and after a card went; then it closes the window as before', () => {
-    expect([groundRests(5_000, 4_999, false), groundRests(5_000, 5_000, false)]).toEqual([true, false])
+  it('rests after a card was pressed, came or went; then it closes the window, or asks when somebody worked in it', () => {
+    expect([groundDoes(5_000, 4_999, false), groundDoes(5_000, 4_999, true), groundDoes(5_000, 5_000, false), groundDoes(5_000, 5_000, true)]).toEqual(['rest', 'rest', 'close', 'ask'])
   })
-  it('never closes a window in which somebody typed or picked', () => {
-    expect(groundRests(0, 99_999, true)).toBe(true)
+  it('a form that came filled in counts as worked in; a list of filters does not', () => {
+    const page = (fields: { value: string; readOnly?: boolean }[], picked = false) => ({ querySelectorAll: () => fields.map((one) => ({ readOnly: false, ...one })), querySelector: () => (picked ? {} : null) }) as unknown as Element
+    expect([filledIn(page([{ value: 'Machine 3' }])), filledIn(page([{ value: ' ' }])), filledIn(page([{ value: 'B-1', readOnly: true }])), filledIn(page([{ value: '' }], true)), filledIn(page([], true))]).toEqual([true, false, false, true, false])
   })
 })
 

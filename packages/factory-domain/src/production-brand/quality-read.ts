@@ -146,8 +146,8 @@ export function workOrderAlone(level: ProductionShareLevel, workOrder: { readonl
 export interface CellCount {
   readonly lineId: string
   readonly size: string | null
+  /** The most pieces of it that were let go at one time (./board mostAtOnce): one taken back to be looked at again is never taken off. */
   readonly released: number
-  readonly reversed: number
 }
 
 export interface LineSizes {
@@ -159,14 +159,12 @@ export interface LineSizes {
 export interface SizeFigures {
   readonly size: string | null
   readonly ordered: number
-  /** Pieces released by quality, never above what it ordered of the size. */
+  /** Pieces released by quality, never above what it ordered of the size; what was taken back since is the factory's own affair. */
   readonly released: number
-  /** Of them, taken back since (a reversal), never above what was released. */
-  readonly reversed: number
 }
 
 /**
- * Per line and size of its own order: what it ordered, released and reversed, summed over every work order cell of the size (a
+ * Per line and size of its own order: what it ordered and what quality let go, summed over every work order cell of the size (a
  * line may be split over several work orders) and capped at what it ordered, so no figure of a shared lot passes its own goods.
  * A line without sizes reads one row (size null) of its whole quantity.
  */
@@ -179,8 +177,7 @@ export function cellFiguresOf(lines: readonly LineSizes[], cells: readonly CellC
       sizes.map(({ size, ordered }) => {
         const own = cells.filter((cell) => cell.lineId === line.id && (line.sizes.length === 0 || cell.size === size))
         const released = Math.min(ordered, own.reduce((sum, cell) => sum + Math.max(0, cell.released), 0))
-        const reversed = Math.min(released, own.reduce((sum, cell) => sum + Math.max(0, cell.reversed), 0))
-        return { size, ordered, released, reversed }
+        return { size, ordered, released }
       }),
     )
   }

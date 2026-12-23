@@ -17,7 +17,7 @@ import { processFiles } from '../../../platform/files/service'
 import { renderEightD } from '../../quality/capa/report-pdf'
 import { readVersionFor } from '../pricing-depth/store'
 import { officeContextOf, type Reader } from '../quotes/store'
-import { assertMayChangeList, dayText, priceOf, type ListRow, type ListVersionRow } from './store'
+import { assertMayChangeList, customersMark, dayText, pricedFrom, priceOf, shutListPdfs, type ListRow, type ListVersionRow } from './store'
 
 /**
  * The price list PDF kept for mail (B-W2b-380, XF6:01; design sales.pricelists tab pricelists.pdf "Sent to a customer or
@@ -68,22 +68,25 @@ const label = (row: { code: string; name: string } | undefined): string => (row 
 
 /**
  * s2-lines-tabs (the brand wall, D7): one PDF of a version goes to any customer, so a price of a customer's private-label product
- * (Style.brandPartyId) or of a colour made for one customer (Colourway.brandPartyId) is printed only when the list prices that customer
- * alone; its quantity prices and its size surcharges (`styles`: the products not printed) go with it. `surcharged`: the products of the
- * version's size surcharges.
+ * (Style.brandPartyId) or of a colour made for one customer (Colourway.brandPartyId) is printed only when the list is that customer's by name
+ * and prices nobody else: never in the list of the house, nor when somebody has it by the terms of one company or through a list that falls back
+ * to it, nor in a mail to another customer (`goesTo`). Its quantity prices and its size surcharges (`styles`: the products not printed) go with
+ * it. `surcharged`: the products of the version's size surcharges.
  */
 export async function printableEntries<Entry extends { readonly id: string; readonly styleId: string; readonly colourwayId: string | null }>(
   db: Reader,
   listId: string,
   entries: readonly Entry[],
   surcharged: readonly (string | null)[] = [],
+  goesTo?: string,
 ): Promise<{ readonly entries: readonly Entry[]; readonly hidden: ReadonlySet<string>; readonly styles: ReadonlySet<string> }> {
   const madeFor = (ids: readonly (string | null)[]) => ({ where: { id: { in: [...new Set(ids.flatMap((id) => (id ? [id] : [])))] }, brandPartyId: { not: null } }, select: { id: true, brandPartyId: true } as const })
   const products = await db.style.findMany(madeFor([...entries.map((entry) => entry.styleId), ...surcharged]))
   const colours = await db.colourway.findMany(madeFor(entries.map((entry) => entry.colourwayId)))
   if (products.length + colours.length === 0) return { entries, hidden: new Set(), styles: new Set() }
-  const priced = await db.party.findMany({ where: { priceListId: listId }, select: { id: true }, take: 2 })
-  const only = priced.length === 1 ? priced[0]!.id : null
+  const from = await pricedFrom(db, listId)
+  const alone = !from.house && from.all.length === 1 && from.byName.length === 1 ? from.byName[0]! : null
+  const only = goesTo === undefined || goesTo === alone ? alone : null
   const ofOthers = (rows: readonly { id: string; brandPartyId: string | null }[]) => new Set(rows.filter((row) => row.brandPartyId !== only).map((row) => row.id))
   const styles = ofOthers(products)
   const colourways = ofOthers(colours)
@@ -92,10 +95,10 @@ export async function printableEntries<Entry extends { readonly id: string; read
 }
 
 /** What the PDF prints of the version on `date` (read with the caller's client). */
-async function inputOf(db: Reader, list: ListRow, version: ListVersionRow, company: Awaited<ReturnType<typeof companyLegalOf>>, language: DocumentLanguage, pdfVersion: number, date: string): Promise<PriceListPdfInput> {
+async function inputOf(db: Reader, list: ListRow, version: ListVersionRow, company: Awaited<ReturnType<typeof companyLegalOf>>, language: DocumentLanguage, pdfVersion: number, date: string, goesTo?: string): Promise<PriceListPdfInput> {
   const listed = await db.priceListEntry.findMany({ where: { versionId: version.id }, select: { id: true, styleId: true, colourwayId: true, unitPrice: true, validFrom: true, validTo: true } })
   const extra = await db.sizeSurcharge.findMany({ where: { versionId: version.id }, select: { styleId: true, size: true, surchargeAmount: true, surchargePct: true } })
-  const { entries, hidden, styles: notPrinted } = await printableEntries(db, list.id, listed, extra.map((row) => row.styleId))
+  const { entries, hidden, styles: notPrinted } = await printableEntries(db, list.id, listed, extra.map((row) => row.styleId), goesTo)
   const breaks = (await db.priceBreak.findMany({ where: { versionId: version.id }, select: { entryId: true, minQuantity: true, unitPrice: true, discountPct: true } })).filter((row) => row.entryId === null || !hidden.has(row.entryId))
   const surcharges = extra.filter((row) => row.styleId === null || !notPrinted.has(row.styleId))
   const styleIds = [...new Set([...entries.map((entry) => entry.styleId), ...surcharges.flatMap((row) => (row.styleId ? [row.styleId] : []))])]
@@ -126,6 +129,12 @@ async function inputOf(db: Reader, list: ListRow, version: ListVersionRow, compa
   }
 }
 
+/** What the PDF shows, and for which customers of the list it was made: another one of them, and it is made anew (./store.ts `customersMark`). */
+const printOf = async (db: Reader, listId: string, input: PriceListPdfInput): Promise<string> => {
+  const customers = customersMark(await pricedFrom(db, listId))
+  return priceListPdfFingerprint(input).slice(0, -customers.length) + customers
+}
+
 /** The company whose letterhead it carries: the list's; for a list of every company, the one named (a company of the tenant). */
 async function companyOf(caller: CommandCaller, list: ListRow, asked: string | null | undefined): Promise<string> {
   if (list.companyId !== null) return list.companyId
@@ -144,17 +153,17 @@ interface Prepared {
 }
 
 /** Prepares the version's PDF OUTSIDE any transaction (the store put); the newest when it shows the version as it is. */
-async function prepare(caller: CommandCaller, list: ListRow, version: ListVersionRow, companyId: string, asked: DocumentLanguage | undefined): Promise<Prepared> {
+async function prepare(caller: CommandCaller, list: ListRow, version: ListVersionRow, companyId: string, asked: DocumentLanguage | undefined, goesTo?: string): Promise<Prepared> {
   const company = await companyLegalOf(caller, companyId)
   const problems = legalProblems(company)
   if (problems.length > 0) throw refusal(problems)
   const language: DocumentLanguage = asked ?? 'it'
   const date = businessDate(serverClock.now())
-  const { input, versions } = await caller.withClient(async (db) => {
+  const { input, versions, fingerprint } = await caller.withClient(async (db) => {
     const rows = await versionsOf(db, version.id)
-    return { versions: rows, input: await inputOf(db, list, version, company, language, (rows[0]?.version ?? 0) + 1, date) }
+    const printed = await inputOf(db, list, version, company, language, (rows[0]?.version ?? 0) + 1, date, goesTo)
+    return { versions: rows, input: printed, fingerprint: await printOf(db, list.id, printed) }
   })
-  const fingerprint = priceListPdfFingerprint(input)
   const newest = versions[0]
   if (newest && newest.fingerprint === fingerprint && newest.language === language && newest.companyId === companyId) return { fingerprint, language, companyId, current: { id: newest.id, version: newest.version, fileId: newest.fileId }, file: null }
   const report = priceListReport(input)
@@ -200,8 +209,9 @@ async function readState(caller: CommandCaller, list: ListRow, version: ListVers
   if (newest) {
     const company = await companyLegalOf(caller, newest.companyId)
     const language: DocumentLanguage = newest.language === 'en' ? 'en' : 'it'
-    upToDate = await caller.withClient(async (db) => priceListPdfFingerprint(await inputOf(db, list, version, company, language, newest.version, businessDate(serverClock.now()))) === newest.fingerprint)
+    upToDate = await caller.withClient(async (db) => (await printOf(db, list.id, await inputOf(db, list, version, company, language, newest.version, businessDate(serverClock.now())))) === newest.fingerprint)
   }
+  const shut = await shutListPdfs(caller, version.id, rows.map((row) => row.fileId))
   const names = await caller.withClient(async (db) => new Map((await db.user.findMany({ where: { id: { in: rows.flatMap((row) => (row.createdById ? [row.createdById] : [])) } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName])))
   return {
     listId: list.id,
@@ -210,7 +220,7 @@ async function readState(caller: CommandCaller, list: ListRow, version: ListVers
     upToDate,
     /** A list of every company names the company whose letterhead it carries. */
     needsCompany: list.companyId === null,
-    pdfs: rows.map((row) => ({ id: row.id, version: row.version, number: row.number, language: row.language, companyId: row.companyId, fileId: row.fileId, createdAt: toUtcIso(row.createdAt), createdBy: row.createdById ? (names.get(row.createdById) ?? null) : null })),
+    pdfs: rows.filter((row) => !shut.has(row.fileId)).map((row) => ({ id: row.id, version: row.version, number: row.number, language: row.language, companyId: row.companyId, fileId: row.fileId, createdAt: toUtcIso(row.createdAt), createdBy: row.createdById ? (names.get(row.createdById) ?? null) : null })),
   }
 }
 
@@ -265,7 +275,8 @@ export async function sendPriceListPdf(caller: CommandCaller, listId: string, ve
   if (!facts.sender) throw new NotFoundError('Your user was not found.')
   const party = facts.party
   const sender = facts.sender
-  const prepared = await prepare(caller, list, version, list.companyId, body.language)
+  // What goes to this customer shows nobody else's product.
+  const prepared = await prepare(caller, list, version, list.companyId, body.language, party.id)
   // Kept first (its own command; the same contents give the newest back), then copied onto the customer outside any transaction.
   const kept = prepared.current ? { ...prepared.current, made: false } : (await command(caller, { name: 'priceLists.keepPdf', idempotencyKey: idempotencyKey ? `${idempotencyKey}:keep` : undefined, input: { listId, versionId, language: prepared.language } }, (tools) => keepInCommand(tools, list, version, prepared))).result
   const copy = await prepareFileCopy(processFiles(), caller, kept.fileId, { companyId: list.companyId, recordType: 'Party', recordId: party.id, kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER'], partyId: party.id })

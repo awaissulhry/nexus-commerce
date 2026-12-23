@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { listCodeOf, listFieldProblems, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -17,7 +17,7 @@ import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChangeList, dayValue, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, dayValue, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -38,7 +38,7 @@ const isUnique = (error: unknown): boolean => (error as { code?: unknown } | nul
 export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, today: BusinessDate) {
   const [row] = await listRowsOf(db, actor, [list], today)
   const versions = await versionsOf(db, [list.id])
-  const counts = await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((version) => version.id) } }, _count: { _all: true } })
+  const counts = await db.priceListEntry.groupBy({ by: ['versionId'], where: { versionId: { in: versions.map((version) => version.id) }, ...seenPrices(actor) }, _count: { _all: true } })
   const entriesOf = new Map(counts.map((entry) => [entry.versionId, entry._count._all]))
   const parties = await db.party.findMany({ where: { AND: [{ priceListId: list.id }, scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput] }, select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
   // B-W2b-16: since when each customer has the list (its open assignment row; before W2b: the audit's day).
@@ -170,6 +170,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
   assertMayChangeList(context, PRICE_LISTS_MANAGE, companyId)
+  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   const currency = body.currency ?? 'EUR'
   const issues = [...listFieldProblems({ code: body.code, name: body.name, currency, note: body.note }), ...validityProblems(body.validFrom ?? null, body.validTo ?? null)]
   if (issues.length > 0) throw invalid(issues)
@@ -207,8 +208,7 @@ export interface UpdateListBody {
 /** PATCH /sales/price-lists/:listId: its code, name, the list it falls back to, its note (kind, currency, company fixed). */
 export async function updateList(caller: CommandCaller, listId: string, body: UpdateListBody, idempotencyKey?: string): Promise<{ list: ListDetail }> {
   const context = officeContextOf(caller)
-  const seen = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChange(caller, await readListFor(caller, listId))
   const issues = listFieldProblems({ code: body.code, name: body.name, note: body.note })
   if (issues.length > 0) throw invalid(issues)
   if (body.code === undefined && body.name === undefined && body.baseListId === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
@@ -238,8 +238,7 @@ export async function updateList(caller: CommandCaller, listId: string, body: Up
  */
 export async function moveList(caller: CommandCaller, listId: string, move: 'archive' | 'reactivate', body: { version: number }, idempotencyKey?: string): Promise<{ list: ListDetail }> {
   const context = officeContextOf(caller)
-  const seen = await readListFor(caller, listId)
-  assertMayChangeList(context, PRICE_LISTS_MANAGE, seen.companyId)
+  await assertMayChange(caller, await readListFor(caller, listId))
   const to = move === 'archive' ? 'ARCHIVED' : 'ACTIVE'
   const { result } = await command(caller, { name: `priceLists.${move}`, idempotencyKey, input: { listId, ...body }, record: { type: 'PriceList', id: listId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
@@ -248,7 +247,8 @@ export async function moveList(caller: CommandCaller, listId: string, move: 'arc
     if (move === 'archive') {
       const customers = await tx.party.count({ where: { priceListId: listId, status: { not: 'ARCHIVED' } } })
       if (customers > 0) throw new ConflictError(`${customers} ${customers === 1 ? 'customer is' : 'customers are'} priced from ${list.code}: give ${customers === 1 ? 'it' : 'them'} another list first.`)
-      const lists = await tx.priceList.findMany({ where: { baseListId: listId, status: 'ACTIVE' }, select: { code: true } })
+      const lists = await tx.priceList.findMany({ where: { AND: [{ baseListId: listId, status: 'ACTIVE' }, priceListWall(actorOf(context))] }, select: { code: true } })
+      if (lists.length === 0 && (await tx.priceList.count({ where: { baseListId: listId, status: 'ACTIVE' } })) > 0) throw new ConflictError(`Another list falls back to ${list.code}: ask somebody who keeps every price list.`)
       if (lists.length > 0) throw new ConflictError(`${lists.map((row) => row.code).join(', ')} ${lists.length === 1 ? 'falls' : 'fall'} back to ${list.code}: change ${lists.length === 1 ? 'it' : 'them'} first.`)
     } else {
       if (list.kind === 'BASE') await assertOneBase(tx, context.tenantId, list)

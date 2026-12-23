@@ -67,9 +67,12 @@ interface Person {
   readonly permissions: readonly Permission[]
   readonly companies: ScopeSet
   readonly sites: ScopeSet
+  readonly parties?: readonly string[]
 }
 const PEOPLE: Record<string, Person> = {
   planner: { permissions: PLANNER, companies: 'all', sites: 'all' },
+  // Every right the planner has, for one customer.
+  oneCustomer: { permissions: PLANNER, companies: 'all', sites: 'all', parties: [newId()] },
   // Sees the plans and runs imports, but keeps no item parameters.
   viewer: { permissions: ['planning.view', ...IMPORTS], companies: 'all', sites: 'all' },
   // Keeps item parameters at plant B1 only: A1's rows are refused row by row.
@@ -78,7 +81,7 @@ const PEOPLE: Record<string, Person> = {
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   Object.entries(PEOPLE).map(([key, person]) => {
-    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: person.sites, parties: 'all' }
+    const grant: Grant = { permissions: [...person.permissions], companies: person.companies, sites: person.sites, parties: person.parties ?? 'all' }
     return [key, { audience: 'office', tenantId: tenant, actorId: IDS[key]!, grants: [grant] }]
   }),
 )
@@ -130,8 +133,8 @@ beforeAll(async () => {
     await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [IDS[key], tenant, `${key}@example.com`, key])
     await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, grains) VALUES ($1, $2, $3, $4, $5, '{}')`, [roleId, tenant, `custom.${key.toLowerCase()}`, key, person.permissions])
     await admin(
-      `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "siteIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, $7, now() - interval '1 day')`,
-      [newId(), tenant, IDS[key], roleId, person.companies === 'all', person.companies === 'all' ? [] : person.companies, person.sites === 'all' ? [] : person.sites],
+      `INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "siteIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - interval '1 day')`,
+      [newId(), tenant, IDS[key], roleId, person.companies === 'all', person.companies === 'all' ? [] : person.companies, person.sites === 'all' ? [] : person.sites, person.parties ?? []],
     )
   }
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
@@ -226,6 +229,43 @@ describe('the item parameters import (B-W2b-20)', () => {
     expect(row).toMatchObject({ action: 'UPDATE', before: { method: 'REORDER_POINT', reorderPoint: '24.0000', lotSize: '48.0000', minStock: null, maxStock: null }, after: { method: 'MIN_MAX', minStock: '20', maxStock: '96' } })
     expect(await apply('planner', planned)).toMatchObject({ status: 'APPLIED', appliedCount: 1 })
     expect(await admin('SELECT method::text, "reorderPoint", "lotSize", "minStock"::text, "maxStock"::text FROM "ItemPlanning" WHERE id = $1', [protectorRow])).toEqual([{ method: 'MIN_MAX', reorderPoint: null, lotSize: null, minStock: '20.0000', maxStock: '96.0000' }])
+  })
+
+  it('asks whose product it is: for a person kept to some customers another one’s is not there, in their sheet as on the page', async () => {
+    const [sku] = await admin<{ id: string }>('SELECT v.id FROM "Variant" v JOIN "Colourway" c ON c.id = v."colourwayId" JOIN "Style" s ON s.id = c."styleId" WHERE s."brandPartyId" IS NOT NULL ORDER BY v.id LIMIT 1')
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', '${newId()}', 'code', 'SEED-FG-BRAND', 'kind', 'FINISHED', 'variantId', '${sku!.id}', 'companyId', NULL, 'defaultSupplierId', NULL, 'version', 1))).* FROM "Item" i WHERE i.id = '${item.protector}'; END $$`)
+    const sheet = (days: number) => csv(['Sito;Articolo;Colore;Metodo;Lead time acquisto', `A1;SEED-FG-BRAND;*;ORDERS;${days}`])
+    await apply('planner', await upload('planner', sheet(21)))
+    const page = async (session: string) => (await call(session, 'GET', `/planning/item-parameters?siteId=${siteA1}&q=SEED-FG-BRAND`)).json().items.map((row: Json) => row.item.code)
+    expect([await page('planner'), await page('oneCustomer')]).toEqual([['SEED-FG-BRAND'], []])
+    const told = async (session: string) => (await rowsOf(session, (await upload(session, sheet(30))).id)).map((row) => [row.action, row.before, row.errors])
+    expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'item', message: 'No item SEED-FG-BRAND.' }]]])
+    expect(await told('planner')).toEqual([['UPDATE', { buyLeadTimeDays: 21 }, null]])
+    // By the row, by the item, and among the reorder rules: the same.
+    const [stored] = await admin<{ id: string; itemId: string; version: number }>('SELECT p.id, p."itemId", p.version FROM "ItemPlanning" p JOIN "Item" i ON i.id = p."itemId" WHERE i.code = $1', ['SEED-FG-BRAND'])
+    const ways = (rowId: string, itemId: string) => [
+      ['GET', `/planning/item-parameters/${rowId}`],
+      ['GET', `/planning/always?siteId=${siteA1}&itemId=${itemId}`],
+      ['POST', '/planning/item-parameters', { siteId: siteA1, itemId, method: 'ORDERS' }],
+      ['POST', '/planning/item-parameters/bulk', { siteId: siteA1, changes: [{ itemPlanningId: rowId, version: stored!.version, note: 'made up' }] }],
+      ['POST', '/planning/item-parameters/bulk', { siteId: siteA1, remove: [{ itemPlanningId: rowId, version: stored!.version }] }],
+    ] as const
+    const answers = async (rowId: string, itemId: string) => {
+      const out: unknown[] = []
+      for (const [method, url, body] of ways(rowId, itemId)) {
+        const { statusCode, json } = await call('oneCustomer', method, url, body)
+        out.push([statusCode, json().error?.message, json().error?.issues])
+      }
+      return out
+    }
+    const theirs = await answers(stored!.id, stored!.itemId)
+    expect(theirs).toEqual(await answers(newId(), newId()))
+    expect(theirs.map((answer) => (answer as [number])[0]).every((status) => status >= 400)).toBe(true)
+    const reorder = async (session: string) => (await call(session, 'GET', `/planning/reorder-rules?siteId=${siteA1}`)).json().rules.map((rule: Json) => rule.item.code)
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ItemPlanning" SET method = 'REORDER_POINT', "reorderPoint" = 1, "lotSize" = 1 WHERE id = '${stored!.id}'; END $$`)
+    expect([(await reorder('planner')).includes('SEED-FG-BRAND'), (await reorder('oneCustomer')).includes('SEED-FG-BRAND')]).toEqual([true, false])
+    // A material is of nobody: theirs to plan, as on the page.
+    expect((await rowsOf('oneCustomer', (await upload('oneCustomer', csv([HEADER, 'A1;SEED-PRO-300;*;;;;;11;;;']))).id))[0]!.action).toBe('UPDATE')
   })
 
   it('refuses a person without planning.items.manage, a job for every company, and rows of a site the person does not plan', async () => {

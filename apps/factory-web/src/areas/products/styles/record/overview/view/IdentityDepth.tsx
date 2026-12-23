@@ -400,22 +400,26 @@ function EveryCustomer({ model, view, actions }: { model: StyleDepthModel; view:
   // Who it reaches stands beside the tick before it is pressed.
   const { count, names } = view.everyCustomer.portals
   const who = count > 0 ? t('label.every.who', { count, names: `${names.join(', ')}${count > names.length ? ' …' : ''}` }) : null
+  const { only } = view.everyCustomer
   return (
-    <KeyValue
-      className="fw-sdp-every"
-      items={[
-        {
-          label: t('label.every.title'),
-          value: (
-            <span className="fw-st-inline">
-              <Toggle checked={view.everyCustomer.on} disabled={!!held} onChange={(next) => void actions?.onEveryCustomer?.(next)} aria-label={t('label.every.title')} title={held ? t(held) : undefined} />
-              {t(view.everyCustomer.on ? 'label.every.yes' : 'label.every.no')}
-            </span>
-          ),
-          hint: held && held !== 'hold.busy' ? t(held) : [t('label.every.what'), ...(who ? [who] : [])].join(' '),
-        },
-      ]}
-    />
+    <>
+      <KeyValue
+        className="fw-sdp-every"
+        items={[
+          {
+            label: t('label.every.title'),
+            value: (
+              <span className="fw-st-inline">
+                <Toggle checked={view.everyCustomer.on} disabled={!!held} onChange={(next) => void actions?.onEveryCustomer?.(next)} aria-label={t('label.every.title')} title={held ? t(held) : undefined} />
+                {t(view.everyCustomer.on ? 'label.every.yes' : 'label.every.no')}
+              </span>
+            ),
+            hint: held && held !== 'hold.busy' ? t(held) : [t('label.every.what'), ...(who ? [who] : [])].join(' '),
+          },
+        ]}
+      />
+      {only && model.can.manage ? <Banner tone="warning" title={only.name === null ? t('label.every.onlyOne') : t('label.every.only', { name: only.name })} /> : null}
+    </>
   )
 }
 

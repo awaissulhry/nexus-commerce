@@ -14,6 +14,7 @@ import type { CommandTools, CommandTx } from '../../../core/command'
 import { ApiError } from '../../../core/errors'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
 import type { CheckRow, ImportAdapter, ImportScope } from '../../../platform/imports/registry'
+import { itemBrandWhere } from '../../product/styles/store'
 import { SITE_COLUMNS, type SiteRow } from '../store'
 import { emitChange, factProblems, lockKey } from './items'
 import { auditValuesOf, ITEM_PLANNING_SELECT, ITEM_SELECT, itemPlanningValuesOf, itemRulesOf, readItemPlanning, type ItemPlanningRow, type ItemRow } from './store'
@@ -57,11 +58,12 @@ interface Facts {
   readonly items: ReadonlyMap<string, ItemRow>
 }
 
-async function factsFor(client: CommandTx, keys: readonly Readonly<Record<string, CellValue>>[], scope: ImportScope): Promise<Facts> {
+/** `reader`: whose sheet it is; a product of a customer they do not reach is one that is not there, as on the page (./items.ts). */
+async function factsFor(client: CommandTx, keys: readonly Readonly<Record<string, CellValue>>[], scope: ImportScope, reader?: Actor): Promise<Facts> {
   const siteCodes = [...new Set(keys.map((key) => codeOf(key, 'site')))]
   const itemCodes = [...new Set(keys.map((key) => codeOf(key, 'item')))]
   const sites = scope.companyId === null || siteCodes.length === 0 ? [] : await client.site.findMany({ where: { companyId: scope.companyId, code: { in: siteCodes } }, select: SITE_COLUMNS })
-  const items = itemCodes.length === 0 ? [] : await client.item.findMany({ where: { code: { in: itemCodes } }, select: ITEM_SELECT })
+  const items = itemCodes.length === 0 ? [] : await client.item.findMany({ where: { AND: [{ code: { in: itemCodes } }, ...(reader ? [itemBrandWhere(reader, PLANNING_VIEW), itemBrandWhere(reader, PLANNING_ITEMS_MANAGE)] : [])] }, select: ITEM_SELECT })
   return { sites: new Map(sites.map((site) => [site.code, site])), items: new Map(items.map((item) => [item.code, item])) }
 }
 
@@ -185,7 +187,7 @@ export const itemParametersImportAdapter = Object.freeze({
   },
 
   async check(client, rows: readonly CheckRow[], scope, actor) {
-    const facts = await factsFor(client, rows.map((row) => row.key), scope)
+    const facts = await factsFor(client, rows.map((row) => row.key), scope, actor)
     const answers: RowIssue[][] = []
     for (const row of rows) {
       const resolved = await resolve(client, row.key, row.values, scope, facts, actor)

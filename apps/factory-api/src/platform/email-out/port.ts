@@ -44,6 +44,8 @@ export interface ReturnedAsk {
   readonly since: Date
   /** The last letter that was looked at; null: none yet. */
   readonly after: { readonly validity: number; readonly uid: number } | null
+  /** The letter the mail service refused at the last look, and how often one after the other. */
+  readonly stuck: { readonly uid: number; readonly times: number } | null
   /** Is this the Message-ID of a mail that WE sent from this mailbox? Nothing of a letter's report is read before this says yes. */
   ours(mailId: string): Promise<boolean>
   /** Only the practice mailbox asks it: what was sent lately, so that a made-up letter can come back. */
@@ -67,6 +69,10 @@ export interface ReturnedLetters {
   readonly strangers: number
   /** Letters of a mail server that are no report. */
   readonly others: number
+  /** Letters the mail service refused three times: stepped over. */
+  readonly skipped: number
+  /** The letter it refused now: the next look begins with it. */
+  readonly stuck: { readonly uid: number; readonly times: number } | null
   readonly at: { readonly validity: number; readonly uid: number }
 }
 

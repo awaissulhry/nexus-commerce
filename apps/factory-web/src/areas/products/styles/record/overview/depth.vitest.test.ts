@@ -234,6 +234,11 @@ describe('"For every customer", in the open', () => {
     expect(html.match(/aria-label="For every customer"/g)).toHaveLength(1)
     expect(page('private-label')).not.toContain('aria-label="For every customer"')
   })
+  it('one customer alone has it until now: said beside the tick, which stays free', () => {
+    expect(facts(page('only-one'))).toContain('Until now only Moto Esempio Bologna (demo) has it.')
+    expect(facts(page('only-one'))).toMatch(/<input[^>]*aria-label="For every customer"(?![^>]*disabled)|aria-label="For every customer"(?![^>]*disabled)/)
+    expect(facts(page('owner'))).not.toContain('Until now only')
+  })
 })
 
 describe('no money anywhere in the depth', () => {
