@@ -82,7 +82,7 @@ export function RecordPage({ type, id }: { type: string; id: string }) {
 
   return (
     <RecordView
-      model={{ missing, subtitle: account ? null : (record?.subtitle ?? null), homeHref: frame.prefix, account, summary: summaryModel }}
+      model={{ missing, subtitle: account ? null : type === 'Quote' && read?.state?.code === 'SENT' ? t('record.quoteWaits') : (record?.subtitle ?? null), homeHref: frame.prefix, account, summary: summaryModel }}
       onRetrySummary={() => {
         setSummary((current) => ({ ...current, state: 'loading' }))
         void loadSummary()

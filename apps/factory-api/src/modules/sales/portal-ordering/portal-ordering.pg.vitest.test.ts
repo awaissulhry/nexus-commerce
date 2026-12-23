@@ -29,6 +29,7 @@ import { SOURCES } from '../../insights/sources'
 import { acceptRequest, listOfficeRequests, officeRequestView, refuseRequest } from './office'
 import { approveAddress, listAddressChecks, refuseAddress } from './address-check'
 import { previewManualOrder } from '../orders/manual'
+import { followOffer } from '../quotes/offer-task'
 
 /**
  * Portal ordering on the local stack (B-W2b-190; SAL-071, SAL-072, SAL-073, SAL-074, SAL-079), through the real app and
@@ -410,6 +411,83 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect((await read()).salesOrder.id).toBe(order.id)
     await past(`UPDATE "SalesOrder" SET "quoteVersionId" = ${order.was ? `'${order.was}'` : 'NULL'} WHERE id = '${order.id}'`)
     expect((await call(browsers.other, 'GET', `/portal/order-requests/${sent.request.id}`)).status).toBe(404)
+  })
+
+  it('an offer for a sent order: one row of the customer\'s list until it is over, one thing that waits, one request on Home, only for who may answer', async () => {
+    const TAG = 'Made-up offer kit'
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    const list = async (browser: Browser, query = 'chip=ALL') => ((await ok(browser, 'GET', `/portal/sales-orders?${query}`)).items as Json[]).filter((row) => row.subject === TAG)
+    const sheet = async (browser: Browser, withdrawn = false) => ((await ok(browser, 'GET', `/portal/sales-orders/sheet?chip=ALL&withdrawn=${withdrawn}`)).items as Json[]).filter((row) => row.subject === TAG)
+    const used = async () => ((await ok(browsers.buyer, 'GET', '/portal/catalogue')).styles as Json[]).find((style) => style.id === jkt02)!.orders as number
+    const system = () => callerFor(h.database, systemContext(T, `offer-${newId()}`))
+    const before = await used()
+    const draft = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: TAG }, 201)
+    const lined = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/lines`, { version: draft.request.version, lines: [{ styleId: jkt02, colourwayId: red02, sizes: [{ size: '50', quantity: 2 }] }] })
+    const sent = (await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/send`, { version: lined.request.version })).request as Json
+    const [asSent] = await list(browsers.buyer)
+    expect(asSent).toMatchObject({ kind: 'REQUEST', id: sent.id, status: 'REQUESTED', needsYou: false })
+    const quoted = await acceptRequest(office(), sent.id, { version: (await officeRequestView(office(), sent.id)).request.version, as: 'QUOTE' })
+    const id = quoted.made.quoteId as string
+    const tasks = async (browser: Browser) => ((await ok(browser, 'GET', '/portal/tasks')).items as Json[]).filter((task) => task.kind === 'ACCEPT_QUOTE' && task.record.id === sent.id)
+
+    // It is only made: the order keeps its row and its number, "Sent · A quote"; nothing waits for them, and it is not taken back any more.
+    expect(await list(browsers.buyer)).toEqual([expect.objectContaining({ kind: 'REQUEST', id: sent.id, yourNumber: asSent!.yourNumber, status: 'REQUESTED', needsYou: false })])
+    const quote = { life: 'SENT', lifeNote: { kind: 'QUOTE' } }
+    const [made] = await sheet(browsers.buyer)
+    expect(made).toMatchObject({ id: sent.id, ...quote, waitCounts: { forYou: 0, onOther: 0 }, may: { takeBack: false, edit: false } })
+    expect(made!.lines.map((line: Json) => line.toTell)).toEqual([[]]) // its lines are asked nothing they cannot change
+    expect((await call(browsers.buyer, 'POST', `/portal/order-requests/${sent.id}/again`)).status).toBe(409) // it stands
+    expect(await followOffer(system(), id)).toBeNull()
+    expect(await used()).toBe(before + 1)
+
+    // It was sent: their yes or no is the one thing that waits, for the person who may say it; a viewer reads the row and is asked nothing.
+    await past(`UPDATE "Quote" SET status = 'SENT' WHERE id = '${id}'; UPDATE "QuoteVersion" SET status = 'SENT', "sentAt" = now(), "validUntil" = '2099-01-22' WHERE "quoteId" = '${id}'`)
+    expect(await list(browsers.buyer)).toEqual([expect.objectContaining({ id: sent.id, needsYou: true })])
+    expect(await sheet(browsers.buyer)).toEqual([expect.objectContaining({ id: sent.id, ...quote, waitCounts: { forYou: 1, onOther: 0 } })])
+    const page = (await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.id}`)).request as Json
+    expect(page.waits).toEqual({ forYou: [expect.objectContaining({ kind: 'OFFER', label: { it: `Dite sì o no all’offerta ${page.offer.number}`, en: `Say yes or no to quote ${page.offer.number}` }, late: false, door: { to: 'QUOTE', id } })], onOther: [] })
+    expect(await sheet(browsers.viewer)).toEqual([expect.objectContaining({ id: sent.id, ...quote, waitCounts: { forYou: 0, onOther: 0 } })])
+    expect(await list(browsers.viewer)).toEqual([expect.objectContaining({ id: sent.id, needsYou: false })])
+    expect(await list(browsers.other)).toEqual([])
+    expect(await sheet(browsers.other, true)).toEqual([])
+
+    // One request on Home, named by the order, until the end of its last day; again and again changes nothing.
+    expect(await followOffer(system(), id)).toBe('open')
+    expect(await followOffer(system(), id)).toBeNull()
+    const [task, ...more] = await tasks(browsers.buyer)
+    expect(more).toEqual([])
+    expect(task).toMatchObject({ record: { type: 'PortalOrderRequest', label: `#${asSent!.yourNumber.seq}` }, words: { it: `Rispondete all'offerta per l'ordine #${asSent!.yourNumber.seq}`, en: `Say yes or no to the quote for order #${asSent!.yourNumber.seq}` }, yours: { kind: 'ORDER' }, area: 'orders', canMarkDone: false, dueAt: '2099-01-22T22:59:59.999Z' })
+    expect(JSON.stringify(task)).not.toMatch(/QT-|RQ-/)
+    expect(await tasks(browsers.viewer)).toEqual([])
+    expect(await tasks(browsers.other)).toEqual([])
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2099-02-22' WHERE "quoteId" = '${id}'`)
+    expect(await followOffer(system(), id)).toBe('move')
+    expect((await tasks(browsers.buyer))[0]).toMatchObject({ dueAt: '2099-02-22T22:59:59.999Z' })
+
+    // Said yes to, its order not made yet: the row stays and nothing waits. Over: it is kept with the withdrawn ones, and no list or count holds it.
+    for (const [status, does, listed] of [['ACCEPTED', 'done', true], ['SENT', 'reopen', true], ['DECLINED', 'done', false], ['SENT', 'reopen', true], ['CANCELLED', 'cancel', false], ['SENT', 'reopen', true], ['EXPIRED', 'cancel', false]] as const) {
+      await past(`UPDATE "Quote" SET status = '${status}' WHERE id = '${id}'`)
+      expect(await followOffer(system(), id), status).toBe(does)
+      expect((await tasks(browsers.buyer)).length, status).toBe(status === 'SENT' ? 1 : 0)
+      expect((await list(browsers.buyer)).length, status).toBe(listed ? 1 : 0)
+      expect((await sheet(browsers.buyer)).length, status).toBe(listed ? 1 : 0)
+      expect(await used(), status).toBe(before + (listed ? 1 : 0))
+      const [kept] = await sheet(browsers.buyer, true)
+      expect(kept, status).toMatchObject(listed ? quote : { life: 'WITHDRAWN', lifeNote: { kind: 'QUOTE_OVER' }, words: { it: 'Offerta chiusa', en: 'Quote closed' }, waitCounts: { forYou: 0, onOther: 0 } })
+      expect(kept!.waitCounts.forYou, status).toBe(status === 'SENT' ? 1 : 0)
+    }
+    // Its order is made: that one is the row now, and the sent order is no row of its own any more, listed or kept.
+    const order = await one<{ id: string; was: string | null }>('SELECT id, "quoteVersionId" AS was FROM "SalesOrder" WHERE "partyId" = $1 ORDER BY "createdAt", id LIMIT 1', [P1])
+    const linked = (version: string) => past(`UPDATE "SalesOrder" SET "quoteVersionId" = ${version} WHERE id = '${order.id}'`)
+    await past(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = '${id}'`)
+    await linked(`(SELECT id FROM "QuoteVersion" WHERE "quoteId" = '${id}' LIMIT 1)`)
+    expect([await list(browsers.buyer), await sheet(browsers.buyer, true), await used()]).toEqual([[], [], before])
+    await linked(order.was ? `'${order.was}'` : 'NULL')
+    await past(`UPDATE "Quote" SET status = 'EXPIRED' WHERE id = '${id}'`)
+    // Over: they may change it and send it again, as a new draft.
+    const again = await ok(browsers.buyer, 'POST', `/portal/order-requests/${sent.id}/again`, {}, 201)
+    expect(again.request).toMatchObject({ status: 'DRAFT', subject: TAG })
+    expect(again.request.id).not.toBe(sent.id)
   })
 })
 

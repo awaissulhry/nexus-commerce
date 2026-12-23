@@ -39,7 +39,7 @@ export interface AsksCount {
 }
 
 /** The ONE row of its kind on an order (it names no record). */
-const ONLY: Readonly<Record<string, string>> = { DESIGN: 'design', ACCEPT: 'reconfirm', LABEL: 'label', REST: 'rest', PAYMENT_NOTICE: 'told', PROBLEM: 'problem' }
+const ONLY: Readonly<Record<string, string>> = { OFFER: 'offer', DESIGN: 'design', ACCEPT: 'reconfirm', LABEL: 'label', REST: 'rest', PAYMENT_NOTICE: 'told', PROBLEM: 'problem' }
 const namesIt = ({ is, row }: AskRow, { door }: OrderWait): boolean => (is === 'request' ? row.id === door.id : row.id.endsWith(door.id) || (row.door?.kind === 'link' && row.door.href.includes(door.id)))
 const ofItsKind = ({ is, row }: AskRow, { kind }: OrderWait): boolean => is === 'wait' && (row.id === ONLY[kind] || (kind === 'SAMPLE' && row.id.startsWith('approval-')))
 

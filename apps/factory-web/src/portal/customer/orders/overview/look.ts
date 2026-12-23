@@ -100,8 +100,9 @@ export function workCountsOf(whole: { readonly ordered: number; readonly packed:
 }
 
 /** The NEXT STEP box's ONE sentence (the customer's words); in production at the share level Status no department is named. */
-export function nextStepOf(life: OrderLife, statusLevel: boolean, words: Pick<OrderWords, 't'>, /** Some pieces left, the rest did not. */ partly = false): string {
+export function nextStepOf(life: OrderLife, statusLevel: boolean, words: Pick<OrderWords, 't'>, /** Some pieces left, the rest did not. */ partly = false, /** One piece is made first; `of`: only this line's product waits for it. */ first: { readonly step: 'MAKING' | 'WAITS' | 'YES' | 'CHANGE'; readonly of: string | null } | null = null): string {
   const { t } = words
+  if (first && !partly && (life === 'confirmed' || life === 'production')) return `${first.of ? `${first.of} · ` : ''}${t(`look.next.first.${first.step}`)}`
   if (life === 'shipped' && partly) return t('look.next.shippedPartly')
   if (life === 'production') return t(statusLevel ? 'look.next.productionStatus' : 'look.next.production')
   return t(`look.next.${life}`)

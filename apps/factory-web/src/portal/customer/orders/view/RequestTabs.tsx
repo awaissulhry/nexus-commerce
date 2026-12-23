@@ -19,7 +19,7 @@ import type { WaitingLine } from '../line-waits' // owr-s1-p4
 import type { ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import type { LifeStepModel } from '../overview/look'
 import { usePageWords } from '../page-words'
-import { requestWhereOf } from '../request-look'
+import { requestWhereOf, type requestAgreedOf } from '../request-look'
 import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
@@ -80,6 +80,8 @@ export interface RequestLook {
   readonly book?: OrderBookModel | null
   /** N22 (session 6): the order fact "Designers see", for a person who sees private details; absent: none. */
   readonly designersSee?: ReactNode
+  /** What it makes at the prices agreed today (requestAgreedOf); null or absent: no price is agreed. */
+  readonly agreed?: ReturnType<typeof requestAgreedOf>
   /** N22: the delivery address is hidden from this person: the fact says so, never "Not chosen yet". */
   readonly deliveryHidden?: boolean
   /** Why a door waits (a preview, offline), or null. */
@@ -124,13 +126,13 @@ export interface RequestTabActions extends Partial<FilesActs> {
 
 /** Overview (H7): the design's order body for a Draft / Sent order. */
 export function RequestOverview({ frame, look, href, prefix, page: own, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; /** N32: the message card; null: none. */ page: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null; actions?: RequestTabActions }): ReactNode {
-  const { t, day } = useOrderWords()
+  const { t, day, money } = useOrderWords()
   const page = usePageWords()
   const draft = frame.status === 'DRAFT'
   const offer = frame.offer // the factory answered with an offer: the page says how it stands, and whose turn it is
   const until = offer?.validUntil ? day(offer.validUntil) : null
   const closed = frame.closed // refused or withdrawn: no step, no date, no price and no parcel comes any more
-  const waits = offer ? null : waitsOf(own) // N14: the header's own list; an offer is the page's own row (the header's list knows none)
+  const waits = waitsOf(own) // N14: the header's own list
   const open = openWaitsOf(waits) ?? look.waiting.you.length + look.waiting.factory.length
   const book = look.book ?? null
   const customerHref = (customerId: string) => `${prefix}/customers/${encodeURIComponent(customerId)}`
@@ -179,7 +181,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
         <div className="fw-plk-col">
           <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} waits={waits} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
           {closed ? null : <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />}
-          {closed ? null : <PayLook sentence={null} said={offerMoneyOf(offer?.state) ? page(`money.offer.${offerMoneyOf(offer?.state)}.price`) : null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
+          {closed ? null : <PayLook sentence={null} said={offerMoneyOf(offer?.state) ? page(`money.offer.${offerMoneyOf(offer?.state)}.price`) : look.agreed ? page(`money.agreed.${look.agreed.kind}`, { amount: money(look.agreed.cents, look.currency) }) : null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />}
         </div>
         <div className="fw-plk-col">
           <FactsLook
@@ -245,17 +247,22 @@ const offerMoneyOf = (state: NonNullable<RequestFrame['offer']>['state'] | null 
   state === 'SENT' ? 'waits' : state === 'ACCEPTED' ? 'yes' : state === 'DECLINED' || state === 'EXPIRED' || state === 'TAKEN_BACK' ? 'over' : null
 
 /** Money (L31; P/rec.js:652 `moneyTab` before the factory sets its price): the answer line and the four sections, price holders only. */
-export function RequestMoney({ pricesHref, offer: state = null }: { pricesHref: string | null; /** How the factory's offer stands: its price is there. */ offer?: NonNullable<RequestFrame['offer']>['state'] | null }): ReactNode {
+export function RequestMoney({ pricesHref, offer: state = null, agreed = null, currency = 'EUR' }: { /** At the prices agreed today, in `currency`. */ agreed?: RequestLook['agreed']; currency?: string; pricesHref: string | null; /** How the factory's offer stands: its price is there. */ offer?: NonNullable<RequestFrame['offer']>['state'] | null }): ReactNode {
   const offer = offerMoneyOf(state)
   const page = usePageWords()
-  const { t } = useOrderWords()
+  const { t, money } = useOrderWords()
+  const says = offer
+    ? { price: page(`money.offer.${offer}.price`), plan: page(`money.offer.${offer}.plan`) }
+    : agreed
+      ? { price: page(`money.agreed.${agreed.kind}`, { amount: money(agreed.cents, currency) }), plan: page('money.agreed.plan') }
+      : null
   return (
     <div className="fw-pord-tab is-lm">
       <AnswerLine icon={<Banknote aria-hidden />} tone="slate">
-        <b>{page(offer ? `money.offer.${offer}.price` : 'money.head.noPrice')}</b> {page(offer ? `money.offer.${offer}.plan` : 'money.head.noPriceRest')}
+        <b>{says?.price ?? page('money.head.noPrice')}</b> {says?.plan ?? page('money.head.noPriceRest')}
       </AnswerLine>
-      <Section id="totals" title={page('money.totals')} icon={<BarChart3 aria-hidden />} tone="slate" answer={rich(page(offer ? `money.offer.${offer}.price` : 'money.totalsAnswer.noPrice'))} info={page('money.totalsInfo')} />
-      <Section id="payments" title={page('money.plan')} icon={<Banknote aria-hidden />} tone="slate" answer={rich(page(offer ? `money.offer.${offer}.plan` : 'money.planLine.none'))} info={page('money.paymentsInfo')} />
+      <Section id="totals" title={page('money.totals')} icon={<BarChart3 aria-hidden />} tone="slate" answer={says?.price ?? rich(page('money.totalsAnswer.noPrice'))} info={page('money.totalsInfo')} />
+      <Section id="payments" title={page('money.plan')} icon={<Banknote aria-hidden />} tone="slate" answer={says?.plan ?? rich(page('money.planLine.none'))} info={page('money.paymentsInfo')} />
       <Flow>
         <Section id="invoices" title={page('money.invoices')} icon={<FileText aria-hidden />} tone="slate" answer={page('money.noInvoices')} info={page('money.invoicesInfo')} wide={false} />
         <Section

@@ -1,3 +1,4 @@
+import { offerIsOver, offersOf, type RequestOffer } from '../portal-ordering/offers'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { namedFor } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
@@ -178,6 +179,9 @@ export function closedFound(q: string | undefined, row: { readonly subject: stri
   return [row.subject, row.customerRef].some((value) => value !== null && value.toLowerCase().includes(text.toLowerCase()))
 }
 
+/** A sent order whose offer is over, in the kept rows. */
+const OFFER_OVER_WORDS = { it: 'Offerta chiusa', en: 'Quote closed' } as const
+
 /**
  * The party's withdrawn and refused requests (./store closedRequests: the partner read, the party's own rows) as sheet rows — kind REQUEST,
  * customer status CANCELLED (the chips' word for what left), the request's own words ("Withdrawn", "Not accepted"), the customer's own
@@ -194,7 +198,7 @@ export async function closedRows(request: FastifyRequest, reader: PortalReader, 
     yourNumber: customerNumberOf('ORDER', row.customerSeq),
     orderedOn: row.sentAt ? businessDate(row.sentAt) : null,
     status: 'CANCELLED',
-    words: { ...REQUEST_STATUS_WORDS[row.status] },
+    words: { ...(row.offer ? OFFER_OVER_WORDS : REQUEST_STATUS_WORDS[row.status]) },
     promiseDate: null,
     originalPromiseDate: null,
     promiseMoved: false,
@@ -210,8 +214,16 @@ export async function closedRows(request: FastifyRequest, reader: PortalReader, 
   return { rows, styles: new Map(found.map((row) => [row.id, row.styleIds])) }
 }
 
-/** A request row's life by its own status: a draft, a sent one, or — PR-16 — one withdrawn or refused (kept under ‹Withdrawn›). */
-export function requestRowLife(kind: 'DRAFT' | 'REQUEST', status: string | null | undefined): { life: OrderLife; note: LifeNote | null; closed: boolean } {
+/**
+ * A request row's life by its own status: a draft, a sent one, one answered with our offer ("Sent · A quote"), or — PR-16 — one withdrawn or
+ * refused, or whose offer is over (kept under ‹Withdrawn›).
+ */
+export function requestRowLife(kind: 'DRAFT' | 'REQUEST', status: string | null | undefined, offer?: RequestOffer): { life: OrderLife; note: LifeNote | null; closed: boolean } {
+  if (kind === 'REQUEST' && status === 'ACCEPTED' && offer) {
+    const over = offerIsOver(offer)
+    const answer = orderLifeOf({ request: { status: 'ACCEPTED', acceptedAs: 'QUOTE', quoteOver: over } })
+    return { life: answer.life, note: answer.note, closed: over }
+  }
   const closed = kind === 'REQUEST' && (status === 'WITHDRAWN' || status === 'REFUSED')
   const answer = orderLifeOf({ request: { status: kind === 'DRAFT' ? 'DRAFT' : closed ? (status as ClosedRequestStatus) : 'SENT' } })
   return { life: answer.life, note: answer.note, closed }
@@ -230,7 +242,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     // owr-s2-40: + pictureFileId (the order's chosen picture: the partner reads it, as POST /portal/sales-orders/pictures does).
     orders: orderIds.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, status: true, pictureFileId: true } }) : [],
     // owr-s2-40: the Draft and Sent orders' chosen pictures (the party's own rows, row-level security).
-    requestPictures: requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, pictureFileId: true, note: true /* N32 */, status: true /* PR-16 */ } }) : [],
+    requestPictures: requestIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, pictureFileId: true, note: true /* N32 */, status: true /* PR-16 */, quoteId: true } }) : [],
     orderLines: await readOrderLines(client, orderIds),
     requestLines: await readDraftLines(client, requestIds),
     people: await readDraftPeople(client, requestIds),
@@ -283,13 +295,14 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     // rows the partner read found, one query per kind for the page.
     const fresh = await rowNewsFor(client, portalSeenReader(reader), items.map((item) => ({ kind: item.kind === 'ORDER' ? ('ORDER' as const) : ('REQUEST' as const), id: item.id, partyId })))
     const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId }), { orderIds, requestIds })
+    const offers = await offersOf(client, { ids: own.requestPictures.map((row) => row.quoteId), partyId })
     const notes = new Map([...fromRequests].reverse().flatMap((row) => (row.salesOrderId ? [[row.salesOrderId, row.note] as const] : [])))
     const named = new Set(allowed)
     const orderLeathers = await orderLineLeatherNames(client, own.orderLines.filter((line) => line.kind !== 'FEE' && named.has(line.styleId)).map((line) => line.id), reader.locale)
     const requestLeathers = await requestLineLeathersOf(client, own.requestLines.filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && named.has(line.styleId)), reader.locale)
     const leathers = new Map([...orderLeathers, ...requestLeathers].map(([lineId, leather]): [string, string] => [lineId, leather.name]))
     const told = { choices: await leatherChoicesOf(client, allowed), inWork: await linesInWork(client, own.orderLines.map((line) => line.id)) }
-    return { told, styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers, fresh, waits, notes }
+    return { told, offers, styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers, fresh, waits, notes }
   })
   const unread = new Map(
     (
@@ -330,6 +343,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   // owr-s2-40 (D3 a): the rows with a picture of their own chosen draw it, never their first line's pair.
   const chosen = new Set([...own.orders, ...own.requestPictures].flatMap((row) => (row.pictureFileId ? [row.id] : [])))
   const requestStatus = new Map(own.requestPictures.map((row) => [row.id, row.status as string])) // PR-16
+  const offerOf = new Map(own.requestPictures.flatMap((row) => { const offer = row.quoteId ? tenant.offers.get(row.quoteId) : undefined; return offer ? [[row.id, offer] as const] : [] }))
   const facts = new Map<string, SheetFacts>()
   for (const item of items) {
     const columns = own.columns.get(item.id) ?? NO_OWN_COLUMNS
@@ -386,7 +400,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           material,
           sizes,
           // A line of people says its sizes with its people.
-          toTell: toTellOf({ id: line.id, styleId: line.styleId, words: line.description, garmentType: line.garmentType, material, sizes: line.byPerson ? '' : sizes }, tenant.told),
+          // Answered with our offer: nothing is told on its lines any more.
+          toTell: requestStatus.get(item.id) === 'ACCEPTED' ? [] : toTellOf({ id: line.id, styleId: line.styleId, words: line.description, garmentType: line.garmentType, material, sizes: line.byPerson ? '' : sizes }, tenant.told),
           pieces: piecesOfLine(line, own.people),
           ownValues: valuesOf(columns, line.id),
           picture: pictures.get(line.id) ?? null, // owb-po-lms4
@@ -396,14 +411,14 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
         })
       const draft = item.kind === 'DRAFT' ? drafts.get(item.id) : undefined
       // PR-16: a withdrawn or refused request (asked with withdrawn=true) is WITHDRAWN, and nothing but open is done with it.
-      const { closed, ...life } = requestRowLife(item.kind === 'DRAFT' ? 'DRAFT' : 'REQUEST', requestStatus.get(item.id))
+      const { closed, ...life } = requestRowLife(item.kind === 'DRAFT' ? 'DRAFT' : 'REQUEST', requestStatus.get(item.id), offerOf.get(item.id))
       answer = life
       may =
         item.kind === 'DRAFT'
           ? { edit: keepsDrafts, send: orders, delete: !reader.session.preview && (orders || (keepsDrafts && (draft?.startedByReader ?? false))), takeBack: false, picture: keepsDrafts }
           : closed
             ? { edit: false, send: false, delete: false, takeBack: false, picture: false }
-            : { edit: false, send: false, delete: false, takeBack: orders && !tenant.started.has(item.id), picture: keepsDrafts }
+            : { edit: false, send: false, delete: false, takeBack: orders && requestStatus.get(item.id) === 'SENT' && !tenant.started.has(item.id), picture: keepsDrafts }
     }
     const draft = drafts.get(item.id)
     facts.set(item.id, {

@@ -498,6 +498,7 @@ describe('owr-s2-3 — the portal door of the ONE sheet', () => {
     const sent = sheetOrderOf(row('REQUEST'), ctx)
     expect(sent.may).toMatchObject({ withdraw: true, editLines: null })
     expect(sheetOrderOf(row('REQUEST'), { ...ctx, mayOrder: false }).may.withdraw).toBe(false)
+    expect(sheetOrderOf(row('REQUEST', { lifeNote: { kind: 'QUOTE' } }), ctx).may.withdraw).toBe(false) // answered with a quote: decided
     expect(sheetOrderOf(row('DRAFT'), ctx).may).toMatchObject({ withdraw: false, deleteDraft: true })
     expect(page).toContain("else if (act === 'withdraw') setAskWithdraw(row.id)")
     expect(page).toContain('await withdrawSent(api, id, record.request.version, newIdempotencyKey())')

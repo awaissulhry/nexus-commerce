@@ -140,13 +140,15 @@ export const REMIND_AGAIN_MS = 7 * DAY_MS
 export const REMIND_UNTIL_MS = 30 * DAY_MS
 /** Told once, before the day, and never after it: whoever keeps their garment did not forget it. */
 export const REMINDED_ONCE: readonly PartnerTaskKind[] = Object.freeze(['SEND_GOODS_BACK'])
+/** Never reminded from here: an offer has its own reminder, to the person who holds its link (sales/quotes). */
+export const REMINDED_ELSEWHERE: readonly PartnerTaskKind[] = Object.freeze(['ACCEPT_QUOTE'])
 
 /**
  * A reminder is due for an OPEN task with a due date: once within 2 days before it, once when it is past, then weekly while it
  * stays open, never more than 30 days after the due date. Never two within a day.
  */
 export function reminderDue(task: Pick<TaskFacts, 'status' | 'dueAt' | 'remindedAt' | 'createdAt'> & { readonly kind?: PartnerTaskKind }, now: Date): boolean {
-  if (task.status !== 'OPEN' || task.dueAt === null) return false
+  if (task.status !== 'OPEN' || task.dueAt === null || (task.kind !== undefined && REMINDED_ELSEWHERE.includes(task.kind))) return false
   const due = task.dueAt.getTime()
   const at = now.getTime()
   const last = task.remindedAt?.getTime() ?? null

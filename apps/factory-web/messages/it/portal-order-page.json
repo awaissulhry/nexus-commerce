@@ -183,6 +183,11 @@
     "notAsked_other": "{count} righe non sono state chieste: le loro celle dicono perché."
   },
   "money": {
+    "agreed": {
+      "AGREED": "Ai vostri prezzi concordati: {amount} senza IVA.",
+      "PART": "Concordato per una parte: {amount} senza IVA. La fabbrica fissa il resto.",
+      "plan": "Il piano dei pagamenti parte quando la fabbrica conferma l’ordine."
+    },
     "offer": {
       "waits": {
         "price": "Il prezzo è nell’offerta.",

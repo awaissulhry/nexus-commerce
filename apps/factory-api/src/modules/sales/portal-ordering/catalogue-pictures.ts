@@ -11,7 +11,8 @@ import { processFiles } from '../../../platform/files/service'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { smallAddresses, type PresignFile } from '../../product/images/small-pictures'
 import { portalReader } from '../portal-orders/access'
-import { DRAFT_REQUEST, LISTED_REQUEST } from '../portal-orders/store'
+import { DRAFT_REQUEST, LISTED_REQUEST, OFFERED_REQUEST } from '../portal-orders/store'
+import { offersOf, offerStands } from './offers'
 import { readCatalogue, type CatalogueStyle } from './catalogue'
 import { LIVE_LINE } from './store'
 
@@ -137,7 +138,7 @@ export async function hexesOf(db: FactoryClient, colourwayIds: readonly string[]
 /**
  * The customer's OWN orders with each style: its party, the portal's company, goods lines, a cancelled order left out.
  * owr-s4-29 (F1; S2's yes; design prod.js:36 `prodOrders` — the card :148 and the product page :85 count ONE list): + its requests the
- * portal's order list shows (portal-orders/store LISTED_REQUEST: the SENT ones; an accepted one is its order, counted once) with a line
+ * portal's order list shows (portal-orders/store LISTED_REQUEST: the SENT ones, and those whose offer stands; an accepted one is its order, counted once) with a line
  * still in it (LIVE_LINE) that names the style — so the card's count is the rows the product page lists (its ALL chip, a cancelled
  * order left out). Read in the tenant's scope: the party and the company are named here, never another customer's request.
  * owr-s2-fl3 (plan row 8; design prod.js:34 `prodOrders` counts drafts): `drafts` — the reader keeps drafts (portal-orders/access
@@ -156,12 +157,14 @@ export async function ordersWith(db: FactoryClient, input: { readonly companyId:
     distinct: ['styleId', 'orderId'],
   })
   const asked = await db.portalOrderRequestLine.findMany({
-    where: { styleId: { in: styleIds }, partyId: input.partyId, ...LIVE_LINE, request: { partyId: input.partyId, companyId: input.companyId, status: { in: statuses } } },
-    select: { styleId: true, requestId: true },
+    where: { styleId: { in: styleIds }, partyId: input.partyId, ...LIVE_LINE, request: { partyId: input.partyId, companyId: input.companyId, OR: [{ status: { in: statuses } }, OFFERED_REQUEST] } },
+    select: { styleId: true, requestId: true, request: { select: { status: true, quoteId: true } } },
     distinct: ['styleId', 'requestId'],
   })
+  const offers = await offersOf(db, { ids: asked.map((line) => line.request.quoteId), partyId: input.partyId })
+  const listed = asked.filter(({ request }) => request.status !== 'ACCEPTED' || offerStands(offers.get(request.quoteId ?? '')))
   for (const line of lines) out.set(line.styleId, (out.get(line.styleId) ?? 0) + 1)
-  for (const line of asked) if (line.styleId !== null) out.set(line.styleId, (out.get(line.styleId) ?? 0) + 1)
+  for (const line of listed) if (line.styleId !== null) out.set(line.styleId, (out.get(line.styleId) ?? 0) + 1)
   return out
 }
 

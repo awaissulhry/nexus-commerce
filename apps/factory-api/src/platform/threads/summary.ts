@@ -106,12 +106,14 @@ export const SUMMARY_READERS: Readonly<Record<string, SummaryReader>> = Object.f
     const row = await client.paymentReminder.findUnique({ where: { id }, select: { status: true } })
     return row ? facts(row.status) : null
   },
-  // A quote's parent is the request it was made from (Inquiry.quoteId names it once).
+  // A quote's parent is the request it was made from (Inquiry.quoteId names it once), else the sent order it answers.
   Quote: async (client, id) => {
     const row = await client.quote.findUnique({ where: { id }, select: { status: true } })
     if (!row) return null
     const request = await client.inquiry.findFirst({ where: { quoteId: id }, select: { id: true } })
-    return facts(row.status, ref('Inquiry', request?.id))
+    if (request) return facts(row.status, ref('Inquiry', request.id))
+    const asked = await client.portalOrderRequest.findFirst({ where: { quoteId: id }, select: { id: true } })
+    return facts(row.status, ref('PortalOrderRequest', asked?.id))
   },
   PriceList: async (client, id) => {
     const row = await client.priceList.findUnique({ where: { id }, select: { status: true } })

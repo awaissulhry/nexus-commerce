@@ -9,7 +9,7 @@ import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
 import { countedLinesOf, depositsDueNow, designHelpOf, orderNameOf, pricesToComeOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
-import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
+import { linesWaitRowShown, waitingLinesOf, linesWaitWordsOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
 import { openWaitsOf, waitsOf } from '../asks-count' // N14
 import { cancelledOfOrder, overviewOf, paidOfOrder, piecesOfOrder, type RequestsModel } from '../overview/model'
@@ -21,7 +21,7 @@ import { MessageLook } from './MessageLook' // N32 (owner round 2026-12-17, Sess
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
-import { WhereLook, type WhereLookModel } from './overview/LookWhere'
+import { lineName, WhereLook, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, SECTION_TONES, type SectionTone } from './sections'
 import { departmentOfWords } from '../../../../lib/department/model' // owr-s2-where-tiles
 import { DeptPictures, type DeptTile } from '../../../../lib/department/view/DeptStrip'
@@ -87,6 +87,10 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
 
   // owr-s2-6 (walk 47): "In production · <stage>. 1 piece in work, 0 ready." — the figures only where the level shares the pieces.
   const answer = whereAnswerOf({ life, stage, partly, counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null }, words)
+  // One piece is made first and the customer's word is asked: the next step says so, and of which line when it is not the whole order.
+  const firstPiece = order.firstPiece ?? null
+  const firstLine = firstPiece && !firstPiece.whole ? record.lines.find((line) => line.id === firstPiece.lineId) : undefined
+  const first = firstPiece ? { step: firstPiece.step, of: firstLine ? lineName(firstLine, t) : null } : null
   const where: WhereLookModel = {
     life,
     tone: life === 'production' && department && (SECTION_TONES as readonly string[]).includes(department.tone) ? (department.tone as SectionTone) : LIFE_TONE[life],
@@ -94,7 +98,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
     line: answer.line,
     cancelled: life === 'gone' ? cards.where.headline : null,
     steps: lifeSteps({ life, stage, stageNote: statusLevel || department ? null : cards.where.stageNote, shipped: record.pieces.shipped, total: record.pieces.ordered, partly: partly !== null, productionNow: partly !== null && production?.inProduction === true }, words),
-    next: nextStepOf(life, statusLevel, words, partly !== null),
+    next: nextStepOf(life, statusLevel, words, partly !== null, first),
     facts: { pieces: piecesOfOrder(record), promised: promise ? day(promise) : '—', open }, // owr-s2-28 step 5: none before Confirm; next round B11: less closed short
     lines,
     // In production: Progress by line is its own section (share level Progress+), and at the level Status no line's place is said.
@@ -344,8 +348,8 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520-521 `ptext`): "Send us the shipping label" (a shipment at our warehouse waits for it) and
   // "N lines still wait for a mockup or the sizes" (the lines with no picture yet; not once the order left the factory).
   if (order && (order.labelWaits ?? 0) > 0) you.push({ id: 'label', mark: 'file', text: t('look.asks.label'), door: { kind: 'link', words: t('look.asks.labelSend'), href: recordHref(model.prefix, order.id, 'shipments') } })
-  const waitingLines = record && order && linesWaitRowShown(lifeOf(order.status)) ? waitingLinesOf(record.lines).length : 0
-  if (waitingLines > 0) you.push({ id: 'lines', mark: 'file', text: t('look.asks.linesWait', { count: waitingLines }), door: filesDoor })
+  const waitingLines = record && order && linesWaitRowShown(lifeOf(order.status)) ? waitingLinesOf(record.lines, order.designApproved === true) : []
+  if (waitingLines.length > 0) you.push({ id: 'lines', mark: 'file', text: t(linesWaitWordsOf(waitingLines), { count: waitingLines.length }), door: filesDoor })
   for (const ask of asks) {
     if (ask.from === 'FACTORY' && ask.state === 'OPEN') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAsked'), door: filesDoor })
     else if (ask.from === 'YOU' && ask.state === 'ARRIVED') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door: filesDoor })

@@ -1,3 +1,6 @@
+import { OFFERED_REQUEST } from '../portal-orders/listed'
+import { offersOf } from '../portal-ordering/offers'
+import { orderOfferKey } from '../quotes/offer-source'
 import { GATE_WAITS, ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
 import type { Prisma } from '@nexus/factory-db'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
@@ -114,7 +117,9 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
   const ofParty = reader.partyId === null ? {} : { partyId: reader.partyId }
   const orders = ids.orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...ids.orderIds] }, status: { notIn: ['CLOSED', 'CANCELLED'] }, ...ofParty }, select: { id: true, companyId: true, partyId: true, reapprovalNeededAt: true } })
   const requests = !ids.requestIds?.length ? [] : await db.portalOrderRequest.findMany({ where: { id: { in: [...ids.requestIds] }, status: { in: ['DRAFT', 'SENT'] }, ...ofParty }, select: { id: true, companyId: true, partyId: true } })
-  const open = [...orders, ...requests]
+  // A sent order answered with our offer: decided for everything else, but the offer waits for the customer.
+  const offered = !ids.requestIds?.length ? [] : await db.portalOrderRequest.findMany({ where: { id: { in: [...ids.requestIds] }, ...OFFERED_REQUEST, ...ofParty }, select: { id: true, companyId: true, partyId: true, quoteId: true } })
+  const open = [...orders, ...requests, ...offered]
   if (open.length === 0) return out
   const scopeOf = new Map<string, OrderScope>(open.map((row) => [row.id, { companyId: row.companyId, partyId: row.partyId }]))
   const facts = new Map<string, WaitFact[]>(open.map((row) => [row.id, []]))
@@ -123,6 +128,12 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     const scope = id ? scopeOf.get(id) : undefined
     if (!scope || scope.partyId !== partyId || (money && !reader.seesMoney(scope))) return
     facts.get(id!)!.push(fact)
+  }
+  const now = serverClock.now()
+  const offers = await offersOf(db, { ids: offered.map((row) => row.quoteId) }, now)
+  for (const row of offered) {
+    const offer = offers.get(row.quoteId!)
+    if (offer?.state === 'SENT' && offer.partyId === row.partyId && reader.isTaskForReader({ kind: 'ACCEPT_QUOTE', sourceKey: orderOfferKey(offer.id) }, row)) add(row.id, row.partyId, { kind: 'OFFER', since: offer.sentAt ?? now, due: offer.validUntil ? endOfDay(new Date(offer.validUntil)) : null, door: { to: 'QUOTE', id: offer.id }, what: reader.side === 'PORTAL' ? offer.number : null })
   }
   const orderIds = orders.map((row) => row.id)
   const requestIds = requests.map((row) => row.id)
@@ -166,7 +177,6 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     add(row.recordId, row.partyId, row.answeredAt ? { kind: 'FILE_CHECK', since: row.answeredAt, door, what: row.what } : { kind: 'CUSTOMER_FILE', since: row.createdAt, due: endOfDay(row.dueOn), door, what: row.what })
   }
   await labelsThatWait(db, open.filter((row) => orderIds.includes(row.id) && reader.hearsLabels(row)).map((row) => row.id), add)
-  const now = serverClock.now()
   // A worker's question to the designer that this reader answers, or gives to one (the row of Today and the bell say the same).
   for (const ask of reader.hearsFloor && orderIds.length > 0 ? await asksWaiting(db, { orderIds, take: FLOOR_ASKS_MAX, now }) : []) {
     const scope = scopeOf.get(ask.orderId)

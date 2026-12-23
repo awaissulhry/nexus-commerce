@@ -898,8 +898,8 @@ function OfficeDraftContainer() {
   const { open: setPrice, window: priceWindow } = useSetPrice({ kind: 'REQUEST', recordId: record?.request.status === 'SENT' ? record.request.id : null, permissions: session.permissions, onDone: () => void read() })
   const waitDoors = useMemo(() => {
     // Before the Confirm there are three tabs; a question to the customer stands in "Before the work starts" on the Overview.
-    return { ...officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice }), APPROVAL: () => ({ run: () => toTab('overview') }) }
-  }, [tabsOfReader, toTab, setPrice])
+    return { ...officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: null, setPrice, quoteHref: session.permissions.includes('quotes.view') ? (quoteId) => `${prefix}/sales/quotes/${encodeURIComponent(quoteId)}` : null }), APPROVAL: () => ({ run: () => toTab('overview') }) }
+  }, [tabsOfReader, toTab, setPrice, session.permissions, prefix])
   const page = useOrderPage({
     api,
     kind: 'REQUEST',
