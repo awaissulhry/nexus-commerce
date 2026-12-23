@@ -959,7 +959,7 @@
       "skippedBy_one": "Qualità saltata da {name}.",
       "skippedBy_other": "Qualità saltata per {count} cesti da {name}.",
       "put": "Metti in pausa…",
-      "restricted": "Riservato: in reparto i suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine. Chi imballa vede solo che una scatola aspetta.",
+      "restricted": "Riservato: in reparto i suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara. Chi imballa vede solo che una scatola aspetta.",
       "solved": "Risolto",
       "solveFailed": "Non è stato possibile segnare il problema come risolto. Riprova.",
       "handRow": "il suo passo è stato impostato a mano"

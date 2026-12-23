@@ -20,7 +20,7 @@ export type CustomerWaitKind = (typeof CUSTOMER_WAIT_KINDS)[number]
 
 const thingSchema = z.object({ kind: z.enum(CUSTOMER_WAIT_KINDS), words: z.object({ en: z.string(), it: z.string() }) })
 const orderSchema = z.object({ orderId: z.string(), number: z.string(), things: z.array(thingSchema) })
-export const customerWaitsSchema = z.object({ partyId: z.string(), /** What the customer finds: a list, only its own products (there was never a list), or nothing. */ offer: z.enum(['LISTED', 'OWN', 'EVERYONE', 'NOTHING']).default('LISTED'), orders: z.array(orderSchema) })
+export const customerWaitsSchema = z.object({ partyId: z.string(), /** false: this person does not hear whether a payment is open. */ moneyTold: z.boolean().optional(), /** What the customer finds: a list, only its own products (there was never a list), or nothing. */ offer: z.enum(['LISTED', 'OWN', 'EVERYONE', 'NOTHING']).default('LISTED'), orders: z.array(orderSchema) })
 
 export type CustomerWaitOrder = z.infer<typeof orderSchema>
 export type CustomerWaits = z.infer<typeof customerWaitsSchema>
@@ -34,6 +34,8 @@ export function readCustomerWaits(api: ApiClient, partyId: string, signal?: Abor
 export interface WaitsModel {
   readonly orders: readonly CustomerWaitOrder[] | null
   readonly problem: string | null
+  /** false: an empty list says that nothing waits but, perhaps, a payment. */
+  readonly moneyTold?: boolean | undefined
   readonly pictures: ReadPictures | null
   /** What the customer finds in its portal; `priceListsHref`: the page of the price lists, for who may open it. */
   readonly offer?: CustomerWaits['offer']

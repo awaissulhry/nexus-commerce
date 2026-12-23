@@ -121,7 +121,7 @@
   "notice": {
     "saved": "The teams are saved.",
     "noTeam": "The order has no team now. Every worker sees its baskets.",
-    "noTeamNamed": "The order has no team now. Only the team leaders and who is named for it see its baskets.",
+    "noTeamNamed": "The order has no team now. Only team leaders, who is named for it today, and who cuts, picks or repairs it see its baskets.",
     "dismiss": "Dismiss"
   },
   "common": {

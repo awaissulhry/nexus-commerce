@@ -121,7 +121,7 @@
   "notice": {
     "saved": "Le squadre sono salvate.",
     "noTeam": "L'ordine ora non ha una squadra. Ogni operaio vede i suoi cesti.",
-    "noTeamNamed": "L'ordine ora non ha una squadra. I suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine.",
+    "noTeamNamed": "L'ordine ora non ha una squadra. I suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara.",
     "dismiss": "Chiudi"
   },
   "common": {

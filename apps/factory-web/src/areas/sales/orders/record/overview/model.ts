@@ -581,7 +581,7 @@ function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProducti
     lostPages: flow?.baskets ? flow.baskets.filter((entry) => entry.card.flags?.problem?.typeCode === 'PAPER').map((entry) => ({ bundleId: entry.card.bundleId, basket: entry.card.code ? basketNameOf(entry.card.code) : (entry.card.label ?? '') })) : null,
   }
   const can = page.can
-  const tabs = recordTabs({ margin: !!can.margin, viewOwn: can.viewOwn, viewWorkOrders: !!can.viewWorkOrders })
+  const tabs = recordTabs({ ...can, margin: !!can.margin, viewOwn: can.viewOwn, viewWorkOrders: !!can.viewWorkOrders })
   const may: Partial<WaitMay> = {
     production: tabs.includes('production'),
     money: tabs.includes('money'),

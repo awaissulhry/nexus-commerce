@@ -26,8 +26,9 @@ describe('nr-file-acts (D2): what the order page reads beside the order', () => 
 
   it('Sales reads the schedule, the notices, the requests and the fields; the work-order right adds the baskets', () => {
     expect(orderReadsOf(permissionsOf('sales'))).toMatchObject({ schedule: true, notices: true, requests: true, fields: true })
-    expect(orderReadsOf(['orders.view'])).toEqual({ schedule: true, notices: true, requests: true, baskets: false, fields: true })
-    expect(orderReadsOf(['orders.view', 'workorders.view'])).toEqual({ schedule: true, notices: true, requests: true, baskets: true, fields: true })
+    // Who only sees orders does not hear that money is open: neither the plan nor the "I paid" notices.
+    expect(orderReadsOf(['orders.view'])).toEqual({ schedule: false, notices: false, requests: true, baskets: false, fields: true })
+    expect(orderReadsOf(['orders.view', 'payments.view', 'workorders.view'])).toEqual({ schedule: true, notices: true, requests: true, baskets: true, fields: true })
     expect(orderReadsOf(permissionsOf('production_manager'))).toMatchObject({ requests: true, baskets: true })
   })
 

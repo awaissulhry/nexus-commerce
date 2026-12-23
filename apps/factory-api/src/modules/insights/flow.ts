@@ -23,7 +23,7 @@ import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions
 import { daysLate as orderDaysLate } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../core/command'
-import { depositOpenFor } from '../sales/orders/money-waits'
+import { depositOpenFor, hearsAnyWaits } from '../sales/orders/money-waits'
 import { dayOrNull } from './sources/common'
 import { scopeFilterOf, viewerOf } from './viewer'
 import { workOrderWhere } from '../production/work-orders/scope' // B-PR-37
@@ -157,7 +157,7 @@ export async function flow(caller: CommandCaller, query: { readonly companyId?: 
     for (const lens of lenses) {
       const { rows, complete } = await READERS[lens](db, viewer, filter)
       const rule = LENS_RULES[lens]
-      out.push({ lens, label: rule.label, list: rule.list, stages: stagesOf(lens, rows, viewer.now), complete, live: { events: [...rule.live] } })
+      out.push({ lens, label: rule.label, list: rule.list, stages: stagesOf(lens, rows, viewer.now).filter((stage) => stage.key !== 'WAITING_FOR_DEPOSIT' || hearsAnyWaits(viewer.actor)), complete, live: { events: [...rule.live] } })
     }
     return out
   })

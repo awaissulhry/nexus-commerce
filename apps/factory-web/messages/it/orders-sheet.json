@@ -1039,7 +1039,7 @@
       "urgencyHint": "In ritardo, altrimenti riservato in reparto"
     },
     "restricted": "Riservato",
-    "restrictedHint": "Riservato: in reparto i suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine.",
+    "restrictedHint": "Riservato: in reparto i suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara.",
     "rows_one": "{count} riga",
     "rows_other": "{count} righe",
     "card": {

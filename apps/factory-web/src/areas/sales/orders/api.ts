@@ -691,7 +691,8 @@ export const orderSchema = z.object({
   late: lateSchema.nullable().optional(),
   priority: z.number(),
   noWithdrawal: z.boolean(),
-  depositRequired: z.boolean(),
+  /** null: this person does not hear that the order waits for money. */
+  depositRequired: z.boolean().nullable(),
   netAmount: z.number().optional(),
   vatAmount: z.number().optional(),
   grossAmount: z.number().optional(),

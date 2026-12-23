@@ -304,7 +304,8 @@ export const orderView = output({
   priority: z.number().int(),
   noWithdrawal: z.boolean(),
   /** Production waits for a PAID or WAIVED deposit request (the work orders' deposit gate). */
-  depositRequired: z.boolean(),
+  /** null: this person does not hear that the order waits for money (./money-waits.ts). */
+  depositRequired: z.boolean().nullable(),
   netAmount: money.price(z.number().int()),
   vatAmount: money.price(z.number().int()),
   grossAmount: money.price(z.number().int()),

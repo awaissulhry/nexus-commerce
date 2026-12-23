@@ -35,6 +35,8 @@ export const customerWaitsContract = defineContract({
       partyId: id(),
       /** LISTED: a price list or agreed prices; OWN: there was never a list, the customer sees only its own products, with the price to follow; EVERYONE: no list and no agreed price, but products ticked for every customer; NOTHING: others have a list, this customer none and no agreed price. */
       offer: z.enum(['LISTED', 'OWN', 'EVERYONE', 'NOTHING']),
+      /** false: of one of these orders this person does not hear whether a payment is open, so an empty list does not say that nothing waits. */
+      moneyTold: z.boolean(),
       orders: z.array(
         output({
           orderId: id(),

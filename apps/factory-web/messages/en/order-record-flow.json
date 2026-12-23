@@ -959,7 +959,7 @@
       "skippedBy_one": "Quality skipped by {name}.",
       "skippedBy_other": "Quality skipped for {count} baskets by {name}.",
       "put": "Put on hold…",
-      "restricted": "Restricted: on the floor only the team leaders and who is named for it see its baskets. Who packs sees only that a box waits.",
+      "restricted": "Restricted: on the floor only team leaders, who is named for it today, and who cuts, picks or repairs it see its baskets. Who packs sees only that a box waits.",
       "solved": "Solved",
       "solveFailed": "The problem could not be marked solved. Try again.",
       "handRow": "its step was set by hand"

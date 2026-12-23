@@ -236,6 +236,8 @@ export interface GiveDraft {
   readonly orderId: string
   readonly version: number
   readonly printed: boolean
+  /** Restricted on the floor: with no team too, not every worker sees its baskets. */
+  readonly restricted: boolean
   /** The baskets the order will have (the read's `plannedBaskets`). */
   readonly planned: number
   readonly mode: 'TOGETHER' | 'SPLIT'
@@ -260,7 +262,7 @@ export function giveDraftOf(read: OrderTeams): GiveDraft {
   const split = read.rows.some((row) => row.basketShare !== null)
   const rows = read.rows.map((row) => ({ teamId: row.team.id, share: split ? row.basketShare : null, locked: read.printed && row.basketShare !== null }))
   const inCharge = read.rows.find((row) => row.inCharge)?.team.id ?? read.rows[0]?.team.id ?? null
-  const draft: GiveDraft = { orderId: read.orderId, version: read.version, printed: read.printed, planned: read.plannedBaskets, mode: split ? 'SPLIT' : 'TOGETHER', rows, inCharge, why: '', start: '' }
+  const draft: GiveDraft = { orderId: read.orderId, version: read.version, printed: read.printed, restricted: read.restricted, planned: read.plannedBaskets, mode: split ? 'SPLIT' : 'TOGETHER', rows, inCharge, why: '', start: '' }
   return { ...draft, start: keyOf(draft) }
 }
 

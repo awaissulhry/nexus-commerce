@@ -3,7 +3,7 @@
     "title": "Team",
     "info": "The team that makes this order. The production manager gives an order to a team; several teams can work together or split the baskets. Sales can ask for another team. The customer sees no team.",
     "none": "No team yet. Every worker sees its baskets.",
-    "noneNamed": "No team yet. Only the team leaders and who is named for it see its baskets.",
+    "noneNamed": "No team yet. Only team leaders, who is named for it today, and who cuts, picks or repairs it see its baskets.",
     "one": "{team}.",
     "together": "{teams} work together · {team} is in charge.",
     "split": "The baskets are split: {teams}.",
@@ -22,7 +22,7 @@
     "failed": "The team of this order could not be read.",
     "noneB": "No team yet.",
     "noneRest": "Every worker sees its baskets.",
-    "noneNamedRest": "Only the team leaders and who is named for it see its baskets.",
+    "noneNamedRest": "Only team leaders, who is named for it today, and who cuts, picks or repairs it see its baskets.",
     "askedFlag": "asked"
   },
   "give": {
@@ -58,6 +58,7 @@
       "sharedAtPrint": "The baskets were shared at print: the shares stay. Teams that work together can still be added or taken off."
     },
     "empty": "Add a team below. With no team, every worker sees the baskets of this order.",
+    "emptyNamed": "Add a team below. This order is restricted: with no team, every team leader of the site sees its baskets.",
     "add": "Add a team",
     "search": "Find a team",
     "addOne": "Add {team}",
@@ -70,6 +71,7 @@
     "whyHint": "For example: a big order, a short date",
     "off": {
       "line": "This order with no team at all: every worker sees its baskets.",
+      "lineNamed": "This order with no team at all: it is restricted, so every team leader of the site sees its baskets, not every worker.",
       "act": "Take every team out"
     },
     "act": "Save",

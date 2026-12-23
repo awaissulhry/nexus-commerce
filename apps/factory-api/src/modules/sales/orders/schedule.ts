@@ -1,4 +1,4 @@
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -22,6 +22,7 @@ import { depositInvoiceHolds, coverageOf, overdueOf, planByHandMarkOf, PLAN_BY_H
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from './access'
+import { hearsWaitsOf } from './money-waits'
 import { orderMoneyFactsOf } from './later-columns'
 // B-OM-024 (order money tab W-01, W-02): a request short, within the company's write-off tolerance (the rule ACCEPT_SHORT uses).
 import { beyondToleranceOf, sharePctOf, shortOf } from '@nexus/factory-domain/sales/orders/money-plan'
@@ -437,6 +438,8 @@ async function planFactsOf(db: Reader, order: OrderRow, rows: readonly Milestone
 }
 // ── end B-OM-004 ──
 
+const PLAN_RIGHT_WORDS = 'You do not read the payments of this order.'
+
 /**
  * orders.view: the order's payment schedule (the design's order.money.schedule card): its steps in order, the open total,
  * and `steps` empty for an order paid on invoice terms. Cancelled steps (remade or cancelled with the order) are listed
@@ -453,6 +456,8 @@ export async function getSchedule(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   const actor = actorOf(officeContextOf(caller)) // B-OM-004
   const place = { companyId: order.companyId, partyId: order.partyId }
+  // What is paid and what is still open, step by step: only for who hears that the order waits for money.
+  if (!hearsWaitsOf(actor, place)) throw new ForbiddenError(PLAN_RIGHT_WORDS)
   const seesPayments = can(actor, PAYMENTS_VIEW, place)
   const mayUndo = can(actor, PAYMENTS_RECORD, place) && can(actor, PAYMENTS_VOID, place)
   const seesInvoices = can(actor, INVOICES_VIEW, place) // B-OM-027: a TD02's number only for invoices.view

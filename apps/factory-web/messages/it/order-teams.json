@@ -3,7 +3,7 @@
     "title": "Squadra",
     "info": "La squadra che fa questo ordine. Il responsabile di produzione assegna un ordine a una squadra; più squadre possono lavorare insieme o dividersi i cesti. Le vendite possono chiedere un'altra squadra. Il cliente non vede nessuna squadra.",
     "none": "Ancora nessuna squadra. Ogni operaio vede i suoi cesti.",
-    "noneNamed": "Ancora nessuna squadra. I suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine.",
+    "noneNamed": "Ancora nessuna squadra. I suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara.",
     "one": "{team}.",
     "together": "{teams} lavorano insieme · {team} è responsabile.",
     "split": "I cesti sono divisi: {teams}.",
@@ -22,7 +22,7 @@
     "failed": "Non è stato possibile leggere la squadra di questo ordine.",
     "noneB": "Ancora nessuna squadra.",
     "noneRest": "Ogni operaio vede i suoi cesti.",
-    "noneNamedRest": "I suoi cesti li vedono solo i capi squadra e chi è nominato per questo ordine.",
+    "noneNamedRest": "I suoi cesti li vedono solo i capi squadra, chi è nominato oggi per questo ordine e chi lo taglia, ne prepara il materiale o lo ripara.",
     "askedFlag": "chiesto"
   },
   "give": {
@@ -58,6 +58,7 @@
       "sharedAtPrint": "I cesti sono stati divisi alla stampa: le parti restano. Si possono ancora aggiungere o togliere squadre che lavorano insieme."
     },
     "empty": "Aggiungi una squadra qui sotto. Senza squadra, ogni operaio vede i cesti di questo ordine.",
+    "emptyNamed": "Aggiungi una squadra qui sotto. Questo ordine è riservato: senza squadra, ogni capo squadra della sede vede i suoi cesti.",
     "add": "Aggiungi una squadra",
     "search": "Trova una squadra",
     "addOne": "Aggiungi {team}",
@@ -70,6 +71,7 @@
     "whyHint": "Per esempio: un ordine grande, una data vicina",
     "off": {
       "line": "Questo ordine senza nessuna squadra: ogni operaio vede i suoi cesti.",
+      "lineNamed": "Questo ordine senza nessuna squadra: è riservato, quindi i suoi cesti li vede ogni capo squadra della sede, non ogni operaio.",
       "act": "Togli tutte le squadre"
     },
     "act": "Salva",

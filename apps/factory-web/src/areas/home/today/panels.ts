@@ -1,3 +1,4 @@
+import { hearsMoneyWaits } from '@nexus/factory-domain/sales/orders/money-waits'
 import { z } from 'zod'
 import type { PanelRow } from './model'
 
@@ -19,6 +20,8 @@ export interface PanelSource {
   /** The flow lens it belongs to (FLOW_LENSES), or null: shown whatever lens is picked. */
   readonly lens: string | null
   readonly permission: string
+  /** Shown only to who also hears that an order waits for money. */
+  readonly moneyWaits?: boolean
   /** The API list route and its filter. */
   readonly path: string
   readonly query: Readonly<Record<string, string>>
@@ -41,7 +44,8 @@ const orderRow = z.object({
   partyName: z.string(),
   promiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
-  deposit: z.object({ state: z.string(), dueDate: z.string().nullable() }),
+  /** null: this person does not hear of it. */
+  deposit: z.object({ state: z.string(), dueDate: z.string().nullable() }).nullable(),
 })
 const workOrderRow = z.object({ id: z.string(), number: z.string(), companyId: z.string(), siteId: z.string(), styleCode: z.string(), dueDate: z.string().nullable(), daysLate: z.number().nullable() })
 const purchaseRow = z.object({ id: z.string(), number: z.string(), companyId: z.string(), siteId: z.string(), supplierName: z.string(), sentAt: z.string().nullable(), requestedDate: z.string().nullable() })
@@ -101,6 +105,7 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
     id: 'ordersWaitingDeposit',
     lens: 'ORDERS',
     permission: 'orders.view',
+    moneyWaits: true,
     path: '/sales/orders',
     query: { deposit: 'OPEN' },
     rows: (body) =>
@@ -109,7 +114,7 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
         label: row.number,
         sub: row.partyName,
         word: { key: 'today.panels.word.depositOpen' },
-        date: row.deposit.dueDate,
+        date: row.deposit?.dueDate ?? null,
         record: { type: 'SalesOrder', id: row.id, label: row.number, companyId: row.companyId, siteId: null },
       })),
   },
@@ -263,9 +268,15 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
   },
 ])
 
+/** Whether this person may have the panel at all: its list's right, and for an open deposit that they hear of it (the API says it to nobody else). */
+export const mayHavePanel = (permissions: ReadonlySet<string>, panel: Pick<PanelSource, 'permission' | 'moneyWaits'>): boolean =>
+  permissions.has(panel.permission) &&
+  (panel.moneyWaits !== true ||
+    hearsMoneyWaits({ price: permissions.has('money.price'), manage: permissions.has('orders.manage'), printStart: permissions.has('production.print.start'), viewPayments: permissions.has('payments.view') }))
+
 /** The panels this person sees with this lens picked. */
 export function panelsFor(permissions: ReadonlySet<string>, lens: string | null): PanelSource[] {
-  return PANELS.filter((panel) => permissions.has(panel.permission) && (panel.lens === null || panel.lens === lens))
+  return PANELS.filter((panel) => mayHavePanel(permissions, panel) && (panel.lens === null || panel.lens === lens))
 }
 
 /** The rows a panel shows (five) and whether more exist (a sixth came back). */

@@ -88,6 +88,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   safetyB: office(newId(), [fromTemplate('safety_officer', [companyB])]),
   hr: office(newId(), [fromTemplate('hr')]),
   production: office(newId(), [fromTemplate('production_manager')]),
+  ordersOnly: office(PEOPLE.nobody, [{ permissions: ['home.view', 'orders.view'], companies: 'all', sites: 'all', parties: 'all' }]),
   nobody: office(PEOPLE.nobody, [{ permissions: ['home.view'], companies: 'all', sites: 'all', parties: 'all' }]),
   noHome: office(newId(), [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: 'all' }]),
   floor: () => ({ audience: 'floor', tenantId: T, actorId: newId(), siteId: siteA, deviceId: newId(), grants: [{ permissions: ['floor.work', 'home.view'], companies: [companyA], sites: [siteA], parties: 'all' }] }),
@@ -711,6 +712,10 @@ describe('the flow strip', () => {
     const open = await one<{ n: number }>(`SELECT count(*)::int AS n FROM "SalesOrder" WHERE "tenantId" = $1 AND status IN ('CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED')`, [T])
     expect(orders.stages.reduce((sum: number, stage: Json) => sum + stage.count, 0)).toBe(open.n)
     expect(orders.stages.reduce((sum: number, stage: Json) => sum + (stage.late ?? 0), 0)).toBeGreaterThanOrEqual(1)
+    // Who only sees orders does not hear that one waits for its deposit: no such stage, not even "0"; every order is still counted.
+    const theirs = ((await ok('ordersOnly', '/home/flow')).lenses as Json[]).find((lens) => lens.lens === 'ORDERS')!
+    expect([orders, theirs].map((lens) => lens.stages.some((stage: Json) => stage.key === 'WAITING_FOR_DEPOSIT'))).toEqual([true, false])
+    expect(theirs.stages.reduce((sum: number, stage: Json) => sum + stage.count, 0)).toBe(open.n)
     const lots = (owner.lenses as Json[]).find((lens) => lens.lens === 'LOTS')!
     expect(lots.stages.find((stage: Json) => stage.key === 'QUARANTINE')).toMatchObject({ count: 1, late: null, oldestDays: 2, filter: null })
     expect(lots.stages.find((stage: Json) => stage.key === 'BLOCKED')).toMatchObject({ count: 1 })

@@ -410,7 +410,8 @@ describe('7.3 the order\'s Team part — per right, and after the print', () => 
     expect(partModelOf(NO_TEAM, false)).toMatchObject({ empty: true, button: 'GIVE', answer: { key: 'part.none' } })
     // A restricted order is never said to be open to every worker.
     expect(partModelOf({ ...NO_TEAM, restricted: true }, false)).toMatchObject({ empty: true, answer: { key: 'part.noneNamed' } })
-    for (const locale of ['en', 'it'] as const) for (const key of ['part.noneNamed', 'part.noneNamedRest']) expect(CATALOGUE[locale]['order-teams']?.[key], `${locale} ${key}`).not.toMatch(/Every worker|Ogni operaio/)
+    expect([giveDraftOf({ ...NO_TEAM, restricted: true }).restricted, giveDraftOf(NO_TEAM).restricted]).toEqual([true, false])
+    for (const locale of ['en', 'it'] as const) for (const key of ['part.noneNamed', 'part.noneNamedRest', 'give.emptyNamed', 'give.off.lineNamed']) expect(CATALOGUE[locale]['order-teams']?.[key], `${locale} ${key}`).not.toMatch(/Every worker|Ogni operaio/)
     expect(partModelOf(TOGETHER, false)).toMatchObject({ empty: false, button: 'CHANGE', answer: { key: 'part.together', params: { teams: 'Team Noor + Team Kian', team: 'Team Noor' } } })
   })
 
@@ -578,7 +579,7 @@ describe('owr-s3-15 (D12): The teams of this order as the design — the check, 
 
   it('(a) teams.js:98 / :144 — "Take every team out": the design\'s line and button for an order that has a team (en + it)', () => {
     expect(give).toContain('{mayTakeAllOut(draft) ? (\n        <div className="fw-tm-off">')
-    expect(give).toContain("<span className=\"fw-tm-quiet\">{t('give.off.line')}</span>")
+    expect(give).toContain("<span className=\"fw-tm-quiet\">{t(draft.restricted ? 'give.off.lineNamed' : 'give.off.line')}</span>")
     expect(give).toContain('heldReason={offHeld ? t(offHeld.key, offHeld.params) : null} onClick={actions.onTakeAllOut}>')
     expect(CATALOGUE.en['order-teams']?.['give.off.line']).toBe('This order with no team at all: every worker sees its baskets.')
     expect(CATALOGUE.en['order-teams']?.['give.off.act']).toBe('Take every team out')
@@ -604,7 +605,7 @@ describe('owr-s3-15 (D12): The teams of this order as the design — the check, 
 
   it('teams.js:144 tmClear\'s toast: the Teams page says the order has no team now (en + it)', () => {
     expect(source('./TeamsPage.tsx')).toContain("setNotice({ key: answer.rows.length > 0 ? 'notice.saved' : answer.restricted ? 'notice.noTeamNamed' : 'notice.noTeam' })")
-    expect(CATALOGUE.en['teams-board']?.['notice.noTeamNamed']).toBe('The order has no team now. Only the team leaders and who is named for it see its baskets.')
+    expect(CATALOGUE.en['teams-board']?.['notice.noTeamNamed']).toBe('The order has no team now. Only team leaders, who is named for it today, and who cuts, picks or repairs it see its baskets.')
     expect(CATALOGUE.en['teams-board']?.['notice.noTeam']).toBe('The order has no team now. Every worker sees its baskets.')
     expect(CATALOGUE.it['teams-board']?.['notice.noTeam']).toBeTruthy()
   })
@@ -715,7 +716,7 @@ describe('owr-s3-16: The teams of this order — Save with no row refuses (teams
   // owr-s3-17 round 3: the first pin MOVED — the line was quiet words; it is the design's info note with its icon now (teams.js:93),
   // the same ONE line in the same words (the block "owr-s3-17 round 3" below pins the note).
   it('the empty window says the design\'s ONE line; the words that promised "no team" by Save are gone (en + it)', () => {
-    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t('give.empty')}\n        </Note>")
+    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t(draft.restricted ? 'give.emptyNamed' : 'give.empty')}\n        </Note>")
     expect(give).not.toContain('give.note.noTeam')
     expect(source('./model.ts')).not.toContain('give.note.noTeam')
     for (const locale of ['en', 'it'] as const) expect(CATALOGUE[locale]['order-teams']?.['give.note.noTeam'], locale).toBeUndefined()
@@ -909,7 +910,7 @@ describe('owr-s3-17 round 3: The teams of this order — no "Suggested" mark on 
 
   it('teams.js:93 — the empty window: the shared note part (lib/note), tone info, with the info icon and the design\'s exact words', () => {
     expect(give).toContain("import { Note } from '../../../../lib/note/Note'")
-    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t('give.empty')}\n        </Note>")
+    expect(give).toContain("<Note tone=\"info\" icon={<Info aria-hidden />}>\n          {t(draft.restricted ? 'give.emptyNamed' : 'give.empty')}\n        </Note>")
     expect(give).not.toContain("<p className=\"fw-tm-quiet\">{t('give.empty')}</p>")
     expect(CATALOGUE.en['order-teams']?.['give.empty']).toBe('Add a team below. With no team, every worker sees the baskets of this order.')
     expect(CATALOGUE.it['order-teams']?.['give.empty']).toBeTruthy()

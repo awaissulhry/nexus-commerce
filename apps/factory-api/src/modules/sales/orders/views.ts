@@ -771,7 +771,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     late: orderLateOf({ id: order.id, status: order.status, promiseDate }, today, await floorSaysOf(db, [order.id])),
     priority: order.priority,
     noWithdrawal: order.noWithdrawal,
-    depositRequired: order.depositRequired,
+    depositRequired: hearsWaits ? order.depositRequired : null,
     netAmount: asMoney('price', order.netAmount),
     vatAmount: asMoney('price', order.vatAmount),
     grossAmount: asMoney('price', order.grossAmount),

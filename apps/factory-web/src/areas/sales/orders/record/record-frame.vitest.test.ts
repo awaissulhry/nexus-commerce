@@ -72,7 +72,9 @@ describe('the order on RecordFrame', () => {
     // F-SA-232: Overview first.
     // F-SA-237: + Files, last.
     expect(recordTabs(canOf('sales'))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
-    expect(recordTabs(canOf('manager'))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
+    // Who starts the work hears that an order waits for money; who only sees orders does not: every line of Money would be held back, so there is no tab.
+    expect(recordTabs({ ...canOf('manager'), printStart: true })).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
+    expect(recordTabs(canOf('manager'))).toEqual(['overview', 'lines', 'production', 'changes', 'shipments', 'files'])
   })
 
   it('F-SA-230 / F-SA-234: Production hosts the work orders, then the dates and milestones (#dates), then the tech pack in force', () => {
