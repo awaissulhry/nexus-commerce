@@ -18,6 +18,7 @@ import { filePictures, linePictureKey, portalLinePictureFiles } from '../../prod
 import { departmentLooks, hereOfDevice } from '../../production/baskets/store'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { getBench } from '../cartons/cartons'
+import { neverCame, ownLabelJobs } from '../cartons/label-jobs'
 import { holdInForce } from '../cartons/store'
 import { companyTypedSizes } from '../cartons/typed-sizes'
 import type { PackCallers } from '../cells'
@@ -118,7 +119,9 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
       holds.set(shipment.id, (await holdInForce(db as Parameters<typeof holdInForce>[0], shipment.id))?.reason ?? null)
       papers.set(shipment.id, await paperOf(db, shipment, who))
     }
-    return { codes, scanned, promised, packers: new Map([...packers].map(([row, view]) => [row.id, view])), names, holds, papers, files: await pictureFiles(db, shipments, names) }
+    const closed = shipments.flatMap((shipment) => shipment.parcels.filter((parcel) => parcel.cartonNumber !== null && parcel.marksPrintedAt !== null).map((parcel) => parcel.id))
+    const jobs = closed.length === 0 ? [] : await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: closed }, labelKind: 'CARTON' }, select: { recordId: true, status: true, createdAt: true, scanId: true, labelKind: true } })
+    return { jobs, codes, scanned, promised, packers: new Map([...packers].map(([row, view]) => [row.id, view])), names, holds, papers, files: await pictureFiles(db, shipments, names) }
   })
   const addresses = await filePictures(system, [...new Map([...read.files.values()].map((file) => [file.id, file])).values()])
 
@@ -161,7 +164,7 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
       packer: packer ? { ...packer } : null,
       paper: read.papers.get(shipment.id) ?? null,
       labelsDue: shipment.parcels
-        .filter((parcel) => parcel.cartonNumber !== null && !labelCurrent({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount }, shipment.parcels.length))
+        .filter((parcel) => parcel.cartonNumber !== null && (!labelCurrent({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount }, shipment.parcels.length) || neverCame(ownLabelJobs(read.jobs, shipment.number), parcel, now)))
         .map((parcel) => parcel.seq)
         .sort((a, b) => a - b),
       contents,

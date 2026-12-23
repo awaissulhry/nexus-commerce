@@ -216,6 +216,8 @@
     "printing": "Printing…",
     "printed": "Printed",
     "madePdf": "Made as a PDF. Is it on the box?",
+    "two": "Two labels may come out: put on the one that says {kg} kg.",
+    "twoPlain": "Two labels may come out: the older one is not good.",
     "slow": "It waits at the printer. Is it on?",
     "sent": "Sent to the printer. Nothing came out? Print it again.",
     "old": "This label is not good any more. Print a new one, and put it over the old one.",
@@ -265,6 +267,9 @@
     "tell": "The office does not know yet that it is packed",
     "tellHow": "Every box is closed. Press once, then the office sends it.",
     "tellDo": "It is packed",
+    "bare": "Box {box} has no weight yet",
+    "bareHow": "Weigh it. Then the office knows that it is packed.",
+    "bareDo": "Weigh box {box}",
     "why": {
       "validation_failed": "It did not print: no label printer here, or its labels are too small. Make a PDF.",
       "invalid_state": "It did not print: the printer takes nothing now. Make a PDF, or try later.",

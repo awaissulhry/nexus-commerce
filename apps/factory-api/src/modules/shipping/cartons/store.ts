@@ -8,7 +8,7 @@ import type { MarkContent } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import { allReleased, tenantOf, type PackCallers } from '../cells'
 import type { ShipmentHeader } from '../store'
-import { ownLabelJobs } from './label-jobs'
+import { mayComeOut, ownLabelJobs } from './label-jobs'
 
 /**
  * The packing bench's reads (B-W2b-384; LOG-007, LOG-003, LOG-010): a shipment's lines with what is scanned of each, its
@@ -356,18 +356,20 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
   const jobs = ownLabelJobs(
     await db.printJob.findMany({
       where: { recordType: 'Parcel', recordId: { in: bench.parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON' },
-      select: { id: true, recordId: true, status: true, createdAt: true, scanId: true, labelKind: true },
+      select: { id: true, recordId: true, status: true, createdAt: true, scanId: true, labelKind: true, lastError: true, sentAt: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     }),
     shipment.number,
   )
   const now = serverClock.now().getTime()
-  const goodJobs = (parcel: BenchParcel) => jobs.filter((job) => job.recordId === parcel.id && job.status !== 'FAILED')
+  // A label that came out, or may: not one that failed or was taken back in time.
+  const goodJobs = (parcel: BenchParcel) => jobs.filter((job) => job.recordId === parcel.id && (job.status !== 'FAILED' || mayComeOut(job)))
   // The job that prints the label that is good now: made with it or after it (a reprint). A PDF has none.
   const jobOf = (parcel: BenchParcel) => {
     const job = parcel.marksPrintedAt === null ? undefined : jobs.find((entry) => entry.recordId === parcel.id && entry.createdAt >= parcel.marksPrintedAt!)
     return job ? { id: job.id, status: job.status, ageMs: Math.max(0, now - job.createdAt.getTime()) } : null
   }
+  const twoMayCome = await olderLabelsOf(db, bench.parcels, jobs, now)
   const nameOf = (line: CartonLine) => bench.lines.find((entry) => entry.id === line.id)!
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, companyId: shipment.companyId, siteId: shipment.siteId },
@@ -394,7 +396,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
         marksCurrent: marksCurrent(numberedOf(parcel), count),
         marksPrintedBefore: parcel.marksPrintedAt !== null || goodJobs(parcel).length > 0 || pdfPrinted.has(parcel.id),
         marksJob: jobOf(parcel),
-        oldLabelMayCome: parcel.marksPrintedAt === null && goodJobs(parcel)[0]?.status === 'SENT',
+        oldLabelMayCome: parcel.marksPrintedAt === null ? goodJobs(parcel).slice(0, 1).some(mayComeOut) : twoMayCome.has(parcel.id),
         labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null,
         packagingType: type ? { id: type.id, name: type.name, kind: type.kind } : null,
         grossWeightKg: gross,
@@ -428,6 +430,26 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
       shipment.status,
     ),
   }
+}
+
+/** How long an older label is said to be on its way: a relay that never answers must not say it for ever. */
+const OLDER_LABEL_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The boxes whose good label is made while an older one is at the printer with no answer, and says something else (another weight): two come out,
+ * the old one first.
+ */
+async function olderLabelsOf(db: CommandTx, parcels: readonly BenchParcel[], jobs: readonly { readonly id: string; readonly recordId: string; readonly status: string; readonly lastError: string | null; readonly sentAt: Date | null; readonly createdAt: Date }[], now: number): Promise<ReadonlySet<string>> {
+  const pairs = parcels.flatMap((parcel) => {
+    if (parcel.marksPrintedAt === null) return []
+    const own = jobs.filter((job) => job.recordId === parcel.id)
+    const older = own.filter((job) => job.createdAt < parcel.marksPrintedAt! && mayComeOut(job) && now - job.sentAt!.getTime() < OLDER_LABEL_MS)
+    return older.length === 0 ? [] : [{ parcelId: parcel.id, good: own.find((job) => job.createdAt >= parcel.marksPrintedAt!)?.id ?? null, older: older.map((job) => job.id) }]
+  })
+  if (pairs.length === 0) return new Set()
+  const ids = pairs.flatMap((pair) => [...pair.older, ...(pair.good ? [pair.good] : [])])
+  const printed = new Map((await db.printJob.findMany({ where: { id: { in: ids } }, select: { id: true, zpl: true } })).map((job) => [job.id, job.zpl]))
+  return new Set(pairs.filter((pair) => pair.good === null || pair.older.some((id) => printed.get(id) !== printed.get(pair.good!))).map((pair) => pair.parcelId))
 }
 
 export type BenchView = Awaited<ReturnType<typeof benchView>>
