@@ -113,7 +113,10 @@
     "by": {
       "OUR_DRIVER": "our driver",
       "THEY_COLLECT": "they collect it"
-    }
+    },
+    "newLabel_one": "Box {boxes} has no new label",
+    "newLabel_other": "Boxes {boxes} have no new label",
+    "newLabelPrint": "Print the new label"
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",

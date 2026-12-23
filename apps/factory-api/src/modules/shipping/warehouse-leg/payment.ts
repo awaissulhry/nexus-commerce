@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { leavingWarnings } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import type { CommandTx } from '../../../core/command'
+import { priceYesOpen } from '../../sales/orders-depth/approval'
 import { ordersOfShipment, type ShipmentKey } from '../shipments/orders-of'
 
 /**
@@ -12,10 +13,19 @@ import { ordersOfShipment, type ShipmentKey } from '../shipments/orders-of'
  * the warning PAYMENT_DUE_AT_SHIP: the base's checkWarnings answers 409 with the list until the caller passes it on (`overrides`),
  * then the command's own audit row keeps `passedWarnings` (history: "Left with a payment open"). The way to our own warehouse
  * leaves without it (the goods stay ours).
+ *
+ * The same question holds what is open about the price of what leaves: a second person's yes that waits or was refused (../../sales/orders-depth
+ * priceYesOpen), and pieces without a price. `lineIds`: only some lines of the shipment leave now.
  */
-export async function leavingWarningsOf(db: FactoryClient | CommandTx, shipment: ShipmentKey, options: { readonly toOurWarehouse: boolean }): Promise<OrderWarningKind[]> {
+export async function leavingWarningsOf(db: FactoryClient | CommandTx, shipment: ShipmentKey, options: { readonly toOurWarehouse: boolean; readonly lineIds?: readonly string[] }): Promise<OrderWarningKind[]> {
   if (options.toOurWarehouse) return []
   const orderIds = await ordersOfShipment(db, shipment)
   const openBeforeShipping = await db.salesOrderMilestone.count({ where: { orderId: { in: orderIds }, kind: 'BEFORE_SHIPPING', status: 'OPEN' } })
-  return leavingWarnings({ openBeforeShipping, toOurWarehouse: false })
+  const priceYes: ('WAITS' | 'NO')[] = []
+  for (const orderId of orderIds) {
+    const open = await priceYesOpen(db, orderId)
+    if (open) priceYes.push(open)
+  }
+  const withoutPrice = await db.shipmentLine.count({ where: { shipmentId: shipment.id, ...(options.lineIds ? { id: { in: [...options.lineIds] } } : {}), salesOrderLine: { priceToFollow: true, takenOut: false } } })
+  return leavingWarnings({ openBeforeShipping, priceYes, withoutPrice, toOurWarehouse: false })
 }

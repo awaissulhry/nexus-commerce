@@ -1,9 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { FLOOR_PROBLEM_CODES, minutesOpen, type LateReason, type LateState } from '@nexus/factory-domain/production/baskets/signals'
-import { basketPlace, effectiveMoves, lastMove, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace, effectiveMoves, farthestPlace, lastMove, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, type RouteEditFact, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { departmentOfStep, stepStates, type DepartmentLook, type StepState } from '@nexus/factory-domain/production/baskets/steps'
+import { placeForCustomer } from '@nexus/factory-domain/production-brand/board'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { lateOf, promisedDayOf, type Late } from '@nexus/factory-domain/production/late'
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
@@ -163,6 +164,11 @@ export interface BasketFact {
   readonly qualitySkipped: { readonly userId: string | null } | null
   /** Its check at the quality step is signed and its release waits (a paper, a second person: production/baskets/check-once.ts). */
   readonly waitsRelease: boolean
+  /**
+   * It went back once: the farthest place it ever was at, and whether quality had let its garments go. For who reads its way without the steps
+   * back (the customer: production-brand/board placeForCustomer); the office and the floor read where it is. Null: it never went back.
+   */
+  readonly farthest: { readonly ready: boolean; readonly departmentId: string | null; readonly released: boolean } | null
   /** Its garments are checked with a check of the whole order (a sampling plan), it is at its quality step or past it, and they are not released: ./final-inspection.ts. */
   readonly orderCheck: OrderCheck | null
 }
@@ -269,6 +275,34 @@ const dayOf = (date: Date | null | undefined): string | null => (date ? date.toI
 /** A team row's look as the cards draw it. */
 const teamLookOf = (team: { readonly id: string; readonly name: string; readonly pictureKind: unknown; readonly pictureIcon: string | null; readonly pictureColour: string | null }): BasketTeamLook => ({ id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour })
 
+/**
+ * Of these baskets, the ones whose check quality signed or still owes and whose garments it never let go: a signed check of the basket with no
+ * release, or a check of the whole order with no release of its cell. A release taken back later was one.
+ */
+async function neverReleasedOf(db: Reader, baskets: readonly { readonly id: string; readonly workOrderId: string; readonly workOrderSizeId: string }[]): Promise<Set<string>> {
+  if (baskets.length === 0) return new Set()
+  const ids = baskets.map((basket) => basket.id)
+  const signed = await db.inspection.findMany({ where: { status: 'PASSED', OR: [{ bundleId: { in: ids } }, { bundleId: null, workOrderId: { in: [...new Set(baskets.map((basket) => basket.workOrderId))] } }] }, select: { id: true, bundleId: true, workOrderId: true } })
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: [...new Set(baskets.map((basket) => basket.workOrderSizeId))] } }, select: { inspectionId: true, workOrderSizeId: true } })
+  return new Set(
+    baskets.flatMap((basket) => {
+      const checks = signed.filter((check) => check.bundleId === basket.id || (check.bundleId === null && check.workOrderId === basket.workOrderId))
+      const released = releases.some((release) => release.workOrderSizeId === basket.workOrderSizeId && checks.some((check) => check.id === release.inspectionId))
+      return checks.length > 0 && !released ? [basket.id] : []
+    }),
+  )
+}
+
+/**
+ * A basket as its customer sees it: at the one place of placeForCustomer (production-brand/board), which never walks back. EVERY reader of the
+ * customer's side asks with this, so its board, its order's page, its list and its links say one thing.
+ */
+export function asCustomerSees(basket: BasketFact, departments: readonly BoardDepartment[]): BasketFact {
+  const place = placeForCustomer({ ...basket, waitsRelease: basket.waitsRelease || basket.orderCheck !== null, departmentId: basket.department?.id ?? null, route: basket.routeDepartmentIds })
+  if (place.ready === basket.ready && place.departmentId === (basket.department?.id ?? null)) return basket
+  return { ...basket, ready: place.ready, department: place.departmentId === null ? null : (departments.find((row) => row.id === place.departmentId) ?? (basket.department?.id === place.departmentId ? basket.department : null)) }
+}
+
 /** The facts of the ACTIVE baskets of released work matching `where` (see the file's head). */
 export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, now: Date, reads: SmallPartsReads = {}, finished = false): Promise<{ readonly facts: BasketFact[]; readonly departments: BoardDepartment[]; readonly more: boolean }> {
   const found = await db.bundle.findMany({
@@ -321,6 +355,12 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const checks = await standingChecksOf(db, bundles.map((bundle) => checkedBasketOf(bundle.id, basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[]), (moves.get(bundle.id) ?? []) as BoardMove[])))
 
   const orderChecks = await finalChecksOf(db, workOrderIds)
+  const routeOf = (bundle: { readonly id: string; readonly workOrderId: string }) => basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[])
+  const farthest = new Map(bundles.flatMap((bundle) => {
+    const far = farthestPlace(routeOf(bundle), standing, bundle.id, (moves.get(bundle.id) ?? []) as BoardMove[])
+    return far ? [[bundle.id, far] as const] : []
+  }))
+  const neverReleased = await neverReleasedOf(db, bundles.filter((bundle) => farthest.has(bundle.id)))
 
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []
@@ -361,6 +401,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     // Who took it past: the newest move that counts from the quality step or before it to a step after it (or to Ready to ship).
     const seqOf = (id: string | null) => (id === null ? Number.POSITIVE_INFINITY : (route.find((operation) => operation.id === id)?.seq ?? Number.POSITIVE_INFINITY))
     const skippedSeq = Math.min(...skipped.map((step) => seqOf(step.operationId)))
+    const far = farthest.get(bundle.id)
+    const qualityReported = [...qualityIds].every((id) => standing.has(standingKey(bundle.id, id)))
     const skippedBy = skipped.length === 0 ? null : (effectiveMoves(basketMoves).filter((move) => seqOf(move.toOperationId) > skippedSeq).at(-1) ?? null)
     return {
       bundleId: bundle.id,
@@ -407,6 +449,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       qualitySkipped: skippedBy ? { userId: skippedBy.deviceId === null && skippedBy.workerId === null ? skippedBy.userId : null } : null,
       waitsRelease: checks.get(bundle.id)?.release === null,
       orderCheck: orderChecks.get(bundle.id) ?? null,
+      farthest: far ? { ready: far.operationId === null, departmentId: far.operationId ? (departmentOf.get(far.operationId)?.id ?? null) : null, released: far.operationId === null && qualityReported && !neverReleased.has(bundle.id) } : null,
     }
   })
   return { facts, departments, more }

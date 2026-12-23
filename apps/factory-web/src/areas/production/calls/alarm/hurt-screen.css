@@ -1,4 +1,15 @@
 /* The alarm over an office page (view/HurtScreenView.tsx): a person is hurt and nobody comes. */
+/* A usual window lies under short menus, drawers and notes. This one lies over everything: they are out of reach while it is there, and a press on
+   one of them would fall through to the page. */
+.nds-backdrop:has(> .fw-hurt-screen) {
+  z-index: calc(var(--nds-z-tooltip) + 1);
+}
+
+/* The word after "I am coming" too, under a second person who is hurt. */
+.nds-backdrop:has(> .fw-hurt-coming) {
+  z-index: var(--nds-z-tooltip);
+}
+
 /* The body of a full window is a row without a margin: this fills it and stands in its middle. */
 .fw-hurt {
   display: grid;
@@ -25,6 +36,16 @@
   line-height: 1.2;
 }
 
+.fw-hurt-another {
+  margin: 0;
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border: 2px solid var(--nds-danger);
+  border-radius: var(--nds-radius-pill);
+  color: var(--nds-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
 .fw-hurt-line {
   margin: 0;
   color: var(--nds-text);
@@ -41,6 +62,19 @@
   color: var(--nds-text-muted);
 }
 
+.fw-hurt-coming-calls {
+  display: grid;
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-hurt-coming-calls > li {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+
 .fw-hurt-acts {
   display: flex;
   flex-wrap: wrap;
@@ -48,7 +82,8 @@
   gap: var(--nds-space-8);
 }
 
-.fw-hurt-touch {
+.fw-hurt-touch,
+.fw-hurt-how-touch {
   display: none;
 }
 
@@ -63,6 +98,14 @@
   .fw-hurt {
     align-content: start;
     padding-top: clamp(var(--nds-space-8), 8vh, 96px);
+  }
+
+  .fw-hurt-how-desk {
+    display: none;
+  }
+
+  .fw-hurt-how-touch {
+    display: inline;
   }
 
   .fw-hurt-touch {

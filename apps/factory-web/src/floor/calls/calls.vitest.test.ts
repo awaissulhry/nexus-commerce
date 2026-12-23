@@ -63,6 +63,17 @@ describe('somebody calls me', () => {
     }
   })
 
+  it('two calls for a person hurt: each card says the other one, also when that one stands small beside it; never of another kind, nor of one that is over', () => {
+    const two = [hurt('a', { place: { told: 'NEAR', name: 'Packing', maybe: null } }), hurt('b', { place: { told: 'NEAR', name: 'Cutting', maybe: null } })]
+    const both = draw(two).replace(/<!-- -->/g, '')
+    for (const words of ['Another call: Cutting, 3 min ago. Perhaps the same person.', 'Another call: Packing, 3 min ago. Perhaps the same person.']) expect(both, words).toContain(words)
+    const whole = (among: readonly CallForMe[]) =>
+      renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(CallsStrip, { calls: [two[0]!], among, sent: {}, cards: {}, onPress: () => undefined, onDrawn: () => undefined, onBasket: null, number: '112' }) }))).replace(/<!-- -->/g, '')
+    expect(whole(two)).toContain('Another call: Cutting, 3 min ago.')
+    expect(whole([two[0]!, hurt('c', { place: { told: 'UNKNOWN', name: null, maybe: null } })])).toMatch(/Another call: [^,<]{3,}, 3 min ago\./)
+    for (const other of [call('d'), hurt('e', { closed: { by: 'OFFICE' } as unknown as CallForMe['closed'] })]) expect(whole([two[0]!, other])).not.toContain('Another call')
+  })
+
   it('the question before the call of a hurt person is closed', () => {
     const html = draw([hurt('h', { mine: true, here: true })], {}, 'en', { h: { stage: 'asking', saving: false, at: 0 } })
     for (const words of ['Is the person helped?', 'No, not yet', 'Yes, helped']) expect(html).toContain(words)

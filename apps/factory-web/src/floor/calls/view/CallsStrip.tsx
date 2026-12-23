@@ -21,12 +21,15 @@ import '../calls.css'
  */
 export interface CallsStripProps {
   readonly calls: readonly CallForMe[]
+  /** Every call of this person, when some of them stand as one line beside these cards: a card still says that there is another person hurt. */
+  readonly among?: readonly CallForMe[]
   readonly sent: SentAnswers
   readonly cards: Cards
   readonly onPress: (callId: string, word: CardWord) => void
   /** The buttons of this card were drawn, or say something else now. */
   readonly onDrawn: (callId: string) => void
-  readonly onBasket: (code: string) => void
+  /** Null: the basket is not opened from here (a window is open). */
+  readonly onBasket: ((code: string) => void) | null
   /** The emergency number of the site. */
   readonly number: string
   /** The call whose button was pressed too soon after it appeared: said in that very place. */
@@ -35,12 +38,13 @@ export interface CallsStripProps {
   readonly unsent?: TickState | null
 }
 
-export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, onceMore = null, unsent = null }: CallsStripProps) {
+export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn, onBasket, number, onceMore = null, unsent = null }: CallsStripProps) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const [all, setAll] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const shown = shownCalls(calls, sent, cards)
+  const hurt = shownCalls(among, sent, cards).filter((call) => call.hurt && !call.closed)
   const any = shown.length > 0
   useEffect(() => {
     if (!any) return
@@ -57,7 +61,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, num
     <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
       {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {open.map((call) => (
-        <CallCard key={call.id} call={call} others={call.hurt && !call.closed ? shown.filter((one) => one.hurt && !one.closed && one.id !== call.id) : NO_OTHERS} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
+        <CallCard key={call.id} call={call} others={call.hurt && !call.closed ? hurt.filter((one) => one.id !== call.id) : NO_OTHERS} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} onceMore={onceMore === call.id} />
       ))}
       {more > 0 ? (
         <FloorButton size="md" variant="secondary" block icon={all ? <ChevronUp /> : <ChevronDown />} aria-expanded={all} onClick={() => setAll(!all)}>
@@ -111,7 +115,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
           const since = agoOf(minutesSince(one.sentAt, now))
           return (
             <p key={one.id} className="fw-call-state">
-              {t('otherCall', { place: placeName(one) ?? t('place.UNKNOWN'), ago: since.count === 0 ? t('now') : t(since.key, { count: since.count }) })}
+              {t('otherCall', { place: placeName(one) || t('place.UNKNOWN'), ago: since.count === 0 ? t('now') : t(since.key, { count: since.count }) })}
             </p>
           )
         })}
@@ -160,7 +164,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
             </FloorButton>
           )
         })}
-        {call.basket ? (
+        {call.basket && onBasket ? (
           <FloorButton size="lg" variant="secondary" block icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
             {call.basket.name}
           </FloorButton>

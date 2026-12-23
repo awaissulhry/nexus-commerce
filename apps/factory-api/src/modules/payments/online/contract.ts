@@ -115,7 +115,7 @@ const payOut = {
   /** The customer's own orders it is of, by its own numbers (empty: of none, or a reader who does not see orders). */
   orders: z.array(output({ id: id(), words })),
   /** The account the paper itself says; null: the factory has none on record. */
-  bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+  bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
   /** What to write in the transfer. */
   reference: z.string(),
   /** "I paid it", told and not refused; `mayTakeBack` while nobody answered. */

@@ -170,7 +170,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
     return [address, { linkId, outboundId: newId(), token: mintLinkToken({ tenantId, partyId: shipment.partyId, linkId }).value }] as const
   }))
   const mailFor = (expiresAt: Date, url: string | null) =>
-    documentsLinkMail({ locale, shipmentNumber: shipment.number, customerRef: orderWordsOf(facts.orders), titles, expiresAt, renewal: request.reason === 'ASKED_AGAIN' }, url)
+    documentsLinkMail({ locale, shipmentNumber: shipment.number, customerRef: orderWordsOf(facts.orders), titles, declaration: linkDocuments(read.facts.shared, read.documents.documents).some((entry) => entry.kind === 'DECLARATION_OF_CONFORMITY'), expiresAt, renewal: request.reason === 'ASKED_AGAIN' }, url)
 
   let outcome: { readonly result: SendResult; readonly replayed: boolean }
   try {

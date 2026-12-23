@@ -36,7 +36,15 @@ export interface CertificateAsk {
   readonly colourwayId: string
   readonly colourwayCode: string
   readonly size: string
+  /** Made to one person's measures: the certificate is asked for that (compliance/certificates/of-cell). */
+  readonly madeToMeasure?: boolean | undefined
+  /** The revision of the measures it is cut to. */
+  readonly measurementProfileId?: string | null | undefined
 }
+
+/** The question of an order's or a quote's line: made to measure, with its record, or in sizes. */
+export const unitOfLine = (line: { readonly kind: string; readonly measurementProfileId?: string | null }): Pick<CertificateAsk, 'madeToMeasure' | 'measurementProfileId'> =>
+  line.kind === 'MADE_TO_MEASURE' ? { madeToMeasure: true, measurementProfileId: line.measurementProfileId ?? null } : {}
 
 const isCertificate = (line: GateLine): boolean => line.check === 'certificate.coverage' || line.check === 'certificate.gloveLevels'
 const refuses = (line: GateLine): boolean => line.blocks && line.state === 'MISSING'
@@ -102,7 +110,7 @@ export async function certificatesOn(
   const out = new Map<string, SizeCertificate>()
   if (input.asks.length === 0) return out
   // gh-s4 (glitch hunt SW-2): one gate question for the targets not answered yet in this request (each once).
-  const answerKey = (ask: CertificateAsk) => JSON.stringify([input.styleId, input.styleCode, input.market?.code ?? null, input.destination, input.day, input.now.getTime(), ask.colourwayId, ask.colourwayCode, ask.size])
+  const answerKey = (ask: CertificateAsk) => JSON.stringify([input.styleId, input.styleCode, input.market?.code ?? null, input.destination, input.day, input.now.getTime(), ask.colourwayId, ask.colourwayCode, ask.size, ask.madeToMeasure === true, ask.measurementProfileId ?? null])
   const fresh = new Map<string, CertificateAsk>()
   for (const ask of input.asks) if (!memo.answers.has(answerKey(ask)) && !fresh.has(answerKey(ask))) fresh.set(answerKey(ask), ask)
   if (fresh.size > 0) {
@@ -133,7 +141,7 @@ async function gateAnswers(
   reads: Reader,
 ): Promise<Map<string, SizeCertificate>> {
   const out = new Map<string, SizeCertificate>()
-  const asked: GateTarget[] = input.asks.map((ask) => ({ key: ask.key, label: `${ask.colourwayCode} ${ask.size}`, colourwayId: ask.colourwayId, colourwayCode: ask.colourwayCode, size: ask.size, destination: input.destination, market: input.market, sellsThere: false }))
+  const asked: GateTarget[] = input.asks.map((ask) => ({ key: ask.key, label: `${ask.colourwayCode} ${ask.size}`, colourwayId: ask.colourwayId, colourwayCode: ask.colourwayCode, size: ask.size, madeToMeasure: ask.madeToMeasure, measurementProfileId: ask.measurementProfileId, destination: input.destination, market: input.market, sellsThere: false }))
   const targets = soldThereTargets(asked, marketCodes)
   const check = await checkerFor(db, {
     style,

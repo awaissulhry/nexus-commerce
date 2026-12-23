@@ -13,5 +13,11 @@ export const manifest = defineManifest({
   'POST /floor/session/warehouse': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /inventory/warehouse-phone/deliveries/:orderId': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/warehouse-phone/deliveries/:orderId': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
+  'POST /inventory/warehouse-phone/hides/:hideId/hole': { audiences: ['floor'], permission: 'inventory.transfer', scope: 'record' },
+  'POST /inventory/warehouse-phone/hides/:hideId/hole/back': { audiences: ['floor'], permission: 'inventory.transfer', scope: 'record' },
+  'POST /inventory/warehouse-phone/hides/:hideId/photos': { audiences: ['floor'], permission: 'inventory.transfer', scope: 'record' },
+  'POST /inventory/warehouse-phone/hides/:hideId/photos/:fileId/complete': { audiences: ['floor'], permission: 'inventory.transfer', scope: 'record' },
+  'GET /inventory/warehouse-phone/customer-goods/:orderId': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
+  'POST /inventory/warehouse-phone/customer-goods/:orderId': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/warehouse-phone/deliveries/received/:receiptId/back': { audiences: ['floor'], permission: 'inventory.receive', scope: 'record' },
 })

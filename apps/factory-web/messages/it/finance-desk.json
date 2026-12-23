@@ -134,7 +134,8 @@
     "theirPrice": "{what}: loro dicono {theirs}, noi diciamo {ours}",
     "until": "entro il {day}",
     "words": "Aggiungi parole…",
-    "wrong": "C’è qualcosa di sbagliato?"
+    "wrong": "C’è qualcosa di sbagliato?",
+    "writtenOff": "Abbuonato: nessuno lo chiede"
   },
   "go": {
     "credit": "Fai e invia",
@@ -160,7 +161,8 @@
     "refused": "Il fisco ha detto no · {count}",
     "said": "Dicono: ho pagato · {count}",
     "unsent": "Ha il numero, l’e-mail non è partita · {count}",
-    "notSent": "Non ancora all’Agenzia · {count}"
+    "notSent": "Non ancora all’Agenzia · {count}",
+    "vat": "L’IVA di un acconto non è chiara · {count}"
   },
   "held": {
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
@@ -213,6 +215,7 @@
     "who": "A chi va l’e-mail",
     "why": {
       "BOUNCED": "Non inviata: questo indirizzo è già tornato indietro. Correggilo sul cliente.",
+      "CAME_BACK": "L’e-mail è tornata indietro: questo indirizzo non la accetta. Correggilo dal cliente e inviala di nuovo.",
       "NO_CONTACT": "Non inviata: il cliente non ha una persona con indirizzo e-mail.",
       "NO_MAILBOX": "Non inviata: nessuna casella e-mail è ancora collegata.",
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
@@ -302,6 +305,7 @@
     "credit": "Nota di credito per {customer}",
     "depositFirst": "Prima la fattura d’acconto {number} riceve il suo numero ({amount}). Questa fattura la toglie.",
     "depositFirstPlain": "Prima la fattura d’acconto {number} riceve il suo numero. Questa fattura la toglie.",
+    "depositKept": "Del loro acconto restano {amount} per la prossima fattura. L’e-mail lo dice.",
     "draft": "Apri come bozza",
     "first": "Prima questo, poi può partire",
     "importVat": "Il cliente paga l’IVA all’importazione alla dogana: {country}. Non è su questa fattura.",
@@ -312,6 +316,7 @@
     "number": "Prenderà il numero {number}",
     "open": "Apri",
     "openInvoice": "Apri la fattura",
+    "paidBefore": "Hanno già pagato {amount} per questa merce. Va su questa fattura, e l’e-mail chiede solo il resto.",
     "paper": "La fattura per {customer} come apparirà",
     "payBy": "da pagare entro il {day}",
     "reading": "Lettura…",
@@ -364,6 +369,7 @@
     "ALREADY": "Qualcuno l’ha già fatto.",
     "CHANGED": "È cambiata dopo il tuo clic. Guardala di nuovo.",
     "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo.",
+    "DAY_CHANGED": "Intanto è cambiato il giorno: avrebbe un’altra data e un altro numero di quelli visti. Guardala di nuovo.",
     "FAILED": "Non è riuscito e non è partito niente. Premi di nuovo.",
     "FINAL": "È già partito o è chiuso.",
     "GONE": "Non c’è più.",
@@ -404,5 +410,13 @@
     "ask": "Amministrazione dice quando è partita.",
     "said_one": "{number} è partita.",
     "said_other": "{count} fatture sono partite."
+  },
+  "vat": {
+    "NOT_CHECKED": "l’ordine dice IVA 0, la partita IVA non è controllata",
+    "NOT_VALID": "l’ordine dice IVA 0, la partita IVA non è valida",
+    "CHANGED": "l’ordine dice IVA 0, i dati fiscali sono cambiati",
+    "AGREES": "l’IVA è giusta",
+    "waits": "aspetta te",
+    "order": "Apri l’ordine"
   }
 }

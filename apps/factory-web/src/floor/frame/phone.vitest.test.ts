@@ -117,6 +117,11 @@ describe('the head and the bar drawn', () => {
     const nav = phoneNavOf({ leader: false, onChain: false, path: '/floor/me', from: null })
     const over = { ...signedInFrame('tile.me'), calls: { list: [], sent: {}, cards: {}, number: '1122', unsent: null, own: [], ownClosed: { id: 'c-1', by: 'OFFICE' as const } }, phone: { nav, person: 'w-1' } }
     expect(renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: over }, 'the page itself')))).toMatch(/data-tone="danger"[^]*The office closed this call\.[^]*Still hurt\? Press again\.[^]*the page itself/)
+    // A call that names nobody, on a tablet of many: who is signed in now gets its card, and no line of the same call beside it.
+    const twice = { ...signedInFrame('tile.me'), calls: { list: [{ id: 'c-1', status: 'SENT', type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {} }, group: null, hurt: true, place: { told: 'STATION', name: 'SEW-01', maybe: null }, basket: null, note: null, by: null, device: null, sentAt, escalated: false, mine: false, here: false, comers: [], rung: 0, again: false, before: null, closed: null }], sent: {}, cards: {}, number: '1122', unsent: null, own: [own, { ...own, id: 'c-2' }], ownClosed: null }, phone: { nav, person: 'w-1' } } as unknown as Parameters<typeof FloorFrameView>[0]['frame']
+    const drawn = renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: twice }, 'the page itself')))
+    expect(drawn.match(/Help is called/g)).toHaveLength(1)
+    expect(drawn.match(/class="fw-call"/g)).toHaveLength(1)
     // Nobody has it: never a comfort.
     expect(at('/floor', { heard: { at: 'FLOOR', now: false, names: [] } })).toMatch(/data-tone="danger"[^]*Nobody has this on the phone now/)
     // The page that shows the call itself does not say it twice; another one of theirs stays, and with two of them each says its place.

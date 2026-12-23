@@ -33,10 +33,14 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * (passed with a reason then): "Order N: the customer's PO number is still to follow", asked again here.
  * DEPOSIT_NOT_OFF — the deposit of its goods has an invoice of its own (or money that waits for one) and this invoice does not take it off:
  * the customer would be asked for it twice. A person may take it off the next invoice of the order instead: they say so.
+ * DEPOSIT_TWICE — the deposit's own invoice, though the goods left or were invoiced before its money came.
+ * TERMS_DIFFER — the orders of its goods were made with different payment terms, and one invoice falls due by one of them.
+ * VAT_DIFFERS — Italian VAT although the order says VAT 0: the customer's VAT number is not proven now.
+ * PRICE_ZERO — goods at a price of zero: a gift, or a price nobody typed.
  * GOODS_START: the goods left from another country than the one the company stands in: a question for the adviser, passed with a reason.
  * BANK_MISSING: an invoice of a company outside Italy that names no account to pay to: said before the press, passed with a reason.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'BANK_MISSING', 'GOODS_START'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF', 'DEPOSIT_TWICE', 'TERMS_DIFFER', 'PRICE_ZERO', 'VAT_DIFFERS', 'BANK_MISSING', 'GOODS_START'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {

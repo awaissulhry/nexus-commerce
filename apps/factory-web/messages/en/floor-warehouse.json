@@ -76,7 +76,9 @@
     "closed": "This work is closed. Nothing goes to it any more.",
     "offline": "No network. This phone has not read this work yet.",
     "notFound": "This work is not at your site.",
-    "noRight": "Giving material is not in your role. Ask your team leader."
+    "noRight": "Giving material is not in your role. Ask your team leader.",
+    "instead": "instead of {thing}",
+    "waits": "Here, but waits for Quality: {things}"
   },
   "type": {
     "press": "No label? Type the number",
@@ -84,17 +86,10 @@
     "read": "Read: {code}"
   },
   "together": {
-    "scanned": "{done} of {all} scanned",
-    "more": "Scan the others. They go together.",
-    "left_one": "{count} hide still to scan. They go together.",
-    "left_other": "{count} hides still to scan. They go together.",
-    "held": {
-      "notAll": "Not all of it can be taken now. Given in part, the rest could never follow. Tell the office.",
-      "lots": "It lies in several lots. The office gives it."
-    }
+    "gone": "It is not on the list any more. Somebody else gave it."
   },
   "one": {
-    "instead": "Another material, approved for this work. Given by mistake? The office takes it back.",
+    "instead": "Another material, approved for this work.",
     "quantity": "How much",
     "less": "Less",
     "more": "More",
@@ -106,8 +101,8 @@
     "given": "Given",
     "saved": "Saved on this phone, not sent yet",
     "back": "Taken back",
-    "scanTheThing_one": "Scan the thing itself, not the shelf",
-    "scanTheThing_other": "{count} things lie on this shelf. Scan the thing itself",
+    "scanTheThing_one": "Scan the thing itself, or tap it below",
+    "scanTheThing_other": "{count} things lie on this shelf. Scan the thing, or tap it below",
     "typo": "This label could not be read. Scan again",
     "otherFactory": "This label is of another factory",
     "badge": "This is a badge, not material",
@@ -132,7 +127,8 @@
     "line": "{quantity} not here.",
     "other": "Another lot",
     "scanOther": "Scan another lot of the same material. The office says at once if it fits.",
-    "away": "Some of it is at {place}."
+    "away": "Some of it is at {place}.",
+    "waiting": "{quantity} are here and wait for Quality."
   },
   "tell": {
     "extra": "Extra: {thing}, {quantity}. It lies at the door and is not taken in.",
@@ -144,7 +140,8 @@
     "missing": "Missing: {thing}, {quantity}.",
     "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
     "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
-    "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more."
+    "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more.",
+    "customer": "A customer's material came for order {order}: {things}. It is not kept by lots, so it is not taken in. It lies at the door."
   },
   "undo": {
     "label": "Undo",
@@ -232,7 +229,13 @@
       "offline": "No network. Try again when it is back",
       "unavailable": "The office does not answer. Try again",
       "other": "This could not be taken in"
-    }
+    },
+    "putThem": "Put it here",
+    "mark": {
+      "title": "No label prints for these. Write the number on it"
+    },
+    "badAll": "All of it: {quantity}",
+    "typeBad": "Type how many are bad, now {quantity}"
   },
   "putAway": {
     "row_one": "Put away {count} thing",
@@ -249,7 +252,7 @@
   "back": {
     "row_one": "A box comes back",
     "row_other": "{count} boxes come back",
-    "sub": "Something came? Scan its paper"
+    "sub": "Scan the paper in the box"
   },
   "pad": {
     "half": "Half",
@@ -258,5 +261,29 @@
     "back": "Back one digit",
     "empty": "Type a number",
     "ok": "OK"
+  },
+  "noOrder": "Something came without an order",
+  "customer": {
+    "row": "A customer gives material",
+    "for": "for order {order}",
+    "who": "A customer's material",
+    "isIn": "The customer's material is in",
+    "note": "It belongs to the customer and is only for this order. The numbers are what was agreed. Change only what is different.",
+    "office": {
+      "title": "Did this come?",
+      "what": "The office has to take it in: it is not kept by lots, so nobody can see later whose it is. Leave it at the door.",
+      "press": "Yes, tell the office"
+    },
+    "asAgreed": "As agreed",
+    "more_one": "{count} more order waits for a customer's material.",
+    "more_other": "{count} more orders wait for a customer's material."
+  },
+  "hole": {
+    "press": "It has a hole",
+    "written": "It is written on the hide. The cutter and the office see it.",
+    "photo": "Photo of the hole",
+    "photoSent": "The photo is with the hide",
+    "photoFailed": "The photo was not sent. Try again",
+    "failed": "It was not written. Try again"
   }
 }

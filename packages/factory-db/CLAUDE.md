@@ -913,6 +913,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    line has, by number, each once) and the deferred `factory_shipment_warehouse_part_adds_up`; it redefines the quality and plant wave's
    `factory_ddt_check` (a part is a source of a note, always a SALE, from the warehouse) and the removed files' `factory_shipment_warehouse_leg_guard`
    (with parts the leg ends when the last garment left and opens again only when one was taken back)),
+   `…_shipping_package_pieces_guards` (a customer's package asks for single pieces of a box in our warehouse, after its generated
+   `…_shipping_package_pieces_schema`: whether the whole box or some pieces were asked never changes, a line names only a sending of its own box
+   that stands; a sending arrived, and is said not to have, while it is not taken back, and names once who fetched it; it redefines
+   `factory_package_line_guard` and `factory_shipment_warehouse_part_guard`, word for word but for the marked lines),
    `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
    `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names
@@ -932,6 +936,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
    `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
    `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
+   `…_answer_proof_guards` (the proof of an answer is not kept for ever, 2026-12-23, no schema folder: the hashed address and the browser of an
+   answered ApprovalRequest and of a LinkEvidence row go only inside the APPLY sweep of a switched-on keeping rule
+   (`factory_privacy_ops_proof_swept_ok`); LinkEvidence stays append-only, the sweep goes through the one door `factory_link_proof_emptied(ids)`;
+   it redefines `factory_approval_request_guard` and `factory_refuse_audit_change` whole),
    `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
    or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
    UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines

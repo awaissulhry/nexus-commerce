@@ -12,6 +12,7 @@ import {
   changeRefundContract,
   creditBalanceContract,
   depositLinkViewContract,
+  depositInvoiceByPersonContract,
   depositReceivedContract,
   getPaymentContract,
   getRefundContract,
@@ -32,6 +33,7 @@ import {
 } from './contract'
 import { creditBalance, releaseOverpayment } from './credit-balance'
 import { carryDeposit, carryPreview } from './deposit-carry' // B-W2b-GB02 (G088): + the preview
+import { depositInvoiceByPerson } from './deposit-invoice'
 import { depositLinkView, sendDepositLink } from './deposit-link'
 import { depositReceived } from './deposits'
 import { manifest } from './manifest'
@@ -96,6 +98,11 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   app.post('/payments/deposit-received', { schema: depositReceivedContract }, async (request, reply) =>
     reply.code(201).send(await depositReceived(processFiles(), request, request.body, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request))),
+  )
+
+  // The deposit's own invoice by a person's word, when its VAT is not the one the order says (it never goes by itself then).
+  app.post('/payments/deposit-requests/:depositRequestId/invoice', { schema: depositInvoiceByPersonContract }, async (request) =>
+    depositInvoiceByPerson(processFiles(), request, request.params.depositRequestId, idempotencyKeyFrom(request), () => requireStepUp(officeAuthOf(app), request)),
   )
 
   app.post('/payments/deposit-requests/:depositRequestId/link', { schema: sendDepositLinkContract }, async (request, reply) =>

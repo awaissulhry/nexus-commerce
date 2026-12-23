@@ -9,6 +9,10 @@
   max-height: 260px;
   overflow: auto;
 }
+/* The count keeps its width: on a phone the words give way, never the number. */
+.fw-spc-list li > .nds-nstep {
+  flex: none;
+}
 .fw-spc-foot,
 .fw-spc-head {
   display: flex;
@@ -70,4 +74,11 @@
 
 .fw-spc-back textarea {
   min-height: 4.5rem;
+}
+
+/* The address of a package: read, not chosen. */
+.fw-spc-to {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
 }

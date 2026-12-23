@@ -37,8 +37,10 @@
       "MTM_OUTSIDE_RANGE": "Un capo su misura è fuori dalla gamma certificata del modello base: lo rivede un modellista.",
       "MTM_NOT_CONFIRMED": "La fabbrica non ha ancora confermato le misure di un pilota: l’ordine attende il controllo.",
       "MTM_NOT_LATEST": "Un capo su misura è fatto su una revisione vecchia: il pilota ha misure più recenti.",
-      "MTM_OLD_MEASURES": "Le misure di un pilota hanno più di 12 mesi: chiedi una nuova misura."
-    }
+      "MTM_OLD_MEASURES": "Le misure di un pilota hanno più di 12 mesi: chiedi una nuova misura.",
+      "MTM_NOT_COMPARED": "Alcune misure di un pilota non sono state confrontate con il certificato."
+    },
+    "MTM_NOT_COMPARED": "Riga {seq} ({rider}): alcune misure non sono state confrontate con le taglie coperte dal certificato."
   },
   "remake": {
     "title": "Rifacimento di un capo su misura",

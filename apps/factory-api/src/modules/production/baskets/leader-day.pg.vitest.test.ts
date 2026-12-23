@@ -16,6 +16,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { forgetNights } from '../dispatch/gives'
 
 /**
  * The team leader's day (./leader-day.ts, a part of GET /production/baskets/team) and the share-out from the phone, on a throwaway PostgreSQL
@@ -485,12 +486,14 @@ describe('a night shift is one day', () => {
     for (const weekday of [1, 2, 3, 4, 5, 6, 7]) await replica(`INSERT INTO "ShiftSegment" (id, "tenantId", "patternId", weekday, kind, label, "startMinute", "endMinute") VALUES ($1, $2, $3, $4, 'SHIFT', 'Night', 1320, 1800)`, [newId(), A.tenant, ids.pattern, weekday])
     await replica(`INSERT INTO "WorkCalendar" (id, "tenantId", scope, "companyId", "siteId", name, "workingWeekdays", "shiftPatternId") VALUES ($1, $2, 'SITE', $3, $4, 'Night calendar', '{1,2,3,4,5,6,7}', $5)`, [ids.calendar, A.tenant, A.companyA, A.siteA1, ids.pattern])
     for (const back of [0, 1]) await replica(`INSERT INTO "CalendarDay" (id, "tenantId", "calendarId", date, kind, name) VALUES ($1, $2, $3, (now() AT TIME ZONE '${zone}')::date - $4::int, 'WORKING', 'A made-up working day')`, [newId(), A.tenant, ids.calendar, back])
+    forgetNights()
   })
   afterAll(async () => {
     await replica('DELETE FROM "CalendarDay" WHERE "calendarId" = $1', [ids.calendar])
     await replica('DELETE FROM "WorkCalendar" WHERE id = $1', [ids.calendar])
     await replica(`UPDATE "WorkCalendar" SET status = 'ACTIVE' WHERE scope IN ('SITE', 'LINE') AND "siteId" = $1`, [A.siteA1])
     await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, before.zone])
+    forgetNights()
   })
 
   it('who signed out before midnight is not missing, and what was given before it is not proposed or given again', async () => {
@@ -526,6 +529,17 @@ describe('a night shift is one day', () => {
     expect([await holderOf(one.id), await holderOf(two.id)]).toEqual([[], []])
     await ok('lead', 'POST', `/production/dispatch/assignments/${single.assignment.id}/withdraw`, { version: single.assignment.version })
     expect(await home()).not.toContain(three.id)
+    // Given on after midnight, alone or in a share-out, a basket has ONE person: the first one's page no longer lists it.
+    const [alone, shared] = [await basket(), await basket()]
+    for (const each of [alone, shared]) await give('lead', A.operator, [each.id])
+    await replica(`UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 1 WHERE "bundleIds" && $1::uuid[]`, [[alone.id, shared.id]])
+    await give('lead', A.second, [alone.id])
+    await ok('lead', 'POST', SHARE, { gives: [{ workerId: A.second, bundleIds: [shared.id] }], passOn: [{ bundleId: shared.id, workerId: A.operator }], override: pass('NOT_QUALIFIED') }, 201)
+    expect([await holderOf(alone.id), await holderOf(shared.id)]).toEqual([[A.second], [A.second]])
+    expect(await home()).not.toEqual(expect.arrayContaining([alone.id]))
+    expect(await home()).not.toEqual(expect.arrayContaining([shared.id]))
+    // It is a give of today now: it stays with the new person when the night is over.
+    expect(await admin('SELECT DISTINCT ("workDate" = (now() AT TIME ZONE $2)::date) AS today FROM "DispatchAssignment" WHERE "bundleIds" && $1::uuid[]', [[alone.id, shared.id], zone])).toEqual([{ today: true }])
     // Two days ago is over, also at night.
     const old = await give('lead', A.operator, [three.id])
     await evening()

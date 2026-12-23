@@ -337,7 +337,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + LEFT_SIGN_IN_OPEN (people who left and can still sign in to the office).
     // + ACCIDENT_REPORTED, INAIL_DEADLINE (a person was hurt).
     // + PAPER_MISSING (a paper that checked pieces wait for).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(36)
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(37)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)

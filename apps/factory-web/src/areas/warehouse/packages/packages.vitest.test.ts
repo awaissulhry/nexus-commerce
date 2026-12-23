@@ -6,7 +6,7 @@ import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { fullSchema, officePackageSchema, type OfficePackage } from './api'
 import { benched, FULL, lacking, missingLine, pack, piece, PIECES, sent, stopped, toPack } from './fixtures'
-import { addPiece, askedByOrder, benchLines, countOf, goingOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, payerOf, pickFirst, picturesOf, refusalOf, rowKeyOf, rowsFound, undoable, waysOf } from './model'
+import { addPiece, allPacked, askedByOrder, benchLines, countOf, goingOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, payerOf, pickFirst, pickSome, piecesToSend, picturesOf, refusalOf, rowKeyOf, rowsFound, tickBox, undoable, waysOf } from './model'
 import { PackageCard, type CardActions } from './view/PackageCard'
 import { PackagesOff } from './view/PackagesOff'
 import { PackagesSettingsView } from './view/PackagesSettingsView'
@@ -111,6 +111,9 @@ describe('"New package…"', () => {
     expect(countOf(draft, PIECES)).toBe(35)
     expect(newPackageOf(place, draft, PIECES)).toBeNull()
     expect(newPackageOf(place, NEW_DRAFT, PIECES)).toBeNull()
+    // The page gives the customer it picked, with their name: only what the server takes is sent (it refuses a word it does not know).
+    const picked = { ...place, name: 'Seed Customer' }
+    expect(Object.keys(newPackageOf(picked, { ...draft, courier: { kind: 'COLLECTS', name: null } }, PIECES)!).sort()).toEqual(['boxPieces', 'boxes', 'companyId', 'courier', 'lines', 'partyId', 'to', 'wantedOn', 'whenNotReady', 'word'])
     const collects = newPackageOf(place, { ...draft, courier: { kind: 'COLLECTS', name: null } }, PIECES)
     // Never more than there are.
     expect(collects).toMatchObject({ lines: [{ quantity: 2, size: 'L' }], boxes: ['box-1'], whenNotReady: 'ASK' })
@@ -195,6 +198,29 @@ describe('drawn', () => {
     expect(line('en', false)).toContain('Who keeps “Carriers &amp; shipping” can switch it on.')
     expect(line('en', false)).not.toContain('<button')
     expect(line('it', true)).toContain('Attiva')
+  })
+
+  it('single pieces of a box in our warehouse: asked for a customer who called, and sent from the card', () => {
+    const place = { companyId: 'c', partyId: 'p' }
+    const BLACK = PIECES.boxes[0]!.shares[0]!.piece
+    const start = { ...NEW_DRAFT, courier: { kind: 'COLLECTS' as const, name: null } }
+    const some = pickSome(start, 'box-1', BLACK, 2)
+    expect(newPackageOf(place, some, PIECES)).toMatchObject({ lines: [], boxes: [], boxPieces: [{ shipmentId: 'box-1', salesOrderLineId: BLACK.salesOrderLineId, size: BLACK.sizeKey, quantity: 2 }] })
+    // The whole box, or single pieces of it: never both.
+    const whole = tickBox(some, 'box-1')
+    expect([whole.boxes, whole.some, countOf(whole, PIECES)]).toEqual([['box-1'], {}, 30])
+    expect(pickSome(whole, 'box-1', BLACK, 1)).toMatchObject({ boxes: [] })
+    const box = { shipmentId: 'box-1', number: 'SEED-SH-0009', status: 'SHIPPED', stage: 'WAITS' as const, pieces: 2, packer: null, some: true, partId: null }
+    const waits = toPack({ shipments: [box] })
+    expect([piecesToSend(waits)?.shipmentId, kindOf(waits), allPacked(waits)]).toEqual(['box-1', 'PACK', false])
+    // Its other box left first: the pieces of the warehouse still wait on the card.
+    expect(kindOf(toPack({ stage: 'ON_THE_WAY', shipments: [box] }))).toBe('PACK')
+    const left = toPack({ stage: 'ON_THE_WAY', shipments: [{ ...box, stage: 'ON_THE_WAY', partId: 'part-1' }] })
+    expect([piecesToSend(left), kindOf(left), allPacked(left)]).toEqual([null, 'OVER', true])
+    const card = (onPieces: boolean) => draw(createElement(PackageCard, { words: wordsFor('en'), prefix: '/w/SEED', pack: waits, choices: {}, busy: false, mayAnswer: true, mayPack: true, late: false, actions: ACTIONS, ...(onPieces ? { onPieces: none } : {}) }))
+    expect(card(true)).toContain('Send pieces…')
+    expect(card(true)).toContain('2 pieces lie in our warehouse, in the box SEED-SH-0009.')
+    expect(card(true)).not.toContain('>Pack…')
   })
 
   it('the switch is off until somebody turns it on, and products without a kind are said beside it', () => {

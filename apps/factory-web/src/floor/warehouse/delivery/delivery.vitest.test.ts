@@ -81,9 +81,27 @@ describe('more came than was ordered', () => {
 describe('the page says only what is true', () => {
   const done = { receiptId: 'r', number: 'GR-1', things: 2, atDoor: 1, waiting: { things: 1, place: 'HOLD-2' }, onHold: [{ name: 'Zip 60 cm', quantity: '2.0000', uom: 'PCS', place: 'HOLD' }], missing: [{ name: 'Black leather', quantity: '50.0000', uom: 'FT2' }], faultsWritten: true, labels: null, undoUntil: '2026-12-22T10:00:00.000Z' }
 
+  it("a customer's own material: by its order, whose it is not said, nothing to claim of a supplier; what has no lots is the office's", () => {
+    const own = { ...page, customer: true, order: { ...page.order, supplier: '', due: null, number: 'SO-77' }, lines: [page.lines[0]!] }
+    const words = text({ page: { ...own, forOffice: ['Demo woven label'] } })
+    for (const said of ["A customer's material", 'SO-77', 'only for this order', 'Did this come?', 'Demo woven label', 'Yes, tell the office', 'As agreed']) expect(words.replaceAll('&#x27;', "'"), said).toContain(said)
+    expect(words).not.toContain('Something is bad')
+    // Only such things: nothing to take in, so no button that takes in.
+    const none = text({ page: { ...own, lines: [], forOffice: ['Demo woven label'] } })
+    expect(none).not.toContain('All is here')
+    expect(none).not.toContain('Take a photo')
+    expect(text({ page: { ...own, forOffice: ['Demo woven label'] }, told: 'told' })).toContain('The office has it')
+  })
+
   it('no network: it waits, and what was typed stays', () => {
     const words = text({ online: false })
     expect(words).toContain('This needs the network. Your numbers stay here')
+  })
+
+  it('where each thing goes, and the number to write on what gets no label', () => {
+    const words = text({ done: { ...done, placed: [{ name: 'Zip 60 cm', quantity: '198.0000', uom: 'PCS', place: 'A2-2' }], toMark: [{ name: 'Demo lining Grey', code: 'LA-000042', place: 'DOCK-1' }] } })
+    for (const said of ['Put it here', '198 pcs', 'A2-2', 'Write the number on it', 'LA-000042', 'DOCK-1']) expect(words, said).toContain(said)
+    expect(text({ done })).not.toContain('Put it here')
   })
 
   it('what is missing and bad, where the bad part goes, and whether the office heard it', () => {

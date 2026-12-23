@@ -14,7 +14,7 @@ import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, withdrawA
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
 import { getToPay, sayPaid, takeBackPaid, wholeAccount, type PaidRow, type ToPay, type ToPayRow } from './api'
-import { creditsWaiting, goesOut, bankWords, payable, refusedOf, sumsOf } from './model'
+import { creditsAsk, creditsWaiting, goesOut, bankWords, payable, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
 
@@ -153,6 +153,10 @@ function Container() {
   }
 
   const copy = async () => {
+    // The money goes at the bank, before anybody says "paid" here: what would be refused then is asked now.
+    const ask = whole ? [] : picked.flatMap((row) => (creditsAsk(row) ? [{ number: row.number, supplier: row.supplier.name, code: creditsAsk(row)! }] : []))
+    if (ask.length > 0) return setRefused(ask)
+    setRefused(null)
     setBusy('copy')
     try {
       const accounts = new Map<string, string>()

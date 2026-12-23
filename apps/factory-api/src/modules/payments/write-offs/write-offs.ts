@@ -76,6 +76,22 @@ export async function writeOffInCommand(tools: CommandTools, row: WriteOffRow): 
   return id
 }
 
+/**
+ * In the command that writes money down (its locks held): each invoice the money goes on and leaves open by the little the bank kept is
+ * closed, within the limit. Refused in words when nothing is missing, or more than the limit: then nothing is written at all.
+ */
+export async function closeShortInCommand(tools: CommandTools, payment: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly amount: number; readonly status: string }, placed: readonly { readonly allocationId: string; readonly target: string; readonly targetId: string }[]): Promise<void> {
+  const own = new Set(placed.flatMap((row) => (row.target === 'INVOICE' ? [row.allocationId] : [])))
+  const short = (await differencesOf(tools.tx, payment)).short.filter((entry) => own.has(entry.allocationId))
+  const tolerance = (await toleranceOf(tools.tx, payment.companyId)).amount
+  if (short.length === 0) throw refused('NOTHING_LEFT')
+  for (const entry of short) {
+    const problem = writeOffProblem({ amount: entry.open, tolerance, reason: 'BANK_CHARGES', note: null })
+    if (problem) throw refused(problem)
+    await writeOffInCommand(tools, { companyId: payment.companyId, partyId: payment.partyId, paymentId: payment.id, kind: 'UNDERPAYMENT', allocationId: entry.allocationId, invoiceId: entry.invoiceId, amount: entry.open, reason: 'BANK_CHARGES', note: null, tolerance: tolerance! })
+  }
+}
+
 /** Inside a command: a write-off still standing taken back by a reversal row (the same kind and allocation). */
 export async function reverseWriteOffInCommand(tools: CommandTools, writeOffId: string, note: string): Promise<string> {
   const original = await tools.tx.paymentWriteOff.findUnique({ where: { id: writeOffId }, select: { id: true, companyId: true, partyId: true, paymentId: true, allocationId: true, kind: true, amount: true, reason: true, toleranceAmount: true, reversalOfId: true, reversals: { select: { id: true } } } })

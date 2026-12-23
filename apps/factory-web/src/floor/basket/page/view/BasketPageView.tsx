@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
@@ -113,6 +114,8 @@ export interface BasketPageViewModel {
   readonly elsewhere: boolean
   readonly dock: BasketDockModel
   readonly qc: QcCardModel | null
+  /** Its labels still to print, or to look at once they are sewn in (labels-owed); nothing to say draws nothing. */
+  readonly labels?: ReactNode
   readonly stepsOpen: boolean
   readonly askOpen: boolean
   /**
@@ -411,6 +414,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         <AskCard read={view} onChanged={changed} />
         {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
+        {model.labels ?? null}
         {model.helpReady ? (
           <div className="fw-bk-tiles">
             <PhotoTile read={view} onChanged={changed} />

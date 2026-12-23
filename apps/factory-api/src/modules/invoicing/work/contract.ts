@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
 import { NOT_AT_TAX_OFFICE } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
+import { orderVatView } from '../order-vat/contract'
 
 /** What waits on the page Invoices, the four numbers on top of the money pages, and the search by number (./work.ts, ./numbers.ts, ./find.ts). */
 
@@ -30,6 +31,8 @@ export const workContract = defineContract({
           pieces: z.string(),
           what: z.string().nullable(),
           leftOn: businessDate(),
+          /** By which payment terms its orders are paid (a key): goods of other terms become another invoice. */
+          terms: z.string(),
           /** Net, at the order's prices. */
           amount: money.price(z.number().int()),
           currency: z.string(),
@@ -42,6 +45,8 @@ export const workContract = defineContract({
           monthly: z.boolean(),
         }),
       ),
+      /** Deposits whose invoice would have another VAT than their order says: a person checks the number, or makes it (../order-vat). */
+      vat: group(orderVatView),
       /** The tax office said no, or the file did not get there. */
       refused: group(output({ id: id(), number: z.string().nullable(), companyId: id(), party, gross: money.price(z.number().int()), currency: z.string(), state: z.enum(['REJECTED', 'ERROR']), code: z.string().nullable(), words: z.string().nullable(), until: businessDate().nullable() })),
       /** It has its number and is not at the tax office: no connection, nobody asked for it, or the sending was refused before it began. */

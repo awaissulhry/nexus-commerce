@@ -5,7 +5,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { closeTasksInCommand, moveDueInCommand, openTaskInCommand, reopenInCommand, tasksOfRecord } from '../../../platform/portal/tasks/store'
-import { depositInvoiceAfterPayment } from '../deposit-invoice'
+import { depositInvoiceAfterPayment, type DepositInvoiceOutcome } from '../deposit-invoice'
 import { lockMoney } from '../locks'
 import { processPayments, type PaymentsRuntime } from './runtime'
 import { readIntent, targetFacts, targetOf, type IntentRow, type Reader } from './store'
@@ -92,7 +92,7 @@ export async function syncPayTask(caller: CommandCaller, invoiceId: string, caus
 
 export interface FinishedOutcome {
   readonly cancelledAtProvider: boolean
-  readonly depositInvoice: 'issued' | 'held' | 'not_required' | 'exists' | null
+  readonly depositInvoice: DepositInvoiceOutcome | null
   readonly receipt: 'queued' | 'held' | null
 }
 
