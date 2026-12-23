@@ -99,8 +99,21 @@ export async function migratedDatabase(label: string): Promise<MigratedDatabase>
     connectionString: at(decodeURIComponent(server.username) || 'postgres'),
     application_name: testKitApplicationName('admin', tag),
   })
+  /**
+   * Whether everybody has left. pg-pool's `end()` resolves before the server has seen its idle connections go (../client.ts, openConnections): a
+   * drop by force in that moment told them so, and a pool of the test's own, with nobody listening any more, raised it as an unhandled 'error'
+   * after every test had passed. They leave within moments; one that stays for a second was never closed, and is cut as before.
+   */
+  const everybodyLeft = async (): Promise<void> => {
+    for (let look = 0; look < 20; look += 1) {
+      const { rows } = await root.query<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend'`, [name])
+      if (rows[0]!.n === 0) return
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
   const drop = async (): Promise<void> => {
     await admin.end().catch(() => {})
+    await everybodyLeft()
     await root.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
   }
   try {
