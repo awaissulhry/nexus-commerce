@@ -485,6 +485,27 @@ describe('what "Start the rest" never starts, and what it asks although it has n
     expect(audit.after.overridden.codes).toContain('DESIGN_WAITS')
   })
 
+  it('the customer’s own words for a leather are compared after the Confirm too: in the window of the print, and at "Make the rest"', async () => {
+    const { id, late, rest, pieces } = await withLateLine('SO-REST-WORDS')
+    const says = (words: string) => force(`UPDATE "SalesOrderLine" SET "materialText" = $2 WHERE id = $1`, [late.id, words])
+    const leathers = async () => (await ok('sales', 'GET', `/production/orders/${id}/print-start/materials`)).leathers as Json[]
+    await says('Seed ostrich, not kangaroo')
+    const [seen] = await leathers()
+    expect(seen).toMatchObject({ name: 'Seed ostrich, not kangaroo', nameI18n: null })
+    expect(seen!.cut.length).toBeGreaterThan(0)
+    const issues = await asked(rest)
+    const words = issues.find((issue) => issue.path === 'override/LEATHER_NOT_FOLLOWED')!.words as Json
+    expect(words.en).toContain('Seed ostrich, not kangaroo')
+    expect(words.en).toContain(seen!.cut[0])
+    // The very leather that is cut, in the customer's words: nothing to ask.
+    await says(`${seen!.cut[0]}, please`)
+    expect(await leathers()).toEqual([])
+    const left = await asked(rest)
+    expect(left.map((issue) => issue.path)).not.toContain('override/LEATHER_NOT_FOLLOWED')
+    await ok('sales', 'POST', rest, { override: { reason: 'Test: leather on its way', codes: left.map((issue) => String(issue.path).replace('override/', '')) } })
+    expect(await madeOf(late.id)).toBe(pieces)
+  })
+
   it('one prepared work order with the late line and more pieces of one in work: only the late line starts, the others stay prepared', async () => {
     const { id, running, late, rest, pieces, first } = await withLateLine('SO-REST-MIXED')
     await force(`UPDATE "SalesOrderLineSize" SET quantity = quantity + 3 WHERE id = (SELECT id FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size LIMIT 1)`, [running.id])

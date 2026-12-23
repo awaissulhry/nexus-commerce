@@ -48,6 +48,9 @@ describe('the leather of the order and the list of its product', () => {
   it('the customer’s own words: "kangaroo please, in black" is the kangaroo of the list; another leather or another thickness is not', () => {
     const inWords = (words: string) => listSaysInstead({ valueId: '', code: '', names: [words], inWords: true }, [kangaroo, thread], none)
     for (const words of ['Kangaroo', 'kangaroo please, in black', 'canguro nero', 'Kangaroo 1.0 mm, black']) expect(inWords(words), words).toBeNull()
-    for (const words of ['Cowhide', 'cowhide, no thread in white', 'kangaroo 1.2 mm']) expect(inWords(words), words).toEqual(['Kangaroo 1.0 mm'])
+    for (const words of ['Kangaroo per favore, nero', 'black kangaroo for the race suit', 'canguro 1,0', 'kangaroo leather', 'pelle di canguro']) expect(inWords(words), words).toBeNull()
+    // They hold the name of the list and mean another thing: a person reads them.
+    const others = ['Cowhide', 'cowhide, no thread in white', 'kangaroo 1.2 mm', 'kangaroo 1.2', 'perforated kangaroo', 'canguro traforato', 'kangaroo stretch', 'cowhide instead of kangaroo', 'not kangaroo', 'vacchetta, non canguro', 'kangaroo or cowhide, what you advise']
+    for (const words of others) expect(inWords(words), words).toEqual(['Kangaroo 1.0 mm'])
   })
 })
