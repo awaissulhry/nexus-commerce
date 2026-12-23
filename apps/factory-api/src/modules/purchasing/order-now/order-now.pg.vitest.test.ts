@@ -561,7 +561,7 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     const made = both.find((answer) => answer.status === 201)!.body.order
     const issue = both.find((answer) => answer.status === 409)!.body.error.issues[0]
     expect(issue).toMatchObject({ path: 'override/JUST_ORDERED', message: expect.stringContaining(made.number), words: { it: expect.stringContaining('arriva due volte') } })
-    expect(issue.message).toContain('Seed glue')
+    expect(issue.message).toContain('Seed glue on an order that did not go yet')
     const orders = async () => (await admin<{ n: number }>(`SELECT count(DISTINCT "purchaseOrderId")::int AS n FROM "PurchaseOrderLine" WHERE "itemId" = $1`, [glue]))[0]!.n
     expect(await orders()).toBe(1)
     // Somebody else, on purpose: with the tick it goes.
