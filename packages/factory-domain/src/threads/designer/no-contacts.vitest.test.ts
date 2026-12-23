@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HIDDEN_CONTACT, withoutContacts, wordsWithoutContacts } from './no-contacts'
+import { answerWithoutContacts, fileNameWithoutContacts, HIDDEN_CONTACT, withoutContacts, wordsWithoutContacts } from './no-contacts'
 
 /** The words of an order as a designer without a contact reads them. Every name and number is made up. */
 describe('no way to a person of the customer', () => {
@@ -21,5 +21,29 @@ describe('no way to a person of the customer', () => {
   })
   it('of a row, only the typed fields', () => {
     expect(wordsWithoutContacts({ id: '+39 347 000 1122', note: 'ring +39 347 000 1122', description: null, quantity: 3 }, ['note', 'description', 'quantity'])).toEqual({ id: '+39 347 000 1122', note: `ring ${HIDDEN_CONTACT}`, description: null, quantity: 3 })
+  })
+})
+
+describe('a finished answer', () => {
+  it('every text in it, at any depth; an id, an address, a time and a code of one word stay', () => {
+    const line = {
+      id: '3331234567',
+      code: '0331-123456',
+      number: '3331234567',
+      createdAt: '2026-12-23T08:00:00.000Z',
+      picture: { url: 'https://files.example.com/a.jpg?sig=3331234567' },
+      status: { asked: { note: { asked: 'call 333 1234567' }, materialText: null } },
+      own: [{ value: 'marta@example.com' }, { value: 7 }],
+      garmentType: { code: 'suit, call 333 1234567', words: { en: 'suit, call 333 1234567' } },
+    }
+    expect(answerWithoutContacts(line)).toEqual({ ...line, status: { asked: { note: { asked: `call ${HIDDEN_CONTACT}` }, materialText: null } }, own: [{ value: HIDDEN_CONTACT }, { value: 7 }], garmentType: { code: `suit, call ${HIDDEN_CONTACT}`, words: { en: `suit, call ${HIDDEN_CONTACT}` } } })
+    expect(answerWithoutContacts(null)).toBeNull()
+  })
+
+  it("a file's name keeps its ending, and a day in it is no number", () => {
+    expect(fileNameWithoutContacts('logo marta@example.com.jpg')).toBe(`logo ${HIDDEN_CONTACT}.jpg`)
+    expect(fileNameWithoutContacts('call 333 1234567.pdf')).toBe(`call ${HIDDEN_CONTACT}.pdf`)
+    expect(fileNameWithoutContacts('marta@example.com')).toBe(HIDDEN_CONTACT)
+    for (const name of ['WhatsApp Image 2026-12-23 at 10.30.22 (1).jpeg', 'WhatsApp 2026-12-23.jpg', 'IMG_20261223_103022.jpg', 'BX-204 back 60x80.ai']) expect(fileNameWithoutContacts(name)).toBe(name)
   })
 })
