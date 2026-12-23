@@ -35,6 +35,10 @@ export const inDoorOrder = <T extends { readonly code: string }>(stops: readonly
 
 const check = (code: string, said: { readonly en: string; readonly it: string }): CheckResult => ({ code, words: said.en, said, overridable: true })
 
+/** The ready answer about garments without a label: who said it when they left the factory is not asked the same again at our own warehouse. */
+export const LABELS_BY_CUSTOMER = Object.freeze({ en: 'The customer puts the labels on', it: 'Le etichette le mette il cliente' })
+export const saysByCustomer = (reason: string): boolean => Object.values(LABELS_BY_CUSTOMER).some((words) => reason.includes(words))
+
 /** Garments that leave and have no label yet, or one that nobody looked at (production/serials/owed: one question for both). Null: every label is on and good. */
 export function labelsOwedCheck(owed: number, toLook = 0): CheckResult | null {
   if (owed <= 0 && toLook <= 0) return null

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_DRAFT, mayGo, nameOf, nextDraft, passedOf, solvedKey, WHO_TOOK, type DoorDraft, type DoorItem, COMES_WITHIN_MS, boxesToPrint, mayBeOnBox, movedByAnswer, printerSays, printSaid } from './door'
+import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
 import { versionNow } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
@@ -267,5 +268,20 @@ describe('the boxes a press at the door prints', () => {
     const window = readFileSync(new URL('./DoorWindow.tsx', import.meta.url), 'utf8')
     expect(window.match(/await chosen\(\)/g)).toHaveLength(2)
     expect(window).not.toContain('.due')
+  })
+})
+
+describe('a ready answer speaks of its own line', () => {
+  const item: DoorItem = { id: 'sh-1', number: 'SH-1', stops: [{ code: 'GARMENT_LABELS_OWED', words: 'no label', way: 'WORDS' }, { code: 'PACK_POINTS_NOT_TICKED', words: 'nobody ticked the hangtags', way: 'WORDS' }] }
+  it('who puts the garment labels on says nothing of the hangtags', () => {
+    const draft: DoorDraft = { ...EMPTY_DRAFT, said: { [solvedKey(item, 'GARMENT_LABELS_OWED')]: { words: LABELS_BY_CUSTOMER.en, code: 'GARMENT_LABELS_OWED' } } }
+    expect(doorLines([item], draft).map((line) => line.done)).toEqual([true, false])
+    expect([doorHeld([item], draft), passedOf(item, draft).override?.codes]).toEqual(['door.held.why', ['PACK_POINTS_NOT_TICKED', 'GARMENT_LABELS_OWED']])
+  })
+  it('the words of the window are those the server knows again at our own warehouse', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = JSON.parse(readFileSync(new URL(`../../../../messages/${locale}/leaving.json`, import.meta.url), 'utf8')) as { door: { labels: { byCustomer: string } } }
+      expect(words.door.labels.byCustomer).toBe(LABELS_BY_CUSTOMER[locale])
+    }
   })
 })

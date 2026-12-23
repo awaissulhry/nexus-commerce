@@ -105,7 +105,9 @@
     },
     "labels": {
       "done": "Every garment has its label, and somebody looked at it.",
-      "gone": "These garments left the factory without a label. Nobody can print it here: put one on in the warehouse, or say why they go without."
+      "gone": "These garments left the factory without a label. Nobody can print it here: put one on in the warehouse, or say why they go without.",
+      "byCustomer": "The customer puts the labels on",
+      "onNow": "The labels are on now"
     },
     "box": {
       "print": "Print it now",
@@ -126,9 +128,6 @@
     },
     "why": "Why it leaves all the same",
     "whyHint": "It stays in the history with your name.",
-    "ready": {
-      "labels": "The customer puts the labels on"
-    },
     "held": {
       "papers": "First the paper of the law.",
       "tick": "Tick each line first.",
@@ -145,6 +144,10 @@
       "name": "Paper of the law",
       "yes": "I know that this paper is missing. It leaves all the same",
       "why": "Why does it leave without this paper?"
+    },
+    "said": "You say: {words}. The history keeps it.",
+    "pack": {
+      "looked": "I looked: everything is in it"
     }
   }
 }

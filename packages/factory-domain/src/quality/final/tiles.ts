@@ -261,10 +261,12 @@ export interface PackagingCell {
   readonly open: number
   /** On shipments that are not cancelled, the one that leaves among them. */
   readonly onShipments: number
+  /** On the shipment that leaves: at most these are its question, the others of the size are another one's. */
+  readonly here: number
 }
 
 /** How many garments of the cell leave with nobody having answered their packaging: the answered ones are counted as leaving first. */
-export const leavesUnpacked = (cell: PackagingCell): number => Math.max(0, Math.min(cell.open, cell.onShipments - (cell.netReleased - cell.open)))
+export const leavesUnpacked = (cell: PackagingCell): number => Math.min(cell.here, Math.max(0, Math.min(cell.open, cell.onShipments - (cell.netReleased - cell.open))))
 
 /** The warning when they leave: passed with a reason, on the record of the shipment. */
 export const packagingLeavesCheck = (cells: readonly { readonly label: string; readonly garments: number }[]): CheckResult => ({

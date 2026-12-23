@@ -814,7 +814,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         value && leg ? (
           <>
             <LegBanner leg={leg} status={value.status} acts={legActsOf(leg, rights)} onAct={setLegAct} {...(can.pack ? { onNewLabel: newLabel } : {})} />
-            {legAct ? <LegActWindow open act={legAct} salesOrderId={value.salesOrderId} shipmentId={value.id} onClose={() => setLegAct(null)} onDone={() => void load()} /> : null}
+            {legAct ? <LegActWindow open act={legAct} salesOrderId={value.salesOrderId} shipmentId={value.id} onClose={() => setLegAct(null)} onDone={() => (legs.reload(), void load())} /> : null}
           </>
         ) : null
       }

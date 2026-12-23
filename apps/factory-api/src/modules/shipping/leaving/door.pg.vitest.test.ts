@@ -431,6 +431,19 @@ describe('out of our own warehouse', () => {
     }
   })
 
+  it('who said that the customer puts the labels on is not asked the same again in our warehouse; any other answer is asked again', async () => {
+    for (const [reason, again] of [['The customer puts the labels on', false], ['We sew them on in Milan', true]] as const) {
+      const { id, cellId } = await packed({ ourWarehouse: true })
+      await without(cellId)
+      expect(asks(await post(`/shipping/shipments/${id}/ship`))).toEqual(['override/GARMENT_LABELS_OWED'])
+      expect((await post(`/shipping/shipments/${id}/ship`, { override: { reason, codes: ['GARMENT_LABELS_OWED'] } })).status).toBe(200)
+      expect((await post(`/shipping/shipments/${id}/arrived`)).status).toBe(200)
+      const on = await forward(id)
+      if (again) expect(asks(on)).toEqual(['override/GARMENT_LABELS_OWED'])
+      else expect(on.status, on.text).toBe(200)
+    }
+  })
+
   it('"Send on" of a box without a basket\'s name asks nothing of others of that size that wait in the factory, and nobody signs those', async () => {
     const { id, cellId } = await packed({ ourWarehouse: true })
     for (const way of ['ship', 'arrived']) expect((await post(`/shipping/shipments/${id}/${way}`)).status).toBe(200)
