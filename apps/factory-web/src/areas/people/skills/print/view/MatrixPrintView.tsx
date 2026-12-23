@@ -4,7 +4,7 @@ import { Fragment } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { ScrollHint } from '../../../../../lib/scroll-hint/ScrollHint'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -16,6 +16,7 @@ import type { Matrix } from '../../api'
 import { authorisationOf, className, groupOf, levelOf, matrixColumns, SKILLS_BAR, SKILLS_NAMESPACES, skillName, trainingOf, type SkillsAddress } from '../../model'
 import { courseName } from '../../training/model'
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../skills.css'
 
 /** SCR-160-print — the matrix on paper: one view model, nothing fetched. */
@@ -47,6 +48,7 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
   const training = useT('people-training')
   const people = useWords()
   const locale = useLocale()
+  const printed = usePrintedWhen()
   const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: pageTimeZone() })
   const value = model.matrix.value
   const columns = value ? matrixColumns(value, model.address.show) : []
@@ -71,7 +73,7 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
         <div>
           <h1>{t('print.title')}</h1>
           <p>{filters.join(' · ')}</p>
-          <p suppressHydrationWarning>{t('print.by', { name: model.person, at: formatDateTime(model.at, { locale, timeZone: pageTimeZone() }) })}</p>
+          <p suppressHydrationWarning>{t('print.by', { name: model.person, at: printed(model.at) })}</p>
         </div>
         <Button size="sm" className="fw-sk-noprint" onClick={() => window.print()}>
           <Printer size={14} aria-hidden /> {t('print.print')}

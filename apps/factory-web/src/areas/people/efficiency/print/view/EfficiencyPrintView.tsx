@@ -4,7 +4,7 @@ import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
@@ -13,6 +13,7 @@ import { useWords } from '../../../_shared/parts'
 import type { Overview } from '../../api'
 import { lineLabel, minutesText, overviewNotes, percentText, type EfficiencyProblem } from '../../model'
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../efficiency.css'
 
 /** SCR-161-print — the line report on paper: one view model, nothing fetched. */
@@ -40,6 +41,7 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
   const people = useWords()
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const place = { locale, timeZone: pageTimeZone() }
   const value = model.read.value
   const problem = model.read.problem
@@ -51,7 +53,7 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company, ...(model.site ? [model.site] : [])]}
-      printedAt={formatDateTime(model.at, place)}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={value ? [{ label: t('print.period'), value: `${day(value.from)} – ${day(value.to)}` }] : []}
       printHeld={value ? null : t('held.reading')}

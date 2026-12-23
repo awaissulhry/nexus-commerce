@@ -9,8 +9,11 @@
  *      without a `timeZone`, no `getHours`, `setHours`, `toDateString`, `toTimeString`; and the design system's
  *      `DateTimeField` (it types on that clock) comes from lib/i18n/ds-parts, never from `@nexus/ui`.
  *
+ *   3. A time the SERVER draws and the browser keeps (an element with `suppressHydrationWarning`, a PrintView's `printedAt`) is written with
+ *      `usePrintedWhen` (lib/session/printed-when): the server has no page's clock, only the session of its request.
+ *
  * The server and the domain (apps/factory-api/src, packages/factory-domain/src; tests aside), a ratchet:
- *   3. `businessDate(…)`, `businessDayStart(…)`, `businessDayRange(…)` name the zone they count in: the company's for a paper and for
+ *   4. `businessDate(…)`, `businessDayStart(…)`, `businessDayRange(…)` name the zone they count in: the company's for a paper and for
  *      money, the site's for work. A call without one counts in Italy. The baseline (one-clock-baseline.json) holds the files that do it
  *      today, with their counts: a file may lose one, may not gain one, and a new file starts at zero.
  *
@@ -71,7 +74,7 @@ for (const path of files(join(ROOT, WEB))) {
   const file = posix(relative(ROOT, path))
   if (ALLOW.has(file) || MADE_UP.test(file.slice(WEB.length))) continue
   const text = readFileSync(path, 'utf8')
-  if (!/\/[A-Z][a-z]|DateTimeF|toLocale(Date|Time)|etHours|to(Date|Time)String/.test(text)) continue
+  if (!/\/[A-Z][a-z]|DateTimeF|toLocale(Date|Time)|etHours|to(Date|Time)String|suppressHydrationWarning|printedAt/.test(text)) continue
   const source = parse(path, text)
   const report = (node, rule) => violations.push(`${file}:${lineOf(source, node)}  ${rule}`)
   const visit = (node) => {
@@ -82,6 +85,9 @@ for (const path of files(join(ROOT, WEB))) {
       if (READERS_CLOCK.has(name) && ts.isPropertyAccessExpression(node.expression)) report(node, `${name}() reads the reader’s own clock: use lib/i18n/moment`)
       if (NEEDS_ZONE.has(name) && !namesZone(node.arguments[1])) report(node, `${name}() without a timeZone writes on the reader’s own clock`)
     }
+    const kept = ts.isJsxElement(node) && node.openingElement.attributes.properties.some((attribute) => attribute.name?.getText(source) === 'suppressHydrationWarning')
+    const printedAt = ts.isJsxAttribute(node) && node.name.getText(source) === 'printedAt'
+    if ((kept || printedAt) && /\bformat(?:Date|Time|DateTime|DayTime)\(/.test(node.getText(source))) report(node, 'the server draws this time and the browser keeps it: write it with usePrintedWhen (lib/session/printed-when)')
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith('@nexus/ui') && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings))
       for (const element of node.importClause.namedBindings.elements) if ((element.propertyName ?? element.name).text === 'DateTimeField') report(element, 'DateTimeField of the design system types on the reader’s own clock: import it from lib/i18n/ds-parts')
     ts.forEachChild(node, visit)

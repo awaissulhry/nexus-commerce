@@ -4,7 +4,6 @@ import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
@@ -12,7 +11,7 @@ import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { useWords } from '../../../_shared/parts'
 import type { AttendanceReport, EarningsReport } from '../../api'
 import { absenceCodes, absenceMinutes, amountText, groupLabel, hours, lineRows, matchWords, monthRows, monthText, piecesText, shareText, type ReportsAddress, type ReportsCan, type ReportsProblem } from '../../model'
-import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../../efficiency/efficiency.css'
 
 export interface PrintRead<T> {
@@ -48,7 +47,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const people = useWords()
   const locale = useLocale()
   const ds = useDsWords()
-  const place = { locale, timeZone: pageTimeZone() }
+  const printed = usePrintedWhen()
   const { can, attendance, earnings } = model
   // gh-b-23 (VS9): neither report is the role's — the one refusal in words, not a bare "No access" under "Printed by …" and Print.
   if (!can.attendance && !(can.earnings && can.pay)) return <PrintRefused />
@@ -63,7 +62,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
     <PrintView
       title={t('print.title', { month: monthText(model.month, locale) })}
       meta={[model.company, ...(model.site ? [model.site] : [])]}
-      printedAt={formatDateTime(model.at, place)}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={[
         { label: t('scope.month'), value: monthText(model.month, locale) },

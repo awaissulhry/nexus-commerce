@@ -357,7 +357,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   before anything under it draws (office and portal: the company's, floor: the site's, a link: the sender's), the default of every writer in `lib/i18n/format`. A page names
   a zone only for a better one (a plan's site). A day that is offered, checked or sent is the SERVER's: `SERVER_DAY_ZONE`. "Today" beside a time is `pageDayOf`. A typed time:
   `lib/i18n/moment` (`momentAt`, `inputOf`, `instantOfInput`) and `DateTimeField` of `lib/i18n/ds-parts`, never the design system's own (the reader's clock). Drawn on the
-  server: name the zone (`areas/me`). Goods that cross a border: `<ClockNote from to />` says once whose clock it is.
+  server and kept (a print page's "printed at"): `usePrintedWhen` (`lib/session/printed-when`), the session's clock. Goods that cross a border: `<ClockNote from to />` says once whose clock it is.
 - `src/lib/` — shared by every view: `api/` (the client), `session/`, `i18n/`, `theme/`, `pdf/`, `links/`, `design/`.
 - A window opened by its address (`?new=…`, `?enrol=…`, `?change=…`) goes through `whenRead` (`lib/when-read.ts`): it opens when the lists it starts from
   are read. `areas/admin/overview/doors.vitest.test.ts` walks every window "Get the factory ready" opens.
