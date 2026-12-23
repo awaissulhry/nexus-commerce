@@ -69,7 +69,7 @@ async function revisionFor(client: Reader, styleId: string, templateId: string, 
 }
 
 /** The cell's records, read with this client (a request's, or a command's transaction). The style is given, already checked. */
-async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; /** The certificate's answer, where it was asked before. */ covered?: GateAnswer | undefined; date: BusinessDate }): Promise<Cell> {
+async function readCell(client: Reader, style: StyleRow, templateId: string, ask: { revisionId: string | null; colourwayId?: string | undefined; size?: string | undefined; /** The garment is made to measure: whose measures; empty: nobody's are named. */ person?: readonly PersonMeasures[] | undefined; /** The certificate's answer, where it was asked before. */ covered?: GateAnswer | undefined; /** The garment is made already: its size may be off the style's list since. */ made?: boolean; date: BusinessDate }): Promise<Cell> {
   const revision = await revisionFor(client, style.id, templateId, ask.revisionId)
   const colourway = ask.colourwayId
     ? await client.colourway.findFirst({ where: { id: ask.colourwayId, styleId: style.id }, select: { id: true, code: true, name: true } })
@@ -84,11 +84,13 @@ async function readCell(client: Reader, style: StyleRow, templateId: string, ask
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true } })
     size = { code: sizeCode, label: null, scaleId: style.sizeScaleId, scaleCode: scale?.code ?? '', bodyMeasures: null, toMeasure: true, person: ask.person ?? [] }
   } else if (sizeCode !== null) {
-    if (!style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
+    if (!ask.made && !style.sizes.includes(sizeCode)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size range of style ${style.code} (${style.sizes.join(', ') || 'none'}).`)
     const row = await client.size.findFirst({ where: { scaleId: style.sizeScaleId, code: sizeCode }, select: { code: true, label: true, bodyMeasures: true } })
     const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, code: true, usualMeasures: true } })
-    if (!row || !scale) throw invalid('querystring/size', `Size ${sizeCode} is not in the size scale of style ${style.code}.`)
-    size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }
+    if (!scale || (!row && !ask.made)) throw invalid('querystring/size', `Size ${sizeCode} is not in the size scale of style ${style.code}.`)
+    // A garment that is made and whose size is on no list any more: the label waits for the size's body measures, in words, and no page breaks.
+    if (!row) size = { code: sizeCode, label: null, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: null }
+    else size = { code: row.code, label: row.label, scaleId: scale.id, scaleCode: scale.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures), waitsForALook: waitsForALook(scale, { code: row.code, bodyMeasures: labelMeasuresOf(row.bodyMeasures) as BodyMeasures | null }) }
   }
   let certificate: CellCertificate | null = null
   if (colourway && size) {
@@ -309,7 +311,7 @@ export async function garmentLabelFor(client: Reader, question: GarmentLabelQues
   if (!row) throw new NotFoundError('Label not found.')
   const style = await findStyle(client, question.styleId)
   if (!style) throw new NotFoundError('Style not found.')
-  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, date: question.date })
+  const cell = await readCell(client, style, row.id, { revisionId: question.styleRevisionId, colourwayId: question.colourwayId, size: question.size, person: question.person, covered: question.covered, made: true, date: question.date })
   return renderLabel(factsOf(row), {
     style: labelStyleOf(style),
     colourway: cell.colourway,

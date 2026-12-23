@@ -82,6 +82,14 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
           }
         : {})}
     >
+      {model.file ? (
+        <div role="alert" className="fw-owed-why">
+          {t('file.lost')}
+          <Button size="sm" variant="primary" heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {busy === 'file' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('file.again')}
+          </Button>
+        </div>
+      ) : null}
       <ul className="fw-owed-lines">
         {lines.map((line) => (
           <Line key={line.workOrderSizeId} line={line} model={model} held={held} onAction={onAction} />
@@ -96,14 +104,6 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
         <span role="alert" className="fw-owed-why">
           {t(`problem.${model.problem}`)}
         </span>
-      ) : null}
-      {model.file ? (
-        <div role="alert" className="fw-owed-why">
-          {t('file.lost')}
-          <Button size="sm" variant="primary" heldReason={held} onClick={() => onAction({ type: 'file' })}>
-            {busy === 'file' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('file.again')}
-          </Button>
-        </div>
       ) : null}
     </OverviewCard>
   )

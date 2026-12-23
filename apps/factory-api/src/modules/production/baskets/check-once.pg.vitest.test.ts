@@ -2905,6 +2905,14 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     const jobs = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "PrintJob" WHERE "recordId" = $1`, [cellOf('sheets')]))[0]!.n
     const fetched = (entryIds: string[], session = 'labeller') => call(session, 'POST', '/production/serials/labels/pdf', { entryIds }, freshKey())
 
+    // The size went off the product's list after the garments were made: the basket still opens, and says what its label waits for.
+    const sizeIs = (from: string, to: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrderSize" SET size = '${to}' WHERE id = '${cellOf('sheets')}' AND size = '${from}'; COMMIT;`)
+    await sizeIs('50', 'OLD')
+    const off = (await basketRead(bench, first)).check.rights.waits as Json[]
+    await sizeIs('OLD', '50')
+    expect(off.length).toBeGreaterThan(0)
+    expect(off.filter((wait) => wait.code === 'LABELS').every((wait) => ['NO_MEASURES', 'CERTIFICATE'].includes(wait.label))).toBe(true)
+
     await tickAll(first)
     const clientEventId = press()
     await pin(bench)

@@ -70,6 +70,14 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
   const held = model.busy ? t('busy') : null
   return (
     <section className="fw-fo-card" aria-label={t('label')}>
+      {model.file ? (
+        <div role="alert" className="fw-fo-line">
+          <span className="fw-fo-sub">{t('file.lost')}</span>
+          <FloorButton size="lg" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {t('file.again')}
+          </FloorButton>
+        </div>
+      ) : null}
       {lines.map((line) => {
         const wait = model.waits.find((one) => one.workOrderSizeId === line.workOrderSizeId)
         return (
@@ -145,14 +153,6 @@ export function OwedCard({ model, onAction }: { readonly model: OwedCardModel; r
           </div>
         )
       })}
-      {model.file ? (
-        <div role="alert" className="fw-fo-line">
-          <span className="fw-fo-sub">{t('file.lost')}</span>
-          <FloorButton size="lg" variant="primary" block icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'file' })}>
-            {t('file.again')}
-          </FloorButton>
-        </div>
-      ) : null}
       {model.said ? (
         <p role="status" className="fw-fo-sub">
           {t(`said.${model.said.key}`, { count: model.said.count })}
