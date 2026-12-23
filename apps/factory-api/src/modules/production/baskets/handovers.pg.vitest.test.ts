@@ -391,6 +391,47 @@ describe('the note is of its writer’s own shift', () => {
     })
   })
 
+  // The site's clock is at 14:47, the shifts change at 14:00.
+  const day = (now: number) => [{ label: 'Morning', start: now - 527, end: now - 47 }, { label: 'Afternoon', start: now - 47, end: now + 433 }]
+  it('the reader looked at their phone at home hours before the shift: the note of the morning is there all the same', async () => {
+    await at(14, day, async () => {
+      await came(A.lead, 520)
+      const { note } = await write('lead', { topics: ['MACHINES'], text: 'Machine 5 is broken.' })
+      expect(note.shiftLabel).toBe('Morning')
+      await leads('second')
+      await came(A.second, 347)
+      expect(await news('second')).toMatchObject([{ noteId: note.id }])
+      await came(A.second, 45)
+      expect(await news('second')).toMatchObject([{ noteId: note.id }])
+      expect(await write('second', { topics: ['OTHER'] })).toMatchObject({ created: true, note: { shiftLabel: 'Afternoon' } })
+      expect(await news('second')).toMatchObject([{ noteId: note.id }])
+    })
+  })
+
+  it('the writer looked at their phone at home: 13 minutes before the end the note is of their own shift, not of the night', async () => {
+    await at(21, (now) => [{ label: 'Afternoon', start: now - 467, end: now + 13 }, { label: 'Night', start: now + 13, end: now + 493 }], async () => {
+      await came(A.lead, 767)
+      await came(A.lead, 472)
+      const { note } = await write('lead', { topics: ['MACHINES'], text: 'Machine 5 is broken.' })
+      expect(note).toMatchObject({ shiftDate: await local(), shiftLabel: 'Afternoon' })
+      await leads('second')
+      await came(A.second, 5)
+      expect(await news('second')).toMatchObject([{ noteId: note.id }])
+    })
+  })
+
+  it('a note of the own team nobody read is shown whatever its shift, also beside another team’s newer one', async () => {
+    await clear()
+    const old = await write('lead', { topics: ['MATERIAL'], text: 'The blue leather is at the end.' })
+    for (const _ of [1, 2, 3, 4, 5, 6]) await yesterday(old.note.id)
+    const other = await write('otherTeam', { topics: ['MACHINES'] })
+    await yesterday(other.note.id)
+    await leads('second')
+    expect((await news('second')).map((item) => item.noteId)).toEqual([old.note.id, other.note.id])
+    await seen('second', old.note.id)
+    expect((await news('second')).map((item) => item.noteId)).toEqual([other.note.id])
+  })
+
   it('two writers of one shift: two notes, neither goes over the other; the next leader reads both', async () => {
     await clear()
     const first = await write('lead', { topics: ['MACHINES'], text: 'Machine 3 is broken.' })
