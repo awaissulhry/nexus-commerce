@@ -227,7 +227,7 @@ export const portalStatementContract = defineContract({
           balance: money.price(z.number().int()),
         }),
       ),
-      openItems: z.array(output({ invoiceId: id(), number: z.string(), dueDate: businessDate(), open: money.price(z.number().int()), daysLate: z.number().int() })),
+      openItems: z.array(output({ invoiceId: id(), number: z.string(), dueDate: businessDate().nullable(), open: money.price(z.number().int()), daysLate: z.number().int() })),
     }),
   },
 })

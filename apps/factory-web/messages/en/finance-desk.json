@@ -174,6 +174,7 @@
   },
   "late": {
     "byLaw": "no day was agreed: 30 days, as the law says",
+    "weCount": "no day was agreed: we count 30 days",
     "approved": "Somebody said yes to this reminder. It goes when reminders are on.",
     "call": "The next step is a call. Write down what they said on the reminders page.",
     "days_one": "1 day late",
@@ -204,7 +205,7 @@
       "SWITCHED_OFF": "Reminders are switched off.",
       "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet.",
       "SAID_PAID": "They say they paid. Look for the money and answer them.",
-      "SENT_TODAY": "A reminder went today already. One a day is enough."
+      "SENT_TODAY": "A reminder went today already, or waits to go. One a day is enough."
     },
     "write": "Write a reminder",
     "notDue": "{amount} more is not due yet. The reminder does not ask for it.",
@@ -395,7 +396,7 @@
     "PRESSED_ALREADY": "Somebody pressed on it just now: it is on its way.",
     "PRICE_TO_FOLLOW": "A line has no price yet.",
     "SEEN_CHANGED": "The sum changed since you looked. Look at it again.",
-    "SENT_TODAY": "A reminder went today already. One a day is enough.",
+    "SENT_TODAY": "A reminder went today already, or waits to go. One a day is enough.",
     "SOFT_LOCKED": "The month is closed. Open the draft and say why it goes in.",
     "SWITCHED_OFF": "Reminders are switched off.",
     "VERSION": "Somebody changed it just now. Look at it again."

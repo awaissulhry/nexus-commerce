@@ -125,7 +125,8 @@ export const openItemView = output({
 })
 
 export const statementAnswer = output({
-  company: companyRef,
+  /** `abroad`: not from Italy, so no Italian law gives the days when nobody agreed on one. */
+  company: companyRef.extend({ abroad: z.boolean() }),
   customer: customerRef.extend({ language: z.string() }),
   currency: z.string(),
   /** Other currencies the customer has movements in (each its own statement). */

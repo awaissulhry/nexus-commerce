@@ -14,7 +14,7 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
-import { hurtWaiting, pressHurt } from '../help/hurt'
+import { hurtsWaiting, pressHurt } from '../help/hurt'
 import { siteNumberOf } from '../../frame/site-number'
 import { numberHere } from '../help/kept'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
@@ -338,24 +338,28 @@ export function FloorIncident() {
 
   // One tap sends the call for a person hurt, by its code: no station, no kind at the site, no read and no network can stop it.
   const helpType = hurtTypeOf(help)
-  const hurtQueued = useMemo(() => hurtWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, help) /* one for each person */, [queueSnapshot.items, me, help])
+  const hurtsQueued = useMemo(() => hurtsWaiting(queuedCalls(queueSnapshot.items), me?.worker.id ?? null, help) /* one for each person hurt */, [queueSnapshot.items, me, help])
+  const hurtQueued = hurtsQueued[0] ?? null
   // owr-s5-n1 (look17b L17b-2 (2)): on an Urdu floor the call's name in the floor's Urdu where the site names it in no Urdu
   const ti = useT('floor-incident')
   const urdu = useFloorLanguage() === 'ur' ? ti : null
+  /** The calls whose "By mistake" the office refused, because the call was pressed again since: they are open, and this page says so. */
+  const refusedEnds = queueSnapshot.items.flatMap((item) => (item.kind === CALL_ANSWER && item.refusal?.code === 'CALLED_AGAIN' ? [String(item.payload.callId)] : [])).join(' ')
   const helpButton = useMemo<HelpButton>(() => {
     const label = helpType ? helpCallName(helpType, locale, urdu) : ti('emergency.callName.SAFETY')
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
     if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && view?.ticks !== 'refused') {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt }
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, comers: open.comers ?? [], sentAt: open.sentAt, notOver: refusedEnds.split(' ').includes(open.id) }
     }
     // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
     const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId
-    if (view && !over) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
-    if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null }
+    const waiting = { pressedAt: hurtsQueued.at(-1)?.at ?? null, count: hurtsQueued.length }
+    if (view && !over) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null, ...waiting }
+    if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null, ...waiting }
     if (help?.closedHurt && help.closedHurt.by !== 'YOU') return { kind: 'closed', label, by: help.closedHurt.by }
     return { kind: 'send', label, failed: helpFailed }
-  }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+  }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtsQueued, hurtQueued, refusedEnds, locale, urdu, ti])
 
   // How the call stands is read again on a beat too: whoever waits for help never looks at an old state because one hint was lost.
   const waitsForHelp = helpButton.kind === 'open' || helpButton.kind === 'queued'
@@ -371,6 +375,10 @@ export function FloorIncident() {
   useEffect(() => {
     if (!helpSent && hurtQueued) setHelpSent({ clientEventId: hurtQueued.clientEventId })
   }, [helpSent, hurtQueued])
+
+  useEffect(() => {
+    if (refusedEnds !== '' && online) void readAll()
+  }, [refusedEnds, online, readAll])
 
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {

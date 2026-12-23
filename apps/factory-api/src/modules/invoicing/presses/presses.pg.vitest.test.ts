@@ -622,7 +622,7 @@ describe('an invoice that is not at the tax office', () => {
     await admin(`UPDATE "Company" SET country = $2, address = $3::jsonb WHERE id = $1`, [A.companyA, company!.country, JSON.stringify(company!.address)])
   })
 
-  it('"our accountant gives them in", once for the company: no invoice waits or is asked, none can go from here; back to the app, the old ones stay gone', async () => {
+  it('"our accountant gives them in", once for the company: only what is issued in that time goes with them; nothing nobody sent vanishes; twice only with a yes', async () => {
     const boss = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }, { email: 'who.owner@press-a.example.com', role: 'owner' })
     const owner = new Browser(h.app)
     await owner.signIn(ns.a, boss.email, boss.password)
@@ -631,22 +631,58 @@ describe('an invoice that is not at the tax office', () => {
       await stepUp(h, owner, bossSecret)
       return (await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, body, 200, owner)).company
     }
+    const again = (id: string, body: Json, status: number) => as('POST', `/invoicing/invoices/${id}/sdi/send`, body, status)
     const before = await issued({})
+    const kept = await issued({})
+    const refusedOne = await issued({})
     expect(await waits(before.id)).toBeDefined()
     // The days are saved too (their word is in the event's list).
     expect((await rules({ sendWithinDays: 7 })).sendWithinDays).toBe(7)
-    expect((await rules({ accountantSends: true })).accountantSends).toBe(true)
-    expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
+    // One the tax office refused: a person of ours repairs it, whoever gives in the next ones.
+    await admin('ALTER TABLE "Invoice" DISABLE TRIGGER USER')
+    await admin(`UPDATE "Invoice" SET status = 'REJECTED' WHERE id = $1`, [refusedOne.id])
+    await admin('ALTER TABLE "Invoice" ENABLE TRIGGER USER')
+    // What the app has not sent yet: a person says who gives these in, of the number they saw.
+    const seen = async () => ((await as('GET', '/invoicing/e-invoicing/settings', undefined, 200, owner)).companies as Json[]).find((row) => row.companyId === A.companyA)!.notSent
+    const waiting = await seen()
+    expect(waiting.count).toBeGreaterThanOrEqual(2)
+    await stepUp(h, owner, bossSecret)
+    const unsaid = await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, { accountantSends: true }, 409, owner)
+    expect(unsaid.error.issues[0].path).toBe('refusal/NOT_SENT')
+    expect(unsaid.error.message).toContain(`${waiting.count} invoices are not at the tax office yet`)
+    await as('PUT', `/invoicing/e-invoicing/settings/${A.companyA}/rules`, { accountantSends: true, notSent: { who: 'APP', count: waiting.count + 1 } }, 409, owner)
+    // One went with a person's own word; the others stay with the app and stay in To do.
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [before.id], sent: true })
+    expect((await rules({ accountantSends: true, notSent: { who: 'APP', count: waiting.count - 1 } })).accountantSends).toBe(true)
+    expect(await waits(before.id)).toBeUndefined()
+    expect(await waits(kept.id)).toBeDefined()
     const mine = await draft()
     expect(await as('POST', '/invoicing/presses/check', { invoiceId: mine.id })).toMatchObject({ taxOffice: 'accountant', depositsUnsent: [] })
-    await code()
-    expect((await as('POST', `/invoicing/invoices/${before.id}/sdi/send`, {}, 409)).error.issues[0].path).toBe('sdi/ACCOUNTANT')
     const during = await issued({})
     expect(await waits(during.id)).toBeUndefined()
-    // The app takes it over: what was issued until now went with the accountant.
+    // It would be there twice: the press asks, and goes only with a yes.
+    await code()
+    expect((await as('GET', `/invoicing/invoices/${during.id}/sdi`)).sdi.wentAnotherWay).toBe(true)
+    expect((await again(during.id, {}, 409)).error.issues[0].path).toBe('sdi/WENT_ANOTHER_WAY')
+    expect((await again(during.id, { again: true }, 200)).sdi.sends).toHaveLength(1)
+    // What the app kept goes from here, whoever gives in the new ones.
+    expect((await again(kept.id, {}, 200)).sdi.sends).toHaveLength(1)
+    // The app takes it over: only what was issued in that time went with the accountant.
+    const second = await issued({})
     await rules({ accountantSends: false })
     const after = await issued({})
-    expect([await waits(before.id), await waits(during.id), (await waits(after.id))?.why]).toEqual([undefined, undefined, 'NOT_ASKED'])
+    expect([await waits(second.id), (await waits(after.id))?.why]).toEqual([undefined, 'NOT_ASKED'])
+    expect((await invoice(refusedOne.id))!.status).toBe('REJECTED')
+    expect((await as('GET', '/invoicing/work')).refused.rows.map((row: Json) => row.id)).toContain(refusedOne.id)
+    // Once more, and everything that waits goes with the accountant: what went in the first time is written down, and stays gone.
+    const rest = await seen()
+    await rules({ accountantSends: true, notSent: { who: 'ACCOUNTANT', count: rest.count } })
+    expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
+    await rules({ accountantSends: false })
+    expect([await waits(second.id), await waits(after.id)]).toEqual([undefined, undefined])
+    // Each of them has its way back.
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [after.id], sent: false })
+    expect(await waits(after.id)).toBeDefined()
   })
 })
 
@@ -786,6 +822,10 @@ describe('a reminder waits the same way', () => {
     const before = Date.now()
     afterAll(() => vi.setSystemTime(new Date(before)))
     beforeAll(async () => {
+      // The mails of that day left on that day (no worker sends them here).
+      await admin('ALTER TABLE "EmailOutbound" DISABLE TRIGGER USER')
+      await admin(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = $1 WHERE "recordType" = 'PaymentReminder' AND status = 'QUEUED'`, [new Date()])
+      await admin('ALTER TABLE "EmailOutbound" ENABLE TRIGGER USER')
       vi.setSystemTime(new Date(Date.now() + 20 * 86_400_000))
       invoiceId = (await admin(`SELECT "invoiceIds"[1] AS id FROM "PaymentReminder" WHERE "tenantId" = $1 LIMIT 1`, [A.tenant]))[0]!.id
       orderId = moneyA.shipping.quality.production.salesOrderId

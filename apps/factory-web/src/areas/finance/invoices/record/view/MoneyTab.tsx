@@ -42,7 +42,7 @@ export function MoneyTab({ invoice, model, actions, depth }: { invoice: Invoice;
             { label: t('money.gross'), value: m(invoice.grossTotal) },
             { label: t('money.credited'), value: m(invoice.creditedAmount) },
             { label: t('money.paid'), value: m(invoice.paidAmount), hint: (invoice.writtenOffAmount ?? 0) > 0 ? t('money.writtenOff', { amount: m(invoice.writtenOffAmount) }) : undefined },
-            { label: t('money.open'), value: m(invoice.openAmount), hint: [overdue > 0 ? t('money.overdue', { count: overdue }) : due ? t('money.dueOn', { date: day(due) }) : null, due && !agreed ? t('money.byLaw') : null].filter(Boolean).join(' · ') || undefined },
+            { label: t('money.open'), value: m(invoice.openAmount), hint: [overdue > 0 ? t('money.overdue', { count: overdue }) : due ? t('money.dueOn', { date: day(due) }) : null, due && !agreed ? t(model.abroad ? 'money.weCount' : 'money.byLaw') : null].filter(Boolean).join(' · ') || undefined },
           ]}
         />
       )}

@@ -43,6 +43,7 @@ function SetUp() {
     const has = (right: string) => session.permissions.includes(right)
     return { sizes: has('product.styles.manage'), colours: has('product.colours.manage'), choices: has('product.options.manage'), kinds: has('product.settings.manage') }
   }, [session.permissions])
+  const seesRoutes = session.permissions.includes('product.routing.view')
   const [sizes, setSizes] = useState<SetUpModel['sizes']>(READING)
   const [colours, setColours] = useState<SetUpModel['colours']>(READING)
   const [choices, setChoices] = useState<SetUpModel['choices']>(READING)
@@ -78,9 +79,9 @@ function SetUp() {
     void readColours()
     void readChoices()
     void readKinds()
-    // The ready routes a kind may take as its usual way; none to read, none to pick.
-    readTemplates(api).then((all) => live.current && setRoutes(all.filter((one) => one.status === 'OPEN').map((one) => ({ id: one.id, name: one.name }))), () => undefined)
-  }, [api, readSizes, readColours, readChoices, readKinds])
+    // The ready routes a kind may take as its usual way, asked only by who may read them; none to read, none to pick.
+    if (seesRoutes) readTemplates(api).then((all) => live.current && setRoutes(all.filter((one) => one.status === 'OPEN').map((one) => ({ id: one.id, name: one.name }))), () => undefined)
+  }, [api, seesRoutes, readSizes, readColours, readChoices, readKinds])
 
   /** One act: it goes, its card is read again, and the message at the foot takes it back. */
   const act = async <Answer,>(run: () => Promise<Answer>, said: (answer: Answer) => string, undo: (answer: Answer) => Promise<unknown>, again: () => Promise<unknown>): Promise<boolean> => {

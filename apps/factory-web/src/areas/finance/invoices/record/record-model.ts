@@ -54,6 +54,8 @@ export interface InvoiceRecordModel {
   can: FinanceAbilities
   /** Today in the site's zone (YYYY-MM-DD). */
   today: string
+  /** A company outside Italy: no Italian law gives the days when nobody agreed on one. */
+  abroad?: boolean
   /** The part that stands open under the front (`?tab=`); null: none. */
   tab: RecordTab | null
   invoice: Loaded<Invoice>

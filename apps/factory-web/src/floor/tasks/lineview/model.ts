@@ -7,6 +7,7 @@ import type { FloorTone } from '@nexus/ui/floor'
 import type { BoardStation, LineBoard } from '../../../lib/line-board/schema'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { QueueItem } from '../../queue/model'
+import { sawPress } from '../help/model'
 import type { BundleCard } from '../scans/model'
 import type { TaskProblem } from '../shared/task-api'
 import type { BehalfOptions, BlockRow, Conflict, ConflictDecisions, CorrectionRow, FloorLine, HandoverNote, Operator, ReassignRow, RefusalTile, ScrapRow } from './api'
@@ -103,7 +104,7 @@ export function selectedCall<Call extends { readonly id: string }>(calls: readon
   return calls.find((call) => call.id === picked) ?? calls[0] ?? null
 }
 
-export const answerPayload = (callId: string, step: 'ON_THE_WAY' | 'SOLVED'): Record<string, unknown> => ({ callId, step })
+export const answerPayload = (call: { readonly id: string; readonly pressedAt?: string | null | undefined }, step: 'ON_THE_WAY' | 'SOLVED'): Record<string, unknown> => ({ callId: call.id, step, ...(step === 'SOLVED' ? sawPress(call) : {}) })
 
 // ---- Waiting for you --------------------------------------------------------------------------------------------------------
 

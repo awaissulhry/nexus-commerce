@@ -1,13 +1,24 @@
-import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { HeldReason } from '@nexus/factory-domain/receivables/reminders'
 import { STOP_HELD, type StopReason } from '@nexus/factory-domain/receivables/stops/stops'
-import type { Reader } from '../store'
+import { reminderMailsOf, type Reader } from '../store'
 
-/** Of these invoices, those a mail or a letter reminded of on this day (a call is no mail). */
+/**
+ * Of these invoices, those a mail or a letter reminded of on this day (a call is no mail). A mail counts on the day it LEFT, not on the day
+ * somebody pressed: one that still waits is on its way to them, one that never reached them reminded nobody.
+ */
 export async function remindedToday(db: Reader, invoiceIds: readonly string[], today: BusinessDate): Promise<Set<string>> {
-  const { start, end } = businessDayRange(today)
-  const sent = invoiceIds.length === 0 ? [] : await db.paymentReminder.findMany({ where: { status: 'SENT', action: { not: 'CALL' }, sentAt: { gte: start, lt: end }, invoiceIds: { hasSome: [...invoiceIds] } }, select: { invoiceIds: true } })
-  const named = new Set(sent.flatMap((row) => row.invoiceIds))
+  const sent = invoiceIds.length === 0 ? [] : await db.paymentReminder.findMany({ where: { status: 'SENT', action: { not: 'CALL' }, invoiceIds: { hasSome: [...invoiceIds] } }, select: { id: true, status: true, action: true, sentAt: true, invoiceIds: true } })
+  const mails = await reminderMailsOf(db, sent)
+  const named = new Set(
+    sent
+      .filter((row) => {
+        const mail = mails.get(row.id)
+        if (mail?.mail) return mail.mail === 'WAITS'
+        return (mail?.leftOn ?? (row.sentAt ? businessDate(row.sentAt) : null)) === today
+      })
+      .flatMap((row) => row.invoiceIds),
+  )
   return new Set(invoiceIds.filter((id) => named.has(id)))
 }
 

@@ -216,8 +216,13 @@ export function ImportDialog({ model, can, actions }: { model: ImportModel; can:
         {(model.step === 'review' || model.step === 'importing') && plan && (
           <>
             {plan.asks && (
-              <Banner tone="info" title={t(plan.fileIban ? 'import.ours.file' : 'import.ours.settings', { iban: plan.asks.iban.replace(/(.{4})(?=.)/g, '$1 '), bank: plan.asks.bankName ?? plan.asks.holder })}>
-                <p className="fw-bank-muted">{t('import.ours.body')}</p>
+              <Banner tone="warning" title={t(plan.fileIban ? 'import.ours.file' : 'import.ours.settings', { bank: plan.asks.bankName ?? plan.asks.holder })}>
+                <p className="fw-bank-ours">
+                  <span>{plan.asks.holder}</span>
+                  <b>{plan.asks.iban.replace(/(.{4})(?=.)/g, '$1 ')}</b>
+                </p>
+                <p>{t('import.ours.body')}</p>
+                {!plan.asks.mayAdd && <p>{t('import.ours.waits')}</p>}
               </Banner>
             )}
             <KeyValue

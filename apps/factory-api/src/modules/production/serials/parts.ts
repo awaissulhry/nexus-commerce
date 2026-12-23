@@ -13,6 +13,17 @@ export const GONE = { status: { in: ['SHIPPED', 'DELIVERED', 'RETURNED'] }, NOT:
 /** A shipment whose garments are still in the house, and are its own (one that came back gave them back). */
 export const PACKED = { status: { not: 'CANCELLED' }, NOT: [GONE, { status: 'RETURNED', carrierReturnReceivedAt: { not: null } }] } satisfies Prisma.ShipmentWhereInput
 
+/**
+ * Of these shipments, the ones whose garments are out of their boxes: cancelled, or brought back and received. What was printed for one, or said of
+ * it, is on garments of its basket and of no shipment any more; what was looked at there is looked at again. The floor reads those of its own site.
+ */
+export async function emptiedOf(db: Reader, shipmentIds: readonly (string | null)[]): Promise<ReadonlySet<string>> {
+  const ids = [...new Set(shipmentIds.flatMap((id) => id ?? []))]
+  if (ids.length === 0) return new Set()
+  const rows = await db.shipment.findMany({ where: { id: { in: ids }, OR: [{ status: 'CANCELLED' }, { status: 'RETURNED', carrierReturnReceivedAt: { not: null } }] }, select: { id: true } })
+  return new Set(rows.map((row) => row.id))
+}
+
 /** The garments of these shipments, cell by cell: of which basket, when a box of theirs names one (`where`: which shipments). */
 export async function partsOf(db: Reader, cellIds: readonly string[], where: Prisma.ShipmentWhereInput): Promise<Map<string, Leaving[]>> {
   const lines = await db.shipmentLine.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, shipment: where }, select: { workOrderSizeId: true, shipmentId: true, quantity: true, createdAt: true, shipment: { select: { shippedAt: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })

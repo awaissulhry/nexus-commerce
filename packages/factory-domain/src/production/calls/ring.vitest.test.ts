@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, ringsBeside, type Comer, type HurtCall } from './ring'
+import { calledAgainSince, hereSince, hurtNow, hurtStatus, isOldCall, lifeOf, pressRings, ringDue, ringsBeside, type Comer, type HurtCall } from './ring'
 
 const at = (minutes: number, seconds = 0) => new Date(Date.UTC(2026, 0, 5, 8, minutes, seconds))
 const call = (extra: Partial<HurtCall> = {}): HurtCall => ({ status: 'SENT', sentAt: at(0), createdAt: at(0), seenAt: null, pressedAgainAt: null, rungAt: null, ...extra })
@@ -71,7 +71,9 @@ describe('an old call never answers the press of today', () => {
   it('a press rings everybody again; the second tap of one press, and the next ones of half a minute, do not', () => {
     expect(pressRings(call(), [], at(0, 29))).toBe(false)
     expect(pressRings(call(), [], at(0, 30))).toBe(true)
-    expect(pressRings(call({ rungAt: at(5) }), [], at(5, 20))).toBe(false)
+    expect(pressRings(call({ rungAt: at(5), pressedAgainAt: at(5) }), [], at(5, 20))).toBe(false)
+    // The clock rang a moment before: that was no press, so this one counts.
+    expect(pressRings(call({ rungAt: at(5) }), [], at(5, 20))).toBe(true)
     expect(pressRings(call({ status: 'SOLVED' }), [], at(5))).toBe(false)
     // The clock rang a moment ago and somebody said "I am here" since: the press is about that, and never swallowed.
     expect(pressRings(call({ rungAt: at(5) }), [comes(4, 5)], at(5, 6))).toBe(true)
@@ -87,5 +89,19 @@ describe('how it stands', () => {
     // A call of before the rows of who comes: its one taker took it back.
     expect(hurtStatus(call({ status: 'ON_THE_WAY', seenAt: at(1) }), [])).toBe('SEEN')
     expect(hurtStatus(call({ status: 'SOLVED' }), [comes(1)])).toBe('SOLVED')
+  })
+})
+
+describe('"Solved" and "By mistake" end only what they were said of', () => {
+  const again = { pressedAgainAt: at(10) }
+  it('said before the person called again, or on a screen that did not know it: it ends nothing', () => {
+    expect(calledAgainSince(again, { at: at(9) })).toBe(true)
+    expect(calledAgainSince(again, { at: at(11), sawPressAt: at(0) })).toBe(true)
+  })
+  it('said after it, by who knew it; or nobody called again: it ends the call', () => {
+    expect(calledAgainSince(again, { at: at(11), sawPressAt: at(10) })).toBe(false)
+    expect(calledAgainSince(again, { at: at(10), sawPressAt: null })).toBe(false)
+    expect(calledAgainSince(again, {})).toBe(false)
+    expect(calledAgainSince({ pressedAgainAt: null }, { at: at(1), sawPressAt: at(0) })).toBe(false)
   })
 })

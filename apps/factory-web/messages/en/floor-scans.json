@@ -46,7 +46,7 @@
     },
     "NOT_CHECKED": {
       "message": "{code} is not checked yet.",
-      "fix": "Bring it back to Quality. It is packed after its check."
+      "fix": "Take it to Quality first. It is packed after its check."
     },
     "PREVIOUS_NOT_REPORTED": {
       "message": "The operation before this one is not reported yet.",

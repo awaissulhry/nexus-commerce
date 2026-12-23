@@ -308,6 +308,8 @@ export function importHeld(plan: ImportPlan | null, skipErrors: boolean, can: Ba
   if (busy) return { key: 'held.busy' }
   if (!plan.ready) return { key: 'import.mapping.incomplete' }
   if (plan.counts.new === 0) return { key: 'import.refusal.NOTHING_NEW' }
+  // Customers may be asked to pay to an account of the company: who may change it says yes to a new one.
+  if (plan.asks && !plan.asks.mayAdd) return plan.asks.who.length > 0 ? { key: 'import.ours.ask', params: { who: plan.asks.who.join(', ') } } : { key: 'import.ours.askOwner' }
   if (plan.counts.error > 0 && !skipErrors) return { key: 'held.skipErrors', params: { count: plan.counts.error } }
   return null
 }

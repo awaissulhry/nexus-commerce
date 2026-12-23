@@ -56,6 +56,8 @@ const NAMES: Record<CallStep, `production.${string}`> = { SEEN: 'production.seeC
 export interface AnswerBody {
   readonly version?: number | undefined
   readonly occurredAt?: string | undefined
+  /** A person hurt: the last press that the screen knew when its person said that the call is over. */
+  readonly sawPressAt?: string | undefined
   readonly resolutionCode?: string | undefined
   readonly resolutionNote?: string | undefined
   readonly reason?: string | undefined
@@ -122,6 +124,7 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
   const { result, replayed } = await command(caller, { name: NAMES[step], idempotencyKey, input: { callId, step, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const after = await stepInCommand(tools, callId, step, {
       expectedVersion: body.version,
+      said: { at: saidAt, sawPressAt: body.sawPressAt ? parseInstant(body.sawPressAt) : null },
       at: sentAtOf(saidAt ?? occurredAt, tools.now),
       takerId: context.actorId,
       actor: 'RESPONDER',

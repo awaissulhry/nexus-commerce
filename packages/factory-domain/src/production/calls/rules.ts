@@ -188,6 +188,7 @@ export const CALL_REFUSALS = Object.freeze({
   ALREADY_ON_THE_WAY: refusal('ALREADY_ON_THE_WAY', 'Someone is on the way to this call already.', 'Read the call again: it says who is coming.'),
   NOT_HURT: refusal('NOT_HURT', 'Only a call for a person hurt knows "I am here" and "I cannot come".', 'Say you are on the way, or mark it solved.'),
   SOMEBODY_THERE: refusal('SOMEBODY_THERE', 'Somebody is with a hurt person at that place.', 'Both calls stay. Who is there closes that one.'),
+  CALLED_AGAIN: refusal('CALLED_AGAIN', 'They called again since: this call is not over.', 'Go and look at the hurt person first. Then press it once more.'),
   SAFETY_MINUTES: refusal('SAFETY_MINUTES', 'A call for a person hurt rings again every 2 minutes until somebody is there. This never changes.', 'Change the minutes of another kind of call.'),
   OUTCOME_NAMED: refusal('OUTCOME_NAMED', 'What this call led to is named already.', 'Open that record from the call.'),
   KIND_FIXED: refusal('KIND_FIXED', 'A call type keeps its kind: the calls already sent were routed by it.', 'Switch this type off and add a new one with the other kind.'),

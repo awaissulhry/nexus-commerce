@@ -268,7 +268,7 @@ export function FloorLineView() {
     const call = selectedCall(callRows.rows ?? [], picked)
     if (!call) return
     try {
-      await queue.enqueue(CALL_ANSWER, answerPayload(call.id, step))
+      await queue.enqueue(CALL_ANSWER, answerPayload(call, step))
       feedback('success')
       ownChange.current = true
     } catch {

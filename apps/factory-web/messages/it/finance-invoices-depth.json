@@ -15,6 +15,7 @@
   },
   "refusal": {
     "DATABASE": "Qualcuno l'ha cambiato nello stesso momento: è stato riletto, riprova.",
+    "NOT_SENT": "Ci sono fatture non ancora al fisco: di’ chi le manda.",
     "SWITCH_OFF": "Attende il commercialista: il suo interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "IN_FORCE": "Un codice in vigore non si modifica mai: crea una nuova versione da un giorno successivo.",
     "OVERLAP": "Un'altra versione di questo codice copre alcuni di questi giorni: cambia prima i suoi giorni.",
@@ -754,9 +755,15 @@
       "appSays": "Ogni fattura parte con il tuo clic.",
       "appNotLinked": "L’app non è ancora collegata. Fino ad allora ogni fattura resta in Da fare, e per ognuna dici che è partita.",
       "accountant": "Il nostro commercialista",
-      "accountantSays": "Prende i file delle fatture dall’app. Per la singola fattura non si chiede più niente a nessuno.",
-      "savedAccountant": "Salvato. Le manda il commercialista. In Da fare niente aspetta il fisco.",
-      "savedApp": "Salvato. Da ora le manda l’app. Quelle emesse prima sono andate con il commercialista."
+      "accountantSays": "Prende i file delle fatture dall’app. Per una nuova fattura non si chiede più niente a nessuno. Una rifiutata dal fisco resta in Da fare.",
+      "savedAccountant": "Salvato. Quello che emetti da ora va con il commercialista.",
+      "savedApp": "Salvato. Da ora le manda l’app. Quelle emesse mentre le mandava il commercialista sono andate con lui.",
+      "waiting_one": "{count} fattura non è ancora al fisco: {numbers}",
+      "waiting_other": "{count} fatture non sono ancora al fisco: {numbers}",
+      "waitingAsk": "Chi la manda? Quello che emetti da ora va con il commercialista.",
+      "waitingAccountant": "Il commercialista, anche questo",
+      "waitingApp": "L’app: resta in Da fare",
+      "waitingCancel": "Annulla"
     },
     "days": {
       "title": "Entro quando è all’Agenzia?",

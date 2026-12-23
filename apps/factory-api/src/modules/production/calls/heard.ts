@@ -216,6 +216,8 @@ export interface CallForMe {
   readonly here: boolean
   readonly comers: { readonly name: string | null; readonly office: boolean; readonly minutes: number; readonly here: boolean }[]
   readonly rung: number
+  /** When they pressed last. */
+  readonly pressedAt: string | null
   /** The reader said "I am here", and the person called again since: they say it anew. */
   readonly again: boolean
   /** Who called said that it is the same person, who is in another place now (./same.ts): where the reader was coming to. */
@@ -320,6 +322,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
             .filter((comer) => comer.personId !== context.actorId)
             .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comer.comingAt, now), here: hereSince(row, comer) !== null })),
           rung: row.rungCount,
+          pressedAt: row.perPerson ? toUtcIso(row.pressedAgainAt ?? row.sentAt) : null,
           closed: closers.get(row.id) ?? null,
           emergency: isPerPersonCode(row.type.code) ? emergency : null,
         }

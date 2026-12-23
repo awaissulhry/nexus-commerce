@@ -9,7 +9,7 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
  *
  *   the papers of the law     a stop where the law holds, elsewhere a reason
  *   GARMENT_LABELS_OWED       garments that have no label yet, or one that nobody looked at: put it right, or a reason
- *   BOX_LABEL_AGAIN           a box whose printed label is not true any more (its address changed): print a new one, or a reason
+ *   BOX_LABEL_AGAIN           a box whose label is not true any more (its address changed): a new one, or an answer of its own (withBoxAnswer)
  *   BOX_LABEL_NOT_OUT         a box whose good label never came out of the printer: print it, or say that it is on the box
  *   the others of the door    who fetched them, the customer's answer that is still to come, the bag and the tag
  *   the warnings of the order a payment, a price (sales/warnings/kinds): one press passes them
@@ -19,6 +19,9 @@ import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from 
 export const GARMENT_LABELS_OWED = 'GARMENT_LABELS_OWED'
 export const BOX_LABEL_AGAIN = 'BOX_LABEL_AGAIN'
 export const BOX_LABEL_NOT_OUT = 'BOX_LABEL_NOT_OUT'
+/** The answers that pass an old label, named beside the codes of the press: a new one was sent and is on the box; or somebody put it right by hand. */
+export const BOX_LABEL_NEW_ON = 'BOX_LABEL_NEW_ON'
+export const BOX_LABEL_BY_HAND = 'BOX_LABEL_BY_HAND'
 /** A label comes out in seconds. After this it did not: for the window that waits, and for the server that is asked later. */
 export const LABEL_COMES_WITHIN_MS = 20_000
 
@@ -40,26 +43,57 @@ export function labelsOwedCheck(owed: number, toLook = 0): CheckResult | null {
 
 const listed = (boxes: readonly { readonly seq: number }[]): string => boxes.map((box) => box.seq).sort((a, b) => a - b).join(', ')
 
+/** A box the door may ask about. `newSent`: its old label is on it or may be, and the new one was sent to a printer that never said "printed". */
+export interface DoorBox {
+  readonly seq: number
+  readonly printedBefore: boolean
+  readonly neverCame?: boolean
+  readonly newSent?: boolean
+}
+const isOld = (box: DoorBox): boolean => box.printedBefore && !box.neverCame
+const both = (said: readonly { readonly en: string; readonly it: string }[]) => ({ en: said.map((one) => one.en).join(' '), it: said.map((one) => one.it).join(' ') })
+
 /**
- * Boxes whose label was printed and is not true any more, and boxes whose good label never came out of the printer (`neverCame`: the printer is
- * off, or it failed). Two questions: "the label is on the box" answers the second, and never the first. A box nobody printed a label for is not
- * asked about.
+ * Boxes whose label is not true any more, and boxes whose good label never came out of the printer (`neverCame`: the printer is off, or it failed)
+ * with no old one on them. Two questions: "the label is on the box" answers the second, and never the first. A box nobody printed a label for is
+ * not asked about.
  */
-export function boxLabelsCheck(boxes: readonly { readonly seq: number; readonly printedBefore: boolean; readonly neverCame?: boolean }[]): CheckResult[] {
+export function boxLabelsCheck(boxes: readonly DoorBox[]): CheckResult[] {
   const never = boxes.filter((box) => box.neverCame)
-  const again = boxes.filter((box) => box.printedBefore && !box.neverCame)
-  return [
+  const again = boxes.filter((box) => isOld(box) && !box.newSent)
+  const lost = boxes.filter((box) => isOld(box) && box.newSent)
+  const old = [
     ...(again.length === 0
       ? []
       : again.length === 1
-        ? [check(BOX_LABEL_AGAIN, { en: `The label of box ${listed(again)} must be printed again: what it says is not true any more.`, it: `L’etichetta della scatola ${listed(again)} va stampata di nuovo: quello che dice non è più vero.` })]
-        : [check(BOX_LABEL_AGAIN, { en: `The labels of boxes ${listed(again)} must be printed again: what they say is not true any more.`, it: `Le etichette delle scatole ${listed(again)} vanno stampate di nuovo: quello che dicono non è più vero.` })]),
+        ? [{ en: `The label of box ${listed(again)} must be printed again: what it says is not true any more.`, it: `L’etichetta della scatola ${listed(again)} va stampata di nuovo: quello che dice non è più vero.` }]
+        : [{ en: `The labels of boxes ${listed(again)} must be printed again: what they say is not true any more.`, it: `Le etichette delle scatole ${listed(again)} vanno stampate di nuovo: quello che dicono non è più vero.` }]),
+    ...(lost.length === 0
+      ? []
+      : lost.length === 1
+        ? [{ en: `The new label of box ${listed(lost)} has not come out of the printer. What the old one says is not true any more.`, it: `La nuova etichetta della scatola ${listed(lost)} non è uscita dalla stampante. Quello che dice la vecchia non è più vero.` }]
+        : [{ en: `The new labels of boxes ${listed(lost)} have not come out of the printer. What the old ones say is not true any more.`, it: `Le nuove etichette delle scatole ${listed(lost)} non sono uscite dalla stampante. Quello che dicono le vecchie non è più vero.` }]),
+  ]
+  return [
+    ...(old.length === 0 ? [] : [check(BOX_LABEL_AGAIN, both(old))]),
     ...(never.length === 0
       ? []
       : never.length === 1
         ? [check(BOX_LABEL_NOT_OUT, { en: `The label of box ${listed(never)} did not come out of the printer.`, it: `L’etichetta della scatola ${listed(never)} non è uscita dalla stampante.` })]
         : [check(BOX_LABEL_NOT_OUT, { en: `The labels of boxes ${listed(never)} did not come out of the printer.`, it: `Le etichette delle scatole ${listed(never)} non sono uscite dalla stampante.` })]),
   ]
+}
+
+/**
+ * What a press passes about old labels. A reason passes one only when the press names an answer about the LABEL: a reason given for something else
+ * (the garments) never does. "The new label is on the box" holds only where a new one was sent, for every such box.
+ */
+export function withBoxAnswer<T extends OverrideInput | null | undefined>(override: T, boxes: readonly DoorBox[]): T {
+  if (!override) return override
+  const old = boxes.filter(isOld)
+  const answered = override.codes.includes(BOX_LABEL_BY_HAND) || (override.codes.includes(BOX_LABEL_NEW_ON) && old.length > 0 && old.every((box) => box.newSent))
+  const others = override.codes.filter((code) => code !== BOX_LABEL_AGAIN && code !== BOX_LABEL_NEW_ON && code !== BOX_LABEL_BY_HAND)
+  return { ...override, codes: answered ? [...others, BOX_LABEL_AGAIN] : others }
 }
 
 /** The path of a warning in the refusal (apps/factory-api platform/audit/passed-warnings says the same one). */
