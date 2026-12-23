@@ -303,3 +303,9 @@ p.fw-bank-muted[role='status'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Which invoices a transfer paid: a list of its own height, the sum below it stays in sight. */
+.fw-bank-pay-rows {
+  max-height: 40vh;
+  overflow-y: auto;
+}
