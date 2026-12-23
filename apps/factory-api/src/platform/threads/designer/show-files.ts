@@ -55,6 +55,14 @@ export async function showFiles(caller: CommandCaller, context: OfficeContext, i
   })
 }
 
+/** Whether another message to the customer carries this file: one that went, or a mail in its ten seconds. A mail that was taken back carries nothing. */
+async function carriedElsewhere(tx: CommandTools['tx'], fileId: string, exceptMessageId: string | null | undefined): Promise<boolean> {
+  const carriers = (await tx.message.findMany({ where: { audience: 'PARTNER', attachmentFileIds: { has: fileId }, ...(exceptMessageId ? { id: { not: exceptMessageId } } : {}) }, select: { id: true } })).map((message) => message.id)
+  if (carriers.length === 0) return false
+  const back = new Set((await tx.emailOutbound.findMany({ where: { messageId: { in: carriers }, status: 'WITHDRAWN' }, select: { messageId: true } })).map((mail) => mail.messageId))
+  return carriers.some((id) => !back.has(id))
+}
+
 /** What this act showed is the office's again — but for a file that another message to the customer carries. */
 export async function hideFiles(tools: CommandTools, input: FilesToShow & { readonly companyId: string | null; readonly exceptMessageId?: string | null }): Promise<void> {
   const { tx } = tools
@@ -66,7 +74,7 @@ export async function hideFiles(tools: CommandTools, input: FilesToShow & { read
     const fileId = share.recordId
     if (!fileId || !before.visibility || done.has(fileId)) continue
     done.add(fileId)
-    if (await tx.message.findFirst({ where: { audience: 'PARTNER', attachmentFileIds: { has: fileId }, ...(input.exceptMessageId ? { id: { not: input.exceptMessageId } } : {}) }, select: { id: true } })) continue
+    if (await carriedElsewhere(tx, fileId, input.exceptMessageId)) continue
     const hidden = await tx.storedFile.updateMany({ where: { id: fileId, partyId: input.partyId, visibility: { has: 'PARTNER' } }, data: { visibility: before.visibility, partyId: before.partyId ?? null, version: { increment: 1 }, updatedAt: tools.now } })
     if (hidden.count > 0) tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: fileId, companyId: input.companyId, after: { visibility: before.visibility, partyId: before.partyId ?? null, hiddenAgainFor: input.shownFor } })
   }
