@@ -38,6 +38,7 @@ export const readRow = (over: Partial<SheetRowRead> = {}): SheetRowRead => ({
   restricted: false,
   customerOnHold: false,
   pieces: 5,
+  measuresToReview: false,
   may: { confirm: false, deleteDraft: false, editLines: 'AMEND' },
   lines: [readLine(1)],
   departments: null, // owb-of-wf2 (W5)

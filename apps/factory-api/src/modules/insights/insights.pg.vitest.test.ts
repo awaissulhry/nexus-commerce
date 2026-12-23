@@ -395,6 +395,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
       ['SUPPLIER_DOCUMENT', 0],
       // B-W2b-307: the approval engine's requests addressed to me (none here).
       ['APPROVAL_TASK', 0],
+      ['YES_AGAIN', 0],
     ])
     expect(answer.counts.tiles.map((tile: Json) => [tile.tile, tile.count])).toEqual([
       ['ALL', 4],
@@ -442,7 +443,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     // B-W2b-F13b: + the delivery addresses customers added (a tile at 0 here).
     // B-W2b-307: + the approval engine's requests addressed to me.
     // B-W2b-385: + inquiries waiting for us over a working day (a tile at 0 here).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK'])
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN'])
   })
 
   it('mail to sort: the email-in list of whoever sorts the company’s mail (triage, held, unreadable), opened in its own review', async () => {

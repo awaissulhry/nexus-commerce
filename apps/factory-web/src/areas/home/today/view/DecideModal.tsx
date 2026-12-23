@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { AlarmClock, Check, CheckCircle2, ExternalLink, Eye, UserRound, X } from 'lucide-react'
 import { Banner, Field, KeyValue, type KeyValueItem } from '@nexus/ui/components'
 import { Button, Kbd, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useStateOf } from '../../../../lib/use-state-of'
 import { decideKey, DECIDED_HERE, dueWords, offersVerb, OWN_KINDS, ownVerbHeld, ownVerbKey, rejectReasonProblem, verbHeld, verbKey, type Loaded, type LiveState, type Notice, type OwnVerb, type QueueItem, type QuoteReview, type ReviewState, type RowVerb } from '../model'
 import { phraseText, sentenceText } from '../words'
 
@@ -77,14 +78,10 @@ export function DecideModal({
   const decidedHere = item !== null && DECIDED_HERE.has(item.kind)
   const review = item && decidedHere ? (reviews[item.key] ?? { status: 'loading' as const }) : null
   const ready = review?.status === 'ready' ? review.data : null
-  const [rejecting, setRejecting] = useState(false)
-  const [reason, setReason] = useState('')
-  const [tried, setTried] = useState(false)
-  useEffect(() => {
-    setRejecting(false)
-    setReason('')
-    setTried(false)
-  }, [open])
+  // They belong to the item that is open: the next one starts empty while it is drawn.
+  const [rejecting, setRejecting] = useStateOf([open], false)
+  const [reason, setReason] = useStateOf([open], '')
+  const [tried, setTried] = useStateOf([open], false)
 
   const canDecide = ready !== null && ready.decidable && !busy
   const approve = () => {

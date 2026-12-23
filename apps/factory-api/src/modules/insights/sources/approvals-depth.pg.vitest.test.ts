@@ -40,9 +40,9 @@ const id = (key: string) => seedUuid(NS, key)
 const firstId = (key: string) => `00000000${id(key).slice(8)}`
 const A = { tenant: id('tenant'), companyA: id('company:A'), siteA1: id('site:A1'), owner: id('actor') }
 
-const PEOPLE = { owner: newId(), buyer: newId(), finance: newId(), manager: newId(), quality: newId() } as const
+const PEOPLE = { owner: newId(), buyer: newId(), finance: newId(), manager: newId(), quality: newId(), sales: newId() } as const
 type Person = keyof typeof PEOPLE
-const ROLES: Record<Person, string> = { owner: 'owner', buyer: 'buyer', finance: 'finance', manager: 'production_manager', quality: 'quality_inspector' }
+const ROLES: Record<Person, string> = { owner: 'owner', buyer: 'buyer', finance: 'finance', manager: 'production_manager', quality: 'quality_inspector', sales: 'sales' }
 
 function grantsOf(role: string): Grant[] {
   const template = templateOf(role)!
@@ -148,8 +148,13 @@ describe('the approval engine’s requests in the inbox (B-W2b-282’s gap: no T
     expect(held).toMatchObject({ severity: 'LOW', due: null, words: { sentence: { key: 'APPROVAL_TASK.CHANGED' } } })
     expect(held.sentence).toMatch(/ must ask again\.$/)
     const again = ((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items as Json[]).filter((row) => row.key.endsWith(task.id))
-    expect(again).toMatchObject([{ category: 'ALERT', severity: 'HIGH', why: 'You asked for it.', words: { sentence: { key: 'YES_AGAIN.CHANGED' } } }])
+    expect(again).toMatchObject([{ category: 'APPROVAL', severity: 'HIGH', why: 'You asked for it.', words: { sentence: { key: 'YES_AGAIN.CHANGED' } } }])
     expect((await ok('finance', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
+    // It is theirs alone, also for Sales, whose Today reads its own things and only counts the alerts of everybody.
+    await force(`UPDATE "ApprovalTask" SET "requestedById" = $2, "createdById" = $2 WHERE id = $1`, [task.id, PEOPLE.sales])
+    expect((await approvals('sales')).filter((row) => row.key.endsWith(task.id))).toMatchObject([{ kind: 'YES_AGAIN', category: 'APPROVAL' }])
+    expect((await approvals('buyer')).filter((row) => row.key.endsWith(task.id))).toEqual([])
+    await force(`UPDATE "ApprovalTask" SET "requestedById" = $2, "createdById" = $2 WHERE id = $1`, [task.id, PEOPLE.buyer])
     await force(`UPDATE "ApprovalTask" SET fingerprint = $2 WHERE id = $1`, [task.id, asked.fingerprint])
     expect((await ok('buyer', 'GET', '/home/today?limit=200&kind=YES_AGAIN')).items).toEqual([])
 
