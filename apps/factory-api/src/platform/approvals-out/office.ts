@@ -46,7 +46,7 @@ import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { askedAboutBefore } from './picture-before'
 import { adapterFor, adapterOf } from './records'
-import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
+import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, REQUEST_GONE, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
 /**
  * The office's side of approval requests (B-W2b-184; COL-064; design links.approve conn "Office: sales.orders › Changes,
@@ -81,9 +81,6 @@ function officeOf(request: FastifyRequest): { context: OfficeContext; actor: Act
 }
 
 const scopeOf = (record: { readonly companyId: string; readonly siteId: string | null; readonly partyId: string | null }) => ({ companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), ...(record.partyId ? { partyId: record.partyId } : {}) })
-
-/** A request nobody has, and one beyond the reader's customers: the same words. */
-const REQUEST_GONE = 'Approval request not found.'
 
 function needs(actor: Actor, adapter: RecordAdapter, scope: ReturnType<typeof scopeOf>, mode: 'view' | 'ask', gone = 'Record not found.'): void {
   const platform = mode === 'ask' ? PARTNERS_APPROVALS_ASK : PARTNERS_APPROVALS_VIEW

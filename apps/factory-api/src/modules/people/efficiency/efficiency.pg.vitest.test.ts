@@ -509,6 +509,9 @@ describe('the standard review (MES-251; c.c. art. 2101)', () => {
     for (const [method, url, body] of asks) expect((await no('oneCustomer', method, url, body, 403)).message, url).toBe(EVERY_PARTY_WORDS.en)
     expect(await audits('people.decideStandardReview', routing)).toHaveLength(0)
     await ok('oneCustomer', 'GET', `/people/efficiency?${scope}`)
+    // How long an operation runs names no product; asked for one product it would.
+    await ok('oneCustomer', 'GET', `/people/efficiency/cycle-time?${scope}`)
+    expect((await no('oneCustomer', 'GET', `/people/efficiency/cycle-time?${scope}&styleId=${newId()}`, undefined, 403)).message).toBe(EVERY_PARTY_WORDS.en)
   })
 
   it('a decision is a person\'s, with a reason, and is refused to whoever only reads', async () => {

@@ -125,7 +125,8 @@ export async function cycleTime(caller: CommandCaller, query: Query) {
   refuseAnyPerson(query)
   const now = serverClock.now()
   return caller.withClient(async (db) => {
-    const site = await siteFor(db, context, query.siteId, [PEOPLE_EFFICIENCY_VIEW])
+    // Asked for one product it says whose work it was: for who reaches every customer.
+    const site = query.styleId === undefined ? await siteFor(db, context, query.siteId, [PEOPLE_EFFICIENCY_VIEW]) : await siteOfEveryCustomer(db, context, query.siteId, PEOPLE_EFFICIENCY_VIEW)
     const setup = await siteLines(db, site)
     requireLine(setup, query.lineId)
     const range = rangeOf(query, site.timezone, now)
