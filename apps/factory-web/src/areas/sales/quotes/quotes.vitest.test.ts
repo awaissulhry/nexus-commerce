@@ -277,8 +277,8 @@ describe('the quote record’s tabs (B-TH-257): Lines · Price & margin · Terms
     expect(tabOf(undefined)).toBe('lines')
   })
   it('the tab words: "Revisions" for the quote’s copies, "Approval & sending" for the merged tab, in it and en', () => {
-    expect(CATALOGUE.en.sales?.['tab.versions']).toBe('Revisions')
-    expect(CATALOGUE.it.sales?.['tab.versions']).toBe('Revisioni')
+    expect(CATALOGUE.en.sales?.['tab.versions']).toBe('Versions')
+    expect(CATALOGUE.it.sales?.['tab.versions']).toBe('Versioni')
     expect(CATALOGUE.en.sales?.['tab.approval']).toBe('Approval & sending')
     expect(CATALOGUE.it.sales?.['tab.approval']).toBe('Approvazione e invio')
     for (const locale of LOCALES) for (const gone of ['tab.documents', 'tab.activity', 'record.dock', 'record.dockHint', 'record.noPanels']) expect(CATALOGUE[locale].sales?.[gone], `${locale} ${gone}`).toBeUndefined()

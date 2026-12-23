@@ -3,7 +3,7 @@
   "subtitle": "VersionCompare, RuleBuilder, SizeColumns and GarmentZoneMap with made-up data, in the page’s language.",
   "section": {
     "compare": "Compare two versions",
-    "compareNote": "A made-up BOM: Rev 3 (released) against Rev 4 (draft).",
+    "compareNote": "A made-up BOM: version 3 (released) against version 4 (draft).",
     "rules": "Rules",
     "rulesNote": "A quote approval rule and an option rule.",
     "sizes": "Values per size",
@@ -12,9 +12,9 @@
     "zonesNote": "Pick a zone, a heat map of defects and a risk assessment on the same sketch."
   },
   "compare": {
-    "rev3": "Rev 3",
+    "rev3": "Version 3",
     "rev3Note": "Released",
-    "rev4": "Rev 4",
+    "rev4": "Version 4",
     "rev4Note": "Draft",
     "qty": "Quantity",
     "supplier": "Supplier",
@@ -77,7 +77,7 @@
     "cleared": "Cleared: {pom}, size {size}",
     "filled_one": "{count} value filled on {pom}",
     "filled_other": "{count} values filled on {pom}",
-    "released": "Rev 3 is released and frozen.",
+    "released": "Version 3 is released and frozen.",
     "hint": "Type a value with a comma or a point; paste a row copied from a spreadsheet; an empty cell is missing, never 0."
   },
   "zones": {

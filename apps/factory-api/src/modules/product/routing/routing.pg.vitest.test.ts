@@ -348,7 +348,7 @@ describe('release, copy and compare (A1 §2.5)', () => {
     expect(routing).toMatchObject({ revision: { status: 'RELEASED' }, editable: false, issues: [], warnings: [] })
     const version = routing.revision.version
     const url = routingUrl(jacket, revision1)
-    const frozen = { code: 'invalid_state', message: 'Revision 1 is released: its routing is frozen. Copy it into a new draft to change it.' }
+    const frozen = { code: 'invalid_state', message: 'Version 1 is released: its routing is frozen. Copy it into a new draft to change it.' }
     const step = seedStep('SEED-SEW-ASM')
     expect(await refused('engineer', 'POST', `${url}/steps`, { version, operations: [{ operationId: CUT }] }, 409)).toMatchObject(frozen)
     expect(await refused('engineer', 'PATCH', `${url}/steps/${step}`, { version, standardMinutes: '90' }, 409)).toMatchObject(frozen)
@@ -395,7 +395,7 @@ describe('release, copy and compare (A1 §2.5)', () => {
     const other = (await ok('engineer', 'POST', '/product/styles', { companyId: companyB, code: 'RT-JKT-03', name: 'Unreleased (made up)', productType: 'JACKET', sizeScaleId: scale, sizes: ['52'], baseSize: '52' }, 201)).style.id
     const otherDraft = (await ok('engineer', 'POST', `/product/styles/${other}/revisions`, {}, 201)).revision.id
     expect((await refused('engineer', 'POST', url, { version, fromStyleId: other }, 404)).message).toBe('That style has no released routing.')
-    expect((await refused('engineer', 'POST', url, { version, fromStyleId: other, fromRevisionId: otherDraft }, 409)).message).toBe('Revision 1 is draft: steps are copied only from a released routing.')
+    expect((await refused('engineer', 'POST', url, { version, fromStyleId: other, fromRevisionId: otherDraft }, 409)).message).toBe('Version 1 is draft: steps are copied only from a released routing.')
     // Company A's person cannot see company B's style, so cannot copy from it.
     expect((await refused('companyA', 'POST', url, { version, fromStyleId: other, fromRevisionId: otherDraft }, 404)).message).toBe('Style not found.')
     expect((await getRouting(jacket2, draft2)).revision.version).toBe(version)
@@ -613,7 +613,7 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
     expect(line.routingStep).toEqual({ seq: 30, code: 'RT-FIN-EDGE', name: 'Edge paint and finish' })
     expect((await historyOf('BomLine', line.id))[0]).toMatchObject({ after: { routingSeq: 30 } })
     const wrong = await refused('companyA', 'PATCH', `${bomUrl()}/lines/${line.id}`, { version: bom.revision.version, routingSeq: 35 }, 400)
-    expect(wrong.issues).toEqual([{ path: 'body/routingSeq', message: "Step 35 is not in this revision's routing: choose one of its steps (10, 20, 30, 40)." }])
+    expect(wrong.issues).toEqual([{ path: 'body/routingSeq', message: "Step 35 is not in this version's routing: choose one of its steps (10, 20, 30, 40)." }])
     // The finishing step moves to 20: its line goes with it (the key's ON UPDATE CASCADE); then back.
     await reorder([ids.cut, ids.fin, ids.sew, ids.qc])
     expect((await ok('companyA', 'GET', bomUrl())).bom.lines[0].routingStep).toMatchObject({ seq: 20, code: 'RT-FIN-EDGE' })

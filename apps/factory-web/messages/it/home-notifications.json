@@ -264,10 +264,11 @@
         "alert": "{actor} ti ha assegnato l’avviso \"{title}\" su {record}"
       },
       "approval": {
-        "quote_requested": "{actor} ti chiede di approvare il preventivo {record}{figure}",
-        "quote_decided": "{actor} ha {status} la tua richiesta di approvazione del preventivo {record}",
-        "nudged": "{actor} ti ricorda: il preventivo {record} aspetta ancora la tua approvazione",
+        "quote_requested": "{actor} ti chiede di approvare l'offerta {record}{figure}",
+        "quote_decided": "{actor} ha {status} la tua richiesta di approvazione dell'offerta {record}",
+        "nudged": "{actor} ti ricorda: l'offerta {record} aspetta ancora la tua approvazione",
         "taskAsked": "{actor} chiede il tuo sì su {record}: {title}",
+        "taskNobody": "Per ora nessuno può dire sì a {record}: {title}. La sua regola di approvazione ha bisogno di un’altra persona.",
         "taskDecided": "{actor} ha {status} la tua richiesta su {record}: {title}",
         "smvAsked": "{actor} ti chiede di approvare una modifica del tempo standard dell’operazione {record}: {title}"
       },
@@ -288,7 +289,7 @@
         "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
         "full": "Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli",
         "codes": "Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano",
-        "links": "Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo",
+        "links": "Le email di oggi da {title} sono finite: un’email con un link (un’offerta, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo",
         "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
         "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
         "connectedLooks": "{actor} ha collegato la casella {title}: ora le email partono da lì, e l’app vi cerca le lettere che dicono «questa email non è arrivata»",
@@ -503,8 +504,8 @@
       "rules": {
         "softer": {
           "quoteDiscount": "{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere",
-          "quoteMargin": "{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì",
-          "quoteMarginRole": "{actor} ha cambiato una regola di {record}: i preventivi di un ruolo possono rendere meno prima che serva un sì",
+          "quoteMargin": "{actor} ha cambiato una regola di {record}: un'offerta può rendere meno prima che serva un sì",
+          "quoteMarginRole": "{actor} ha cambiato una regola di {record}: le offerte di un ruolo possono rendere meno prima che serva un sì",
           "quoteDeposit": "{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo",
           "cancelFee": "{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente",
           "returnFee": "{actor} ha cambiato una regola di {record}: un reso costa meno al cliente",

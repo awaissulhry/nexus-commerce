@@ -58,7 +58,7 @@ async function sizeLabelsOf(db: Db, style: Pick<BomStyleRow, 'sizeScaleId' | 'si
 export async function depthViewOf(db: Db, style: BomStyleRow, revision: Pick<RevisionRow, 'id'>, editable: boolean): Promise<RoutingDepthView> {
   const days = await db.styleRevision.findMany({ where: { styleId: style.id }, select: REVISION_DAY_COLUMNS })
   const mine = effectiveDays(days.map(revisionDaysOf)).find((entry) => entry.revision.id === revision.id)
-  if (!mine) throw new NotFoundError('Revision not found.')
+  if (!mine) throw new NotFoundError('Version not found.')
   const steps = await readDepthSteps(db, revision.id)
   const settings = await readSettings(db, 'step', steps.map((step) => step.id))
   const library = await readSettings(db, 'operation', steps.map((step) => step.operationId))

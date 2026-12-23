@@ -2,7 +2,7 @@ import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { BANK_LINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
-import { type Accepted, IMPORT_REFUSALS, LINE_VIEWS, STATEMENT_REFUSALS, WRITE_OFF_REFUSALS, type BankFormat, type BankLine, type BankMatch, type FiguresEntries, type ImportPlan, type LineCounts, type LineView, type MatchConfidence, type StatementColumn } from './api'
+import { type Accepted, type LeftOut, IMPORT_REFUSALS, LINE_VIEWS, STATEMENT_REFUSALS, WRITE_OFF_REFUSALS, type BankFormat, type BankLine, type BankMatch, type FiguresEntries, type ImportPlan, type LineCounts, type LineView, type MatchConfidence, type StatementColumn } from './api'
 import type { FiguresAnswer } from '@nexus/factory-domain/receivables-figures/contracts'
 import { knownName } from '../_shared/model'
 
@@ -239,17 +239,23 @@ const has = (list: readonly string[], code: string) => list.includes(code)
 export const softLocked = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'period/SOFT_LOCKED')
 
 /** Why the money of an acceptance stays (the codes of POST /payments/:id/take-back, which goes the same way). */
-export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'PAID_A_SUPPLIER', 'BANK_PAID_MORE', 'BANK_PAID_LESS'] as const
+export const TAKE_BACK_REFUSALS = ['REFUNDED', 'CARRIED', 'DEPOSIT_INVOICE_ISSUED', 'DEPOSIT_INVOICE_DRAFT', 'PAID_A_SUPPLIER', 'BANK_PAID_MORE', 'BANK_PAID_LESS', 'ONE_BY_ONE'] as const
 
-/** What the accepted lines did, each said with its number: customers' payments, suppliers' invoices paid with it, and those that are not, with why. */
-export function acceptedPhrases(answers: readonly Pick<Accepted, 'recorded' | 'supplierInvoice'>[]): Phrase[] {
-  const count = (test: (answer: Pick<Accepted, 'recorded' | 'supplierInvoice'>) => boolean) => answers.filter(test).length
+type Did = Pick<Accepted, 'recorded' | 'supplierInvoice' | 'invoice'>
+/**
+ * What the accepted lines did, each said with its number: customers' payments, suppliers' invoices paid with it, and those that are not, with why.
+ * An invoice that was said paid before, on quite another day, is asked about by name; and so is a line that was left out.
+ */
+export function acceptedPhrases(answers: readonly Did[], left: readonly LeftOut[], sayDay: (day: string) => string): Phrase[] {
+  const count = (test: (answer: Did) => boolean) => answers.filter(test).length
   const customers = count((answer) => answer.recorded)
   const plain = count((answer) => !answer.recorded && (answer.supplierInvoice === null || answer.supplierInvoice === 'PAID_BEFORE'))
   return [
+    ...answers.flatMap((answer) => (answer.supplierInvoice === 'PAID_TWICE' && answer.invoice?.paidOn ? [{ key: 'acceptedNow.PAID_TWICE', params: { number: answer.invoice.number, day: sayDay(answer.invoice.paidOn) } }] : [])),
     ...(customers > 0 ? [{ key: 'acceptedNow.customers', params: { count: customers } }] : []),
-    ...(['PAID', 'WAITS_YES', 'AMOUNT', 'NO_RIGHT'] as const).flatMap((what) => (count((answer) => answer.supplierInvoice === what) > 0 ? [{ key: `acceptedNow.${what}`, params: { count: count((answer) => answer.supplierInvoice === what) } }] : [])),
+    ...(['PAID', 'WAITS_YES', 'IN_LIST', 'AMOUNT', 'NO_RIGHT'] as const).flatMap((what) => (count((answer) => answer.supplierInvoice === what) > 0 ? [{ key: `acceptedNow.${what}`, params: { count: count((answer) => answer.supplierInvoice === what) } }] : [])),
     ...(plain > 0 ? [{ key: 'acceptedNow.plain', params: { count: plain } }] : []),
+    ...left.map((entry) => ({ key: `leftOut.${entry.why}`, params: { number: entry.number } })),
   ]
 }
 

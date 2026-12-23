@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { findCustomers, openItems } from '../_shared/api'
 import { allocationsOf, knownName } from '../_shared/model'
 import { planOf } from '../_shared/placement'
-import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type BankLine, type BankStatement, type LineCounts } from './api'
+import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type LeftOut, type BankLine, type BankStatement, type LineCounts } from './api'
 import { acceptedPhrases, BANK_BAR, besideOf, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
@@ -24,7 +24,7 @@ const SLOW_MS = 1000
  * all or none), take back (`POST …/matches/:id/reverse`), look again (`POST …/suggestions/refresh`). After an acceptance the
  * next line opens (J / K order).
  */
-export function useLines(api: ApiClient, can: BankCan, companyId: string | null, address: BankAddress, go: (next: Partial<BankAddress>) => void, onAccepted?: (answers: readonly Accepted[], said: readonly Phrase[]) => void) {
+export function useLines(api: ApiClient, can: BankCan, companyId: string | null, address: BankAddress, go: (next: Partial<BankAddress>) => void, sayDay: (day: string) => string, onAccepted?: (answers: readonly Accepted[], said: readonly Phrase[]) => void) {
   const [counts, setCounts] = useState<Part<LineCounts>>({ value: null, problem: null })
   const [rows, setRows] = useState<BankLine[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
@@ -155,9 +155,9 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   }
 
   /** What a press did, said on the page; and the page offers its one Undo. */
-  const saidAccepted = (answers: readonly Accepted[]) => {
-    const phrases = acceptedPhrases(answers)
-    setNotice({ tone: answers.some((answer) => answer.supplierInvoice !== null && answer.supplierInvoice !== 'PAID' && answer.supplierInvoice !== 'PAID_BEFORE') ? 'warning' : 'success', phrases })
+  const saidAccepted = (answers: readonly Accepted[], left: readonly LeftOut[] = []) => {
+    const phrases = acceptedPhrases(answers, left, sayDay)
+    setNotice({ tone: left.length > 0 || answers.some((answer) => answer.supplierInvoice !== null && answer.supplierInvoice !== 'PAID' && answer.supplierInvoice !== 'PAID_BEFORE') ? 'warning' : 'success', phrases })
     onAccepted?.(answers, phrases)
   }
 
@@ -300,9 +300,9 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     if (!review || !companyId || review.phase !== 'ready' || review.entries.length === 0) return
     setReview({ ...review, phase: 'saving' })
     try {
-      const answers = await acceptMany(api, companyId, review.entries.map((entry) => entry.match))
-      setReview((state) => (state ? { ...state, phase: 'done', problems: null, done: answers } : state))
-      saidAccepted(answers)
+      const { accepted, left } = await acceptMany(api, companyId, review.entries.map((entry) => entry.match))
+      setReview((state) => (state ? { ...state, phase: 'done', problems: null, done: accepted, left } : state))
+      saidAccepted(accepted, left)
     } catch (error) {
       setReview((state) => (state ? { ...state, phase: 'done', problems: writeProblem(error) } : state))
     }

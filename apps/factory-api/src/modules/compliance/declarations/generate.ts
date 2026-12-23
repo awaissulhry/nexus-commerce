@@ -267,8 +267,8 @@ export async function createDeclaration(caller: CommandCaller, body: CreateBody,
           code: takenOriginal.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'EXISTS',
           message:
             takenOriginal.status === 'WITHDRAWN'
-              ? `The generated DoC of ${style.code} revision ${revision.revision} in ${originalLanguage} was withdrawn: the next revision gets a new one.`
-              : `${style.code} revision ${revision.revision} has a generated DoC in ${originalLanguage} already: open it and refresh it from the records.`,
+              ? `The generated DoC of ${style.code} version ${revision.revision} in ${originalLanguage} was withdrawn: the next version gets a new one.`
+              : `${style.code} version ${revision.revision} has a generated DoC in ${originalLanguage} already: open it and refresh it from the records.`,
         })
       }
       for (const plan of plans) {
@@ -318,7 +318,7 @@ export async function createDeclaration(caller: CommandCaller, body: CreateBody,
       for (const plan of plans) await insertTranslation(tools, row, read, plan)
       return id
     },
-    { taken: `${style.code} revision ${revision.revision} has a generated DoC in one of these languages already.` },
+    { taken: `${style.code} version ${revision.revision} has a generated DoC in one of these languages already.` },
   )
   return detailAfter(caller, documentId)
 }

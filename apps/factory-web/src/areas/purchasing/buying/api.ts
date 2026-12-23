@@ -33,6 +33,7 @@ const windowSchema = z.object({
   contact: z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), phone: z.string().nullable() }).nullable(),
   mail: z.object({ ready: z.boolean(), why: z.enum(['NO_MAILBOX', 'NO_CONTACT', 'NO_ADDRESS']).nullable() }),
   needDate: z.string(),
+  neededOn: z.string().nullable(),
   usualDays: z.number().nullable(),
   lines: z.array(z.object({ request: z.object({ kind: z.enum(REQUEST_KINDS), id: z.string(), version: z.number() }), ...thing, quantity: z.string(), needDate: z.string(), orders: z.array(z.string()), always: z.string().nullable(), askedBy: z.string().nullable() })),
   held: z.array(z.object({ requestId: z.string(), message: z.string() })),
@@ -50,7 +51,7 @@ export const readOrderWindow = (api: ApiClient, body: OrderPlace & { readonly re
 
 const thingSchema = z.object({ ...thing, sold: z.boolean() })
 export type OrderThing = z.infer<typeof thingSchema>
-export const findThings = async (api: ApiClient, query: { readonly companyId: string; readonly supplierId: string; readonly q: string }, signal?: AbortSignal): Promise<OrderThing[]> =>
+export const findThings = async (api: ApiClient, query: { readonly companyId: string; readonly supplierId: string; readonly q: string; readonly itemId?: string }, signal?: AbortSignal): Promise<OrderThing[]> =>
   (await api.get('/purchasing/order-now/things', { query: { ...query, q: query.q.trim() || undefined }, schema: z.object({ things: z.array(thingSchema) }), signal })).things
 
 const orderHead = z.object({ id: z.string(), number: z.string(), status: z.string(), version: z.number() })
@@ -77,6 +78,7 @@ export const goNow = (api: ApiClient, order: { readonly id: string; readonly ver
   api.post(`${orderPath(order.id)}/go`, { body: { version: order.version, how, ...(override ? { override } : {}) }, schema: pressed, idempotencyKey })
 export const orderBack = (api: ApiClient, id: string, back: OrderBack, idempotencyKey: string) => api.post(`${orderPath(id)}/back`, { body: { back }, schema: z.object({ order: orderHead, things: z.number() }), idempotencyKey })
 
+const firstThings = z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom, hides: z.number().nullable() }))
 const orderedRow = z.object({
   id: z.string(),
   number: z.string(),
@@ -87,7 +89,7 @@ const orderedRow = z.object({
   site: named,
   supplier: z.object({ id: z.string(), name: z.string() }),
   things: z.number(),
-  first: z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom, hides: z.number().nullable() })),
+  first: firstThings,
   sentAt: z.string().nullable(),
   mailed: z.boolean(),
   answerBy: z.string().nullable(),
@@ -99,7 +101,9 @@ const orderedRow = z.object({
   currency: z.string(),
 })
 export type OrderedRow = z.infer<typeof orderedRow>
-const orderedSchema = z.object({ asOf: z.string(), today: z.string(), orders: z.array(orderedRow), more: z.boolean() })
+const cameRow = z.object({ id: z.string(), number: z.string(), supplier: z.object({ id: z.string(), name: z.string() }), things: z.number(), first: firstThings, cameOn: z.string(), waitsTest: z.boolean(), invoice: z.boolean().nullable() })
+export type CameRow = z.infer<typeof cameRow>
+const orderedSchema = z.object({ asOf: z.string(), today: z.string(), orders: z.array(orderedRow), more: z.boolean(), came: z.array(cameRow) })
 export type Ordered = z.infer<typeof orderedSchema>
 export const readOrdered = (api: ApiClient, query: { readonly q?: string | undefined }, signal?: AbortSignal): Promise<Ordered> => api.get('/purchasing/ordered', { query: { q: query.q?.trim() || undefined }, schema: orderedSchema, signal })
 

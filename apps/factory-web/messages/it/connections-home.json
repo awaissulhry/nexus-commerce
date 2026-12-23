@@ -55,7 +55,7 @@
         "rests": "Piena per oggi"
       },
       "what": {
-        "none": "Non partono i link per le persone nuove, i codici di accesso dei clienti, i documenti degli ordini, i preventivi e i solleciti",
+        "none": "Non partono i link per le persone nuove, i codici di accesso dei clienti, i documenti degli ordini, le offerte e i solleciti",
         "nothing": "Niente. Le email partono da {address}",
         "nothingLast": "Niente. Ultima email {at}, da {address}",
         "nothingDomain": "Niente. Le email partono dal tuo indirizzo web",
@@ -466,7 +466,7 @@
     "links": "Link per le persone nuove",
     "paperKind": {
       "CONFIRMATION": "Conferme d’ordine",
-      "QUOTE": "Preventivi",
+      "QUOTE": "Offerte",
       "INVOICE": "Fatture",
       "PURCHASE_ORDER": "Ordini ai fornitori"
     },
@@ -643,7 +643,7 @@
     "look": "Email non partite",
     "of": {
       "SalesOrder": "la conferma",
-      "Quote": "il preventivo",
+      "Quote": "l'offerta",
       "PurchaseOrder": "l’ordine",
       "PaymentReminder": "il sollecito",
       "Invoice": "la fattura",

@@ -11,10 +11,10 @@ export default defineKpi({
   period: 'MONTH',
   drill: { kind: 'LIST', api: '/insights/kpis/drills/lead-times', query: { kind: 'QUOTE_TO_ORDER' } },
   words: {
-    nameIt: "Dal preventivo all’ordine",
+    nameIt: "Dall’offerta all’ordine",
     nameEn: "Quote to order",
     definitionIt:
-      "I giorni in media dal primo invio del preventivo (qualsiasi sua versione) alla data dell'ordine che ne è nato, per gli ordini con data nel periodo. Gli ordini senza preventivo e quelli annullati sono esclusi. Mediana e dispersione per famiglia di prodotto nel dettaglio.",
+      "I giorni in media dal primo invio dell'offerta (qualsiasi sua versione) alla data dell'ordine che ne è nato, per gli ordini con data nel periodo. Gli ordini senza offerta e quelli annullati sono esclusi. Mediana e dispersione per famiglia di prodotto nel dettaglio.",
     definitionEn:
       "The average days from the first sending of the quote (any version of it) to the date of the order made from it, for the orders dated in the period. Orders without a quote and cancelled ones are left out. The median and spread by product family are in the detail.",
     formulaIt: "Σ giorni dal primo invio alla data dell'ordine ÷ ordini",

@@ -36,25 +36,24 @@ describe('one word for a note only the office reads (B-TH-215)', () => {
   }
 })
 
-// ---- cq T (customer page › Quotes & incoming; the lead's decision on W2): ONE word for a quote in Italian — "preventivo". A line whose
-// English says "quote" never calls it "offerta" in Italian. Kept on purpose: a supplier's offer (a tannery's, a supplier quote on a
-// shipment) and the sizes "no longer offered" inside a quote's lines. The firm offer ("Offerta ferma / irrevocabile") and the offer a
-// quote stands as ("The offer", "Offer ended") are the English "offer", not the record's name.
-describe('one word for a quote in Italian: preventivo (cq T)', () => {
-  const KEPT = new Set(['library:materials.cost.reasonHint', 'shipments:ref.SUPPLIER_QUOTE', 'sales-inquiries:catalogue.acceptQuoteHint'])
-  it('no Italian line says "offerta" where its English says quote', () => {
+// ---- cq T (customer page › Quotes & incoming), turned round: ONE word for a quote in Italian — "offerta", as its paper, its mails and the
+// portal say. "Preventivo" stays for the estimate of a repair (the customer reads it so in the portal) and "preventiva" for the plant's
+// work before a fault: the English of the line says which. "Find" keeps both words, because people type both.
+describe('one word for a quote in Italian: offerta (cq T)', () => {
+  it('no Italian line says "preventivo" of a quote', () => {
+    const other = (english: string): boolean => /estimat|preventive|before-task|before the task/i.test(english) && !/quot/i.test(english)
     const found = Object.entries(CATALOGUE.it).flatMap(([namespace, dictionary]) =>
       Object.entries(dictionary)
-        .filter(([key, text]) => /offert[ae]\b/i.test(text) && /\bquot/i.test(CATALOGUE.en[namespace]?.[key] ?? '') && !KEPT.has(`${namespace}:${key}`))
+        .filter(([key, text]) => /preventiv/i.test(text) && !(namespace === 'find' && key.startsWith('words.')) && !other(CATALOGUE.en[namespace]?.[key] ?? ''))
         .map(([key, text]) => `${namespace}:${key} = ${text}`),
     )
     expect(found).toEqual([])
   })
   it('the portal order accepted as a quote says it in the same word as its button', () => {
     const words = CATALOGUE.it['sales-inquiries']!
-    expect(words['catalogue.acceptQuote']).toBe('Accetta come preventivo')
-    expect(words['catalogue.outcome.quote']).toBe('Accettato come preventivo {made}')
-    expect(words['catalogue.done.quote']).toBe('{number} è diventato il preventivo {made}')
+    expect(words['catalogue.acceptQuote']).toBe('Accetta come offerta')
+    expect(words['catalogue.outcome.quote']).toBe('Accettato come offerta {made}')
+    expect(words['catalogue.done.quote']).toBe("{number} è diventato l'offerta {made}")
   })
 })
 // ---- end cq T

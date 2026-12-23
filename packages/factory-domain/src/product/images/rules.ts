@@ -143,7 +143,7 @@ export const pictureEditKind = (revision: Pick<RevisionFacts, 'status'> | null):
 /** Why a picture's file, kind, caption, callouts, revision or colourway cannot change, in words, or null. */
 export function pictureChangeRefusal(revision: RevisionFacts | null): string | null {
   if (!pictureFrozen(revision)) return null
-  return `This picture shows revision ${revision!.revision}, which is ${revision!.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft revision.`
+  return `This picture shows version ${revision!.revision}, which is ${revision!.status === 'RELEASED' ? 'released' : 'obsolete'}: it keeps what it shows. Move it or make it the main picture; for a change, add the picture to the draft version.`
 }
 
 /** A picture in the gallery's order (its place, then the oldest first). */
@@ -239,7 +239,7 @@ export const patternEditKind = (revision: Pick<RevisionFacts, 'status'>): 'DETAI
 export function patternRefusal(kind: PatternFileKind, revision: RevisionFacts): string | null {
   if (!patternFrozen(kind, revision)) return null
   const what = kind === 'PATTERN' ? 'pattern' : 'CAD drawing'
-  return `Revision ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: its ${what} files are its specification and do not change. Start a new revision for a new ${what}; a marker can still be added.`
+  return `Version ${revision.revision} is ${revision.status === 'RELEASED' ? 'released' : 'obsolete'}: its ${what} files are its specification and do not change. Start a new version for a new ${what}; a marker can still be added.`
 }
 
 /** Why the sizes cannot be kept (codes of the style's range, each once; none: every size), or nothing. */

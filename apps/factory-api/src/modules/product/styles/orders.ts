@@ -8,7 +8,7 @@ import { actorOf } from '../../../core/context'
 import { contextOf, readStyle } from './store'
 import { OPEN_ORDER, usedReach } from './order-reach'
 import { usedOrdersOf } from './used' // owr-s5-f5a (row 7)
-import { typedFor } from '../../brand-privacy/mask'
+import { refFor, typedFor } from '../../brand-privacy/mask'
 import { orderSubjects } from '../../sales/portal-orders/store' // owr-s4-f11 (walk W6): S2's ONE subject rule
 
 /**
@@ -115,7 +115,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
       lines.push({
         orderId: head.id,
         orderNumber: head.number,
-        subject: typedFor(actorOf(context), head, subjects.get(head.id)?.subject?.trim() || head.customerRef?.trim() || null), // owr-s4-f11 (W6)
+        subject: typedFor(actorOf(context), head, subjects.get(head.id)?.subject?.trim() || null) ?? refFor(actorOf(context), head, head.customerRef?.trim() || null), // owr-s4-f11 (W6)
         customer: party ? { id: party.id, code: party.code, name: party.tradeName ?? party.legalName } : null,
         lineId: row.id,
         quantity: row.quantity - (row.closedShortQuantity ?? 0),

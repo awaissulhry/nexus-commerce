@@ -88,6 +88,7 @@
   "cancel": {
     "body": "Una segnalazione fatta per errore o due volte: resta registrata come annullata.",
     "confirm": "Annulla la segnalazione",
+    "doubt": "Guarda prima quello che è scritto sulla persona. Un infortunio vero si chiude, non si annulla.",
     "reason": "Motivo",
     "title": "Annulla {number}"
   },

@@ -170,7 +170,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['floor.action_refused'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = refusedSchema.parse(raw) as { refusedId: string; kind: string }
-      if (payload.kind !== ACCIDENT_REPORT_KIND || !(await firstOfItsPress(context.tx, payload.refusedId))) return []
+      if (payload.kind !== ACCIDENT_REPORT_KIND || !(await firstOfItsPress(context.tx, payload.refusedId)) || !(await stillWaits(context.tx, payload.refusedId))) return []
       return refusedDrafts(context, payload.refusedId, 'notifications.safety.reportRefused', null)
     },
   },

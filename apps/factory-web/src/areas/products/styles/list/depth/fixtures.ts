@@ -59,7 +59,7 @@ export const designScreen = defineDesignScreen<StylesListViewModel>({
   title: 'Styles › release check and Set season',
   view: View,
   cases: [
-    { id: 'release', label: 'The release column', model: base, note: 'Per row: the completeness meter of its newest draft with what is open and the first item, or the score at release; "No revision" without one. The tone follows what is open, never the percentage.' },
+    { id: 'release', label: 'The release column', model: base, note: 'Per row: the completeness meter of its newest draft with what is open and the first item, or the score at release; "No version" without one. The tone follows what is open, never the percentage.' },
     { id: 'release-reading', label: 'The column while it is read', model: { ...base, gate: { state: 'loading', byStyle: {} } } },
     { id: 'release-failed', label: 'The column could not be read', model: { ...base, gate: { state: 'error', problem: 'fault.unavailable', byStyle: {} } }, note: 'W1’s readiness stays, never an empty column.' },
     { id: 'selected', label: 'Rows selected: Set season in the bar', model: { ...base, selected: pick(['DEMO-JKT-01', 'DEMO-JKT-02', 'DEMO-PNT-01']) } },

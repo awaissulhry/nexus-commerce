@@ -237,7 +237,7 @@
       },
       "product_bom": {
         "name": "BOM lines",
-        "fills": "BOM lines of the styles’ draft revisions: each row names its style and place (export a BOM to start from); quantities by size and colours by colourway in one cell, like 50=43,5; 52=45."
+        "fills": "BOM lines of the styles’ draft versions: each row names its style and place (export a BOM to start from); quantities by size and colours by colourway in one cell, like 50=43,5; 52=45."
       },
       "product_operations": {
         "name": "Operations",

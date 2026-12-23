@@ -29,7 +29,7 @@ import { UNNAMED_HURT } from './store'
 
 const MANAGE_WORDS = 'Incidents are kept by the safety roles.'
 
-const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true, severity: true } as const
+const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true, severity: true, what: true, immediateAction: true, maintenanceRequestId: true } as const
 
 async function placeOf(caller: CommandCaller, incidentId: string) {
   if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
@@ -73,6 +73,24 @@ export interface EditBody {
   readonly immediateAction?: string | null | undefined
   readonly maintenanceRequestId?: string | null | undefined
   readonly severity?: IncidentSeverity | null | undefined
+}
+
+/** What a person typed freely about an accident: it may name who was hurt, and how. */
+const FREE_WORDS: ReadonlySet<string> = new Set(['what', 'immediateAction', 'place'])
+
+/**
+ * A change of a report for the history, from what to what: its kind, how serious it is, its time, and which place, machine or repair it names. Of the
+ * words typed freely only THAT they changed. The history is never cleaned and more people read it than the report: neither the words taken
+ * out nor the new ones may stand there.
+ */
+function saidOf(row: Locked, data: Readonly<Record<string, unknown>>) {
+  const plain = (value: unknown) => (value instanceof Date ? value.toISOString() : (value ?? null))
+  const was = row as Readonly<Record<string, unknown>>
+  const changed = Object.keys(data).filter((field) => plain(data[field]) !== plain(was[field]))
+  const told = changed.filter((field) => !FREE_WORDS.has(field))
+  const words = changed.filter((field) => FREE_WORDS.has(field))
+  const of = (from: Readonly<Record<string, unknown>>) => Object.fromEntries(told.map((field) => [field, plain(from[field])]))
+  return { before: of(was), after: { ...of(data), ...(words.length > 0 ? { changed: words } : {}) } }
 }
 
 /** PATCH /safety/incidents/:id. */
@@ -128,7 +146,7 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
     if (severity === 'FATAL' && row.severity !== 'FATAL') await startFatalReport(tools, accident, true)
     if (severity !== 'FATAL' && row.severity === 'FATAL') await endFatalReport(tools, accident)
     if (severity === 'FATAL' || row.severity === 'FATAL') await keepFatalBell(tools, accident)
-    tools.audit({ action: 'safety.editIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { ...data, ...(occurredAt ? { occurredAt: occurredAt.toISOString() } : {}) } })
+    tools.audit({ action: 'safety.editIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, ...saidOf(row, data) })
     changed(tools, row, 'EDITED', 'OPEN')
     return { incident: { id: row.id, version: row.version + 1 } }
   })

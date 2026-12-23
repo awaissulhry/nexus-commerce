@@ -13,7 +13,7 @@ import type { PpeCategory, ProductType } from '../styles/rules'
  *              factory’s range" / "Your design") · SIZES ("Made to measure", else the range "50 · 52 · 54", else "Not chosen yet") ·
  *              MATERIAL (the leathers "Kangaroo · Cowhide", else the main line's material, else "Not chosen yet",
  *              never a guess) · PROTECTION (protective kinds only: "CE class AA · EN 17092", else "Not chosen
- *              yet") · REVISION (office only: "Rev 2 released · Rev 3 draft")
+ *              yet") · REVISION (office only: "Version 2 released · Version 3 draft")
  *   foot       "<company> · no price on this page"
  *   fileName   "<Name>-product-sheet.pdf" (letters and digits, the rest one "-")
  *
@@ -41,14 +41,14 @@ export const SHEET_WORDS = Object.freeze({
   sizes: 'Sizes',
   material: 'Material',
   protection: 'Protection',
-  revision: 'Revision',
+  revision: 'Version',
   ourRange: 'Our range',
   factoryRange: 'The factory’s range',
   yourDesign: 'Your design',
   madeToMeasure: 'Made to measure',
   oneSize: 'One size',
   notChosen: 'Not chosen yet',
-  noRevision: 'No revision yet',
+  noRevision: 'No version yet',
   noPrice: 'no price on this page',
 })
 
@@ -142,7 +142,7 @@ export type SheetPart =
 export const SHEET_LABELS = ['type', 'family', 'sizes', 'material', 'protection', 'revision'] as const
 export type SheetLabel = (typeof SHEET_LABELS)[number]
 
-/** A row of the sheet: its label and its parts, joined by " · " ("CE class AA · EN 17092", "Rev 1 released · Rev 2 draft"). */
+/** A row of the sheet: its label and its parts, joined by " · " ("CE class AA · EN 17092", "Version 1 released · Version 2 draft"). */
 export interface SheetFact {
   readonly label: SheetLabel
   readonly parts: readonly SheetPart[]
@@ -152,7 +152,7 @@ export interface SheetFact {
  * THE rows of the sheet (see the file's head), for both readers — values as the design (prod.js:142): TYPE the product type's name, else
  * the kind (C4: the list, the Overview, the sheet, the PDF and the Tech pack cover say the same — `typeWordOf`); SIZES "50 · 52 · 54";
  * MATERIAL the main material's names (`mainMaterialNamesOf`); PROTECTION "CE class AA · EN 17092" (the standard without its part and
- * edition, `standardWord`); REVISION "Rev 1 released · Rev 2 draft".
+ * edition, `standardWord`); REVISION "Version 1 released · Version 2 draft".
  */
 export function sheetFactsOf(facts: SheetFacts, door: SheetDoor): SheetFact[] {
   const portal = door === 'portal'
@@ -205,9 +205,9 @@ export function englishPart(part: SheetPart): string {
     case 'ceClass':
       return `CE class ${part.ppeClass}`
     case 'released':
-      return `Rev ${part.revision} released`
+      return `Version ${part.revision} released`
     case 'draft':
-      return `Rev ${part.revision} draft`
+      return `Version ${part.revision} draft`
     case 'ourRange':
       return SHEET_WORDS.ourRange
     case 'factoryRange':

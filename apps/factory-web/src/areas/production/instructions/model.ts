@@ -154,7 +154,7 @@ export function listCsv(rows: readonly InstructionRow[], words: { header: readon
       row.number,
       row.operation.code,
       row.operation.name,
-      row.style ? `${row.style.code} rev ${row.style.revision}` : words.everyStyle,
+      row.style ? `${row.style.code} v${row.style.revision}` : words.everyStyle,
       row.current ? `v${row.current.number}` : words.none,
       row.draft ? `v${row.draft.number}` : '',
       row.current?.languages.join(' ') ?? '',

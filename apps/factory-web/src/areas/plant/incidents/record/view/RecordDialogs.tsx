@@ -89,7 +89,7 @@ function MoveDialog({ dialog, incident, actions }: { dialog: Extract<RecordDialo
             {held?.startsWith('refusal.') ? <li>{t(held)}</li> : null}
           </ul>
         )}
-        {dialog.kind === 'close' && !held && incident.people.doubt && <Banner tone="warning" title={t('close.doubt', { severity: t(`severity.${incident.severity ?? 'UNKNOWN'}`) })} />}
+        {dialog.kind === 'close' && !held && incident.people.doubt && incident.severity && <Banner tone="warning" title={t('close.doubt', { severity: t(`severity.${incident.severity}`) })} />}
       </div>
     </Modal>
   )
@@ -117,6 +117,7 @@ function CancelDialog({ dialog, incident, actions }: { dialog: Extract<RecordDia
       <div className="fw-inc-stack">
         <Problem problem={dialog.problem} />
         <p>{t('cancel.body')}</p>
+        {!cancelHeld(incident) && incident.people.doubt && <Banner tone="warning" title={t('cancel.doubt')} />}
         <Field label={t('cancel.reason')} required>
           <Textarea value={dialog.reason} onChange={(event) => actions?.onCancelReason?.(event.target.value)} rows={2} maxLength={500} />
         </Field>

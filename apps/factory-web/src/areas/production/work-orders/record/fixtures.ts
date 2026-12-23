@@ -231,7 +231,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'draft-ready', label: 'A draft: every check passes — Release (⌘↵)', model: draft('manager', 'ready') },
     {
       id: 'draft-no-revision',
-      label: 'A draft whose style has no released revision: what follows from it, in words',
+      label: 'A draft whose style has no released version: what follows from it, in words',
       model: draft('manager', 'noRevision', { workOrder: { status: 'ready', value: workOrder('DRAFT', { revision: null, labelTemplate: null }) } }),
     },
     { id: 'release-dialog', label: 'Release: what it freezes and that it never changes', model: draft('manager', 'ready', { dialog: { kind: 'release' } }) },
@@ -258,7 +258,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
       id: 'thread-docked',
       label: 'B-TH-265 · The work order’s notes docked beside Overview (40 %; one third on Cutting & bundles under 1600 px)',
       model: recordCase('manager', 'IN_PROGRESS'),
-      note: 'The band sits in the shell’s band row with ONE status pill; the thread is docked, sticky, ⌘J hides it. The work order’s own thread has no party: Office notes only (never shared with a customer), a note may go to the tablets with its “For the floor” tick. Its “⋯” holds Activity’s tools (Add task, Ask a partner to approve, Share with a partner, Followers, Follow, Mute, Remind me). An old ?tab=activity opens Overview with the thread; ?tab=documents opens Overview (the traveller and the style revision are in the band’s ⋯).',
+      note: 'The band sits in the shell’s band row with ONE status pill; the thread is docked, sticky, ⌘J hides it. The work order’s own thread has no party: Office notes only (never shared with a customer), a note may go to the tablets with its “For the floor” tick. Its “⋯” holds Activity’s tools (Add task, Ask a partner to approve, Share with a partner, Followers, Follow, Mute, Remind me). An old ?tab=activity opens Overview with the thread; ?tab=documents opens Overview (the traveller and the style version are in the band’s ⋯).',
     },
     { id: 'thread-cutting', label: 'B-TH-265 · The thread beside Cutting (a wide grid: one third under 1600 px)', model: recordCase('manager', 'IN_PROGRESS', { tab: 'cutting' }) },
     {
@@ -382,7 +382,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'w2b-split-refused', label: 'W2b · Split work order refused (changed meanwhile): said inside the dialog', model: draft('manager', 'ready', { split: { ...SPLIT, problem: { key: 'production-every-shift:split.changed' } } }) },
     { id: 'w2b-split-held', label: 'W2b · In progress: Split held in ⋯ with the reason (the release froze the sizes)', model: recordCase('manager', 'IN_PROGRESS') },
     // B-TH-265: the Documents tab went (R-7) — Print traveller and the style revision are lines of the band's ⋯ (open it on the case).
-    { id: 'w2b-traveller', label: 'W2b · The band’s ⋯: Print traveller (made on request, stored nowhere) and the style revision', model: recordCase('manager', 'IN_PROGRESS') },
+    { id: 'w2b-traveller', label: 'W2b · The band’s ⋯: Print traveller (made on request, stored nowhere) and the style version', model: recordCase('manager', 'IN_PROGRESS') },
     { id: 'w2b-traveller-draft', label: 'W2b · A draft’s ⋯: its traveller says the sizes are not frozen', model: draft('manager', 'ready') },
     { id: 'w2b-minutes', label: 'W2b · Labour & cost › Minutes: planned and earned per operation, work order totals only; the cost below for those who may', model: recordCase('owner', 'IN_PROGRESS', { tab: 'labour', labour: labourAs('finance', LABOUR) }) },
     { id: 'w2b-offstandard-none', label: 'W2b · Off-standard minutes: nothing names this work order yet', model: recordCase('owner', 'IN_PROGRESS', { tab: 'labour', labour: labourAs('finance', LABOUR, { value: NO_OFF_STANDARD, problem: null }) }) },

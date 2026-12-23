@@ -127,7 +127,7 @@ function badBody(path: string, message: string): never {
 /** A database unique key broken by a race: the proposed revision is another live order's. */
 function takenRevision(error: unknown): never {
   if (typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002') {
-    throw new ChangeRefusedError({ code: 'DRAFT_EXISTS', message: 'This draft revision is already proposed by another change order still going: one change order per draft.' })
+    throw new ChangeRefusedError({ code: 'DRAFT_EXISTS', message: 'This draft version is already proposed by another change order still going: one change order per draft.' })
   }
   throw error
 }
@@ -169,7 +169,7 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderBody, 
     const { tx, now } = tools
     const authorId = actorIdOf(tools)
     const released = await tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, select: { id: true, revision: true } })
-    if (!released) refuse({ code: 'NO_RELEASED_REVISION', message: `Style ${style.code} has no released revision: a change order changes a released one. Release the first revision directly.` })
+    if (!released) refuse({ code: 'NO_RELEASED_REVISION', message: `Style ${style.code} has no released version: a change order changes a released one. Release the first version directly.` })
     const { formatted: number } = await allocateNumber(tools, { companyId: companyId!, kind: 'CHANGE_ORDER' }, { type: 'ChangeOrder', id })
     const data = {
       id,
@@ -218,8 +218,8 @@ export async function updateOrder(caller: CommandCaller, changeOrderId: string, 
     if (changes.toRevisionId) {
       const revision = await tx.styleRevision.findUnique({ where: { id: changes.toRevisionId }, select: { styleId: true, revision: true, status: true } })
       const from = await tx.styleRevision.findUniqueOrThrow({ where: { id: order.fromRevisionId }, select: { revision: true } })
-      if (!revision || revision.styleId !== order.styleId) badBody('toRevisionId', 'No such revision of this style.')
-      if (revision!.status !== 'DRAFT' || revision!.revision <= from.revision) refuse({ code: 'REVISION_NOT_DRAFT', message: `Revision ${revision!.revision} is not a draft after revision ${from.revision}: ${order.number} proposes the style's next draft revision.` })
+      if (!revision || revision.styleId !== order.styleId) badBody('toRevisionId', 'No such version of this style.')
+      if (revision!.status !== 'DRAFT' || revision!.revision <= from.revision) refuse({ code: 'REVISION_NOT_DRAFT', message: `Version ${revision!.revision} is not a draft after version ${from.revision}: ${order.number} proposes the style's next draft version.` })
     }
     const data = {
       ...(changes.title !== undefined ? { title: changes.title } : {}),
@@ -458,8 +458,8 @@ export async function startDraftRevision(caller: CommandCaller, changeOrderId: s
 function startDraftRefusal(order: OrderData, draft: { revision: number } | null): ChangeRefusal | null {
   const notDraft = orderEditRefusal(order)
   if (notDraft) return notDraft
-  if (order.toRevisionId !== null) return { code: 'DRAFT_EXISTS', message: `Change order ${order.number} already proposes its draft revision: make the change there.` }
-  if (draft) return { code: 'DRAFT_EXISTS', message: `Revision ${draft.revision} is already a draft of this style: name it as the proposed revision of ${order.number}, or abandon it first.` }
+  if (order.toRevisionId !== null) return { code: 'DRAFT_EXISTS', message: `Change order ${order.number} already proposes its draft version: make the change there.` }
+  if (draft) return { code: 'DRAFT_EXISTS', message: `Version ${draft.revision} is already a draft of this style: name it as the proposed version of ${order.number}, or abandon it first.` }
   return null
 }
 

@@ -33,7 +33,7 @@ describe('change requests (PRD-169, PRD-259, MES-006)', () => {
     expect(requestMoveRefusal(open, 'IN_REVIEW', null, NOBODY)).toBeNull()
     expect(requestMoveRefusal(open, 'ACCEPTED', null, NOBODY)).toBeNull()
     expect(requestMoveRefusal(open, 'REJECTED', null, NOBODY)).toMatchObject({ code: 'REASON_NEEDED' })
-    expect(requestMoveRefusal(open, 'REJECTED', 'Already in revision 3', NOBODY)).toBeNull()
+    expect(requestMoveRefusal(open, 'REJECTED', 'Already in version 3', NOBODY)).toBeNull()
     expect(requestMoveRefusal(open, 'DONE', null, NOBODY)).toMatchObject({ code: 'REQUEST_MOVE', message: expect.stringContaining('released') })
     expect(requestMoveRefusal({ number: null, status: 'REJECTED' }, 'ACCEPTED', null, NOBODY)).toMatchObject({ code: 'REQUEST_MOVE', message: expect.stringContaining('from the floor') })
   })
@@ -167,6 +167,6 @@ describe('Send back to draft (owr-s4-eb)', () => {
   it('sends back one SUBMITTED or APPROVED; refuses every other state in words', () => {
     for (const status of ['SUBMITTED', 'APPROVED'] as const) expect(sendBackRefusal({ number: 'ECO-1', status })).toBeNull()
     for (const status of ['DRAFT', 'REJECTED', 'RELEASED', 'CANCELLED'] as const) expect(sendBackRefusal({ number: 'ECO-1', status })).toMatchObject({ code: 'ORDER_MOVE' })
-    expect(sendBackWords({ number: 'ECO-1', status: 'APPROVED', revision: 3 })).toBe('Change order ECO-1 is approved: revision 3 is frozen. Sent back to draft, it changes again; its decisions so far are cleared and its approvers decide again after Submit.')
+    expect(sendBackWords({ number: 'ECO-1', status: 'APPROVED', revision: 3 })).toBe('Change order ECO-1 is approved: version 3 is frozen. Sent back to draft, it changes again; its decisions so far are cleared and its approvers decide again after Submit.')
   })
 })

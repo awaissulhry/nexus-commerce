@@ -102,7 +102,7 @@ export const STATUS_WORDS: Readonly<Record<InquiryStatus, Words>> = Object.freez
   NEW: { it: 'Nuova', en: 'New' },
   ASSIGNED: { it: 'In lavorazione', en: 'In progress' },
   NEED_INFO: { it: 'Servono informazioni', en: 'Need info' },
-  QUOTED: { it: 'Preventivata', en: 'Quoted' },
+  QUOTED: { it: 'Con offerta', en: 'Quoted' },
   DECLINED: { it: 'Rifiutata', en: 'Declined' },
   LOST: { it: 'Persa', en: 'Lost' },
   ORDERED: { it: 'Ordinata', en: 'Ordered' },

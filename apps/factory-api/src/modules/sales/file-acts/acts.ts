@@ -22,6 +22,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { quietText, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
+import { nameInstead } from '../../brand-privacy/facts'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FileView } from '../../../platform/files/contract'
 import { contentWalledFor } from '../../../platform/files/content-wall'
@@ -691,9 +692,10 @@ const DRAFT_REMOVE_ACTION = 'portalOrdering.removeDraftFile'
 
 /**
  * When and by whom each removed file was removed (the newest remove naming it): the office reads the person by name (an office person,
- * the customer's person); the portal reads its own people by name and the factory as "The factory".
+ * the customer's person, or for a designer `instead`: brand-privacy/facts nameInstead); the portal reads its own people by name and the
+ * factory as "The factory".
  */
-export async function removedFactsOf(db: Reader, door: 'office' | 'portal', viewerPartyId: string | null, files: readonly Pick<OfficeRow, 'id' | 'updatedAt'>[]): Promise<Map<string, RemovedFacts>> {
+export async function removedFactsOf(db: Reader, door: 'office' | 'portal', viewerPartyId: string | null, files: readonly Pick<OfficeRow, 'id' | 'updatedAt'>[], instead: string | null = null): Promise<Map<string, RemovedFacts>> {
   const out = new Map<string, RemovedFacts>()
   if (files.length === 0) return out
   const ids = files.map((file) => file.id)
@@ -717,7 +719,7 @@ export async function removedFactsOf(db: Reader, door: 'office' | 'portal', view
     const customer = row !== undefined && (row.audience === 'PARTNER' || row.audience === 'LINK' || row.action === PORTAL_REMOVE_SYSTEM_ACTION)
     const name = row ? (names.get(row.actorId) ?? '') : ''
     const removedBy: SenderFace = customer
-      ? { side: 'CUSTOMER', name: door === 'portal' && row!.partyId !== viewerPartyId ? '' : name }
+      ? { side: 'CUSTOMER', name: door === 'portal' && row!.partyId !== viewerPartyId ? '' : (instead ?? name) }
       : { side: 'FACTORY', name: door === 'portal' ? THE_FACTORY : name }
     out.set(file.id, { removedAt: row?.at ?? file.updatedAt, removedBy })
   }
@@ -737,10 +739,18 @@ interface RequestActsReader {
   readonly actor: Parameters<typeof can>[0]
 }
 interface RequestOfFiles {
+  /** The request itself; none for the lines asked on an order (its `salesOrderId`). */
+  readonly id?: string
   readonly companyId: string
   readonly partyId: string
   readonly salesOrderId: string | null
   readonly status: string
+}
+
+/** What stands for the customer's people, for an office reader who is a designer (brand-privacy/facts nameInstead); null: their own names. */
+const insteadFor = async (db: Reader, who: RequestActsReader, request: RequestOfFiles): Promise<string | null> => {
+  const recordId = request.salesOrderId ?? request.id
+  return who.door === 'office' && recordId ? nameInstead(db, who.actor, request, recordId) : null
 }
 
 /** The status of the order a request became (null: none yet): the routes ask it, and a closed one changes nothing from the portal. */
@@ -757,12 +767,13 @@ export async function requestFileActsOf(db: Reader, who: RequestActsReader, requ
   const scope = { companyId: request.companyId, partyId: request.partyId }
   const owners = await ownersOf(db, files)
   const names = await namesOf(db, [...owners.values()].flatMap((owner) => (owner.actorId ? [owner.actorId] : [])))
+  const instead = await insteadFor(db, who, request)
   const change = isEndedRequest(request.status) ? new Map<string, CanChange>() : who.door === 'office' ? await officeCanChange(db, who.actor, scope, files) : await portalCanChange(db, who, scope, files, orderStatus === undefined ? await orderStatusOf(db, request) : orderStatus)
   for (const file of files) {
     const owner = owners.get(file.id)
     const name = owner?.actorId ? names.get(owner.actorId) : undefined
     const own = owner?.side === 'CUSTOMER' && owner.partyId === scope.partyId
-    const from: SenderFace = own ? { side: 'CUSTOMER', name: name ?? '' } : { side: 'FACTORY', name: who.door === 'portal' ? THE_FACTORY : (name ?? THE_FACTORY) }
+    const from: SenderFace = own ? { side: 'CUSTOMER', name: instead ?? name ?? '' } : { side: 'FACTORY', name: who.door === 'portal' ? THE_FACTORY : (name ?? THE_FACTORY) }
     out.set(file.id, { from, canChange: change.get(file.id) ?? NO_CHANGE })
   }
   return out
@@ -784,7 +795,7 @@ export async function requestRemovedFilesOf(db: Reader, who: RequestActsReader, 
   if (files.length === 0) return out
   const orderStatus = await orderStatusOf(db, request)
   const acts = await requestFileActsOf(db, who, request, files, orderStatus)
-  const facts = await removedFactsOf(db, who.door, who.door === 'portal' ? request.partyId : null, files)
+  const facts = await removedFactsOf(db, who.door, who.door === 'portal' ? request.partyId : null, files, await insteadFor(db, who, request))
   for (const file of files) {
     const act = acts.get(file.id)
     const fact = facts.get(file.id)

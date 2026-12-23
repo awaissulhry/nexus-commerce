@@ -312,9 +312,9 @@ export async function styleEvaluation(request: FastifyRequest, styleId: string, 
     let revision = revisions.find((row) => row.status === 'RELEASED') ?? revisions.find((row) => row.status === 'DRAFT') ?? revisions[0] ?? null
     if (query.revisionId !== undefined) {
       revision = revisions.find((row) => row.id === query.revisionId) ?? null
-      if (!revision) throw new ValidationError('The revision is not valid.', [{ path: 'querystring/revisionId', message: 'Not a revision of the style.' }])
+      if (!revision) throw new ValidationError('The version is not valid.', [{ path: 'querystring/revisionId', message: 'Not a version of the style.' }])
     }
-    if (!revision) throw new NotFoundError(`Style ${style.code} has no revision yet: its BOM is what the substance checks read.`)
+    if (!revision) throw new NotFoundError(`Style ${style.code} has no version yet: its BOM is what the substance checks read.`)
     const lines = await db.bomLine.findMany({ where: { revisionId: revision.id }, select: { id: true, seq: true, placement: true, itemId: true }, orderBy: { seq: 'asc' } })
     const alternates = await db.bomLineAlternate.findMany({ where: { revisionId: revision.id }, select: { bomLineId: true, priority: true, itemId: true }, orderBy: [{ priority: 'asc' }] })
     const itemIds = [...new Set([...lines.map((line) => line.itemId), ...alternates.map((alternate) => alternate.itemId)])]

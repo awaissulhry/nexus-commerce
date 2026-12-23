@@ -32,10 +32,10 @@ const CHRISTMAS = closure(['2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30
 
 const EXCEPTIONS: LabDay[] = [
   { date: '2026-08-07', kind: 'short', reason: { it: 'Pomeriggio di inventario', en: 'Inventory afternoon' }, detail: '06:00–11:00' },
-  { date: '2026-09-15', kind: 'lineClosed', reason: { it: 'Revisione macchine', en: 'Machine overhaul' } },
+  { date: '2026-09-15', kind: 'lineClosed', reason: { it: 'Versione macchine', en: 'Machine overhaul' } },
   { date: '2026-09-26', kind: 'extra', reason: { it: 'Sabato mattina', en: 'Saturday morning' }, detail: '06:00–12:00' },
   { date: '2026-12-05', kind: 'extra', reason: { it: 'Picco ordini invernali', en: 'Winter order peak' }, detail: '06:00–12:00' },
-  { date: '2026-12-16', kind: 'lineClosed', reason: { it: 'Revisione macchine', en: 'Machine overhaul' } },
+  { date: '2026-12-16', kind: 'lineClosed', reason: { it: 'Versione macchine', en: 'Machine overhaul' } },
   { date: '2026-12-23', kind: 'short', reason: { it: 'Auguri di Natale', en: 'Christmas greetings' }, detail: '06:00–12:00' },
 ]
 

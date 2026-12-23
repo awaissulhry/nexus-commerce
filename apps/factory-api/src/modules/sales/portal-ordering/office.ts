@@ -23,7 +23,7 @@ import { kitCheckOf, makeManualOrderInCommand, planManualOrder, shapeOfPlan, typ
 import { whatItWaitsFor } from '../orders-depth/approval'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
-import { lineAddressFor, personHidden, typedFor } from '../../brand-privacy/mask' // N22
+import { lineAddressFor, personHidden, refFor, typedFor } from '../../brand-privacy/mask' // N22
 import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
@@ -205,7 +205,7 @@ export async function listOfficeRequests(caller: CommandCaller, query: { readonl
         status: row.status as RequestStatus,
         source: row.source as RequestSource,
         party: { id: row.partyId, code: parties.get(row.partyId)?.code ?? '', name: nameOfParty(parties.get(row.partyId)) }, // od-fx9
-        customerRef: row.customerRef,
+        customerRef: refFor(actorOf(context), row, row.customerRef),
         requestedDate: dayText(row.requestedDate),
         sentAt: iso(row.sentAt),
         sentBy: names(row, row.sentById),
@@ -360,7 +360,7 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
       startedAt: iso(row.createdAt)!,
       lastEditedBy: names(row, editorId),
       lastEditedAt: iso(row.lastEditedAt ?? row.updatedAt)!,
-      title: typedFor(actor, scope, row.subject ?? (first ? `${first.code} ${first.name}`.trim() : ownWords)), // B-CP-005: else the line's own words; od-s s.3: the subject first
+      title: row.subject === null && first ? `${first.code} ${first.name}`.trim() : typedFor(actor, scope, row.subject ?? ownWords), // B-CP-005: else the line's own words; od-s s.3: the subject first
       people: roster.length, // B-CP-075
       later, // B-CP-075
       thread: mayOnThread(actor, THREADS_READ, 'PortalOrderRequest', scope) ? { messages: thread?._count.messages ?? 0, lastAt: iso(thread?.lastMessageAt ?? null), designerAsked: false } : null,
@@ -411,7 +411,7 @@ async function listDrafts(caller: CommandCaller, context: OfficeContext, partyId
         status: row.status as RequestStatus,
         source: row.source as RequestSource,
         party: { id: party.id, code: party.code, name: nameOfParty(party) }, // od-fx9
-        customerRef: row.customerRef,
+        customerRef: refFor(actor, row, row.customerRef),
         requestedDate: dayText(row.requestedDate),
         sentAt: null,
         sentBy: null,
@@ -536,7 +536,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
       party: { id: row.partyId, code: party?.code ?? '', name: nameOfParty(party) }, // od-fx9: the name office bands show
-      customerRef: row.customerRef,
+      customerRef: refFor(actor, row, row.customerRef),
       requestedDate: dayText(row.requestedDate),
       note: typed.note,
       currency: row.currency,

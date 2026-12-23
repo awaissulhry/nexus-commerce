@@ -286,7 +286,7 @@ describe('sending from a record thread (COL-024)', () => {
       // B-TH-004: a blind copy of a party's mail goes only to our own people (here the office archive at our sending domain).
       bcc: ['archive@mail-a.example.com'],
       subject: 'Preventivo giacche',
-      body: 'Buongiorno,\necco il preventivo per le giacche.',
+      body: 'Buongiorno,\necco l\'offerta per le giacche.',
       attachments: [sharedFile],
     })
     expect(answer.status, JSON.stringify(answer.body)).toBe(201)
@@ -373,7 +373,7 @@ describe('sending from a record thread (COL-024)', () => {
     expect(headerOf(mail.raw, 'Bcc')).toBeNull()
     expect(mail.raw).not.toContain('archive@mail-a.example.com')
     const text = textOf(mail.raw)
-    expect(text).toContain('Buongiorno,\necco il preventivo per le giacche.')
+    expect(text).toContain('Buongiorno,\necco l\'offerta per le giacche.')
     expect(text).toContain('Allegati:\n- File 1.pdf')
     expect(text).toContain('Test company C1 in liquidazione\nSede legale: Via Esempio 1, 50100 Firenze (FI)')
     expect(text).toContain('P. IVA IT00000000000 · C.F. 00000000000')

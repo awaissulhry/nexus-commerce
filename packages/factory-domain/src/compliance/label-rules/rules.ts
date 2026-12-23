@@ -334,7 +334,7 @@ export function classWarnings(facts: LabelRuleFacts, market: RuleMarket | null):
       path: 'gate/GATE-PPE-TEXTS',
       message:
         waiting.length < languages.length
-          ? `The texts of ${words} are approved by a PPE consultant in ${languages.filter((language) => !waiting.includes(language)).join(', ')}, not yet in ${waiting.join(', ')} (record the yes for label ${template.code} revision ${template.revision} in Compliance › Rules & markets › Templates). Until then the label does not carry them.`
+          ? `The texts of ${words} are approved by a PPE consultant in ${languages.filter((language) => !waiting.includes(language)).join(', ')}, not yet in ${waiting.join(', ')} (record the yes for label ${template.code} version ${template.revision} in Compliance › Rules & markets › Templates). Until then the label does not carry them.`
           : `The texts of ${words} are ready in ${languages.join(', ')}; they print once a PPE consultant has said yes to this label's texts. Until then the label does not carry them.`,
       severity: 'WAITING',
     })
@@ -423,7 +423,7 @@ export function qrCode(facts: LabelRuleFacts): LabelRuleCheck {
   const findings: LabelFinding[] = []
   const qr = facts.qr.qr
   if (template.qrTarget === 'STYLE_DOC' && (template.kind === 'PPE_GARMENT' || template.kind === 'GLOVE_MARKING')) {
-    findings.push(warn('qrTarget', "A garment's QR names its batch (QR target: the batch): the style's page shows its newest declaration, which may be of a later revision than the garment."))
+    findings.push(warn('qrTarget', "A garment's QR names its batch (QR target: the batch): the style's page shows its newest declaration, which may be of a later version than the garment."))
   }
   if (localOrigin(facts.qr.origin)) {
     findings.push(warn('qr/origin', `The QR leads to ${facts.qr.origin}: a printed QR is read for ten years, so the public web address is set before the first live label (B-W2b-166).`))

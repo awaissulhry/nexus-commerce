@@ -15,7 +15,7 @@
     "SUBCONTRACT": "Subcontract"
   },
   "sizeGroup": "sizes {group}",
-  "revision": "revision {revision}",
+  "revision": "version {revision}",
   "pieces_one": "{count} piece",
   "pieces_other": "{count} pieces",
   "sizes": {
@@ -127,7 +127,7 @@
   "held": {
     "converted": "It was made real already.",
     "noDemand": "It makes no order line (stock): a work order is made from order lines.",
-    "noRevision": "Its style has no released revision to make it to.",
+    "noRevision": "Its style has no released version to make it to.",
     "other": "It cannot be made real now: open the style or the order to see why.",
     "noRight": "Your role cannot make planned orders real or change them.",
     "noConvert": "Your role cannot make planned orders real.",
@@ -177,7 +177,7 @@
     "partyId": "Workshop",
     "operationSeqs": "Steps",
     "kitDueAt": "Kit ship-out",
-    "styleRevisionId": "Revision",
+    "styleRevisionId": "Version",
     "other": "Another field"
   },
   "convert": {
@@ -203,7 +203,7 @@
     },
     "now": "Planned: {sizes} · {start} → {due}",
     "next": {
-      "MAKE": "Draft work order · revision {revision} · {pieces} pieces · due {due}",
+      "MAKE": "Draft work order · version {revision} · {pieces} pieces · due {due}",
       "SUBCONTRACT": "At {workshop} · steps {steps} · kit leaves {kit}",
       "unknown": "Made real"
     },
@@ -380,7 +380,7 @@
       "undatedOrderLines": "Order lines with no date",
       "madeToMeasure": "Made-to-measure units",
       "notPlaced": "Not placed at a site",
-      "revisions": "Revisions",
+      "revisions": "Versions",
       "materials": "Materials",
       "workOrders": "Work orders",
       "workOrderCells": "Work order cells",

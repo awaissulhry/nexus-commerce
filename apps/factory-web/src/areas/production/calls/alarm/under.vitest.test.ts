@@ -64,6 +64,25 @@ describe('what lies under the page', () => {
     expect(heard).toEqual(['keydown Tab'])
   })
 
+  it('on the answer and on the number a press counts sooner than on the rest: the page asks what lies under the finger', () => {
+    const on = (what: string) => ({ target: { closest: (where: string) => (where.split(', ').includes(what) ? {} : null) } })
+    for (const [what, counts] of [['.fw-hurt-come', true], ['a[href^="tel:"]', true], ['.nds-btn', false]] as const) {
+      const { page, later, stop } = stand()
+      const send = (kind: string, more: object = {}) => {
+        const event = Object.assign(new Event(kind, { cancelable: true }), more)
+        Object.defineProperty(event, 'target', { value: on(what).target })
+        page.dispatchEvent(event)
+        return event
+      }
+      later(3_200)
+      send('pointerdown')
+      later(300)
+      send('pointerdown')
+      expect(send('click', { detail: 1 }).defaultPrevented, what).toBe(!counts)
+      stop()
+    }
+  })
+
   it('a click that does not count is said and arrives nowhere; closed, the page listens to nothing any more', () => {
     const { send, heard, said, stop } = stand()
     send('pointerdown')

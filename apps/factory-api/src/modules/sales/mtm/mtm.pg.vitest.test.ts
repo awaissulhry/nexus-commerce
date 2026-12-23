@@ -177,7 +177,7 @@ describe('rider profiles: who measured and where (SAL-291)', { timeout: SLOW_TES
     const body = { partyId: S.r1, riderName: `${RIDER} B`, garmentType: 'JACKET', measurements: { ...values, chest: '160' }, takenAt: ago(1), takenBy: 'Made-up dealer fitter', privacyNoticeRef: 'Made-up notice v1', privacyNoticeAt: ago(2) }
     const outside = await no('sales', 'POST', '/sales/mtm/profiles', body, 400)
     expect(outside.issues).toEqual([{ path: 'body/measurements/chest', message: 'Chest 160 cm is outside 70–150 cm: check it, then confirm it (confirmedOutside).' }])
-    expect((await no('sales', 'POST', '/sales/mtm/profiles', { ...body, riderName: RIDER, measurements: values }, 409)).message).toContain('record a new revision of them')
+    expect((await no('sales', 'POST', '/sales/mtm/profiles', { ...body, riderName: RIDER, measurements: values }, 409)).message).toContain('record a new version of them')
     expect(paths(await no('sales', 'POST', '/sales/mtm/profiles', { ...body, measurements: values, takenAt: new Date(Date.now() + 3_600_000).toISOString() }, 400))).toEqual(['body/takenAt'])
     expect(paths(await no('sales', 'POST', '/sales/mtm/profiles', { ...body, measurements: values, measuredByUserId: newId() }, 400))).toEqual(['body/measuredByUserId'])
     await no('reader', 'POST', '/sales/mtm/profiles', body, 403)
@@ -210,8 +210,8 @@ describe('the factory review (SAL-292)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     const recorded = await ok('admin', 'POST', `/sales/mtm/profiles/${rev1}/revisions`, { measurements: { ...values, sleeve: '65.5' }, takenAt: ago(0.5), measuredByUserId: PEOPLE.admin, measuredPlace: 'Made-up showroom' }, 201)
     rev2 = recorded.profile.id
     expect(recorded.profile).toMatchObject({ revision: 2, supersedesId: rev1, privacyNoticeRef: 'Made-up notice v1', review: { status: 'WAITING' } })
-    expect((await no('admin', 'POST', `/sales/mtm/profiles/${rev2}/review`, { decision: 'CONFIRM' }, 409)).message).toBe('You measured this revision: someone else confirms it (nobody confirms their own measures).')
-    expect((await no('pm', 'POST', `/sales/mtm/profiles/${rev1}/review`, { decision: 'CONFIRM' }, 409)).message).toBe('Revision 1 is not the newest (revision 2 is): review the newest.')
+    expect((await no('admin', 'POST', `/sales/mtm/profiles/${rev2}/review`, { decision: 'CONFIRM' }, 409)).message).toBe('You measured this version: someone else confirms it (nobody confirms their own measures).')
+    expect((await no('pm', 'POST', `/sales/mtm/profiles/${rev1}/review`, { decision: 'CONFIRM' }, 409)).message).toBe('Version 1 is not the newest (version 2 is): review the newest.')
     const record = (await ok('admin', 'GET', `/sales/mtm/profiles/${rev2}`)).profile
     expect(record.review).toMatchObject({ may: { confirm: false, askMore: true } })
     expect(record.revisions.map((revision: Json) => [revision.revision, revision.review.status])).toEqual([[2, 'WAITING'], [1, 'NEED_MORE']])
@@ -249,7 +249,7 @@ describe('a quote’s made-to-measure unit (MM1:01, PRD-017; switched off per te
     const rules = (await ok('owner', 'GET', `${templateUrl()}/mtm-rules`)).rules
     await ok('owner', 'PUT', `${templateUrl()}/mtm-rules/switch`, { version: rules.template.version, on: true, reason: 'Made-up first made-to-measure order.' })
     expect((await no('sales', 'POST', `/sales/quotes/${quoteId}/lines/made-to-measure`, { ...body, styleId: S.jkt02, colourwayId: S.jkt02blk }, 409)).message).toBe('SEED-JKT-02 is not made to measure: a person flags the style first (PRD-017).')
-    expect((await no('sales', 'POST', `/sales/quotes/${quoteId}/lines/made-to-measure`, { ...body, measurementProfileId: rev1 }, 409)).message).toContain('is not the newest (revision 2 is)')
+    expect((await no('sales', 'POST', `/sales/quotes/${quoteId}/lines/made-to-measure`, { ...body, measurementProfileId: rev1 }, 409)).message).toContain('is not the newest (version 2 is)')
   })
 
   it('owr-s4-ov6a (BLOCKS A32): a style not flagged made to measure is flagged in the same step with a reason, for product.mtm.switch', async () => {

@@ -1031,11 +1031,11 @@ export function demoOffer(options: { held?: boolean; noRevision?: boolean; dropp
     source: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo', status: 'ACTIVE' },
     revision,
     parts: [
-      revision ? { part: 'BOM', available: true, count: 8, reason: null, ...yes } : { part: 'BOM', ...no('DEMO-JKT-01 has no revision yet.', 'NO_REVISION') },
-      revision ? { part: 'ROUTING', available: true, count: 9, reason: null, ...yes } : { part: 'ROUTING', ...no('DEMO-JKT-01 has no revision yet.', 'NO_REVISION') },
+      revision ? { part: 'BOM', available: true, count: 8, reason: null, ...yes } : { part: 'BOM', ...no('DEMO-JKT-01 has no version yet.', 'NO_REVISION') },
+      revision ? { part: 'ROUTING', available: true, count: 9, reason: null, ...yes } : { part: 'ROUTING', ...no('DEMO-JKT-01 has no version yet.', 'NO_REVISION') },
       options.held ? { part: 'MEASUREMENTS', ...no('DEMO-JKT-01 is not made to measure.', 'NOT_MADE_TO_MEASURE') } : { part: 'MEASUREMENTS', available: true, count: null, reason: null, ...yes },
       options.held || !revision
-        ? { part: 'LABELS', ...(revision ? no("Label LBL-DEMO-01 r2 is DEMO-JKT-01's own label: make one for the copy in Compliance.", 'OWN_LABEL', { revision: 2, label: 'LBL-DEMO-01', labelRevision: 2 }) : no('DEMO-JKT-01 has no revision yet.', 'NO_REVISION')) }
+        ? { part: 'LABELS', ...(revision ? no("Label LBL-DEMO-01 r2 is DEMO-JKT-01's own label: make one for the copy in Compliance.", 'OWN_LABEL', { revision: 2, label: 'LBL-DEMO-01', labelRevision: 2 }) : no('DEMO-JKT-01 has no version yet.', 'NO_REVISION')) }
         : { part: 'LABELS', available: true, count: null, reason: null, ...yes },
       // B-W2b-236: the pictures are copied now (held: the style has none).
       options.held ? { part: 'PICTURES', ...no('DEMO-JKT-01 has no pictures.', 'NO_PICTURES') } : { part: 'PICTURES', available: true, count: 6, reason: null, ...yes },
@@ -1052,7 +1052,7 @@ export function demoDuplicated(): DuplicatedView {
   const copy = { ...newStyle(), id: uid('7777', 901), code: 'DEMO-JKT-01-SS', name: 'Giacca Touring Demo Estiva', season: 'SS28', copiedFrom: { styleId: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo', revisionId: REV.r2, revision: 2 } }
   return {
     style: copy,
-    revision: { ...REVISIONS[2]!, id: uid('7777', 902), revision: 1, status: 'DRAFT', changeNote: 'Copied from DEMO-JKT-01 revision 2.' },
+    revision: { ...REVISIONS[2]!, id: uid('7777', 902), revision: 1, status: 'DRAFT', changeNote: 'Copied from DEMO-JKT-01 version 2.' },
     copied: { from: { styleId: STYLE_ID, code: 'DEMO-JKT-01', revisionId: REV.r2, revision: 2 }, parts: ['BOM', 'ROUTING'], colourways: 3, bomLines: 7, routingSteps: 9, label: false, skus: 0 },
     notes: ['Size(s) 58 are archived in the scale: the copy\'s range leaves them out.', '1 BOM line(s) of colourways left out are not copied.'],
     noteCodes: [
@@ -1153,7 +1153,7 @@ export function demoSheetImport(key: 'product.bom' | 'product.operations', step:
       ]
   const refused: ImportRow[] = [
     bom
-      ? { rowNumber: 7, action: 'ERROR', key: '["DEMO-JKT-02",20]', recordId: null, errors: [{ column: 'style', message: 'DEMO-JKT-02 has no draft revision: start one first.' }], outcome: null, note: null, appliedAt: null }
+      ? { rowNumber: 7, action: 'ERROR', key: '["DEMO-JKT-02",20]', recordId: null, errors: [{ column: 'style', message: 'DEMO-JKT-02 has no draft version: start one first.' }], outcome: null, note: null, appliedAt: null }
       : { rowNumber: 5, action: 'ERROR', key: '["DEMO-XX"]', recordId: null, errors: [{ column: 'workCentreKind', message: 'Expected one of the departments.' }], outcome: null, note: null, appliedAt: null },
   ]
   const wizard = step === 'upload' ? emptyWizard({ ...draft, file: { name: base.fileName, size: 2048 } }) : { ...emptyWizard(draft, base), refused: { items: refused, problem: null }, changes: { items: step === 'planned' ? rows : [], problem: null } }

@@ -107,6 +107,8 @@ export const printNeedsContract = defineContract({
           on: output({ id: z.string(), name: z.string() }),
           /** CUSTOMER_ASKS: what the customer asked, in both languages. */
           said: output({ en: z.string(), it: z.string() }).nullable(),
+          /** MATERIAL: it stands on this order of ours, which did not go to the supplier yet. */
+          written: output({ id: id(), number: z.string() }).nullable(),
           amount: notMoney(output({ quantity: z.string(), uom: z.string() }).nullable()), // of a material: 12.5 m²
           orders: z.array(output({ id: id(), number: z.string() })),
           count: z.number().int(),
