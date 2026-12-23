@@ -22,6 +22,8 @@ export interface SupplierInvoiceDepth {
   readonly area?: ReactNode
   readonly dual?: ReactNode
   readonly payment?: ReactNode
+  /** Broken goods: the open claims of its order, or the claim a credit note is for. Above every tab: read before a yes. */
+  readonly claims?: ReactNode
 }
 
 interface TabProps {

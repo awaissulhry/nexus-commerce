@@ -75,6 +75,20 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
             <Spinner size={14} /> {t('pay.reading')}
           </p>
         )}
+        {row && row.claims.length > 0 && (
+          <Banner tone="warning" title={p('claims.title')}>
+            <ul className="fw-fin-list">
+              {row.claims.map((claim) => (
+                <li key={claim.id}>
+                  {p(`claims.${claim.status}${claim.gross === undefined || claim.gross === null ? 'Plain' : ''}`, { number: claim.number, amount: claim.gross === undefined || claim.gross === null ? '' : money(claim.gross, row.currency, locale) })}{' '}
+                  <Link className="fw-fin-link" href={`${prefix}/purchasing/claims/${claim.id}`}>
+                    {p('claims.open', { number: claim.number })}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Banner>
+        )}
         {invoice?.dispute && <Banner tone="warning" title={t('look.youSaidNo')}>{invoice.dispute.reason}</Banner>}
         {invoice && (
           <ul className="fw-mtp-lines">

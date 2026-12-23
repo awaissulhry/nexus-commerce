@@ -61,6 +61,14 @@
     "look": "Look at the bank’s line",
     "done": "Invoice {number} is paid, on {day}, as the bank says."
   },
+  "claims": {
+    "SENT": "Broken goods: claim {number} for {amount} is with the supplier.",
+    "SENTPlain": "Broken goods: claim {number} is with the supplier.",
+    "ACCEPTED": "Broken goods: they said yes to claim {number}, {amount}. Their credit note is coming.",
+    "ACCEPTEDPlain": "Broken goods: they said yes to claim {number}. Their credit note is coming.",
+    "less_one": "Pay {amount} less now, for claim {numbers}. Not ticked: pay all, the credit note comes.",
+    "less_other": "Pay {amount} less now, for claims {numbers}. Not ticked: pay all, the credit notes come."
+  },
   "bar": {
     "bankOther": "The bank has a payment for one of these already. This is another one.",
     "clear": "Pick nothing",
@@ -255,6 +263,8 @@
       "BANK_LINE_CHANGED": "the bank’s line changed meanwhile: look again",
       "BANK_LINE": "the bank says it is paid: take the bank line back first",
       "CONFLICT": "it changed meanwhile: look again",
+      "CLAIM_CHANGED": "The claim changed meanwhile: look again.",
+      "CLAIMS_OVER": "The claims are as much as the invoice, or more: pay it whole, or wait for the credit note.",
       "CREDITS_OVER": "its credit notes are more than the invoice: pay it whole, or let the supplier send the money back",
       "CREDIT_NOTE_WAITS": "a credit note has no yes yet, or names no invoice: settle that first, or pay the invoice whole",
       "FORBIDDEN": "you may not say paid: ask the owner",

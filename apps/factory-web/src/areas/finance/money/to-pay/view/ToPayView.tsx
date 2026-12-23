@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, UserPlus, X } from 'lucide-react'
+import { Check, Copy, FilePlus2, Landmark, MoreHorizontal, PackageX, UserPlus, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -33,6 +33,8 @@ export interface ToPayModel {
   readonly words: string
   /** A credit note of a picked one is still open: pay it whole? null: nothing to ask. */
   readonly whole: boolean | null
+  /** Claims the supplier said yes to: keep their sum back now, or pay all and wait for the credit note. null: nothing to ask. */
+  readonly lessClaims?: { readonly on: boolean; readonly sums: readonly { readonly currency: string; readonly amount: number }[]; readonly numbers: readonly string[] } | null
   /** The bank has a payment for a picked one already: this is another one. null: nothing to ask. */
   readonly bankOther?: boolean | null
   /** "It is this one" in a closed month: why it goes in all the same. */
@@ -57,6 +59,7 @@ export interface ToPayActions {
   onDay?: (day: string) => void
   onWords?: (words: string) => void
   onWhole?: (whole: boolean) => void
+  onLessClaims?: (on: boolean) => void
   onBankOther?: (other: boolean) => void
   onFromBank?: (row: ToPayRow, lockReason?: string) => void
   onBankLock?: (next: { id: string; reason: string } | null) => void
@@ -272,6 +275,11 @@ function Row({ row, model, actions }: { readonly row: ToPayRow; readonly model: 
             </span>
           ))}
         </span>
+        {row.claims.map((claim) => (
+          <span key={claim.id} className="fw-mtp-bank-line">
+            <PackageX size={14} aria-hidden /> {t(`claims.${claim.status}${claim.gross === undefined || claim.gross === null ? 'Plain' : ''}`, { number: claim.number, amount: claim.gross === undefined || claim.gross === null ? '' : money(claim.gross, row.currency, locale) })}
+          </span>
+        ))}
         {row.bankSays && <BankSays row={row} says={row.bankSays} model={model} actions={actions} />}
       </span>
       {row.transfer !== undefined && <b className="fw-mtp-amount">{money(row.transfer, row.currency, locale)}</b>}
@@ -388,6 +396,13 @@ function Bar({ model, actions }: { readonly model: ToPayModel; readonly actions?
         <Input value={model.words} onChange={(event) => actions?.onWords?.(event.target.value)} aria-label={t('bar.words')} placeholder={t('bar.words')} maxLength={120} autoComplete="off" />
       </span>
       {model.bankOther !== null && model.bankOther !== undefined && <Checkbox checked={model.bankOther} label={t('bar.bankOther')} onChange={(event) => actions?.onBankOther?.(event.target.checked)} />}
+      {model.lessClaims && (
+        <Checkbox
+          checked={model.lessClaims.on}
+          label={t('claims.less', { count: model.lessClaims.numbers.length, numbers: model.lessClaims.numbers.join(', '), amount: model.lessClaims.sums.map((sum) => money(sum.amount, sum.currency, locale)).join(' + ') })}
+          onChange={(event) => actions?.onLessClaims?.(event.target.checked)}
+        />
+      )}
       {model.whole !== null && <Checkbox checked={model.whole} label={t('bar.whole')} onChange={(event) => actions?.onWhole?.(event.target.checked)} />}
       {model.lock.asked && (
         <Field label={t('in.lock.label')} hint={t('in.lock.hint')}>

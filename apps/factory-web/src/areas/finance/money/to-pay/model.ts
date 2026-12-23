@@ -15,8 +15,16 @@ export const partsOf = (rows: readonly ToPayRow[]): Part[] => TO_PAY_PARTS.map((
 
 /** Only what has its yes is paid: the rest is looked at first. What stands in an approved list of the week is paid there. */
 export const payable = (row: Pick<ToPayRow, 'state' | 'inList'>): boolean => row.state === 'RIGHT' && row.inList?.approved !== true
-/** What goes to the bank for a row: less its credit notes with a yes, or the whole when the person pays it whole. */
-export const goesOut = (row: Pick<ToPayRow, 'amount' | 'transfer'>, whole = false): number | undefined => (whole ? row.amount : row.transfer)
+/** The claims whose sum can be kept back from a row now: the supplier said yes, there is a sum, and together they are less than what goes out. */
+export function claimsToKeep(row: Pick<ToPayRow, 'claims' | 'transfer'>): ToPayRow['claims'] {
+  const claims = row.claims.filter((claim) => claim.status === 'ACCEPTED' && (claim.gross ?? 0) > 0)
+  return row.transfer !== undefined && claims.reduce((sum, claim) => sum + claim.gross!, 0) < row.transfer ? claims : []
+}
+/** What goes to the bank for a row: less its credit notes with a yes, or the whole when the person pays it whole; less its claims when they are kept back. */
+export const goesOut = (row: Pick<ToPayRow, 'amount' | 'transfer' | 'claims'>, whole = false, lessClaims = false): number | undefined => {
+  const out = whole ? row.amount : row.transfer
+  return out === undefined || !lessClaims ? out : out - claimsToKeep(row).reduce((sum, claim) => sum + claim.gross!, 0)
+}
 /** Why an invoice is not paid less its credit notes just like that: one has no yes yet, or they are more than the invoice. */
 export const creditsAsk = (row: Pick<ToPayRow, 'creditNotes' | 'amount'>): 'CREDIT_NOTE_WAITS' | 'CREDITS_OVER' | null =>
   row.creditNotes.some((credit) => !credit.hasYes) ? 'CREDIT_NOTE_WAITS' : row.amount !== undefined && row.creditNotes.reduce((sum, credit) => sum + (credit.amount ?? 0), 0) > row.amount ? 'CREDITS_OVER' : null
@@ -65,7 +73,7 @@ export function refusalCode(error: unknown): string {
 }
 
 /** The codes the page has its own words for. */
-const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'BANK_AMOUNT', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
+const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'BANK_AMOUNT', 'CLAIM_CHANGED', 'CLAIMS_OVER', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
 export const refusedKey = (code: string): string => `pay.no.${(REFUSED as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 /** The page's own address keeps the picked invoice; every older address of the list of all invoices opens that list. */

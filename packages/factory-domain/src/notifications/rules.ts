@@ -398,6 +398,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.payables.yesAsked': { en: 'Invoice {record} of {title} waits for your yes', it: 'La fattura {record} di {title} aspetta il tuo sì' },
   'notifications.payables.yesSaid': { en: '{actor} said yes to invoice {record} of {title}: it can be paid', it: '{actor} ha detto sì alla fattura {record} di {title}: si può pagare' },
   'notifications.payables.noSaid': { en: '{actor} said no to invoice {record} of {title}: the reason is on it', it: '{actor} ha detto no alla fattura {record} di {title}: il motivo è lì' },
+  'notifications.payables.claimSettled': { en: 'Claim {record}: the credit note of {title} is here, and the claim is closed', it: 'Reclamo {record}: la nota di credito di {title} è arrivata e il reclamo è chiuso' },
   'notifications.money.sdiRejected': { en: 'Invoice {record} was rejected by SDI: fix it and send it again with the same number and date', it: 'La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data' },
   'notifications.money.overdue': { en: '{record}: {count} overdue invoices, a reminder waits for a yes', it: '{record}: {count} fatture scadute, un sollecito attende un sì' },
   'notifications.money.reconciliationDifference': { en: 'Payments do not reconcile at {record}: {count} payment checks failed', it: 'I pagamenti non quadrano in {record}: {count} controlli sui pagamenti non superati' },

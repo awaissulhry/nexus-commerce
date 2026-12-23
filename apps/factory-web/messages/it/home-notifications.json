@@ -382,6 +382,7 @@
       },
       "payables": {
         "yesAsked": "La fattura {record} di {title} aspetta il tuo sì",
+        "claimSettled": "Reclamo {record}: la nota di credito di {title} è arrivata e il reclamo è chiuso",
         "yesSaid": "{actor} ha detto sì alla fattura {record} di {title}: si può pagare",
         "noSaid": "{actor} ha detto no alla fattura {record} di {title}: il motivo è lì"
       },

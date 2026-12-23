@@ -11,7 +11,7 @@ import { ToPayPanel } from '../view/ToPayPanel'
 import { ToPayView, type ToPayModel } from '../view/ToPayView'
 
 /** What we must pay. Every name, number and amount is made up. */
-const base = (n: number, supplier: string, number: string, what: string, order: string | null, amount: number, dueDate: string | null) => ({ id: uid('6161', n), companyId: COMPANY, supplier: { id: uid('6262', n), name: supplier }, number, issueDate: '2026-10-02', what, orders: order ? [{ kind: 'PURCHASE' as const, id: uid('6363', n), number: order }] : [], amount, transfer: amount, creditNotes: [] as ToPayRow['creditNotes'], currency: 'EUR', dueDate, version: 2 })
+const base = (n: number, supplier: string, number: string, what: string, order: string | null, amount: number, dueDate: string | null) => ({ id: uid('6161', n), companyId: COMPANY, supplier: { id: uid('6262', n), name: supplier }, number, issueDate: '2026-10-02', what, orders: order ? [{ kind: 'PURCHASE' as const, id: uid('6363', n), number: order }] : [], amount, transfer: amount, creditNotes: [] as ToPayRow['creditNotes'], claims: [] as ToPayRow['claims'], currency: 'EUR', dueDate, version: 2 })
 const account = { id: uid('6464', 1), masked: 'IT** **** **** 0001', holder: 'Demo Leather S.p.A.' }
 export const ROWS: ToPayRow[] = [
   { ...base(1, 'Demo Leather S.p.A.', '2231', 'Kangaroo leather', 'PO-0018', 41000, '2026-10-30'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account, inList: null, creditNotes: [{ id: uid('6767', 1), number: 'NC-14', amount: 5000, hasYes: true }], transfer: 36000 },
@@ -21,6 +21,9 @@ export const ROWS: ToPayRow[] = [
   { ...base(5, 'Demo Machines GmbH', 'R-501', 'A sewing machine', null, 1450000, '2026-11-20'), state: 'SECOND_YES', part: 'LOOK', difference: null, yes: { id: uid('6565', 2), name: 'Fiona Conti' }, mine: true, account, inList: null },
   { ...base(6, 'Demo Leather S.p.A.', '2240', 'Cowhide', 'PO-0022', 143400, '2026-11-20'), state: 'RIGHT', part: 'LATER', difference: null, yes: null, mine: false, account, inList: null },
 ]
+/** The same leather, broken: one claim the supplier said yes to, one they have not answered. */
+const CLAIM = { id: uid('6868', 1), number: 'CLM-0009', status: 'ACCEPTED' as const, net: 5000, gross: 6100 }
+const CLAIMED: ToPayRow[] = ROWS.map((row, at) => (at === 0 ? { ...row, creditNotes: [], transfer: row.amount, claims: [CLAIM] } : at === 3 ? { ...row, claims: [{ ...CLAIM, id: uid('6868', 2), number: 'CLM-0011', status: 'SENT' as const, net: null, gross: null }] } : row))
 const PAID: PaidRow[] = [{ ...base(7, 'Demo Thread', '3300', 'Thread', 'PO-0011', 4200, '2026-10-12'), paidOn: '2026-10-12', words: 'CRO-0000-ESEMPIO-51' }]
 const LIST: ToPay = { rows: ROWS, paid: PAID, credits: 1, weekEnds: '2026-11-01', nextDue: '2026-11-20', more: false, readAt: '2026-10-29T10:00:00.000Z' }
 const CAN = { view: true, manage: true, accept: true, approve: true, pay: true, cost: true, upload: true, purchasing: true, account: true, closeMonth: true }
@@ -49,10 +52,10 @@ interface Case {
 }
 const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
   const model = { prefix: PREFIX, can: CAN, today: TODAY, list: { value: LIST, problem: null }, pick: null, ticked: new Set<string>(), day: TODAY, words: '', whole: null, lock: { asked: false, reason: '' }, busy: null, refused: null, sums: null, back: null, stepUp: STEP_UP_CLOSED, ...over }
-  return { ...model, sums: sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
+  return { ...model, sums: over.sums ?? sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
 }
 function ToPayDesign({ model: item }: { model: Case }) {
-  const row = item.panel ? ROWS[item.panel.row]! : null
+  const row = item.panel ? (item.model.list?.value?.rows ?? ROWS)[item.panel.row]! : null
   const side = item.panel && row
     ? createElement(WithMessages, { namespaces: ['finance-money', 'finance', 'finance-payables', 'stock'], children: createElement(ToPayPanel, { prefix: PREFIX, can: { ...CAN, ...item.panel.can }, row, detail: { value: item.panel.detail ? detail(row, item.panel.detail) : null, problem: null }, problem: item.panel.problem ? [{ key: 'problem.write.moved' }] : null, busy: null, me: null }) })
     : null
@@ -75,6 +78,8 @@ export const designScreen = defineDesignScreen<Case>({
   view: ToPayDesign,
   cases: [
     { id: 'list', label: 'Finance · What waits', model: { model: {} } },
+    { id: 'claim', label: 'Finance · Broken goods: the claim beside the full invoice', model: { model: { list: { value: { ...LIST, rows: CLAIMED }, problem: null } }, panel: { row: 0, detail: {} } } },
+    { id: 'claim-less', label: 'Finance · Picked: pay it less the claim', model: { model: { list: { value: { ...LIST, rows: CLAIMED }, problem: null }, ticked: new Set([ROWS[0]!.id]), lessClaims: { on: true, sums: [{ currency: 'EUR', amount: 6100 }], numbers: ['CLM-0009'] }, sums: [{ currency: 'EUR', amount: 34900 }] } } },
     { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
     { id: 'bank', label: 'Finance · The bank paid one of them already: is it this one?', model: { model: { list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, { ...ROWS[1]!, bankSays: { ...BANK_SAYS, matchId: uid('7171', 2), day: '2026-10-26', amount: 20000, fits: false } }, ...ROWS.slice(2)] }, problem: null } } } },
     { id: 'bank-lock', label: 'Finance · The same in a month that is closed: why it goes in all the same', model: { model: { bankLock: { id: ROWS[0]!.id, reason: '' }, list: { value: { ...LIST, rows: [{ ...ROWS[0]!, creditNotes: [], bankSays: BANK_SAYS }, ...ROWS.slice(1)] }, problem: null } } } },

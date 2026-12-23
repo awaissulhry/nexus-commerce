@@ -31,6 +31,8 @@ const rowSchema = z.object({
   /** What is transferred now: the amount less the credit notes with a yes. */
   transfer: z.number().optional(),
   /** The bank has a payment for it already: is it this one? */
+  /** Claims of broken goods of its order the supplier has not given the money back for. */
+  claims: z.array(z.object({ id: z.string(), number: z.string(), status: z.enum(['SENT', 'ACCEPTED']), net: z.number().nullable().optional(), gross: z.number().nullable().optional() })).default([]),
   bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), may: z.boolean() }).nullable().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
@@ -48,7 +50,7 @@ export interface PayItem {
 const result = { id: z.string(), status: z.string().nullable(), version: z.number().nullable(), refusals: z.array(z.object({ code: z.string(), message: z.string() })) }
 const paidAnswer = z.object({ results: z.array(z.object({ ...result, paid: z.boolean() })), paid: z.number(), refused: z.number() })
 export type PaidAnswer = z.infer<typeof paidAnswer>
-export const sayPaid = (api: ApiClient, body: { readonly items: readonly PayItem[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
+export const sayPaid = (api: ApiClient, body: { readonly items: readonly (PayItem & { /** Claims whose sum is kept back now. */ readonly lessClaims?: readonly string[] })[]; readonly paidOn: string; readonly paymentRef?: string; /** Paid as they are although a credit note is open. */ readonly whole?: boolean; /** The bank has a payment for one already, and this is another one. */ readonly bankOther?: boolean; readonly periodLockOverride?: { readonly reason: string } }, key: string = newIdempotencyKey()): Promise<PaidAnswer> =>
   api.post('/payables/invoices/pay', { body, schema: paidAnswer, idempotencyKey: key })
 
 /** "Yes, it is this one": the bank's line and the invoice it paid; the day and the words are the bank's. */
