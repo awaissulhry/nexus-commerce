@@ -75,6 +75,8 @@ export const sheetNewsSchema = z.object({
   late: z.boolean(),
   label: z.enum(['RECEIVED', 'WAITS']).nullable(),
   next: z.enum(['CONFIRM', 'PRINT', 'PRINT_AGAIN', 'SHIP']).nullable(),
+  /** Every piece is on a shipment already: how it ships was chosen. Absent: an older answer. */
+  shipChosen: z.boolean().optional().catch(undefined),
   paymentNotices: z.number(),
   // s3-after-print (N11): the customer changed a file after the print, not seen yet. Absent: an older answer (no chip).
   fileChangedAfterPrint: z.boolean().optional().catch(undefined),

@@ -13,6 +13,7 @@ import {
   REPAIR_LIMITS,
   stageMoveProblems,
   stageWords,
+  takeBackHeld,
   type HandMove,
   type RepairKind,
   type RepairStage,
@@ -51,6 +52,16 @@ export async function lockRepair(tools: Pick<CommandTools, 'tx'>, repairId: stri
   const [locked] = await tools.tx.$queryRaw<{ version: number; stage: RepairStage; number: string }[]>`SELECT "version", "stage"::text AS "stage", "number" FROM "RepairOrder" WHERE "id" = ${repairId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Repair not found.')
   if (isFinalRepair(locked.stage)) throw new InvalidStateError(`Repair ${locked.number} is ${stageWords(locked.stage)}: it changes no more.`)
+  if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('RepairOrder', repairId, locked.version, expectedVersion)
+  return (await readRepair(tools.tx, repairId))!
+}
+
+/** The same guard of a repair whose garment was sent back: the one change it still takes is the way back (./ship.ts). */
+export async function lockSentRepair(tools: Pick<CommandTools, 'tx'>, repairId: string, expectedVersion: number | undefined): Promise<RepairRow> {
+  const [locked] = await tools.tx.$queryRaw<{ version: number; stage: RepairStage; number: string }[]>`SELECT "version", "stage"::text AS "stage", "number" FROM "RepairOrder" WHERE "id" = ${repairId}::uuid FOR UPDATE`
+  if (!locked) throw new NotFoundError('Repair not found.')
+  const held = takeBackHeld(locked.number, locked.stage)
+  if (held) throw new InvalidStateError(held)
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('RepairOrder', repairId, locked.version, expectedVersion)
   return (await readRepair(tools.tx, repairId))!
 }

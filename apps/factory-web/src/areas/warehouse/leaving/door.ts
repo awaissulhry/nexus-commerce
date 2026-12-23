@@ -3,7 +3,7 @@ import { PACK_POINTS_NOT_TICKED } from '@nexus/factory-domain/quality/final/rule
 import { PAPERS_NOT_ON_FILE } from '@nexus/factory-domain/quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { PLATE, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
-import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
+import { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, GARMENT_LABELS_OWED, LABEL_COMES_WITHIN_MS, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_SAID } from '@nexus/factory-domain/shipping/leaving/door'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 
 /**
@@ -11,7 +11,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
  * "Send on", "Send pieces" and the shipment's window show the same list, the most important first, each line with its way to put it right,
  * one reason for all that need one, and one press. A paper of the LAW is never passed with that reason: it has a tick and words of its own. Nor is an old label on a box. Pure.
  */
-export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, GARMENT_LABELS_OWED, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
+export { BOX_LABEL_AGAIN, BOX_LABEL_BY_HAND, BOX_LABEL_NEW_ON, BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON, COURIER_LABEL_MISSING, GARMENT_LABELS_OWED, NOTE_NOT_OUT, NOTE_WITH_GOODS, PACK_POINTS_NOT_TICKED, PAPERS_NOT_ON_FILE }
 
 /**
  * How a line is answered. STOP: only by putting it right. LAW: a paper of the law, passed with a tick and a reason of its own. WORDS: put
@@ -155,7 +155,7 @@ export interface DoorLine {
 }
 /** The lines, each stop once, in the order the server says them (the most important first). */
 export function doorLines(items: readonly DoorItem[], draft: DoorDraft): DoorLine[] {
-  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT]
+  const order = [PAPERS_NOT_ON_FILE, GARMENT_LABELS_OWED, BOX_LABEL_AGAIN, BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT, NOTE_NOT_OUT, COURIER_LABEL_MISSING]
   const codes = [...new Set(items.flatMap((item) => item.stops.map((stop) => stop.code)))]
   const rank = (code: string): number => (order.includes(code) ? order.indexOf(code) : isKind(code) ? 100 + ORDER_WARNING_KINDS.indexOf(code) : 10)
   return codes

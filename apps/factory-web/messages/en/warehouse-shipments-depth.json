@@ -209,7 +209,7 @@
     },
     "searchNone": {
       "title": "No shipment found",
-      "body": "Try the order number, a tracking number, the customer's PO, a carton label or a serial."
+      "body": "Try the order number, a tracking number, the customer's order number, a carton label or a serial."
     },
     "heldFor": "On hold: {reasons}",
     "deliveredAt": "Delivered {date}",

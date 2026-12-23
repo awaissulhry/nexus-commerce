@@ -298,7 +298,11 @@
     "noWords": "Write what you ask.",
     "nobodyBuy": "Nobody else here may order. The owner gives this right under Admin › Users.",
     "nobodySales": "Nobody else here may change a promised day. The owner gives this right under Admin › Users.",
-    "wordsBuy": "Please buy {thing} for the stock."
+    "wordsBuy": "Please buy {thing} for the stock.",
+    "titlePrice": "Ask for the price",
+    "titleSend": "Ask to send it back",
+    "nobodyPrice": "Nobody else here writes prices of repairs. The owner gives this right under Admin › Users.",
+    "nobodySend": "Nobody else here may send garments back. The owner gives this right under Admin › Users."
   },
   "ordered": {
     "nothing": "Nothing is on order.",

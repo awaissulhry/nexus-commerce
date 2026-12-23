@@ -40,7 +40,7 @@ export const kindOfFigure = (recordType: CostFigureFacts['recordType']): CostFig
 
 export const COST_REGISTER_HEADINGS = {
   en: ['Kind', 'Date', 'Reference', 'Work order', 'Party code', 'Party', 'Item', 'Category', 'Quantity', 'Material', 'Labour', 'Subcontract', 'Overhead', 'Amount', 'Reverses', 'Change'],
-  it: ['Genere', 'Data', 'Riferimento', 'Ordine di produzione', 'Codice soggetto', 'Soggetto', 'Articolo', 'Categoria', 'Quantità', 'Materiale', 'Manodopera', 'Terzisti', 'Spese generali', 'Importo', 'Storna', 'Variazione'],
+  it: ['Genere', 'Data', 'Riferimento', 'Ordine di lavoro', 'Codice soggetto', 'Soggetto', 'Articolo', 'Categoria', 'Quantità', 'Materiale', 'Manodopera', 'Terzisti', 'Spese generali', 'Importo', 'Storna', 'Variazione'],
 } as const
 export const COST_REGISTER_NUMBER_COLUMN = 2
 

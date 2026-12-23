@@ -6,6 +6,7 @@ import { DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
 import { SAFETY_STATES } from '@nexus/factory-domain/production/calls/usual'
 import { READY_DEPARTMENTS } from '@nexus/factory-domain/production/departments/ready'
 import { departmentView } from '../../../modules/production/departments/contract'
+import { FLOOR_SESSION } from '@nexus/factory-domain/auth/floor/session'
 import { startNumbers } from '../../numbering/contract'
 
 /**
@@ -82,6 +83,11 @@ export const emergencyPart = output({
   sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), number: z.string(), start: z.string(), confirmed: z.boolean(), may: z.boolean() })),
 })
 
+export const shiftEndsPart = output({
+  /** The active sites with a floor: when their shifts end (none: an own phone stays signed in for twelve hours), and the usual ends to propose. */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), ends: z.array(z.string()), usual: z.array(z.string()), may: z.boolean() })),
+})
+
 export const machinesPart = output({
   may: z.boolean(),
   types: number(),
@@ -153,6 +159,7 @@ export const setupView = output({
   helpCalls: helpCallsPart.nullable(),
   /** Only read here: "this number is right" is said for one site at a time (PUT /auth/floor/sites/:siteId/emergency), never by "Fill in". */
   emergency: emergencyPart.nullable(),
+  shiftEnds: shiftEndsPart.nullable(),
   machines: machinesPart.nullable(),
   cartons: cartonsPart.nullable(),
   packages: packagesPart.nullable(),
@@ -167,7 +174,7 @@ export type SetupView = z.infer<typeof setupView>
 
 export const readSetupContract = defineContract({ response: { 200: setupView } })
 
-export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'] as const
+export const FILL_PARTS = ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'shiftEnds', 'machines', 'cartons'] as const
 export type FillPart = (typeof FILL_PARTS)[number]
 
 /** What the person saw in the list and pressed for. What is there already is left as it is; a part outside their rights is left out. */
@@ -188,6 +195,8 @@ export const fillBody = input({
   morningRun: z.array(id()).max(200).optional(),
   /** The sites that get the usual help calls they lack. */
   helpCalls: z.array(id()).max(200).optional(),
+  /** The sites that name no shift end yet, and the ends the person saw in the window (`HH:MM`, the site's time). */
+  shiftEnds: z.array(input({ siteId: id(), ends: z.array(z.string().max(5)).min(1).max(FLOOR_SESSION.maxShiftEnds) })).max(200).optional(),
   machines: z.boolean().optional(),
   /** The companies that get the usual cartons, while they have no carton or box in use. */
   cartons: z.array(id()).max(50).optional(),
@@ -195,7 +204,7 @@ export const fillBody = input({
 export type FillBody = z.output<typeof fillBody>
 
 export const fillResult = output({
-  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), stations: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number(), cartons: number() }),
+  made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), stations: number(), baskets: number(), places: number(), morningRun: number(), shiftEnds: number(), helpCalls: number(), machines: number(), cartons: number() }),
   /** Each site that got help calls: which, in their order, and whether its SAFETY was switched on again. */
   helpCalls: z.array(output({ siteId: id(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   /** The parts asked for that the person has no right to fill: nothing was done for them. */

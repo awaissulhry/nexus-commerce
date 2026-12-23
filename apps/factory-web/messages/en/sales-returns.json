@@ -3,8 +3,8 @@
     "cancel": "Cancel the return…",
     "close": "Close…",
     "receive": "Receive goods",
-    "authorise": "Authorise",
-    "reject": "Reject…"
+    "authorise": "Say yes",
+    "reject": "Say no…"
   },
   "cancel": {
     "body": "Before the goods arrive a return can be cancelled. It changes no more after.",
@@ -171,8 +171,8 @@
     "credit": "Credit (net)",
     "creditNoGrain": "The credit is set by a role with the price right.",
     "creditOf": "Credit of line {seq}",
-    "disposition": "Disposition",
-    "dispositionOf": "Disposition of line {seq}",
+    "disposition": "What we do with it",
+    "dispositionOf": "What we do with line {seq}",
     "held": {
       "other": "Not for this line.",
       "place": "The site has no such place.",
@@ -185,7 +185,7 @@
     "outcome": "Where the goods go",
     "outcomeOf": "Where the goods of line {seq} go",
     "pick": "Pick…",
-    "pickFirst": "Pick a disposition on a line first.",
+    "pickFirst": "First say on a line what we do with it.",
     "problem": {
       "creditNumber": "Line {seq}: the credit is not an amount.",
       "creditOver": "Line {seq}: the credit is more than what came back is worth.",
@@ -194,7 +194,6 @@
       "which": "Line {seq}: say first which garment it is. Then it can go into stock or be credited.",
       "place": "Line {seq}: say in which place the goods go.",
       "noPlace": "Line {seq}: this site has no place for these goods yet. Make one in Warehouse › Locations, or decide another way.",
-      "look": "Line {seq}: a protective garment. Grade it “No fault found”, or say why it goes back into stock.",
       "cause": "Line {seq}: a protective garment. Say first what was found: “Change the grade…”, then “No fault found”, “Normal wear” or another cause."
     },
     "repairNext": "After the decision, make the repair order from this line.",
@@ -211,7 +210,9 @@
       "SECOND_QUALITY": "This site has no place for second quality yet."
     },
     "stays": "A decision stays as it is: the goods move in the stock at once, and the customer reads it. Look once more before you press.",
-    "whyLook": "Nobody found yet that this protective garment has no fault. Change its grade to “No fault found”, or say why here: your words are kept."
+    "none": "Decide",
+    "quarantineNext": "Quality has it on Today and says what comes next: good, back to its shelf with a reason, or scrapped. Until then nobody can sell it.",
+    "replaceFree": "Nobody knows which garment it was, so the app cannot order the new one. Say which garment it is, or make the order by hand."
   },
   "disposition": {
     "CREDIT_ONLY": "Credit only",
@@ -249,9 +250,10 @@
     "shippedWarning": "Sent back with DDT {number}: tell the customer in writing that the protective garment went back unrepaired and unchecked.",
     "workOrder": "Repair work order {number} made: release it in Production.",
     "repairScrapped": "{number}: the garment is scrapped. Tell the customer in writing: after the repair it no longer protects, so it is not returned.",
-    "authorised": "{number} is authorised.",
-    "rejected": "{number} is rejected.",
-    "sheet": "The sheet is ready to print. It is kept nowhere: print it again here when it is needed."
+    "authorised": "You said yes to {number}.",
+    "rejected": "You said no to {number}.",
+    "sheet": "The sheet is ready to print. It is kept nowhere: print it again here when it is needed.",
+    "shippedTold": "Sent back with DDT {number}. {customer} hears it in {seconds} seconds."
   },
   "effect": {
     "credit": "A credit",
@@ -315,11 +317,16 @@
     "oneForAll": "{count} pieces, one grade for all of them.",
     "gone_one": "Somebody looked at line {lines} in the meantime. It stands on the page as they wrote it, and is not in this window any more.",
     "gone_other": "Somebody looked at lines {lines} in the meantime. They stand on the page as they were written, and are not in this window any more.",
-    "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market."
+    "causeAsked": "A protective garment: say what was found, also “No fault found”. Without it, it does not go back to the market.",
+    "submitNone": "Grade",
+    "which": "You chose “No fault found” and wrote of a fault: which is right?",
+    "noFaultStands": "No fault: my words stay",
+    "otherCause": "There is a fault: choose the cause",
+    "whichFirst": "Line {seq}: say which is right, the cause or your words."
   },
   "held": {
-    "rejectInstead": "Say no with Reject: the customer reads why.",
-    "authoriseFirst": "Authorise or reject the return first.",
+    "rejectInstead": "Say no with “Say no…”: the customer reads why.",
+    "authoriseFirst": "Say yes or no to the return first.",
     "cancelRepaired": "Repaired: the garment goes back to the customer (send it back).",
     "cancelWorkOrderFirst": "Cancel repair work order {number} first (Production › Work orders).",
     "checkAfterRepair": "The safety check is made after the repair.",
@@ -398,7 +405,8 @@
     "workOrderOnHold": "Repair work order {number} is on hold: lift its hold first.",
     "scrapOnlyFailed": "Only a repaired protective garment whose safety check failed is scrapped.",
     "scrapPassed": "Its safety check after the repair passed: it goes back to the customer.",
-    "scrapNotChecked": "Check it first: it is scrapped only when its safety check after the repair fails."
+    "scrapNotChecked": "Check it first: it is scrapped only when its safety check after the repair fails.",
+    "onlySent": "Only a garment that was sent back is taken back."
   },
   "inspect": {
     "allGraded": "Every received line is graded.",
@@ -409,7 +417,7 @@
     "grade1": "Grade",
     "grade_one": "Grade {count} line",
     "grade_other": "Grade {count} lines",
-    "intro": "Grade what came back, then give each line a disposition: it sets the credit, the stock and any new work in one step.",
+    "intro": "Grade what came back, then say for each line what we do with it: that sets the credit, the stock and any new work in one step.",
     "line": "Line {seq}",
     "makeRepair": "Make repair order",
     "notGraded": "Not graded yet",
@@ -741,7 +749,8 @@
       "safetyCheck": "Safety check",
       "ship": "Send back",
       "startRepair": "In repair",
-      "scrap": "Scrap the garment…"
+      "scrap": "Scrap the garment…",
+      "releaseOrder": "Release the work order…"
     },
     "cancel": "Cancel the repair…",
     "cancelled": "This repair is cancelled.",
@@ -879,9 +888,9 @@
     "title": "Send back {number}",
     "unrepairedPpe": "A protective garment going back unrepaired and unchecked: tell the customer in writing that it may no longer protect.",
     "useLive": "Use DDT {number}, already issued under Shipping",
-    "stays": "Press it when the garment goes. It cannot be taken back: the paper gets its number, and the customer reads “Sent back”.",
-    "told_one": "{count} person of {customer} hears it at once, in the portal and by e-mail: what was done, and who brings it.",
-    "told_other": "{count} people of {customer} hear it at once, in the portal and by e-mail: what was done, and who brings it.",
+    "stays": "Press it when the garment goes. Pressed by mistake? Take it back with Undo, or later with “It did not leave…”.",
+    "told_one": "{count} person of {customer} hears it a few seconds later, in the portal and by e-mail: what was done, and who brings it.",
+    "told_other": "{count} people of {customer} hear it a few seconds later, in the portal and by e-mail: what was done, and who brings it.",
     "nobody": "Nobody of {customer} uses the portal, so nobody is told. Tell them yourself.",
     "nobodyReads": "Nobody of {customer} may read returns in the portal, so nobody is told. Tell them yourself."
   },
@@ -967,13 +976,13 @@
     "toInspect": "Received — to inspect",
     "unknown": "Couldn’t count",
     "waiting": "Waiting for goods",
-    "asked": "Asked by the customer — to authorise",
+    "asked": "Asked by the customer: say yes or no",
     "notEqual": "Amounts differ — to agree"
   },
   "tileHint": {
     "toInspect": "Goods arrived and not yet graded",
     "waiting": "Returns and repairs whose goods have not arrived",
-    "asked": "Asked by a customer and not authorised yet",
+    "asked": "Asked by a customer, and nobody said yes or no yet",
     "notEqual": "Cases whose brand amount and factory amount are not the same"
   },
   "track": {
@@ -1069,15 +1078,15 @@
     "blindPrice": "It changes a price you cannot see: someone who sees prices does it."
   },
   "authorise": {
-    "title": "Authorise return {number}",
+    "title": "Say yes to return {number}",
     "body": "The customer hears it at once, in their portal and by mail: what to send back, where to and until which day. No portal? Then write to them yourself.",
-    "submit": "Authorise"
+    "submit": "Say yes"
   },
   "reject": {
-    "title": "Reject return {number}",
+    "title": "Say no to return {number}",
     "body": "The return closes as rejected. The customer hears it at once and reads your reason. No portal? Then write to them yourself.",
     "reason": "Why (the customer reads it)",
-    "submit": "Reject the return"
+    "submit": "Say no"
   },
   "bar": {
     "due": "Goods due by",
@@ -1153,5 +1162,44 @@
     "noted": "the fitter noted something here",
     "untaken": "What you do not take, the sheet only says: “The fitter noted something here. Ask the office before you cut.”",
     "tooLong": "At most {count} characters: make it shorter."
+  },
+  "takeBack": {
+    "act": "It did not leave…",
+    "title": "{number} did not leave",
+    "submit": "Take it back",
+    "body": "The garment is here again, in the step it was in before. Whoever of the customer was told that it is on its way hears that it has not left yet.",
+    "note": "DDT {number} is annulled and keeps its number: take its paper out of the box. The next sending gets a new one.",
+    "reason": "Why it did not leave",
+    "reasonNeeded": "Say why it did not leave.",
+    "mistake": "Pressed by mistake: the garment did not leave.",
+    "done": "Taken back: the garment is here.",
+    "doneNote": "Taken back: the garment is here. DDT {number} is annulled: take its paper out of the box.",
+    "doneNoteStays": "Taken back: the garment is here. DDT {number} stays: it goes with the next sending.",
+    "noteStays": "DDT {number} stays as it is and goes with the next sending.",
+    "sentOn": "Sent back:"
+  },
+  "ask": {
+    "REPAIR_PRICE": "Ask for the price…",
+    "REPAIR_SEND": "Ask to send it back…",
+    "words": {
+      "REPAIR_PRICE": "Please write the estimate of {number} for {customer}: you see prices, I do not.",
+      "REPAIR_SEND": "{customer} said no to the price of {number}. Please send the garment back unrepaired."
+    }
+  },
+  "photos": {
+    "of": "Photos of {what}",
+    "whole": "Photos of the whole return:",
+    "alt": "Photo {at} of {count}: {what}",
+    "open": "{photo}. Show it large",
+    "number": "Photo {at}",
+    "reading": "The photo is being read…",
+    "notShown": "This photo cannot be shown here. Open it in the list of returns.",
+    "failed": "The photos could not be read.",
+    "whose": {
+      "CUSTOMER": "The customer’s, {day}",
+      "FACTORY": "Ours, {day}",
+      "BEFORE": "Added by us, before it came, {day}"
+    },
+    "failedWhole": "The photos of the whole return could not be read. Load the page again before you answer."
   }
 }

@@ -521,7 +521,7 @@
       "STATUS": "La fase, la data prevista e i suoi spostamenti, lo stato di salute e chi deve agire. Il punto di partenza per ogni cliente.",
       "PROGRESS": "+ i capi di ogni riga e taglia: tagliati, cuciti, controllati, imballati.",
       "GATES": "+ le sue tappe (campione PP, size set, pelle, accessori, laboratorio) con date previste e fatte, solo dal piano pubblicato.",
-      "QUALITY": "+ esiti dei controlli e foto della sua merce (solo ordini di produzione solo suoi)."
+      "QUALITY": "+ esiti dei controlli e foto della sua merce (solo ordini di lavoro solo suoi)."
     },
     "section": {
       "progress": "Capi",

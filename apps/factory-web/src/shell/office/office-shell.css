@@ -349,6 +349,13 @@
 .fw-nav-another > span {
   flex: 1 1 auto;
 }
+/* A phone and a tablet have no such keys: the signs of the keyboard are for who has one. */
+@media (max-width: 719px), (hover: none) and (pointer: coarse) {
+  .fw-topbar .nds-kbd,
+  .fw-nav-another > .nds-kbd {
+    display: none;
+  }
+}
 .fw-nav-another:hover {
   background: var(--nds-surface-hover);
   color: var(--nds-text);

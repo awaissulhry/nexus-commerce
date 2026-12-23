@@ -31,15 +31,15 @@ describe('owr-buildc-ns8: the customer’s ask is authorised or rejected on the 
     expect(requestedStep(ALL, true)).toEqual({ key: 'held.offline' })
   })
 
-  it('the band: Authorise is the ONE primary while REQUESTED; Receive goods comes back once authorised', () => {
+  it('the band: Say yes (the words of Today) is the ONE primary while REQUESTED; Receive goods comes back once authorised', () => {
     const asked = bandOf(draw('rma-asked'))
     expect(asked).toContain('Requested')
-    expect(asked).toMatch(/\bAuthorise\b/)
+    expect(asked).toContain('Say yes')
     expect(asked).not.toContain('Receive goods')
     const authorised = bandOf(draw('rma-lines'))
     expect(authorised).toContain('Receive goods')
-    expect(authorised).not.toMatch(/\bAuthorise\b/)
-    expect(bandOf(draw('rma-asked', 'it'))).toMatch(/\bAutorizza\b/)
+    expect(authorised).not.toContain('Say yes')
+    expect(bandOf(draw('rma-asked', 'it'))).toContain('Di’ di sì')
   })
 
   it('Reject… is the first of ⋯ only while REQUESTED; both doors share one held reason', () => {
@@ -70,7 +70,7 @@ describe('owr-buildc-ns8: the customer’s ask is authorised or rejected on the 
         expect(w[group]?.[key]?.trim(), `${locale} ${group}.${key}`).toBeTruthy()
       }
     }
-    expect([words('en').action!.authorise, words('it').action!.authorise]).toEqual(['Authorise', 'Autorizza'])
-    expect([words('en').action!.reject, words('it').action!.reject]).toEqual(['Reject…', 'Rifiuta…'])
+    expect([words('en').action!.authorise, words('it').action!.authorise]).toEqual(['Say yes', 'Di’ di sì'])
+    expect([words('en').action!.reject, words('it').action!.reject]).toEqual(['Say no…', 'Di’ di no…'])
   })
 })

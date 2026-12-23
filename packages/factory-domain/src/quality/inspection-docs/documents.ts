@@ -126,7 +126,7 @@ const REPORT_WORDS = {
     title: 'Rapporto di ispezione finale',
     sample: 'ANTEPRIMA - versione non conservata',
     number: 'Ispezione',
-    workOrder: 'Ordine di produzione',
+    workOrder: 'Ordine di lavoro',
     style: 'Modello',
     revision: 'versione',
     batch: 'Lotto di produzione',
@@ -438,7 +438,7 @@ const CERTIFICATE_WORDS = {
     statement: (company: string, n: number) =>
       `${company} dichiara che i ${n} capi di questa spedizione sono stati prodotti secondo l'ordine e le specifiche del modello indicati, hanno superato l'ispezione finale e sono stati rilasciati prima della spedizione, come riportato di seguito.`,
     goods: 'Merce',
-    columns: { style: 'Modello', variant: 'Colore e taglia', qty: 'Capi', wo: 'Ordine di produzione', inspections: 'Ispezione finale', releases: 'Rilascio' },
+    columns: { style: 'Modello', variant: 'Colore e taglia', qty: 'Capi', wo: 'Ordine di lavoro', inspections: 'Ispezione finale', releases: 'Rilascio' },
     declarations: 'Dichiarazioni UE di conformità (DPI)',
     declarationLine: (style: string, number: string | null, language: string) => (number ? `${style}: ${number} (${language})` : `${style}: dichiarazione UE di conformità non in archivio`),
     noDeclarations: 'Nessun DPI in questa spedizione.',

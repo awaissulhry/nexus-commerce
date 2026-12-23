@@ -112,7 +112,7 @@ describe('B-TH-232 the role screen says plainly what a customer limit covers', (
     expect(why).toMatch(/need every customer/)
     expect(why).toMatch(/Styles and materials are not limited by customer/)
     expect(why).not.toMatch(/work orders and production boards are not limited/i)
-    expect(words('it')('role.rule.customerLimit.why')).toMatch(/in produzione, solo i loro ordini di produzione/)
+    expect(words('it')('role.rule.customerLimit.why')).toMatch(/in produzione, solo i loro ordini di lavoro/)
     for (const locale of ['it', 'en'] as const) expect(scanText(words(locale)('role.rule.customerLimit.why'), BRAND_ALPHA)).toEqual([])
   })
 

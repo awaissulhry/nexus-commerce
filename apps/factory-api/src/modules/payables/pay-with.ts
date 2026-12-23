@@ -3,6 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { lineAmounts, payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import type { CommandTools } from '../../core/command'
+import { inOrder } from './history'
 import { RefusedError } from './invoices'
 import { lockProposals, PROPOSAL_RECORD, proposalChanged } from './proposal/proposals'
 import { RECORD, type InvoiceRow, type Reader } from './store'
@@ -176,9 +177,17 @@ export async function settleCreditOf(tools: CommandTools, creditId: string, invo
 }
 
 async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: string, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<void> {
-  await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'PAID', paidOn: new Date(`${paid.paidOn}T00:00:00.000Z`), paymentRef: paid.paymentRef, version: { increment: 1 } }, select: { id: true } })
-  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: paid.paidOn, paymentRef: paid.paymentRef, takenOff: invoiceId } })
+  // Only one that is still open: somebody may have said at this very moment that the supplier sent its money back.
+  const { count } = await tools.tx.supplierInvoice.updateMany({ where: { id: credit.id, status: 'APPROVED' }, data: { status: 'PAID', paidOn: new Date(`${paid.paidOn}T00:00:00.000Z`), paymentRef: paid.paymentRef, version: { increment: 1 } } })
+  if (count === 0) throw new RefusedError([{ code: 'CREDIT_CHANGED', message: `Credit note ${credit.number} changed meanwhile: look again.` }])
+  const { version } = await tools.tx.supplierInvoice.findUniqueOrThrow({ where: { id: credit.id }, select: { version: true } })
+  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { status: 'APPROVED' }, after: { step: version, status: 'PAID', paidOn: paid.paidOn, paymentRef: paid.paymentRef, takenOff: invoiceId } })
   said(tools, credit, { paidOn: paid.paidOn })
+}
+
+/** The credit notes of an invoice, taken first of all, before the claims and the payment lists: the order everybody takes them in (a press on a credit note holds its own row already). */
+export const lockCredits = async (tools: Pick<CommandTools, 'tx'>, invoiceId: string): Promise<void> => {
+  await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE "creditOfId" = ${invoiceId}::uuid ORDER BY id FOR UPDATE`
 }
 
 /** The invoice's payment is taken back: the credit notes settled with it are open again too, whatever day they were settled on. */
@@ -210,7 +219,7 @@ export async function settledWithInvoice(db: Reader, invoices: readonly (Settled
   const asked = credits.filter((credit) => credit.creditOfId !== null && paid.has(credit.creditOfId))
   if (asked.length === 0) return new Set()
   const rows = await db.auditLog.findMany({ where: { recordType: RECORD, recordId: { in: asked.map((credit) => credit.id) }, action: 'payables.pay' }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, after: true } })
-  const last = new Map(rows.map((row) => [row.recordId, (row.after ?? {}) as { takenOff?: unknown }]))
+  const last = new Map(inOrder(rows).map((row) => [row.recordId, (row.after ?? {}) as { takenOff?: unknown }]))
   const withIt = asked.filter((credit) => {
     const said = last.get(credit.id)
     const invoice = paid.get(credit.creditOfId!)!

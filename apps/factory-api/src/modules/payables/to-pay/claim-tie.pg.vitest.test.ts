@@ -120,6 +120,23 @@ const clean = async () => {
 }
 beforeEach(clean)
 
+/**
+ * `first` begins first and waits for its turn: the row of this invoice is held, as a press holds it; `then` begins later and is through before it. So the press that came
+ * first has the earlier time and is the last one to be written.
+ */
+async function overtaken<T>(heldId: string, first: () => Promise<T>, then: () => Promise<unknown>): Promise<T> {
+  await admin('BEGIN')
+  await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [heldId])
+  const early = first()
+  for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  try {
+    await then()
+  } finally {
+    await admin('COMMIT')
+  }
+  return early
+}
+
 const seen = new Set<string>()
 /** The worker's fan-out, on every event nobody read yet; who heard what since then. */
 async function ring(): Promise<Json[]> {
@@ -321,4 +338,39 @@ describe('the database holds it too', () => {
     await free('ReceiptDiscrepancy', `INSERT INTO "ReceiptDiscrepancy" SELECT (jsonb_populate_record(NULL::"ReceiptDiscrepancy", to_jsonb(d) || jsonb_build_object('id', $2::text, 'seq', 901, 'status', 'CLOSED', 'sentAt', now(), 'closedAt', now()))).* FROM "ReceiptDiscrepancy" d WHERE d.id = $1`, [sourcing.discrepancyId, difference])
     await expect(admin(`UPDATE "ReceiptDiscrepancy" SET status = 'AGREED', "closedAt" = NULL WHERE id = $1`, [difference])).rejects.toThrow(/only with the accepted claim/)
   })
+})
+
+describe('two presses that cross: the one that began first is written last', () => {
+  it('one credit note is not for the claim, another one is: what was kept back is settled with the second', async () => {
+    const [invoice, claim] = [await newInvoice(), await newClaim()]
+    await pay(invoice.id, { lessClaims: [claim] })
+    const [wrong, right] = [await newCredit(GROSS), await newCredit(GROSS)]
+    const tie = async (credit: string) => ok('bruno', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: claim })
+    await tie(wrong)
+    await overtaken(right, () => tie(right), () => notFor(wrong, claim, 'bruno'))
+    expect([await kept(claim), await out(invoice.id)]).toEqual([undefined, invoice.amount - GROSS])
+    expect([(await stands(wrong)).status, await stands(right)]).toEqual(['APPROVED', { status: 'PAID', day: TODAY, of: invoice.id }])
+    // It goes back as itself: the first one is no part of it any more.
+    await notFor(right, claim, 'bruno')
+    expect(await kept(claim)).toMatchObject({ state: 'WAITS', open: GROSS, credit: null })
+  })
+
+  it('the same by chance, fifty times, each side first in turn: the claim has one credit note at most, and the sums are right', async () => {
+    for (let round = 0; round < 50; round += 1) {
+      await clean()
+      const [invoice, claim] = [await newInvoice(), await newClaim()]
+      await pay(invoice.id, { lessClaims: [claim] })
+      const [wrong, right] = [await newCredit(GROSS), await newCredit(GROSS)]
+      await ok('bruno', 'POST', `/payables/invoices/${wrong}/settle-claim`, { version: await version(wrong), claimId: claim })
+      const [a, b] = [await version(wrong), await version(right)]
+      const press = (credit: string, url: string, at: number, who: string) => app.inject({ method: 'POST', url: `/payables/invoices/${credit}/${url}`, headers: { 'x-test-session': who, 'idempotency-key': `cross-${newId()}` }, payload: { version: at, claimId: claim } })
+      const presses = [() => press(wrong, 'not-for-claim', a, 'bruno'), () => press(right, 'settle-claim', b, 'olga')]
+      const answers = await Promise.all((round % 2 === 0 ? presses : presses.toReversed()).map((entry) => entry()))
+      expect(answers.map((answer) => answer.statusCode).filter((code) => code >= 500)).toEqual([])
+      // Whichever was through first: with the second one settled nothing waits, else the whole sum does; the bank's sum never moves.
+      expect(await out(invoice.id)).toBe(invoice.amount - GROSS)
+      if ((await stands(right)).status === 'PAID') expect(await kept(claim)).toBeUndefined()
+      else expect((await kept(claim))?.open).toBe(GROSS)
+    }
+  }, 120_000)
 })

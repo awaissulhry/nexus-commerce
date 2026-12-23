@@ -65,7 +65,7 @@
     "ALL": "Tutte",
     "OPEN": "Aperte",
     "WAITING": "In attesa di voi",
-    "ASKED": "Da autorizzare",
+    "ASKED": "Da rispondere",
     "NOT_EQUAL": "Importi diversi",
     "CLOSED": "Chiuse"
   },
@@ -189,6 +189,7 @@
   },
   "amount": {
     "follow": "in arrivo",
+    "creditNote": "Nota di credito {number}",
     "set": "da indicare",
     "worth": "La riga vale {amount}.",
     "theirs": {

@@ -86,7 +86,7 @@ export async function heldReturn(reader: PortalReader, returnId: string) {
 export async function portalReturn(app: FastifyInstance, request: FastifyRequest, returnId: string) {
   const reader = portalReader(app, request)
   const row = await heldReturn(reader, returnId)
-  return { return: await reader.inTenant((db) => returnRecord(db, reader.place, row, { ...options(app, reader), mayRequest: reader.mayRequest, mayUpload: reader.mayUpload })) }
+  return { return: await reader.inTenant((db) => returnRecord(db, reader.place, row, { ...options(app, reader), mayRequest: reader.mayRequest, mayUpload: reader.mayUpload, opensRepairs: true })) }
 }
 
 export async function portalInstructions(app: FastifyInstance, request: FastifyRequest, returnId: string, language: DocumentLanguage | undefined) {

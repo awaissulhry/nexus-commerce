@@ -34,6 +34,9 @@ import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../documents/t
 import { createCarrierRuntime, useCarrier } from '../labels/carrier'
 import { readableText } from '../../../testing/readable' // cw-fx9
 
+/** These boxes go by courier and no label is bought here: the door asks, and this is the person's answer. */
+const NO_COURIER_LABEL = { reason: 'They have their own', codes: ['COURIER_LABEL_MISSING'] }
+
 /**
  * Shipping every day (B-W2a-48; LOG-004, LOG-012, LOG-028, LOG-105, LOG-090; SCOPE W2a rules 1 and 3) on the local stack,
  * with the app's real routes: a throwaway PostgreSQL 17 database from the migrations (the runtime login: row-level
@@ -346,12 +349,12 @@ describe('a partial shipment from finished-goods stock and its backorder (LOG-00
 
   it('SAL-210: a line closed short after packing stops the shipment in words; reopened, SB leaves from finished goods', async () => {
     await ok('sales', 'POST', `/sales/orders/${so2()}/close-lines`, { version: await orderVersion(), reason: 'The customer takes no more black', lineIds: [await blkLine()] })
-    const stopped = await refused('warehouse', 'POST', `/shipping/shipments/${S.sb}/ddt`, { ship: true }, 409)
+    const stopped = await refused('warehouse', 'POST', `/shipping/shipments/${S.sb}/ddt`, { ship: true, override: NO_COURIER_LABEL }, 409)
     expect(stopped.message).toMatch(/the order line was closed short after these were planned/)
     expect(await admin(`SELECT 1 FROM "Ddt" WHERE "shipmentId" = $1`, [S.sb])).toEqual([])
     await ok('sales', 'POST', `/sales/orders/${so2()}/reopen-lines`, { version: await orderVersion(), reason: 'Back on', lineIds: [await blkLine()] })
 
-    const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ddt`, { ship: true }, 201)
+    const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ddt`, { ship: true, override: NO_COURIER_LABEL }, 201)
     expect(left.shipment.status).toBe('SHIPPED')
     const moves = await admin(
       `SELECT reason::text AS reason, "shipmentLineId", "fromLocationId", "toLocationId", "workOrderId", reference, note, "baseQuantity"::text AS quantity, "idempotencyKey" FROM "StockMove" WHERE "idempotencyKey" LIKE $1`,
@@ -626,7 +629,7 @@ describe('a garment shipped from finished goods leaves at its frozen standard (B
     const line = (await ok('warehouse', 'GET', `/shipping/shipments/${sc.id}`)).shipment.lines[0]
     await ok('warehouse', 'PUT', `/shipping/packing/${sc.id}/lines/${line.id}/parcel`, { parcelId })
     expect((await ok('warehouse', 'POST', `/shipping/packing/${sc.id}/pack`, {})).shipment.status).toBe('PACKED')
-    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sc.id}/ddt`, { ship: true }, 201)).shipment.status).toBe('SHIPPED')
+    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sc.id}/ddt`, { ship: true, override: NO_COURIER_LABEL }, 201)).shipment.status).toBe('SHIPPED')
     // Out of finished goods at the standard in force today (inventory/finished/post.ts standardCostFor).
     const out = await fromStockMove(sc.id)
     expect(await valuationOf(out)).toMatchObject({ method: 'STANDARD_COST', valueAmount: -29_000 })
@@ -689,7 +692,7 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     const line = (await ok('warehouse', 'GET', `/shipping/shipments/${sd.id}`)).shipment.lines[0]
     await ok('warehouse', 'PUT', `/shipping/packing/${sd.id}/lines/${line.id}/parcel`, { parcelId })
     expect((await ok('warehouse', 'POST', `/shipping/packing/${sd.id}/pack`, {})).shipment.status).toBe('PACKED')
-    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sd.id}/ddt`, { ship: true }, 201)).shipment.status).toBe('SHIPPED')
+    expect((await ok('warehouse', 'POST', `/shipping/shipments/${sd.id}/ddt`, { ship: true, override: NO_COURIER_LABEL }, 201)).shipment.status).toBe('SHIPPED')
     // It left out of finished goods (the garment the carrier brought back), and nothing counts twice.
     expect(await admin(`SELECT reason::text AS reason, "shipmentLineId", "baseQuantity"::text AS quantity FROM "StockMove" WHERE "idempotencyKey" LIKE $1`, [`shipping.fromStock:${sd.id}:%`])).toEqual([
       { reason: 'SHIPMENT', shipmentLineId: line.id, quantity: '1.0000' },
@@ -872,7 +875,7 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
   })
 
   it('D44: SB leaves again with its live DDT (moves of their own); two days later it may still be taken back, and the warning says when it left', async () => {
-    const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ship`, {})
+    const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ship`, { override: NO_COURIER_LABEL })
     expect(left.shipment.status).toBe('SHIPPED')
     const moves = await admin<{ key: string }>(`SELECT "idempotencyKey" AS key FROM "StockMove" WHERE reason = 'SHIPMENT' AND "shipmentLineId" = $1 AND "reversalOfId" IS NULL ORDER BY "createdAt"`, [S.sbLine])
     expect(moves.map((move) => move.key)).toEqual([`shipping.fromStock:${S.sb}:1`, expect.stringMatching(new RegExp(`^shipping\\.fromStock:${S.sb}:again1:`))])

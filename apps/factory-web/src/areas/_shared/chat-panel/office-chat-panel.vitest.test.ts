@@ -43,6 +43,8 @@ describe('a row → its thread host', () => {
   })
   it('a chat the list does not hold: its key and words only (no company, no customer)', () => {
     const host = hostOf(null, { type: 'ChatGroup', id: 'g9', label: 'Samples 2028' }, 'Samples 2028', '/w/DEMO', [COMPANY_A])
+    // An older chat the list does not hold: the office can write to its customer all the same.
+    expect(hostOf(null, { type: 'Party', id: 'p9', label: 'Seed Studio' }, 'Seed Studio', '/w/DEMO', [COMPANY_A], { id: 'p9', name: 'Seed Studio' }).party).toEqual({ id: 'p9', name: 'Seed Studio' })
     expect(host).toMatchObject({ record: { type: 'ChatGroup', id: 'g9', companyId: null }, title: 'Samples 2028', recordLabel: 'Samples 2028', party: null })
   })
 })
@@ -51,7 +53,7 @@ describe('the page\'s record goes to the record host — never a second thread',
   it('the shown chat that is the offered record draws the host element; any other chat a docked thread', () => {
     expect(source).toContain('<div ref={setHost} className="fw-cp-record" data-record={keyOf(target)} />')
     // owr-b-33 (moved pin): the docked thread's host also gets the person's companies (its Open the order: the row's company).
-    expect(source).toContain('<OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix, companies)} />')
+    expect(source).toContain('<OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix, companies, found?.party ?? null)} />')
     expect(source).toContain('const pageRecord = target && offered && sameTarget(target, offered)')
     // the frame portals only while `showing` is its record, into `recordHost`
     expect(source).toContain('recordHost: showing ? host : null')

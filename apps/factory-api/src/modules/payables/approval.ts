@@ -18,9 +18,9 @@ import { detailInCommand, RefusedError } from './invoices'
 import { rematchInCommand } from './matching'
 // B-W2b-299 (SCM-293): the receiver of the goods never approves their invoice nor accepts its differences.
 import { receiverRefusals } from './matching'
-import { keptByApprovedList, openCreditsOf, outOfDraftLists, takeCreditsOff, transferOf, refreshDraftLines } from './pay-with'
+import { keptByApprovedList, openCreditsOf, outOfDraftLists, takeCreditsOff, transferOf, refreshDraftLines, lockCredits } from './pay-with'
 import { tieByItself } from './to-pay/claim-tie'
-import { settleWithKept, takeClaimsOff } from './to-pay/claims'
+import { lockClaims, settleWithKept, takeClaimsOff } from './to-pay/claims'
 import { sdiRuleRefusals } from './settings'
 // B-W2b-403 (FIN-142): above the amount, two people approve.
 import { dualApprovalInCommand, type DualOutcome } from './approve'
@@ -54,13 +54,13 @@ export async function approveInvoice(caller: CommandCaller, invoiceId: string, i
     if (dualApproval.step === 'FIRST') return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
     const note = input.note?.trim() || null
     await tools.tx.supplierInvoice.update({ where: { id: invoiceId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId, approvalNote: note }, select: { id: true } })
-    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     tools.audit({ action: 'payables.approve', recordType: RECORD, recordId: invoiceId, companyId: invoice.companyId, before: { status: invoice.status }, after: { status: 'APPROVED', matchStatus: invoice.matchStatus, ...(input.knowsSupplier ? { knowsSupplier: true } : {}), note } })
     tools.emit({ type: 'supplier_invoice.approved', subject: invoiceId, companyId: invoice.companyId, payload: { supplierInvoiceId: invoiceId, partyId: invoice.partyId, status: 'APPROVED', matchStatus: invoice.matchStatus } })
     // Supplier, order and sum are those of one claim: it is for that one, and nobody has to say so.
     await tieByItself(tools, invoiceId)
     // The sum of its claim was kept back when the invoice was paid: it is settled with that payment, and comes off no other.
     await settleWithKept(tools, invoiceId)
+    if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
     return { invoice: await detailInCommand(tools, invoiceId), dualApproval }
   })
   return result
@@ -126,6 +126,9 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   // Every door that says "paid" comes through here. A credit note is no debt: said paid, it would come off nothing any more, and we would pay too much.
   if (invoice.kind === 'CREDIT_NOTE' && input.moneyBack !== true) throw new RefusedError([{ code: 'CREDIT_NOTE_NOT_PAID', message: `${invoice.number} is a credit note. A credit note is not paid: it comes off what we pay.` }])
   if (invoice.kind !== 'CREDIT_NOTE' && input.moneyBack === true) throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: `${invoice.number} is an invoice: a supplier sends money back for a credit note.` }])
+  // Its credit notes, then the claims, then the lists: nobody settles, ties or takes back one of them until this press is through.
+  if (invoice.kind === 'INVOICE') await lockCredits(tools, invoice.id)
+  await lockClaims(tools, (input.lessClaims ?? []).filter(isUuid))
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: RECORD, id: invoice.id } }], input.periodLockOverride)
   await keptByApprovedList(tools.tx, invoice)
   await outOfDraftLists(tools, invoice)
@@ -136,7 +139,7 @@ export async function paidInCommand(tools: CommandTools, invoice: InvoiceRow, in
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: new Date(`${input.paidOn}T00:00:00.000Z`), paymentRef: input.paymentRef }, select: { id: true } })
   // A credit note settled alone (the money came back) comes off no payment any more.
   if (invoice.kind === 'CREDIT_NOTE') await refreshDraftLines(tools, creditedOf(invoice))
-  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef: input.paymentRef, ...(claims.length > 0 ? { keptBackFor: claims.map((claim) => claim.number) } : {}), ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}), ...(input.moneyBack ? { moneyBack: true } : {}), ...(bankLineId ? { bankLineId } : {}) } })
+  tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { step: invoice.version, status: 'PAID', paidOn: input.paidOn, paymentRef: input.paymentRef, ...(claims.length > 0 ? { keptBackFor: claims.map((claim) => claim.number) } : {}), ...(creditNotes.length > 0 ? { creditNotes } : {}), ...(input.whole ? { whole: true } : {}), ...(input.moneyBack ? { moneyBack: true } : {}), ...(bankLineId ? { bankLineId } : {}) } })
   tools.emit({ type: 'supplier_invoice.paid', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'PAID', matchStatus: invoice.matchStatus, paidOn: input.paidOn } })
 }
 
