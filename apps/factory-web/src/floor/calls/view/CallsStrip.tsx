@@ -26,7 +26,8 @@ export interface CallsStripProps {
   readonly onPress: (callId: string, word: CardWord) => void
   /** The buttons of this card were drawn, or say something else now. */
   readonly onDrawn: (callId: string) => void
-  readonly onBasket: (code: string) => void
+  /** Null: the basket is not opened from here (a window is open). */
+  readonly onBasket: ((code: string) => void) | null
   /** The emergency number of the site. */
   readonly number: string
   /** The call whose button was pressed too soon after it appeared: said in that very place. */
@@ -151,7 +152,7 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number, o
             </FloorButton>
           )
         })}
-        {call.basket ? (
+        {call.basket && onBasket ? (
           <FloorButton size="lg" variant="secondary" block icon={<Package />} onClick={() => onBasket(call.basket!.code)}>
             {call.basket.name}
           </FloorButton>

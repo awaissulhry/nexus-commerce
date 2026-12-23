@@ -748,7 +748,7 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
     try {
       // 1. The preview: warnings only (no WORK_ORDERS, no CELLS stop), a reason asked; nothing kept.
       const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
-      expect(preview).toMatchObject({ state: 'READY', refused: false, overrideCodes: ['MEASUREMENTS'] })
+      expect(preview).toMatchObject({ state: 'READY', refused: false, overrideCodes: ['MEASUREMENTS', 'MEASURES_NOT_COMPARED'] })
       const problems = preview.problems as { code: string; class: string; words: string }[]
       expect(problems.every((problem) => problem.class === 'WARN'), JSON.stringify(problems)).toBe(true)
       const measures = problems.filter((problem) => problem.code === 'MEASUREMENTS')
@@ -756,6 +756,8 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
         expect.stringContaining(`${style!.code} has no measurement template: choose the template its made-to-measure units are measured with.`),
         expect.stringContaining('wait for the factory review'),
       ])
+      // Its record says a chest, and the sizes a height too: what was not compared is said, by the place and never with a number.
+      expect(problems.find((problem) => problem.code === 'MEASURES_NOT_COMPARED')!.words).toMatch(/^Line \d+: not compared with the certificate: height\.$/)
       expect(await workOrdersOf(order)).toEqual([])
 
       // 2. The press without the reason: 409 in words, every warning listed; nothing kept.
@@ -769,9 +771,9 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
 
       // 3. With the reason: printed — the unit's work order made and RELEASED (its one cell names the profile), its one basket made at print.
       // owr-ov-b1: the override kit's shape — a reason too short, or the code not named, is still refused.
-      expect((await call('sales', 'POST', start(order), { version, ...material, override: { reason: 'no', codes: ['MEASUREMENTS'] } })).statusCode).toBe(400)
+      expect((await call('sales', 'POST', start(order), { version, ...material, override: { reason: 'no', codes: ['MEASUREMENTS', 'MEASURES_NOT_COMPARED'] } })).statusCode).toBe(400)
       expect((await refused('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['BOM_GAP'] } }, 409)).issues.map((issue: Json) => issue.path)).toContain('problem/MEASUREMENTS')
-      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['MEASUREMENTS'] } })
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: ['MEASUREMENTS', 'MEASURES_NOT_COMPARED'] } })
       const made = await workOrdersOf(order)
       expect(made).toHaveLength(1)
       expect(made[0]!.status).toBe('RELEASED')
@@ -788,7 +790,7 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
       // 4. The print's audit names every warning it went past (`warnings`) and the override kit's note; the release's keeps its
       // override and CELLS OVERRIDDEN.
       const [printAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [order])
-      expect(printAudit!.after).toMatchObject({ printId: printed.printId, overridden: { codes: expect.arrayContaining(['MEASUREMENTS']) } })
+      expect(printAudit!.after).toMatchObject({ printId: printed.printId, overridden: { codes: expect.arrayContaining(['MEASUREMENTS', 'MEASURES_NOT_COMPARED']) } })
       expect((printAudit!.after.warnings as Json[]).filter((entry) => entry.code === 'MEASUREMENTS').map((entry) => entry.words)).toEqual(measures.map((problem) => problem.words))
       expect(printAudit!.reason ?? printAudit!.after.overridden.reason).toBeTruthy()
       const [releaseAudit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [made[0]!.id])

@@ -159,6 +159,17 @@ async function readVisible(caller: CommandCaller, jobId: string): Promise<{ row:
   return { row, adapter }
 }
 
+/**
+ * Whether this person opens the sheet of an import (platform/files asks it for a file of an ImportJob): who sees the import, and always who
+ * started it, for they send it. Null: there is no such import (yet: its sheet is announced first).
+ */
+export async function opensSheetOf(caller: CommandCaller, jobId: string): Promise<boolean | null> {
+  const row = isUuid(jobId) ? await caller.withClient((client) => client.importJob.findUnique({ where: { id: jobId }, select: JOB_SELECT })) : null
+  if (!row) return null
+  const actor = officeActor(caller)
+  return (actor.userId !== undefined && row.createdById === actor.userId) || maySee(actor, adapterOf(row.importerKey), row)
+}
+
 /** The columns a job's layout maps (the dry run's reading of the sheet). */
 export const mappedColumns = (layout: Layout | null): string[] => (layout?.columns ?? []).map((entry) => entry.column)
 

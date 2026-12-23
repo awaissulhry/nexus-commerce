@@ -114,7 +114,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
       const [allocation] = await allocateInCommand(tools, payment, [{ depositRequestId: current.id }], 'body/allocations', { settle: false })
       const decision: DepositInvoiceDecision & { readonly held?: boolean } = vatDecision(depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount: allocation?.amount ?? 0, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(tools.tx, current.orderId), goods: await goodsInvoicedOf(tools.tx, current) }), current.orderId ? await orderVatOf(tools.tx, current.orderId, tools.now) : null)
       let invoiceId: string | null = null
-      if (decision.required && decision.held !== true && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, allocation!.amount, checked.receivedOn, body.periodLockOverride)
+      if (decision.required && decision.held !== true && body.issueDepositInvoice !== false) invoiceId = await issueDeposit(tools, current, decision.amount, checked.receivedOn, body.periodLockOverride)
       const status = (await tools.tx.depositRequest.findUnique({ where: { id: current.id }, select: { status: true } }))!.status
       // B-W1-51: the order's settlement, announced at the end (after the TD02's series).
       await settleOrders(tools, current.orderId ? [current.orderId] : [])

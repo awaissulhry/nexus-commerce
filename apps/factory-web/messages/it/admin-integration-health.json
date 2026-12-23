@@ -171,6 +171,12 @@
           "what": "Ogni 10 minuti: scadono le richieste di approvazione oltre il loro tempo."
         }
       },
+      "commands": {
+        "keptAnswersAway": {
+          "name": "Risposte conservate cancellate",
+          "what": "Ogni notte alle 02:40: ciò che una schermata ha ricevuto è cancellato dopo 30 giorni."
+        }
+      },
       "compliance": {
         "certificateExpiry": {
           "name": "Controllo scadenza certificati",
@@ -213,6 +219,10 @@
         "mailboxQueue": {
           "name": "Email che aspettano la casella",
           "what": "Ogni 5 minuti: le email che aspettano la tua casella partono appena il giorno ha posto. Dopo tre giorni una email non è partita."
+        },
+        "returnedMails": {
+          "name": "Email tornate indietro",
+          "what": "Ogni 5 minuti dopo una email, altrimenti ogni mezz’ora: cerca nella tua casella le lettere che dicono «questa email non è arrivata», e nient’altro. Solo se l’hai acceso."
         }
       },
       "emailIn": {

@@ -14,8 +14,10 @@ import { seed as seedCompliance } from '../../../../../../packages/factory-db/se
 import { seed as seedCosting } from '../../../../../../packages/factory-db/seed/costing'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
-import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { actorOf, testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import type { CheckRow } from '../../../platform/imports/registry'
+import { priceListImportAdapter } from '../pricing-depth/importer'
 
 /**
  * B-W2a-19 on the local stack, with the app's real routes (a throwaway PostgreSQL 17 database from the migrations, the
@@ -80,6 +82,9 @@ const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
 )
 // N33: a reader of the price lists limited to customer P4 (P1 is priced from PL-P1).
 SESSIONS.onlyP4 = { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['parties.view', 'pricelists.view'], companies: 'all', sites: 'all', parties: [P4] }] }
+const keptTo = (party: string, permissions: readonly Permission[]): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties: [party] }] })
+SESSIONS.onlyP1 = keptTo(P1, ['parties.view', 'pricelists.view'])
+SESSIONS.keeperP4 = keptTo(P4, ['parties.view', 'parties.manage', 'pricelists.view', 'pricelists.manage', 'money.price'])
 SESSIONS.partner = { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: P1, grants: [{ permissions: ['parties.view', 'pricelists.view', 'paymentterms.view', 'money.price'], companies: 'all', sites: 'all', parties: [P1] }] }
 
 type Json = Record<string, any>
@@ -301,6 +306,43 @@ describe("the customer's commercial terms (SAL-012)", () => {
     const current = (await ok('sales', 'GET', `/parties/${P4}/commercial-terms`)).terms
     expect((await refused('sales', 'PATCH', `/parties/${P4}/commercial-terms`, { version: current.version, paymentTermsId: terms.BB30FM.id }, 400)).message).toBe('BB30FM is archived: give the customer active terms.')
     terms.BB30FM = (await ok('finance', 'POST', `/sales/payment-terms/${terms.BB30FM.id}/reactivate`, { version: archived.version })).terms
+  })
+
+  it('a person kept to some customers sees the lists of theirs, the lists of nobody and the list of the house; another one is not there', async () => {
+    const codes = async (session: string) => (await ok(session, 'GET', '/sales/price-lists')).lists.map((row: Json) => row.code) as string[]
+    const nobodys = (await ok('owner', 'POST', '/sales/price-lists', { companyId: companyA, code: 'PL-NOBODY', name: 'Made-up, not given yet', kind: 'CONTRACT', baseListId: lists.BASE.id }, 201)).list
+    const all = await codes('owner')
+    expect(await codes('onlyP1')).toEqual(all)
+    expect(await codes('onlyP4')).toEqual(all.filter((code) => code !== 'PL-P1'))
+    expect(await codes('onlyP4')).toEqual(expect.arrayContaining(['PL-BASE', 'PL-NOBODY']))
+    const same = async (session: string, url: (listId: string) => string, method: 'GET' | 'PATCH' = 'GET', body?: Json) => {
+      const [theirs, none] = [await refused(session, method, url(lists.P1.id), body, 404), await refused(session, method, url(newId()), body, 404)]
+      expect(theirs.message).toBe(none.message)
+    }
+    await same('onlyP4', (id) => `/sales/price-lists/${id}`)
+    await same('keeperP4', (id) => `/sales/price-lists/${id}`, 'PATCH', { version: 1, name: 'Made-up' })
+    // The list of the house: its customers and the lists that fall back to it are said as far as the reader reaches.
+    const base = async (session: string) => (await ok(session, 'GET', `/sales/price-lists/${lists.BASE.id}`)).list
+    expect((await base('owner')).fallbackOf.map((row: Json) => row.code)).toEqual(['PL-NOBODY', 'PL-P1'])
+    expect((await base('onlyP4')).fallbackOf.map((row: Json) => row.code)).toEqual(['PL-NOBODY'])
+    expect((await ok('onlyP1', 'GET', `/sales/price-lists/${lists.P1.id}`)).list).toMatchObject({ customers: [{ id: P1 }], baseList: { code: 'PL-BASE' } })
+    // A list two customers have: each reader reads their own customer's name, and that many.
+    await admin('UPDATE "Party" SET "priceListId" = $2 WHERE id = $1', [P4, lists.P1.id])
+    try {
+      const shared = (await ok('onlyP4', 'GET', `/sales/price-lists/${lists.P1.id}`)).list
+      expect([shared.customers.map((row: Json) => row.id), (await ok('onlyP4', 'GET', '/sales/price-lists')).lists.find((row: Json) => row.code === 'PL-P1').customers]).toEqual([[P4], 1])
+      expect((await ok('owner', 'GET', `/sales/price-lists/${lists.P1.id}`)).list.customers).toHaveLength(2)
+    } finally {
+      await admin('UPDATE "Party" SET "priceListId" = NULL WHERE id = $1', [P4])
+    }
+    // To give a list to their customer, and in a sheet of prices: it is not there.
+    const { version } = (await ok('keeperP4', 'GET', `/parties/${P4}/commercial-terms`)).terms
+    for (const priceListId of [lists.P1.id, newId()]) expect((await refused('keeperP4', 'PATCH', `/parties/${P4}/commercial-terms`, { version, priceListId }, 400)).issues).toEqual([{ path: 'body/priceListId', message: 'Not a price list you may see.' }])
+    const row = (list: string) => ({ key: { list, style: '*', colourway: '*', validFrom: '-' }, values: {} }) as unknown as CheckRow
+    const told = (session: string) => database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => priceListImportAdapter.check!(client as never, [row('PL-P1'), row('PL-NONE')], { companyId: companyA }, actorOf(SESSIONS[session] as never)))
+    expect((await told('keeperP4')).map((issues) => issues[0]!.message)).toEqual(['No price list PL-P1.', 'No price list PL-NONE.'])
+    expect((await told('owner'))[0]!.map((issue) => issue.message)).not.toContain('No price list PL-P1.')
+    await ok('owner', 'POST', `/sales/price-lists/${nobodys.id}/archive`, { version: nobodys.version })
   })
 
   it('N33: the filter bar — whose list it is inside the reader\'s own customers, the state per row, the tiles without the state', async () => {

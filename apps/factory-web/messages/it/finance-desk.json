@@ -305,6 +305,7 @@
     "credit": "Nota di credito per {customer}",
     "depositFirst": "Prima la fattura d’acconto {number} riceve il suo numero ({amount}). Questa fattura la toglie.",
     "depositFirstPlain": "Prima la fattura d’acconto {number} riceve il suo numero. Questa fattura la toglie.",
+    "depositKept": "Del loro acconto restano {amount} per la prossima fattura. L’e-mail lo dice.",
     "draft": "Apri come bozza",
     "first": "Prima questo, poi può partire",
     "importVat": "Il cliente paga l’IVA all’importazione alla dogana: {country}. Non è su questa fattura.",

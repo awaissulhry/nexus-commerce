@@ -293,7 +293,10 @@
         "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
         "paused": "{actor} paused the mailbox {title}: mails wait",
         "refuses": "The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why",
-        "limitSet": "{actor} set the limit of {title} to {count} mails in 24 hours"
+        "limitSet": "{actor} set the limit of {title} to {count} mails in 24 hours",
+        "returnsOn": "{actor} switched on: the app looks in {title} for letters that say “this mail did not arrive”",
+        "returnsOff": "{actor} switched off: the app no longer looks in {title} for mails that came back",
+        "returnsStopped": "The app cannot look in {title} for mails that came back: open Connections. Mails still leave"
       },
       "security": {
         "drillDue": "The next restore drill is due on {title}: the last one that passed was on {record}"
@@ -344,7 +347,9 @@
         "loginNowPossible": "The portal rules are published: give {title} of {record} a login"
       },
       "logins": {
-        "codeTries": "Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail"
+        "codeTries": "Five wrong codes on the link for {title}: it is closed now. Ask them if it was them. If not, somebody else has read the mail",
+        "passwordByLinkMine": "Your password was changed by a link. If it was not you, tell your office at once",
+        "passwordByLink": "The password of {title} was changed by a link. Ask them if it was them"
       },
       "links": {
         "renewAsked": "The link you sent for {record} no longer opens: its holder asks for a new one",
