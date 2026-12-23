@@ -25,9 +25,9 @@ export const PAYMENT_ACT_STARTS: readonly string[] = Object.freeze([
 /** The no of a second person to an order's price: the row is everybody's, what was typed with it is not. */
 export const PRICE_NO_ACTION = 'orders.priceApprovalNo'
 
-/** A row whose typed reason speaks of a price or of the customer's credit: a no to the price, and an act that passed a stop of the credit. */
+/** A row whose typed reason speaks of a price, a payment or the customer's credit: a no to the price, an act on a payment, one that passed a stop of the credit. */
 export function reasonOfMoney(row: { readonly action: string; readonly after: unknown }): boolean {
-  if (row.action === PRICE_NO_ACTION) return true
+  if (row.action === PRICE_NO_ACTION || tellsOfPayment(row.action)) return true
   const after = row.after !== null && typeof row.after === 'object' ? (row.after as { readonly overridden?: { readonly codes?: unknown } }) : {}
   const codes = after.overridden?.codes
   return Array.isArray(codes) && codes.some((code) => typeof code === 'string' && code.includes('CREDIT'))
