@@ -7,8 +7,8 @@ import type { DocumentLanguage, DocumentLine } from './model'
  * also when it is changed on the draft.
  */
 const WORDS = Object.freeze({
-  en: { size: 'size', madeToMeasure: 'made to measure', tax: 'Tax', swift: 'SWIFT / BIC', account: 'Account number', paid: 'Deposit paid', kept: 'Deposit paid, kept for your next invoice', toPay: 'Still to pay' },
-  it: { size: 'taglia', madeToMeasure: 'su misura', tax: 'Imposta', swift: 'SWIFT / BIC', account: 'Conto n.', paid: 'Acconto pagato', kept: 'Acconto pagato, tenuto per la prossima fattura', toPay: 'Resta da pagare' },
+  en: { size: 'size', madeToMeasure: 'made to measure', tax: 'Tax', swift: 'SWIFT / BIC', account: 'Account number', paid: 'Deposit paid', kept: 'Deposit paid, kept for your next invoice', over: 'Deposit paid, more than this order asks', toPay: 'Still to pay' },
+  it: { size: 'taglia', madeToMeasure: 'su misura', tax: 'Imposta', swift: 'SWIFT / BIC', account: 'Conto n.', paid: 'Acconto pagato', kept: 'Acconto pagato, tenuto per la prossima fattura', over: 'Acconto pagato, più di quanto chiede l’ordine', toPay: 'Resta da pagare' },
 } as const satisfies Readonly<Record<DocumentLanguage, Readonly<Record<string, string>>>>)
 export const abroadWords = (language: DocumentLanguage) => WORDS[language]
 

@@ -28,7 +28,8 @@ export async function advancesOnInvoice(db: CommandTx, order: OrderOf, among: re
   if (open.length === 0 && (among !== null || steps.length === 0)) return null
   const goods = await goodsInvoicedOf(db, { orderId: order.id, companyId: order.companyId, partyId: order.partyId })
   if (goods?.stillToInvoice !== 0) return null
-  const beforeShipping = goods.open.every((left) => left === 0) || (await allGoodsLeft(db, order.id))
+  const paid = goods.refused !== true && goods.open.every((left) => left === 0)
+  const beforeShipping = paid || (await allGoodsLeft(db, order.id))
   const holds = new Set(beforeShipping ? [] : steps.flatMap((step) => (step.kind === 'BEFORE_SHIPPING' && step.depositRequestId ? [step.depositRequestId] : [])))
   const requestIds: string[] = []
   for (const request of open.filter((row) => !holds.has(row.id))) {
