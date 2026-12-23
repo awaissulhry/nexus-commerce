@@ -95,6 +95,12 @@
   },
   "about": {
     "chip": "بارے میں: {thing}",
+    "kind": {
+      "SalesOrderLine": "آرڈر کی لائن",
+      "Shipment": "شپمنٹ",
+      "DepositRequest": "پیشگی رقم",
+      "WorkOrder": "ورک آرڈر"
+    },
     "drop": "حوالہ ہٹائیں"
   },
   "modeMenu": {

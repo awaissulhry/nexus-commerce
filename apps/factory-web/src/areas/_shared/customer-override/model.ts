@@ -42,7 +42,7 @@ export const OVERRIDE_LIMITS = Object.freeze({ reason: 1000, answer: 4000, typed
 export const KNOWN_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'MARK_ONLY'] as const
 
 /** Every refusal code the two routes send (`refusal/<CODE>`), each with its words in the catalogue. */
-export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED'] as const
+export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'DESIGN_CHANGED', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED'] as const
 
 /** A phrase of the catalogue: its key and parameters. */
 export interface Phrase {

@@ -150,7 +150,7 @@ describe('the window: cells before → after, what is cut and bundled, the extra
     expect(html).toContain('/w/DEMO/sales/orders/')
     expect(html).toContain(`/w/DEMO/production/cutting/orders/${LAY_FOLLOWS.cutOrder.id}`)
     const it_ = windowOf(draw('f-sa-245-lower', 'it'))
-    for (const word of ["Modifica dell'ordine di lavoro · WO-DEMO-0142", 'Già tagliati e in fasci', 'Pezzi in più', 'Lascia il 1 pezzo in lavorazione alla produzione', 'Il piazzamento che tocca', "Riduci all'ordine", 'Lascia così…']) expect(it_).toContain(word)
+    for (const word of ["Modifica dell'ordine di lavoro · WO-DEMO-0142", 'Già tagliati e in fasci', 'Pezzi in più', 'Lascia 1 pezzo in lavorazione alla produzione', 'Il piazzamento che tocca', "Riduci all'ordine", 'Lascia così…']) expect(it_).toContain(word)
   })
 
   it('"Re-plan the lay first": a fabric lay fixed for the size holds more — Apply held, said once, with a door to the lay', () => {
