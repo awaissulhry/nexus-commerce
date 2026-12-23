@@ -136,6 +136,10 @@ import { useOrderFlow } from './band/use-order-flow' // owb-of5: the design band
 import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row 5)
 import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 import { measurementsHrefOf } from './viewer-measurements' // owr-s4-f9 (row 55): the rider's measurement profile page
+import { ORDER_TAB_LISTS } from './first-lists'
+import { bringFirstLook } from './first-look'
+import { WordListsLater } from '../../../../lib/i18n/lists'
+import { useChatPanel } from '../../../../lib/record-frame/chat-panel'
 import { orderReadsOf } from './order-reads' // nr-file-acts (D2): the page reads only what its reader may read (no 403 call)
 
 /**
@@ -161,6 +165,7 @@ export const RECORD_NAMESPACES = ['orders', 'sales', 'lists', 'records', DEPTH /
 export function OrderRecord({ orderId }: { orderId: string }) {
   return (
     <WithMessages namespaces={RECORD_NAMESPACES}>
+      <WordListsLater lists={ORDER_TAB_LISTS} />
       <RecordContainer orderId={orderId} />
     </WithMessages>
   )
@@ -168,6 +173,8 @@ export function OrderRecord({ orderId }: { orderId: string }) {
 
 const part = <T,>(value: T): Part<T> => ({ value, problem: null })
 const ISSUED = (status: string) => status !== 'DRAFT'
+/** The windows that draw the schedule, the settlement or an invoice's state; some open from Overview's rows. */
+const MONEY_WINDOWS: ReadonlySet<RecordDialog['kind']> = new Set(['depositLink', 'depositPayment', 'sdiSend', 'moneyPlan', 'undoPayment', 'stopPage'])
 /** N14 (Session 3): the live parts that can move what waits on the order beside ORDER_PARTS (those read the whole order again). */
 const WAIT_PARTS: readonly OrderPagePart[] = ['quality', 'files']
 
@@ -208,26 +215,39 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [changeStyles, setChangeStyles] = useState<Record<string, ChangedStyle | null | undefined>>({})
   // B-W2b-16: the CANCEL reasons (the code a close of lines names, and its words on a closed line).
   const [cancelReasons, setCancelReasons] = useState<CancelReason[] | null>(null)
+  const asksReasons = dialog?.kind === 'closeLines'
   useEffect(() => {
+    if (!asksReasons) return
     const abort = new AbortController()
     listCancelReasons(api, abort.signal)
       .then(setCancelReasons)
       .catch(() => setCancelReasons(null))
     return () => abort.abort()
-  }, [api])
+  }, [api, asksReasons])
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
 
-  const loadParts = useCallback(
+  // What only one tab or window draws is read when that shows, and again with the order while it does; until then it is owed.
+  const draws = { work: tab === 'production', money: tab === 'money' || (dialog !== null && MONEY_WINDOWS.has(dialog.kind)), quote: tab === 'changes' }
+  const drawsRef = useRef(draws)
+  drawsRef.current = draws
+  const owed = useRef({ work: true, money: true, quote: true })
+  const readDrawn = useCallback(
     (value: Order) => {
+      const turnOf = (part: keyof typeof owed.current): boolean => {
+        if (!drawsRef.current[part] || !owed.current[part]) return false
+        owed.current[part] = false
+        return true
+      }
+      const money = turnOf('money')
       // FR-10 (fix round 2026-12-21, R2 #10; P2: never the shared client): a part read refused with 429 in a burst (a resync, a reload
       // of every tab) is asked ONCE more, quietly, each part at its own moment (lib/api/read-once-more.ts) while the page still shows
       // this order; a second refusal is the part's own "Couldn't load … · Try again", as before.
       const partRead = <T,>(read: () => Promise<T>): Promise<T> => readOnceMore(read, () => current.current?.id === value.id, spreadLater())
-      if (can.viewWorkOrders)
+      if (can.viewWorkOrders && turnOf('work'))
         partRead(() => listOrderWorkOrders(api, value.id))
           .then((rows) => setWorkOrders(part(rows)))
           .catch((error: unknown) => setWorkOrders({ value: null, problem: readProblem(error) }))
-      if (can.viewInvoices) {
+      if (can.viewInvoices && money) {
         partRead(() => getSettlement(api, value.id))
           .then((answer) => setSettlement(part(answer)))
           .catch((error: unknown) => setSettlement({ value: null, problem: readProblem(error) }))
@@ -239,7 +259,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
             .catch((error: unknown) => setSdi((known) => ({ ...(known ?? {}), [invoice.id]: { value: null, problem: readProblem(error) } })))
         }
       }
-      if (can.viewQuotes && value.chain.quote) {
+      if (can.viewQuotes && value.chain.quote && turnOf('quote')) {
         setVersions((known) => known ?? PART_LOADING)
         const quoteId = value.chain.quote.id
         partRead(() => listVersions(api, quoteId))
@@ -248,19 +268,38 @@ function RecordContainer({ orderId }: { orderId: string }) {
       }
       // B-W2a-50: the payment schedule and the amendments (none yet: nothing to read). nr-file-acts (D2): the schedule only for who
       // reads it (orders.view): never a 403 call for the designer.
-      if (reads.schedule) {
+      if (reads.schedule && money) {
         setSchedule((known) => known ?? PART_LOADING)
         partRead(() => getSchedule(api, value.id))
           .then((answer) => setSchedule(part(answer)))
           .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
       }
+    },
+    [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes, reads.schedule],
+  )
+  useEffect(() => {
+    if (current.current) readDrawn(current.current)
+  }, [draws.work, draws.money, draws.quote, readDrawn])
+  const loadParts = useCallback(
+    (value: Order) => {
+      owed.current = { work: true, money: true, quote: true }
+      // What does not show now is dropped: back on its tab it says that it reads, never the numbers of before the change.
+      const shows = drawsRef.current
+      if (!shows.work) setWorkOrders(can.viewWorkOrders ? PART_LOADING : null)
+      if (!shows.money) {
+        setSettlement(can.viewInvoices ? PART_LOADING : null)
+        setSdi(can.viewInvoices ? {} : null)
+        setSchedule(null)
+      }
+      if (!shows.quote) setVersions(null)
+      readDrawn(value)
       // F-SA-236: the amendments (with their frozen snapshots) are read when "Before → after" opens, no longer on every read: Changes'
       // history comes from the ONE `…/changes` read (the depth's). gh-s1-reread (A4): while "Before → after" is open its snapshots stay
       // (a re-read under it — the poll, a live event — no longer turns the window into an endless "Reading…"); closed, they are read again
       // when it next opens.
       if (dialogRef.current?.kind !== 'compare') setAmendments(null)
     },
-    [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes, reads.schedule],
+    [readDrawn, can.viewWorkOrders, can.viewInvoices],
   )
 
   // F-SA-236: the amendments' snapshots for "Before → after" (read when the dialog opens; a line the order no longer holds is named
@@ -323,6 +362,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
     }
   }, [api, orderId, setValue, loadParts])
 
+  // The small questions of the parts below, in one, beside the order itself: each part gets its answer when it asks (first-look.ts).
+  const company = session.company?.code ?? null
+  useEffect(() => bringFirstLook(api, company, orderId), [api, company, orderId])
   useEffect(() => {
     void load()
   }, [load])
@@ -463,6 +505,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     api,
     order: ready,
     tab,
+    changeWaits: production.state?.status === 'ready' && (production.state.read.changes?.stillToDo?.rows.length ?? 0) > 0,
     can,
     permissions: session.permissions,
     setNotice,
@@ -673,11 +716,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // F-SA-243: read on every tab while the production read says a request waits or a change has steps left — the band notice and
   // Overview name them (none waiting: no read at all, as before).
   const changesPart = production.state?.status === 'ready' ? production.state.read.changes : undefined
-  // F-SA-244: and while the order's own conversation is on the page (the dock, by default): its asks' cards draw their live chips.
+  // F-SA-244: and while the order's own conversation is open: its asks' cards draw their live chips.
   const mayThread = session.permissions.includes('threads.read')
+  const inChat = useChatPanel()?.showing
+  const chatOpen = mayThread && readyId !== null && inChat?.type === 'SalesOrder' && inChat.id === readyId
   // Walk #3: and while an approval we asked of the customer waits — its row on Overview says its own question (partners.approvals.view).
   const asksCustomer = production.state?.status === 'ready' && (production.state.read.headline?.waiting.blockers ?? []).some((blocker) => blocker.kind === 'APPROVAL' && blocker.ref?.type === 'ApprovalRequest')
-  const wantsRequests = tab === 'changes' || (changesPart?.openRequests.length ?? 0) > 0 || (changesPart?.stillToDo?.rows.length ?? 0) > 0 || mayThread || asksCustomer
+  const wantsRequests = tab === 'changes' || (changesPart?.openRequests.length ?? 0) > 0 || (changesPart?.stillToDo?.rows.length ?? 0) > 0 || chatOpen || asksCustomer
   const wantsRef = useRef(wantsRequests)
   wantsRef.current = wantsRequests
   useEffect(() => {
@@ -714,6 +759,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     orderId: readyId,
     // F-OP-215: wanted on every tab where the reader may read files — the dock's files line counts this one set (one read per page).
     enabled: tab === 'files' || session.permissions.includes('files.read'),
+    withRemoved: tab === 'files',
     partyId: order.status === 'ready' ? order.value.partyId : null,
     canShare: session.permissions.includes('files.manage'),
     onProblem: () => setNotice({ tone: 'danger', words: { key: 'files.openFailed' } }), // F-OF-304: an act's notice is the body's own
