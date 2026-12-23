@@ -101,7 +101,7 @@ describe('a typed cell as the batch route’s row', () => {
     expect(rowOf(inputOfWrite(write({ size: words('5 × 9 cm'), pieces: number(500) }), null, context()))).toEqual({ key: 'r-1', size: '5 × 9 cm', pieces: 500 })
   })
   it('Made to measure in the Size list', () => {
-    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure') }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null })
+    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure') }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null, pieces: 1 })
     // The number typed with it is how many people it is for; none typed, the people stay.
     expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure'), pieces: number(3) }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null, pieces: 3 })
   })

@@ -4,7 +4,7 @@ import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRICE_FROM } from '@nexus/factory-domain/sales/order-price/rules'
 import { acceptContract, addressShown } from '../portal-ordering/contract'
-import { AHEAD_CODES } from './ahead'
+import { AHEAD_CODES, AHEAD_STOPS } from './ahead'
 
 /**
  * The Confirm of a customer's order, and its way back. The body of the look is the Confirm's own body. Where each price
@@ -48,7 +48,7 @@ const look = output({
   /** A line still lacks something the window asks in its own fields (a product, a colour, its pieces): in words. */
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print after the Confirm, each with the record where it is solved (./ahead). */
-  ahead: z.array(output({ code: z.enum(AHEAD_CODES), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: output({ type: z.enum(['Party', 'Style']), id: id(), label: z.string() }).nullable() })),
+  ahead: z.array(output({ code: z.enum(AHEAD_CODES), stops: z.enum(AHEAD_STOPS), words: z.string(), leather: output({ ordered: z.string(), listed: z.string() }).optional(), on: output({ type: z.enum(['Party', 'Style']), id: id(), label: z.string() }).nullable() })),
 })
 
 export const lookContract = defineContract({ params: acceptContract.params, body: acceptContract.body, response: { 200: look } })
